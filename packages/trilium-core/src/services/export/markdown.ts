@@ -82,19 +82,6 @@ const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
     [ /^(\d+)\) /g, "$1\\) " ]
 ];
 
-/**
- * Turnish's ATX heading rule, except that a run of `#` at the end of the text is escaped: a
- * Markdown reader takes ` #` at the end of an ATX heading as an optional closing sequence and
- * drops it, so `<h2>Issue #</h2>` would be imported back as "Issue".
- */
-const headingFilter: Rule = {
-    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
-    replacement (content, node) {
-        const level = Number(node.nodeName.charAt(1));
-        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
-    }
-};
-
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
     currentTaskStates = getTaskStates();
     isWritingBlockMarkers = options.blockIds === "markers";
@@ -168,6 +155,19 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
     const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
     return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
 }
+
+/**
+ * Turnish's ATX heading rule, except that a run of `#` at the end of the text is escaped: a
+ * Markdown reader takes ` #` at the end of an ATX heading as an optional closing sequence and
+ * drops it, so `<h2>Issue #</h2>` would be imported back as "Issue".
+ */
+const headingFilter: Rule = {
+    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
+    replacement (content, node) {
+        const level = Number(node.nodeName.charAt(1));
+        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
+    }
+};
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */
 const MARKER_ATTRIBUTE = "data-trilium-block-marker";
