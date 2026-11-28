@@ -1,12 +1,12 @@
 import {
-    dropRepeatedPoints, encodePoints, MAX_STROKE_SIZE, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH, type SerializedImage,
-    serializeImportedHandwriting, type SerializedStroke, type SerializedTextBox, TEXT_BOX_PADDING
+    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxWidth, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH,
+    type SerializedImage, serializeImportedHandwriting, type SerializedStroke, type SerializedTextBox, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
 import { gunzipSync } from "fflate";
 
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../image.js";
-import { decodeBase64, decodeUtf8 } from "../utils/binary.js";
+import { decodeStrictBase64, decodeUtf8 } from "../utils/binary.js";
 import { escapeHtml } from "../utils/index.js";
 
 /**
@@ -137,17 +137,6 @@ type Token =
 const UNITS_PER_POINT = 96 / 72;
 /** The elements of a layer that `convertElement()` reads. */
 const ELEMENTS = new Set([ "stroke", "text", "image", "teximage" ]);
-/** The pressure of a stroke whose width does not change. */
-const EVEN_PRESSURE = 0.5;
-/** The width of a character of a text box, as a share of its font size. */
-const CHARACTER_WIDTH = 0.6;
-/** The narrowest text box, which must match the client's `MIN_WIDTH` in TextBoxLayer.tsx. */
-const MIN_TEXT_WIDTH = 80;
-/**
- * The alphabet and padding of standard base64. A grouped repetition overflows the stack on the
- * pixels of a large image, so `decodePicture()` checks the length separately.
- */
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const GZIP_MAGIC = [ 0x1f, 0x8b ];
 const PNG_MAGIC = [ 0x89, 0x50, 0x4e, 0x47 ];
 const JPEG_MAGIC = [ 0xff, 0xd8, 0xff ];
@@ -261,7 +250,7 @@ function convertStroke(page: Page, attributes: Record<string, string>, coordinat
         positions.push([ page.x + numbers[i] * UNITS_PER_POINT, page.y + numbers[i + 1] * UNITS_PER_POINT ]);
     }
     if (isHighlighter || !segments.length) {
-        return buildStroke(look, widths[0] * UNITS_PER_POINT, 0, positions.flatMap(([ x, y ]) => [ x, y, EVEN_PRESSURE ]));
+        return buildImportedStroke(look, widths[0] * UNITS_PER_POINT, 0, positions.flatMap(([ x, y ]) => [ x, y, EVEN_PRESSURE ]));
     }
     // At a sensitivity of 100, a stroke is as wide as twice its size times the pressure.
     let widest = 0;
@@ -269,21 +258,7 @@ function convertStroke(page: Page, attributes: Record<string, string>, coordinat
     const points = positions.flatMap(([ x, y ], index) => [
         x, y, Math.max(0, segments[Math.min(index, segments.length - 1)] / widest)
     ]);
-    return buildStroke(look, widest * UNITS_PER_POINT / 2, 100, points);
-}
-
-/** Builds a saved stroke from flat `x, y, pressure` triples, without its repeated points. */
-function buildStroke(
-    look: Pick<SerializedStroke, "t" | "c">, size: number, sensitivity: number, points: number[]
-): SerializedStroke | undefined {
-    if (!(size > 0)) return undefined;
-    return {
-        ...look,
-        w: Math.min(MAX_STROKE_SIZE, Math.round(size * 100) / 100),
-        // The highlighter ignores the sensitivity.
-        ...(!look.t && { k: sensitivity }),
-        p: encodePoints(dropRepeatedPoints(points))
-    };
+    return buildImportedStroke(look, widest * UNITS_PER_POINT / 2, 100, points);
 }
 
 /**
@@ -306,15 +281,13 @@ function convertText(
     if (/\b(italic|oblique)\b/i.test(font)) html = `<i>${html}</i>`;
     if (/\bbold\b/i.test(font)) html = `<strong>${html}</strong>`;
     const color = toHex(attributes.color);
-    if (color) html = `<span style="color:${color};--tn-color:${color};">${html}</span>`;
+    if (color) html = colorSpan(color, html);
 
-    let longestLine = 0;
-    for (const line of lines) longestLine = Math.max(longestLine, line.length);
     return {
         id: `xournal${number}`,
         x: page.x + x * UNITS_PER_POINT - TEXT_BOX_PADDING.x,
         y: page.y + y * UNITS_PER_POINT - TEXT_BOX_PADDING.y,
-        w: Math.max(MIN_TEXT_WIDTH, longestLine * fontSize * CHARACTER_WIDTH + 2 * TEXT_BOX_PADDING.x),
+        w: getTextBoxWidth(estimateTextWidth(text, fontSize)),
         s: fontSize,
         html: `<p>${html}</p>`
     };
@@ -328,10 +301,8 @@ function convertImage(page: Page, attributes: Record<string, string>, base64: st
     const [ left, top, right, bottom ] = [ attributes.left, attributes.top, attributes.right, attributes.bottom ].map(Number);
     if (![ left, top, right, bottom ].every(Number.isFinite) || right <= left || bottom <= top) return undefined;
 
-    // Node decodes malformed base64 where `atob()` throws, so the data is checked first.
-    const encoded = base64.replace(/\s+/g, "");
-    if (!encoded || encoded.length % 4 !== 0 || !BASE64.test(encoded)) return undefined;
-    const data = decodeBase64(encoded);
+    const data = decodeStrictBase64(base64.replace(/\s+/g, ""));
+    if (!data) return undefined;
     const extension = startsWith(data, PNG_MAGIC) ? "png" : startsWith(data, JPEG_MAGIC) ? "jpg" : undefined;
     if (!extension) return undefined;
     return {

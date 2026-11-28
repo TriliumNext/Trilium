@@ -66,6 +66,8 @@ export interface SerializedTextBox {
  * match the padding of `.handwriting-text-box` in the client's Handwriting.css.
  */
 export const TEXT_BOX_PADDING = { x: 8, y: 4 };
+/** The narrowest text box, in world units. */
+export const MIN_TEXT_BOX_WIDTH = 80;
 
 /**
  * The size of a page (A4 at 96 dpi) and the gap between two pages, in world units. A note laid out
@@ -108,6 +110,51 @@ export function serializeImportedHandwriting({ paper, strokes, images = [], text
         : `"layout":"infinite"`;
     return `{"version":${HANDWRITING_FORMAT_VERSION},"paper":${JSON.stringify(paper)},${layout},`
         + `"objects":[${objects.join(",")}]}`;
+}
+
+/** The pressure of an imported stroke whose width does not follow the pressure. */
+export const EVEN_PRESSURE = 0.5;
+/** The width of a character of imported text, as a share of its font size. */
+const CHARACTER_WIDTH = 0.6;
+
+/**
+ * Builds an imported stroke from flat `x, y, pressure` triples in world units, without its
+ * repeated points, or returns `undefined` for a stroke of no width. At a `sensitivity` of 100, a
+ * stroke is as wide as twice its `size` times the pressure.
+ */
+export function buildImportedStroke(
+    look: Pick<SerializedStroke, "t" | "c">, size: number, sensitivity: number, points: number[]
+): SerializedStroke | undefined {
+    if (!(size > 0)) return undefined;
+    return {
+        ...look,
+        w: Math.min(MAX_STROKE_SIZE, Math.round(size * 100) / 100),
+        // The highlighter ignores the sensitivity.
+        ...(!look.t && { k: sensitivity }),
+        p: encodePoints(dropRepeatedPoints(points))
+    };
+}
+
+/** Estimates how wide `text` is at `fontSize`: its longest line, in characters of an average width. */
+export function estimateTextWidth(text: string, fontSize: number) {
+    let longestLine = 0;
+    for (const line of text.split(/\r\n|\r|\n/)) {
+        longestLine = Math.max(longestLine, line.length);
+    }
+    return longestLine * fontSize * CHARACTER_WIDTH;
+}
+
+/** Returns the width of a text box that holds text `textWidth` wide, with its padding. */
+export function getTextBoxWidth(textWidth: number) {
+    return Math.max(MIN_TEXT_BOX_WIDTH, textWidth + 2 * TEXT_BOX_PADDING.x);
+}
+
+/**
+ * Wraps the HTML of a text box in a span of `color`, which carries it both as `color` and as
+ * `--tn-color` so that it adapts to the theme.
+ */
+export function colorSpan(color: string, html: string) {
+    return `<span style="color:${color};--tn-color:${color};">${html}</span>`;
 }
 
 /** How many steps a world unit is divided into in a saved stroke. */

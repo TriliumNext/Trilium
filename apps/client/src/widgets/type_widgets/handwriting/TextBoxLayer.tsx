@@ -1,3 +1,4 @@
+import { MIN_TEXT_BOX_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 import clsx from "clsx";
 import type { RefObject, TargetedPointerEvent } from "preact";
 import { lazy, Suspense } from "preact/compat";
@@ -12,9 +13,8 @@ import { createObjectId, type InkTextBox } from "./ink_document";
 const loadTextBoxEditor = () => import("./TextBoxEditor");
 const TextBoxEditor = lazy(loadTextBoxEditor);
 
-/** The width of a new text box and the narrowest one, in world units. */
+/** The width of a new text box, in world units. */
 const DEFAULT_WIDTH = 320;
-const MIN_WIDTH = 80;
 /** How far a press can move, in CSS pixels, and still be a tap that adds a text box. */
 const TAP_SLOP = 6;
 
@@ -192,7 +192,7 @@ function TextBox({
     /** Whether the editor shows the text, and so stands in place of the rendered text. */
     const [ isEditorReady, setEditorReady ] = useState(false);
     const startMove = useDrag(getZoom, (dx, dy, start) => onChange({ x: start.x + dx, y: start.y + dy }));
-    const startResize = useDrag(getZoom, (dx, _dy, start) => onChange({ width: Math.max(MIN_WIDTH, start.width + dx) }));
+    const startResize = useDrag(getZoom, (dx, _dy, start) => onChange({ width: Math.max(MIN_TEXT_BOX_WIDTH, start.width + dx) }));
     const htmlRef = useRef(box.html);
     htmlRef.current = box.html;
     const onDeleteRef = useRef(onDelete);

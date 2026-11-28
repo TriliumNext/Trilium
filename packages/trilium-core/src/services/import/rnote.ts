@@ -1,13 +1,13 @@
 import {
-    dropRepeatedPoints, encodePoints, lineToPoints, MAX_STROKE_SIZE, pathToPoints, polygonToPoints,
-    type SerializedImage, serializeImportedHandwriting, type SerializedStroke,
+    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxWidth, lineToPoints, pathToPoints,
+    polygonToPoints, type SerializedImage, serializeImportedHandwriting, type SerializedStroke,
     type SerializedTextBox, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
 import { gunzipSync, zlibSync } from "fflate";
 
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../image.js";
-import { decodeBase64, decodeUtf8, encodeUtf8 } from "../utils/binary.js";
+import { decodeStrictBase64, decodeUtf8, encodeUtf8 } from "../utils/binary.js";
 import { escapeHtml } from "../utils/index.js";
 
 /**
@@ -144,21 +144,10 @@ function inOrder<T>(items: Ordered<T>[]) {
     return items.sort((a, b) => a.order - b.order).map(({ item }) => item);
 }
 
-/** The pressure of a stroke whose width does not follow the pressure. */
-const EVEN_PRESSURE = 0.5;
 /** The only pixel format of an image that `convertImage()` reads. */
 const PREMULTIPLIED_RGBA = "R8g8b8a8Premultiplied";
-/**
- * The alphabet and padding of standard base64. A grouped repetition overflows the stack on the
- * pixels of a large image, so `convertImage()` checks the length separately.
- */
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 /** The font size of a text box that holds none, as in RNote. */
 const DEFAULT_FONT_SIZE = 32;
-/** The width of a character of a text box without a width, as a share of its font size. */
-const CHARACTER_WIDTH = 0.6;
-/** The narrowest text box, which must match the client's `MIN_WIDTH` in TextBoxLayer.tsx. */
-const MIN_TEXT_WIDTH = 80;
 
 const GZIP_MAGIC = [ 0x1f, 0x8b ];
 
@@ -207,11 +196,11 @@ function convertBrushStroke(stroke: JsonRecord): SerializedStroke | undefined {
         const points = positions.flatMap(([ x, y ]) => [ x, y, EVEN_PRESSURE ]);
         let widest = 0;
         for (const share of widths) widest = Math.max(widest, share);
-        return buildStroke(look, width * widest, 0, points);
+        return buildImportedStroke(look, width * widest, 0, points);
     }
     // At a sensitivity of 100, a stroke is as wide as twice its size times the pressure.
     const points = positions.flatMap(([ x, y ], index) => [ x, y, widths[index] ]);
-    return buildStroke(look, width / 2, 100, points);
+    return buildImportedStroke(look, width / 2, 100, points);
 }
 
 function convertShapeStroke(stroke: JsonRecord): SerializedStroke | undefined {
@@ -223,7 +212,7 @@ function convertShapeStroke(stroke: JsonRecord): SerializedStroke | undefined {
     const points = getShapePoints(shape);
     if (!points) return undefined;
     const width = isFiniteNumber(style.stroke_width) ? style.stroke_width : 2;
-    return buildStroke(look, width, 0, points);
+    return buildImportedStroke(look, width, 0, points);
 }
 
 /**
@@ -366,22 +355,6 @@ const MAX_CURVE_POINTS = 200;
 const ARROW_BARB_LENGTH = 32;
 const ARROW_BARB_ANGLE = Math.PI / 4;
 
-/** Builds a saved stroke from flat `x, y, pressure` triples, without its repeated points. */
-function buildStroke(
-    look: Pick<SerializedStroke, "t" | "c">, size: number, sensitivity: number, points: number[]
-): SerializedStroke | undefined {
-    if (!(size > 0)) return undefined;
-    const kept = dropRepeatedPoints(points);
-
-    return {
-        ...look,
-        w: Math.min(MAX_STROKE_SIZE, Math.round(size * 100) / 100),
-        // The highlighter ignores the sensitivity.
-        ...(!look.t && { k: sensitivity }),
-        p: encodePoints(kept)
-    };
-}
-
 /**
  * Returns a text box whose text starts where it does in the document, as one paragraph. Its line
  * breaks are kept, and so are its italic, bold, underlined and struck-through runs. Its color and
@@ -442,7 +415,7 @@ function convertText(stroke: JsonRecord): Omit<RnoteTextBox, "id"> | undefined {
         }
     }
     const html = colorRuns.map(({ color, html }) => (
-        color ? `<span style="color:${color};--tn-color:${color};">${html}</span>` : html
+        color ? colorSpan(color, html) : html
     )).join("");
 
     // RNote can stretch a box more one way than the other, which a text box cannot. The font size
@@ -451,15 +424,11 @@ function convertText(stroke: JsonRecord): Omit<RnoteTextBox, "id"> | undefined {
     const scaleY = Math.hypot(affine[3], affine[4]);
     const fontSize = isFiniteNumber(style?.font_size) && style.font_size > 0 ? style.font_size : DEFAULT_FONT_SIZE;
     const maxWidth = style?.max_width;
-    let longestLine = 0;
-    for (const line of text.split(/\r\n|\r|\n/)) {
-        longestLine = Math.max(longestLine, line.length);
-    }
-    const width = isFiniteNumber(maxWidth) && maxWidth > 0 ? maxWidth : longestLine * fontSize * CHARACTER_WIDTH;
+    const width = isFiniteNumber(maxWidth) && maxWidth > 0 ? maxWidth : estimateTextWidth(text, fontSize);
     return {
         x: affine[6] - TEXT_BOX_PADDING.x,
         y: affine[7] - TEXT_BOX_PADDING.y,
-        w: Math.max(MIN_TEXT_WIDTH, width * scaleX + 2 * TEXT_BOX_PADDING.x),
+        w: getTextBoxWidth(width * scaleX),
         s: fontSize * Math.min(scaleX, scaleY),
         html: `<p>${html}</p>`
     };
@@ -511,10 +480,8 @@ function convertImage(image: JsonRecord): RnoteImage | undefined {
     const affine = asRecord(rectangle?.transform)?.affine;
     if (!extents || !Array.isArray(affine) || !affine.every(isFiniteNumber)) return undefined;
 
-    // Node decodes malformed base64 where `atob()` throws, so the data is checked first.
-    if (pixels.data.length % 4 !== 0 || !BASE64.test(pixels.data)) return undefined;
-    const data = decodeBase64(pixels.data);
-    if (data.length !== width * height * 4) return undefined;
+    const data = decodeStrictBase64(pixels.data);
+    if (data?.length !== width * height * 4) return undefined;
 
     // The 3x3 matrix is stored a column at a time.
     const [ a, b, , c, d, , tx, ty ] = affine;
