@@ -5,6 +5,7 @@ import { useRef } from "preact/hooks";
 import link from "../../../services/link";
 import CKEditor, { type CKEditorApi } from "../../react/CKEditor";
 import { useTriliumOption } from "../../react/hooks/options";
+import { buildMathConfig } from "../text/config";
 
 /** What the toolbar over a selection offers, which `TEXT_BOX_PLUGINS` provides. */
 const TOOLBAR_ITEMS = [
@@ -12,7 +13,7 @@ const TOOLBAR_ITEMS = [
     "|", "fontSize", "fontColor", "fontBackgroundColor",
     "|", "link",
     "|", "bulletedList", "numberedList", "todoList",
-    "|", "insertTable", "blockQuote", "codeBlock"
+    "|", "insertTable", "blockQuote", "codeBlock", "math"
 ];
 
 interface TextBoxEditorProps {
@@ -57,6 +58,7 @@ function buildConfig(): EditorConfig {
         extraPlugins: TEXT_BOX_PLUGINS,
         toolbar: { items: TOOLBAR_ITEMS },
         table: { contentToolbar: [ "tableColumn", "tableRow", "mergeTableCells" ] },
+        math: buildMathConfig(),
         referenceLink: {
             getTitle: link.getReferenceLinkTitle,
             getTitleSync: link.getReferenceLinkTitleSync

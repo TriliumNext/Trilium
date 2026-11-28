@@ -96,7 +96,7 @@ Each image is saved as an [attachment](../Basic%20Concepts%20and%20Features/Note
 Typed text goes in text boxes, which lie over the ink and the images.
 
 *   To add a text box, select the <span class="tn-icon bx bx-text"></span> _Text_ tool and tap or click the paper, then type. With this tool, dragging or pinching still moves and zooms the page.
-*   The text is formatted as in a <a class="reference-link" href="Text.md">Text</a> note: select some of it to show a toolbar with bold, italics, the size and the colors of the text, links, lists, tables, quotes and code blocks.
+*   The text is formatted as in a <a class="reference-link" href="Text.md">Text</a> note: select some of it to show a toolbar with bold, italics, the size and the colors of the text, links, lists, tables, quotes, code blocks and math equations (see <a class="reference-link" href="Text/Math%20Equations.md">Math Equations</a>).
 *   To finish typing, press <kbd>Esc</kbd> or press outside the box. A box left without text is removed.
 *   To edit a text box later, double-click it with the _Text_ tool or the <span class="tn-icon bx bx-pointer"></span> _Select_ tool.
 *   To move a text box, press it with one of those tools and drag the <span class="tn-icon bx bx-move"></span> bar above it. To make it wider or narrower, drag its right edge; its height follows the text.
@@ -168,9 +168,10 @@ To keep an RNote document as it is, as a <a class="reference-link" href="File.md
 *   Pen strokes keep their position, color, thickness and pressure. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme, and translucent ink becomes highlighter ink.
 *   The shapes of the shape tool (lines, arrows, rectangles, ellipses, curves, polylines and polygons) become ordinary ink, drawn smooth even when RNote draws them in its rough style. A filled shape keeps only its outline.
 *   The note uses the infinite canvas, with the paper nearest to the background pattern of the document, and opens at the top of its ink, fitting its width.
-*   Images keep their position and size, and are saved as attachments of the note. A rotated image is imported upright.
+*   Images keep their position and size, and are saved as attachments of the note. A rotated image is imported upright, and a vector image is saved as an SVG.
+*   RNote keeps the pages of a PDF it annotates as vector images, not as the PDF, so they are imported as SVG images under the ink. Their text cannot be selected or searched. To read the PDF with its text, open it in another program, or add it to a handwriting note of its own (see _Writing on a PDF_ above).
 *   Typed text becomes text boxes at the same place, keeping its size, line breaks and colors, and its italic, bold, underlined and struck-through parts. The text takes the font of the note, so its lines can break at other words than in RNote.
-*   Vector images, such as the pages of an imported PDF, are left out. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
+*   A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
 
 ## Importing from Xournal++
 

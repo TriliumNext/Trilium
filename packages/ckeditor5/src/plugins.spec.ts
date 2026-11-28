@@ -194,8 +194,13 @@ describe("an editor raised on MEMO_PLUGINS", () => {
 });
 
 describe("an editor raised on TEXT_BOX_PLUGINS", () => {
-    /** As a text box is built: an `AttributeEditor` with the set added to its own plugins. */
-    const textBoxEditor = () => createTestEditor([ ...CORE_PLUGINS, ...TEXT_BOX_PLUGINS ]);
+    /**
+     * As a text box is built: an `AttributeEditor` with the set added to its own plugins, and a
+     * formula engine in place of KaTeX, which the client configures.
+     */
+    const textBoxEditor = () => createTestEditor([ ...CORE_PLUGINS, ...TEXT_BOX_PLUGINS ], {
+        math: { engine: (equation: string, element: HTMLElement) => { element.textContent = equation; } }
+    });
 
     it("builds on the memo's plugins and carries every button of the text box's toolbar", async () => {
         for (const plugin of MEMO_PLUGINS) {
@@ -205,7 +210,7 @@ describe("an editor raised on TEXT_BOX_PLUGINS", () => {
         // The toolbar of TextBoxEditor.tsx: a name that nothing answers to is dropped with a warning.
         for (const item of [
             "bold", "italic", "underline", "strikethrough", "code", "fontSize", "fontColor", "fontBackgroundColor",
-            "link", "bulletedList", "numberedList", "todoList", "insertTable", "blockQuote", "codeBlock"
+            "link", "bulletedList", "numberedList", "todoList", "insertTable", "blockQuote", "codeBlock", "math"
         ]) {
             expect(editor.ui.componentFactory.has(item), item).toBe(true);
         }
@@ -236,6 +241,7 @@ describe("an editor raised on TEXT_BOX_PLUGINS", () => {
         keeps(`<ol style="list-style-type:lower-latin;"><li>first</li></ol>`, "lower-latin", "first");
         // The tags of a OneNote page, as icons.
         keeps(`<p><span class="tn-icon bx bx-star"></span> Important</p>`, `<span class="tn-icon bx bx-star">`, "Important");
+        keeps(`<p>Area: <span class="math-tex">\\(\\pi r^2\\)</span></p>`, `<span class="math-tex">\\(\\pi r^2\\)</span>`);
         // A color is saved with the variable that adapts it to the theme.
         keeps(`<p><span style="color:#ff0000;">red</span></p>`, "--tn-color:#ff0000");
     });

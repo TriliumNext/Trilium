@@ -309,7 +309,9 @@ export const TEXT_BOX_PLUGINS: typeof Plugin[] = [
     ImageStyle,
     ImageResize,
     InlineIconEditing,
-    AdaptiveColors
+    AdaptiveColors,
+    Math,
+    AutoformatMath
 ];
 
 /**

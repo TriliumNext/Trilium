@@ -143,19 +143,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
         codeBlock: {
             languages: buildListOfLanguages(isCodeBlockExtended)
         },
-        math: {
-            engine: "katex",
-            outputType: "span", // or script
-            lazyLoad: async () => {
-                (window as any).katex = (await import("../../../services/math.js")).default;
-            },
-            forceOutputType: false, // forces output to use outputType
-            enablePreview: true, // Enable preview view
-            // Map MathLive-only commands (e.g. \differentialD) onto KaTeX equivalents so
-            // formulas produced by the visual editor render instead of erroring out (#9523).
-            katexRenderOptions: { macros: KATEX_MACROS },
-            enableMathField: options.get("mathFieldEnabled") !== "false"
-        },
+        math: buildMathConfig(),
         mermaid: {
             samples: SAMPLE_DIAGRAMS
         },
@@ -484,6 +472,23 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
     return {
         ...config,
         ...buildToolbarConfig(opts.isClassicEditor, !!aiAssistantStream)
+    };
+}
+
+/** The configuration of the `Math` plugin: KaTeX, loaded on the first formula, with Trilium's macros. */
+export function buildMathConfig(): EditorConfig["math"] {
+    return {
+        engine: "katex",
+        outputType: "span", // or script
+        lazyLoad: async () => {
+            (window as any).katex = (await import("../../../services/math.js")).default;
+        },
+        forceOutputType: false, // forces output to use outputType
+        enablePreview: true, // Enable preview view
+        // Map MathLive-only commands (e.g. \differentialD) onto KaTeX equivalents so
+        // formulas produced by the visual editor render instead of erroring out (#9523).
+        katexRenderOptions: { macros: KATEX_MACROS },
+        enableMathField: options.get("mathFieldEnabled") !== "false"
     };
 }
 

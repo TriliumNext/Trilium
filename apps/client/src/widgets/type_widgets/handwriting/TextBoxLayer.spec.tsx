@@ -6,6 +6,10 @@ import type { InkTextBox } from "./ink_document";
 import TextBoxLayer from "./TextBoxLayer";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+// KaTeX checks for standards mode when it loads, and happy-dom has no `document.compatMode`.
+vi.hoisted(() => {
+    Object.defineProperty(document, "compatMode", { value: "CSS1Compat", configurable: true });
+});
 
 describe("TextBoxLayer", () => {
     const host = document.createElement("div");
@@ -53,6 +57,14 @@ describe("TextBoxLayer", () => {
         press("pointerup", 1, 42, 51);
         expect(onChange).toHaveBeenCalledOnce();
         expect(onChange.mock.lastCall?.[0]).toMatchObject([ { x: 42, y: 51, html: "" } ]);
+    });
+
+    it("shows the formulas of a box with KaTeX", async () => {
+        renderLayer({ noteId: "a", boxes: [ {
+            id: "math", order: 0, x: 0, y: 0, width: 100, html: "<p>Area: <span class=\"math-tex\">\\(\\pi r^2\\)</span></p>"
+        } ] });
+        await vi.waitFor(() => expect(host.querySelector(".handwriting-text-preview .katex")).not.toBeNull());
+        expect(host.querySelector(".handwriting-text-preview")?.textContent).toContain("Area:");
     });
 
     it("does not carry the selection over to a box of the same ID in another note", () => {

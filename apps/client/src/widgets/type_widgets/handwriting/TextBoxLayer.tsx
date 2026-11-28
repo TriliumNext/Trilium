@@ -269,7 +269,16 @@ function TextBox({
  * box without text whose editor `isOpening` shows an empty line, as the editor will.
  */
 function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) {
-    if (isHtmlEmpty(html)) {
+    const previewRef = useRef<HTMLDivElement>(null);
+    const isEmpty = isHtmlEmpty(html);
+    useEffect(() => {
+        const preview = previewRef.current;
+        if (isEmpty || !preview?.querySelector("span.math-tex")) return;
+        // KaTeX is heavy, so it loads only for a box with formulas.
+        void import("../../../services/math").then(({ renderFormulas }) => renderFormulas(preview));
+    }, [ html, isEmpty ]);
+
+    if (isEmpty) {
         return (
             <div className="handwriting-text-preview empty">
                 {isOpening ? "\u00a0" : t("handwriting.text_box_empty")}
@@ -278,7 +287,7 @@ function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) 
     }
     // The HTML comes from the saved note, which a sync or an import can have written.
     return (
-        <div className="handwriting-text-preview">
+        <div className="handwriting-text-preview" ref={previewRef}>
             <RawHtmlBlock className="ck-content" html={sanitizeNoteContentHtml(html)} />
         </div>
     );
