@@ -14,7 +14,7 @@ import {
     captureStoreShots, listStoreShots, measureCaptions, rawShotPath, type StoreShot
 } from "../shared/store_shots.ts";
 
-const shotsDir = path.join(outDir, "screenshots");
+export const shotsDir = path.join(outDir, "screenshots");
 
 const listing: Listing = JSON.parse(
     fs.readFileSync(path.join(import.meta.dirname, "listing.json"), "utf8"));
@@ -42,13 +42,15 @@ export const PLAY_TARGETS: Record<string, Builder> = {
 };
 
 /**
- * Checks the store assets on disk against the Play Console's limits and fails the build when one
- * of them is not met.
+ * Checks the store assets on disk against the Play Console's limits, fails the build when one
+ * of them is not met, and returns the checks.
  */
 export async function checkPlayAssets(browser: Browser) {
     console.log("Checking the Play Store assets...");
-    const shots = listStoreShots(shotsDir, DEVICES);
-    reportChecks(runChecks(shots, await measureCaptions(browser, DEVICES)));
+    const shots = listStoreShots(shotsDir, "play", DEVICES);
+    const checks = runChecks(shots, await measureCaptions(browser, "play", DEVICES));
+    reportChecks(checks);
+    return checks;
 }
 
 /**
@@ -77,7 +79,7 @@ async function buildScreenshots(browser: Browser, options: BuildOptions) {
     const server = await openDemo(browser, options);
     try {
         await setOption(browser, server.baseUrl, "rightPaneVisible", "false");
-        await captureStoreShots(browser, options, server.baseUrl, DEVICES, shotsDir);
+        await captureStoreShots(browser, options, server.baseUrl, "play", DEVICES, shotsDir);
     } finally {
         server.stop();
     }
@@ -104,7 +106,8 @@ async function buildFeature(browser: Browser) {
 }
 
 function buildPreview() {
-    const screenshots = listStoreShots(shotsDir, DEVICES).map(({ device, file, scene }) => ({
+    const shots = listStoreShots(shotsDir, "play", DEVICES);
+    const screenshots = shots.map(({ device, file, scene }) => ({
         device, file: path.join("screenshots", file), alt: scene.alt
     }));
     const data = { listing, screenshots };

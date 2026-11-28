@@ -7,7 +7,7 @@ import { fetchBezel } from "./bezels.ts";
 import { openApp, openNote, renderTemplate, settle } from "./browser.ts";
 import { type BuildOptions, sceneFileName, templatesDir } from "./build.ts";
 import { findNoteId } from "./demo_server.ts";
-import type { Device, Scene } from "./scenes.ts";
+import type { Device, Scene, Store } from "./scenes.ts";
 import { SCENES } from "./scenes.ts";
 
 /** A store screenshot on disk, with the scene it shows. */
@@ -19,26 +19,30 @@ export interface StoreShot {
 }
 
 /**
- * Captures the scenes of the demo document at `baseUrl` on each of `devices` that the options
- * name, into `dir/<device>`. A device with a `frame` keeps the app's screenshot in
- * `dir/<device>/raw` and sets it under the scene's caption.
+ * Captures the scenes of `store` from the demo document at `baseUrl` on each of `devices` that
+ * the options name, into `dir/<device>`. A device with a `frame` keeps the app's screenshot in
+ * `dir/<device>/raw` and sets it under the scene's caption. A capture of every scene first
+ * removes the screenshots of a device, so none is left from an earlier list of scenes.
  */
 export async function captureStoreShots(browser: Browser, options: BuildOptions, baseUrl: string,
-    devices: Record<string, Device>, dir: string) {
+    store: Store, devices: Record<string, Device>, dir: string) {
+    const listed = getStoreScenes(store);
     for (const [ deviceName, device ] of Object.entries(devices)) {
         if (options.devices && !options.devices.includes(deviceName)) continue;
-        const scenes = SCENES.filter((scene) => options.only?.includes(scene.id) ?? true);
-        for (const listed of scenes) {
-            await captureScene(browser, baseUrl, dir, deviceName, device, listed);
+        if (!options.only) removeStoreShots(path.join(dir, deviceName));
+        for (const [ index, scene ] of listed.entries()) {
+            if (options.only && !options.only.includes(scene.id)) continue;
+            await captureScene(browser, baseUrl, dir, deviceName, device, scene, index);
         }
     }
 }
 
-/** The store screenshots of `devices` in `dir`, in listing order. */
-export function listStoreShots(dir: string, devices: Record<string, Device>): StoreShot[] {
+/** The store screenshots of `store` and `devices` in `dir`, in listing order. */
+export function listStoreShots(dir: string, store: Store,
+    devices: Record<string, Device>): StoreShot[] {
     const screenshots: StoreShot[] = [];
     for (const [ deviceName, device ] of Object.entries(devices)) {
-        for (const [ index, scene ] of SCENES.entries()) {
+        for (const [ index, scene ] of getStoreScenes(store).entries()) {
             const file = storeShotPath(dir, deviceName, index, scene.id);
             if (fs.existsSync(file)) {
                 screenshots.push({
@@ -56,13 +60,14 @@ export function listStoreShots(dir: string, devices: Record<string, Device>): St
  * The number of lines each scene's caption takes in the frame of each device in `devices`, by
  * `<device>/<scene ID>`. The caption's text runs are counted by their distinct tops.
  */
-export async function measureCaptions(browser: Browser, devices: Record<string, Device>) {
+export async function measureCaptions(browser: Browser, store: Store,
+    devices: Record<string, Device>) {
     const lines = new Map<string, number>();
     for (const [ deviceName, { frame } ] of Object.entries(devices)) {
         if (!frame) continue;
         const page = await browser.newPage({ viewport: frame.size, deviceScaleFactor: 1 });
         await page.goto(pathToFileURL(path.join(templatesDir, frame.template)).href);
-        for (const scene of SCENES) {
+        for (const scene of getStoreScenes(store)) {
             lines.set(`${deviceName}/${scene.id}`, await page.evaluate(async (data) => {
                 window.render?.(data);
                 const heading = document.getElementById("caption");
@@ -87,8 +92,7 @@ export function rawShotPath(dir: string, deviceName: string, sceneId: string) {
 }
 
 async function captureScene(browser: Browser, baseUrl: string, dir: string, deviceName: string,
-    device: Device, listed: Scene) {
-    const index = SCENES.indexOf(listed);
+    device: Device, listed: Scene, index: number) {
     const scene = sceneOn(listed, device);
     const colorScheme = scene.colorScheme ?? "light";
     const context = await browser.newContext({
@@ -145,6 +149,19 @@ async function captureScene(browser: Browser, baseUrl: string, dir: string, devi
         });
     }
     console.log(`  ${path.relative(path.dirname(dir), store)}`);
+}
+
+/** The scenes that `store` shows, in listing order. */
+function getStoreScenes(store: Store) {
+    return SCENES.filter((scene) => !scene.skipOn?.includes(store));
+}
+
+/** Removes the numbered screenshots in `deviceDir`, which `sceneFileName()` names. */
+function removeStoreShots(deviceDir: string) {
+    if (!fs.existsSync(deviceDir)) return;
+    for (const file of fs.readdirSync(deviceDir)) {
+        if (/^\d{2}-.+\.png$/.test(file)) fs.rmSync(path.join(deviceDir, file));
+    }
 }
 
 /** The scene as the device shows it: on a tablet, with `scene.tablet` in place. */
