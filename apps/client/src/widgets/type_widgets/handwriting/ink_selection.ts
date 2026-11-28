@@ -383,9 +383,24 @@ export default class SelectionLayer {
             button.type = "button";
             button.className = `bx ${icon}`;
             button.title = title;
-            // A press on a button is not the start of a drag of the bar.
-            button.addEventListener("pointerdown", (e) => e.stopPropagation());
-            button.addEventListener("click", action);
+            // iOS sends no `click` after the surface cancels a `touchstart`, so a press acts on
+            // `pointerup`, and `click` only for the keyboard. A press is not the start of a drag.
+            let pressedBy: number | undefined;
+            button.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                pressedBy = e.pointerId;
+            });
+            button.addEventListener("pointerup", (e) => {
+                if (e.pointerId !== pressedBy) return;
+                pressedBy = undefined;
+                action();
+            });
+            button.addEventListener("pointercancel", () => {
+                pressedBy = undefined;
+            });
+            button.addEventListener("click", (e) => {
+                if (e.detail === 0) action();
+            });
             bar.append(button);
         }
         return bar;

@@ -912,8 +912,9 @@ describe("ink surface input", () => {
             // Its buttons duplicate and delete the image, and a press on a button starts no drag.
             const duplicate = bar?.querySelector("button.bx-duplicate");
             expect(duplicate).not.toBeNull();
+            // A pen on an iPad gets no `click`, so the press acts on `pointerup`; the keyboard still clicks.
             duplicate?.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerId: 11 }));
-            (duplicate as HTMLElement | null)?.click();
+            duplicate?.dispatchEvent(new PointerEvent("pointerup", { ...press, pointerId: 11, buttons: 0 }));
             expect(images()).toEqual([ { url: URL, x: 50, y: 90, w: 200, h: 100 }, { url: URL, x: 74, y: 114, w: 200, h: 100 } ]);
             // Undoing takes the selected copy away, and the original is picked again with a tap.
             surface.undo();
