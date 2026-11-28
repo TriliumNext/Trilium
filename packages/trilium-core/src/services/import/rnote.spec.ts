@@ -1,4 +1,4 @@
-import { gzipSync, strToU8, unzlibSync } from "fflate";
+import { gzipSync, strFromU8, strToU8, unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
 import { convertRnote, serializeRnote } from "./rnote.js";
@@ -315,7 +315,8 @@ describe("convertRnote", () => {
             .toEqual([ "image", "image", "s1", "text", "text", "text", "text", "text" ]);
 
         // Each PNG holds the pixels as they are, with their alpha no longer premultiplied.
-        for (const { png } of converted.images) {
+        for (const { data: png, extension } of converted.images) {
+            expect(extension).toBe("png");
             expect([ ...png.slice(0, 8) ]).toEqual([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ]);
             const view = new DataView(png.buffer, png.byteOffset);
             expect([ view.getUint32(16), view.getUint32(20) ]).toEqual([ 2, 1 ]);
@@ -365,6 +366,39 @@ describe("convertRnote", () => {
         ))).toBe("<p><strong><i>one</i></strong><i> </i><u><i>two</i></u><i> </i>"
             + "<span style=\"color:#ff0000;--tn-color:#ff0000;\"><s><i>three</i></s><i> </i>four</span></p>");
         expect(text("a\nb", { font_style: "italic" })).toBe("<p><i>a<br>b</i></p>");
+    });
+
+    it("keeps a vector image, such as a page of a PDF, as an SVG where RNote shows it", () => {
+        const PAGE = `<svg width="793" height="1122" viewBox="0 0 595 842" `
+            + `xmlns="http://www.w3.org/2000/svg"><path d="M 0 0 L 595 842"/></svg>`;
+        const vector = (svg: unknown, affine: unknown = [ 1, 0, 0, 0, 1, 0, 300, 400, 1 ]) => ({
+            vectorimage: {
+                svg_data: svg,
+                intrinsic_size: [ 793, 1122 ],
+                rectangle: { cuboid: { half_extents: [ 198.5, 280.75 ] }, transform: { affine } }
+            }
+        });
+        const { images, document, skipped } = convert(rnote([
+            brush([ [ 0, 0, 1 ] ]),
+            vector(PAGE),
+            // Twice the size, around (0, 0).
+            vector(`<?xml version="1.0"?>\n${PAGE}`, [ 2, 0, 0, 0, 2, 0, 0, 0, 1 ]),
+            vector(undefined),
+            vector("<html></html>"),
+            vector(PAGE, "not a matrix")
+        ]));
+
+        expect(skipped).toEqual({ vectorimage: 3 });
+        expect(images.map(({ extension }) => extension)).toEqual([ "svg", "svg" ]);
+        expect(strFromU8(images[0].data)).toBe(PAGE);
+        // The page takes the rectangle RNote shows it in, whatever the size its SVG declares.
+        expect(document.images).toEqual([
+            { url: "api/attachments/a0/image/image.png", x: 101.5, y: 119.3, w: 397, h: 561.5 },
+            { url: "api/attachments/a1/image/image.png", x: -397, y: -561.5, w: 794, h: 1123 }
+        ]);
+        // The pages lie under the ink.
+        expect(document.objects.map(({ o, id }: Record<string, unknown>) => o ?? id))
+            .toEqual([ "image", "image", "s1" ]);
     });
 
     it("draws what a component leaves out as RNote does, and skips one it cannot draw", () => {

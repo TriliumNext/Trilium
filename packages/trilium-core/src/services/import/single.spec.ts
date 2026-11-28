@@ -338,16 +338,33 @@ describe("importSingleFile dispatch", () => {
                 rectangle: { cuboid: { half_extents: [ 0.5, 0.5 ] }, transform: { affine: [ 20, 0, 0, 0, 10, 0, 10, 50, 1 ] } }
             }
         };
-        const typed = await testImport("Typed.rnote", "application/octet-stream", rnote([ image, text ]));
+        // A page of a PDF, which RNote keeps as an SVG, shown at half its size around (100, 100).
+        const page = {
+            vectorimage: {
+                svg_data: `<svg width="40" height="20" xmlns="http://www.w3.org/2000/svg"></svg>`,
+                rectangle: {
+                    cuboid: { half_extents: [ 10, 5 ] },
+                    transform: { affine: [ 1, 0, 0, 0, 1, 0, 100, 100, 1 ] }
+                }
+            }
+        };
+        const typed = await testImport(
+            "Typed.rnote", "application/octet-stream", rnote([ image, page, text ])
+        );
         expect(typed.importedNote).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json", title: "Typed" });
         // The image service reads the type of the picture from its bytes once it has stored it.
         await imageService.awaitPendingImageWrites();
-        const [ attachment ] = typed.importedNote.getAttachments();
+        const [ attachment, svg ] = typed.importedNote.getAttachments();
         expect(attachment).toMatchObject({ role: "image", mime: "image/png", title: "image1.png" });
+        expect(svg).toMatchObject({ role: "image", mime: "image/svg+xml", title: "image2.svg" });
         expect(JSON.parse(typed.importedNote.getContent() as string)).toEqual({
             version: 2, paper: "blank", layout: "infinite",
             objects: [
                 { o: "image", id: "i1", url: `api/attachments/${attachment.attachmentId}/image/image1.png`, x: 0, y: 45, w: 20, h: 10 },
+                {
+                    o: "image", id: "i2", url: `api/attachments/${svg.attachmentId}/image/image2.svg`,
+                    x: 90, y: 95, w: 20, h: 10
+                },
                 { o: "text", id: "rnote1", x: -8, y: -4, w: 112, s: 32, html: "<p>Typed</p>" }
             ]
         });

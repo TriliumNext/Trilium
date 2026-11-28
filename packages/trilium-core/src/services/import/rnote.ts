@@ -23,9 +23,10 @@ export interface RnoteConversion {
     skipped: Record<string, number>;
 }
 
-/** A PNG and the rectangle it covers, in world units. */
+/** A PNG or an SVG and the rectangle it covers, in world units. */
 export interface RnoteImage {
-    png: Uint8Array;
+    data: Uint8Array;
+    extension: "png" | "svg";
     x: number;
     y: number;
     width: number;
@@ -37,10 +38,10 @@ export type RnoteTextBox = SerializedTextBox & { s: number };
 
 /**
  * Converts an RNote document (`.rnote`, gzipped JSON) to the parts of a handwriting note. The pen
- * strokes, the lines and the rectangles become strokes, the images become images and the text
- * boxes become text boxes. RNote measures in pixels at 96 dpi, as a handwriting note does, so
- * positions are kept. Returns `undefined` for a file that is not an RNote document or that holds
- * none of these.
+ * strokes and the shapes become strokes, the images become images and the text boxes become text
+ * boxes. A vector image, such as a page of a PDF, stays an SVG. RNote measures in pixels at 96
+ * dpi, as a handwriting note does, so positions are kept. Returns `undefined` for a file that is
+ * not an RNote document or that holds none of these.
  */
 export function convertRnote(file: Uint8Array): RnoteConversion | undefined {
     const read = readSnapshot(file);
@@ -61,7 +62,7 @@ export function convertRnote(file: Uint8Array): RnoteConversion | undefined {
         const order = isFiniteNumber(time) ? time : index;
 
         const stroke = value && convertStroke(kind, value);
-        const image = value && kind === "bitmapimage" ? convertImage(value) : undefined;
+        const image = value && convertImage(kind, value);
         const text = value && kind === "textstroke" ? convertText(value) : undefined;
         if (stroke) {
             strokes.push({ order, item: JSON.stringify(stroke) });
@@ -125,8 +126,10 @@ export function isRnoteFile(path: string) {
  * note, whose images refer to the attachments.
  */
 export function saveRnoteImages(note: BNote, conversion: RnoteConversion, shrinkImages: boolean) {
-    const urls = conversion.images.map(({ png }, index) => {
-        const { attachmentId, title } = imageService.saveImageToAttachment(note.noteId, png, `image${index + 1}.png`, shrinkImages);
+    const urls = conversion.images.map(({ data, extension }, index) => {
+        const name = `image${index + 1}.${extension}`;
+        const { attachmentId, title } =
+            imageService.saveImageToAttachment(note.noteId, data, name, shrinkImages);
         return attachmentId && `api/attachments/${attachmentId}/image/${encodeURIComponent(title)}`;
     });
     return serializeRnote(conversion, urls);
@@ -463,11 +466,29 @@ function readFormat(values: JsonRecord): Omit<TextFormat, "color"> {
     return format;
 }
 
+/** Returns an image of RNote, a bitmap or a vector image, or `undefined` for another component. */
+function convertImage(kind: string, image: JsonRecord): RnoteImage | undefined {
+    if (kind === "bitmapimage") return convertBitmapImage(image);
+    if (kind === "vectorimage") return convertVectorImage(image);
+    return undefined;
+}
+
 /**
- * Returns an image as a PNG and the rectangle it covers in the document, which stretches the
- * picture when it has another shape. RNote stores the pixels as premultiplied RGBA.
+ * Returns a vector image as its SVG and the rectangle it covers in the document. RNote keeps each
+ * page of an imported PDF as one, with its text as outlines.
  */
-function convertImage(image: JsonRecord): RnoteImage | undefined {
+function convertVectorImage(image: JsonRecord): RnoteImage | undefined {
+    const svg = image.svg_data;
+    if (typeof svg !== "string" || !SVG_START.test(svg)) return undefined;
+    const rectangle = getImageRectangle(image.rectangle);
+    return rectangle && { data: encodeUtf8(svg), extension: "svg", ...rectangle };
+}
+
+/**
+ * Returns a bitmap image as a PNG and the rectangle it covers in the document. RNote stores the
+ * pixels as premultiplied RGBA.
+ */
+function convertBitmapImage(image: JsonRecord): RnoteImage | undefined {
     const pixels = asRecord(image.image);
     const width = pixels?.pixel_width;
     const height = pixels?.pixel_height;
@@ -475,27 +496,34 @@ function convertImage(image: JsonRecord): RnoteImage | undefined {
         || !isFiniteNumber(width) || !isFiniteNumber(height) || width < 1 || height < 1) {
         return undefined;
     }
-    const rectangle = asRecord(image.rectangle);
-    const extents = asPosition(asRecord(rectangle?.cuboid)?.half_extents);
-    const affine = asRecord(rectangle?.transform)?.affine;
-    if (!extents || !Array.isArray(affine) || !affine.every(isFiniteNumber)) return undefined;
+    const rectangle = getImageRectangle(image.rectangle);
+    if (!rectangle) return undefined;
 
     const data = decodeStrictBase64(pixels.data);
     if (data?.length !== width * height * 4) return undefined;
+    return { data: encodePng(data, width, height), extension: "png", ...rectangle };
+}
+
+/**
+ * Returns the rectangle that an image of RNote covers, which stretches the picture when it has
+ * another shape. A rotated image keeps its size and lies upright.
+ */
+function getImageRectangle(value: unknown) {
+    const rectangle = asRecord(value);
+    const extents = asPosition(asRecord(rectangle?.cuboid)?.half_extents);
+    const affine = asRecord(rectangle?.transform)?.affine;
+    if (!extents || !Array.isArray(affine) || !affine.every(isFiniteNumber)) return undefined;
 
     // The 3x3 matrix is stored a column at a time.
     const [ a, b, , c, d, , tx, ty ] = affine;
     const halfWidth = Math.abs(extents[0]) * Math.hypot(a, b);
     const halfHeight = Math.abs(extents[1]) * Math.hypot(c, d);
     if (!(halfWidth > 0) || !(halfHeight > 0)) return undefined;
-    return {
-        png: encodePng(data, width, height),
-        x: tx - halfWidth,
-        y: ty - halfHeight,
-        width: 2 * halfWidth,
-        height: 2 * halfHeight
-    };
+    return { x: tx - halfWidth, y: ty - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight };
 }
+
+/** The start of an SVG document: its root element, after an optional XML declaration. */
+const SVG_START = /^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/;
 
 /** Encodes premultiplied RGBA pixels as a PNG of straight RGBA, each row unfiltered. */
 function encodePng(premultiplied: Uint8Array, width: number, height: number) {
