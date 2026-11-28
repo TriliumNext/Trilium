@@ -275,6 +275,32 @@ describe("convertNoteToHandwriting (real DB)", () => {
             .toEqual([ "canvas-export.svg", "erased", "file1", "item", "notes.txt" ]);
     });
 
+    it("saves the images that an older canvas keeps in its scene as attachments", () => {
+        const image = (fileId: string) => ({ type: "image", x: 0, y: 0, width: 10, height: 10, fileId, isDeleted: false });
+        const file = (dataURL: string) => ({ mimeType: "image/png", dataURL });
+        const note = createNote("canvas", JSON.stringify({
+            elements: [ image("inline"), image("broken"), { ...image("deleted"), isDeleted: true } ],
+            files: {
+                inline: file("data:image/png;base64,AQID"),
+                broken: file("data:image/png;base64,not base64"),
+                deleted: file("data:image/png;base64,AQID"),
+                unused: file("data:image/png;base64,AQID")
+            }
+        }));
+
+        expect(getContext().init(() => convertNoteToHandwriting(note))).toEqual({ skippedElements: 1 });
+
+        const [ attachment ] = note.getAttachments();
+        expect(note.getAttachments()).toHaveLength(1);
+        expect(attachment).toMatchObject({ role: "image", mime: "image/png", title: "inline" });
+        expect([ ...(attachment.getContent() as Uint8Array) ]).toEqual([ 1, 2, 3 ]);
+        expect(JSON.parse(note.getContent() as string).objects).toMatchObject([
+            { o: "image", url: `api/attachments/${attachment.attachmentId}/image/inline` }
+        ]);
+        // The revision of the canvas has the image in its scene, and no attachment for it.
+        expect(note.getRevisions().at(-1)?.getAttachments()).toEqual([]);
+    });
+
     it("saves the shapes of an up-to-date picture as images, and none of an older one", () => {
         const rectangle = { type: "rectangle", x: 0, y: 0, width: 10, height: 10, strokeWidth: 1, isDeleted: false };
         const svg = `<svg xmlns="http://www.w3.org/2000/svg"><defs></defs><g transform="translate(5 5)"><path d="M0 0"/></g></svg>`;

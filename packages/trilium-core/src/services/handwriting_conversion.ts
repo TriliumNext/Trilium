@@ -10,6 +10,7 @@ import type BNote from "../becca/entities/bnote.js";
 import { ValidationError } from "../errors.js";
 import noteService from "./notes.js";
 import { getSql } from "./sql/index.js";
+import { decodeStrictBase64 } from "./utils/binary.js";
 import { escapeHtml } from "./utils/index.js";
 
 /** The content of the handwriting note that a canvas becomes. */
@@ -100,7 +101,8 @@ export function convertNoteToHandwriting(note: BNote): ConvertToHandwritingRespo
     return getSql().transactional(() => {
         note.saveRevision({ description: t("note_conversion.revision_before_handwriting"), source: "manual" });
 
-        // The shapes are saved after the revision, which holds the canvas as it was.
+        // The images and the shapes are saved after the revision, which holds the canvas as it was.
+        saveSceneImages(note, scene, imageUrls);
         let shapeCount = 0;
         const { content, skippedElements } = convertCanvasToHandwriting(scene, imageUrls, picture && {
             picture,
@@ -126,6 +128,31 @@ export function convertNoteToHandwriting(note: BNote): ConvertToHandwritingRespo
         }
         return { skippedElements };
     });
+}
+
+/** The start of the data URL of an image, which Excalidraw encodes as base64. */
+const IMAGE_DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,/i;
+
+/**
+ * Saves the images that the scene of an older canvas holds in its `files`, as data URLs, and that
+ * its elements show, as image attachments of `note` titled with their `fileId`, which is how a
+ * canvas saves its images now. Adds the URL of each one to `imageUrls`.
+ */
+function saveSceneImages(note: BNote, content: string, imageUrls: Map<string, string>) {
+    const scene = parseScene(content);
+    const files = asRecord(scene.files);
+    if (!files || !Array.isArray(scene.elements)) return;
+    for (const value of scene.elements as unknown[]) {
+        const { type, fileId, isDeleted } = asRecord(value) ?? {};
+        if (type !== "image" || isDeleted === true || typeof fileId !== "string" || imageUrls.has(fileId)) continue;
+        const dataUrl = asRecord(files[fileId])?.dataURL;
+        const start = typeof dataUrl === "string" ? IMAGE_DATA_URL.exec(dataUrl) : null;
+        const data = typeof dataUrl === "string" && start ? decodeStrictBase64(dataUrl.slice(start[0].length)) : undefined;
+        if (!start || !data) continue;
+
+        const { attachmentId } = note.saveAttachment({ role: "image", mime: start[1].toLowerCase(), title: fileId, content: data });
+        if (attachmentId) imageUrls.set(fileId, `api/attachments/${attachmentId}/image/${encodeURIComponent(fileId)}`);
+    }
 }
 
 /**
