@@ -31,12 +31,21 @@ test("geo map loads MapLibre's worker and draws the vector basemap", async () =>
         if (VECTOR_TILE_URL.test(request.url())) vectorTileRequested = true;
     });
 
+    // The demo content opens with some folders expanded, so an expander is clicked only on a
+    // collapsed node.
     const tree = page.locator(".tree-wrapper");
-    for (const title of [ "Trilium Demo", "Note Types" ]) {
-        const node = tree.locator(".fancytree-node", { hasText: title }).first();
-        await node.locator(".fancytree-expander").click();
-    }
-    await tree.locator(".fancytree-node", { hasText: GEO_MAP_TITLE }).click();
+    const geoMap = tree.locator(".fancytree-node", { hasText: GEO_MAP_TITLE });
+    await expect(async () => {
+        for (const title of [ "Trilium Demo", "Note Types" ]) {
+            const node = tree.locator(".fancytree-node", { hasText: title }).first();
+            await expect(node).toBeVisible({ timeout: 1_000 });
+            if (!(await node.getAttribute("class"))?.includes("fancytree-expanded")) {
+                await node.locator(".fancytree-expander").click({ timeout: 1_000 });
+            }
+        }
+        await expect(geoMap).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await geoMap.click();
     await expect(page.locator(".maplibregl-canvas")).toBeVisible();
 
     const { request, failure } = await workerRequest;
