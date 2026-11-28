@@ -144,6 +144,17 @@ export interface InkTextBox extends InkObject {
     fontSize?: number;
 }
 
+/** A box on the paper that shows another note, as the note is rendered where it is included. */
+export interface InkNoteBox extends InkObject {
+    /** The note that the box shows. */
+    noteId: string;
+    /** The top left corner and the size, in world units. */
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
 /** The smallest and the largest font size of a text box, in world units. */
 const MIN_FONT_SIZE = 4;
 const MAX_FONT_SIZE = 400;
@@ -159,6 +170,7 @@ export interface InkDocument {
     strokes: Stroke[];
     images?: InkImage[];
     texts?: InkTextBox[];
+    notes?: InkNoteBox[];
     /** The objects that this build cannot read. */
     opaque?: OpaqueObject[];
     /** The fields of the saved document that this build does not know, which a save writes back. */
@@ -205,6 +217,7 @@ const DOCUMENT_FIELDS = new Set<string>([
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "p" ]);
 const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h" ]);
 const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "html" ]);
+const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h" ]);
 
 /**
  * The pressure sensitivity of a stroke that saved none: perfect-freehand's `thinning` of 0.6,
@@ -248,6 +261,7 @@ export interface SavedInkDocument {
     strokes: Iterable<Stroke>;
     images?: Iterable<InkImage>;
     texts?: Iterable<InkTextBox>;
+    notes?: Iterable<InkNoteBox>;
     opaque?: Iterable<OpaqueObject>;
     sheets?: SheetSpec[];
     extra?: Record<string, unknown>;
@@ -259,7 +273,7 @@ export interface SavedInkDocument {
  * not encode every point again.
  */
 export function serializeInkDocument({
-    paper, layout = "pages", view, strokes, images = [], texts = [], opaque = [], sheets = [], extra = {}
+    paper, layout = "pages", view, strokes, images = [], texts = [], notes = [], opaque = [], sheets = [], extra = {}
 }: SavedInkDocument): string {
     const objects: OpaqueObject[] = [ ...opaque ];
     for (const stroke of strokes) {
@@ -270,6 +284,9 @@ export function serializeInkDocument({
     }
     for (const text of texts) {
         objects.push({ order: text.order, json: serializeTextBox(text) });
+    }
+    for (const note of notes) {
+        objects.push({ order: note.order, json: serializeNoteBox(note) });
     }
     objects.sort((a, b) => a.order - b.order);
 
@@ -325,6 +342,14 @@ function serializeTextBox({ id, at, x, y, width, fontSize, html, extra }: InkTex
     });
 }
 
+function serializeNoteBox({ id, at, noteId, x, y, width, height, extra }: InkNoteBox) {
+    return JSON.stringify({
+        o: "note", id, ...(at !== undefined && { at }), noteId,
+        x: round(x, 10), y: round(y, 10), w: round(width, 10), h: round(height, 10),
+        ...extra
+    });
+}
+
 /** Whether `doc` holds an object to draw: a stroke, an image or a text box. */
 export function hasObjects(doc: InkDocument) {
     return doc.strokes.length > 0 || !!doc.images?.length || !!doc.texts?.length;
@@ -350,6 +375,7 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
     const strokes: Stroke[] = [];
     const images: InkImage[] = [];
     const texts: InkTextBox[] = [];
+    const notes: InkNoteBox[] = [];
     const opaque: OpaqueObject[] = [];
     const ids = new Set<string>();
     // An object without an `id` of its own takes one from its place, which every instance that
@@ -368,12 +394,15 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         const stroke = entry.o === undefined && parseStroke(entry);
         const image = entry.o === "image" && parseImage(entry);
         const text = entry.o === "text" && parseTextBox(entry);
+        const note = entry.o === "note" && parseNoteBox(entry);
         if (stroke) {
             strokes.push(createStroke({ ...stroke, ...readObject(entry, order, "s", STROKE_FIELDS) }));
         } else if (image) {
             images.push(createImage({ ...image, ...readObject(entry, order, "i", IMAGE_FIELDS) }));
         } else if (text) {
             texts.push({ ...text, ...readObject(entry, order, "t", TEXT_FIELDS) });
+        } else if (note) {
+            notes.push({ ...note, ...readObject(entry, order, "n", NOTE_FIELDS) });
         } else {
             opaque.push({ order, json: JSON.stringify(entry) });
         }
@@ -387,7 +416,7 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         : undefined);
     const extra = getExtra(raw, DOCUMENT_FIELDS);
     return {
-        version, paper, layout, strokes, images, texts,
+        version, paper, layout, strokes, images, texts, notes,
         view: parseView(raw.view),
         ...(opaque.length && { opaque }), ...(extra && { extra }),
         ...(sheets.length && { sheets })
@@ -455,6 +484,13 @@ function parseTextBox({ x, y, w, s, html }: Record<string, unknown>) {
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || w <= 0) return undefined;
     const fontSize = isFiniteNumber(s) && s > 0 ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, s)) : undefined;
     return { x, y, width: w, html, ...(fontSize !== undefined && { fontSize }) };
+}
+
+function parseNoteBox({ noteId, x, y, w, h }: Record<string, unknown>) {
+    if (typeof noteId !== "string" || !/^[a-zA-Z0-9_]+$/.test(noteId)) return undefined;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h)) return undefined;
+    if (w <= 0 || h <= 0) return undefined;
+    return { noteId, x, y, width: w, height: h };
 }
 
 function parseImage({ url, x, y, w, h }: Record<string, unknown>) {

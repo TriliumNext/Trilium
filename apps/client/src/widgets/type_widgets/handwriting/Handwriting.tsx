@@ -12,6 +12,7 @@ import server from "../../../services/server";
 import toast from "../../../services/toast";
 import Admonition from "../../react/Admonition";
 import FormFileUpload from "../../react/FormFileUpload";
+import { TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
 import { type SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
@@ -21,13 +22,13 @@ import OverlayControlGroup, {
 } from "../../react/OverlayControlGroup";
 import { TypeWidgetProps } from "../type_widget";
 import {
-    exportThumbnail, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
+    exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
 import { useNoteFullscreen } from "./handwriting_fullscreen";
 import HandwritingToolbar, { type NoteTool, TOOLS } from "./HandwritingToolbar";
 import {
-    DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkTextBox, type InkTool, type InkView,
-    parseInkDocument
+    DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
+    type InkView, parseInkDocument
 } from "./ink_document";
 import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
@@ -35,6 +36,7 @@ import TextBoxMeasurer from "./ink_text";
 import {
     DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
 } from "./InkRails";
+import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
 import TechnicalInfo, { useTechnicalInfoShown } from "./TechnicalInfo";
 import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
 
@@ -71,6 +73,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ tool, setTool ] = useState<NoteTool>("pen");
     const [ textBoxes, setTextBoxes ] = useState<InkTextBox[]>([]);
     const [ textBoxesNoteId, setTextBoxesNoteId ] = useState<string>();
+    const [ noteBoxes, setNoteBoxes ] = useState<InkNoteBox[]>([]);
+    const noteLayerRef = useRef<HTMLDivElement>(null);
     const textLayerRef = useRef<HTMLDivElement>(null);
     const textMeasurerRef = useRef(new TextBoxMeasurer(() => textLayerRef.current));
     const [ inkSettings, setInkSettings ] = useState(DEFAULT_INK_SETTINGS);
@@ -145,6 +149,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         setNewer(isNewerRef.current);
         surface.load(doc);
         setTextBoxes(doc.texts ?? []);
+        setNoteBoxes(doc.notes ?? []);
         setTextBoxesNoteId(noteId);
         if (!previous || previous !== noteId) {
             shownNoteIdRef.current = noteId;
@@ -186,8 +191,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             onViewChange: () => {
                 // The surface reports its first view from its constructor, before the ref holds it.
                 const { zoom, x, y } = surfaceRef.current?.getView() ?? { zoom: 1, x: 0, y: 0 };
-                if (textLayerRef.current) {
-                    textLayerRef.current.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+                for (const layer of [ noteLayerRef.current, textLayerRef.current ]) {
+                    if (layer) layer.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
                 }
             }
         });
@@ -341,6 +346,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         }
     }
 
+    function changeNoteBoxes(boxes: InkNoteBox[]) {
+        setNoteBoxes(boxes);
+        surfaceRef.current?.setNoteBoxes(boxes);
+    }
+
     return (
         <div
             ref={setContainerEl}
@@ -369,9 +379,24 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 void insertImages(files);
             }}
             onDragOver={(e) => {
-                if (!isReadOnly && e.dataTransfer?.types.includes("Files")) e.preventDefault();
+                const types = e.dataTransfer?.types ?? [];
+                if (!isReadOnly && (types.includes("Files") || types.includes(TREE_CLIPBOARD_TYPE))) e.preventDefault();
             }}
             onDrop={(e) => {
+                const surface = surfaceRef.current;
+                // A note cannot show itself.
+                const noteIds = getDroppedNoteIds(e.dataTransfer).filter((noteId) => noteId !== note?.noteId);
+                if (noteIds.length && surface && !isReadOnly) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const { x, y } = surface.toWorld(e.clientX, e.clientY);
+                    changeNoteBoxes([
+                        ...surface.getNoteBoxes(), ...createNoteBoxes(noteIds, x, y, () => surface.takeOrder())
+                    ]);
+                    // The boxes take presses with the select tool, to be moved and resized.
+                    setTool("select");
+                    return;
+                }
                 const files = getImageFiles(e.dataTransfer);
                 const pdfs = [ ...(e.dataTransfer?.files ?? []) ].filter(isPdf);
                 if ((!files.length && !pdfs.length) || isReadOnly) return;
@@ -386,6 +411,16 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 className="handwriting-surface"
                 data-tool={isReadOnly ? "pan" : activeTool}
                 style={{ cursor: isReadOnly ? undefined : getInkCursor(activeTool, size, state.zoom) }}
+            />
+
+            <NoteBoxLayer
+                layerRef={noteLayerRef}
+                noteId={textBoxesNoteId}
+                boxes={noteBoxes}
+                isInteractive={!isReadOnly && activeTool === "select"}
+                getZoom={() => surfaceRef.current?.getView().zoom ?? 1}
+                onChange={changeNoteBoxes}
+                onSelect={() => surfaceRef.current?.clearSelection()}
             />
 
             <TextBoxLayer

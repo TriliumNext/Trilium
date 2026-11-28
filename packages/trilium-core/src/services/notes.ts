@@ -1133,11 +1133,12 @@ function collectMindMapLinks(value: unknown, foundLinks: FoundLink[]) {
 }
 
 /**
- * Finds the notes that the text boxes of a handwriting note link to, from the HTML of each box.
- * The boxes are the `objects` whose `o` is `"text"`.
+ * Finds the notes that the text boxes of a handwriting note link to, from the HTML of each box,
+ * and the notes that its note boxes show. The boxes are the `objects` whose `o` is `"text"` and
+ * `"note"`.
  */
 function findHandwritingLinks(content: string, foundLinks: FoundLink[]) {
-    type SavedObject = { o?: unknown, html?: unknown } | null;
+    type SavedObject = { o?: unknown, html?: unknown, noteId?: unknown } | null;
     let saved: { objects?: unknown };
     try {
         saved = JSON.parse(content) ?? {};
@@ -1147,6 +1148,9 @@ function findHandwritingLinks(content: string, foundLinks: FoundLink[]) {
     const objects: SavedObject[] = Array.isArray(saved.objects) ? saved.objects : [];
     for (const object of objects) {
         if (object?.o === "text" && typeof object.html === "string") findInternalLinks(object.html, foundLinks);
+        if (object?.o === "note" && typeof object.noteId === "string") {
+            foundLinks.push({ name: "includeNoteLink", value: object.noteId });
+        }
     }
 }
 

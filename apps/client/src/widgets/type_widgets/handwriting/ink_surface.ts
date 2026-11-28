@@ -4,7 +4,7 @@ import { isIOS } from "../../../services/utils";
 import {
     AUTO_COLOR, type Bounds, boundsIntersect, createImage, createStroke,
     DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, HIGHLIGHTER_ALPHA, type InkDocument,
-    type InkImage, type InkLayout, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
+    type InkImage, type InkLayout, type InkNoteBox, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
     serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
 } from "./ink_document";
@@ -191,6 +191,8 @@ export default class InkSurface {
     private nextOrder = 0;
     /** The text boxes, which `TextBoxLayer` shows and changes. The surface only saves them. */
     private texts: InkTextBox[] = [];
+    /** The note boxes, which `NoteBoxLayer` shows and changes. The surface only saves them. */
+    private notes: InkNoteBox[] = [];
     /** What the loaded document holds that this build does not read, for `serialize()` to write back. */
     private opaque: OpaqueObject[] = [];
     private extra: Record<string, unknown> | undefined;
@@ -384,13 +386,14 @@ export default class InkSurface {
             this.index.add(stroke);
         }
         this.texts = doc.texts ?? [];
+        this.notes = doc.notes ?? [];
         const images = doc.images ?? [];
         this.images.load(images);
         this.selection.clear();
         this.opaque = doc.opaque ?? [];
         this.extra = doc.extra;
         this.nextOrder = 0;
-        for (const { order } of [ ...doc.strokes, ...images, ...this.texts, ...this.opaque ]) {
+        for (const { order } of [ ...doc.strokes, ...images, ...this.texts, ...this.notes, ...this.opaque ]) {
             this.nextOrder = Math.max(this.nextOrder, Math.floor(order) + 1);
         }
         this.generation++;
@@ -434,6 +437,7 @@ export default class InkSurface {
             strokes: this.strokes,
             images: this.images.getAll(),
             texts: this.texts,
+            notes: this.notes,
             opaque: this.opaque,
             sheets: this.pages.sizes,
             extra: this.extra
@@ -784,7 +788,7 @@ export default class InkSurface {
             ? { minX: sheet.x, minY: 0, maxX: sheet.x + sheet.width }
             : { minX: Infinity, minY: Infinity, maxX: -Infinity };
         if (this.layout === "infinite") {
-            if (!this.strokes.size && !this.images.size && !this.texts.length) {
+            if (!this.strokes.size && !this.images.size && !this.texts.length && !this.notes.length) {
                 return { x: width / 2, y: height / 2, zoom: 1 };
             }
             for (const item of this.getItems()) {
@@ -1342,6 +1346,9 @@ export default class InkSurface {
         for (const { x, y, width } of this.texts) {
             yield { bounds: { minX: x, minY: y, maxX: x + width, maxY: y } };
         }
+        for (const { x, y, width, height } of this.notes) {
+            yield { bounds: { minX: x, minY: y, maxX: x + width, maxY: y + height } };
+        }
     }
 
     /** Adds an empty page after the last one holding an object, or drops the pages after it. */
@@ -1508,6 +1515,16 @@ export default class InkSurface {
             });
         }
         this.texts = texts;
+        this.updatePageCount();
+        this.options.onChange();
+    }
+
+    getNoteBoxes() {
+        return this.notes;
+    }
+
+    setNoteBoxes(notes: InkNoteBox[]) {
+        this.notes = notes;
         this.updatePageCount();
         this.options.onChange();
     }

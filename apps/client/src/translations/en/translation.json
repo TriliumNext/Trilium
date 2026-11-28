@@ -4424,6 +4424,8 @@
     "text": "Text",
     "text_box_empty": "Double-click to type",
     "delete_text_box": "Remove text box",
+    "open_note_box": "Open note in a new tab",
+    "delete_note_box": "Remove note",
     "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
     "technical_info": "Technical information",
     "technical_info_fps": "{{fps}} frames per second",

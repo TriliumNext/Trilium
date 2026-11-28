@@ -164,9 +164,9 @@ export default function TextBoxLayer({
     );
 }
 
-/** Whether `target` is inside a text box, whose keys and presses are not the surface's. */
+/** Whether `target` is inside a text box or a note box, whose keys and presses are not the surface's. */
 export function isInTextBox(target: EventTarget | null) {
-    return target instanceof Element && !!target.closest(".handwriting-text-box");
+    return target instanceof Element && !!target.closest(".handwriting-text-box, .handwriting-note-box");
 }
 
 /** Whether `target` is in a toolbar or a panel of the text editor, which float outside the box. */
@@ -307,11 +307,11 @@ function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) 
  * Returns the `pointerdown` handler of a handle that drags a box. `onDrag` gets how far the
  * pointer went since the press, in world units, and the box as it was at the press.
  */
-function useDrag(getZoom: () => number, onDrag: (dx: number, dy: number, start: InkTextBox) => void) {
+export function useDrag<T = InkTextBox>(getZoom: () => number, onDrag: (dx: number, dy: number, start: T) => void) {
     const onDragRef = useRef(onDrag);
     onDragRef.current = onDrag;
 
-    return (e: TargetedPointerEvent<HTMLElement>, start: InkTextBox) => {
+    return (e: TargetedPointerEvent<HTMLElement>, start: T) => {
         const handle = e.currentTarget;
         const { clientX, clientY, pointerId } = e;
         e.preventDefault();

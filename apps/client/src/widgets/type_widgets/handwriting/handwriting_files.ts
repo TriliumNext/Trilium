@@ -1,11 +1,28 @@
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 
 import server from "../../../services/server";
+import { type DragData, TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
 import type InkSurface from "./ink_surface";
 
 /** The image files of a paste or a drop. */
 export function getImageFiles(data: DataTransfer | null | undefined) {
     return [ ...(data?.files ?? []) ].filter((file) => file.type.startsWith("image/"));
+}
+
+/** The IDs of the notes that a drag from the note tree carries, as JSON under the `text` type. */
+export function getDroppedNoteIds(data: DataTransfer | null | undefined) {
+    if (!data?.types.includes(TREE_CLIPBOARD_TYPE)) return [];
+    let dragged: unknown;
+    try {
+        dragged = JSON.parse(data.getData("text"));
+    } catch {
+        return [];
+    }
+    const noteIds: string[] = [];
+    for (const entry of Array.isArray(dragged) ? dragged as Partial<DragData>[] : []) {
+        if (typeof entry?.noteId === "string") noteIds.push(entry.noteId);
+    }
+    return noteIds;
 }
 
 /** Uploads `file` as an image attachment of the note and returns the URL that serves it. */

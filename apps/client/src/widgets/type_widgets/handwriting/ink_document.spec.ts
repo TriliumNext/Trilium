@@ -183,6 +183,23 @@ describe("ink document", () => {
         ]);
     });
 
+    it("saves the note boxes with their note and their size, and leaves out one it cannot read", () => {
+        const box = { id: "n1", order: 0, noteId: "abc_123", x: 10.04, y: 20, width: 480, height: 320 };
+        const saved = serializeInkDocument({ paper: "blank", strokes: [], notes: [ box ] });
+        expect(JSON.parse(saved).objects).toEqual([ { o: "note", id: "n1", noteId: "abc_123", x: 10, y: 20, w: 480, h: 320 } ]);
+        expect(parseInkDocument(saved).notes).toEqual([ { ...box, x: 10 } ]);
+
+        const unread = [
+            { o: "note", id: "a", noteId: "bad id", x: 0, y: 0, w: 100, h: 100 },
+            { o: "note", id: "b", x: 0, y: 0, w: 100, h: 100 },
+            { o: "note", id: "c", noteId: "abc", x: 0, y: 0, w: 0, h: 100 }
+        ];
+        const doc = parseInkDocument(JSON.stringify({ version: 2, objects: unread }));
+        expect(doc.notes).toEqual([]);
+        // A save writes back what this build did not read.
+        expect(doc.opaque?.map(({ json }) => JSON.parse(json))).toEqual(unread);
+    });
+
     it("lists the strokes, the images and the text boxes as one, in drawing order", () => {
         const url = "api/attachments/abc/image/a.png";
         const under = makeStroke([ 1, 2, 0.5 ], 0);

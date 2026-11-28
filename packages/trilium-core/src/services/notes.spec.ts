@@ -714,6 +714,21 @@ describe("notes service (real DB)", () => {
         });
     });
 
+    describe("handwriting note boxes", () => {
+        it("relates a handwriting note to the notes its note boxes show", () => {
+            const target = createNote("root", { title: "spec-ink-included" });
+            const sheet = (objects: unknown[]) => JSON.stringify({ version: 2, paper: "blank", layout: "infinite", objects });
+            const ink = createNote("root", { title: "spec-ink-boxes", type: "code", mime: HANDWRITING_MIME, content: sheet([]) });
+            const links = () => ink.note.getRelations().filter((r) => r.name === "includeNoteLink" && !r.isDeleted).map((r) => r.value);
+
+            const box = { o: "note", id: "n", noteId: target.note.noteId, x: 0, y: 0, w: 480, h: 320 };
+            getContext().init(() => saveLinks(ink.note, sheet([ box, { o: "note", id: "m" }, { o: "image", noteId: target.note.noteId } ])));
+            expect(links()).toEqual([ target.note.noteId ]);
+            getContext().init(() => saveLinks(ink.note, sheet([])));
+            expect(links()).toEqual([]);
+        });
+    });
+
     describe("handwriting images", () => {
         const sheet = (...urls: string[]) => {
             const pdfs = urls.filter((url) => url.endsWith("/open"));
