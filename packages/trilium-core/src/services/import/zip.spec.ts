@@ -830,6 +830,35 @@ describe("processNoteContent", () => {
         expect(JSON.parse(String(broken?.getContent()))).not.toHaveProperty("pdfs");
     });
 
+    it("keeps the pages of a Xournal++ entry blank when its PDF is missing, and a PDF no drawing took as a note", async () => {
+        const xopp = (background: string, layer: string) => Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="792" height="612">`
+            + `<background type="pdf" ${background} pageno="1ll"/><layer>${layer}</layer></page></xournal>`
+        )));
+        const stroke = `<stroke tool="pen" color="#000000ff" width="1.5">0 0 3 0</stroke>`;
+        const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
+        const { rootNote } = await testImportBuffer(await createZipBuffer({
+            // The PDF stayed on the computer of the author.
+            "Lab/Missing.xopp": xopp(`domain="absolute" filename="/home/me/missing.pdf"`, stroke),
+            // A folder holds the name of the PDF.
+            "Lab/Folder.xopp": xopp(`domain="attach" filename="bg.pdf"`, stroke),
+            "Lab/Folder.xopp.bg.pdf/": "",
+            // The PDF comes first, and the document holds no ink, so it stays a file.
+            "Lab/blank.pdf": pdf,
+            "Lab/Blank.xopp": xopp(`domain="absolute" filename="C:\\blank.pdf"`, "")
+        }), "import-xournal-pdf-missing", { drawingImportedAsHandwriting: true });
+
+        const folder = rootNote.getChildNotes().find((n) => n.title === "Lab");
+        const child = (title: string) => folder?.getChildNotes().find((n) => n.title === title);
+        for (const title of [ "Missing", "Folder" ]) {
+            expect(child(title)?.getAttachments()).toEqual([]);
+            expect(JSON.parse(String(child(title)?.getContent()))).toMatchObject({ layout: "pages", sheets: [ [ 1056, 816 ] ] });
+            expect(JSON.parse(String(child(title)?.getContent()))).not.toHaveProperty("pdfs");
+        }
+        expect(child("Blank.xopp")?.type).toBe("file");
+        expect(child("blank")).toMatchObject({ type: "file", mime: "application/pdf" });
+    });
+
     it("imports a CSV entry as a plain file note when the spreadsheet option is off", async () => {
         const zipBuffer = await createZipBuffer({ "csv_as_file_sample.csv": "a,b\r\n1,2" });
         const { rootNote } = await testImportBuffer(zipBuffer, "import-csv-off", { spreadsheetImportedAsSpreadsheet: false });
