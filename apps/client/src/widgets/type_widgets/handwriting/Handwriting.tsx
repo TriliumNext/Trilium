@@ -41,6 +41,19 @@ import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
 /** The view of each note left in this session, which reopening the note shows again. */
 const sessionViews = new Map<string, InkView>();
 
+/**
+ * The clipboard format of strokes and images copied from a handwriting note: the JSON of
+ * `ClipboardInk`.
+ */
+const INK_CLIPBOARD_TYPE = "application/x-trilium-handwriting";
+
+interface ClipboardInk {
+    /** The note copied from, as only that note can show its images. */
+    noteId: string | undefined;
+    /** The content that `InkSurface.copySelection()` returns. */
+    content: string;
+}
+
 /** The version of the thumbnail that each save sends. */
 const thumbnailVersions = new WeakMap<SavedData, number>();
 
@@ -67,7 +80,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
         zoom: 1, paper: "ruled", layout: "pages", canUndo: false, canRedo: false, penErasing: false,
-        page: 0, pageCount: 1, hasSelection: false, pdfs: []
+        page: 0, pageCount: 1, hasSelection: false, selectionStyle: undefined, pdfs: []
     });
     /** Whether a later build saved the note, which this one shows and does not save. */
     const [ isNewer, setNewer ] = useState(false);
@@ -86,6 +99,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
      * button of the pen erases.
      */
     let activeTool: NoteTool = tool;
+    /** The look of the selected strokes, which the rail changes while the select tool is picked. */
+    const selectionStyle = tool === "select" && !isReadOnly ? state.selectionStyle : undefined;
     if (spaceHeld) activeTool = "pan";
     else if (state.penErasing && inkTool) activeTool = "eraser";
 
@@ -246,6 +261,32 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         setInkSettings((current) => ({ ...current, [inkTool]: { ...current[inkTool], ...changes } }));
     }
 
+    /** Puts the selected strokes and images on the clipboard of `e`; `cut` removes them. */
+    function copySelection(e: ClipboardEvent, cut: boolean) {
+        const content = surfaceRef.current?.copySelection();
+        if (isInTextBox(e.target) || !content || !e.clipboardData) return;
+        const data: ClipboardInk = { noteId: note?.noteId, content };
+        e.clipboardData.setData(INK_CLIPBOARD_TYPE, JSON.stringify(data));
+        e.preventDefault();
+        if (cut && !isReadOnly) surfaceRef.current?.deleteSelection();
+    }
+
+    /** Adds the strokes and images on the clipboard of `e`, and returns whether it held any. */
+    function pasteInk(e: ClipboardEvent) {
+        const raw = e.clipboardData?.getData(INK_CLIPBOARD_TYPE);
+        if (!raw || !surfaceRef.current) return false;
+        let data: Partial<ClipboardInk>;
+        try {
+            data = JSON.parse(raw);
+        } catch {
+            return false;
+        }
+        if (typeof data.content !== "string") return false;
+        if (!surfaceRef.current.paste(data.content, data.noteId === note?.noteId)) return false;
+        setTool("select");
+        return true;
+    }
+
     function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
         if (isInTextBox(e.target)) return;
         // Only on the surface itself, so that the space bar still presses a toolbar button that
@@ -271,6 +312,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             surfaceRef.current?.deleteSelection();
         } else if (state.hasSelection && e.key === "Escape") {
             surfaceRef.current?.clearSelection();
+        } else if (modifier && !e.altKey && !e.shiftKey && key === "a") {
+            setTool("select");
+            surfaceRef.current?.selectAll();
+        } else if (modifier && !e.altKey && !e.shiftKey && key === "d" && state.hasSelection) {
+            surfaceRef.current?.duplicateSelection();
         } else if (modifier && !e.altKey && key === "z") {
             if (e.shiftKey) surfaceRef.current?.redo();
             else surfaceRef.current?.undo();
@@ -280,7 +326,10 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             handled = false;
         } else if (e.key === "[" || e.key === "]") {
             const step = e.key === "]" ? SIZE_STEP : -SIZE_STEP;
-            updateInk({ size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, size + step)) });
+            const current = selectionStyle?.size ?? size;
+            const next = { size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, current + step)) };
+            if (selectionStyle) surfaceRef.current?.restyleSelection(next);
+            else updateInk(next);
         } else {
             const match = TOOLS.find((item) => item.key === key && !!item.shift === e.shiftKey);
             if (match) setTool(match.tool);
@@ -306,8 +355,14 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             onPointerDown={(e) => {
                 if (!isInTextBox(e.target)) containerEl?.focus({ preventScroll: true });
             }}
+            onCopy={(e) => copySelection(e, false)}
+            onCut={(e) => copySelection(e, true)}
             onPaste={(e) => {
-                if (isInTextBox(e.target)) return;
+                if (isInTextBox(e.target) || isReadOnly) return;
+                if (pasteInk(e)) {
+                    e.preventDefault();
+                    return;
+                }
                 const files = getImageFiles(e.clipboardData);
                 if (!files.length || isReadOnly) return;
                 e.preventDefault();
@@ -380,6 +435,14 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 <InkRail tool={inkTool} color={color} size={size} onChange={updateInk} />
             )}
             {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} onChange={setEraserMode} />}
+            {selectionStyle && (
+                <InkRail
+                    tool={selectionStyle.tool}
+                    color={selectionStyle.color}
+                    size={selectionStyle.size}
+                    onChange={(changes) => surfaceRef.current?.restyleSelection(changes)}
+                />
+            )}
 
             {/* The browser's own file choosers, which the items of `InsertMenu` open. */}
             <FormFileUpload

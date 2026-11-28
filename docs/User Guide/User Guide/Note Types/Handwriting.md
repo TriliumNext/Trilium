@@ -76,6 +76,29 @@ A shape drawn by hand can be turned into a clean one. Draw the shape in a single
 > [!NOTE]
 > Writing a large letter such as "O" and resting the pen at its end turns it into an ellipse. Lift the pen without pausing to keep the letter as written.
 
+## Selecting
+
+The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and images to move, resize, copy, restyle or delete them together.
+
+*   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
+*   To select a single stroke or image, press it. Ink lies over images, so pressing ink on an image selects the ink.
+*   To add to the selection, hold <kbd>Shift</kbd> while drawing the loop or pressing a stroke or an image. Pressing a selected one with <kbd>Shift</kbd> held takes it out of the selection.
+*   To select everything, press <kbd>Ctrl</kbd>+<kbd>A</kbd>.
+*   To let go of the selection, press <kbd>Esc</kbd> or start a loop outside it.
+*   On a touch screen, a finger drags a stroke or an image but moves the page elsewhere, unless _Finger drawing_ is turned on, in which case it draws the loop.
+
+A box with handles at its corners and a bar above it surrounds the selection.
+
+*   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke or an image that is not selected yet can be pressed and dragged at once.
+*   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it.
+*   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
+*   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
+*   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from.
+*   While strokes are selected, the rail on the side of the note shows their color and thickness. Choosing a color or a thickness there, or pressing <kbd>[</kbd> and <kbd>]</kbd>, changes all the selected strokes. Selected highlighter strokes take the width that the highlighter draws at that thickness.
+*   Moving, resizing, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
+
+Text boxes are not part of a selection; they are moved and deleted on their own (see _Text boxes_ below).
+
 ## Images
 
 A picture, such as a photo of an exercise or a screenshot of a slide, can be placed on the paper and written over. Images always lie under the ink.
@@ -83,10 +106,8 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   To add an image, press the <span class="tn-icon bx bx-plus"></span> _Insert_ button of the toolbar, select _Image_ and choose one or more files. On a phone or a tablet, the file chooser also offers the camera.
 *   Alternatively, paste an image from the clipboard with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drag an image file onto the note.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
-*   To select an image later, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and press the image. With this tool, a drag that starts outside the images moves the page.
-*   To move the selected image, drag it, or drag the <span class="tn-icon bx bx-move"></span> bar above it. To resize it, drag one of the handles at its corners; the image keeps its proportions.
-*   To delete the selected image, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar above it.
-*   Adding, moving, resizing and deleting an image are undone and redone like ink.
+*   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
+*   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
 In a dark theme, images are shown with their colors inverted, as the paper is: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. A photo therefore looks like a negative in a dark theme.
@@ -153,14 +174,17 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>V</kbd> | Select the select tool. |
 | <kbd>H</kbd> | Select the pan tool. |
 | <kbd>T</kbd> | Select the text tool. |
-| <kbd>[</kbd> and <kbd>]</kbd> | Make the line thinner or thicker. |
+| <kbd>[</kbd> and <kbd>]</kbd> | Make the line, or the selected strokes, thinner or thicker. |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo. |
-| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Add the image on the clipboard. |
-| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selected image. |
+| <kbd>Ctrl</kbd>+<kbd>A</kbd> | Select all the strokes and images. |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>X</kbd> | Copy or cut the selection. |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Paste the strokes and images, or add the image, on the clipboard. |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Duplicate the selection. |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection. |
 | <kbd>Space</kbd> (held) | Move the page by dragging with the pen or the mouse. |
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
-| <kbd>Esc</kbd> | Deselect the image, or leave fullscreen. |
+| <kbd>Esc</kbd> | Let go of the selection, or leave fullscreen. |
 
 ## Converting a canvas note
 
@@ -213,9 +237,9 @@ The panel stays on for every handwriting note until the application is reloaded.
 
 ## Limitations
 
-*   It is not possible to select, move or recolor ink that is already on the page.
+*   A selection cannot be rotated, and its strokes and images keep their place in the drawing order when they are moved.
 *   Where a highlighter stroke crosses itself, erasing a part of it can leave two pieces that overlap, which show darker where they do.
-*   A shape becomes ordinary ink once the pen is lifted, so it cannot be resized or moved afterwards.
+*   A shape becomes ordinary ink once the pen is lifted: it can be moved and resized with the _Select_ tool like any ink, but not reshaped.
 *   An arrow is recognized only when it is drawn in a single stroke, in the order described above.
 *   Handwriting is not converted to text, so [search](../Basic%20Concepts%20and%20Features/Navigation/Search.md) does not find what is written.
 *   Outside the note itself, only a picture of the first page is shown (see _Previews_ above), and a handwriting note [shared](../Advanced%20Usage/Sharing.md) on a page of its own is not displayed.

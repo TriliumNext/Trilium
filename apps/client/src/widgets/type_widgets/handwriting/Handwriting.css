@@ -40,7 +40,7 @@
             cursor: text;
         }
 
-        .handwriting-image-box {
+        .handwriting-selection-box {
             position: absolute;
             outline: 2px solid var(--main-link-color, #4d99e6);
             pointer-events: none;
@@ -55,7 +55,34 @@
             }
         }
 
-        .handwriting-image-handle {
+        .handwriting-selection-picture {
+            position: absolute;
+            pointer-events: none;
+        }
+
+        .handwriting-lasso {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+            pointer-events: none;
+
+            &[hidden] {
+                display: none;
+            }
+
+            path {
+                fill: color-mix(in srgb, var(--main-link-color, #4d99e6) 6%, transparent);
+                stroke: var(--main-link-color, #4d99e6);
+                stroke-width: 1.5px;
+                stroke-dasharray: 6 4;
+                stroke-linejoin: round;
+                animation: handwriting-lasso-ants 0.5s linear infinite;
+            }
+        }
+
+        .handwriting-selection-handle {
             position: absolute;
             width: 14px;
             height: 14px;
@@ -308,5 +335,11 @@
         .handwriting-pages {
             --overlay-group-inset-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
         }
+    }
+}
+
+@keyframes handwriting-lasso-ants {
+    to {
+        stroke-dashoffset: -10;
     }
 }

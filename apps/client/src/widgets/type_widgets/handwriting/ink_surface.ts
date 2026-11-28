@@ -2,17 +2,21 @@ import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/c
 
 import { isIOS } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, createImage, createStroke, DEFAULT_PRESSURE_SENSITIVITY, getStrokePath,
-    HIGHLIGHTER_ALPHA, type InkDocument, type InkImage, type InkLayout, type InkTextBox, type InkTool,
-    type InkView, MAX_SHEETS, type OpaqueObject,
-    getPdfUrls, PageLayout, type PaperStyle, type SheetSpec, serializeInkDocument, serializeStroke, splitStroke, type Stroke,
-    strokeHitsSegment, StrokeIndex
+    AUTO_COLOR, type Bounds, boundsIntersect, createImage, createStroke,
+    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, HIGHLIGHTER_ALPHA, type InkDocument,
+    type InkImage, type InkLayout, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
+    type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
+    serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
 } from "./ink_document";
 import ImageLayer, { type Picture, placeImage } from "./ink_images";
 import PdfLayer, { type PdfPages } from "./ink_pdf";
 import LiveStroke from "./ink_live_stroke";
 import type { MeasuredTextBox } from "./ink_text";
 import { DESK_ALPHA, drawPaper, type PaperScene } from "./ink_paper";
+import SelectionLayer, {
+    getBounds, getMoveTransform, isImageInLasso, isStrokeInLasso, type Lasso, recreateStroke,
+    type SelectableObject, type SelectionTransform, transformImage, transformStroke
+} from "./ink_selection";
 import InkThumbnail from "./ink_thumbnail";
 import TileLayer from "./ink_tiles";
 
@@ -33,10 +37,22 @@ export interface InkSurfaceState {
     /** The index of the page that fills most of the view, counted from zero. */
     page: number;
     pageCount: number;
-    /** Whether an image is selected. */
+    /** Whether the select tool has picked strokes or images. */
     hasSelection: boolean;
+    /** The look of the selected strokes, if any, for the rail that changes it. */
+    selectionStyle: SelectionStyle | undefined;
     /** Whether the note has a PDF as its paper. */
     pdfs: string[];
+}
+
+/**
+ * The look of the selected strokes: the highlighter when all are, the color they share, if any, and
+ * the thickness of the first, as the rail of their tool shows it.
+ */
+export interface SelectionStyle {
+    tool: InkTool;
+    color: string | undefined;
+    size: number;
 }
 
 interface InkSurfaceOptions {
@@ -87,11 +103,15 @@ export interface InkStats {
     strokeDrawTime: number | undefined;
 }
 
-type Mode = "idle" | "draw" | "erase" | "image" | "pan" | "pinch";
+type Mode = "idle" | "draw" | "erase" | "lasso" | "transform" | "pan" | "pinch";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 const ERASER_RADIUS = 8;
+/** How far from a stroke, in CSS pixels, a tap of the select tool picks it. */
+const HIT_RADIUS = 6;
+/** How far a duplicate, or a copy pasted beside its original, lies from it, in world units. */
+const COPY_OFFSET = 24;
 /** How much wider than the pen at the same thickness the highlighter draws. */
 export const HIGHLIGHTER_WIDTH_FACTOR = 5;
 /** The bit of `PointerEvent.buttons` that a pen sets while its eraser end touches the screen. */
@@ -164,6 +184,7 @@ export default class InkSurface {
     private strokes = new Set<Stroke>();
     private index = new StrokeIndex();
     private images: ImageLayer;
+    private selection: SelectionLayer;
     private pdf: PdfLayer;
     private thumbnail: InkThumbnail;
     /** The `order` of the next object, over every object of the note. */
@@ -230,6 +251,8 @@ export default class InkSurface {
     /** The strokes that the erase in progress removed, and the pieces of them it left. */
     private erased: Stroke[] = [];
     private erasePieces = new Set<Stroke>();
+    /** Whether the lasso in progress adds to the selection, as Shift was held when it began. */
+    private lassoAdds = false;
     private lastX = 0;
     private lastY = 0;
     private panRemainderX = 0;
@@ -254,19 +277,24 @@ export default class InkSurface {
         this.eraserRing.className = "handwriting-eraser-ring";
         this.eraserRing.hidden = true;
         container.append(this.eraserRing);
-        this.images = new ImageLayer(container, {
+        this.images = new ImageLayer({
             loadImage: async (url) => this.options.loadImage?.(url),
-            toWorld: (clientX, clientY) => this.toWorld(clientX, clientY),
+            redrawBounds: (bounds) => this.redrawBounds(bounds)
+        });
+        this.selection = new SelectionLayer(container, {
             getView: () => this.getView(),
+            getDpr: () => this.dpr,
             redrawBounds: (bounds) => this.redrawBounds(bounds),
-            onChange: (before, after) => {
-                this.thumbnail.markChanged(before);
-                this.thumbnail.markChanged(after);
-                this.pushHistory({ added: [], removed: [], addedImages: [ after ], removedImages: [ before ] });
-                this.updatePageCount();
-                this.options.onChange();
+            paint: (ctx, strokes, images) => {
+                for (const image of images) {
+                    this.images.drawImage(ctx, image, this.autoColor, this.isDark);
+                }
+                for (const stroke of strokes) {
+                    this.fillStroke(ctx, stroke);
+                }
             },
             onSelectionChange: () => this.reportState(),
+            onDuplicate: () => this.duplicateSelection(),
             onDelete: () => this.deleteSelection()
         });
         this.pdf = new PdfLayer({
@@ -325,7 +353,7 @@ export default class InkSurface {
         clearInterval(this.gestureTimer);
         this.tiles.destroy();
         this.eraserRing.remove();
-        this.images.destroy();
+        this.selection.destroy();
         this.pdf.destroy();
     }
 
@@ -333,10 +361,10 @@ export default class InkSurface {
         return this.currentTool;
     }
 
-    /** Picks the tool. Only the select tool keeps an image selected. */
+    /** Picks the tool. Only the select tool keeps a selection. */
     set tool(tool: SurfaceTool) {
         this.currentTool = tool;
-        if (tool !== "select") this.images.select(undefined);
+        if (tool !== "select") this.selection.clear();
     }
 
     get readOnly() {
@@ -345,7 +373,7 @@ export default class InkSurface {
 
     set readOnly(readOnly: boolean) {
         this.isReadOnly = readOnly;
-        if (readOnly) this.images.select(undefined);
+        if (readOnly) this.selection.clear();
     }
 
     load(doc: InkDocument) {
@@ -358,6 +386,7 @@ export default class InkSurface {
         this.texts = doc.texts ?? [];
         const images = doc.images ?? [];
         this.images.load(images);
+        this.selection.clear();
         this.opaque = doc.opaque ?? [];
         this.extra = doc.extra;
         this.nextOrder = 0;
@@ -489,7 +518,7 @@ export default class InkSurface {
         this.pageCount = this.countPages();
         this.cancelZoomSettle();
         this.redrawAll();
-        this.images.updateBox();
+        this.selection.updateBox();
         this.reportState();
     }
 
@@ -514,22 +543,164 @@ export default class InkSurface {
         });
         this.pushHistory({ added: [], removed: [], addedImages: [ image ] });
         this.applyHistory([], [], [ image ]);
-        this.images.select(image);
+        this.selection.set([ image ]);
         this.options.onChange();
     }
 
-    /** Removes the selected image from the note. */
+    //#region Selection
+
+    /** Removes the selected strokes and images from the note. */
     deleteSelection() {
-        const image = this.images.selection;
-        if (!image || this.images.isDragging) return;
-        this.pushHistory({ added: [], removed: [], removedImages: [ image ] });
-        this.applyHistory([], [], [], [ image ]);
+        if (this.selection.isEmpty || this.selection.isDragging) return;
+        const { strokes, images } = this.selection.getObjects();
+        this.pushHistory({ added: [], removed: strokes, removedImages: images });
+        this.applyHistory([], strokes, [], images);
         this.options.onChange();
     }
 
     clearSelection() {
-        this.images.select(undefined);
+        this.selection.clear();
     }
+
+    /** Selects every stroke and image of the note. */
+    selectAll() {
+        this.selection.set([ ...this.strokes, ...this.images.getAll() ]);
+    }
+
+    /** Adds a copy of the selected strokes and images beside them, on top, and selects it. */
+    duplicateSelection() {
+        if (this.selection.isEmpty || this.selection.isDragging) return;
+        const { strokes, images } = this.selection.getObjects();
+        this.addCopies(strokes, images, getMoveTransform(COPY_OFFSET, COPY_OFFSET));
+    }
+
+    /**
+     * Returns the selected strokes and images as the content of a note, for `paste()` to add to
+     * this note or another, or `undefined` for an empty selection.
+     */
+    copySelection() {
+        if (this.selection.isEmpty) return undefined;
+        const { strokes, images } = this.selection.getObjects();
+        return serializeInkDocument({ paper: this.paper, layout: "infinite", strokes, images });
+    }
+
+    /**
+     * Adds a copy of the strokes, and `withImages`, of the images of `content`, from
+     * `copySelection()`, on top of the note, and selects it. The copy keeps its place when it is
+     * in view, beside its original if the note still holds it, and goes to the middle of the view
+     * otherwise. Returns whether `content` held anything to add.
+     */
+    paste(content: string, withImages: boolean) {
+        if (this.readOnly) return false;
+        const doc = parseInkDocument(content);
+        const strokes = doc.strokes;
+        const images = withImages ? doc.images ?? [] : [];
+        const bounds = getBounds([ ...strokes, ...images ]);
+        if (!bounds) return false;
+
+        const view = this.getCenterView();
+        const halfWidth = this.viewWidth / this.dpr / view.zoom / 2;
+        const halfHeight = this.viewHeight / this.dpr / view.zoom / 2;
+        const visible = {
+            minX: view.x - halfWidth, minY: view.y - halfHeight,
+            maxX: view.x + halfWidth, maxY: view.y + halfHeight
+        };
+        let transform = getMoveTransform(0, 0);
+        if (!boundsIntersect(bounds, visible)) {
+            const middleX = (bounds.minX + bounds.maxX) / 2;
+            const middleY = (bounds.minY + bounds.maxY) / 2;
+            transform = getMoveTransform(view.x - middleX, view.y - middleY);
+        } else {
+            const ids = new Set([ ...this.strokes, ...this.images.getAll() ].map(({ id }) => id));
+            if ([ ...strokes, ...images ].some(({ id }) => ids.has(id))) {
+                transform = getMoveTransform(COPY_OFFSET, COPY_OFFSET);
+            }
+        }
+        this.addCopies(strokes, images, transform);
+        return true;
+    }
+
+    /**
+     * Changes the color or the thickness of the selected strokes, in one step to undo. A
+     * highlighter stroke takes the thickness that the highlighter draws at `size`.
+     */
+    restyleSelection({ color, size }: { color?: string, size?: number }) {
+        const { strokes } = this.selection.getObjects();
+        if (!strokes.length || this.selection.isDragging) return;
+        const restyled = strokes.map((stroke) => recreateStroke(stroke, {
+            ...(color !== undefined && { color }),
+            ...(size !== undefined && {
+                size: stroke.tool === "highlighter" ? size * HIGHLIGHTER_WIDTH_FACTOR : size
+            })
+        }));
+        this.pushHistory({ added: restyled, removed: strokes });
+        this.applyHistory(restyled, strokes);
+        this.options.onChange();
+    }
+
+    /** Adds copies of `strokes` and `images`, changed by `transform`, and selects them. */
+    private addCopies(strokes: Stroke[], images: InkImage[], transform: SelectionTransform) {
+        const at = Date.now();
+        const byOrder = (a: SelectableObject, b: SelectableObject) => a.order - b.order;
+        const copiedStrokes = [ ...strokes ].sort(byOrder).map((stroke) => createStroke({
+            ...transformStroke(stroke, transform), id: undefined, at, order: this.takeOrder()
+        }));
+        const copiedImages = [ ...images ].sort(byOrder).map((image) => createImage({
+            ...transformImage(image, transform), id: undefined, at, order: this.takeImageOrder()
+        }));
+        this.pushHistory({ added: copiedStrokes, removed: [], addedImages: copiedImages });
+        this.applyHistory(copiedStrokes, [], copiedImages);
+        this.selection.set([ ...copiedStrokes, ...copiedImages ]);
+        this.options.onChange();
+    }
+
+    /** Applies `transform` to the selected strokes and images, in one step to undo. */
+    private transformSelection(transform: SelectionTransform) {
+        const { strokes, images } = this.selection.getObjects();
+        const movedStrokes = strokes.map((stroke) => transformStroke(stroke, transform));
+        const movedImages = images.map((image) => transformImage(image, transform));
+        this.pushHistory({
+            added: movedStrokes, removed: strokes, addedImages: movedImages, removedImages: images
+        });
+        this.applyHistory(movedStrokes, strokes, movedImages, images);
+        this.options.onChange();
+    }
+
+    /** Selects what `lasso` encloses, or with `add`, adds it to the selection. */
+    private selectInLasso(lasso: Lasso, add: boolean) {
+        const strokes = this.index.query(lasso.bounds)
+            .filter((stroke) => isStrokeInLasso(stroke, lasso));
+        const images = this.images.getAll().filter((image) => isImageInLasso(image, lasso));
+        if (add) this.selection.add([ ...strokes, ...images ]);
+        else this.selection.set([ ...strokes, ...images ]);
+    }
+
+    /** The topmost stroke within `HIT_RADIUS` of a point in world units, else the topmost image. */
+    private hitObject(x: number, y: number): SelectableObject | undefined {
+        const radius = HIT_RADIUS / this.zoom;
+        const around = { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius };
+        let hit: Stroke | undefined;
+        for (const stroke of this.index.query(around)) {
+            if (hit && stroke.order < hit.order) continue;
+            if (strokeHitsSegment(stroke, x, y, x, y, radius)) hit = stroke;
+        }
+        return hit ?? this.images.hit(x, y);
+    }
+
+    /** The look of the selected strokes, or `undefined` for none. */
+    private getSelectionStyle(): SelectionStyle | undefined {
+        const strokes = [ ...this.selection.strokes ];
+        if (!strokes.length) return undefined;
+        const isHighlighter = strokes.every((stroke) => stroke.tool === "highlighter");
+        const tool = isHighlighter ? "highlighter" : "pen";
+        const first = strokes.find((stroke) => stroke.tool === tool) ?? strokes[0];
+        const isOneColor = strokes.every((stroke) => stroke.color === first.color);
+        const factor = first.tool === "highlighter" ? HIGHLIGHTER_WIDTH_FACTOR : 1;
+        const size = first.size / factor;
+        return { tool, color: isOneColor ? first.color : undefined, size };
+    }
+
+    //#endregion
 
     /** Returns the picture that previews show, or `undefined` while the saved one is current. */
     exportThumbnail() {
@@ -595,7 +766,7 @@ export default class InkSurface {
         this.cancelZoomSettle();
         this.redrawAll();
         this.liveStroke.redraw();
-        this.images.updateBox();
+        this.selection.updateBox();
         this.options.onViewChange?.();
         this.reportState();
     }
@@ -726,11 +897,11 @@ export default class InkSurface {
         if (this.mode !== "idle") return;
         if (e.pointerType === "pen") {
             if (this.pans() || (e.buttons & PEN_MIDDLE_BUTTON)) this.begin("pan", e);
-            else this.begin(this.selects() ? this.selectMode(e) : this.inkMode(e), e);
+            else this.beginTool(e);
         } else if (e.button === 1 || (e.button === 0 && this.pans())) {
             this.begin("pan", e);
         } else if (e.button === 0) {
-            this.begin(this.selects() ? this.selectMode(e) : this.inkMode(e), e);
+            this.beginTool(e);
         }
     }
 
@@ -772,7 +943,7 @@ export default class InkSurface {
             return;
         }
         if (this.mode !== "idle") return;
-        if (this.selects()) this.begin(this.selectMode(e), e);
+        if (this.selects()) this.beginTool(e);
         else this.begin(this.fingerDrawing && !this.pans() ? this.inkMode(e) : "pan", e);
     }
 
@@ -807,14 +978,42 @@ export default class InkSurface {
         return this.readOnly || this.spacePanning || this.tool === "pan";
     }
 
-    /** Whether a pen, a mouse or a finger selects and drags images. */
+    /** Whether a pen, a mouse or a finger selects and drags strokes and images. */
     private selects() {
         return this.tool === "select" && !this.pans();
     }
 
-    /** Starts dragging the image under the pointer of `e`. On no image, the pointer pans. */
-    private selectMode(e: PointerEvent): Mode {
-        return this.images.begin(e) ? "image" : "pan";
+    /** Starts the gesture of the tool: drawing, erasing or that of `selectMode()`. */
+    private beginTool(e: PointerEvent) {
+        const mode = this.selects() ? this.selectMode(e) : this.inkMode(e);
+        if (mode) this.begin(mode, e);
+    }
+
+    /**
+     * Starts the gesture of the select tool for the pointer of `e`. On the selection, its bar or
+     * a handle, it drags the selection. On a stroke or an image, it selects it and drags it, and
+     * with Shift, adds it to the selection or takes it out. Elsewhere it draws a lasso, which with
+     * Shift adds to the selection, except that a finger pans unless fingers draw.
+     */
+    private selectMode(e: PointerEvent): Mode | undefined {
+        const { x, y } = this.toWorld(e.clientX, e.clientY);
+        if (!e.shiftKey && this.selection.beginDrag(e, x, y)) return "transform";
+        const hit = this.hitObject(x, y);
+        if (hit && e.shiftKey && this.selection.has(hit)) {
+            this.selection.remove(hit);
+            return undefined;
+        }
+        if (hit) {
+            if (e.shiftKey) this.selection.add([ hit ]);
+            else if (!this.selection.has(hit)) this.selection.set([ hit ]);
+            this.selection.beginDrag(e, x, y, true);
+            return "transform";
+        }
+        if (!e.shiftKey) this.selection.clear();
+        if (e.pointerType === "touch" && !this.fingerDrawing) return "pan";
+        this.lassoAdds = e.shiftKey;
+        this.selection.beginLasso(x, y);
+        return "lasso";
     }
 
     /** Reports whether the buttons of a pen, hovering or on the screen, make it erase. */
@@ -843,7 +1042,7 @@ export default class InkSurface {
         this.lastY = e.clientY;
         this.panRemainderX = 0;
         this.panRemainderY = 0;
-        if (mode === "draw" || mode === "erase" || mode === "image") {
+        if (mode === "draw" || mode === "erase" || mode === "transform") {
             this.options.onGesture();
             clearInterval(this.gestureTimer);
             this.gestureTimer = setInterval(() => this.options.onGesture(), GESTURE_INTERVAL);
@@ -909,8 +1108,10 @@ export default class InkSurface {
         } else if (this.mode === "erase") {
             this.moveEraserRing(e);
             this.eraseAlong(this.lastX, this.lastY, e.clientX, e.clientY);
-        } else if (this.mode === "image") {
-            this.images.move(e);
+        } else if (this.mode === "lasso" || this.mode === "transform") {
+            const { x, y } = this.toWorld(e.clientX, e.clientY);
+            if (this.mode === "lasso") this.selection.extendLasso(x, y);
+            else this.selection.moveDrag(x, y);
         } else if (this.mode === "pan" && (!touch || touch.moved)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
         }
@@ -958,9 +1159,16 @@ export default class InkSurface {
             this.erasePieces.clear();
             this.updatePageCount();
             this.options.onChange();
-        } else if (this.mode === "image") {
-            if (e.type === "pointercancel") this.images.cancel();
-            else this.images.end();
+        } else if (this.mode === "lasso") {
+            const lasso = this.selection.endLasso();
+            if (lasso && e.type !== "pointercancel") this.selectInLasso(lasso, this.lassoAdds);
+        } else if (this.mode === "transform") {
+            if (e.type === "pointercancel") {
+                this.selection.cancelDrag();
+            } else {
+                const transform = this.selection.endDrag();
+                if (transform) this.transformSelection(transform);
+            }
         }
         this.endGesture();
     }
@@ -990,7 +1198,8 @@ export default class InkSurface {
 
     private cancelGesture() {
         this.liveStroke.cancel();
-        this.images.cancel();
+        this.selection.cancelLasso();
+        this.selection.cancelDrag();
         if (this.erased.length) {
             this.applyHistory(this.erased, [ ...this.erasePieces ]);
             this.erased = [];
@@ -1083,9 +1292,9 @@ export default class InkSurface {
     private applyHistory(
         add: Stroke[], remove: Stroke[], addImages: InkImage[] = [], removeImages: InkImage[] = []
     ) {
-        // An image put back in the place of the selected one, as by undoing a move, stays selected.
-        const selection = this.images.selection;
-        const reselect = selection && removeImages.includes(selection) && addImages.length === 1;
+        // Objects put back in the place of selected ones, as by undoing a move, are selected.
+        const reselect = remove.some((stroke) => this.selection.has(stroke))
+            || removeImages.some((image) => this.selection.has(image));
         for (const image of removeImages) {
             this.images.remove(image);
             this.thumbnail.markChanged(image);
@@ -1094,7 +1303,6 @@ export default class InkSurface {
             this.images.add(image);
             this.thumbnail.markChanged(image);
         }
-        if (reselect) this.images.select(addImages[0]);
         for (const stroke of remove) {
             this.strokes.delete(stroke);
             this.index.remove(stroke);
@@ -1106,6 +1314,15 @@ export default class InkSurface {
             this.index.add(stroke);
             this.thumbnail.markChanged(stroke);
             this.redrawBounds(stroke.bounds);
+        }
+        if (reselect) {
+            const removed = new Set<SelectableObject>([ ...remove, ...removeImages ]);
+            const { strokes, images } = this.selection.getObjects();
+            this.selection.set([
+                ...[ ...strokes, ...images ].filter((object) => !removed.has(object)),
+                ...add,
+                ...addImages
+            ]);
         }
         this.updatePageCount();
     }
@@ -1160,7 +1377,7 @@ export default class InkSurface {
         this.zoom = zoom;
         this.showTiles();
         this.liveStroke.redraw();
-        this.images.updateBox();
+        this.selection.updateBox();
         this.options.onViewChange?.();
         this.zoomReportTimer ??= setTimeout(() => {
             this.zoomReportTimer = undefined;
@@ -1202,7 +1419,7 @@ export default class InkSurface {
         this.ty += wholeY;
         this.showTiles();
         this.liveStroke.redraw();
-        this.images.updateBox();
+        this.selection.updateBox();
         this.options.onViewChange?.();
         if (this.getVisiblePage() !== this.reportedPage) this.reportState();
     }
@@ -1231,7 +1448,7 @@ export default class InkSurface {
         }
         this.redrawAll();
         this.liveStroke.redraw();
-        this.images.updateBox();
+        this.selection.updateBox();
         this.options.onViewChange?.();
         if (this.getVisiblePage() !== this.reportedPage) this.reportState();
     }
@@ -1247,7 +1464,8 @@ export default class InkSurface {
             penErasing: this.penErasing,
             page: this.reportedPage,
             pageCount: this.pageCount,
-            hasSelection: !!this.images.selection,
+            hasSelection: !this.selection.isEmpty,
+            selectionStyle: this.getSelectionStyle(),
             pdfs: this.getPdfs()
         });
     }
@@ -1354,9 +1572,10 @@ export default class InkSurface {
             maxY: (y + height - ty) / scale
         };
         this.pdf.draw(ctx, bounds, this.isDark);
-        this.images.draw(ctx, bounds, this.autoColor, this.isDark);
+        const hides = (image: InkImage) => this.selection.hides(image);
+        this.images.draw(ctx, bounds, this.autoColor, this.isDark, hides);
         for (const stroke of this.index.query(bounds)) {
-            this.fillStroke(ctx, stroke);
+            if (!this.selection.hides(stroke)) this.fillStroke(ctx, stroke);
         }
         ctx.restore();
     }

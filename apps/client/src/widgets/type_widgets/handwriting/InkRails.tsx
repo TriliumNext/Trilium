@@ -48,7 +48,8 @@ export const SIZE_STEP = 0.5;
 
 interface InkRailProps {
     tool: InkTool;
-    color: string;
+    /** The color, or `undefined` for strokes of several colors, which marks none. */
+    color: string | undefined;
     size: number;
     onChange(changes: Partial<InkSettings>): void;
 }
@@ -60,7 +61,8 @@ interface InkRailProps {
 export function InkRail({ tool, color, size, onChange }: InkRailProps) {
     const customInputRef = useRef<HTMLInputElement>(null);
     const presets = INK_PRESETS[tool];
-    const isCustomColor = !presets.colors.some((preset) => preset.color === color);
+    const isCustomColor = color !== undefined
+        && !presets.colors.some((preset) => preset.color === color);
     const setSize = (newSize: number) => onChange({ size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, newSize)) });
 
     return (
@@ -111,7 +113,7 @@ export function InkRail({ tool, color, size, onChange }: InkRailProps) {
                 ))}
                 <OverlayControlButton
                     title={t("handwriting.color_custom")}
-                    text={<span className="handwriting-swatch handwriting-swatch-custom" style={isCustomColor ? swatchStyle(color) : undefined} />}
+                    text={<span className="handwriting-swatch handwriting-swatch-custom" style={isCustomColor && color ? swatchStyle(color) : undefined} />}
                     active={isCustomColor}
                     onClick={() => customInputRef.current?.click()}
                 />
@@ -122,7 +124,7 @@ export function InkRail({ tool, color, size, onChange }: InkRailProps) {
                 ref={customInputRef}
                 type="color"
                 className="handwriting-custom-color"
-                value={isCustomColor && color.startsWith("#") ? color : "#000000"}
+                value={isCustomColor && color?.startsWith("#") ? color : "#000000"}
                 onChange={(e) => onChange({ color: e.currentTarget.value })}
                 tabIndex={-1}
                 aria-hidden="true"
