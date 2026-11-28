@@ -20,7 +20,7 @@ export default class TextFormattingToolbar extends Plugin {
     declare isActive: boolean;
 
     /** Whether a selection swapped the toolbar in, so a collapsed one swaps it out. */
-    private shownForSelection = false;
+    private shownForSelection: boolean;
 
     // Built before `afterInit()`, so `ToolbarGroupMenu` can watch it whichever plugin starts first.
     readonly toolbarView: ToolbarView;
@@ -32,6 +32,7 @@ export default class TextFormattingToolbar extends Plugin {
     constructor(editor: Editor) {
         super(editor);
         this.set("isActive", false);
+        this.shownForSelection = false;
         // Groups, as the editor's own toolbar does by default, which keeps the items on one line.
         this.toolbarView = new ToolbarView(editor.locale, { shouldGroupWhenFull: true });
     }
