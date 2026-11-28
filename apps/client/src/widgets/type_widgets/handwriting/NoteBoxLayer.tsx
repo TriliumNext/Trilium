@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import appContext from "../../../components/app_context";
 import { t } from "../../../services/i18n";
 import NoteEmbeddable from "../canvas/NoteEmbeddable";
-import { createObjectId, type InkNoteBox } from "./ink_document";
+import { createObjectId, type InkNoteBox, type InkView } from "./ink_document";
 import type InkSurface from "./ink_surface";
 import { useDrag } from "./TextBoxLayer";
 
@@ -30,7 +30,8 @@ interface NoteBoxLayerProps {
     isInteractive: boolean;
     /** Where each box shows the ink that crosses it, which the box itself covers. */
     inkOverlays: InkOverlays;
-    getZoom(): number;
+    /** The view of the surface: where the origin of the paper is in the layer's parent, and the zoom. */
+    getView(): InkView;
     onChange(boxes: InkNoteBox[]): void;
     /** Called when a box is selected, for the surface to let go of its own selection. */
     onSelect(): void;
@@ -46,8 +47,11 @@ type InkOverlays = Pick<InkSurface, "setInkOverlay" | "removeInkOverlay">;
  * A draft: the boxes have no undo and are not part of the thumbnail.
  */
 export default function NoteBoxLayer({
-    layerRef, noteId, boxes, isInteractive, inkOverlays, getZoom, onChange, onSelect
+    layerRef, noteId, boxes, isInteractive, inkOverlays, getView, onChange, onSelect
 }: NoteBoxLayerProps) {
+    const getZoom = () => getView().zoom;
+    // The surface reports a change of its view, and has shown its first one before the layer is there.
+    useLayoutEffect(() => showLayerView(layerRef.current, getView()), []);
     // Keyed by the note as well, as two notes can hold boxes of the same ID.
     const [ selectedKey, setSelectedKey ] = useState<string>();
     const boxesRef = useRef(boxes);
@@ -95,6 +99,11 @@ export default function NoteBoxLayer({
             ))}
         </div>
     );
+}
+
+/** Moves and scales `layer`, whose content is laid out in world units, to `view`. */
+export function showLayerView(layer: HTMLElement | null, { x, y, zoom }: InkView) {
+    if (layer) layer.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
 }
 
 /**

@@ -36,7 +36,7 @@ import TextBoxMeasurer from "./ink_text";
 import {
     DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
 } from "./InkRails";
-import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
+import NoteBoxLayer, { createNoteBoxes, showLayerView } from "./NoteBoxLayer";
 import TechnicalInfo, { useTechnicalInfoShown } from "./TechnicalInfo";
 import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
 
@@ -192,10 +192,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             measureTexts: (boxes) => textMeasurerRef.current.measure(boxes),
             onViewChange: () => {
                 // The surface reports its first view from its constructor, before the ref holds it.
-                const { zoom, x, y } = surfaceRef.current?.getView() ?? { zoom: 1, x: 0, y: 0 };
-                for (const layer of [ noteLayerRef.current, textLayerRef.current ]) {
-                    if (layer) layer.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
-                }
+                const view = surfaceRef.current?.getView() ?? { zoom: 1, x: 0, y: 0 };
+                showLayerView(noteLayerRef.current, view);
+                showLayerView(textLayerRef.current, view);
             }
         });
         surfaceRef.current = surface;
@@ -443,7 +442,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     boxes={noteBoxes}
                     isInteractive={!isReadOnly && activeTool === "select"}
                     inkOverlays={shownSurface}
-                    getZoom={() => shownSurface.getView().zoom}
+                    getView={() => shownSurface.getView()}
                     onChange={changeNoteBoxes}
                     onSelect={() => shownSurface.clearSelection()}
                 />

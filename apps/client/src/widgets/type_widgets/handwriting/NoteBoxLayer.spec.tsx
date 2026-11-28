@@ -23,12 +23,13 @@ describe("NoteBoxLayer", () => {
     const inkOverlays = { setInkOverlay: vi.fn(), removeInkOverlay: vi.fn() };
     const BOX: InkNoteBox = { id: "n1", order: 0, noteId: "target", x: 10, y: 20, width: 480, height: 320 };
 
+    const layerRef = createRef<HTMLDivElement>();
     function renderLayer(boxes: InkNoteBox[], onChange: (boxes: InkNoteBox[]) => void, isInteractive = true) {
         act(() => render(
             <NoteBoxLayer
-                layerRef={createRef()} noteId="ink" boxes={boxes} isInteractive={isInteractive}
+                layerRef={layerRef} noteId="ink" boxes={boxes} isInteractive={isInteractive}
                 inkOverlays={inkOverlays}
-                getZoom={() => 2} onChange={onChange} onSelect={() => {}}
+                getView={() => ({ x: 30, y: 40, zoom: 2 })} onChange={onChange} onSelect={() => {}}
             />, host));
     }
 
@@ -49,6 +50,8 @@ describe("NoteBoxLayer", () => {
         expect([ box?.style.left, box?.style.top, box?.style.width, box?.style.height ])
             .toEqual([ "10px", "20px", "480px", "320px" ]);
         expect(box?.classList.contains("interactive")).toBe(true);
+        // The layer is at the view of the surface from the start, before the view next changes.
+        expect(layerRef.current?.style.transform).toBe("translate(30px, 40px) scale(2)");
         // The ink that crosses the box is shown on its canvas, over the note.
         const ink = box?.querySelector("canvas.handwriting-note-box-ink");
         expect(ink?.previousElementSibling?.classList.contains("embedded")).toBe(true);
