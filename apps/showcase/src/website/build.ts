@@ -19,6 +19,14 @@ const WEBSITE_SHOTS: WebsiteShot[] = [
     { scene: "text", file: "type_text", area: "note" },
     { scene: "dark", file: "type_code", area: "note" },
     { scene: "canvas", file: "type_canvas", area: "note" },
+    {
+        query: "note.mime = 'application/vnd.triliumnotes.handwriting+json'",
+        file: "type_handwriting", area: "note",
+        prepare: async (page) => {
+            await page.locator(".handwriting-zoom button").first().click();
+            await page.waitForTimeout(1000);
+        }
+    },
     { scene: "diagram", file: "type_mermaid", area: "note" },
     {
         scene: "mind-map", file: "type_mindmap", area: "note",

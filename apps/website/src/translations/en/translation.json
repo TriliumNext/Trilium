@@ -65,7 +65,7 @@
   },
   "note_types": {
     "title": "A note type for every kind of content",
-    "subtitle": "Not everything fits neatly into a paragraph. Trilium offers a range of note types, from rich text and code to spreadsheets, diagrams and mind maps, so you can capture each idea in the form that suits it best and mix them freely throughout your tree.",
+    "subtitle": "Not everything fits neatly into a paragraph. Trilium offers a range of note types, from rich text and code to spreadsheets, diagrams, mind maps and handwriting, so you can capture each idea in the form that suits it best and mix them freely throughout your tree.",
     "text_title": "Text notes",
     "text_description": "The notes are edited using a visual (WYSIWYG) editor, with support for tables, images, math expressions, code blocks with syntax highlighting. Quickly format the text using Markdown-like syntax or using slash commands.",
     "code_title": "Code notes",
@@ -78,6 +78,8 @@
     "mermaid_description": "Create diagrams such as flowcharts, class & sequence diagrams, Gantt charts and many more, using the Mermaid syntax.",
     "mindmap_title": "Mindmap",
     "mindmap_description": "Organize your thoughts visually or brainstorm ideas.",
+    "handwriting_title": "Handwriting",
+    "handwriting_description": "Write by hand with a pen or a stylus, on ruled, grid or dotted paper or on a canvas without bounds, with pressure-sensitive ink, a highlighter and shapes that straighten themselves. Write over the pages of a PDF, and import your pages from OneNote, RNote and Xournal++.",
     "others_label": "And more",
     "notemap_title": "Note map",
     "relationmap_title": "Relation map",
