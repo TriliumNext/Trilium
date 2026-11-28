@@ -100,6 +100,14 @@ describe("BAttachment (real DB)", () => {
             expect(clone.attachmentId).toBeUndefined();
         });
 
+        it("places a new attachment after the others of its owner", () => {
+            const note = createNote();
+            const [ first, second ] = getContext().init(() => [ "first", "second" ].map((title) =>
+                note.saveAttachment({ role: "file", mime: "text/plain", title, content: title })
+            ));
+            expect([ first.position, second.position ]).toEqual([ 10, 20 ]);
+        });
+
         it("getNote resolves the owning note through becca", () => {
             const note = createNote();
             const att = getContext().init(() =>
