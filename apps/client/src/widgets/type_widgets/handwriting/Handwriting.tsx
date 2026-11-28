@@ -339,7 +339,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
 
     function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
         if (isInTextBox(e.target)) return;
-        // Only on the surface itself, so that the space bar still presses a focused toolbar button.
+        // Only on the surface itself, so that the space bar still presses a toolbar button that
+        // the keyboard focused. A click on one leaves the focus here (`keepFocusOnSurface()`).
         if (e.key === " " && e.target === e.currentTarget && !e.ctrlKey && !e.metaKey && !e.altKey) {
             setSpaceHeld(true);
             e.preventDefault();
@@ -392,6 +393,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 if (e.key === " ") setSpaceHeld(false);
             }}
             onBlur={() => setSpaceHeld(false)}
+            onMouseDown={keepFocusOnSurface}
             onPointerDown={(e) => {
                 if (!isInTextBox(e.target)) containerEl?.focus({ preventScroll: true });
             }}
@@ -921,6 +923,17 @@ function disableEditablesOutside(element: HTMLElement) {
 }
 
 /** The image files of a paste or a drop. */
+/**
+ * Keeps a click on a button of the note's controls from moving the focus to it, so that the
+ * surface keeps it and the space bar pans. A button reached with Tab still takes the focus, and a
+ * text box handles its own.
+ */
+export function keepFocusOnSurface(e: MouseEvent) {
+    if (e.target instanceof Element && e.target.closest("button") && !isInTextBox(e.target)) {
+        e.preventDefault();
+    }
+}
+
 function getImageFiles(data: DataTransfer | null | undefined) {
     return [ ...(data?.files ?? []) ].filter((file) => file.type.startsWith("image/"));
 }
