@@ -2,12 +2,13 @@ import "./NoteBoxLayer.css";
 
 import clsx from "clsx";
 import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
 import { t } from "../../../services/i18n";
 import NoteEmbeddable from "../canvas/NoteEmbeddable";
 import { createObjectId, type InkNoteBox } from "./ink_document";
+import type InkSurface from "./ink_surface";
 import { useDrag } from "./TextBoxLayer";
 
 /** The size of a new note box, in world units. */
@@ -27,20 +28,25 @@ interface NoteBoxLayerProps {
     boxes: InkNoteBox[];
     /** Whether the boxes take presses: to select, move and use them. Otherwise the pen writes through them. */
     isInteractive: boolean;
+    /** Where each box shows the ink that crosses it, which the box itself covers. */
+    inkOverlays: InkOverlays;
     getZoom(): number;
     onChange(boxes: InkNoteBox[]): void;
     /** Called when a box is selected, for the surface to let go of its own selection. */
     onSelect(): void;
 }
 
+type InkOverlays = Pick<InkSurface, "setInkOverlay" | "removeInkOverlay">;
+
 /**
  * The note boxes of a handwriting note, each showing another note as a canvas shows an embedded
- * one, over the paper and the ink.
+ * one. `Handwriting` renders them into the `boxHost` of the surface, over the paper and under the
+ * stroke being drawn, and each box shows the ink that crosses it on a canvas of its own.
  *
- * A draft: the boxes have no undo, are not part of the thumbnail and lie over the ink.
+ * A draft: the boxes have no undo and are not part of the thumbnail.
  */
 export default function NoteBoxLayer({
-    layerRef, noteId, boxes, isInteractive, getZoom, onChange, onSelect
+    layerRef, noteId, boxes, isInteractive, inkOverlays, getZoom, onChange, onSelect
 }: NoteBoxLayerProps) {
     // Keyed by the note as well, as two notes can hold boxes of the same ID.
     const [ selectedKey, setSelectedKey ] = useState<string>();
@@ -75,6 +81,7 @@ export default function NoteBoxLayer({
                     box={box}
                     isInteractive={isInteractive}
                     isSelected={selectedKey === getKey(box.id)}
+                    inkOverlays={inkOverlays}
                     getZoom={getZoom}
                     onSelect={() => {
                         setSelectedKey(getKey(box.id));
@@ -113,13 +120,25 @@ interface NoteBoxProps {
     box: InkNoteBox;
     isInteractive: boolean;
     isSelected: boolean;
+    inkOverlays: InkOverlays;
     getZoom(): number;
     onSelect(): void;
     onChange(changes: Partial<InkNoteBox>): void;
     onDelete(): void;
 }
 
-function NoteBox({ box, isInteractive, isSelected, getZoom, onSelect, onChange, onDelete }: NoteBoxProps) {
+function NoteBox({
+    box, isInteractive, isSelected, inkOverlays, getZoom, onSelect, onChange, onDelete
+}: NoteBoxProps) {
+    const inkRef = useRef<HTMLCanvasElement>(null);
+    const { x, y, width, height } = box;
+    useLayoutEffect(() => {
+        const canvas = inkRef.current;
+        if (!canvas) return;
+        inkOverlays.setInkOverlay(canvas, { minX: x, minY: y, maxX: x + width, maxY: y + height });
+        return () => inkOverlays.removeInkOverlay(canvas);
+    }, [ inkOverlays, x, y, width, height ]);
+
     const startMove = useDrag<InkNoteBox>(getZoom, (dx, dy, start) => onChange({ x: start.x + dx, y: start.y + dy }));
     const startResize = useDrag<InkNoteBox>(getZoom, (dx, dy, start) => onChange({
         width: Math.max(MIN_WIDTH, start.width + dx),
@@ -155,6 +174,7 @@ function NoteBox({ box, isInteractive, isSelected, getZoom, onSelect, onChange, 
                 </div>
             )}
             <NoteEmbeddable noteId={box.noteId} />
+            <canvas ref={inkRef} className="handwriting-note-box-ink" />
             {isSelected && (
                 <div className="handwriting-note-box-resize" onPointerDown={(e) => startResize(e, box)} />
             )}

@@ -142,7 +142,7 @@
         }
 
         .handwriting-live-layer,
-        canvas {
+        canvas:not(.handwriting-box-host canvas) {
             position: absolute;
             inset: 0;
             width: 100%;

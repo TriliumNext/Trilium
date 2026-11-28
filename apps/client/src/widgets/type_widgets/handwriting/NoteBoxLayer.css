@@ -12,13 +12,15 @@
     .handwriting-note-box {
         position: absolute;
         box-sizing: border-box;
-        border: 1px solid var(--main-border-color);
+        outline: 1px solid var(--main-border-color);
         border-radius: 4px;
         pointer-events: none;
 
         &.interactive {
             cursor: default;
             pointer-events: auto;
+            user-select: text;
+            -webkit-user-select: text;
         }
 
         &.selected {
@@ -27,6 +29,14 @@
 
         .canvas-note-embeddable {
             border-radius: inherit;
+        }
+
+        .handwriting-note-box-ink {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
         }
 
         .handwriting-note-box-resize {

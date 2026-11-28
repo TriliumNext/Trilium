@@ -1312,6 +1312,80 @@ describe("ink surface input", () => {
         expect(onGesture).toHaveBeenCalledTimes(afterErase);
     });
 
+    describe("boxes over the paper", () => {
+        /** A canvas that counts the strokes filled on it since it was last cleared. */
+        function makeOverlay() {
+            const canvas = document.createElement("canvas");
+            const drawn = { strokes: 0, clears: 0 };
+            const ctx = stubContext(canvas, [], [], [], []);
+            ctx.fill = () => void drawn.strokes++;
+            ctx.clearRect = () => {
+                drawn.strokes = 0;
+                drawn.clears++;
+            };
+            Object.defineProperty(canvas, "getContext", { value: () => ctx });
+            surface.boxHost.append(canvas);
+            return { canvas, drawn };
+        }
+        const strokes = () => parseInkDocument(surface.serialize()).strokes;
+
+        it("shows the ink that crosses a box on the canvas over it, as the ink and the zoom change", () => {
+            vi.useFakeTimers();
+            swipe("pen", 1, 100);
+            const { minX, minY, maxX, maxY } = strokes()[0].bounds;
+            const over = makeOverlay();
+            const aside = makeOverlay();
+            surface.setInkOverlay(over.canvas, { minX: minX - 10, minY: minY - 10, maxX: maxX + 190, maxY: maxY + 90 });
+            surface.setInkOverlay(aside.canvas, { minX: maxX + 500, minY, maxX: maxX + 600, maxY: minY + 50 });
+            expect([ over.drawn.strokes, aside.drawn.strokes ]).toEqual([ 1, 0 ]);
+            // As sharp as the paper around it: a pixel of the canvas for each one of the screen.
+            const { zoom } = surface.getView();
+            expect(over.canvas.width).toBe(Math.round((maxX - minX + 200) * zoom));
+            expect([ aside.canvas.width, aside.canvas.height ]).toEqual([ Math.round(100 * zoom), Math.round(50 * zoom) ]);
+
+            // A stroke across the box is drawn on its canvas with the one already there, and
+            // leaves the other canvas as it is.
+            const clears = aside.drawn.clears;
+            swipe("pen", 2, 110);
+            expect(over.drawn.strokes).toBe(2);
+            expect(aside.drawn.clears).toBe(clears);
+
+            // A canvas that was removed is drawn no more.
+            surface.removeInkOverlay(over.canvas);
+            swipe("pen", 3, 120);
+            expect(over.drawn.strokes).toBe(2);
+
+            // Once a zoom settles, the canvas is drawn again at the new scale.
+            const { width } = aside.canvas;
+            surface.zoomBy(2);
+            expect(aside.canvas.width).toBe(width);
+            vi.runAllTimers();
+            expect(aside.canvas.width).toBeGreaterThan(width);
+            expect(aside.canvas.width).toBe(Math.round(100 * surface.getView().zoom));
+        });
+
+        it("leaves the presses and the wheel inside a box to the box", () => {
+            const inBox = document.createElement("div");
+            surface.boxHost.append(inBox);
+            const view = surface.getView();
+            for (const [ kind, y ] of [ [ "pointerdown", 100 ], [ "pointermove", 140 ], [ "pointerup", 140 ] ] as const) {
+                inBox.dispatchEvent(new PointerEvent(kind, {
+                    pointerId: 1, pointerType: "pen", clientX: 50, clientY: y, button: 0, buttons: 1, pressure: 0.5, bubbles: true
+                }));
+            }
+            const wheel = new WheelEvent("wheel", { deltaY: 100, clientX: 50, clientY: 50, bubbles: true, cancelable: true });
+            inBox.dispatchEvent(wheel);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(strokes()).toHaveLength(0);
+            expect(wheel.defaultPrevented).toBe(false);
+            expect(surface.getView()).toEqual(view);
+
+            // The same press on the paper draws.
+            swipe("pen", 2, 100);
+            expect(strokes()).toHaveLength(1);
+        });
+    });
+
     function swipe(type: string, pointerId: number, y: number, buttons = 1) {
         pointer("pointerdown", type, pointerId, y, 50, buttons);
         pointer("pointermove", type, pointerId, y + 20, 50, buttons);

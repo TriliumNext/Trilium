@@ -18,12 +18,14 @@ describe("NoteBoxLayer", () => {
     document.body.append(host);
     afterEach(() => act(() => render(null, host)));
 
+    const inkOverlays = { setInkOverlay: vi.fn(), removeInkOverlay: vi.fn() };
     const BOX: InkNoteBox = { id: "n1", order: 0, noteId: "target", x: 10, y: 20, width: 480, height: 320 };
 
     function renderLayer(boxes: InkNoteBox[], onChange: (boxes: InkNoteBox[]) => void, isInteractive = true) {
         act(() => render(
             <NoteBoxLayer
                 layerRef={createRef()} noteId="ink" boxes={boxes} isInteractive={isInteractive}
+                inkOverlays={inkOverlays}
                 getZoom={() => 2} onChange={onChange} onSelect={() => {}}
             />, host));
     }
@@ -43,6 +45,10 @@ describe("NoteBoxLayer", () => {
         expect([ box?.style.left, box?.style.top, box?.style.width, box?.style.height ])
             .toEqual([ "10px", "20px", "480px", "320px" ]);
         expect(box?.classList.contains("interactive")).toBe(true);
+        // The ink that crosses the box is shown on its canvas, over the note.
+        const ink = box?.querySelector("canvas.handwriting-note-box-ink");
+        expect(ink?.previousElementSibling?.classList.contains("embedded")).toBe(true);
+        expect(inkOverlays.setInkOverlay).toHaveBeenLastCalledWith(ink, { minX: 10, minY: 20, maxX: 490, maxY: 340 });
         expect(host.querySelector(".handwriting-box-bar")).toBeNull();
 
         press(box, "pointerdown");
@@ -77,6 +83,15 @@ describe("NoteBoxLayer", () => {
         renderLayer([ BOX ], onChange, false);
         expect(host.querySelector(".handwriting-box-bar")).toBeNull();
         expect(host.querySelector(".handwriting-note-box.interactive")).toBeNull();
+
+        // A box that moved shows the ink of its new place, and a box that is gone shows none.
+        inkOverlays.removeInkOverlay.mockClear();
+        renderLayer([ { ...BOX, x: 110 } ], onChange);
+        expect(inkOverlays.removeInkOverlay).toHaveBeenCalledWith(ink);
+        expect(inkOverlays.setInkOverlay).toHaveBeenLastCalledWith(ink, { minX: 110, minY: 20, maxX: 590, maxY: 340 });
+        inkOverlays.removeInkOverlay.mockClear();
+        renderLayer([], onChange);
+        expect(inkOverlays.removeInkOverlay).toHaveBeenCalledExactlyOnceWith(ink);
     });
 
     it("makes a box for each note dropped from the note tree, one after the other", () => {

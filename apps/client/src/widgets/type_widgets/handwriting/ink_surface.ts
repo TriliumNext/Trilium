@@ -10,7 +10,7 @@ import {
 } from "./ink_document";
 import ImageLayer, { type Picture, placeImage } from "./ink_images";
 import PdfLayer, { type PdfPages } from "./ink_pdf";
-import LiveStroke from "./ink_live_stroke";
+import LiveStroke, { getContext } from "./ink_live_stroke";
 import type { MeasuredTextBox } from "./ink_text";
 import { DESK_ALPHA, drawPaper, type PaperScene } from "./ink_paper";
 import SelectionLayer, {
@@ -139,6 +139,8 @@ const GESTURE_INTERVAL = 250;
 const WARM_BATCH = 2000;
 /** How long after the last zoom step the strokes are drawn again at the new scale, in ms. */
 const ZOOM_SETTLE_DELAY = 150;
+/** The longest side of a canvas that shows the ink over a box, in pixels. */
+const MAX_OVERLAY_SIDE = 4096;
 /**
  * How often a zoom in progress calls `onStateChange()`, in ms. Each call renders the toolbar and
  * sets a cursor of the new size on the surface.
@@ -191,6 +193,10 @@ export default class InkSurface {
     private nextOrder = 0;
     /** The text boxes, which `TextBoxLayer` shows and changes. The surface only saves them. */
     private texts: InkTextBox[] = [];
+    /** Where `Handwriting` puts the boxes that lie over the paper and under the stroke being drawn. */
+    readonly boxHost: HTMLDivElement;
+    /** The canvases that show the ink over a part of the paper, with that part. */
+    private inkOverlays = new Map<HTMLCanvasElement, Bounds>();
     /** The note boxes, which `NoteBoxLayer` shows and changes. The surface only saves them. */
     private notes: InkNoteBox[] = [];
     /** What the loaded document holds that this build does not read, for `serialize()` to write back. */
@@ -268,6 +274,9 @@ export default class InkSurface {
     constructor(private container: HTMLElement, private options: InkSurfaceOptions) {
         this.tiles = new TileLayer(container, (ctx, scale, tx, ty, x, y, width, height) =>
             this.paintRegion(ctx, scale, tx, ty, x, y, width, height));
+        this.boxHost = document.createElement("div");
+        this.boxHost.className = "handwriting-box-host";
+        container.append(this.boxHost);
         this.liveStroke = new LiveStroke(container, {
             toWorld: (clientX, clientY) => this.toWorld(clientX, clientY),
             getZoom: () => this.zoom,
@@ -326,18 +335,22 @@ export default class InkSurface {
         });
 
         const listener = { signal: this.abort.signal };
-        container.addEventListener("pointerdown", (e) => this.onPointerDown(e), listener);
-        container.addEventListener("pointermove", (e) => this.onPointerMove(e), listener);
-        container.addEventListener("pointerup", (e) => this.onPointerEnd(e), listener);
-        container.addEventListener("pointercancel", (e) => this.onPointerEnd(e), listener);
+        // A box that takes presses handles them itself, and scrolls its own content.
+        const onPaper = <E extends Event>(handle: (e: E) => void) => (e: E) => {
+            if (!(e.target instanceof Node && this.boxHost.contains(e.target))) handle(e);
+        };
+        container.addEventListener("pointerdown", onPaper((e) => this.onPointerDown(e)), listener);
+        container.addEventListener("pointermove", onPaper((e) => this.onPointerMove(e)), listener);
+        container.addEventListener("pointerup", onPaper((e) => this.onPointerEnd(e)), listener);
+        container.addEventListener("pointercancel", onPaper((e) => this.onPointerEnd(e)), listener);
         container.addEventListener("pointerleave", () => this.setPenErasing(false), listener);
-        container.addEventListener("wheel", (e) => this.onWheel(e), { ...listener, passive: false });
+        container.addEventListener("wheel", onPaper((e) => this.onWheel(e)), { ...listener, passive: false });
         // The barrel button of a pen also opens the context menu.
         container.addEventListener("contextmenu", (e) => e.preventDefault(), listener);
         // iPadOS gives short Apple Pencil strokes to Scribble unless the touch is canceled.
-        container.addEventListener("touchstart", (e) => {
+        container.addEventListener("touchstart", onPaper((e) => {
             if (isIOS()) e.preventDefault();
-        }, { ...listener, passive: false });
+        }), { ...listener, passive: false });
 
         this.resizeObserver = new ResizeObserver(() => this.resize());
         this.resizeObserver.observe(container);
@@ -354,6 +367,7 @@ export default class InkSurface {
         clearTimeout(this.zoomReportTimer);
         clearInterval(this.gestureTimer);
         this.tiles.destroy();
+        this.boxHost.remove();
         this.eraserRing.remove();
         this.selection.destroy();
         this.pdf.destroy();
@@ -1246,6 +1260,7 @@ export default class InkSurface {
         this.pushHistory({ added: [ stroke ], removed: original ? [ original ] : [] });
 
         this.tiles.drawOver(stroke.bounds, (ctx) => this.fillStroke(ctx, stroke));
+        this.paintInkOverlays(stroke.bounds);
         this.updatePageCount();
         this.options.onChange();
     }
@@ -1376,7 +1391,10 @@ export default class InkSurface {
         const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.zoom * factor));
         if (zoom === this.zoom) return;
         clearTimeout(this.settleTimer);
-        this.settleTimer = setTimeout(() => this.tiles.settle(), ZOOM_SETTLE_DELAY);
+        this.settleTimer = setTimeout(() => {
+            this.tiles.settle();
+            this.paintInkOverlays();
+        }, ZOOM_SETTLE_DELAY);
 
         const applied = zoom / this.zoom;
         this.tx = Math.round(deviceX - (deviceX - this.tx) * applied);
@@ -1560,10 +1578,50 @@ export default class InkSurface {
             ? this.backgroundColor
             : this.deskColor ?? `color-mix(in srgb, ${this.autoColor} ${DESK_ALPHA * 100}%, ${this.backgroundColor})`);
         this.tiles.redraw({ scale: this.zoom * this.dpr, tx: this.tx, ty: this.ty });
+        this.paintInkOverlays();
     }
 
     private redrawBounds(bounds: Bounds) {
         this.tiles.invalidate(bounds);
+        this.paintInkOverlays(bounds);
+    }
+
+    /**
+     * Shows the ink that crosses `bounds` on `canvas`, which lies over that part of the paper, and
+     * keeps it up to date until `removeInkOverlay()`. The tiles hold the paper and the ink as one,
+     * so what lies over the paper covers its ink, which the canvas draws again.
+     */
+    setInkOverlay(canvas: HTMLCanvasElement, bounds: Bounds) {
+        this.inkOverlays.set(canvas, bounds);
+        this.paintInkOverlay(canvas, bounds);
+    }
+
+    removeInkOverlay(canvas: HTMLCanvasElement) {
+        this.inkOverlays.delete(canvas);
+    }
+
+    /** Draws the ink overlays again: those that cross `changed`, or all of them. */
+    private paintInkOverlays(changed?: Bounds) {
+        for (const [ canvas, bounds ] of this.inkOverlays) {
+            if (!changed || boundsIntersect(bounds, changed)) this.paintInkOverlay(canvas, bounds);
+        }
+    }
+
+    private paintInkOverlay(canvas: HTMLCanvasElement, bounds: Bounds) {
+        const width = bounds.maxX - bounds.minX;
+        const height = bounds.maxY - bounds.minY;
+        const scale = Math.min(this.zoom * this.dpr, MAX_OVERLAY_SIDE / Math.max(width, height));
+        const [ pixelWidth, pixelHeight ] = [ Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)) ];
+        if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+        if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+
+        const ctx = getContext(canvas);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+        ctx.setTransform(scale, 0, 0, scale, -bounds.minX * scale, -bounds.minY * scale);
+        for (const stroke of this.index.query(bounds)) {
+            if (!this.selection.hides(stroke)) this.fillStroke(ctx, stroke);
+        }
     }
 
     /**

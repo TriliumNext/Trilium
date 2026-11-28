@@ -134,7 +134,7 @@ A handwriting note can show another note in a box on the paper, in the same way 
 *   To add a note, drag it from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> onto the paper. Several notes dragged together each get a box. The <span class="tn-icon bx bx-pointer"></span> _Select_ tool is picked, ready for the box to be moved into place.
 *   With the _Select_ tool, press a box to select it. Drag the <span class="tn-icon bx bx-move"></span> bar above it to move it, and its bottom right corner to resize it. The content of the box scrolls and takes clicks.
 *   To open the note in a new tab, press the <span class="tn-icon bx bx-link-external"></span> button of the bar. To remove the box, press the <span class="tn-icon bx bx-trash"></span> button; the note itself is not deleted.
-*   With the other tools, the pen writes through the box.
+*   With the other tools, the pen writes through the box, and the ink shows over the note, so that the note can be annotated. The ink keeps its place on the paper: it does not follow the content of the box when that scrolls or when the note changes.
 
 ## Writing on a PDF
 
@@ -261,7 +261,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
 *   The pages of a PDF cannot be reordered, removed or rotated, and a note with its ink cannot be exported as a PDF yet.
 *   Adding, moving, editing and deleting a text box cannot be undone with the undo button, and the text boxes always lie over the ink.
-*   A box showing another note lies over the ink, so ink written across it is hidden under it. Adding, moving, resizing and removing a box cannot be undone with the undo button, and the boxes are left out of the picture of the note (see _Previews_ above).
+*   A box showing another note lies under all the ink, also the ink written before the box was added. Adding, moving, resizing and removing a box cannot be undone with the undo button, and the boxes are left out of the picture of the note (see _Previews_ above).
 *   Other kinds of content, such as shapes that stay editable, cannot be added. For those, use a <a class="reference-link" href="Canvas.md">Canvas</a> note.
 
 ## Under the hood

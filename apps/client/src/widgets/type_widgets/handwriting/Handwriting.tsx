@@ -3,7 +3,7 @@ import "./Handwriting.css";
 import { HANDWRITING_FORMAT_VERSION } from "@triliumnext/commons/src/lib/handwriting.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import clsx from "clsx";
-import type { TargetedKeyboardEvent } from "preact";
+import { createPortal, type TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
@@ -64,6 +64,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ containerEl, setContainerEl ] = useState<HTMLDivElement | null>(null);
     const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(containerEl, note?.noteId);
     const surfaceRef = useRef<InkSurface | undefined>(undefined);
+    /** The surface once it exists, for what is rendered into it. */
+    const [ shownSurface, setShownSurface ] = useState<InkSurface>();
     const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
     const pendingDocRef = useRef<InkDocument | undefined>(undefined);
     const noteIdRef = useRef(note?.noteId);
@@ -197,6 +199,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             }
         });
         surfaceRef.current = surface;
+        setShownSurface(surface);
         if (pendingDocRef.current) {
             showDocument(surface, pendingDocRef.current);
             pendingDocRef.current = undefined;
@@ -206,6 +209,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             shownNoteIdRef.current = undefined;
             surface.destroy();
             surfaceRef.current = undefined;
+            setShownSurface(undefined);
         };
     }, [ spacedUpdate ]);
 
@@ -413,15 +417,18 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 style={{ cursor: isReadOnly ? undefined : getInkCursor(activeTool, size, state.zoom) }}
             />
 
-            <NoteBoxLayer
-                layerRef={noteLayerRef}
-                noteId={textBoxesNoteId}
-                boxes={noteBoxes}
-                isInteractive={!isReadOnly && activeTool === "select"}
-                getZoom={() => surfaceRef.current?.getView().zoom ?? 1}
-                onChange={changeNoteBoxes}
-                onSelect={() => surfaceRef.current?.clearSelection()}
-            />
+            {shownSurface && createPortal((
+                <NoteBoxLayer
+                    layerRef={noteLayerRef}
+                    noteId={textBoxesNoteId}
+                    boxes={noteBoxes}
+                    isInteractive={!isReadOnly && activeTool === "select"}
+                    inkOverlays={shownSurface}
+                    getZoom={() => shownSurface.getView().zoom}
+                    onChange={changeNoteBoxes}
+                    onSelect={() => shownSurface.clearSelection()}
+                />
+            ), shownSurface.boxHost)}
 
             <TextBoxLayer
                 layerRef={textLayerRef}
