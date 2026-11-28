@@ -12,7 +12,7 @@ The reference implementation is the webhook:
 | The contract | `packages/trilium-core/src/services/notifications/channels/types.ts` |
 | The registry | `packages/trilium-core/src/services/notifications/channels/registry.ts` |
 | The type | `apps/server/src/services/notifications/webhook.ts` |
-| Its credentials file and loader | `apps/server/src/services/notifications/notification_secrets.ts` |
+| Its credentials in the keyring, and their loader | `apps/server/src/services/notifications/notification_secrets.ts` |
 | The route of its credentials | `apps/server/src/routes/api/notification_secrets.ts` |
 | Its body template | `packages/trilium-core/src/services/notifications/channels/body_template.ts` |
 | Its dialog | `apps/client/src/widgets/type_widgets/options/notification_channels/WebhookDialog.tsx` |
@@ -81,8 +81,9 @@ start has already matched the addresses of the channels that it found.
 ## Addresses and secrets
 
 A built-in channel's `channel` record syncs, so it holds only what may be on every device:
-the title and `config`. Credentials and addresses stay on the forwarding instance, in a store of
-the type's own, as the webhook keeps them in its secrets file.
+the title and `config`. Credentials and addresses stay on the forwarding instance, in its keyring,
+as the webhook keeps them under the owner `trilium:notifications` (working-with-the-keyring
+skill).
 
 - `getAddressState(channelId)` returns `{ configurationId, templateHash, changedAt }`:
   - **`configurationId`**: a new random ID whenever the destination changes. The webhook makes
@@ -103,9 +104,10 @@ the type's own, as the webhook keeps them in its secrets file.
   set, and after a new one the card shows an address while every delivery ends as `address`.
 - `null` means that no address is entered here: deliveries end as `address`, and the card's
   `isAddressSet` (read from the record's `configurationId`) is false.
-- A route that writes credentials asks for the password, and the second factor where one is set,
-  as the webhook's secret route does (`trilium-cred` and `trilium-totp` headers behind the login
-  rate limiter). Never return a secret value from a route: return names and whether they are set.
+- A route that writes credentials needs the signed-in session alone, as the webhook's secret route
+  does. A change of destination carries the credentials again: the webhook refuses another
+  template without a new URL (`address-required`). Never return a secret value from a route:
+  return names and whether they are set.
 
 ## Sending
 
@@ -187,9 +189,9 @@ changelog entry (writing-documentation skill).
   forwarding instance writes deliveries of built-in channels, so a server type works for users of
   a server.
 - **A restore** pauses the forwarding instance until the user checks the channels and resumes
-  ([channel-scripts.md](channel-scripts.md)), but leaves the type's own store as it is. The
-  webhook sets its credentials aside on a restore (`setSecretsAside()`, called from
-  `apps/server/src/services/database_restore.ts`), so a restored database never reaches an old
-  address; a new type with a store of its own does the same there.
+  ([channel-scripts.md](channel-scripts.md)). The webhook's credentials are items of the keyring,
+  in the database, so a restore brings back those of the backup where this device's key sealed
+  them, and the keyring starts another installation. A new type that keeps its credentials in the
+  keyring behaves the same.
 - **A type whose destination needs no address** still returns an address state with a stable
   `configurationId`; otherwise every delivery ends as `address`.

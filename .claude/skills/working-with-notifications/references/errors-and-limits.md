@@ -26,7 +26,7 @@ input or row text. The list is `NOTIFICATION_ERROR_CODES` in
 | `not-initialized` | 409 | the database has not opened yet | raise after startup |
 | `rate-limit` | 409 | 10 enablings or 10 settings changes of a channel in an hour, or 5 test sends in a minute | wait |
 | `not-forwarding` | 409 | a webhook address entered on an instance that does not forward | enter it on the sync server |
-| `password-not-set` | 409 | a route asks for the password and none is set | set a password |
+| `password-not-set` | 409 | unused: no route raises it, since the secret route needs the signed-in session alone | none |
 | `type-unavailable` | 409 | the type of channel does not run on this runtime | use the server or the desktop app |
 | `safe-mode` | 409 | the server runs in safe mode | restart without it |
 | `not-runnable` | 409 | a note of the channel's bundle has content that is not available | open the protected session, or unprotect the notes |
