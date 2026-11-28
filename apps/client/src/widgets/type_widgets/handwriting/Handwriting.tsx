@@ -3,116 +3,42 @@ import "./Handwriting.css";
 import { HANDWRITING_FORMAT_VERSION } from "@triliumnext/commons/src/lib/handwriting.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import clsx from "clsx";
-import type { CSSProperties, RefObject, TargetedKeyboardEvent } from "preact";
+import type { TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
-import { isIOS } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import FormFileUpload from "../../react/FormFileUpload";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../../react/FormList";
-import FormTextBox from "../../react/FormTextBox";
-import { useFullscreen } from "../../react/hooks/dom";
 import { type SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useTriliumEvent } from "../../react/hooks/events";
-import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
+import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import OverlayControlGroup, {
-    OverlayControlButton, OverlayControlDropdown, OverlayFullscreenButton, ZoomControls
+    OverlayControlButton, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
 import { TypeWidgetProps } from "../type_widget";
-import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
 import {
-    AUTO_COLOR, DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, type InkDocument, type InkTextBox, type InkTool,
-    type InkView, hasObjects, PAPER_STYLES, parseInkDocument
+    exportThumbnail, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
+} from "./handwriting_files";
+import { useNoteFullscreen } from "./handwriting_fullscreen";
+import HandwritingToolbar, { type NoteTool, TOOLS } from "./HandwritingToolbar";
+import {
+    DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkTextBox, type InkTool, type InkView,
+    parseInkDocument
 } from "./ink_document";
 import { openPdf } from "./ink_pdf";
+import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
-import InkSurface, {
-    ERASER_MODES, type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkStats, type InkSurfaceState, type SurfaceTool
-} from "./ink_surface";
-
-/** The tools of the toolbar, with the keys of drawing apps: H pans, and Shift+P is a second pen. */
-const TOOLS: ToolbarTool[] = [
-    { tool: "pen", icon: "bx-pen", title: () => t("handwriting.pen"), key: "p" },
-    {
-        tool: "highlighter", icon: "bx-highlight", title: () => t("handwriting.highlighter"),
-        key: "p", shift: true
-    },
-    { tool: "eraser", icon: "bx-eraser", title: () => t("handwriting.eraser"), key: "e" },
-    { tool: "select", icon: "bx-pointer", title: () => t("handwriting.select"), key: "v" },
-    { tool: "text", icon: "bx-text", title: () => t("handwriting.text"), key: "t" },
-    { tool: "pan", icon: "bx-move", title: () => t("handwriting.pan"), key: "h" }
-];
-
-/** A tool of the toolbar: one of the surface, or the text tool, which `TextBoxLayer` handles. */
-type NoteTool = SurfaceTool | "text";
-
-interface ToolbarTool {
-    tool: NoteTool;
-    icon: string;
-    title: () => string;
-    /** The key that picks the tool, in lower case. */
-    key: string;
-    /** Whether the key picks the tool with Shift held. */
-    shift?: boolean;
-}
-
-interface InkSettings {
-    color: string;
-    size: number;
-}
-
-/** The colors and the three thicknesses each tool offers. Its first color and middle thickness are its default. */
-const INK_PRESETS: Record<InkTool, { colors: { color: string, name: string }[], sizes: number[] }> = {
-    pen: {
-        colors: [
-            { color: AUTO_COLOR, name: "text" },
-            { color: "#e64d4d", name: "red" },
-            { color: "#4d99e6", name: "blue" },
-            { color: "#4dae4d", name: "green" },
-            { color: "#994de6", name: "purple" }
-        ],
-        sizes: [ 1.5, 3, 6 ]
-    },
-    highlighter: {
-        colors: [
-            { color: "#facc15", name: "yellow" },
-            { color: "#99e64d", name: "green" },
-            { color: "#e64db3", name: "pink" },
-            { color: "#4de5e6", name: "cyan" },
-            { color: "#e6994d", name: "orange" }
-        ],
-        sizes: [ 2, 4, 8 ]
-    }
-};
-const SIZE_NAMES = [ "fine", "medium", "bold" ];
-
-const DEFAULT_INK_SETTINGS: Record<InkTool, InkSettings> = {
-    pen: { color: INK_PRESETS.pen.colors[0].color, size: INK_PRESETS.pen.sizes[1] },
-    highlighter: { color: INK_PRESETS.highlighter.colors[0].color, size: INK_PRESETS.highlighter.sizes[1] }
-};
-const MIN_SIZE = 1;
-const MAX_SIZE = 12;
-const SIZE_STEP = 0.5;
-/** The pressure sensitivities offered in the toolbar's menu, from none to the most. */
-const PRESSURE_PRESETS = [
-    { name: "off", value: 0 },
-    { name: "low", value: 30 },
-    { name: "normal", value: DEFAULT_PRESSURE_SENSITIVITY },
-    { name: "high", value: 80 },
-    { name: "maximum", value: 100 }
-] as const;
-
-/** Whether the device has a touch screen, the only one on which fingers can draw. */
-const HAS_TOUCH = navigator.maxTouchPoints > 0;
+import {
+    DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
+} from "./InkRails";
+import TechnicalInfo, { useTechnicalInfoShown } from "./TechnicalInfo";
+import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
 
 /** The view of each note left in this session, which reopening the note shows again. */
-/** Whether handwriting notes show `TechnicalInfo`, until the page is reloaded. */
-let technicalInfoShown = false;
 const sessionViews = new Map<string, InkView>();
 
 /** The version of the thumbnail that each save sends. */
@@ -123,7 +49,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ containerEl, setContainerEl ] = useState<HTMLDivElement | null>(null);
     const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(containerEl, note?.noteId);
     const surfaceRef = useRef<InkSurface | undefined>(undefined);
-    const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useState(technicalInfoShown);
+    const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
     const pendingDocRef = useRef<InkDocument | undefined>(undefined);
     const noteIdRef = useRef(note?.noteId);
     noteIdRef.current = note?.noteId;
@@ -138,7 +64,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const inkTool: InkTool | undefined = tool === "pen" || tool === "highlighter" ? tool : undefined;
     const imageInputRef = useRef<HTMLInputElement>(null);
     const pdfInputRef = useRef<HTMLInputElement>(null);
-    const [ pdfNames, setPdfNames ] = useState(new Map<string, string>());
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
         zoom: 1, paper: "ruled", layout: "pages", canUndo: false, canRedo: false, penErasing: false,
@@ -278,25 +203,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, spaceHeld ]);
 
     useTriliumEvent("themeChanged", () => surfaceRef.current?.refreshTheme());
-
-    // The names of the PDFs, for the menu that removes one: the titles of their attachments.
-    const pdfUrls = state.pdfs.join("\n");
-    useEffect(() => {
-        if (!note || !pdfUrls) return;
-        let isCurrent = true;
-        void note.getAttachments().then((attachments) => {
-            if (!isCurrent) return;
-            const names = new Map<string, string>();
-            for (const url of pdfUrls.split("\n")) {
-                const title = attachments.find(({ attachmentId }) => url === `api/attachments/${attachmentId}/open`)?.title;
-                if (title) names.set(url, title);
-            }
-            setPdfNames(names);
-        });
-        return () => {
-            isCurrent = false;
-        };
-    }, [ note, pdfUrls ]);
 
     /**
      * Uploads `files` as attachments of the note and adds each to the middle of the view. The
@@ -445,118 +351,21 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             />
 
             {!isReadOnly && (
-                <div className="handwriting-toolbar">
-                    <OverlayControlGroup className="handwriting-tools" titlePosition="bottom">
-                        {TOOLS.map(({ tool: itemTool, icon, title, key, shift }) => (
-                            <OverlayControlButton
-                                key={itemTool}
-                                title={title()}
-                                icon={icon}
-                                shortcut={`${shift ? "Shift+" : ""}${key.toUpperCase()}`}
-                                active={activeTool === itemTool}
-                                onClick={() => setTool(itemTool)}
-                            />
-                        ))}
-                    </OverlayControlGroup>
-
-                    <OverlayControlGroup titlePosition="bottom">
-                        <OverlayControlButton
-                            title={t("handwriting.undo")}
-                            icon="bx-undo"
-                            shortcut="CommandOrControl+Z"
-                            disabled={!state.canUndo}
-                            onClick={() => surfaceRef.current?.undo()}
-                        />
-                        <OverlayControlButton
-                            title={t("handwriting.redo")}
-                            icon="bx-redo"
-                            shortcut="CommandOrControl+Shift+Z"
-                            disabled={!state.canRedo}
-                            onClick={() => surfaceRef.current?.redo()}
-                        />
-                    </OverlayControlGroup>
-
-                    <OverlayControlGroup titlePosition="bottom">
-                        <InsertMenu
-                            onInsertImage={() => imageInputRef.current?.click()}
-                            onInsertPdf={() => pdfInputRef.current?.click()}
-                        />
-                    </OverlayControlGroup>
-
-                    <OverlayControlGroup titlePosition="bottom">
-                        <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-horizontal-rounded">
-                            <FormDropdownSubmenu icon="bx bx-file-blank" title={t("handwriting.layout")}>
-                                {INK_LAYOUTS.map((layout) => (
-                                    <FormListItem
-                                        key={layout}
-                                        checkable
-                                        checked={state.layout === layout}
-                                        onClick={() => surfaceRef.current?.setLayout(layout)}
-                                    >
-                                        {t(`handwriting.layout_${layout}`)}
-                                    </FormListItem>
-                                ))}
-                            </FormDropdownSubmenu>
-                            <FormDropdownSubmenu icon="bx bx-grid" title={t("handwriting.paper")}>
-                                {PAPER_STYLES.map((paper) => (
-                                    <FormListItem
-                                        key={paper}
-                                        checkable
-                                        checked={state.paper === paper}
-                                        onClick={() => surfaceRef.current?.setPaper(paper)}
-                                    >
-                                        {t(`handwriting.paper_${paper}`)}
-                                    </FormListItem>
-                                ))}
-                            </FormDropdownSubmenu>
-                            {state.pdfs.length > 0 && (
-                                <FormDropdownSubmenu icon="bx bx-trash" title={t("handwriting.remove_pdf")}>
-                                    {state.pdfs.map((url, index) => (
-                                        <FormListItem key={url} onClick={() => surfaceRef.current?.removePdf(url)}>
-                                            {pdfNames.get(url) ?? t("handwriting.pdf_number", { number: index + 1 })}
-                                        </FormListItem>
-                                    ))}
-                                </FormDropdownSubmenu>
-                            )}
-                            <FormDropdownDivider />
-                            <FormDropdownSubmenu icon="bx bx-tachometer" title={t("handwriting.pressure_sensitivity")}>
-                                {PRESSURE_PRESETS.map(({ name, value }) => (
-                                    <FormListItem
-                                        key={name}
-                                        checkable
-                                        checked={sensitivity === value}
-                                        trailingText={String(value)}
-                                        onClick={() => setSensitivity(value)}
-                                    >
-                                        {t(`handwriting.pressure_${name}`)}
-                                    </FormListItem>
-                                ))}
-                                <FormDropdownDivider />
-                                <CustomPressureItem value={sensitivity} onChange={setSensitivity} />
-                            </FormDropdownSubmenu>
-                            {HAS_TOUCH && (
-                                <FormListItem
-                                    icon="bx bxs-hand-up"
-                                    checkable
-                                    checked={fingerDrawing}
-                                    onClick={() => setFingerDrawing(!fingerDrawing)}
-                                >
-                                    {t("handwriting.finger_drawing")}
-                                </FormListItem>
-                            )}
-                            <FormDropdownDivider />
-                            <FormListToggleableItem
-                                icon="bx bx-chip"
-                                title={t("handwriting.technical_info")}
-                                currentValue={showsTechnicalInfo}
-                                onChange={(shown) => {
-                                    technicalInfoShown = shown;
-                                    setShowsTechnicalInfo(shown);
-                                }}
-                            />
-                        </OverlayControlDropdown>
-                    </OverlayControlGroup>
-                </div>
+                <HandwritingToolbar
+                    note={note}
+                    surfaceRef={surfaceRef}
+                    state={state}
+                    activeTool={activeTool}
+                    onToolChange={setTool}
+                    sensitivity={sensitivity}
+                    onSensitivityChange={setSensitivity}
+                    fingerDrawing={fingerDrawing}
+                    onFingerDrawingChange={setFingerDrawing}
+                    showsTechnicalInfo={showsTechnicalInfo}
+                    onTechnicalInfoChange={setShowsTechnicalInfo}
+                    onInsertImage={() => imageInputRef.current?.click()}
+                    onInsertPdf={() => pdfInputRef.current?.click()}
+                />
             )}
 
             {showsTechnicalInfo && <TechnicalInfo surfaceRef={surfaceRef} />}
@@ -634,191 +443,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     );
 }
 
-interface CustomPressureItemProps {
-    value: number;
-    onChange(value: number): void;
-}
-
-/**
- * The last row of the pressure sensitivity submenu, for a value between the presets: a number from 0
- * to 100 typed into the row, or stepped with Up and Down, which the box keeps from the menu. It is
- * checked while the value is none of the presets. The typed value is held as a draft and saved once
- * the box commits: on leaving it, on Enter or on a step.
- */
-export function CustomPressureItem({ value, onChange }: CustomPressureItemProps) {
-    const [ draft, setDraft ] = useState(String(value));
-    const inputRef = useRef<HTMLInputElement>(null);
-    useEffect(() => setDraft(String(value)), [ value ]);
-
-    function commit(typed: string) {
-        const parsed = parseInt(typed, 10);
-        if (!Number.isFinite(parsed)) {
-            setDraft(String(value));
-            return;
-        }
-        const next = Math.min(100, Math.max(0, parsed));
-        setDraft(String(next));
-        if (next !== value) onChange(next);
-    }
-
-    return (
-        <FormListItem
-            checkable
-            checked={!PRESSURE_PRESETS.some((preset) => preset.value === value)}
-            onClick={(e) => {
-                // Enter on the row, from the keyboard, picks it too.
-                e.stopPropagation();
-                inputRef.current?.focus();
-            }}
-        >
-            {t("handwriting.pressure_custom")}
-            <FormTextBox
-                inputRef={inputRef}
-                className="handwriting-pressure-input"
-                type="number"
-                data-menu-keys="ArrowUp ArrowDown"
-                min={0} max={100} step={5}
-                currentValue={draft} onChange={setDraft} onBlur={commit}
-            />
-        </FormListItem>
-    );
-}
-
-interface InsertMenuProps {
-    onInsertImage(): void;
-    onInsertPdf(): void;
-}
-
-/** The button of the toolbar whose menu adds an image or a PDF to the note, each from a file. */
-export function InsertMenu({ onInsertImage, onInsertPdf }: InsertMenuProps) {
-    return (
-        <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus">
-            <FormListItem icon="bx bx-image-add" onClick={onInsertImage}>{t("handwriting.insert_image")}</FormListItem>
-            <FormListItem icon="bx bxs-file-pdf" onClick={onInsertPdf}>{t("handwriting.insert_pdf")}</FormListItem>
-        </OverlayControlDropdown>
-    );
-}
-
-/** What erases with each way of the eraser: strokes whole, or cut where the eraser passes. */
-const ERASER_ICONS: Record<EraserMode, string> = { stroke: "bx-eraser", partial: "bx-cut" };
-
-interface EraserRailProps {
-    mode: EraserMode;
-    onChange(mode: EraserMode): void;
-}
-
-/** The ways the eraser can erase, on the rail that the pen and the highlighter keep their settings on. */
-export function EraserRail({ mode, onChange }: EraserRailProps) {
-    return (
-        <div className="handwriting-rail">
-            <OverlayControlGroup vertical titlePosition="right">
-                {ERASER_MODES.map((eraserMode) => (
-                    <OverlayControlButton
-                        key={eraserMode}
-                        title={t(`handwriting.eraser_${eraserMode}`)}
-                        icon={ERASER_ICONS[eraserMode]}
-                        active={mode === eraserMode}
-                        onClick={() => onChange(eraserMode)}
-                    />
-                ))}
-            </OverlayControlGroup>
-        </div>
-    );
-}
-
-interface InkRailProps {
-    tool: InkTool;
-    color: string;
-    size: number;
-    onChange(changes: Partial<InkSettings>): void;
-}
-
-/**
- * The color and the thickness of the pen or the highlighter, on a rail down the side of the note:
- * steps and the value of the thickness, its three presets, then the colors.
- */
-function InkRail({ tool, color, size, onChange }: InkRailProps) {
-    const customInputRef = useRef<HTMLInputElement>(null);
-    const presets = INK_PRESETS[tool];
-    const isCustomColor = !presets.colors.some((preset) => preset.color === color);
-    const setSize = (newSize: number) => onChange({ size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, newSize)) });
-
-    return (
-        <div className="handwriting-rail">
-            <OverlayControlGroup vertical titlePosition="right">
-                <OverlayControlButton
-                    title={t("handwriting.thicker")}
-                    icon="bx-plus"
-                    shortcut="]"
-                    disabled={size >= MAX_SIZE}
-                    onClick={() => setSize(size + SIZE_STEP)}
-                />
-                <OverlayControlButton
-                    title={t("handwriting.reset_thickness")}
-                    text={Number.isInteger(size) ? String(size) : size.toFixed(1)}
-                    onClick={() => setSize(presets.sizes[1])}
-                />
-                <OverlayControlButton
-                    title={t("handwriting.thinner")}
-                    icon="bx-minus"
-                    shortcut="["
-                    disabled={size <= MIN_SIZE}
-                    onClick={() => setSize(size - SIZE_STEP)}
-                />
-            </OverlayControlGroup>
-
-            <OverlayControlGroup vertical titlePosition="right">
-                {presets.sizes.map((presetSize, index) => (
-                    <OverlayControlButton
-                        key={presetSize}
-                        title={t(`handwriting.size_${SIZE_NAMES[index]}`)}
-                        text={<span className="handwriting-dot" style={dotStyle(4 + index * 5)} />}
-                        active={size === presetSize}
-                        onClick={() => setSize(presetSize)}
-                    />
-                ))}
-            </OverlayControlGroup>
-
-            <OverlayControlGroup vertical titlePosition="right">
-                {presets.colors.map((preset) => (
-                    <OverlayControlButton
-                        key={preset.color}
-                        title={t(`handwriting.color_${preset.name}`)}
-                        text={<span className="handwriting-swatch" style={swatchStyle(preset.color)} />}
-                        active={color === preset.color}
-                        onClick={() => onChange({ color: preset.color })}
-                    />
-                ))}
-                <OverlayControlButton
-                    title={t("handwriting.color_custom")}
-                    text={<span className="handwriting-swatch handwriting-swatch-custom" style={isCustomColor ? swatchStyle(color) : undefined} />}
-                    active={isCustomColor}
-                    onClick={() => customInputRef.current?.click()}
-                />
-            </OverlayControlGroup>
-
-            {/* The browser's own color picker, which the custom color button opens. */}
-            <input
-                ref={customInputRef}
-                type="color"
-                className="handwriting-custom-color"
-                value={isCustomColor && color.startsWith("#") ? color : "#000000"}
-                onChange={(e) => onChange({ color: e.currentTarget.value })}
-                tabIndex={-1}
-                aria-hidden="true"
-            />
-        </div>
-    );
-}
-
-function swatchStyle(color: string): CSSProperties {
-    return { "--swatch-color": color === AUTO_COLOR ? "var(--main-text-color)" : color } as CSSProperties;
-}
-
-function dotStyle(diameter: number): CSSProperties {
-    return { "--dot-size": `${diameter}px` } as CSSProperties;
-}
-
 /** Cursors browsers show reliably are at most 128 px wide; this leaves room for the outline. */
 const MAX_CURSOR_DIAMETER = 120;
 const MIN_CURSOR_DIAMETER = 4;
@@ -841,104 +465,6 @@ function getInkCursor(tool: NoteTool, size: number, zoom: number) {
 }
 
 /**
- * Shows the note fullscreen. On iOS and iPadOS, the note fills the page instead of the screen:
- * Safari closes an element's fullscreen on a downward drag, which panning makes all the time.
- * Escape or the button leaves either mode, and so does opening another note.
- */
-function useNoteFullscreen(containerEl: HTMLElement | null, noteId: string | undefined): [ boolean, boolean, () => void ] {
-    const [ isScreenFullscreen, toggleScreenFullscreen ] = useFullscreen(containerEl);
-    const [ isPageFullscreen, setPageFullscreen ] = useState(false);
-
-    useEffect(() => setPageFullscreen(false), [ noteId ]);
-    useEffect(() => {
-        if (!isPageFullscreen) return;
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setPageFullscreen(false);
-        };
-        document.addEventListener("keydown", onKeyDown);
-        return () => document.removeEventListener("keydown", onKeyDown);
-    }, [ isPageFullscreen ]);
-    useEffect(() => {
-        if (!isPageFullscreen || !containerEl) return;
-        const restoreAncestors = releaseFromAncestors(containerEl);
-        const restoreEditables = disableEditablesOutside(containerEl);
-        return () => {
-            restoreAncestors();
-            restoreEditables();
-        };
-    }, [ isPageFullscreen, containerEl ]);
-
-    if (!isIOS()) {
-        return [ isScreenFullscreen, false, () => void toggleScreenFullscreen() ];
-    }
-    return [ isPageFullscreen, isPageFullscreen, () => setPageFullscreen(!isPageFullscreen) ];
-}
-
-/**
- * The styles that make an ancestor confine a fixed element, by clipping it, by acting as its
- * containing block or by keeping its `z-index` inside a stacking context, with the value that
- * does not. `#center-pane` isolates itself and the scrolling container of a note has a clip path.
- */
-const CONFINING_STYLES: { property: string, neutral: string, confines(value: string, style: CSSStyleDeclaration): boolean }[] = [
-    { property: "isolation", neutral: "auto", confines: (value) => value === "isolate" },
-    { property: "clip-path", neutral: "none", confines: (value) => value !== "none" },
-    { property: "mask-image", neutral: "none", confines: (value) => value !== "none" && value !== "" },
-    { property: "transform", neutral: "none", confines: (value) => value !== "none" },
-    { property: "translate", neutral: "none", confines: (value) => value !== "none" && value !== "" },
-    { property: "scale", neutral: "none", confines: (value) => value !== "none" && value !== "" },
-    { property: "filter", neutral: "none", confines: (value) => value !== "none" },
-    { property: "backdrop-filter", neutral: "none", confines: (value) => value !== "none" && value !== "" },
-    { property: "opacity", neutral: "1", confines: (value) => Number(value) < 1 },
-    { property: "will-change", neutral: "auto", confines: (value) => /transform|filter|opacity|perspective|clip/.test(value) },
-    { property: "contain", neutral: "none", confines: (value) => /layout|paint|strict|content/.test(value) },
-    { property: "container-type", neutral: "normal", confines: (value) => value !== "normal" && value !== "" },
-    { property: "z-index", neutral: "auto", confines: (value, style) => value !== "auto" && style.position !== "static" }
-];
-
-/**
- * Overrides the styles of the ancestors of `element` that would confine it, for it to cover the
- * page, and returns the function that puts them back.
- */
-function releaseFromAncestors(element: HTMLElement) {
-    const restores: (() => void)[] = [];
-    for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
-        const ancestor = node;
-        const computed = getComputedStyle(ancestor);
-        for (const { property, neutral, confines } of CONFINING_STYLES) {
-            if (!confines(computed.getPropertyValue(property), computed)) continue;
-            const value = ancestor.style.getPropertyValue(property);
-            const priority = ancestor.style.getPropertyPriority(property);
-            ancestor.style.setProperty(property, neutral, "important");
-            restores.push(() => ancestor.style.setProperty(property, value, priority));
-        }
-    }
-    return () => {
-        for (const restore of restores) restore();
-    };
-}
-
-/** The elements of the page that take typed text, and so Scribble's handwriting. */
-const EDITABLE_SELECTOR = "input:not([type=hidden]), textarea, [contenteditable]:not([contenteditable=false])";
-
-/**
- * Makes the text fields outside `element` inert, and returns the function that puts them back.
- * iPadOS Scribble writes Apple Pencil strokes into the text field under them even when the
- * element covers it, such as the note title under the toolbar.
- */
-function disableEditablesOutside(element: HTMLElement) {
-    const disabled: HTMLElement[] = [];
-    for (const editable of document.querySelectorAll<HTMLElement>(EDITABLE_SELECTOR)) {
-        if (element.contains(editable) || editable.inert) continue;
-        editable.inert = true;
-        disabled.push(editable);
-    }
-    return () => {
-        for (const editable of disabled) editable.inert = false;
-    };
-}
-
-/** The image files of a paste or a drop. */
-/**
  * Keeps a click on a button of the note's controls from moving the focus to it, so that the
  * surface keeps it and the space bar pans. A button reached with Tab still takes the focus, and a
  * text box handles its own.
@@ -947,128 +473,4 @@ export function keepFocusOnSurface(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest("button") && !isInTextBox(e.target)) {
         e.preventDefault();
     }
-}
-
-function getImageFiles(data: DataTransfer | null | undefined) {
-    return [ ...(data?.files ?? []) ].filter((file) => file.type.startsWith("image/"));
-}
-
-/** Uploads `file` as an image attachment of the note and returns the URL that serves it. */
-async function uploadImage(noteId: string, file: File) {
-    try {
-        const result = await server.upload(`notes/${noteId}/attachments/upload`, file, undefined, "POST") as
-            { uploaded?: boolean, url?: string };
-        return result?.uploaded ? result.url : undefined;
-    } catch (e) {
-        console.error(`Could not upload an image to the handwriting note '${noteId}'`, e);
-        return undefined;
-    }
-}
-
-function isPdf(file: File) {
-    return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-}
-
-/**
- * Uploads `file` as a file attachment of the note and returns the URL that serves it, which
- * matches `PDF_URL_PATTERN`.
- */
-async function uploadPdf(noteId: string, file: File) {
-    if (!isPdf(file)) return undefined;
-    try {
-        const result = await server.upload(`notes/${noteId}/attachments/upload`, file, undefined, "POST") as
-            { uploaded?: boolean, url?: string };
-        // The server answers with a link to the attachment, `#root/{noteId}?...&attachmentId={id}`.
-        const attachmentId = result?.uploaded ? result.url?.match(/attachmentId=([a-zA-Z0-9_]+)/)?.[1] : undefined;
-        return attachmentId && `api/attachments/${attachmentId}/open`;
-    } catch (e) {
-        console.error(`Could not upload a PDF to the handwriting note '${noteId}'`, e);
-        return undefined;
-    }
-}
-
-/** The pictures loaded in this session, by URL. The URL of an attachment always serves the same picture. */
-const pictures = new Map<string, Promise<HTMLImageElement | undefined>>();
-
-/** Loads the picture at `url`, or returns `undefined` when the browser cannot show it. */
-function loadPicture(url: string): Promise<HTMLImageElement | undefined> {
-    let picture = pictures.get(url);
-    if (!picture) {
-        picture = new Promise((resolve) => {
-            const image = new Image();
-            image.onload = () => resolve(image);
-            image.onerror = () => {
-                pictures.delete(url);
-                resolve(undefined);
-            };
-            image.src = url;
-        });
-        pictures.set(url, picture);
-    }
-    return picture;
-}
-
-/** How often `TechnicalInfo` shows new figures, in ms. */
-const TECHNICAL_INFO_INTERVAL = 500;
-
-interface TechnicalFigures extends InkStats {
-    fps: number;
-    /** The longest time between two animation frames, in ms. */
-    slowestFrame: number;
-}
-
-/** The frame rate of the page and figures of the surface, for reports of slow drawing. */
-export function TechnicalInfo({ surfaceRef }: { surfaceRef: RefObject<InkSurface | undefined> }) {
-    const [ figures, setFigures ] = useState<TechnicalFigures>();
-
-    useEffect(() => {
-        let since = performance.now();
-        let last = since;
-        let frames = 0;
-        let slowestFrame = 0;
-        let frame = requestAnimationFrame(function tick(now) {
-            frames++;
-            slowestFrame = Math.max(slowestFrame, now - last);
-            last = now;
-            const stats = now - since >= TECHNICAL_INFO_INTERVAL ? surfaceRef.current?.getStats() : undefined;
-            if (stats) {
-                setFigures({ ...stats, fps: frames * 1000 / (now - since), slowestFrame });
-                since = now;
-                frames = 0;
-                slowestFrame = 0;
-            }
-            frame = requestAnimationFrame(tick);
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [ surfaceRef ]);
-
-    if (!figures) return null;
-    const { width, height, dpr, strokeDrawTime } = figures;
-    return (
-        <div className="handwriting-technical-info">
-            {[
-                t("handwriting.technical_info_fps", { fps: Math.round(figures.fps) }),
-                t("handwriting.technical_info_slowest_frame", { time: figures.slowestFrame.toFixed(1) }),
-                strokeDrawTime !== undefined
-                    && t("handwriting.technical_info_stroke", { time: strokeDrawTime.toFixed(2) }),
-                t("handwriting.technical_info_strokes", { count: figures.strokes }),
-                t("handwriting.technical_info_tiles", { count: figures.tiles }),
-                t("handwriting.technical_info_surface", { width, height, ratio: dpr })
-            ].filter(Boolean).join("\n")}
-        </div>
-    );
-}
-
-/** The thumbnail of `surface`, or `undefined` when the saved one is current or it cannot be drawn. */
-async function exportThumbnail(surface: InkSurface) {
-    try {
-        return await surface.exportThumbnail();
-    } catch (e) {
-        console.error("Could not draw the thumbnail of a handwriting note", e);
-        return undefined;
-    }
-}
-
-function getThumbnailRow(svg: string) {
-    return { role: "image", mime: "image/svg+xml", title: NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting, content: svg, position: 0 };
 }

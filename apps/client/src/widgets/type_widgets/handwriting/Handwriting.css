@@ -289,90 +289,6 @@
         }
     }
 
-    .handwriting-toolbar {
-        --handwriting-toolbar-top: 12px;
-
-        position: absolute;
-        top: var(--handwriting-toolbar-top);
-        left: 50%;
-        z-index: 1;
-        display: flex;
-        gap: 8px;
-        max-width: calc(100% - 24px);
-        transform: translateX(-50%);
-    }
-
-    .handwriting-technical-info {
-        position: absolute;
-        top: 12px;
-        inset-inline-end: 12px;
-        padding: 4px 8px;
-        border-radius: 6px;
-        background: rgb(0 0 0 / 70%);
-        color: white;
-        font-family: var(--monospace-font-family);
-        font-size: 12px;
-        white-space: pre;
-        pointer-events: none;
-
-        @media (max-width: 991px) {
-            top: 68px;
-        }
-    }
-
-    .handwriting-rail {
-        position: absolute;
-        top: 50%;
-        inset-inline-start: 12px;
-        z-index: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        max-height: calc(100% - 120px);
-        overflow-y: auto;
-        transform: translateY(-50%);
-        scrollbar-width: none;
-
-        .tn-overlay-control-group > button {
-            width: 36px;
-            min-width: 0;
-        }
-    }
-
-    .handwriting-swatch,
-    .handwriting-dot {
-        display: block;
-        margin: auto;
-        border-radius: 50%;
-    }
-
-    .handwriting-swatch {
-        width: 16px;
-        height: 16px;
-        background: var(--swatch-color);
-        box-shadow: 0 0 0 1px var(--main-border-color);
-    }
-
-    .handwriting-swatch-custom:not([style]) {
-        background: conic-gradient(#e64d4d, #e6e64d, #4de64d, #4de6e6, #4d4de6, #e64de6, #e64d4d);
-    }
-
-    .handwriting-dot {
-        width: var(--dot-size);
-        height: var(--dot-size);
-        background: currentColor;
-    }
-
-    .handwriting-custom-color {
-        position: absolute;
-        width: 0;
-        height: 0;
-        padding: 0;
-        border: 0;
-        opacity: 0;
-        pointer-events: none;
-    }
-
     .handwriting-zoom,
     .handwriting-pages {
         --overlay-group-inset: 12px;
@@ -388,39 +304,9 @@
 
     &:fullscreen,
     &.handwriting-page-fullscreen {
-        .handwriting-toolbar {
-            --handwriting-toolbar-top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
-        }
-
-        .handwriting-technical-info {
-            top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
-
-            @media (max-width: 991px) {
-                top: calc(68px + var(--safe-area-inset-top, env(safe-area-inset-top)));
-            }
-        }
-
         .handwriting-zoom,
         .handwriting-pages {
             --overlay-group-inset-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
         }
-    }
-}
-
-.handwriting-pressure-input.form-control {
-    flex: none;
-    width: 4.5em;
-    margin-inline-start: auto;
-    margin-inline-end: -6px;
-    padding: 0 6px;
-    font-size: inherit;
-    line-height: inherit;
-    text-align: end;
-    appearance: textfield;
-
-    &::-webkit-inner-spin-button,
-    &::-webkit-outer-spin-button {
-        appearance: none;
-        margin: 0;
     }
 }
