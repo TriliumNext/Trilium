@@ -17,6 +17,7 @@ import ActionButton from "../../../react/ActionButton";
 import { Badge } from "../../../react/Badge";
 import Button from "../../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../../react/Card";
+import HelpButton from "../../../react/HelpButton";
 import NoItems from "../../../react/NoItems";
 import NoteLink from "../../../react/NoteLink";
 import ConfirmationDialog from "./ConfirmationDialog";
@@ -136,6 +137,7 @@ function KeyringCard({ status, error, onReset }: KeyringCardProps) {
             className="keyring-card"
             heading={t("keyring.title")}
             description={t("keyring.description")}
+            actions={<HelpButton helpPage="d5QBXHlmyrSF" />}
         >
             {error && <ErrorSection text={error} />}
             {status && <KeyringStatusSections status={status} />}
@@ -222,6 +224,7 @@ function ScriptSecretsCard(props: ScriptSecretsCardProps) {
             className="script-secrets-card"
             heading={t("keyring.scripts_title")}
             description={t("keyring.scripts_description")}
+            actions={<HelpButton helpPage="e2SOG45X5ca2" />}
         >
             {error && <ErrorSection text={error} />}
             {owners?.length === 0 && (

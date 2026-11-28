@@ -25,7 +25,8 @@ const mocks = vi.hoisted(() => ({
     isStandalone: false,
     confirm: vi.fn(async (_message: unknown) => true),
     showError: vi.fn(),
-    showMessage: vi.fn()
+    showMessage: vi.fn(),
+    openHelp: vi.fn()
 }));
 
 vi.mock("../../../../services/i18n", () => ({
@@ -50,7 +51,8 @@ vi.mock("../../../../services/utils", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../../services/utils")>(),
     get isStandalone() {
         return mocks.isStandalone;
-    }
+    },
+    openInAppHelpFromUrl: mocks.openHelp
 }));
 vi.mock("../../../../services/dialog", () => ({ default: { confirm: mocks.confirm } }));
 vi.mock("../../../../services/toast", () => ({
@@ -157,6 +159,17 @@ describe("the keyring card", () => {
         expect(card?.textContent).not.toContain("keyring.reasons");
         expect(card?.querySelector(".keyring-authority")).toBeNull();
         expect(card?.querySelector(".keyring-state.uninitialized")).not.toBeNull();
+    });
+
+    it("opens the help page of each card", async () => {
+        backend.state.routes = {
+            "GET keyring/status": statusOf({ state: "unlocked" }),
+            "GET script-secrets": { owners: [] }
+        };
+        const container = await renderCards();
+        await click(container.querySelector(".keyring-card .bx-help-circle"));
+        await click(container.querySelector(".script-secrets-card .bx-help-circle"));
+        expect(mocks.openHelp.mock.calls).toEqual([ [ "d5QBXHlmyrSF" ], [ "e2SOG45X5ca2" ] ]);
     });
 
     it("resets the keyring once the device confirms it, and loads both cards again", async () => {

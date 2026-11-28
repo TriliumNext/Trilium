@@ -1,32 +1,22 @@
 # Secrets in scripts
-A backend script can keep passwords, access tokens and other secrets in the <a class="reference-link" href="../Advanced%20Usage/Keyring.md">Keyring</a> of the device it runs on, through `api.secrets`. A script can use its secrets only once you approved its code on that device, so a change to the script, or a note that someone else wrote, cannot read them.
+A backend script can keep passwords and access tokens in the <a class="reference-link" href="../Advanced%20Usage/Keyring.md">Keyring</a> with `api.secrets`. It can read them only after you approve its code on the device.
 
-Secrets and approvals belong to one device. A script that runs on the server and on a desktop needs its secrets set and its code approved on each of them.
+## Using a secret in a script
 
-## Naming the secrets of a script
+Backend scripts must be turned on first; see <a class="reference-link" href="Security.md">Security</a>.
 
-For each secret that a script uses, add an owned `#secret` label to the script's note, with the name of the secret as its value, for example `#secret=apiToken`. Names use letters, digits, `_`, `.`, `:` and `-`. The secrets belong to the script's note, so two scripts can use the same name for different secrets.
+1.  Create a <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note of the type _JavaScript (Trilium backend)_.
+2.  Add the `#secret=apiToken` [label](../Advanced%20Usage/Attributes/Labels.md) to the note. The label names a secret that the script uses.
+3.  Paste this code into the note:
+    
+    ```javascript
+    api.log(await api.secrets.has("apiToken"));
+    ```
+4.  Go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Advanced_. In the _Secrets of scripts_ card, press <span class="tn-icon bx bx-edit"></span> _Set..._ beside `apiToken`. Enter the value and press _Save_. Trilium never shows it again.
+5.  Press <span class="tn-icon bx bx-show"></span> _Review_ to read the code. Then press _Approve..._ and confirm. See <a class="reference-link" href="../Advanced%20Usage/Keyring.md">Keyring</a> for how to confirm.
+6.  Back in the note, press the <span class="tn-icon bx bx-play"></span> _Execute script_ button. The log below the editor shows `true`. If the script fails with `not-approved` instead, approve it as in step 5.
 
-## Setting a secret
-
-1.  Go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Advanced_ and find the script in the _Secrets of scripts_ card. A script is listed once it has a `#secret` label or a stored secret, or once it called `api.secrets`.
-2.  Press the <span class="tn-icon bx bx-edit"></span> _Set..._ button beside the name of the secret, or <span class="tn-icon bx bx-plus"></span> _Add a secret..._ for a secret without a label.
-3.  Enter the _Value_ and press _Save_. Trilium never shows the value again.
-
-A script can also store a secret itself with `api.secrets.set()`.
-
-## Approving the script
-
-A script reads its secrets only while the code that runs is the code you approved on this device:
-
-1.  Press the <span class="tn-icon bx bx-show"></span> _Review_ button to read the code and the attributes of every note of the script.
-2.  Press _Approve..._ and confirm the approval as described in <a class="reference-link" href="../Advanced%20Usage/Keyring.md">Keyring</a>.
-
-The badge beside the script shows _Approved_, _Waiting for approval_ or _Changed since approval_. Any change to the code or the attributes of the script's notes needs a new approval. To take an approval back, press the <span class="tn-icon bx bx-shield-x"></span> _Withdraw_ button.
-
-Until the script is approved, every call of `api.secrets` rejects with the error `not-approved`, and Trilium raises a notification about the script. A script whose code includes a [protected note](../Basic%20Concepts%20and%20Features/Notes/Protected%20Notes.md) can be approved only while the protected session is open, and not with the code that a server prints on its output.
-
-## Using a secret
+Now the script can use the secret in a request. Replace the code with the one below, and the URL with the address of your service. The changed code needs a new approval, as in step 5.
 
 ```javascript
 const token = await api.secrets.get("apiToken");
@@ -40,11 +30,27 @@ const response = await fetch("https://api.example.com/v1/items", {
 api.log(response.status);
 ```
 
-`api.secrets` also has `has()`, `getNames()`, `set()` and `delete()`; see the <a class="reference-link" href="Script%20API/Backend%20API.md">Backend API</a>. Code that a frontend script runs with `api.runOnBackend()` cannot use `api.secrets`.
+`api.secrets` also has `has()`, `getNames()`, `set()` and `delete()`. See the <a class="reference-link" href="Script%20API/Backend%20API.md">Backend API</a>.
 
-### Sending a secret to one service
+## Approvals
 
-A secret can have a destination, so that `api.secrets.fetch()` adds it to the requests for that service. In the dialog of the secret, turn on _Send it with api.secrets.fetch()_, enter the _Origin_ of the service, such as `https://api.example.com`, and choose where the secret goes: a header, by default `Authorization` with the `Bearer` prefix, or a query parameter. A _Path prefix_ and _Methods_ narrow it further.
+*   An approval covers the code and the attributes of every note of the script.
+*   After any change to the script, it needs a new approval. Until then, every call of `api.secrets` fails with `not-approved`, and Trilium shows a notification.
+*   The badge beside the script shows _Approved_, _Waiting for approval_ or _Changed since approval_.
+*   To take an approval back, press <span class="tn-icon bx bx-shield-x"></span> _Withdraw_.
+*   Secrets and approvals belong to one device. A script that runs on the server and on a desktop needs its secrets and its approval on each.
+*   A script with a [protected note](../Basic%20Concepts%20and%20Features/Notes/Protected%20Notes.md) can be approved only while the protected session is open. On a server, this works only with `TRILIUM_KEYRING_CONFIRMATION=page`.
+
+## Sending a secret to one service
+
+A secret can be tied to one service. Then `api.secrets.fetch()` sends requests to that service with the secret in them, so your script doesn't have to read the secret.
+
+1.  In the dialog of the secret, turn on _Send it with api.secrets.fetch()_.
+2.  Enter the _Origin_ of the service, such as `https://api.example.com`.
+3.  Choose where the secret goes: a header, by default `Authorization` with the `Bearer` prefix, or a query parameter.
+4.  Optionally, limit it to a _Path prefix_ and to some _Methods_.
+
+Then send requests like this:
 
 ```javascript
 const response = await api.secrets.fetch("apiToken", {
@@ -56,4 +62,14 @@ const response = await api.secrets.fetch("apiToken", {
 api.log(response.status, response.body);
 ```
 
-`fetch()` refuses a request outside the origin, the path prefix or the methods of the destination, and doesn't follow redirects. To change the destination, set the secret again with its value.
+*   `fetch()` refuses a request to another origin, outside the path prefix, or with another method. It doesn't follow redirects.
+*   These limits apply to `fetch()` only. Approved code can still read the secret with `api.secrets.get()`.
+*   To change the destination, press <span class="tn-icon bx bx-edit"></span> _Replace..._ and enter the value again.
+
+## Limitations
+
+*   Only backend scripts can use `api.secrets`. Code that a frontend script runs with `api.runOnBackend()` can't use it either.
+*   A secret holds up to 64 KiB, and a script up to 50 secrets.
+*   `fetch()` sends up to 60 requests a minute, and waits up to 30 seconds for each.
+*   An approved script can do anything with a value it reads, such as log it. Approve only code that you trust.
+*   The approval stops a changed script from reading your secrets. It doesn't stop malicious backend code, which can reach everything that Trilium can.
