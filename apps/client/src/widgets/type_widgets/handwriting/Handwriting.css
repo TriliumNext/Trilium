@@ -316,9 +316,18 @@
         }
     }
 
-    .handwriting-zoom,
-    .handwriting-pages {
+    .handwriting-zoom {
         --overlay-group-inset: 12px;
+    }
+
+    .handwriting-bottom-start {
+        --handwriting-bottom-start-bottom: calc(12px + var(--note-bottom-inset, 0px));
+
+        position: absolute;
+        bottom: var(--handwriting-bottom-start-bottom);
+        inset-inline-start: 12px;
+        display: flex;
+        gap: 8px;
     }
 
     .handwriting-page-counter {
@@ -331,9 +340,12 @@
 
     &:fullscreen,
     &.handwriting-page-fullscreen {
-        .handwriting-zoom,
-        .handwriting-pages {
+        .handwriting-zoom {
             --overlay-group-inset-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+        }
+
+        .handwriting-bottom-start {
+            --handwriting-bottom-start-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
         }
     }
 }

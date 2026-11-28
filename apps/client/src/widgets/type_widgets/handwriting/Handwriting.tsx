@@ -528,26 +528,48 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 }}
             />
 
-            {state.layout === "pages" && (
-                <OverlayControlGroup placement="bottom-start" className="handwriting-pages">
-                    <OverlayControlButton
-                        title={t("pagination.prev_page")}
-                        icon="bx-chevron-up"
-                        shortcut="PageUp"
-                        disabled={state.page <= 0}
-                        onClick={() => surfaceRef.current?.goToPage(state.page - 1)}
-                    />
-                    <span className="handwriting-page-counter">
-                        {t("handwriting.page_counter", { current: state.page + 1, total: state.pageCount })}
-                    </span>
-                    <OverlayControlButton
-                        title={t("pagination.next_page")}
-                        icon="bx-chevron-down"
-                        shortcut="PageDown"
-                        disabled={state.page >= state.pageCount - 1}
-                        onClick={() => surfaceRef.current?.goToPage(state.page + 1)}
-                    />
-                </OverlayControlGroup>
+            {(!isReadOnly || state.layout === "pages") && (
+                <div className="handwriting-bottom-start">
+                    {!isReadOnly && (
+                        <OverlayControlGroup>
+                            <OverlayControlButton
+                                title={t("handwriting.undo")}
+                                icon="bx-undo"
+                                shortcut="CommandOrControl+Z"
+                                disabled={!state.canUndo}
+                                onClick={() => surfaceRef.current?.undo()}
+                            />
+                            <OverlayControlButton
+                                title={t("handwriting.redo")}
+                                icon="bx-redo"
+                                shortcut="CommandOrControl+Shift+Z"
+                                disabled={!state.canRedo}
+                                onClick={() => surfaceRef.current?.redo()}
+                            />
+                        </OverlayControlGroup>
+                    )}
+                    {state.layout === "pages" && (
+                        <OverlayControlGroup>
+                            <OverlayControlButton
+                                title={t("pagination.prev_page")}
+                                icon="bx-chevron-up"
+                                shortcut="PageUp"
+                                disabled={state.page <= 0}
+                                onClick={() => surfaceRef.current?.goToPage(state.page - 1)}
+                            />
+                            <span className="handwriting-page-counter">
+                                {t("handwriting.page_counter", { current: state.page + 1, total: state.pageCount })}
+                            </span>
+                            <OverlayControlButton
+                                title={t("pagination.next_page")}
+                                icon="bx-chevron-down"
+                                shortcut="PageDown"
+                                disabled={state.page >= state.pageCount - 1}
+                                onClick={() => surfaceRef.current?.goToPage(state.page + 1)}
+                            />
+                        </OverlayControlGroup>
+                    )}
+                </div>
             )}
 
             <OverlayControlGroup placement="bottom-end" className="handwriting-zoom">
