@@ -91,6 +91,65 @@ describe("convertCanvasToHandwriting", () => {
         expect(rotated).toEqual([ 5, -5, 5, 5 ]);
     });
 
+    it("turns text into text boxes with its color, its size and its lines", () => {
+        const text = (props: Record<string, unknown>) => ({
+            type: "text", x: 100, y: 200, width: 60, height: 50, angle: 0, opacity: 100, isDeleted: false,
+            strokeColor: "#2f9e44", fontSize: 20, textAlign: "left", autoResize: true,
+            text: "a <b>\nsecond", originalText: "a <b>\nsecond",
+            ...props
+        });
+        const { content, skippedElements } = convertCanvasToHandwriting(scene([
+            text({}),
+            text({ strokeColor: "#1e1e1e", text: "Hi", originalText: "Hi", width: 300, textAlign: "center" }),
+            text({ autoResize: false, width: 400, text: "wrapped\nby width", originalText: "wrapped by width" }),
+            text({ text: "  ", originalText: "  " }),
+            freedraw()
+        ]));
+        const objects = JSON.parse(content).objects as Record<string, unknown>[];
+
+        // The strokes come before the text boxes, and the blank text is left out.
+        expect(objects.map(({ o, id }) => [ o, id ])).toEqual([
+            [ undefined, "s1" ], [ "text", "t1" ], [ "text", "t2" ], [ "text", "t3" ]
+        ]);
+        expect(skippedElements).toBe(1);
+
+        const [ , colored, black, wrapped ] = objects;
+        // The box starts its padding before the text, and is as wide as the estimate of its longest line.
+        expect(colored).toMatchObject({
+            x: 92, y: 196, s: 20, w: 88,
+            html: `<p><span style="color:#2f9e44;--tn-color:#2f9e44;">a &lt;b&gt;<br>second</span></p>`
+        });
+        // Black text takes the color of the theme, and a box wider than its text keeps its alignment.
+        expect(black).toMatchObject({ x: 92, w: 316, html: `<p style="text-align:center;">Hi</p>` });
+        // Text wrapped by the width of its element is wrapped again by the box.
+        expect(wrapped).toMatchObject({ w: 416 });
+        expect(wrapped.html).toContain("wrapped by width");
+    });
+
+    it("keeps the images that have an attachment, uncropped and upright", () => {
+        const image = (props: Record<string, unknown>) => ({
+            type: "image", x: 10, y: 20, width: 100, height: 50, angle: 1, opacity: 100, isDeleted: false,
+            fileId: "abc", crop: null,
+            ...props
+        });
+        const urls = new Map([ [ "abc", "api/attachments/att1/image/abc" ] ]);
+        const { content, skippedElements } = convertCanvasToHandwriting(scene([
+            freedraw(),
+            image({}),
+            // The element shows the right half of a picture 400 by 100, at half its size.
+            image({ crop: { x: 200, y: 0, width: 200, height: 100, naturalWidth: 400, naturalHeight: 100 } }),
+            image({ fileId: "missing" })
+        ]), urls);
+        const objects = JSON.parse(content).objects as Record<string, unknown>[];
+
+        expect(skippedElements).toBe(1);
+        expect(objects.map(({ o, id }) => [ o, id ])).toEqual([
+            [ "image", "i1" ], [ "image", "i2" ], [ undefined, "s1" ]
+        ]);
+        expect(objects[0]).toMatchObject({ url: "api/attachments/att1/image/abc", x: 10, y: 20, w: 100, h: 50 });
+        expect(objects[1]).toMatchObject({ x: -90, y: 20, w: 200, h: 50 });
+    });
+
     it("reads an empty canvas and rejects content that is not a scene", () => {
         expect(convert([]).strokes).toEqual([]);
         expect(JSON.parse(convertCanvasToHandwriting("").content).objects).toEqual([]);
@@ -123,6 +182,25 @@ describe("convertNoteToHandwriting (real DB)", () => {
         expect(revisions.at(-1)?.type).toBe("canvas");
         expect(revisions.at(-1)?.source).toBe("manual");
         expect(revisions.at(-1)?.description).toBeTruthy();
+    });
+
+    it("refers to the image attachments of the canvas, which the note keeps", () => {
+        const image = { type: "image", x: 0, y: 0, width: 10, height: 10, fileId: "file1", isDeleted: false };
+        const note = createNote("canvas", scene([ image ]));
+        const { attachmentId } = getContext().init(() => note.saveAttachment({
+            role: "image", mime: "image/png", title: "file1", content: new Uint8Array([ 1 ])
+        }));
+        getContext().init(() => note.saveAttachment({
+            role: "image", mime: "image/svg+xml", title: "canvas-export.svg", content: "<svg/>"
+        }));
+
+        expect(getContext().init(() => convertNoteToHandwriting(note))).toEqual({ skippedElements: 0 });
+
+        const [ saved ] = JSON.parse(note.getContent() as string).objects;
+        expect(saved).toMatchObject({ o: "image", url: `api/attachments/${attachmentId}/image/file1` });
+        const kept = note.getAttachments().find((attachment) => attachment.title === "file1");
+        expect(kept).toBeTruthy();
+        expect(kept?.utcDateScheduledForErasureSince).toBeFalsy();
     });
 
     it("rejects a note of another type and unavailable content", () => {

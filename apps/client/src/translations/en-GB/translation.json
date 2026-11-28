@@ -277,6 +277,6 @@
     "color_custom": "Custom colour..."
   },
   "note_actions": {
-    "convert_to_handwriting_warning": "Only the freehand strokes of the canvas are kept, with their colours and thickness. Shapes, text, images and every other element are removed.<br><br>A revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?"
+    "convert_to_handwriting_warning": "The freehand strokes, the text and the images of the canvas are kept, with their colours and sizes. Shapes, arrows and every other element are removed, and text and images lose their rotation.<br><br>A revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?"
   }
 }

@@ -1,6 +1,7 @@
 import {
-    buildImportedStroke, type ConvertToHandwritingResponse, EVEN_PRESSURE, HANDWRITING_MIME,
-    type SerializedStroke, serializeImportedHandwriting
+    buildImportedStroke, colorSpan, type ConvertToHandwritingResponse, estimateTextWidth, EVEN_PRESSURE,
+    getTextBoxWidth, HANDWRITING_MIME, NOTE_TYPE_IMAGE_ATTACHMENTS, type SerializedImage,
+    serializeImportedHandwriting, type SerializedStroke, type SerializedTextBox, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
@@ -8,6 +9,7 @@ import type BNote from "../becca/entities/bnote.js";
 import { ValidationError } from "../errors.js";
 import noteService from "./notes.js";
 import { getSql } from "./sql/index.js";
+import { escapeHtml } from "./utils/index.js";
 
 /** The content of the handwriting note that a canvas becomes. */
 export interface CanvasConversion {
@@ -18,32 +20,45 @@ export interface CanvasConversion {
 
 /**
  * Converts the scene of a canvas note to the content of a handwriting note on an infinite canvas.
- * Only the freehand strokes are kept, with their color, their width and their pressure. Excalidraw
- * measures in pixels at 96 dpi, as a handwriting note does, so positions are kept.
+ * The freehand strokes are kept with their color, their width and their pressure, the text
+ * becomes text boxes, and an image whose `fileId` is in `imageUrls` stays an image at that URL,
+ * which must match the client's `IMAGE_URL_PATTERN`. Excalidraw measures in pixels at 96 dpi, as
+ * a handwriting note does, so positions are kept.
  */
-export function convertCanvasToHandwriting(content: string): CanvasConversion {
+export function convertCanvasToHandwriting(
+    content: string, imageUrls: ReadonlyMap<string, string> = new Map()
+): CanvasConversion {
     const scene = parseScene(content);
     const elements: unknown[] = Array.isArray(scene.elements) ? scene.elements : [];
     const strokes: string[] = [];
+    const images: SerializedImage[] = [];
+    const texts: SerializedTextBox[] = [];
     let skippedElements = 0;
     for (const value of elements) {
         const element = asRecord(value);
         if (!element || element.isDeleted === true) continue;
         const stroke = element.type === "freedraw" ? convertFreedraw(element) : undefined;
+        const image = element.type === "image" ? convertImage(element, imageUrls) : undefined;
+        const text = element.type === "text" ? convertText(element) : undefined;
         if (stroke) {
             strokes.push(JSON.stringify(stroke));
+        } else if (image) {
+            images.push(image);
+        } else if (text) {
+            texts.push({ id: `t${texts.length + 1}`, ...text });
         } else {
             skippedElements++;
         }
     }
 
     const paper = asRecord(scene.appState)?.gridModeEnabled === true ? "grid" : "blank";
-    return { content: serializeImportedHandwriting({ paper, strokes }), skippedElements };
+    return { content: serializeImportedHandwriting({ paper, strokes, images, texts }), skippedElements };
 }
 
 /**
- * Converts a canvas note in place to a handwriting note. A revision of the canvas is saved first,
- * as the conversion drops every element that is not a freehand stroke.
+ * Converts a canvas note in place to a handwriting note, whose images refer to the image
+ * attachments of the canvas. A revision of the canvas is saved first, as the conversion drops the
+ * elements that a handwriting note cannot hold.
  *
  * Must be called within a CLS context (Express routes already provide one).
  */
@@ -59,7 +74,13 @@ export function convertNoteToHandwriting(note: BNote): ConvertToHandwritingRespo
         throw new ValidationError(`Note '${note.noteId}' does not have textual content.`);
     }
 
-    const { content, skippedElements } = convertCanvasToHandwriting(scene);
+    // The canvas keeps each image as an image attachment titled with the `fileId` of its element.
+    const imageUrls = new Map<string, string>();
+    for (const { attachmentId, title } of note.getAttachmentsByRole("image")) {
+        if (!attachmentId || title === NOTE_TYPE_IMAGE_ATTACHMENTS.canvas) continue;
+        imageUrls.set(title, `api/attachments/${attachmentId}/image/${encodeURIComponent(title)}`);
+    }
+    const { content, skippedElements } = convertCanvasToHandwriting(scene, imageUrls);
 
     // One transaction, so that a sync peer never sees the new type with the scene as its content.
     getSql().transactional(() => {
@@ -97,11 +118,12 @@ function parseScene(content: string): JsonRecord {
 
 /**
  * How Excalidraw draws a freehand stroke with perfect-freehand, in `getFreeDrawSvgPath()`: the
- * `size` for a stroke width of 1, the `thinning`, and the color of its default, black ink.
+ * `size` for a stroke width of 1 and the `thinning`.
  */
 const FREEDRAW_SIZE = 4.25;
 const FREEDRAW_THINNING = 0.6;
-const FREEDRAW_BLACK = "#1e1e1e";
+/** The colors of black ink and text, of which the first is Excalidraw's default. */
+const BLACK_INK = [ "#1e1e1e", "#000000", "#000" ];
 
 /**
  * Returns the radius of an Excalidraw stroke at `pressure`, as a share of its size. Excalidraw
@@ -166,9 +188,78 @@ function convertLook({ strokeColor, opacity }: JsonRecord): Pick<SerializedStrok
     if (typeof strokeColor !== "string" || strokeColor === "transparent" || alpha <= 0) return undefined;
     return {
         ...(alpha < 100 && { t: "h" as const }),
-        ...(strokeColor.toLowerCase() !== FREEDRAW_BLACK && { c: strokeColor })
+        ...(!isBlack(strokeColor) && { c: strokeColor })
     };
 }
+
+function isBlack(color: string) {
+    return BLACK_INK.includes(color.toLowerCase());
+}
+
+/**
+ * Returns the image of an image element, or `undefined` for one that cannot be seen or that has
+ * no URL. A handwriting note shows a whole image upright, so a rotated image keeps its place
+ * without its rotation, and a cropped one is laid out so that the part the canvas showed stays
+ * where it was.
+ */
+function convertImage(
+    { fileId, x, y, width, height, opacity, crop }: JsonRecord, imageUrls: ReadonlyMap<string, string>
+): SerializedImage | undefined {
+    const url = typeof fileId === "string" ? imageUrls.get(fileId) : undefined;
+    if (!url || opacity === 0) return undefined;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(width) || !isFiniteNumber(height)) return undefined;
+    if (width <= 0 || height <= 0) return undefined;
+
+    const shown = asRecord(crop);
+    const fields = [ shown?.x, shown?.y, shown?.width, shown?.height, shown?.naturalWidth, shown?.naturalHeight ];
+    if (!fields.every(isFiniteNumber)) return { url, x, y, w: width, h: height };
+    const [ cropX, cropY, cropWidth, cropHeight, naturalWidth, naturalHeight ] = fields;
+    if (cropWidth <= 0 || cropHeight <= 0) return { url, x, y, w: width, h: height };
+    const [ scaleX, scaleY ] = [ width / cropWidth, height / cropHeight ];
+    return {
+        url,
+        x: x - cropX * scaleX,
+        y: y - cropY * scaleY,
+        w: naturalWidth * scaleX,
+        h: naturalHeight * scaleY
+    };
+}
+
+/**
+ * Returns the text box of a text element, or `undefined` for one that cannot be seen. The text
+ * keeps its lines, its color, its font size and its alignment, and starts where it does on the
+ * canvas, upright. Black text takes the theme's text color.
+ */
+function convertText(element: JsonRecord): Omit<SerializedTextBox, "id"> | undefined {
+    const { x, y, width, fontSize, strokeColor, opacity, textAlign } = element;
+    // Excalidraw wraps the text of an element of a set width, and keeps the text as typed too.
+    const isWrapped = element.autoResize === false && typeof element.originalText === "string";
+    const text = isWrapped ? element.originalText : element.text;
+    if (typeof text !== "string" || !text.trim() || opacity === 0) return undefined;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(width)) return undefined;
+    const size = isFiniteNumber(fontSize) && fontSize > 0 ? fontSize : DEFAULT_FONT_SIZE;
+
+    // A text box has another font, so a box as wide as the element could break a line of its own.
+    const textWidth = isWrapped ? width : Math.max(width, estimateTextWidth(text, size));
+    const alignment = textAlign === "center" || textAlign === "right" ? textAlign : undefined;
+    const widened = textWidth - width;
+    const shift = alignment === "center" ? widened / 2 : alignment === "right" ? widened : 0;
+
+    const lines = text.split(/\r\n|\r|\n/).map(escapeHtml).join("<br>");
+    const html = typeof strokeColor === "string" && strokeColor !== "transparent" && !isBlack(strokeColor)
+        ? colorSpan(strokeColor, lines)
+        : lines;
+    return {
+        x: x - shift - TEXT_BOX_PADDING.x,
+        y: y - TEXT_BOX_PADDING.y,
+        w: getTextBoxWidth(textWidth),
+        s: size,
+        html: `<p${alignment ? ` style="text-align:${alignment};"` : ""}>${html}</p>`
+    };
+}
+
+/** The font size of Excalidraw's text tool. */
+const DEFAULT_FONT_SIZE = 20;
 
 /**
  * Returns the points of a freehand stroke on the canvas, or `undefined` when one cannot be read.

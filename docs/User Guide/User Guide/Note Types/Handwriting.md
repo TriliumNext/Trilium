@@ -166,9 +166,12 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 
 A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into a handwriting note: open the canvas, go to the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and select _Convert to handwriting note_. A revision of the canvas is saved first, so it can be restored from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Revisions.md">Note Revisions</a>.
 
-*   Only the strokes of the _Draw_ tool are kept, in their order and at their position, on an infinite canvas with blank paper (or grid paper if the canvas showed its grid).
+*   The strokes of the _Draw_ tool, the text and the images are kept at their position, on an infinite canvas with blank paper (or grid paper if the canvas showed its grid).
 *   Strokes keep their color, their thickness and the pressure of the pen. Black ink takes the _Text color_, and translucent ink becomes highlighter ink.
-*   Shapes, arrows, text, images, frames and embedded notes are removed. A message says how many elements were left out.
+*   Text becomes text boxes, with its color, its font size, its line breaks and its alignment. The font is that of text notes, so lines can be a little longer or shorter than on the canvas. Rotated text is laid out upright.
+*   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image is shown whole, with the part the canvas showed in its place.
+*   Images lie under the ink and text boxes over it, whatever their order on the canvas.
+*   Shapes, arrows, lines, frames and embedded notes are removed. A message says how many elements were left out.
 *   A handwriting note cannot be converted back into a canvas. To get the canvas back, restore the revision.
 
 ## Importing from RNote

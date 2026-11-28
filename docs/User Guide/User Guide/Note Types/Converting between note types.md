@@ -32,7 +32,7 @@ The conversion keeps headings, paragraphs and their alignment, bold, italic and 
 ### Canvas to Handwriting
 
 > [!WARNING]
-> Only the freehand strokes of the canvas are kept. Shapes, arrows, text, images, frames and embedded notes are removed.
+> Only the freehand strokes, the text and the images of the canvas are kept. Shapes, arrows, frames and embedded notes are removed.
 
 A <a class="reference-link" href="Canvas.md">Canvas</a> note that was used for writing by hand can be turned into a <a class="reference-link" href="Handwriting.md">Handwriting</a> note. To do so, go to the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and select _Convert to handwriting note_. See <a class="reference-link" href="Handwriting.md">Handwriting</a> for what the conversion keeps.
 
