@@ -122,6 +122,11 @@
             height: 100%;
             pointer-events: none;
         }
+
+        /* iOS WebKit shows the newest pixels of a transparent canvas blurred until the next frames. */
+        body.ios & .handwriting-live-layer canvas:last-child {
+            background-color: rgb(0 0 0 / 0.4%);
+        }
     }
 
     &:focus {
