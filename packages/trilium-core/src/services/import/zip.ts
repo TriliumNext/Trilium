@@ -20,12 +20,12 @@ import attributeService from "../../services/attributes.js";
 import { getLog } from "../../services/log.js";
 import noteService from "../../services/notes.js";
 import { getNoteTitle, newEntityId, removeFileExtension, unescapeHtml } from "../../services/utils/index.js";
-import { processStringOrBuffer } from "../../services/utils/binary.js";
+import { decodeUtf8, processStringOrBuffer } from "../../services/utils/binary.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import type TaskContext from "../task_context.js";
 import treeService from "../tree.js";
-import { convertDrawing } from "./drawing.js";
+import { convertDrawing, type ConvertedDrawing, type DrawingPdf, findDrawingPdfPath } from "./drawing.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
 import { importedAttributeName } from "./utils.js";
@@ -866,8 +866,11 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             trackFirstNote(note);
         }
 
-        if (drawing?.hasImages) {
-            note.setContent(drawing.saveImages(note, !!taskContext.data?.shrinkImages));
+        const pdfPath = drawing && pdfPathByDrawing.get(filePath);
+        if (drawing && pdfPath && drawingPdfPaths.has(pdfPath)) {
+            attachDrawingPdf(pdfPath, { note, drawing });
+        } else if (drawing?.hasImages) {
+            note.setContent(drawing.saveAttachments(note, !!taskContext.data?.shrinkImages));
         }
 
         if (!noteMeta && (type === "file" || type === "image" || drawing)) {
@@ -886,6 +889,53 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
      * synchronous is what lets a whole batch of notes be written inside a single synchronous transaction.
      * Returns the (possibly converted) content plus, when it converted, the mime saveNote should force.
      */
+    /**
+     * The PDFs that the pages of a drawing lie on, which the drawing application keeps beside it:
+     * the path of each drawing in the archive with a PDF there, and the paths of those PDFs. Such a
+     * PDF becomes an attachment of the drawing's note rather than a note, whichever of the two the
+     * archive holds first.
+     */
+    const pdfPathByDrawing = new Map<string, string>();
+    const drawingPdfPaths = new Set<string>();
+    /** The drawings whose PDF comes later in the archive, by the path of the PDF. */
+    const drawingsAwaitingPdf = new Map<string, { note: BNote, drawing: ConvertedDrawing }[]>();
+    /** The PDFs that come before their drawing, by their path, and those a drawing took. */
+    const readDrawingPdfs = new Map<string, DrawingPdf>();
+    const attachedPdfPaths = new Set<string>();
+
+    /** Saves the attachments of the drawing in `note`, with its PDF once the archive has given it. */
+    function attachDrawingPdf(pdfPath: string, entry: { note: BNote, drawing: ConvertedDrawing }) {
+        const pdf = readDrawingPdfs.get(pdfPath);
+        if (pdf) {
+            attachedPdfPaths.add(pdfPath);
+            entry.note.setContent(entry.drawing.saveAttachments(entry.note, !!taskContext.data?.shrinkImages, pdf));
+        } else {
+            drawingsAwaitingPdf.set(pdfPath, [ ...drawingsAwaitingPdf.get(pdfPath) ?? [], entry ]);
+        }
+    }
+
+    /**
+     * Takes the PDF at `pdfPath` for the drawings it belongs to, which those that came before it
+     * get at once. A file that is not a PDF is not taken, and those drawings are saved without it.
+     */
+    function takeDrawingPdf(pdfPath: string, data: Uint8Array) {
+        const awaiting = drawingsAwaitingPdf.get(pdfPath) ?? [];
+        drawingsAwaitingPdf.delete(pdfPath);
+        const isPdf = data.length >= 4 && decodeUtf8(data.subarray(0, 4)) === "%PDF";
+        if (isPdf) {
+            readDrawingPdfs.set(pdfPath, { title: basename(pdfPath), data });
+        } else {
+            drawingPdfPaths.delete(pdfPath);
+        }
+        getSql().transactional(() => {
+            for (const { note, drawing } of awaiting) {
+                if (isPdf) attachedPdfPaths.add(pdfPath);
+                note.setContent(drawing.saveAttachments(note, !!taskContext.data?.shrinkImages, readDrawingPdfs.get(pdfPath)));
+            }
+        });
+        return isPdf;
+    }
+
     async function prepareEntry(filePath: string, content: string | Uint8Array): Promise<BatchEntry> {
         const { noteMeta, attachmentMeta } = getMeta(filePath);
 
@@ -920,6 +970,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     let entriesToProcess = 0;
     // Depth of the shallowest `.obsidian` segment, which sits at an Obsidian vault's root; -1 when absent.
     let obsidianDepth = -1;
+    const archivePaths = new Set<string>();
 
     await zipProvider.readZipFile(source, async (entry, readContent) => {
         const filePath = normalizeFilePath(entry.fileName);
@@ -934,6 +985,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         if (filePath === "!!!meta.json") {
             const content = await readContent();
             metaFile = JSON.parse(new TextDecoder("utf-8").decode(content));
+        }
+
+        archivePaths.add(filePath);
+        if (taskContext.data?.drawingImportedAsHandwriting) {
+            const pdfPath = await findDrawingPdfPath(filePath, readContent);
+            if (pdfPath) pdfPathByDrawing.set(filePath, pdfPath);
         }
 
         const depth = filePath.split("/").indexOf(".obsidian");
@@ -957,6 +1014,15 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     }
 
     topLevelPath = (topLevelItems.size > 1 ? "" : topLevelItems.values().next().value ?? "");
+
+    // A Trilium export imports each file as the note its metadata describes.
+    for (const [ drawingPath, pdfPath ] of pdfPathByDrawing) {
+        if (!metaFile && archivePaths.has(pdfPath)) {
+            drawingPdfPaths.add(pdfPath);
+        } else {
+            pdfPathByDrawing.delete(drawingPath);
+        }
+    }
 
     // The import runs in two labelled phases, each driving its own 0→100% bar: first "extracting" counts
     // every archive entry (notes, attachments, folders, the meta file), then "processing" counts only the
@@ -1011,6 +1077,13 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
         if (/\/$/.test(entry.fileName)) {
             batch.push({ isDirectory: true, filePath });
+        } else if (drawingPdfPaths.has(filePath)) {
+            const content = await readContent();
+            // The drawings that came before the PDF must be saved before it is attached to them.
+            flushBatch();
+            if (!takeDrawingPdf(filePath, content)) {
+                batch.push({ isDirectory: false, ...await prepareEntry(filePath, content) });
+            }
         } else if (filePath !== "!!!meta.json") {
             const readStart = Date.now();
             const content = await readContent();
@@ -1028,6 +1101,22 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         taskContext.increaseProgressCount();
     }, filenameEncoding);
 
+    flushBatch();
+
+    // A drawing whose PDF could not be read keeps its pages blank, and a PDF that no drawing took is a note.
+    getSql().transactional(() => {
+        for (const [ pdfPath, awaiting ] of drawingsAwaitingPdf) {
+            for (const { note, drawing } of awaiting) {
+                note.setContent(drawing.saveAttachments(note, !!taskContext.data?.shrinkImages));
+            }
+            drawingsAwaitingPdf.delete(pdfPath);
+        }
+    });
+    for (const [ pdfPath, { data } ] of readDrawingPdfs) {
+        if (!attachedPdfPaths.has(pdfPath)) {
+            batch.push({ isDirectory: false, ...await prepareEntry(pdfPath, data) });
+        }
+    }
     flushBatch();
 
     // Post-processing phase: increments progress once per created note (now known exactly). Reset the count

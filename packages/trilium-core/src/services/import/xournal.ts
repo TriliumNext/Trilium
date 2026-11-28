@@ -16,13 +16,24 @@ import { escapeHtml } from "../utils/index.js";
  */
 export interface XournalConversion {
     paper: string;
-    /** The size of each page, in world units. */
-    sheets: { width: number, height: number }[];
+    /** The size of each page, in world units, and the page of the PDF under it, counted from zero. */
+    sheets: { width: number, height: number, pdfPage?: number }[];
+    /** The PDF under the pages, which Xournal++ keeps in a file of its own. */
+    pdf?: XournalPdf;
     /** The JSON of each stroke, in drawing order. */
     strokes: string[];
     images: XournalImage[];
     texts: (SerializedTextBox & { s: number })[];
     skipped: Record<string, number>;
+}
+
+/**
+ * The file of the PDF under the pages: next to the document for the `attach` domain, named
+ * `{document}.{filename}`, or at the absolute path `filename` on the computer of the author.
+ */
+export interface XournalPdf {
+    domain: string;
+    filename: string;
 }
 
 /** A PNG or JPEG picture and the rectangle it covers, in world units. */
@@ -64,6 +75,9 @@ export function convertXournal(file: Uint8Array): XournalConversion | undefined 
             if (type === "solid") {
                 paper ??= convertPaper(style);
             } else if (type === "pdf") {
+                conversion.pdf ??= readPdf(token.attributes);
+                const pageNumber = parseInt(token.attributes.pageno ?? "", 10);
+                if (pageNumber >= 1) conversion.sheets[conversion.sheets.length - 1].pdfPage = pageNumber - 1;
                 skip("PDF background");
             } else if (type === "pixmap") {
                 skip("image background");
@@ -87,17 +101,44 @@ export function convertXournal(file: Uint8Array): XournalConversion | undefined 
 /**
  * Returns the content of the handwriting note of `conversion`. `imageUrls` holds the URL that
  * serves each of its images, which must match the client's `IMAGE_URL_PATTERN`. An image without
- * a URL is left out.
+ * a URL is left out. `pdfUrl` serves the PDF under the pages, whose pages then lie on their sheets.
  */
 export function serializeXournal(
-    { paper, sheets, strokes, images, texts }: XournalConversion, imageUrls: (string | undefined)[] = []
+    { paper, sheets, strokes, images, texts }: XournalConversion, imageUrls: (string | undefined)[] = [], pdfUrl?: string
 ) {
     const savedImages: SerializedImage[] = [];
     for (const [ index, { x, y, width, height } ] of images.entries()) {
         const url = imageUrls[index];
         if (url) savedImages.push({ url, x, y, w: width, h: height });
     }
-    return serializeImportedHandwriting({ paper, sheets, strokes, images: savedImages, texts });
+    const savedSheets = sheets.map(({ width, height, pdfPage }) => ({
+        width, height, ...(pdfUrl && pdfPage !== undefined && { source: { url: pdfUrl, page: pdfPage } })
+    }));
+    return serializeImportedHandwriting({ paper, sheets: savedSheets, strokes, images: savedImages, texts });
+}
+
+/** Returns the PDF named under the pages of a Xournal++ document, without converting the rest of it. */
+export function findXournalPdf(file: Uint8Array): XournalPdf | undefined {
+    const xml = readXml(file);
+    if (!xml) return undefined;
+    for (const token of tokenize(xml)) {
+        if (token.kind === "open" && token.name === "background" && token.attributes.type === "pdf") {
+            const pdf = readPdf(token.attributes);
+            if (pdf) return pdf;
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Returns where the PDF of the document at `documentPath` lies in an archive: next to the document
+ * for an attached PDF, and in the folder of the document, by its file name, for one the document
+ * names by its absolute path.
+ */
+export function getXournalPdfPath(documentPath: string, { domain, filename }: XournalPdf) {
+    if (domain === "attach") return `${documentPath}.${filename}`;
+    const folder = documentPath.slice(0, documentPath.lastIndexOf("/") + 1);
+    return folder + filename.slice(Math.max(filename.lastIndexOf("/"), filename.lastIndexOf("\\")) + 1);
 }
 
 /** The extensions of a Xournal++ document and of a Xournal one, which Xournal++ also opens. */
@@ -110,15 +151,18 @@ export function getXournalExtension(path: string) {
 }
 
 /**
- * Saves the images of `conversion` as image attachments of `note` and returns the content of the
- * note, whose images refer to the attachments.
+ * Saves the images of `conversion` as image attachments of `note`, and `pdf`, the PDF under its
+ * pages, as a file attachment, and returns the content of the note, which refers to them.
  */
-export function saveXournalImages(note: BNote, conversion: XournalConversion, shrinkImages: boolean) {
+export function saveXournalAttachments(
+    note: BNote, conversion: XournalConversion, shrinkImages: boolean, pdf?: { title: string, data: Uint8Array }
+) {
     const urls = conversion.images.map(({ data, extension }, index) => {
         const { attachmentId, title } = imageService.saveImageToAttachment(note.noteId, data, `image${index + 1}.${extension}`, shrinkImages);
         return attachmentId && `api/attachments/${attachmentId}/image/${encodeURIComponent(title)}`;
     });
-    return serializeXournal(conversion, urls);
+    const pdfAttachment = pdf && note.saveAttachment({ role: "file", mime: "application/pdf", title: pdf.title, content: pdf.data });
+    return serializeXournal(conversion, urls, pdfAttachment && `api/attachments/${pdfAttachment.attachmentId}/open`);
 }
 
 /** A page of the document: where its top left corner lies and its height, in world units. */
@@ -177,6 +221,10 @@ function* tokenize(xml: string): Generator<Token> {
             yield { kind: "text", text: decodeEntities(text) };
         }
     }
+}
+
+function readPdf({ domain, filename }: Record<string, string>): XournalPdf | undefined {
+    return domain && filename ? { domain, filename } : undefined;
 }
 
 function decodeEntities(text: string) {

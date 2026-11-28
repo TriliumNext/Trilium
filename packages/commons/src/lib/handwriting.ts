@@ -77,6 +77,14 @@ export const PAGE_WIDTH = 794;
 export const PAGE_HEIGHT = 1123;
 export const PAGE_GAP = 24;
 
+/** A sheet of an imported note, in world units, with the page of a PDF attachment that lies on it, if any. */
+export interface ImportedSheet {
+    width: number;
+    height: number;
+    /** The URL of the PDF, `api/attachments/{id}/open`, and its page, counted from zero. */
+    source?: { url: string, page: number };
+}
+
 /** The parts of a handwriting note that an importer builds. */
 export interface ImportedHandwriting {
     paper: string;
@@ -85,7 +93,7 @@ export interface ImportedHandwriting {
     images?: SerializedImage[];
     texts?: SerializedTextBox[];
     /** The size of each page of a note laid out in pages, in world units. Left out for a canvas without bounds. */
-    sheets?: { width: number, height: number }[];
+    sheets?: ImportedSheet[];
 }
 
 /**
@@ -105,11 +113,23 @@ export function serializeImportedHandwriting({ paper, strokes, images = [], text
             { o: "text", id, x: round(x), y: round(y), w: round(w), ...(s !== undefined && { s: round(s) }), html }
         ))
     ];
-    const layout = sheets
-        ? `"layout":"pages","sheets":${JSON.stringify(sheets.map(({ width, height }) => [ round(width), round(height) ]))}`
-        : `"layout":"infinite"`;
+    const layout = sheets ? `"layout":"pages",${serializeSheets(sheets, round)}` : `"layout":"infinite"`;
     return `{"version":${HANDWRITING_FORMAT_VERSION},"paper":${JSON.stringify(paper)},${layout},`
         + `"objects":[${objects.join(",")}]}`;
+}
+
+/**
+ * Returns the `pdfs` and the `sheets` of a note laid out in pages: each sheet as its size, followed
+ * by the index of its PDF in `pdfs` and the page when a page of a PDF lies on it.
+ */
+function serializeSheets(sheets: ImportedSheet[], round: (value: number) => number) {
+    const pdfs: string[] = [];
+    const saved = sheets.map(({ width, height, source }) => {
+        if (!source) return [ round(width), round(height) ];
+        if (!pdfs.includes(source.url)) pdfs.push(source.url);
+        return [ round(width), round(height), pdfs.indexOf(source.url), source.page ];
+    });
+    return `${pdfs.length ? `"pdfs":${JSON.stringify(pdfs)},` : ""}"sheets":${JSON.stringify(saved)}`;
 }
 
 /** The pressure of an imported stroke whose width does not follow the pressure. */

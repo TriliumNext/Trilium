@@ -35,6 +35,20 @@ describe("serializeImportedHandwriting", () => {
             version: HANDWRITING_FORMAT_VERSION, paper: "ruled", layout: "pages",
             sheets: [ [ 1122.5, 793.7 ], [ 794, 1123 ] ], objects: []
         });
+
+        // A sheet with a page of a PDF names the PDF by its index in `pdfs`, and the page from zero.
+        const slides = "api/attachments/abc/open";
+        const annotated = serializeImportedHandwriting({
+            paper: "blank", strokes: [], sheets: [
+                { width: 1056, height: 816, source: { url: slides, page: 1 } },
+                { width: 794, height: 1123 },
+                { width: 1056, height: 816, source: { url: slides, page: 0 } }
+            ]
+        });
+        expect(JSON.parse(annotated)).toEqual({
+            version: HANDWRITING_FORMAT_VERSION, paper: "blank", layout: "pages", pdfs: [ slides ],
+            sheets: [ [ 1056, 816, 0, 1 ], [ 794, 1123 ], [ 1056, 816, 0, 0 ] ], objects: []
+        });
     });
 });
 

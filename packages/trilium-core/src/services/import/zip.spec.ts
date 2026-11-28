@@ -794,6 +794,42 @@ describe("processNoteContent", () => {
         });
     });
 
+    it("lays the PDF beside a Xournal++ entry under its pages, in either order of the archive", async () => {
+        const xopp = (background: string) => Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="792" height="612">`
+            + `<background type="pdf" ${background} pageno="1ll"/><layer><stroke tool="pen" color="#000000ff" width="1.5">0 0 3 0</stroke></layer></page></xournal>`
+        )));
+        const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
+        const { rootNote } = await testImportBuffer(await createZipBuffer({
+            // The document first, with the PDF that Xournal++ keeps next to it.
+            "Seminar/Week_1.xopp": xopp(`domain="attach" filename="bg.pdf"`),
+            "Seminar/Week_1.xopp.bg.pdf": pdf,
+            // The PDF first, named by the path it had on the computer of the author.
+            "Seminar/slides.pdf": pdf,
+            "Seminar/Annotated.xopp": xopp(`domain="absolute" filename="C:\\Users\\me\\slides.pdf"`),
+            // A file next to the document that is not a PDF stays a file.
+            "Seminar/Broken.xopp": xopp(`domain="attach" filename="bg.pdf"`),
+            "Seminar/Broken.xopp.bg.pdf": "not a PDF",
+            "Seminar/Other.pdf": pdf
+        }), "import-xournal-pdf", { drawingImportedAsHandwriting: true });
+
+        const folder = rootNote.getChildNotes().find((n) => n.title === "Seminar");
+        expect(folder?.getChildNotes().map((n) => n.title).sort())
+            .toEqual([ "Annotated", "Broken", "Broken.xopp.bg", "Other", "Week_1" ]);
+        for (const [ title, pdfTitle ] of [ [ "Week_1", "Week_1.xopp.bg.pdf" ], [ "Annotated", "slides.pdf" ] ]) {
+            const drawing = folder?.getChildNotes().find((n) => n.title === title);
+            const attachments = drawing?.getAttachments() ?? [];
+            expect(attachments).toMatchObject([ { role: "file", mime: "application/pdf", title: pdfTitle } ]);
+            expect(new TextDecoder().decode(attachments[0]?.getContent() as Uint8Array)).toBe(pdf.toString());
+            expect(JSON.parse(String(drawing?.getContent()))).toMatchObject({
+                layout: "pages", pdfs: [ `api/attachments/${attachments[0]?.attachmentId}/open` ], sheets: [ [ 1056, 816, 0, 0 ] ]
+            });
+        }
+        const broken = folder?.getChildNotes().find((n) => n.title === "Broken");
+        expect(broken?.getAttachments()).toEqual([]);
+        expect(JSON.parse(String(broken?.getContent()))).not.toHaveProperty("pdfs");
+    });
+
     it("imports a CSV entry as a plain file note when the spreadsheet option is off", async () => {
         const zipBuffer = await createZipBuffer({ "csv_as_file_sample.csv": "a,b\r\n1,2" });
         const { rootNote } = await testImportBuffer(zipBuffer, "import-csv-off", { spreadsheetImportedAsSpreadsheet: false });

@@ -188,7 +188,7 @@ function importDrawing(taskContext: TaskContext<"importNotes">, file: File, pare
     note.addLabel("originalFileName", file.originalname);
 
     if (converted.hasImages) {
-        note.setContent(converted.saveImages(note, !!taskContext.data?.shrinkImages));
+        note.setContent(converted.saveAttachments(note, !!taskContext.data?.shrinkImages));
     }
 
     const skipped = Object.entries(converted.skipped).map(([ kind, count ]) => `${count} ${kind}`);

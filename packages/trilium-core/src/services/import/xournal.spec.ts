@@ -2,7 +2,7 @@ import { decodePoints } from "@triliumnext/commons";
 import { gzipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 
-import { convertXournal, serializeXournal } from "./xournal.js";
+import { convertXournal, findXournalPdf, getXournalPdfPath, serializeXournal } from "./xournal.js";
 
 /** A page of 600 by 300 points: a sheet of 800 by 400 world units, 3 units left of an A4 one. */
 const PAGE = `<page width="600" height="300"><background type="solid" color="#ffffffff" style="lined"/>`;
@@ -63,6 +63,35 @@ describe("convertXournal", () => {
         )).document.paper;
         expect([ "plain", "lined", "ruled", "staves", "graph", "isograph", "dotted", "isodotted", "other" ].map(paper))
             .toEqual([ "blank", "ruled", "ruled", "ruled", "grid", "grid", "dots", "dots", "blank" ]);
+    });
+
+    it("lays each page of the PDF under the pages on its sheet, once the PDF is attached", () => {
+        const pdfPage = (number: string, attributes = "") =>
+            `<page width="300" height="600"><background type="pdf"${attributes} pageno="${number}"/><layer>${stroke("0 0")}</layer></page>`;
+        const file = xopp(pdfPage("2ll", ` domain="attach" filename="bg.pdf"`) + `${PAGE}<layer/></page>` + pdfPage("1ll") + pdfPage("none"));
+        const conversion = convertXournal(file);
+        expect(conversion?.pdf).toEqual({ domain: "attach", filename: "bg.pdf" });
+        expect(findXournalPdf(file)).toEqual(conversion?.pdf);
+
+        const url = "api/attachments/slides/open";
+        const document = conversion && JSON.parse(serializeXournal(conversion, [], url));
+        expect(document).toMatchObject({
+            layout: "pages", pdfs: [ url ],
+            sheets: [ [ 400, 800, 0, 1 ], [ 800, 400 ], [ 400, 800, 0, 0 ], [ 400, 800 ] ]
+        });
+        // Without the PDF, the sheets keep the size of its pages.
+        expect(conversion && JSON.parse(serializeXournal(conversion)))
+            .toMatchObject({ sheets: [ [ 400, 800 ], [ 800, 400 ], [ 400, 800 ], [ 400, 800 ] ] });
+        expect(conversion && JSON.parse(serializeXournal(conversion))).not.toHaveProperty("pdfs");
+
+        // An attached PDF lies next to the document, and one of another folder is looked for beside it.
+        expect(getXournalPdfPath("Lectures/Week 1.xopp", { domain: "attach", filename: "bg.pdf" })).toBe("Lectures/Week 1.xopp.bg.pdf");
+        expect([ "/home/me/slides.pdf", "C:\\Users\\me\\slides.pdf" ].map((filename) => getXournalPdfPath("Lectures/Week 1.xopp", { domain: "absolute", filename })))
+            .toEqual([ "Lectures/slides.pdf", "Lectures/slides.pdf" ]);
+        expect(getXournalPdfPath("Week 1.xopp", { domain: "absolute", filename: "/home/me/slides.pdf" })).toBe("slides.pdf");
+
+        expect(findXournalPdf(xopp(`${PAGE}<layer>${stroke("0 0")}</layer></page>`))).toBeUndefined();
+        expect(findXournalPdf(strToU8("not a document"))).toBeUndefined();
     });
 
     it("keeps the tool, the color and the width of each stroke, and the pressure it was drawn at", () => {

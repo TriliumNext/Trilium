@@ -1,6 +1,14 @@
 import type BNote from "../../becca/entities/bnote.js";
 import { convertRnote, isRnoteFile, RNOTE_EXTENSION, saveRnoteImages, serializeRnote } from "./rnote.js";
-import { convertXournal, getXournalExtension, saveXournalImages, serializeXournal } from "./xournal.js";
+import {
+    convertXournal, findXournalPdf, getXournalExtension, getXournalPdfPath, saveXournalAttachments, serializeXournal
+} from "./xournal.js";
+
+/** The PDF that the pages of a drawing lie on, which the drawing application keeps in a file of its own. */
+export interface DrawingPdf {
+    title: string;
+    data: Uint8Array;
+}
 
 /** A document of a drawing application, converted to a handwriting note. */
 export interface ConvertedDrawing {
@@ -11,8 +19,11 @@ export interface ConvertedDrawing {
     hasImages: boolean;
     /** How many elements of each kind the note cannot hold. */
     skipped: Record<string, number>;
-    /** Saves the images as attachments of `note` and returns the content that refers to them. */
-    saveImages(note: BNote, shrinkImages: boolean): string;
+    /**
+     * Saves the images as attachments of `note`, and `pdf`, the PDF that the pages lie on, and
+     * returns the content that refers to them.
+     */
+    saveAttachments(note: BNote, shrinkImages: boolean, pdf?: DrawingPdf): string;
 }
 
 /**
@@ -28,7 +39,7 @@ export function convertDrawing(path: string, file: Uint8Array): ConvertedDrawing
             content: serializeRnote(conversion),
             hasImages: conversion.images.length > 0,
             skipped: conversion.skipped,
-            saveImages: (note, shrinkImages) => saveRnoteImages(note, conversion, shrinkImages)
+            saveAttachments: (note, shrinkImages) => saveRnoteImages(note, conversion, shrinkImages)
         };
     }
 
@@ -40,6 +51,16 @@ export function convertDrawing(path: string, file: Uint8Array): ConvertedDrawing
         content: serializeXournal(conversion),
         hasImages: conversion.images.length > 0,
         skipped: conversion.skipped,
-        saveImages: (note, shrinkImages) => saveXournalImages(note, conversion, shrinkImages)
+        saveAttachments: (note, shrinkImages, pdf) => saveXournalAttachments(note, conversion, shrinkImages, pdf)
     };
+}
+
+/**
+ * Returns where the PDF that the pages of the drawing at `path` lie on would be in an archive, or
+ * `undefined` for a drawing on no PDF and for another file. `read` is called for a drawing only.
+ */
+export async function findDrawingPdfPath(path: string, read: () => Promise<Uint8Array>) {
+    if (!getXournalExtension(path)) return undefined;
+    const pdf = findXournalPdf(await read());
+    return pdf && getXournalPdfPath(path, pdf);
 }
