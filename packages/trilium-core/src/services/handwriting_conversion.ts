@@ -58,7 +58,8 @@ export function convertCanvasToHandwriting(
 /**
  * Converts a canvas note in place to a handwriting note, whose images refer to the image
  * attachments of the canvas. A revision of the canvas is saved first, as the conversion drops the
- * elements that a handwriting note cannot hold.
+ * elements that a handwriting note cannot hold, and deletes the attachments that only the canvas
+ * used: its picture, its library items and the images that the handwriting note does not show.
  *
  * Must be called within a CLS context (Express routes already provide one).
  */
@@ -92,6 +93,14 @@ export function convertNoteToHandwriting(note: BNote): ConvertToHandwritingRespo
         note.save();
 
         noteService.updateNoteData(note.noteId, content);
+
+        for (const attachment of note.getAttachments()) {
+            const url = imageUrls.get(attachment.title);
+            const isShown = !!url && content.includes(url);
+            if (attachment.role === CANVAS_LIBRARY_ROLE || (attachment.role === "image" && !isShown)) {
+                attachment.markAsDeleted();
+            }
+        }
     });
     return { skippedElements };
 }
@@ -100,6 +109,9 @@ export default {
     convertCanvasToHandwriting,
     convertNoteToHandwriting
 };
+
+/** The role of the attachments that hold the items of a canvas note's library. */
+const CANVAS_LIBRARY_ROLE = "canvasLibraryItem";
 
 type JsonRecord = Record<string, unknown>;
 

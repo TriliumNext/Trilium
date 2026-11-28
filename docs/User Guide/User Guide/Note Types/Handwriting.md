@@ -196,6 +196,7 @@ A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into 
 *   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image is shown whole, with the part the canvas showed in its place.
 *   Images lie under the ink and text boxes over it, whatever their order on the canvas.
 *   Shapes, arrows, lines, frames and embedded notes are removed. A message says how many elements were left out.
+*   The attachments that only the canvas used are deleted: its library items, its preview and the images of elements that were left out. Other attachments of the note are kept.
 *   A handwriting note cannot be converted back into a canvas. To get the canvas back, restore the revision.
 
 ## Importing from RNote

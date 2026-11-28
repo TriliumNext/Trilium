@@ -190,17 +190,25 @@ describe("convertNoteToHandwriting (real DB)", () => {
         const { attachmentId } = getContext().init(() => note.saveAttachment({
             role: "image", mime: "image/png", title: "file1", content: new Uint8Array([ 1 ])
         }));
-        getContext().init(() => note.saveAttachment({
-            role: "image", mime: "image/svg+xml", title: "canvas-export.svg", content: "<svg/>"
-        }));
+        getContext().init(() => {
+            note.saveAttachment({ role: "image", mime: "image/svg+xml", title: "canvas-export.svg", content: "<svg/>" });
+            note.saveAttachment({ role: "image", mime: "image/png", title: "erased", content: new Uint8Array([ 2 ]) });
+            note.saveAttachment({ role: "canvasLibraryItem", mime: "application/json", title: "item", content: "{}" });
+            note.saveAttachment({ role: "file", mime: "text/plain", title: "notes.txt", content: "mine" });
+        });
 
         expect(getContext().init(() => convertNoteToHandwriting(note))).toEqual({ skippedElements: 0 });
 
         const [ saved ] = JSON.parse(note.getContent() as string).objects;
         expect(saved).toMatchObject({ o: "image", url: `api/attachments/${attachmentId}/image/file1` });
-        const kept = note.getAttachments().find((attachment) => attachment.title === "file1");
-        expect(kept).toBeTruthy();
-        expect(kept?.utcDateScheduledForErasureSince).toBeFalsy();
+        // What only the canvas used is deleted: its picture, its library and the images it no longer shows.
+        const kept = note.getAttachments();
+        expect(kept.map(({ title }) => title).sort()).toEqual([ "file1", "notes.txt" ]);
+        expect(kept.find(({ title }) => title === "file1")?.utcDateScheduledForErasureSince).toBeFalsy();
+        // The revision saved before the conversion holds them all.
+        const revision = note.getRevisions().at(-1);
+        expect(revision?.getAttachments().map(({ title }) => title).sort())
+            .toEqual([ "canvas-export.svg", "erased", "file1", "item", "notes.txt" ]);
     });
 
     it("rejects a note of another type and unavailable content", () => {
