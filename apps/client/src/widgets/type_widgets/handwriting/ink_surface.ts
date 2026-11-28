@@ -10,10 +10,11 @@ import {
 } from "./ink_document";
 import ImageLayer, { type Picture, placeImage } from "./ink_images";
 import PdfLayer, { type PdfPages } from "./ink_pdf";
-import LiveStroke, { createCanvas, getContext } from "./ink_live_stroke";
+import LiveStroke from "./ink_live_stroke";
 import type { MeasuredTextBox } from "./ink_text";
-import { drawPaper, type PaperScene } from "./ink_paper";
+import { DESK_ALPHA, drawPaper, type PaperScene } from "./ink_paper";
 import InkThumbnail from "./ink_thumbnail";
+import TileLayer from "./ink_tiles";
 
 export type SurfaceTool = InkTool | "eraser" | "select" | "pan";
 
@@ -106,15 +107,20 @@ const GESTURE_INTERVAL = 250;
 const WARM_BATCH = 2000;
 /** How long after the last zoom step the strokes are drawn again at the new scale, in ms. */
 const ZOOM_SETTLE_DELAY = 150;
+/**
+ * How often a zoom in progress calls `onStateChange()`, in ms. Each call renders the toolbar and
+ * sets a cursor of the new size on the surface.
+ */
+const ZOOM_REPORT_INTERVAL = 100;
 /** The room left around the content when the view fits it, in CSS pixels. */
 const FIT_MARGIN = 32;
 /** The largest zoom at which the view fits the width of the content. */
 const MAX_FIT_WIDTH_ZOOM = 2;
 
 /**
- * A canvas for handwriting. Finished strokes live on one canvas and the stroke being drawn on the
- * canvases of a `LiveStroke` above it. Panning moves the pixels of the first canvas and draws only
- * the strips that scroll into view.
+ * A canvas for handwriting. Finished strokes live on the tiles of a `TileLayer` and the stroke
+ * being drawn on the canvases of a `LiveStroke` above it. Panning and zooming move the tiles
+ * without painting them again.
  */
 export default class InkSurface {
 
@@ -128,8 +134,10 @@ export default class InkSurface {
     /** Whether a pen or a mouse pans instead of drawing, as while the space bar is held. */
     spacePanning = false;
 
-    private baseCanvas: HTMLCanvasElement;
-    private base: CanvasRenderingContext2D;
+    private tiles: TileLayer;
+    /** The size of the container, in device pixels. */
+    private viewWidth = 0;
+    private viewHeight = 0;
     private liveStroke: LiveStroke;
     /**
      * The outline of the eraser while a pen or a finger erases. Windows hides the cursor of a pen
@@ -176,14 +184,8 @@ export default class InkSurface {
     private pendingView: InkView | "content" | undefined;
     /** Whether `showView()` has placed the view since the note was loaded. */
     private viewShown = false;
-    /**
-     * The base canvas as it was when a zoom started, and the view it was drawn at. Until the zoom
-     * settles, each frame scales this picture instead of drawing every visible stroke again.
-     */
-    private zoomPreview: { snapshot: HTMLCanvasElement, zoom: number, tx: number, ty: number } | undefined;
-    private snapshotCanvas: HTMLCanvasElement | undefined;
-    private previewFrame: number | undefined;
     private settleTimer: ReturnType<typeof setTimeout> | undefined;
+    private zoomReportTimer: ReturnType<typeof setTimeout> | undefined;
     private autoColor = "#000";
     private backgroundColor = "#fff";
     /** Whether the theme's background is dark, in which images are shown dark too. */
@@ -227,8 +229,8 @@ export default class InkSurface {
     private pinchDistance = 0;
 
     constructor(private container: HTMLElement, private options: InkSurfaceOptions) {
-        this.baseCanvas = createCanvas(container);
-        this.base = getContext(this.baseCanvas, { alpha: false });
+        this.tiles = new TileLayer(container, (ctx, scale, tx, ty, x, y, width, height) =>
+            this.paintRegion(ctx, scale, tx, ty, x, y, width, height));
         this.liveStroke = new LiveStroke(container, {
             toWorld: (clientX, clientY) => this.toWorld(clientX, clientY),
             getZoom: () => this.zoom,
@@ -303,12 +305,13 @@ export default class InkSurface {
     destroy() {
         this.abort.abort();
         this.resizeObserver.disconnect();
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.liveStroke.destroy();
         if (this.panFrame !== undefined) cancelAnimationFrame(this.panFrame);
         clearTimeout(this.warmTimer);
+        clearTimeout(this.zoomReportTimer);
         clearInterval(this.gestureTimer);
-        this.baseCanvas.remove();
+        this.tiles.destroy();
         this.eraserRing.remove();
         this.images.destroy();
         this.pdf.destroy();
@@ -359,7 +362,7 @@ export default class InkSurface {
         this.viewShown = false;
         this.undoStack = [];
         this.redoStack = [];
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.redrawAll();
         this.reportState();
         this.warmSerialization(doc.strokes);
@@ -472,7 +475,7 @@ export default class InkSurface {
         this.layout = "pages";
         this.thumbnail.setLayout(this.layout);
         this.pageCount = this.countPages();
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.redrawAll();
         this.images.updateBox();
         this.reportState();
@@ -486,8 +489,8 @@ export default class InkSurface {
         const { x, y, zoom } = this.getCenterView();
         const visible = {
             x, y,
-            width: this.baseCanvas.width / this.dpr / zoom,
-            height: this.baseCanvas.height / this.dpr / zoom
+            width: this.viewWidth / this.dpr / zoom,
+            height: this.viewHeight / this.dpr / zoom
         };
         const image = createImage({
             url,
@@ -536,8 +539,8 @@ export default class InkSurface {
         if (this.pendingView && this.pendingView !== "content") return this.pendingView;
         const scale = this.zoom * this.dpr;
         return {
-            x: (this.baseCanvas.width / 2 - this.tx) / scale,
-            y: (this.baseCanvas.height / 2 - this.ty) / scale,
+            x: (this.viewWidth / 2 - this.tx) / scale,
+            y: (this.viewHeight / 2 - this.ty) / scale,
             zoom: this.zoom
         };
     }
@@ -547,7 +550,7 @@ export default class InkSurface {
      * 100% or less. An empty note shows its origin at the top left, at 100%.
      */
     showView(view: InkView | "content") {
-        if (this.baseCanvas.width <= 1 || this.baseCanvas.height <= 1) {
+        if (this.viewWidth <= 1 || this.viewHeight <= 1) {
             this.pendingView = view;
             return;
         }
@@ -558,8 +561,8 @@ export default class InkSurface {
         const scale = zoom * this.dpr;
         this.setView(
             zoom,
-            Math.round(this.baseCanvas.width / 2 - target.x * scale),
-            Math.round(this.baseCanvas.height / 2 - target.y * scale)
+            Math.round(this.viewWidth / 2 - target.x * scale),
+            Math.round(this.viewHeight / 2 - target.y * scale)
         );
     }
 
@@ -577,7 +580,7 @@ export default class InkSurface {
         this.zoom = zoom;
         this.tx = tx;
         this.ty = ty;
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.redrawAll();
         this.liveStroke.redraw();
         this.images.updateBox();
@@ -591,8 +594,8 @@ export default class InkSurface {
      * keeps the part of it on screen otherwise.
      */
     private getContentView(): InkView {
-        const width = this.baseCanvas.width / this.dpr;
-        const height = this.baseCanvas.height / this.dpr;
+        const width = this.viewWidth / this.dpr;
+        const height = this.viewHeight / this.dpr;
         const sheet = this.pages.getSheet(this.viewShown ? this.getVisiblePage() : 0);
         const bounds = this.layout === "pages"
             ? { minX: sheet.x, minY: 0, maxX: sheet.x + sheet.width }
@@ -633,7 +636,7 @@ export default class InkSurface {
     /** Shows the top of page `index`, counted from zero, at the current zoom. */
     goToPage(index: number) {
         if (index < 0 || index >= this.pageCount) return;
-        const height = this.baseCanvas.height / this.dpr;
+        const height = this.viewHeight / this.dpr;
         this.showView({
             x: this.getCenterView().x,
             y: this.pages.getPageTop(index) + (height / 2 - FIT_MARGIN) / this.zoom,
@@ -645,7 +648,7 @@ export default class InkSurface {
         if (layout === this.layout) return;
         this.layout = layout;
         this.thumbnail.setLayout(layout);
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.redrawAll();
         this.reportState();
         this.options.onChange();
@@ -657,7 +660,7 @@ export default class InkSurface {
 
     /** Draws the paper, the strokes and the stroke being drawn again, in the current theme's colors. */
     refreshTheme() {
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.redrawAll();
         this.liveStroke.redraw();
     }
@@ -665,7 +668,7 @@ export default class InkSurface {
     setPaper(paper: PaperStyle) {
         if (paper === this.paper) return;
         this.paper = paper;
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         this.redrawAll();
         this.reportState();
         this.options.onChange();
@@ -691,7 +694,7 @@ export default class InkSurface {
 
     /** Multiplies the zoom by `factor`, keeping the middle of the view in place. */
     zoomBy(factor: number) {
-        this.zoomAround(this.baseCanvas.width / 2, this.baseCanvas.height / 2, factor);
+        this.zoomAround(this.viewWidth / 2, this.viewHeight / 2, factor);
     }
 
     resetZoom() {
@@ -1017,10 +1020,7 @@ export default class InkSurface {
         this.thumbnail.add(stroke);
         this.pushHistory({ added: [ stroke ], removed: original ? [ original ] : [] });
 
-        if (!this.zoomPreview) {
-            this.applyWorldTransform(this.base);
-            this.fillStroke(this.base, stroke);
-        }
+        this.tiles.drawOver(stroke.bounds, (ctx) => this.fillStroke(ctx, stroke));
         this.updatePageCount();
         this.options.onChange();
     }
@@ -1139,22 +1139,26 @@ export default class InkSurface {
         this.applyPendingPan();
         const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.zoom * factor));
         if (zoom === this.zoom) return;
-        this.beginZoomPreview();
+        clearTimeout(this.settleTimer);
+        this.settleTimer = setTimeout(() => this.tiles.settle(), ZOOM_SETTLE_DELAY);
 
         const applied = zoom / this.zoom;
         this.tx = Math.round(deviceX - (deviceX - this.tx) * applied);
         this.ty = Math.round(deviceY - (deviceY - this.ty) * applied);
         this.zoom = zoom;
-        this.schedulePreviewFrame();
+        this.showTiles();
         this.liveStroke.redraw();
         this.images.updateBox();
         this.options.onViewChange?.();
-        this.reportState();
+        this.zoomReportTimer ??= setTimeout(() => {
+            this.zoomReportTimer = undefined;
+            this.reportState();
+        }, ZOOM_REPORT_INTERVAL);
     }
 
     /**
      * Pans the view in the next animation frame. Pointers and wheels report several moves per
-     * frame, and drawing each one would copy the whole canvas several times per frame.
+     * frame, and each one would move the tiles again.
      */
     private panByClient(dx: number, dy: number) {
         this.pendingPanX += dx;
@@ -1184,31 +1188,11 @@ export default class InkSurface {
 
         this.tx += wholeX;
         this.ty += wholeY;
+        this.showTiles();
         this.liveStroke.redraw();
         this.images.updateBox();
         this.options.onViewChange?.();
         if (this.getVisiblePage() !== this.reportedPage) this.reportState();
-
-        const { width, height } = this.baseCanvas;
-        if (this.zoomPreview) {
-            this.schedulePreviewFrame();
-            return;
-        }
-        if (Math.abs(wholeX) >= width || Math.abs(wholeY) >= height) {
-            this.redrawAll();
-            return;
-        }
-
-        this.base.save();
-        this.base.setTransform(1, 0, 0, 1, 0, 0);
-        this.base.globalCompositeOperation = "copy";
-        this.base.drawImage(this.baseCanvas, wholeX, wholeY);
-        this.base.restore();
-
-        if (wholeX > 0) this.redrawRegion(0, 0, wholeX, height);
-        if (wholeX < 0) this.redrawRegion(width + wholeX, 0, -wholeX, height);
-        if (wholeY > 0) this.redrawRegion(0, 0, width, wholeY);
-        if (wholeY < 0) this.redrawRegion(0, height + wholeY, width, -wholeY);
     }
 
     private resize() {
@@ -1216,18 +1200,19 @@ export default class InkSurface {
         this.dpr = window.devicePixelRatio || 1;
         const width = Math.max(1, Math.round(rect.width * this.dpr));
         const height = Math.max(1, Math.round(rect.height * this.dpr));
-        if (width === this.baseCanvas.width && height === this.baseCanvas.height) return;
+        if (width === this.viewWidth && height === this.viewHeight) return;
 
         // The view keeps its middle in place, as when the note goes fullscreen.
         if (this.sized) {
-            this.tx += Math.round((width - this.baseCanvas.width) / 2);
-            this.ty += Math.round((height - this.baseCanvas.height) / 2);
+            this.tx += Math.round((width - this.viewWidth) / 2);
+            this.ty += Math.round((height - this.viewHeight) / 2);
         }
         this.sized = true;
-        this.baseCanvas.width = width;
-        this.baseCanvas.height = height;
+        this.viewWidth = width;
+        this.viewHeight = height;
+        this.tiles.resize(width, height, this.dpr);
         this.liveStroke.resize(width, height);
-        this.cancelZoomPreview();
+        this.cancelZoomSettle();
         if (this.pendingView && width > 1 && height > 1) {
             this.showView(this.pendingView);
             return;
@@ -1258,7 +1243,7 @@ export default class InkSurface {
     private getVisiblePage() {
         const scale = this.zoom * this.dpr;
         const top = -this.ty / scale;
-        return this.pages.getVisiblePage(top, top + this.baseCanvas.height / scale, this.pageCount);
+        return this.pages.getVisiblePage(top, top + this.viewHeight / scale, this.pageCount);
     }
 
     private toDevice(clientX: number, clientY: number) {
@@ -1295,62 +1280,13 @@ export default class InkSurface {
 
     //#region Rendering
 
-    /** Keeps the base canvas as it is now, to be scaled until the zoom settles. */
-    private beginZoomPreview() {
-        clearTimeout(this.settleTimer);
-        this.settleTimer = setTimeout(() => this.settleZoom(), ZOOM_SETTLE_DELAY);
-        if (this.zoomPreview) return;
-
-        this.snapshotCanvas ??= document.createElement("canvas");
-        const snapshot = this.snapshotCanvas;
-        if (snapshot.width !== this.baseCanvas.width || snapshot.height !== this.baseCanvas.height) {
-            snapshot.width = this.baseCanvas.width;
-            snapshot.height = this.baseCanvas.height;
-        }
-        const ctx = getContext(snapshot);
-        ctx.clearRect(0, 0, snapshot.width, snapshot.height);
-        ctx.drawImage(this.baseCanvas, 0, 0);
-        this.zoomPreview = { snapshot, zoom: this.zoom, tx: this.tx, ty: this.ty };
-    }
-
-    private schedulePreviewFrame() {
-        this.previewFrame ??= requestAnimationFrame(() => {
-            this.previewFrame = undefined;
-            this.drawZoomPreview();
-        });
-    }
-
-    /** Draws the snapshot of `zoomPreview` where its strokes are in the current view. */
-    private drawZoomPreview() {
-        const preview = this.zoomPreview;
-        if (!preview) return;
-
-        const scale = this.zoom / preview.zoom;
-        const { width, height } = this.baseCanvas;
-        this.base.save();
-        this.base.setTransform(1, 0, 0, 1, 0, 0);
-        drawPaper(this.base, 0, 0, width, height, this.getPaperScene());
-        this.base.drawImage(
-            preview.snapshot,
-            this.tx - preview.tx * scale,
-            this.ty - preview.ty * scale,
-            preview.snapshot.width * scale,
-            preview.snapshot.height * scale
-        );
-        this.base.restore();
-    }
-
-    private settleZoom() {
-        this.cancelZoomPreview();
-        this.redrawAll();
-    }
-
-    private cancelZoomPreview() {
+    private cancelZoomSettle() {
         clearTimeout(this.settleTimer);
         this.settleTimer = undefined;
-        if (this.previewFrame !== undefined) cancelAnimationFrame(this.previewFrame);
-        this.previewFrame = undefined;
-        this.zoomPreview = undefined;
+    }
+
+    private showTiles() {
+        this.tiles.show({ scale: this.zoom * this.dpr, tx: this.tx, ty: this.ty });
     }
 
     private redrawAll() {
@@ -1361,41 +1297,37 @@ export default class InkSurface {
         if (isDark !== this.isDark) this.inkColors.clear();
         this.isDark = isDark;
         this.deskColor = style.getPropertyValue("--note-list-view-content-background").trim() || undefined;
-        this.redrawRegion(0, 0, this.baseCanvas.width, this.baseCanvas.height);
+        this.tiles.setBackdrop(this.layout === "infinite"
+            ? this.backgroundColor
+            : this.deskColor ?? `color-mix(in srgb, ${this.autoColor} ${DESK_ALPHA * 100}%, ${this.backgroundColor})`);
+        this.tiles.redraw({ scale: this.zoom * this.dpr, tx: this.tx, ty: this.ty });
     }
 
     private redrawBounds(bounds: Bounds) {
-        if (this.zoomPreview) return;
-
-        const scale = this.zoom * this.dpr;
-        const margin = 2;
-        const left = Math.max(0, Math.floor(bounds.minX * scale + this.tx) - margin);
-        const top = Math.max(0, Math.floor(bounds.minY * scale + this.ty) - margin);
-        const right = Math.min(this.baseCanvas.width, Math.ceil(bounds.maxX * scale + this.tx) + margin);
-        const bottom = Math.min(this.baseCanvas.height, Math.ceil(bounds.maxY * scale + this.ty) + margin);
-        if (right > left && bottom > top) {
-            this.redrawRegion(left, top, right - left, bottom - top);
-        }
+        this.tiles.invalidate(bounds);
     }
 
-    /** Clears a rectangle of the base canvas, in device pixels, and draws its strokes again. */
-    private redrawRegion(x: number, y: number, width: number, height: number) {
-        const ctx = this.base;
-        const scale = this.zoom * this.dpr;
-
+    /**
+     * Paints a rectangle of `ctx`, in device pixels, with the paper and the content of the world
+     * drawn at `scale` with its origin at `tx, ty`.
+     */
+    private paintRegion(
+        ctx: CanvasRenderingContext2D, scale: number, tx: number, ty: number,
+        x: number, y: number, width: number, height: number
+    ) {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.beginPath();
         ctx.rect(x, y, width, height);
         ctx.clip();
-        drawPaper(ctx, x, y, width, height, this.getPaperScene());
-        this.applyWorldTransform(ctx);
+        drawPaper(ctx, x, y, width, height, this.getPaperScene(scale, tx, ty));
+        ctx.setTransform(scale, 0, 0, scale, tx, ty);
 
         const bounds = {
-            minX: (x - this.tx) / scale,
-            minY: (y - this.ty) / scale,
-            maxX: (x + width - this.tx) / scale,
-            maxY: (y + height - this.ty) / scale
+            minX: (x - tx) / scale,
+            minY: (y - ty) / scale,
+            maxX: (x + width - tx) / scale,
+            maxY: (y + height - ty) / scale
         };
         this.pdf.draw(ctx, bounds, this.isDark);
         this.images.draw(ctx, bounds, this.autoColor, this.isDark);
@@ -1405,16 +1337,16 @@ export default class InkSurface {
         ctx.restore();
     }
 
-    /** The note's paper as `drawPaper()` draws it in the current view and theme. */
-    private getPaperScene(): PaperScene {
+    /** The note's paper as `drawPaper()` draws it at `scale` with the world origin at `tx, ty`. */
+    private getPaperScene(scale: number, tx: number, ty: number): PaperScene {
         return {
             paper: this.paper,
             layout: this.layout,
             pages: this.pages,
             pageCount: this.pageCount,
-            tx: this.tx,
-            ty: this.ty,
-            scale: this.zoom * this.dpr,
+            tx,
+            ty,
+            scale,
             dpr: this.dpr,
             textColor: this.autoColor,
             backgroundColor: this.backgroundColor,

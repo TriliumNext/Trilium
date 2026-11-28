@@ -45,7 +45,7 @@ const PAPER_LINE_ALPHA = 0.16;
  * The opacity of the text color over the background around the pages, in a theme without a
  * `--note-list-view-content-background`, and along their edges.
  */
-const DESK_ALPHA = 0.06;
+export const DESK_ALPHA = 0.06;
 const PAGE_EDGE_ALPHA = 0.18;
 
 /**

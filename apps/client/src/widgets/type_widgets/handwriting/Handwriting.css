@@ -123,6 +123,22 @@
             pointer-events: none;
         }
 
+        .handwriting-tiles {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .handwriting-tile-generation {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 0;
+            height: 0;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
         /* iOS WebKit shows the newest pixels of a transparent canvas blurred until the next frames. */
         body.ios & .handwriting-live-layer canvas:last-child {
             background-color: rgb(0 0 0 / 0.4%);
