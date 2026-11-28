@@ -3,9 +3,10 @@ import "./StatusBar.css";
 import type { Tooltip } from "bootstrap";
 import clsx from "clsx";
 import { createPortal } from "preact";
-import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../components/app_context";
+import Component from "../../components/component";
 import type NoteContext from "../../components/note_context";
 import type FNote from "../../entities/fnote";
 import { partitionAttachmentsByGroup } from "../../services/attachment_groups";
@@ -397,8 +398,19 @@ function getAttributeCount(note: FNote) {
 /**
  * Loads the attributes panel the first time it opens, and keeps it mounted afterwards so that the
  * imperative handlers of its editor keep working.
+ *
+ * The panel's own `Component` holds the editor's command handlers, since the bar's parent can be
+ * `appContext`, whose `triggerCommand()` does not look at its own methods.
  */
 function AttributesPane({ note, noteContext, attributesShown, setAttributesShown }: AttributesProps) {
+    const parentComponent = useContext(ParentComponent);
+    const [ host ] = useState(() => new Component());
+    useLayoutEffect(() => {
+        if (!parentComponent) return;
+        parentComponent.child(host);
+        return () => parentComponent.removeChild(host);
+    }, [ parentComponent, host ]);
+
     const [ isMounted, setMounted ] = useState(false);
     useEffect(() => {
         if (attributesShown) {
@@ -419,13 +431,15 @@ function AttributesPane({ note, noteContext, attributesShown, setAttributesShown
     return (isMounted &&
         <WithLazyModule load={loadAttributesPane}>
             {({ default: Pane }) => (
-                <Pane
-                    note={note}
-                    noteContext={noteContext}
-                    attributesShown={attributesShown}
-                    setAttributesShown={setAttributesShown}
-                    initialCommand={initialCommand}
-                />
+                <ParentComponent.Provider value={host}>
+                    <Pane
+                        note={note}
+                        noteContext={noteContext}
+                        attributesShown={attributesShown}
+                        setAttributesShown={setAttributesShown}
+                        initialCommand={initialCommand}
+                    />
+                </ParentComponent.Provider>
             )}
         </WithLazyModule>
     );
