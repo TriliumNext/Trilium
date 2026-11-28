@@ -21,6 +21,7 @@ describe("setupThemeSelector", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
         document.body.innerHTML = "";
+        document.body.className = "";
         document.documentElement.className = "";
         localStorage.clear();
     });
@@ -43,6 +44,18 @@ describe("setupThemeSelector", () => {
         clickOption("system");
         expect(rootClasses()).toStrictEqual([ "theme-light", "theme-preference-system" ]);
         expect(localStorage.getItem("theme")).toBeNull();
+    });
+
+    it("repeats the theme on the body for the styles shared with the app", () => {
+        document.body.innerHTML = OPTIONS;
+        setupThemeSelector();
+        expect(bodyClasses()).toStrictEqual([ "light-theme" ]);
+
+        clickOption("dark");
+        expect(bodyClasses()).toStrictEqual([ "dark-theme" ]);
+
+        clickOption("system");
+        expect(bodyClasses()).toStrictEqual([ "light-theme" ]);
     });
 
     it("cycles light, dark and system from the header button", () => {
@@ -139,6 +152,10 @@ function mockSystemTheme(matches: boolean) {
 
 function rootClasses() {
     return [ ...document.documentElement.classList ].sort();
+}
+
+function bodyClasses() {
+    return [ ...document.body.classList ].sort();
 }
 
 function pressed() {

@@ -17,6 +17,8 @@ const themeRootEl = document.documentElement;
  * theme and its `theme-preference-*` class before the first paint, and the controls are styled
  * from that class, so this only syncs `aria-pressed`, switches the theme on click and follows the
  * system theme while the preference is "system".
+ *
+ * Repeats the app's theme classes on `body`, which the styles shared with it read.
  */
 export default function setupThemeSelector() {
     const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -30,6 +32,8 @@ export default function setupThemeSelector() {
         const isDark = preference === "system" ? systemDark.matches : preference === "dark";
         themeRootEl.classList.toggle("theme-dark", isDark);
         themeRootEl.classList.toggle("theme-light", !isDark);
+        document.body.classList.toggle("dark-theme", isDark);
+        document.body.classList.toggle("light-theme", !isDark);
         for (const option of PREFERENCES) {
             themeRootEl.classList.toggle(`theme-preference-${option}`, option === preference);
         }
