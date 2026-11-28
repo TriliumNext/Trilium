@@ -5860,7 +5860,7 @@
     "secret_value": "Value",
     "secret_value_description": "Trilium never shows it again.",
     "binding": "Send it with api.secrets.fetch()",
-    "binding_description": "fetch() sends the secret to this destination alone, and the script never reads it.",
+    "binding_description": "fetch() sends the secret to this destination alone. Approved code can still read it with api.secrets.get().",
     "origin": "Origin",
     "origin_description": "Such as https://api.example.com.",
     "placement": "Where it goes",
