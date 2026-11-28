@@ -582,7 +582,10 @@ describe("NoteContextMenu", () => {
             "note_actions.convert_to_handwriting_successful",
             "note_actions.convert_to_handwriting_skipped"
         ]);
-        expect(confirm).toHaveBeenCalledWith("note_actions.convert_to_handwriting_warning");
+        // One message of several paragraphs, shown with its line breaks.
+        expect(confirm.mock.lastCall?.[0]).toMatchObject({
+            type: "p", props: { className: "pre-wrap-text", children: "note_actions.convert_to_handwriting_warning" }
+        });
         expect(translate).toHaveBeenCalledWith("note_actions.convert_to_handwriting_skipped", { count: 3 });
         expect(await convert(0)).toEqual([ "note_actions.convert_to_handwriting_successful" ]);
 

@@ -277,6 +277,6 @@
     "color_custom": "Custom colour..."
   },
   "note_actions": {
-    "convert_to_handwriting_warning": "The freehand strokes, the text and the images of the canvas are kept, with their colours and sizes. Shapes, lines and arrows become pictures, which can be moved but no longer edited. Every other element is removed, and text and images lose their rotation.<br><br>A revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?"
+    "convert_to_handwriting_warning": "The freehand strokes, the text and the images of the canvas are kept, with their colours and sizes. Shapes, lines and arrows become pictures, which can be moved but no longer edited. Every other element is removed, and text and images lose their rotation.\n\nA revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?"
   }
 }

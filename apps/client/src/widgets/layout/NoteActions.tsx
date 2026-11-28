@@ -532,7 +532,8 @@ function ConvertToHandwriting({ note }: { note: FNote }) {
             icon="bx bx-pencil"
             onClick={async () => {
                 const { default: dialog } = await import("../../services/dialog");
-                if (!(await dialog.confirm(t("note_actions.convert_to_handwriting_warning")))) {
+                const warning = <p className="pre-wrap-text">{t("note_actions.convert_to_handwriting_warning")}</p>;
+                if (!(await dialog.confirm(warning))) {
                     return;
                 }
 
