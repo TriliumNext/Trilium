@@ -7,13 +7,14 @@ import type { Browser } from "playwright";
 import { type Builder, repoRoot } from "../shared/build.ts";
 import { DEVICES } from "../shared/scenes.ts";
 import { listStoreShots } from "../shared/store_shots.ts";
-import { checkPlayAssets, shotsDir } from "./build.ts";
+import { checkPlayAssets, listing, shotsDir } from "./build.ts";
 
 /**
- * Replaces the screenshots of the app's default Play Store listing with those in
- * `out/screenshots`, through the Google Play Developer API, once the Play checks pass. The phone
- * screenshots become the listing's phone screenshots, and the tablet ones both its 7-inch and
- * 10-inch tablet screenshots. Committing the edit sends it for review; when the app's changes are
+ * Replaces the screenshots and the texts of the app's default Play Store listing, through the
+ * Google Play Developer API, once the Play checks pass. The phone screenshots in
+ * `out/screenshots` become the listing's phone screenshots, and the tablet ones both its 7-inch and
+ * 10-inch tablet screenshots; the title and the short and full descriptions come from
+ * `listing.json`. Committing the edit sends it for review; when the app's changes are
  * published by hand (managed publishing), the edit waits in the Play Console to be sent instead.
  *
  * `PLAY_SERVICE_ACCOUNT` names a Google Cloud service account that the Play Console's _Users and
@@ -23,10 +24,10 @@ import { checkPlayAssets, shotsDir } from "./build.ts";
  * key, for an organization that allows them.
  */
 export const PLAY_UPLOAD_TARGETS: Record<string, Builder> = {
-    "play-upload": uploadScreenshots
+    "play-upload": uploadListing
 };
 
-async function uploadScreenshots(browser: Browser) {
+async function uploadListing(browser: Browser) {
     const checks = await checkPlayAssets(browser);
     if (checks.some((check) => !check.ok)) {
         throw new Error("The Play assets fail their checks, so nothing was uploaded.");
@@ -42,7 +43,7 @@ async function uploadScreenshots(browser: Browser) {
         }
     }
 
-    console.log("Uploading the screenshots to Google Play...");
+    console.log("Uploading the listing to Google Play...");
     const call = createClient(await signIn(), readPackageName());
     const { id: editId } = await call<{ id: string }>("POST", "edits");
     let committed = false;
@@ -60,6 +61,10 @@ async function uploadScreenshots(browser: Browser) {
                 console.log(`  ${defaultLanguage} ${imageType}: ${count} screenshots`);
             }
         }
+        const { name: title, shortDescription, fullDescription } = listing;
+        await call("PATCH", `edits/${editId}/listings/${defaultLanguage}`,
+            { title, shortDescription, fullDescription });
+        console.log(`  ${defaultLanguage} title and descriptions`);
         committed = await commit(call, editId);
     } finally {
         if (!committed) await call("DELETE", `edits/${editId}`).catch(() => undefined);
@@ -86,23 +91,25 @@ interface ServiceAccount {
 }
 
 /**
- * A call to the API of the app's edits: `body`, when given, is an image uploaded as is. Returns
- * the JSON of the response, or throws with the API's message.
+ * A call to the API of the app's edits: `body`, when given, is a PNG uploaded as is, or an object
+ * sent as JSON. Returns the JSON of the response, or throws with the API's message.
  */
-type ApiCall = <T = unknown>(method: string, apiPath: string, body?: Uint8Array<ArrayBuffer>)
-    => Promise<T>;
+type ApiCall = <T = unknown>(method: string, apiPath: string,
+    body?: Uint8Array<ArrayBuffer> | object) => Promise<T>;
 
 function createClient(accessToken: string, packageName: string): ApiCall {
     return async (method, apiPath, body) => {
-        const base = body ? UPLOAD_URL : API_URL;
-        const url = `${base}/${packageName}/${apiPath}${body ? "?uploadType=media" : ""}`;
+        const isImage = body instanceof Uint8Array;
+        const base = isImage ? UPLOAD_URL : API_URL;
+        const url = `${base}/${packageName}/${apiPath}${isImage ? "?uploadType=media" : ""}`;
+        const contentType = isImage ? "image/png" : "application/json";
         const response = await fetch(url, {
             method,
             headers: {
                 Authorization: `Bearer ${accessToken}`,
-                ...(body && { "Content-Type": "image/png" })
+                ...(body && { "Content-Type": contentType })
             },
-            body
+            body: isImage || !body ? body : JSON.stringify(body)
         });
         const text = await response.text();
         if (!response.ok) {

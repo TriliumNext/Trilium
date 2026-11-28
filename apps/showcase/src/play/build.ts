@@ -16,7 +16,7 @@ import {
 
 export const shotsDir = path.join(outDir, "screenshots");
 
-const listing: Listing = JSON.parse(
+export const listing: Listing = JSON.parse(
     fs.readFileSync(path.join(import.meta.dirname, "listing.json"), "utf8"));
 
 /** The texts of the store listing, which `listing.json` holds. */
