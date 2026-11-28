@@ -16,12 +16,13 @@
   <project_license>AGPL-3.0-or-later</project_license>
   <content_rating type="oars-1.1"/>
   <description>
-    <p>Trilium Notes keeps everything you know in one tree of notes, as deep as you need it. Write rich text with tables, images and math, keep code with syntax highlighting, sketch ideas on a canvas or in a mind map, and find any of it again with full-text search.</p>
+    <p>Trilium Notes keeps everything you know in one tree of notes, as deep as you need it. Write rich text with tables, images and math, take handwritten notes with a pen, keep code with syntax highlighting, sketch ideas on a canvas or in a mind map, and find any of it again with full-text search.</p>
     <p>Your notes live in a database on your computer and stay available offline. Sync them with a Trilium server you run yourself, and the same notes follow you to your other computers, your phone and any browser.</p>
     <ul>
       <li>Tabs, split views and several windows to work on many notes at once</li>
       <li>Global keyboard shortcuts and a tray icon to capture a thought from anywhere</li>
       <li>A web clipper that saves pages and selections from your browser</li>
+      <li>Handwriting with a pen, on ruled, grid or dotted paper or over the pages of a PDF</li>
       <li>Mind maps, canvas drawings, Mermaid diagrams and spreadsheets</li>
       <li>Collections that show notes as a board, a calendar, a table or pins on a map</li>
       <li>Labels, relations and templates to organize and query your notes</li>
