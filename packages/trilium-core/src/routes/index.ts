@@ -103,6 +103,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(PST, "/api/notes/:noteId/convert-to-attachment", notesApiRoute.convertNoteToAttachment);
     apiRoute(PST, "/api/notes/:noteId/convert-format", notesApiRoute.convertNoteFormat);
     apiRoute(PST, "/api/notes/:noteId/convert-to-handwriting", notesApiRoute.convertNoteToHandwriting);
+    apiRoute(PST, "/api/notes/:noteId/annotate-pdf", notesApiRoute.annotatePdfNote);
     asyncApiRoute(PST, "/api/notes/:noteId/convert-to-text", notesApiRoute.convertDocumentToText);
     apiRoute(GET, "/api/notes/:noteId", notesApiRoute.getNote);
     apiRoute(GET, "/api/notes/:noteId/blob", notesApiRoute.getNoteBlob);
@@ -136,6 +137,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(GET, "/api/attachments/:attachmentId", attachmentsApiRoute.getAttachment);
     apiRoute(GET, "/api/attachments/:attachmentId/all", attachmentsApiRoute.getAllAttachments);
     apiRoute(PST, "/api/attachments/:attachmentId/convert-to-note", attachmentsApiRoute.convertAttachmentToNote);
+    apiRoute(PST, "/api/attachments/:attachmentId/annotate-pdf", attachmentsApiRoute.annotatePdfAttachment);
     apiRoute(DEL, "/api/attachments/:attachmentId", attachmentsApiRoute.deleteAttachment);
     apiRoute(PUT, "/api/attachments/:attachmentId/rename", attachmentsApiRoute.renameAttachment);
     apiRoute(GET, "/api/attachments/:attachmentId/blob", attachmentsApiRoute.getAttachmentBlob);

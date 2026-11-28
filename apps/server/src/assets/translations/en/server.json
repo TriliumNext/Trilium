@@ -342,6 +342,9 @@
     "duplicate-note-title": "{{- noteTitle }} {{ duplicateNoteSuffix }}",
     "delete-notes-failed": "Deleting notes failed: {{- message}}"
   },
+  "handwriting": {
+    "annotation_title": "{{- title}} (annotations)"
+  },
   "note_conversion": {
     "revision_before_markdown": "Before conversion to Markdown",
     "revision_before_text": "Before conversion to Text Note",

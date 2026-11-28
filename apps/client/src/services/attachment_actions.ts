@@ -42,7 +42,7 @@ export interface LinkedAttachmentActions {
     image: AttachmentAction[];
     /** Deleting the attachment. */
     deletion: AttachmentAction[];
-    /** Converting the attachment into a note. */
+    /** Annotating the attachment, for a PDF, and converting it into a note. */
     conversion: AttachmentAction[];
 }
 
@@ -83,11 +83,21 @@ export function getLinkedAttachmentActions(
             icon: "bx bx-trash destructive-action-icon",
             run: () => deleteAttachment(attachment)
         } ],
-        conversion: [ {
-            title: t("attachments_actions.convert_attachment_into_note"),
-            icon: "bx bx-note",
-            run: () => convertAttachmentToNote(attachment)
-        } ]
+        conversion: [
+            ...(attachment.mime === "application/pdf" ? [ {
+                title: t("attachments_actions.annotate_pdf"),
+                icon: "bx bx-pencil",
+                run: async () => {
+                    const { annotatePdf } = await import("../widgets/type_widgets/handwriting/handwriting_files.js");
+                    await annotatePdf(attachment);
+                }
+            } ] : []),
+            {
+                title: t("attachments_actions.convert_attachment_into_note"),
+                icon: "bx bx-note",
+                run: () => convertAttachmentToNote(attachment)
+            }
+        ]
     };
 }
 

@@ -242,6 +242,8 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     <ConvertDocumentToText note={note} />}
                 {note.type === "canvas" && isContentAvailable && !isInOptionsOrHelp &&
                     <ConvertToHandwriting note={note} />}
+                {note.type === "file" && note.mime === "application/pdf" && isContentAvailable && !isInOptionsOrHelp &&
+                    <AnnotatePdf note={note} />}
                 {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-extension" text={t("note_actions.re_render_note")}
                 />}
 
@@ -543,6 +545,18 @@ function ConvertToHandwriting({ note }: { note: FNote }) {
                 }
             }}
         >{t("note_actions.convert_to_handwriting")}</FormListItem>
+    );
+}
+
+function AnnotatePdf({ note }: { note: FNote }) {
+    return (
+        <FormListItem
+            icon="bx bx-pencil"
+            onClick={async () => {
+                const { annotatePdf } = await import("../type_widgets/handwriting/handwriting_files");
+                await annotatePdf(note);
+            }}
+        >{t("note_actions.annotate_pdf")}</FormListItem>
     );
 }
 
