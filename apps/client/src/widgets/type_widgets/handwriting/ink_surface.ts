@@ -64,6 +64,16 @@ interface HistoryEntry {
     removedImages?: InkImage[];
 }
 
+/** A finger on the screen: where it is, where and when it landed, and whether it left the slop. */
+interface TouchPoint {
+    x: number;
+    y: number;
+    downAt: number;
+    downX: number;
+    downY: number;
+    moved: boolean;
+}
+
 type Mode = "idle" | "draw" | "erase" | "image" | "pan" | "pinch";
 
 const MIN_ZOOM = 0.25;
@@ -77,9 +87,19 @@ const PEN_ERASER_BUTTON = 32;
 const PEN_BARREL_BUTTON = 2;
 /** The bit of `PointerEvent.buttons` of a pen's button mapped to the middle button, which pans. */
 const PEN_MIDDLE_BUTTON = 4;
-/** How long two fingers can rest on the screen, and how far they can move, for a tap that undoes. */
+/** How long two fingers can rest on the screen for a tap that undoes, in ms. */
 const TWO_FINGER_TAP_TIME = 300;
-const TWO_FINGER_TAP_SLOP = 10;
+/**
+ * How far a finger moves, in CSS pixels, before it pans, and before two fingers no longer count
+ * as a tap.
+ */
+const TOUCH_SLOP = 10;
+/** How much the distance between two fingers changes, in CSS pixels, before they zoom. */
+const PINCH_ZOOM_SLOP = 24;
+/** How long after the last event of a pen, hovering or not, a new touch counts as a palm, in ms. */
+const PEN_NEAR_TIME = 500;
+/** How long after the first finger lands a palm that moved the view puts it back, in ms. */
+const PALM_REVERT_TIME = 1000;
 /** How often a stroke or an erase in progress calls `onGesture()`, in ms. */
 const GESTURE_INTERVAL = 250;
 /** How many loaded strokes `warmSerialization()` encodes per task. */
@@ -176,11 +196,21 @@ export default class InkSurface {
     private mode: Mode = "idle";
     private activePointerId: number | undefined;
     private activePointerType: string | undefined;
-    private touches = new Map<number, { x: number, y: number, downAt: number, downX: number, downY: number }>();
+    private touches = new Map<number, TouchPoint>();
     /** When a two-finger contact started, while it can still be a tap that undoes. */
     private twoFingerTapStart: number | undefined;
-    /** Touches that were down when a pen took over, or came while it drew, until they are lifted. */
+    /**
+     * Touches taken for a palm: those down when a pen came near or a third finger landed, and
+     * those that land while a pen is near or another touch is ignored, until they are lifted.
+     */
     private ignoredTouches = new Set<number>();
+    /** When a pen last sent an event, hovering or on the screen. */
+    private lastPenAt = -Infinity;
+    /** The view when the first finger of the touches on the screen landed, and when it landed. */
+    private touchStart: { tx: number, ty: number, zoom: number, at: number } | undefined;
+    /** The distance between the fingers when the pinch began, and whether they zoom yet. */
+    private pinchStartDistance = 0;
+    private pinchZooms = false;
     private warmTimer: ReturnType<typeof setTimeout> | undefined;
     private gestureTimer: ReturnType<typeof setInterval> | undefined;
     /** The strokes that the erase in progress removed, and the pieces of them it left. */
@@ -526,6 +556,18 @@ export default class InkSurface {
         this.viewShown = true;
         const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, target.zoom));
         const scale = zoom * this.dpr;
+        this.setView(
+            zoom,
+            Math.round(this.baseCanvas.width / 2 - target.x * scale),
+            Math.round(this.baseCanvas.height / 2 - target.y * scale)
+        );
+    }
+
+    /**
+     * Puts the view at `zoom` and the translation `tx`, `ty` in device pixels, dropping any pan not
+     * drawn yet.
+     */
+    private setView(zoom: number, tx: number, ty: number) {
         if (this.panFrame !== undefined) cancelAnimationFrame(this.panFrame);
         this.panFrame = undefined;
         this.pendingPanX = 0;
@@ -533,8 +575,8 @@ export default class InkSurface {
         this.panRemainderX = 0;
         this.panRemainderY = 0;
         this.zoom = zoom;
-        this.tx = Math.round(this.baseCanvas.width / 2 - target.x * scale);
-        this.ty = Math.round(this.baseCanvas.height / 2 - target.y * scale);
+        this.tx = tx;
+        this.ty = ty;
         this.cancelZoomPreview();
         this.redrawAll();
         this.liveStroke.redraw();
@@ -661,35 +703,11 @@ export default class InkSurface {
     private onPointerDown(e: PointerEvent) {
         this.trackPenButtons(e);
         if (e.pointerType === "touch") {
-            if (this.activePointerType === "pen") {
-                this.ignoredTouches.add(e.pointerId);
-                return;
-            }
-            const now = performance.now();
-            this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, downAt: now, downX: e.clientX, downY: e.clientY });
-            this.container.setPointerCapture(e.pointerId);
-            if (this.touches.size === 2) {
-                const isTap = [ ...this.touches.values() ].every((touch) =>
-                    now - touch.downAt < TWO_FINGER_TAP_TIME && isWithinSlop(touch));
-                this.twoFingerTapStart = isTap ? now : undefined;
-                this.cancelGesture();
-                this.mode = "pinch";
-                this.activePointerType = "touch";
-                this.pinchDistance = this.getPinch().distance;
-                const { x, y } = this.getPinch();
-                this.lastX = x;
-                this.lastY = y;
-                return;
-            }
-            if (this.touches.size > 2 || this.mode !== "idle") return;
-            if (this.selects()) this.begin(this.selectMode(e), e);
-            else this.begin(this.fingerDrawing && !this.pans() ? this.inkMode(e) : "pan", e);
+            this.onTouchDown(e);
             return;
         }
 
-        if (e.pointerType === "pen" && this.activePointerType === "touch") {
-            this.yieldTouchesToPen();
-        }
+        this.notePen(e);
         if (this.mode !== "idle") return;
         if (e.pointerType === "pen") {
             if (this.pans() || (e.buttons & PEN_MIDDLE_BUTTON)) this.begin("pan", e);
@@ -699,6 +717,74 @@ export default class InkSurface {
         } else if (e.button === 0) {
             this.begin(this.selects() ? this.selectMode(e) : this.inkMode(e), e);
         }
+    }
+
+    /**
+     * Ignores a finger that lands while a pen draws or is near, or while another touch is ignored.
+     * One finger pans, draws or selects, two pinch, and a third makes them all a palm.
+     */
+    private onTouchDown(e: PointerEvent) {
+        const now = performance.now();
+        const isPenNear = this.activePointerType === "pen" || now - this.lastPenAt < PEN_NEAR_TIME;
+        if (isPenNear || this.ignoredTouches.size > 0) {
+            this.ignoredTouches.add(e.pointerId);
+            return;
+        }
+        if (this.touches.size === 0) {
+            this.touchStart = { tx: this.tx, ty: this.ty, zoom: this.zoom, at: now };
+        }
+        const { clientX: x, clientY: y } = e;
+        this.touches.set(e.pointerId, { x, y, downAt: now, downX: x, downY: y, moved: false });
+        this.container.setPointerCapture(e.pointerId);
+
+        if (this.touches.size > 2) {
+            this.rejectTouches();
+            return;
+        }
+        if (this.touches.size === 2) {
+            const isTap = [ ...this.touches.values() ].every((touch) =>
+                now - touch.downAt < TWO_FINGER_TAP_TIME && isWithinSlop(touch));
+            this.twoFingerTapStart = isTap ? now : undefined;
+            this.cancelGesture();
+            this.mode = "pinch";
+            this.activePointerType = "touch";
+            const { x, y, distance } = this.getPinch();
+            this.pinchStartDistance = distance;
+            this.pinchDistance = distance;
+            this.pinchZooms = false;
+            this.lastX = x;
+            this.lastY = y;
+            return;
+        }
+        if (this.mode !== "idle") return;
+        if (this.selects()) this.begin(this.selectMode(e), e);
+        else this.begin(this.fingerDrawing && !this.pans() ? this.inkMode(e) : "pan", e);
+    }
+
+    /** Takes a pen's event, hovering or on the screen, as a sign that the fingers are a palm. */
+    private notePen(e: PointerEvent) {
+        if (e.pointerType !== "pen") return;
+        this.lastPenAt = performance.now();
+        if (this.touches.size > 0) this.rejectTouches();
+    }
+
+    /**
+     * Takes the fingers on the screen for a palm: ends their gesture and ignores them until they
+     * are lifted. If the first of them landed less than `PALM_REVERT_TIME` ago, or the browser
+     * `cancelled` a touch, the view goes back to where it was when the first one landed.
+     */
+    private rejectTouches(cancelled = false) {
+        if (this.activePointerType === "touch") this.cancelGesture();
+        this.twoFingerTapStart = undefined;
+        const start = this.touchStart;
+        if (start && (cancelled || performance.now() - start.at < PALM_REVERT_TIME)) {
+            this.setView(start.zoom, start.tx, start.ty);
+        }
+        this.touchStart = undefined;
+        for (const pointerId of this.touches.keys()) {
+            this.ignoredTouches.add(pointerId);
+        }
+        this.touches.clear();
     }
 
     /** Whether a pen or the main button of a mouse pans instead of drawing or erasing. */
@@ -714,16 +800,6 @@ export default class InkSurface {
     /** Starts dragging the image under the pointer of `e`. On no image, the pointer pans. */
     private selectMode(e: PointerEvent): Mode {
         return this.images.begin(e) ? "image" : "pan";
-    }
-
-    /** Ends the gesture of the fingers on the screen, such as a resting palm, for a pen to draw. */
-    private yieldTouchesToPen() {
-        this.cancelGesture();
-        this.twoFingerTapStart = undefined;
-        for (const pointerId of this.touches.keys()) {
-            this.ignoredTouches.add(pointerId);
-        }
-        this.touches.clear();
     }
 
     /** Reports whether the buttons of a pen, hovering or on the screen, make it erase. */
@@ -779,23 +855,32 @@ export default class InkSurface {
 
     private onPointerMove(e: PointerEvent) {
         this.trackPenButtons(e);
+        this.notePen(e);
         if (this.ignoredTouches.has(e.pointerId)) return;
-        if (e.pointerType === "touch" && this.touches.has(e.pointerId)) {
-            const touch = this.touches.get(e.pointerId);
-            if (touch) {
-                touch.x = e.clientX;
-                touch.y = e.clientY;
-                if (!isWithinSlop(touch)) this.twoFingerTapStart = undefined;
+        const touch = e.pointerType === "touch" ? this.touches.get(e.pointerId) : undefined;
+        if (touch) {
+            touch.x = e.clientX;
+            touch.y = e.clientY;
+            if (!touch.moved && !isWithinSlop(touch)) {
+                touch.moved = true;
+                this.twoFingerTapStart = undefined;
             }
         }
 
         if (this.mode === "pinch") {
             const { x, y, distance } = this.getPinch();
-            if (this.pinchDistance > 0 && distance > 0) {
+            const spread = Math.abs(distance - this.pinchStartDistance);
+            if (!this.pinchZooms && spread > PINCH_ZOOM_SLOP) {
+                this.pinchZooms = true;
+                this.pinchDistance = distance;
+            }
+            if (this.pinchZooms && this.pinchDistance > 0 && distance > 0) {
                 const origin = this.toDevice(x, y);
                 this.zoomAround(origin.x, origin.y, distance / this.pinchDistance);
             }
-            this.panByClient(x - this.lastX, y - this.lastY);
+            if ([ ...this.touches.values() ].some(({ moved }) => moved)) {
+                this.panByClient(x - this.lastX, y - this.lastY);
+            }
             this.pinchDistance = distance;
             this.lastX = x;
             this.lastY = y;
@@ -811,7 +896,7 @@ export default class InkSurface {
             this.eraseAlong(this.lastX, this.lastY, e.clientX, e.clientY);
         } else if (this.mode === "image") {
             this.images.move(e);
-        } else if (this.mode === "pan") {
+        } else if (this.mode === "pan" && (!touch || touch.moved)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
         }
         this.lastX = e.clientX;
@@ -820,7 +905,15 @@ export default class InkSurface {
 
     private onPointerEnd(e: PointerEvent) {
         this.trackPenButtons(e);
+        this.notePen(e);
         if (this.ignoredTouches.delete(e.pointerId)) return;
+        // Browsers cancel a touch that the system takes for a palm, sometimes after it has moved.
+        const isTouchGesture = this.mode === "pan" || this.mode === "pinch";
+        if (e.type === "pointercancel" && this.touches.has(e.pointerId) && isTouchGesture) {
+            this.rejectTouches(true);
+            this.ignoredTouches.delete(e.pointerId);
+            return;
+        }
         this.touches.delete(e.pointerId);
         if (this.twoFingerTapStart !== undefined && this.touches.size === 0) {
             const isTap = performance.now() - this.twoFingerTapStart < TWO_FINGER_TAP_TIME
@@ -1371,6 +1464,6 @@ export function isDarkColor(color: string) {
     return (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) / range < 0.5;
 }
 
-function isWithinSlop(touch: { x: number, y: number, downX: number, downY: number }) {
-    return Math.hypot(touch.x - touch.downX, touch.y - touch.downY) <= TWO_FINGER_TAP_SLOP;
+function isWithinSlop(touch: TouchPoint) {
+    return Math.hypot(touch.x - touch.downX, touch.y - touch.downY) <= TOUCH_SLOP;
 }

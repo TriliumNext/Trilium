@@ -41,6 +41,8 @@ The cursor is a ring as wide as the line that the tool draws.
 ### Moving around the note
 
 *   On a touch screen, drag with one finger to scroll and pinch with two fingers to zoom. Fingers do not draw, so the hand can rest on the screen while writing with a pen.
+    *   While a pen touches the screen or hovers just above it, and for half a second after, touching the screen does nothing until every finger is lifted. A hand that lands shortly before the pen and moves the page puts it back where it was.
+    *   Three or more fingers on the screen at once count as a resting hand too, and neither scroll, zoom nor undo.
 *   With a mouse, scroll to move up and down, hold <kbd>Shift</kbd> while scrolling to move sideways, and hold <kbd>Ctrl</kbd> while scrolling to zoom. Dragging with the middle button also moves the page, as does a pen button that the tablet maps to it.
 *   To move the page with a pen or a mouse, select the <span class="tn-icon bx bx-move"></span> _Pan_ tool and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
 *   With the _Pages_ layout, the buttons in the bottom-left corner show which page is on screen and the number of pages. The <span class="tn-icon bx bx-chevron-up"></span> and <span class="tn-icon bx bx-chevron-down"></span> buttons, or <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, go to the top of the previous or next page without changing the zoom.

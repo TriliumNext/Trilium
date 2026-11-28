@@ -20,9 +20,13 @@ describe("ink surface input", () => {
     const fills: unknown[] = [];
     /** The arguments of each `drawImage()` call on any canvas. */
     const drawImages: unknown[][] = [];
+    /** What `performance.now()` returns, moved on by `wait()`. */
+    let now = 0;
 
     beforeEach(() => {
         drawImages.length = 0;
+        now = 0;
+        vi.spyOn(performance, "now").mockImplementation(() => now);
         vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => stubContext(fillRects, fillRectStyles, fills, drawImages));
         vi.stubGlobal("Path2D", class { moveTo() {} quadraticCurveTo() {} closePath() {} });
         vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -54,21 +58,122 @@ describe("ink surface input", () => {
         expect(onChange).toHaveBeenCalledOnce();
     });
 
-    it("draws with a pen over a resting palm, which stays ignored until lifted", async () => {
+    it("draws with a pen over a resting palm, and puts back the view the palm moved", async () => {
+        const start = surface.getView();
         pointer("pointerdown", "touch", 1, 200);
-        pointer("pointermove", "touch", 1, 210);
+        pointer("pointermove", "touch", 1, 230);
+        await nextFrame();
+        expect(surface.getView().y).toBe(start.y + 30);
         swipe("pen", 2, 100);
         expect(onChange).toHaveBeenCalledOnce();
+        expect(surface.getView()).toEqual(start);
 
+        // The palm, and a finger that lands while it rests, stay ignored until all are lifted.
+        wait(1000);
         pointer("pointermove", "touch", 1, 260);
-        pointer("pointerdown", "touch", 3, 100);
-        pointer("pointermove", "touch", 3, 150);
-        pointer("pointerup", "touch", 3, 150);
+        swipe("touch", 3, 100);
         pointer("pointerup", "touch", 1, 260);
         await nextFrame();
-        // 10 px from the palm before the pen landed and 50 px from the new finger, none from the
-        // palm's move while it was ignored.
-        expect(surface.getView().y).toBe(60);
+        expect(surface.getView()).toEqual(start);
+        swipe("touch", 4, 100);
+        await nextFrame();
+        expect(surface.getView().y).toBe(start.y + 40);
+    });
+
+    it("takes fingers for a palm while a pen hovers or just lifted, and keeps a pan older than a second", async () => {
+        const start = surface.getView();
+        pointer("pointermove", "pen", 1, 100, 50, 0);
+        wait(499);
+        swipe("touch", 2, 100);
+        await nextFrame();
+        expect(surface.getView()).toEqual(start);
+        wait(1);
+        swipe("touch", 3, 100);
+        await nextFrame();
+        expect(surface.getView().y).toBe(start.y + 40);
+
+        // A pen that comes near a finger panning puts the view back only in the first second.
+        pointer("pointerdown", "touch", 4, 100);
+        pointer("pointermove", "touch", 4, 140);
+        await nextFrame();
+        wait(999);
+        pointer("pointermove", "pen", 1, 100, 50, 0);
+        expect(surface.getView().y).toBe(start.y + 40);
+        pointer("pointerup", "touch", 4, 140);
+        wait(1000);
+        pointer("pointerdown", "touch", 5, 100);
+        pointer("pointermove", "touch", 5, 140);
+        await nextFrame();
+        wait(1000);
+        pointer("pointermove", "pen", 1, 100, 50, 0);
+        pointer("pointermove", "touch", 5, 200);
+        await nextFrame();
+        expect(surface.getView().y).toBe(start.y + 80);
+    });
+
+    it("pans with a finger past a few pixels, and zooms with two past a larger change", async () => {
+        const start = surface.getView();
+        pointer("pointerdown", "touch", 1, 100);
+        pointer("pointermove", "touch", 1, 105);
+        pointer("pointermove", "touch", 1, 110);
+        await nextFrame();
+        expect(surface.getView()).toEqual(start);
+        // Only the moves after the finger left the slop pan.
+        pointer("pointermove", "touch", 1, 115);
+        pointer("pointermove", "touch", 1, 130);
+        pointer("pointerup", "touch", 1, 130);
+        await nextFrame();
+        expect(surface.getView().y).toBe(start.y + 20);
+
+        // Two fingers 100 px apart that spread by 20 px pan without zooming.
+        pointer("pointerdown", "touch", 2, 300, 50);
+        pointer("pointerdown", "touch", 3, 300, 150);
+        pointer("pointermove", "touch", 3, 300, 170);
+        expect(surface.getView().zoom).toBe(1);
+        pointer("pointermove", "touch", 3, 300, 200);
+        expect(surface.getView().zoom).toBe(1);
+        pointer("pointermove", "touch", 3, 300, 250);
+        expect(surface.getView().zoom).toBeCloseTo(200 / 150);
+        pointer("pointerup", "touch", 2, 300, 50);
+        pointer("pointerup", "touch", 3, 300, 250);
+    });
+
+    it("takes a third finger for a palm, and a touch the browser cancels", async () => {
+        const start = surface.getView();
+        swipe("pen", 1, 100);
+        wait(500);
+        // A short tap of three fingers does not undo, as two would.
+        for (const id of [ 7, 8, 9 ]) pointer("pointerdown", "touch", id, 300, id * 10);
+        for (const id of [ 7, 8, 9 ]) pointer("pointerup", "touch", id, 300, id * 10);
+        expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(1);
+
+        pointer("pointerdown", "touch", 2, 300, 50);
+        pointer("pointerdown", "touch", 3, 300, 150);
+        pointer("pointermove", "touch", 3, 340, 250);
+        await nextFrame();
+        expect(surface.getView()).not.toEqual(start);
+        pointer("pointerdown", "touch", 4, 300, 200);
+        expect(surface.getView()).toEqual(start);
+
+        // None of the three pans or undoes once lifted.
+        pointer("pointermove", "touch", 2, 400, 50);
+        pointer("pointerup", "touch", 2, 400, 50);
+        pointer("pointerup", "touch", 3, 340, 250);
+        pointer("pointerup", "touch", 4, 300, 200);
+        await nextFrame();
+        expect(surface.getView()).toEqual(start);
+        expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(1);
+
+        // A canceled pan puts the view back however long it lasted.
+        pointer("pointerdown", "touch", 5, 100);
+        pointer("pointermove", "touch", 5, 140);
+        await nextFrame();
+        wait(5000);
+        pointer("pointercancel", "touch", 5, 140);
+        expect(surface.getView()).toEqual(start);
+        swipe("touch", 6, 100);
+        await nextFrame();
+        expect(surface.getView().y).toBe(start.y + 40);
     });
 
     it("keeps a pen stroke when fingers touch the screen while it is drawn", () => {
@@ -116,6 +221,7 @@ describe("ink surface input", () => {
         surface.fingerDrawing = true;
         swipe("pen", 4, 100);
         await nextFrame();
+        wait(500);
         swipe("touch", 5, 100);
         await nextFrame();
         expect(strokeCount()).toBe(1);
@@ -319,6 +425,7 @@ describe("ink surface input", () => {
         swipe("pen", 2, 200);
         expect(onChange).toHaveBeenCalledTimes(2);
 
+        wait(500);
         pointer("pointerdown", "touch", 3, 300);
         pointer("pointerdown", "touch", 4, 320);
         pointer("pointerup", "touch", 3, 300);
@@ -550,6 +657,7 @@ describe("ink surface input", () => {
 
         // An erase with a finger that a second finger turns into a pinch leaves the line as it was.
         surface.fingerDrawing = true;
+        wait(500);
         pointer("pointerdown", "touch", 4, 100, 60);
         for (let x = 70; x <= 140; x += 10) pointer("pointermove", "touch", 4, 100, x);
         expect(strokes().length).toBeGreaterThan(1);
@@ -755,6 +863,7 @@ describe("ink surface input", () => {
             expect(images()).toEqual([ { url: URL, x: 60, y: 100, w: 320, h: 160 } ]);
             expect(onChange).toHaveBeenCalledOnce();
             expect(onGesture).toHaveBeenCalled();
+            wait(500);
             pointer("pointerdown", "touch", 2, 150, 100);
             pointer("pointermove", "touch", 2, 140, 90);
             pointer("pointerup", "touch", 2, 140, 90);
@@ -1012,6 +1121,10 @@ describe("ink surface input", () => {
         pointer("pointermove", type, pointerId, y + 20, 50, buttons);
         pointer("pointermove", type, pointerId, y + 40, 50, buttons);
         pointer("pointerup", type, pointerId, y + 40);
+    }
+
+    function wait(ms: number) {
+        now += ms;
     }
 
     function pointer(kind: string, pointerType: string, pointerId: number, y: number, x = 50, buttons = 1) {
