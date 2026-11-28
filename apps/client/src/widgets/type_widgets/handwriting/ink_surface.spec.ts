@@ -885,7 +885,7 @@ describe("ink surface input", () => {
             expect(measureTexts).toHaveBeenLastCalledWith([ below, onPage, above, beside ]);
         });
 
-        it("moves, resizes and deletes the selected image with the select tool, each in one step to undo", () => {
+        it("moves, resizes and deletes the selected image with the select tool, each in one step to undo", async () => {
             surface.addImage(URL, 1000, 500);
             surface.tool = "select";
             onChange.mockClear();
@@ -908,6 +908,19 @@ describe("ink surface input", () => {
             expect(hasSelection()).toBe(true);
             surface.redo();
             expect(images()[0]).toMatchObject({ x: 60, y: 100 });
+
+            // A drag that ends where it started changes nothing, and the tiles draw the image again.
+            onChange.mockClear();
+            pointer("pointerdown", "mouse", 5, 150, 100);
+            pointer("pointermove", "mouse", 5, 250, 200);
+            // The frame takes the image off the tiles, onto the picture that follows the pointer.
+            await nextFrame();
+            drawImages.length = 0;
+            pointer("pointermove", "mouse", 5, 150, 100);
+            pointer("pointerup", "mouse", 5, 150, 100);
+            expect(images()[0]).toMatchObject({ x: 60, y: 100 });
+            expect(onChange).not.toHaveBeenCalled();
+            expect(drawImages.length).toBeGreaterThan(0);
 
             // A press that does not move, or a drag that the pointer cancels, changes nothing.
             onChange.mockClear();

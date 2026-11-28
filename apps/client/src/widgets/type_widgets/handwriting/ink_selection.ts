@@ -263,17 +263,21 @@ export default class SelectionLayer {
     }
 
     /**
-     * Ends the drag and removes the picture of the selection, which the tiles draw again. Returns
-     * how the drag changed the selection, or `undefined` for a drag that did not move it.
+     * Ends the drag and removes the picture of the selection. Returns how the drag changed the
+     * selection, which the surface applies and draws, or `undefined` for a drag that did not move
+     * it, whose objects the tiles draw again where they were.
      */
     endDrag(): SelectionTransform | undefined {
-        if (!this.drag) return undefined;
+        const { drag } = this;
+        if (!drag) return undefined;
         this.applyDrag();
-        const { transform, canvas } = this.drag;
+        const { transform, canvas, bounds } = drag;
         this.drag = undefined;
         canvas?.remove();
         this.updateBox();
-        return transform && !isIdentity(transform) ? transform : undefined;
+        if (transform && !isIdentity(transform)) return transform;
+        if (canvas) this.host.redrawBounds(bounds);
+        return undefined;
     }
 
     /** Ends the drag, leaving the selection where it was. */
