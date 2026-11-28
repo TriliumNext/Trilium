@@ -173,7 +173,7 @@ function NoteBox({
                     />
                 </div>
             )}
-            <NoteEmbeddable noteId={box.noteId} />
+            <NoteEmbeddable noteId={box.noteId} isReadOnly />
             <canvas ref={inkRef} className="handwriting-note-box-ink" />
             {isSelected && (
                 <div className="handwriting-note-box-resize" onPointerDown={(e) => startResize(e, box)} />

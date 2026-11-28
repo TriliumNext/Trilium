@@ -129,7 +129,7 @@ Typed text goes in text boxes, which lie over the ink and the images.
 
 ## Showing another note
 
-A handwriting note can show another note in a box on the paper, in the same way as a <a class="reference-link" href="Canvas.md">Canvas</a> shows an embedded note: a text note is shown with its formatting, and a collection or a web view can be used inside the box.
+A handwriting note can show another note in a box on the paper, in the same way as a <a class="reference-link" href="Canvas.md">Canvas</a> shows an embedded note: a text note is shown with its formatting, and a collection or a web view can be used inside the box. A collection is shown read-only, without the buttons that switch its view and open its settings: to change it, open the note itself.
 
 *   To add a note, drag it from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> onto the paper. Several notes dragged together each get a box. Alternatively, press <span class="tn-icon bx bx-plus"></span> _Insert_ in the toolbar, select _Note..._ and look for the note, whose box appears in the middle of the view. Either way, the <span class="tn-icon bx bx-pointer"></span> _Select_ tool is picked, ready for the box to be moved into place.
 *   With the _Select_ tool, press a box to select it. Drag the <span class="tn-icon bx bx-move"></span> bar above it to move it, and its bottom right corner to resize it. The content of the box scrolls and takes clicks.

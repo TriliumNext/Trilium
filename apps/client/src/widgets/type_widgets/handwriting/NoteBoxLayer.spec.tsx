@@ -10,7 +10,9 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 const openInNewTab = vi.hoisted(() => vi.fn());
 vi.mock("../../../components/app_context", () => ({ default: { tabManager: { openInNewTab } } }));
 vi.mock("../canvas/NoteEmbeddable", () => ({
-    default: ({ noteId }: { noteId: string }) => <div className="embedded" data-note-id={noteId} />
+    default: ({ noteId, isReadOnly }: { noteId: string, isReadOnly?: boolean }) => (
+        <div className="embedded" data-note-id={noteId} data-read-only={String(isReadOnly)} />
+    )
 }));
 
 describe("NoteBoxLayer", () => {
@@ -42,6 +44,8 @@ describe("NoteBoxLayer", () => {
         renderLayer([ BOX ], onChange);
         const box = host.querySelector<HTMLElement>(".handwriting-note-box");
         expect(box?.querySelector(".embedded")?.getAttribute("data-note-id")).toBe("target");
+        // The note is there to be written on: a collection in it is not changed from the box.
+        expect(box?.querySelector(".embedded")?.getAttribute("data-read-only")).toBe("true");
         expect([ box?.style.left, box?.style.top, box?.style.width, box?.style.height ])
             .toEqual([ "10px", "20px", "480px", "320px" ]);
         expect(box?.classList.contains("interactive")).toBe(true);
