@@ -1539,7 +1539,7 @@ describe("getRenderedContent canvas drawing rendering", () => {
         const { $renderedContent: $empty } = await getRenderedContent(note, { interactive: true });
         expect(renderCanvasDrawingPicture).toHaveBeenLastCalledWith(note);
         expect($empty.hasClass("no-preview")).toBe(true);
-        expect($empty.find(".bx-pen").length).toBe(1);
+        expect($empty.find(".bx-chalkboard").length).toBe(1);
     });
 });
 
