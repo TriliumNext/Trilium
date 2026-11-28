@@ -101,9 +101,18 @@ export interface Stroke extends InkObject {
      * `undefined` stands for {@link DEFAULT_PRESSURE_SENSITIVITY}.
      */
     sensitivity?: number;
+    /**
+     * Where each piece of `points` after the first starts, as an index into `points`, for a
+     * highlighter stroke that the eraser cut. The pieces are filled as one path, so that the ink is
+     * no darker where they overlap. `undefined` for a stroke in one piece.
+     */
+    pieces?: number[];
     bounds: Bounds;
     path?: Path2D;
-    /** The JSON of the stroke in the saved document, kept as a stroke does not change once drawn. */
+    /**
+     * The JSON of the stroke in the saved document, one object per piece joined by commas, kept as
+     * a stroke does not change once drawn.
+     */
     json?: string;
 }
 
@@ -214,7 +223,7 @@ interface SerializedDocument {
 const DOCUMENT_FIELDS = new Set<string>([
     "version", "paper", "layout", "view", "pdfs", "sheets", "objects"
 ] satisfies (keyof SerializedDocument)[]);
-const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "p" ]);
+const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
 const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h" ]);
 const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "html" ]);
 const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h" ]);
@@ -232,7 +241,7 @@ type NewObject<T extends InkObject, K extends keyof T> =
 /** Returns a stroke with its bounds, and with a new `id` unless `props` has one. */
 export function createStroke(
     props: NewObject<Stroke, "tool" | "color" | "size" | "simulatePressure" | "points">
-        & Pick<Stroke, "sensitivity">
+        & Pick<Stroke, "sensitivity" | "pieces">
 ): Stroke {
     const { sensitivity, id, ...rest } = props;
     return {
@@ -307,20 +316,28 @@ export function serializeInkDocument({
     return `${JSON.stringify(fields).slice(0, -1)},"objects":[${objects.map(({ json }) => json).join(",")}]}`;
 }
 
-/** Returns the JSON of `stroke` in the saved document, computed on the first call. */
+/**
+ * Returns the JSON of `stroke` in the saved document, computed on the first call. A stroke in
+ * pieces is saved as one stroke per piece, each with the `id` of the stroke as its `g`, so that
+ * a build that does not read `g` draws the pieces apart rather than joined across the gaps.
+ */
 export function serializeStroke(stroke: Stroke): string {
     if (stroke.json === undefined) {
-        const serialized: SerializedStroke = {
-            id: stroke.id,
-            ...(stroke.at !== undefined && { at: stroke.at }),
-            ...(stroke.tool === "highlighter" && { t: "h" as const }),
-            ...(stroke.color !== AUTO_COLOR && { c: stroke.color }),
-            w: stroke.size,
-            ...(stroke.simulatePressure && { s: 1 as const }),
-            ...(stroke.sensitivity !== undefined && { k: stroke.sensitivity }),
-            p: encodePoints(stroke.points)
-        };
-        stroke.json = JSON.stringify({ ...serialized, ...stroke.extra });
+        const pieces = getPiecePoints(stroke);
+        stroke.json = pieces.map((points, index) => {
+            const serialized: SerializedStroke = {
+                id: index ? `${stroke.id}-${index}` : stroke.id,
+                ...(stroke.at !== undefined && { at: stroke.at }),
+                ...(stroke.tool === "highlighter" && { t: "h" as const }),
+                ...(stroke.color !== AUTO_COLOR && { c: stroke.color }),
+                w: stroke.size,
+                ...(stroke.simulatePressure && { s: 1 as const }),
+                ...(stroke.sensitivity !== undefined && { k: stroke.sensitivity }),
+                ...(pieces.length > 1 && { g: stroke.id }),
+                p: encodePoints(points)
+            };
+            return JSON.stringify({ ...serialized, ...(index === 0 && stroke.extra) });
+        }).join(",");
     }
     return stroke.json;
 }
@@ -389,6 +406,9 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         const extra = getExtra(entry, fields);
         return { id, order, ...(isFiniteNumber(entry.at) && { at: entry.at }), ...(extra && { extra }) };
     };
+    const parsedStrokes: { look: StrokeLook, object: ReturnType<typeof readObject>, pieces: number[][] }[] = [];
+    // The parsed stroke of each highlighter that the eraser cut, by its `id`, its color and its size.
+    const cutStrokes = new Map<string, { pieces: number[][] }>();
     for (const [ order, entry ] of saved.entries()) {
         if (!isRecord(entry)) continue;
         const stroke = entry.o === undefined && parseStroke(entry);
@@ -396,7 +416,19 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         const text = entry.o === "text" && parseTextBox(entry);
         const note = entry.o === "note" && parseNoteBox(entry);
         if (stroke) {
-            strokes.push(createStroke({ ...stroke, ...readObject(entry, order, "s", STROKE_FIELDS) }));
+            const { group, ...look } = stroke;
+            const object = readObject(entry, order, "s", STROKE_FIELDS);
+            const key = look.tool === "highlighter" && group !== undefined
+                ? `${group}\n${look.color}\n${look.size}`
+                : undefined;
+            const cut = key === undefined ? undefined : cutStrokes.get(key);
+            if (cut) {
+                cut.pieces.push(look.points);
+            } else {
+                const parsed = { look, object, pieces: [ look.points ] };
+                parsedStrokes.push(parsed);
+                if (key !== undefined) cutStrokes.set(key, parsed);
+            }
         } else if (image) {
             images.push(createImage({ ...image, ...readObject(entry, order, "i", IMAGE_FIELDS) }));
         } else if (text) {
@@ -406,6 +438,9 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         } else {
             opaque.push({ order, json: JSON.stringify(entry) });
         }
+    }
+    for (const { look, object, pieces } of parsedStrokes) {
+        strokes.push(createStroke({ ...look, ...object, ...joinPieces(pieces) }));
     }
 
     const paper = PAPER_STYLES.includes(raw.paper as PaperStyle) ? raw.paper as PaperStyle : "ruled";
@@ -465,7 +500,9 @@ function isSheetSide(value: unknown): value is number {
     return isFiniteNumber(value) && value >= MIN_SHEET_SIDE && value <= MAX_SHEET_SIDE;
 }
 
-function parseStroke({ t, c, w, s, k, p }: Record<string, unknown>) {
+type StrokeLook = Omit<NonNullable<ReturnType<typeof parseStroke>>, "group">;
+
+function parseStroke({ t, c, w, s, k, g, p }: Record<string, unknown>) {
     if (!Array.isArray(p) || p.length < 3) return undefined;
     const points = decodePoints(p);
     if (!points) return undefined;
@@ -475,7 +512,8 @@ function parseStroke({ t, c, w, s, k, p }: Record<string, unknown>) {
         size: isFiniteNumber(w) && w > 0 ? Math.min(MAX_STROKE_SIZE, w) : 3,
         simulatePressure: s === 1,
         points,
-        sensitivity: isFiniteNumber(k) ? Math.round(Math.min(100, Math.max(0, k))) : undefined
+        sensitivity: isFiniteNumber(k) ? Math.round(Math.min(100, Math.max(0, k))) : undefined,
+        ...(typeof g === "string" && g && { group: g })
     };
 }
 
@@ -765,13 +803,48 @@ export function getStrokeOutline(stroke: OutlinedStroke): number[][] {
 
 /** Returns the path of a finished stroke, which the stroke keeps for the next time it is drawn. */
 export function getStrokePath(stroke: Stroke) {
-    stroke.path ??= outlineToPath(getStrokeOutline(stroke));
+    if (!stroke.path) {
+        const path = new Path2D();
+        for (const piece of getPieces(stroke)) outlineToPath(getStrokeOutline(piece), path);
+        stroke.path = path;
+    }
     return stroke.path;
 }
 
-/** Returns a path through the midpoints of the edges of `outline`, curved at its points. */
-export function outlineToPath(outline: number[][]) {
-    const path = new Path2D();
+/** Returns the points of each piece of `stroke`, which are all of its points for a stroke in one piece. */
+export function getPiecePoints({ points, pieces }: Pick<Stroke, "points" | "pieces">) {
+    if (!pieces) return [ points ];
+    const starts = [ 0, ...pieces ];
+    return starts.map((start, index) => points.slice(start, starts[index + 1] ?? points.length));
+}
+
+/** Returns each piece of `stroke` as a stroke of its own with the same look, or `stroke` alone. */
+function getPieces(stroke: Stroke): Stroke[] {
+    if (!stroke.pieces) return [ stroke ];
+    return getPiecePoints(stroke).map((points) => ({
+        ...stroke, pieces: undefined, path: undefined, json: undefined, points,
+        bounds: computeBounds(points, stroke.size)
+    }));
+}
+
+/** Returns the points and the `pieces` of a stroke made of the points of each of `pieces`. */
+function joinPieces(pieces: number[][]): Pick<Stroke, "points" | "pieces"> {
+    if (pieces.length < 2) return { points: pieces[0] ?? [] };
+    const starts: number[] = [];
+    let start = 0;
+    for (const piece of pieces.slice(0, -1)) {
+        start += piece.length;
+        starts.push(start);
+    }
+    return { points: pieces.flat(), pieces: starts };
+}
+
+/**
+ * Returns `path` with a closed subpath through the midpoints of the edges of `outline`, curved at
+ * its points. The outlines of perfect-freehand all wind the same way, so the nonzero rule fills
+ * the union of several in one path.
+ */
+export function outlineToPath(outline: number[][], path = new Path2D()) {
     if (outline.length < 2) return path;
 
     path.moveTo(outline[0][0], outline[0][1]);
@@ -825,6 +898,10 @@ export function strokeHitsSegment(
     if (Math.max(ax, bx) + reach < bounds.minX || Math.min(ax, bx) - reach > bounds.maxX
         || Math.max(ay, by) + reach < bounds.minY || Math.min(ay, by) - reach > bounds.maxY) {
         return false;
+    }
+
+    if (stroke.pieces) {
+        return getPieces(stroke).some((piece) => strokeHitsSegment(piece, ax, ay, bx, by, radius));
     }
 
     const reachSquared = reach * reach;
@@ -961,15 +1038,35 @@ function* cellKeys(bounds: Bounds) {
 const MIN_CUT = 1e-6;
 
 /**
- * Returns the pieces of `stroke` left outside the eraser, the segment from `a` to `b` widened by
+ * Returns what is left of `stroke` outside the eraser, the segment from `a` to `b` widened by
  * `radius`, or `undefined` when the eraser misses its ink. Each piece ends where its round end
- * meets the eraser. The pieces of a stroke whose width follows the speed save the pressure it
- * simulated as their own, so that they keep the width they had in the stroke. A piece is a
- * stroke with an `id` of its own, made when `stroke` was.
+ * meets the eraser. A piece of the pen is a stroke of its own; the pieces of the highlighter stay
+ * one stroke, whose `pieces` say where each starts. The pieces of a stroke whose width follows
+ * the speed save the pressure it simulated as their own, so that they keep the width they had in
+ * the stroke. What is left has a new `id`, and the time `stroke` was made.
  */
 export function splitStroke(
     stroke: Stroke, ax: number, ay: number, bx: number, by: number, radius: number
 ): Stroke[] | undefined {
+    const pieces: number[][] = [];
+    let hit = false;
+    for (const piece of getPieces(stroke)) {
+        const cut = cutPiece(piece, ax, ay, bx, by, radius);
+        if (cut) hit = true;
+        pieces.push(...(cut ?? [ piece.points ]));
+    }
+    if (!hit) return undefined;
+
+    const { tool, color, size, sensitivity, order, at } = stroke;
+    const look = { tool, color, size, sensitivity, order, at, simulatePressure: false };
+    if (tool !== "highlighter") return pieces.map((points) => createStroke({ ...look, points }));
+    return pieces.length ? [ createStroke({ ...look, ...joinPieces(pieces) }) ] : [];
+}
+
+/** Returns the points of the pieces of a stroke in one piece that `splitStroke()` leaves. */
+function cutPiece(
+    stroke: Stroke, ax: number, ay: number, bx: number, by: number, radius: number
+): number[][] | undefined {
     const thinning = getThinning(stroke);
     if (!strokeHitsSegment(stroke, ax, ay, bx, by, radius + stroke.size * thinning / 2)) return undefined;
 
@@ -1006,12 +1103,7 @@ export function splitStroke(
     if (!hit) return undefined;
     if (piece) pieces.push(piece);
 
-    const { tool, color, size, sensitivity, order, at } = stroke;
-    return pieces
-        .filter((piecePoints) => piecePoints.length >= 6)
-        .map((piecePoints) => createStroke({
-            tool, color, size, sensitivity, order, at, simulatePressure: false, points: piecePoints
-        }));
+    return pieces.filter((piecePoints) => piecePoints.length >= 6);
 }
 
 /** Returns the raw points of `stroke` with the pressure that `StrokeBuilder` simulates for each. */

@@ -1,8 +1,9 @@
 import { getStroke } from "perfect-freehand";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-    AUTO_COLOR, buildStrokePoints, createImage, createStroke, getStrokeOutline, hasObjects, type InkDocument,
+    AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
+    hasObjects, type InkDocument,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimPrediction
 } from "./ink_document";
@@ -485,6 +486,10 @@ describe("PageLayout", () => {
 });
 
 describe("splitStroke", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
     /** A straight line along the x axis from 0 to `length`, with a raw point every `step`. */
     function linePoints(length: number, step: number, pressure: (x: number) => number) {
         const points: number[] = [];
@@ -573,5 +578,62 @@ describe("splitStroke", () => {
         for (const [ piece, x ] of [ [ pieces[0], 50 ], [ pieces[1], 125 ] ] as const) {
             expect(distanceToPolygon(x, 0, getStrokeOutline(piece))).toBeCloseTo(distanceToPolygon(x, 0, original), 2);
         }
+    });
+
+    it("keeps the pieces of a highlighter stroke as one stroke, through another cut and a save", () => {
+        // Without thinning, the ink reaches 10 from the centerline, so an eraser of 8 cuts 18 away.
+        const highlight = createStroke({
+            tool: "highlighter", color: "#ffe14d", size: 20, simulatePressure: false, order: 3,
+            at: 1700000000000, points: linePoints(200, 10, () => 0.5)
+        });
+        const piecesOf = (stroke: Stroke) => getPiecePoints(stroke)
+            .map((points) => points.filter((_, i) => i % 3 === 0).map((x) => Math.round(x)));
+
+        const cut = splitStroke(highlight, 100, 0, 100, 0, 8) ?? [];
+        expect(cut).toHaveLength(1);
+        const [ halves ] = cut;
+        expect(piecesOf(halves)).toEqual([
+            [ 0, 10, 20, 30, 40, 50, 60, 70, 80, 82 ], [ 118, 120, 130, 140, 150, 160, 170, 180, 190, 200 ]
+        ]);
+        expect(halves).toMatchObject({ tool: "highlighter", color: "#ffe14d", size: 20, order: 3, at: 1700000000000 });
+        expect(halves.id).not.toBe(highlight.id);
+        // The gap holds no ink for the eraser or a tap to hit.
+        expect(strokeHitsSegment(halves, 100, 0, 100, 0, 1)).toBe(false);
+        expect(strokeHitsSegment(halves, 70, 0, 70, 0, 1)).toBe(true);
+
+        // Another cut adds a piece, and an eraser over all but one piece leaves a stroke in one piece.
+        const [ thirds ] = splitStroke(halves, 40, 0, 40, 0, 8) ?? [];
+        expect(piecesOf(thirds).map((xs) => [ xs[0], xs.at(-1) ])).toEqual([ [ 0, 22 ], [ 58, 82 ], [ 118, 200 ] ]);
+        const [ last ] = splitStroke(thirds, 150, 0, 150, 0, 100) ?? [];
+        expect(last.pieces).toBeUndefined();
+        expect(piecesOf(last)).toEqual([ [ 0, 10, 20, 22 ] ]);
+        expect(splitStroke(thirds, -50, 0, 250, 0, 8)).toEqual([]);
+
+        // The pieces are filled as one path.
+        const moves = vi.fn();
+        vi.stubGlobal("Path2D", class { moveTo = moves; quadraticCurveTo() {} closePath() {} });
+        getStrokePath(thirds);
+        expect(moves).toHaveBeenCalledTimes(3);
+
+        // Each piece is saved as a stroke of its own, and read back into one.
+        const pen = makeStroke(linePoints(20, 10, () => 0.5), 4);
+        const saved = serializeInkDocument({ paper: "blank", strokes: [ thirds, pen ] });
+        const objects: { id: string, g?: string, c?: string }[] = JSON.parse(saved).objects;
+        expect(objects.map(({ id, g }) => [ id, g ])).toEqual([
+            [ thirds.id, thirds.id ], [ `${thirds.id}-1`, thirds.id ], [ `${thirds.id}-2`, thirds.id ], [ pen.id, undefined ]
+        ]);
+        const [ read, readPen ] = parseInkDocument(saved).strokes;
+        expect(read).toMatchObject({ id: thirds.id, tool: "highlighter", order: 0, pieces: thirds.pieces });
+        expect(piecesOf(read)).toEqual(piecesOf(thirds));
+        expect(readPen).toMatchObject({ id: pen.id, order: 3 });
+        expect(readPen.pieces).toBeUndefined();
+
+        // A piece left alone or recolored by a build that does not read `g` is a stroke of its own.
+        const reread = (changed: unknown[]) => parseInkDocument(JSON.stringify({ ...JSON.parse(saved), objects: changed })).strokes;
+        const [ alone ] = reread(objects.slice(1, 2));
+        expect(alone.pieces).toBeUndefined();
+        expect(serializeStroke(alone)).not.toContain('"g"');
+        const recolored = reread([ objects[0], { ...objects[1], c: "#4dd2ff" }, objects[2] ]);
+        expect(recolored.map((stroke) => getPiecePoints(stroke).length)).toEqual([ 2, 1 ]);
     });
 });

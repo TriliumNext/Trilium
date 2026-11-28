@@ -678,6 +678,33 @@ describe("ink surface input", () => {
         expect(strokes()).toHaveLength(0);
     });
 
+    it("keeps a highlighter stroke that it cuts one stroke, and saves each of its pieces", () => {
+        const objects = (): { id: string, g?: string }[] => JSON.parse(surface.serialize()).objects;
+        surface.tool = "highlighter";
+        pointer("pointerdown", "pen", 1, 100, 0);
+        for (let x = 0; x <= 200; x += 10) pointer("pointermove", "pen", 1, 100, x);
+        pointer("pointerup", "pen", 1, 100, 200);
+
+        surface.tool = "eraser";
+        surface.eraserMode = "partial";
+        pointer("pointerdown", "pen", 2, 100, 100);
+        pointer("pointerup", "pen", 2, 100, 100);
+        const [ { id } ] = objects();
+        expect(objects().map(({ g }) => g)).toEqual([ id, id ]);
+        expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(1);
+
+        // A copy is one stroke too, with an `id` of its own.
+        surface.selectAll();
+        surface.duplicateSelection();
+        const copies = objects().slice(2);
+        expect(copies.map(({ g }) => g)).toEqual([ copies[0].id, copies[0].id ]);
+        expect(copies[0].id).not.toBe(id);
+
+        surface.undo();
+        surface.undo();
+        expect(objects().map(({ g }) => g)).toEqual([ undefined ]);
+    });
+
     it("shows the eraser at a pen while it erases, as Windows hides the cursor of a pen on the screen", () => {
         surface.tool = "eraser";
         const ring = () => container.querySelector<HTMLElement>(".handwriting-eraser-ring");

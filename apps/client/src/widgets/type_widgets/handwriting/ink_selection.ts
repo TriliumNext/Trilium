@@ -2,7 +2,7 @@ import { MAX_STROKE_SIZE } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import { t } from "../../../services/i18n";
 import {
-    type Bounds, boundsIntersect, createImage, createStroke, type InkImage, type Stroke
+    type Bounds, boundsIntersect, createImage, createStroke, getPiecePoints, type InkImage, type Stroke
 } from "./ink_document";
 import { getContext } from "./ink_live_stroke";
 
@@ -453,18 +453,19 @@ export function isPointInLasso({ points, bounds }: Lasso, x: number, y: number) 
  */
 export function isStrokeInLasso(stroke: Stroke, lasso: Lasso) {
     if (!boundsIntersect(stroke.bounds, lasso.bounds)) return false;
-    const { points } = stroke;
     let total = 0;
     let inside = 0;
-    for (let i = 0; i + 5 < points.length; i += 3) {
-        const length = Math.hypot(points[i + 3] - points[i], points[i + 4] - points[i + 1]);
-        if (!length) continue;
-        total += length;
-        const middleX = (points[i] + points[i + 3]) / 2;
-        const middleY = (points[i + 1] + points[i + 4]) / 2;
-        if (isPointInLasso(lasso, middleX, middleY)) inside += length;
+    for (const points of getPiecePoints(stroke)) {
+        for (let i = 0; i + 5 < points.length; i += 3) {
+            const length = Math.hypot(points[i + 3] - points[i], points[i + 4] - points[i + 1]);
+            if (!length) continue;
+            total += length;
+            const middleX = (points[i] + points[i + 3]) / 2;
+            const middleY = (points[i + 1] + points[i + 4]) / 2;
+            if (isPointInLasso(lasso, middleX, middleY)) inside += length;
+        }
     }
-    if (!total) return isPointInLasso(lasso, points[0], points[1]);
+    if (!total) return isPointInLasso(lasso, stroke.points[0], stroke.points[1]);
     return inside >= total * LASSO_COVERAGE;
 }
 
@@ -541,10 +542,10 @@ export function recreateStroke(
     stroke: Stroke, changes: Partial<Pick<Stroke, "points" | "size" | "color">>
 ): Stroke {
     const {
-        id, at, order, extra, tool, color, size, simulatePressure, sensitivity, points
+        id, at, order, extra, tool, color, size, simulatePressure, sensitivity, pieces, points
     } = stroke;
     return createStroke({
-        id, at, order, extra, tool, color, size, simulatePressure, sensitivity, points, ...changes
+        id, at, order, extra, tool, color, size, simulatePressure, sensitivity, pieces, points, ...changes
     });
 }
 
