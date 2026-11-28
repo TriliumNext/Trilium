@@ -114,6 +114,8 @@ interface BackendApi {
     duplicateSubtree(origNoteId: string, newParentNoteId: string): NoteAndBranch;
     /** The notifications of the bell: raise, change and dismiss them, and show transient notifications of an operation, with the script's note as their source. */
     notifications: NotificationApi;
+    /** The secrets of the script's note in this device's keyring, for code that the user approved on this device. */
+    secrets: SecretsApi;
     /** In a notification channel script, the notification that the attempt forwards. */
     notification?: ChannelPayload;
     /** In a notification channel script, the attempt. */
@@ -585,6 +587,20 @@ interface NotificationApi {
     createTransientNotification(input: TransientNotificationInput): TransientNotificationHandle;
 }
 
+/** `api.secrets` of a backend script: secrets that only this device's keyring holds, owned by the script's note. */
+interface SecretsApi {
+    /** The value, or `null` for a secret that is not set. */
+    get(name: string): Promise<string | null>;
+    /** Sets or replaces a secret. */
+    set(name: string, value: string, binding?: SecretBinding): Promise<void>;
+    has(name: string): Promise<boolean>;
+    /** Removes a secret. */
+    delete(name: string): Promise<boolean>;
+    getNames(): Promise<string[]>;
+    /** Sends a request to the destination of a secret with a binding, with the credential in the place that the binding names. */
+    fetch(name: string, request: SecretRequest): Promise<SecretResponse>;
+}
+
 /** A date as day.js wraps it (subset). */
 interface DayjsInstance {
     /** Formats the date, such as `"YYYY-MM-DD"` for `2026-10-22`. */
@@ -870,6 +886,41 @@ interface NotificationRef {
 
 /** A notification of an ongoing operation, which is never stored. */
 type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
+
+/** Where `api.secrets.fetch()` sends a secret, fixed when the secret is set: a new destination needs the secret to be set again. */
+interface SecretBinding {
+    /** The origin that the secret goes to, such as `https://api.example.com`. */
+    origin: string;
+    /** Where the credential goes: a header, with a `prefix` such as `Bearer `, or a query parameter. */
+    placement: { header: string; prefix?: string } | { query: string };
+    /** The path that every request stays under, `/` when absent. */
+    pathPrefix?: string;
+    /** The methods that a request can use: `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE` when absent. */
+    methods?: string[];
+    /** Whether the destination can be a private or a loopback address, where the server allows the local network. */
+    network?: { allowPrivate: boolean; allowLoopback: boolean };
+}
+
+/** A request of `api.secrets.fetch()`, sent to the origin of the secret's binding. */
+interface SecretRequest {
+    /** The path below the binding's prefix, with a query of its own if needed. */
+    path: string;
+    /** `GET` when absent. */
+    method?: string;
+    /** Headers other than the one of the credential, `Authorization`, `Cookie` and transport headers. */
+    headers?: Record<string, string>;
+    body?: string;
+    /** `text` when absent; `base64` for a binary answer. */
+    responseType?: "text" | "base64";
+}
+
+/** The answer of `api.secrets.fetch()`. */
+interface SecretResponse {
+    status: number;
+    /** Without `Location` and `Set-Cookie`. */
+    headers: Record<string, string>;
+    body: string;
+}
 
 /** A button of a notification. */
 interface NotificationAction {

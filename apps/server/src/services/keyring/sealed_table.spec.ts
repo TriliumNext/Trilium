@@ -719,6 +719,31 @@ describe("a reset", () => {
             .get("trilium:spec", "token")).toBe("new");
     });
 
+    it("drops the key and approvals and locks when a reset keeps the rows", async () => {
+        const dir = newDir();
+        const keyring = await openStore(dir);
+        await keyring.set("trilium:spec", "token", "value");
+        await keyring.setDeviceState("approval.one", "digest");
+        const before = keyring.getStatus().installation;
+        vi.spyOn(getSql(), "execute").mockImplementationOnce(() => {
+            throw Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+        });
+
+        await expectCode(keyring.reset(before), "failed");
+        const { installation } = keyring.getStatus();
+        expect(installation).not.toBe(before);
+        expect(keyring.getStatus()).toMatchObject({ state: "locked", reason: "key-missing" });
+        expect(await keyring.getDeviceState("approval.one")).toBeNull();
+        await expectCode(keyring.set("trilium:spec", "token", "after"), "locked");
+        await expectCode(keyring.setDeviceState("approval.one", "digest"), "locked");
+        expect(fs.readdirSync(dir)).toEqual([ SWAP_MARKER_NAME ]);
+
+        await keyring.reset(installation);
+        expect(keyring.getStatus()).toMatchObject({ state: "uninitialized" });
+        await keyring.set("trilium:spec", "token", "after");
+        expect(await keyring.get("trilium:spec", "token")).toBe("after");
+    });
+
     it("keeps a lock of the environment through a reset", async () => {
         const keyring = await openStore(newDir(), { environment: { reason: "configuration" } });
         await keyring.reset(keyring.getStatus().installation);

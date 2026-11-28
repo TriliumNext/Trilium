@@ -7,7 +7,9 @@
  * guard of the moment that it was asked for, and a ticket of one session names it.
  */
 import type { KeyringAuthorityName, KeyringRouteErrorCode } from "@triliumnext/commons";
-import { cls, getKeyring, getLog, protected_session as protectedSession } from "@triliumnext/core";
+import {
+    cls, events, getKeyring, getLog, protected_session as protectedSession
+} from "@triliumnext/core";
 import type { ApprovalSubject } from "@triliumnext/core/src/services/keyring/script_approvals.js";
 import {
     markControlCharacters
@@ -196,7 +198,7 @@ export class Confirmations {
      * Ends the tickets that expired, those of another installation, and those whose protected
      * session ended.
      */
-    private endStale() {
+    endStale() {
         const { installation } = getKeyring().getStatus();
         const isProtectedSessionOpen = protectedSession.isProtectedSessionAvailable();
         for (const ticket of [ ...this.tickets.values() ]) {
@@ -309,6 +311,8 @@ export function createPageAuthority(): ConfirmationAuthority {
 
 let confirmations: Confirmations | null = null;
 let nativeAuthority: ConfirmationAuthority | null = null;
+
+events.subscribe(events.LEAVE_PROTECTED_SESSION, () => confirmations?.endStale());
 
 /** Registers the desktop app's own authority, before the first confirmation. */
 export function registerNativeAuthority(authority: ConfirmationAuthority) {

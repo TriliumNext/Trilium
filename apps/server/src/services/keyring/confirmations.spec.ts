@@ -1,5 +1,5 @@
 import type { KeyringAuthorityName } from "@triliumnext/commons";
-import { getLog, protected_session as protectedSession } from "@triliumnext/core";
+import { events, getLog, protected_session as protectedSession } from "@triliumnext/core";
 import { initKeyring } from "@triliumnext/core/src/services/keyring/keyring.js";
 import type { ApprovalSubject } from "@triliumnext/core/src/services/keyring/script_approvals.js";
 import { expectCode } from "@triliumnext/core/src/test/keyring_contract.js";
@@ -349,6 +349,21 @@ describe("the authority of the device", () => {
         const second = getConfirmations();
         expect(second).not.toBe(first);
         expect(second.authority).toBe(native);
+    });
+
+    it("ends the approvals of protected notes when the protected session ends", async () => {
+        const native = createFakeAuthority("native");
+        registerNativeAuthority(native);
+        const isOpen = vi.spyOn(protectedSession, "isProtectedSessionAvailable")
+            .mockReturnValue(true);
+        const guarded = await getConfirmations().request("s",
+            approvalOperation("noteA", { hasProtectedNote: true }));
+        const plain = await getConfirmations().request("s", approvalOperation("noteB"));
+
+        isOpen.mockReturnValue(false);
+        events.emit(events.LEAVE_PROTECTED_SESSION);
+        expect(native.withdraw).toHaveBeenCalledExactlyOnceWith(guarded);
+        expect(getConfirmations().getPending()).toEqual([ plain ]);
     });
 });
 

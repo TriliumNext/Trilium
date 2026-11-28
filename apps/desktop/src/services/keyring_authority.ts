@@ -24,16 +24,24 @@ interface OpenTicket {
     window: Electron.BrowserWindow;
     abort: AbortController;
     decision: Promise<Decision>;
+    expiry: ReturnType<typeof setTimeout>;
 }
 
 /**
- * The authority of the desktop app. A ticket's dialog opens when it is published, and `decide()`
- * waits for its answer until the ticket expires.
+ * The authority of the desktop app. A ticket's dialog opens when it is published and closes when
+ * the ticket expires, and `decide()` waits for its answer.
  *
  * @param now the clock that the expiry of a ticket is measured on.
  */
 export function createNativeAuthority(now: () => number = () => Date.now()): ConfirmationAuthority {
     const openTickets = new Map<string, OpenTicket>();
+    const end = (ticketId: string) => {
+        const open = openTickets.get(ticketId);
+        openTickets.delete(ticketId);
+        if (open) {
+            close(open);
+        }
+    };
     return {
         name: "native",
         async publish(ticket) {
@@ -62,27 +70,19 @@ export function createNativeAuthority(now: () => number = () => Date.now()): Con
             window.once("closed", () => abort.abort());
             await window.loadURL(url);
             window.show();
-            const decision = ask(window, ticket, abort.signal);
-            openTickets.set(ticket.id, { window, abort, decision });
+            openTickets.set(ticket.id, {
+                window,
+                abort,
+                decision: ask(window, ticket, abort.signal),
+                expiry: setTimeout(() => end(ticket.id), Math.max(0, ticket.expiresAtMs - now()))
+            });
         },
         withdraw(ticket) {
-            const open = openTickets.get(ticket.id);
-            openTickets.delete(ticket.id);
-            if (open) {
-                close(open);
-            }
+            end(ticket.id);
         },
         async decide(ticket) {
             const open = openTickets.get(ticket.id);
-            if (!open) {
-                return "refused";
-            }
-            const timer = setTimeout(() => close(open), Math.max(0, ticket.expiresAtMs - now()));
-            try {
-                return await open.decision;
-            } finally {
-                clearTimeout(timer);
-            }
+            return open ? await open.decision : "refused";
         }
     };
 }
@@ -109,7 +109,8 @@ async function ask(window: Electron.BrowserWindow, ticket: Ticket, signal: Abort
 }
 
 /** Closes the dialog as cancelled, and the window with it. */
-function close({ window, abort }: OpenTicket) {
+function close({ window, abort, expiry }: OpenTicket) {
+    clearTimeout(expiry);
     abort.abort();
     if (!window.isDestroyed()) {
         window.destroy();

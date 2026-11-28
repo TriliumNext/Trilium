@@ -70,6 +70,24 @@ export function describeKeyringContract(
             expect(await keyring.get("trilium:spec", "guarded")).toBe("three");
         });
 
+        it("takes a guard of 0 for an item that was removed or does not open", async () => {
+            const keyring = await openStore(createStore);
+
+            await keyring.set("trilium:spec", "again", "one", { revision: 0 });
+            await keyring.delete("trilium:spec", "again", { revision: 1 });
+            await keyring.set("trilium:spec", "again", "two", { revision: 0 });
+            expect(await keyring.get("trilium:spec", "again")).toBe("two");
+            expect(await keyring.getRevision("trilium:spec", "again")).toBe(3);
+            await expectCode(keyring.set("trilium:spec", "again", "three", { revision: 0 }),
+                "stale");
+
+            await keyring.setDocument("documentB");
+            await keyring.set("trilium:spec", "again", "of B", { revision: 0 });
+            expect(await keyring.get("trilium:spec", "again")).toBe("of B");
+            expect(await keyring.delete("trilium:spec", "again", { revision: 4 })).toBe(true);
+            expect(await keyring.delete("trilium:spec", "again", { revision: 0 })).toBe(false);
+        });
+
         it("lands only the first of two writes that expect one revision", async () => {
             const keyring = await openStore(createStore);
 

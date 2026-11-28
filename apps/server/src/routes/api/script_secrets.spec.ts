@@ -107,6 +107,15 @@ describe("the routes of the secrets of scripts", () => {
             { name: "token", isSet: false, isDeclared: true, revision: 3 });
         expect((await remove(url, { expected: 3 }).expect(404)).body)
             .toEqual({ code: "not-found" });
+
+        // A removed secret without a `#secret` label is not listed, so the page adds it with 0.
+        const undeclared = secretUrl(note, "undeclared");
+        await put(undeclared, { value: "first", expected: 0 }).expect(200);
+        const { body: gone } = await remove(undeclared, { expected: 1 }).expect(200);
+        expect(gone.secrets).not.toContainEqual(expect.objectContaining({ name: "undeclared" }));
+        const { body: added } = await put(undeclared, { value: "again", expected: 0 }).expect(200);
+        expect(added.secrets).toContainEqual(
+            { name: "undeclared", isSet: true, isDeclared: false, revision: 3 });
     });
 
     it("move a secret to another destination only with a new value", async () => {

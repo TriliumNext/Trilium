@@ -12,7 +12,10 @@ import { randomString } from "../utils/index.js";
 
 /** What a write expects to find. A write that finds something else changes nothing. */
 export interface WriteGuard {
-    /** The revision of the item or of the entry of device state: 0 for one that never existed. */
+    /**
+     * The revision of the item or of the entry of device state: 0 for one that never existed.
+     * For an item, 0 also matches one that was removed or does not open.
+     */
     revision?: number;
     installation?: string;
 }

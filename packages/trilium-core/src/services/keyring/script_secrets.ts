@@ -15,6 +15,7 @@ import { getNotificationService } from "../notifications/index.js";
 import { NotificationError } from "../notifications/model.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
+import { encodeUtf8 } from "../utils/binary.js";
 import { isElectron } from "../utils/index.js";
 import { checkIdentifier, getKeyring, KeyringError, type KeyringProvider } from "./keyring.js";
 
@@ -505,7 +506,7 @@ function checkBody(value: unknown, method: string): string {
     if (typeof value !== "string" || method === "GET" || method === "HEAD") {
         throw new KeyringError("invalid-input");
     }
-    if (new TextEncoder().encode(value).length > MAX_FETCH_BODY_BYTES) {
+    if (encodeUtf8(value).length > MAX_FETCH_BODY_BYTES) {
         throw new KeyringError("too-large");
     }
     return value;

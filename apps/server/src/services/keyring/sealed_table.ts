@@ -185,8 +185,9 @@ export class SealedTableKeyring implements KeyringProvider {
             checkIdentifier(name);
             checkValue(value);
             const documentId = this.assertItems();
-            const revision = this.getRow(owner, name)?.revision ?? 0;
-            this.checkGuard(revision, guard);
+            const row = this.getRow(owner, name);
+            const revision = row?.revision ?? 0;
+            this.checkGuard(revision, guard, !row || this.openRow(row, documentId) === null);
             const key = await this.ensureKey();
             const sealed = sealItem(
                 key.itemKey, { keyId: key.keyId, documentId, owner, name }, value
@@ -202,8 +203,9 @@ export class SealedTableKeyring implements KeyringProvider {
             checkIdentifier(name);
             const documentId = this.assertItems();
             const row = this.getRow(owner, name);
-            this.checkGuard(row?.revision ?? 0, guard);
-            if (!row || this.openRow(row, documentId) === null) {
+            const isPresent = row !== null && this.openRow(row, documentId) !== null;
+            this.checkGuard(row?.revision ?? 0, guard, !isPresent);
+            if (!row || !isPresent) {
                 return false;
             }
             this.writeRow(owner, name, row.keyId, null, row.revision + 1);
@@ -288,15 +290,21 @@ export class SealedTableKeyring implements KeyringProvider {
             // keyring that is locked or empty, never one that still opens with the old key.
             await writeSwapMarker(this.dataDir, next);
             await removeKeyFile(this.dataDir);
-            getSql().execute("DELETE FROM keyring");
             this.key = null;
             this.keyFile = { kind: "absent" };
             this.state = { installation: next, entries: new Map() };
             this.marker = next;
             this.installation = next;
             this.keyReason = this.context.environment.reason;
-            this.tableReason = null;
             this.unreadable = 0;
+            try {
+                getSql().execute("DELETE FROM keyring");
+            } catch (e) {
+                // Rows without a key file lock the table, as they do at the next start.
+                this.tableReason = "key-missing";
+                throw e;
+            }
+            this.tableReason = null;
             getLog().info(
                 "The keyring was reset: its items, its device state and its key are gone.");
         });
@@ -574,11 +582,13 @@ export class SealedTableKeyring implements KeyringProvider {
         }
     }
 
-    private checkGuard(revision: number, guard?: WriteGuard) {
+    /** Checks the guard of a write. A revision of 0 also matches an item that `isAbsent`. */
+    private checkGuard(revision: number, guard?: WriteGuard, isAbsent = false) {
         if (guard?.installation !== undefined && guard.installation !== this.installation) {
             throw new KeyringError("stale");
         }
-        if (guard?.revision !== undefined && guard.revision !== revision) {
+        if (guard?.revision !== undefined && guard.revision !== revision
+            && !(isAbsent && guard.revision === 0)) {
             throw new KeyringError("stale");
         }
     }

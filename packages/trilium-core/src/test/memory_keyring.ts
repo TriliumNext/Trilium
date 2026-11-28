@@ -88,7 +88,8 @@ export class MemoryKeyring implements KeyringProvider {
             const key = itemKey(owner, name);
             checkValue(value);
             const documentId = this.assertOpen();
-            const revision = this.checkGuard(this.items.get(key)?.revision ?? 0, guard);
+            const revision = this.checkGuard(this.items.get(key)?.revision ?? 0, guard,
+                !this.readItem(key));
             this.items.set(key, { documentId, value, revision: revision + 1 });
         });
     }
@@ -102,8 +103,9 @@ export class MemoryKeyring implements KeyringProvider {
             const key = itemKey(owner, name);
             this.assertOpen();
             const stored = this.items.get(key);
-            this.checkGuard(stored?.revision ?? 0, guard);
-            if (!stored || !this.readItem(key)) {
+            const isPresent = this.readItem(key) !== null;
+            this.checkGuard(stored?.revision ?? 0, guard, !isPresent);
+            if (!stored || !isPresent) {
                 return false;
             }
             stored.value = null;
@@ -221,12 +223,16 @@ export class MemoryKeyring implements KeyringProvider {
         return this.documentId;
     }
 
-    /** Checks the guard of a write. Returns the current revision. */
-    private checkGuard(revision: number, guard?: WriteGuard) {
+    /**
+     * Checks the guard of a write. A revision of 0 also matches an item that `isAbsent`. Returns the
+     * current revision.
+     */
+    private checkGuard(revision: number, guard?: WriteGuard, isAbsent = false) {
         if (guard?.installation !== undefined) {
             this.checkInstallation(guard.installation);
         }
-        if (guard?.revision !== undefined && guard.revision !== revision) {
+        if (guard?.revision !== undefined && guard.revision !== revision
+            && !(isAbsent && guard.revision === 0)) {
             throw new KeyringError("stale");
         }
         return revision;

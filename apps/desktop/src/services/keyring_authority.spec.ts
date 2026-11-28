@@ -163,6 +163,12 @@ describe("the native authority", () => {
         await authority.publish(late);
         h.FakeWindow.instances[3]?.destroy();
         expect(await authority.decide(late, {})).toBe("refused");
+
+        const unasked = createTicket("approve", "five");
+        await authority.publish(unasked);
+        await vi.advanceTimersByTimeAsync(unasked.expiresAtMs - clock);
+        expect(h.FakeWindow.instances[4]?.isDestroyed()).toBe(true);
+        expect(await authority.decide(unasked, {})).toBe("refused");
     });
 
     it("refuses a ticket that it never published, and a text too long for a window", async () => {
