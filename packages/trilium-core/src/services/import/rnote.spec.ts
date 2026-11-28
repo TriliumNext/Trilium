@@ -214,9 +214,12 @@ describe("convertRnote", () => {
             shape({ cubbez: { start: [ 0, 0 ], cp1: [ 0, 100 ], end: [ 100, 0 ] } }),
             shape({ polyline: { start: [ 0, 0 ], path: [] } }),
             shape({ arrow: { start: [ 0, 0 ], tip: [ 0, 0 ] } }),
-            shape({ ellipse: { radii: [ 0, 10 ], transform: transform(1, 0, 0) } })
+            shape({ ellipse: { radii: [ 0, 10 ], transform: transform(1, 0, 0) } }),
+            shape({ arrow: { start: [ 0, 0 ] } }),
+            shape({ polygon: { start: [ 0, 0 ], path: "10,0" } }),
+            shape({ ellipse: { radii: [ 20, 10 ], transform: { affine: [ 1, 0, 0, 0, 1, 0, "x", 0, 1 ] } } })
         ]));
-        expect(skipped).toEqual({ shapestroke: 4 });
+        expect(skipped).toEqual({ shapestroke: 7 });
         expect(document.strokes.map(({ w, k }: { w: number, k: number }) => [ w, k ]))
             .toEqual(Array(7).fill([ 4, 0 ]));
         const [ cubic, quadratic, ellipse, arrow, shortArrow, polyline, polygon ] =
@@ -366,6 +369,14 @@ describe("convertRnote", () => {
         ))).toBe("<p><strong><i>one</i></strong><i> </i><u><i>two</i></u><i> </i>"
             + "<span style=\"color:#ff0000;--tn-color:#ff0000;\"><s><i>three</i></s><i> </i>four</span></p>");
         expect(text("a\nb", { font_style: "italic" })).toBe("<p><i>a<br>b</i></p>");
+        // Ranges without their bounds or their attribute are left out.
+        const bold = { font_weight: 700 };
+        expect(text("plain", { ranged_text_attributes: [
+            { attribute: bold },
+            { range: { start: 0, end: 5 } },
+            { range: { start: "0", end: 5 }, attribute: bold },
+            { range: { start: 0, end: null }, attribute: bold }
+        ] })).toBe("<p>plain</p>");
     });
 
     it("keeps a vector image, such as a page of a PDF, as an SVG where RNote shows it", () => {

@@ -43,9 +43,11 @@ describe("convertXournal", () => {
             + `<page width="300" height="600"><background type="pdf" domain="attach" filename="bg.pdf" pageno="1ll"/>`
             + `<layer>${stroke("30 15 60 15")}</layer></page>`
             + `<page width="600" height="300"><background type="solid" color="#ffffffff" style="graph"/><layer/></page>`
+            + `<page width="600" height="300"><background type="pixmap" domain="attach" filename="bg.png"/>`
+            + `<layer><stroke tool="pen" color="#000000ff" width="1.5"/></layer></page>`
         ));
         expect(document).toMatchObject({
-            paper: "ruled", layout: "pages", sheets: [ [ 800, 400 ], [ 400, 800 ], [ 800, 400 ] ]
+            paper: "ruled", layout: "pages", sheets: [ [ 800, 400 ], [ 400, 800 ], [ 800, 400 ], [ 800, 400 ] ]
         });
         // Points become world units, 4/3 of a point. A sheet is centered on an A4 sheet, 794 units
         // wide, and lies 24 units under the one before it.
@@ -54,8 +56,9 @@ describe("convertXournal", () => {
             [ 1, 0, EVEN, 1, 4, EVEN ],
             [ 237, 444, EVEN, 277, 444, EVEN ]
         ]);
-        // The page of a PDF lies on its sheet in Xournal++ only, as the PDF is a file of its own.
-        expect(skipped).toEqual({ "PDF background": 1 });
+        // The page of a PDF lies on its sheet in Xournal++ only, as the PDF is a file of its own, and
+        // a picture background or a stroke without points is left out.
+        expect(skipped).toEqual({ "PDF background": 1, "image background": 1, stroke: 1 });
 
         const paper = (style: string) => convert(xopp(
             `<page width="600" height="300"><background type="solid" color="#ffffffff" style="${style}"/>`
@@ -123,7 +126,7 @@ describe("convertXournal", () => {
     it("turns typed text into text boxes and keeps the pictures", () => {
         const converted = convert(xopp(`${PAGE}<layer>`
             + `<image left="30" top="15" right="60" bottom="45">${PNG}</image>`
-            + `<text font="Sans" size="12" x="30" y="15" color="#000000ff">Hi</text>`
+            + `<text font="Sans" size="12" x="30" y="15" color="#000000ff">H&#x69;&#33;&#x110000;</text>`
             + `<text font="Liberation Serif Bold Italic" size="9" x="0" y="150" color="#ff0000ff">a &amp; &lt;b&gt;\nlonger line</text>`
             + `<teximage text="x^2" left="0" top="0" right="15" bottom="15">${PNG}</teximage>`
             + `<teximage text="\\LaTeX" left="0" top="0" right="15" bottom="15">${PDF}</teximage>`
@@ -136,7 +139,7 @@ describe("convertXournal", () => {
             { url: "api/attachments/a1/image/image.png", x: -3, y: 0, w: 20, h: 20 }
         ]);
         expect(converted.texts).toEqual([
-            { id: "xournal1", x: 29, y: 16, w: 80, s: 16, html: "<p>Hi</p>" },
+            { id: "xournal1", x: 29, y: 16, w: 140.8, s: 16, html: "<p>Hi!&amp;#x110000;</p>" },
             {
                 id: "xournal2", x: -11, y: 196, w: 95.2, s: 12,
                 html: "<p><span style=\"color:#ff0000;--tn-color:#ff0000;\"><strong><i>a &amp; &lt;b&gt;<br>longer line</i></strong></span></p>"
@@ -148,8 +151,33 @@ describe("convertXournal", () => {
         expect(converted.conversion.images.map((image) => [ ...image.data ])).toEqual([ png, png ]);
     });
 
+    it("fills in what a document leaves out", () => {
+        const JPEG = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0));
+        const file = xopp(`<page><background type="pdf"/><background type="unknown"/><layer>`
+            + `<stroke tool="pen">0 0 3 0</stroke>`
+            + `<stroke tool="pen" color="#zzz" width="1.5">0 0 3 0</stroke>`
+            + `<text x='0' y='0'>a&nbsp;b</text>`
+            + `<text size="-3" x="0" y="0">c</text>`
+            + `<image left="0" top="0" right="15" bottom="15">${JPEG}</image>`
+            + `<image left="15" top="0" right="15" bottom="15">${JPEG}</image>`
+            + `<stroke tool="pen" width="1.5">0 0 3 0</stroke>`
+            + `</layer></page>`);
+        const { document, strokes, placed, texts, skipped } = convert(file);
+
+        // A page without a size is an A4 sheet.
+        expect(document.sheets).toEqual([ [ 794, 1123 ] ]);
+        expect(strokes.map(({ points, ...look }) => look)).toEqual([ { w: 2, k: 0 }, { w: 2, k: 0 } ]);
+        expect(placed).toEqual([ { url: "api/attachments/a0/image/image.png", x: 0, y: 0, w: 20, h: 20 } ]);
+        expect(texts.map(({ s, html }) => [ s, html ])).toEqual([ [ 16, "<p>a&amp;nbsp;b</p>" ], [ 16, "<p>c</p>" ] ]);
+        expect(skipped).toEqual({ "PDF background": 1, stroke: 1, image: 1 });
+        // A PDF background without its file names no PDF.
+        expect(findXournalPdf(file)).toBeUndefined();
+        expect(convertXournal(file)?.pdf).toBeUndefined();
+    });
+
     it("returns nothing for a file that is not a Xournal++ document or holds nothing it can convert", () => {
         expect(convertXournal(strToU8("not gzipped"))).toBeUndefined();
+        expect(convertXournal(new Uint8Array([ 0x1f, 0x8b, 1, 2 ]))).toBeUndefined();
         expect(convertXournal(gzipSync(strToU8("<html></html>")))).toBeUndefined();
         expect(convertXournal(xopp(`${PAGE}<layer/></page>`))).toBeUndefined();
         // Xournal++ also reads a document that is not compressed.

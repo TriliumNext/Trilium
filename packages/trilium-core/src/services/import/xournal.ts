@@ -213,8 +213,8 @@ function* tokenize(xml: string): Generator<Token> {
             yield { kind: "close", name: closing };
         } else if (opening) {
             const parsed: Record<string, string> = {};
-            for (const [ , name, double, single ] of (attributes ?? "").matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-                parsed[name] = decodeEntities(double ?? single ?? "");
+            for (const [ , name, double, single ] of attributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+                parsed[name] = decodeEntities(double ?? single);
             }
             yield { kind: "open", name: opening, attributes: parsed, selfClosing: !!selfClosing };
         } else if (text) {
