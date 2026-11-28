@@ -530,4 +530,69 @@ describe("NoteContextMenu", () => {
         expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/convert-to-text`);
         render(null, host);
     });
+
+    it("converts a canvas into a handwriting note, and says how many elements were left out", async () => {
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const post = vi.spyOn(server, "post");
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+
+        /** Opens the menu of a note of `type` and returns its conversion row, if any. */
+        async function openMenu(type: "canvas" | "mindMap") {
+            const note = buildNote({ title: "Drawing", type, content: "{}" });
+            const noteContext = new NoteContext(`ntx-handwriting-${type}`);
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render(null, host);
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            const rows = await vi.waitFor(() => {
+                const found = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
+                expect(found.some((row) => row.querySelector(".bx-wrench"))).toBe(true);
+                return found;
+            });
+            const row = rows.find((item) => item.textContent?.trim() === "note_actions.convert_to_handwriting");
+            return { note, row };
+        }
+
+        expect((await openMenu("mindMap")).row).toBeUndefined();
+
+        /** Converts a canvas on a server that left out `skippedElements`, and returns the toasts. */
+        async function convert(skippedElements: number) {
+            post.mockResolvedValueOnce({ skippedElements });
+            showMessage.mockClear();
+            const { note, row } = await openMenu("canvas");
+            expect(row).toBeTruthy();
+            await act(async () => row?.click());
+            await vi.waitFor(() => expect(showMessage).toHaveBeenCalled());
+            expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/convert-to-handwriting`);
+            return showMessage.mock.calls.map(([ message ]) => message);
+        }
+
+        expect(await convert(3)).toEqual([
+            "note_actions.convert_to_handwriting_successful",
+            "note_actions.convert_to_handwriting_skipped"
+        ]);
+        expect(confirm).toHaveBeenCalledWith("note_actions.convert_to_handwriting_warning");
+        expect(translate).toHaveBeenCalledWith("note_actions.convert_to_handwriting_skipped", { count: 3 });
+        expect(await convert(0)).toEqual([ "note_actions.convert_to_handwriting_successful" ]);
+
+        // Declining the confirmation leaves the note alone.
+        confirm.mockResolvedValue(false);
+        post.mockClear();
+        const { row } = await openMenu("canvas");
+        await act(async () => row?.click());
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
+        expect(post).not.toHaveBeenCalled();
+        render(null, host);
+    });
 });

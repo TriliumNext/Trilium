@@ -344,7 +344,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "Before conversion to Markdown",
-    "revision_before_text": "Before conversion to Text Note"
+    "revision_before_text": "Before conversion to Text Note",
+    "revision_before_handwriting": "Before conversion to Handwriting Note"
   },
   "backend_log": {
     "log-does-not-exist": "The backend log file '{{ fileName }}' does not exist (yet).",

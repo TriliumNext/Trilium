@@ -162,6 +162,15 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
 | <kbd>Esc</kbd> | Deselect the image, or leave fullscreen. |
 
+## Converting a canvas note
+
+A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into a handwriting note: open the canvas, go to the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and select _Convert to handwriting note_. A revision of the canvas is saved first, so it can be restored from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Revisions.md">Note Revisions</a>.
+
+*   Only the strokes of the _Draw_ tool are kept, in their order and at their position, on an infinite canvas with blank paper (or grid paper if the canvas showed its grid).
+*   Strokes keep their color, their thickness and the pressure of the pen. Black ink takes the _Text color_, and translucent ink becomes highlighter ink.
+*   Shapes, arrows, text, images, frames and embedded notes are removed. A message says how many elements were left out.
+*   A handwriting note cannot be converted back into a canvas. To get the canvas back, restore the revision.
+
 ## Importing from RNote
 
 A document of [RNote](https://rnote.flxzt.net/) (a `.rnote` file) is imported as a handwriting note. Drag the file into the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, or select _Import into note_ (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a>). The `.rnote` files inside a ZIP archive are imported the same way.

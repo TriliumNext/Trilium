@@ -1,7 +1,8 @@
 import "./NoteActions.css";
 
 import type {
-    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ToggleInParentResponse
+    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ConvertToHandwritingResponse,
+    ToggleInParentResponse
 } from "@triliumnext/commons";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
@@ -239,6 +240,8 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 {canBeConvertedToAttachment && !isInPopup && <ConvertToAttachment note={note} />}
                 {note.type === "file" && isConvertibleToText(note.mime) && isContentAvailable && !isInOptionsOrHelp &&
                     <ConvertDocumentToText note={note} />}
+                {note.type === "canvas" && isContentAvailable && !isInOptionsOrHelp &&
+                    <ConvertToHandwriting note={note} />}
                 {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-extension" text={t("note_actions.re_render_note")}
                 />}
 
@@ -518,6 +521,28 @@ function ConvertNoteFormat({ note }: { note: FNote }) {
                 }
             }}
         >{isMarkdown ? t("note_actions.convert_to_text") : t("note_actions.convert_to_markdown")}</FormListItem>
+    );
+}
+
+function ConvertToHandwriting({ note }: { note: FNote }) {
+    return (
+        <FormListItem
+            icon="bx bx-pencil"
+            onClick={async () => {
+                const { default: dialog } = await import("../../services/dialog");
+                if (!(await dialog.confirm(t("note_actions.convert_to_handwriting_warning")))) {
+                    return;
+                }
+
+                const { skippedElements } = await server.post<ConvertToHandwritingResponse>(
+                    `notes/${note.noteId}/convert-to-handwriting`);
+                await ws.waitForMaxKnownEntityChangeId();
+                toast.showMessage(t("note_actions.convert_to_handwriting_successful"));
+                if (skippedElements) {
+                    toast.showMessage(t("note_actions.convert_to_handwriting_skipped", { count: skippedElements }));
+                }
+            }}
+        >{t("note_actions.convert_to_handwriting")}</FormListItem>
     );
 }
 

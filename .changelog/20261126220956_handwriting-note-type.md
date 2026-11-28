@@ -11,4 +11,5 @@ The new [Handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwr
 *   Add a photo or a screenshot, such as the exercise being worked on, and write over it.
 *   Add a PDF, such as the slides of a lecture, and write over its pages.
 *   Collections and text notes show a picture of the note's first page.
+*   A Canvas note used for writing by hand can be converted into a handwriting note, which keeps its freehand strokes.
 *   Documents of RNote (`.rnote`) and Xournal++ (`.xopp`), on their own or in a ZIP archive, are imported as handwriting notes, with their pen strokes, images and typed text.
