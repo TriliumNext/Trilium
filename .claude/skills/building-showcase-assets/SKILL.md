@@ -18,6 +18,7 @@ pnpm --filter showcase flathub    # Flathub: desktop window screenshots + previe
 pnpm --filter showcase hero       # website hero → apps/website/public/hero{,-mobile}.html
 pnpm --filter showcase website    # website screenshots → apps/website/public/*.webp
 pnpm --filter showcase user-guide # User Guide heroes → docs/User Guide/**/*_demo.webp
+pnpm --filter showcase play-upload # replace the Play listing's screenshots (PLAY_SERVICE_ACCOUNT)
 pnpm --filter showcase start <targets…> [--only tree,text] [--devices phone,tablet,iphone,ipad]
     [--url http://localhost:8080] [--port 37991]
 ```
@@ -32,7 +33,7 @@ no login (`flathub` always boots its own).
 
 | Target | Output in `out/` | Destination | How it gets there |
 |---|---|---|---|
-| `icon`, `feature`, `screenshots` | `icon.png`, `feature-graphic.png`, `screenshots/{phone,tablet}/NN-<scene>.png` | Google Play listing | **By hand** in the Play Console; nothing uploads |
+| `icon`, `feature`, `screenshots` | `icon.png`, `feature-graphic.png`, `screenshots/{phone,tablet}/NN-<scene>.png` | Google Play listing | the screenshots by `play-upload` (below); the icon and feature graphic **by hand** in the Play Console |
 | `preview` | `preview.html` (+ `listing-data.js`) | nowhere: a review mock of the Play page, light and dark | open the file |
 | `appstore-screenshots` | `appstore/{iphone,ipad}/NN-<scene>.png` | App Store product page (6.9" iPhone, 13" iPad displays) | **By hand** in App Store Connect; the app icon comes from the build (`AppIcon.appiconset`), not the listing |
 | `appstore-preview` | `appstore-preview.html` (+ `appstore-data.js`, `appstore/icon.png`) | nowhere: a review mock of the product page, light and dark, with the keywords | open the file |
@@ -52,6 +53,31 @@ promotional text, description, keywords, and the developer the preview shows): i
 is the Play one with "your iPhone and iPad" for "your phone", and its promotional text the Play
 short description. Metadata must not name other mobile platforms (App Review 2.3.10), so it
 never says Android. Change one, then the others.
+
+### Google Play upload
+
+`play-upload` (`src/play/upload.ts`) replaces the default listing's screenshots through the
+Play Developer API: it runs the Play checks and refuses on a failure, opens an edit, and per image
+type deletes every screenshot and uploads the files in listing order. Phone goes to
+`phoneScreenshots`, tablet to both `sevenInchScreenshots` and `tenInchScreenshots`. Committing
+sends the edit for review; an app under managed publishing refuses that, so the edit is committed
+with `changesNotSentForReview` and waits in the Play Console's _Publishing overview_.
+
+- **Credentials**: a Google Cloud service account invited in the Play Console (_Users and
+  permissions_) with three permissions on the Trilium app: _View app information_, _Manage store
+  presence_ and _Edit and delete draft apps_. Without the last one, uploads succeed but the
+  commit fails with 403 "The caller does not have permission", since an app with only testing
+  releases counts as a draft. The Google Play Android Developer API must be enabled in the
+  service account's project.
+  `PLAY_SERVICE_ACCOUNT` is its **email address**: the script asks `gcloud` for the signed-in
+  user's token (`nix shell nixpkgs#google-cloud-sdk`, `gcloud auth login`) and exchanges it
+  for a one-hour token of the service account, which needs the user to hold _Service Account Token
+  Creator_ on it and the project to enable the IAM Service Account Credentials API. The project's
+  organization enforces `iam.disableServiceAccountKeyCreation`, so there is no key file; a path
+  to a JSON key still works where keys are allowed.
+- Translated listings keep screenshots of their own only when they override the default ones;
+  the target touches the default language alone.
+- The texts of `listing.json`, the icon and the feature graphic are not uploaded.
 
 ### Flathub wiring
 
