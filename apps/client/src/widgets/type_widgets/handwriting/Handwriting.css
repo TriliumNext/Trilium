@@ -297,21 +297,21 @@
         position: absolute;
         bottom: 100%;
         left: -2px;
-        display: flex;
-        gap: 8px;
-        align-items: center;
-        padding: 2px 6px;
-        border-radius: 4px 4px 0 0;
-        color: white;
-        background-color: var(--main-link-color, #4d99e6);
+        padding-bottom: 4px;
         cursor: move;
         touch-action: none;
 
+        .handwriting-box-grip {
+            display: inline-flex;
+            align-items: center;
+            padding-inline: 6px;
+            border-start-start-radius: var(--_overlay-radius);
+            border-end-start-radius: var(--_overlay-radius);
+            color: var(--_overlay-ink);
+            background-color: var(--_overlay-surface);
+        }
+
         button {
-            padding: 0;
-            border: 0;
-            color: inherit;
-            background: none;
             cursor: pointer;
         }
     }

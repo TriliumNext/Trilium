@@ -1,6 +1,8 @@
 import { MAX_STROKE_SIZE } from "@triliumnext/commons/src/lib/handwriting.js";
+import { h, render } from "preact";
 
 import { t } from "../../../services/i18n";
+import BoxBar from "./BoxBar";
 import {
     type Bounds, boundsIntersect, createImage, createStroke, getPiecePoints, type InkImage, type Stroke
 } from "./ink_document";
@@ -28,7 +30,7 @@ const LASSO_STEP = 3;
 const MAX_DRAG_PIXELS = 8_000_000;
 const MAX_DRAG_SIDE = 8192;
 
-/** The bar over the box of the selection, which `TextBoxLayer` gives a text box too. */
+/** The bar over the box of the selection, which `BoxBar` renders. */
 const BAR_CLASS = "handwriting-box-bar";
 
 /** A closed path drawn around objects, as flat `x, y` pairs in world units. */
@@ -91,6 +93,7 @@ export default class SelectionLayer {
     readonly images = new Set<InkImage>();
     private bounds: Bounds | undefined;
     private box: HTMLElement;
+    private barHost = document.createElement("div");
     private lassoElement: SVGSVGElement;
     private lassoPath: SVGPathElement;
     private lassoPoints: number[] | undefined;
@@ -122,6 +125,7 @@ export default class SelectionLayer {
     destroy() {
         this.clearDragFrame();
         this.drag?.canvas?.remove();
+        render(null, this.barHost);
         this.box.remove();
         this.lassoElement.remove();
     }
@@ -365,49 +369,21 @@ export default class SelectionLayer {
     }
 
     private createBar() {
-        const bar = document.createElement("div");
-        bar.className = BAR_CLASS;
-        const grip = document.createElement("span");
-        grip.className = "bx bx-move";
-        bar.append(grip);
-        const buttons = [
-            {
-                icon: "bx-duplicate",
-                title: t("handwriting.duplicate_selection"),
-                action: () => this.host.onDuplicate()
-            },
-            {
-                icon: "bx-trash",
-                title: t("handwriting.delete_selection"),
-                action: () => this.host.onDelete()
-            }
-        ];
-        for (const { icon, title, action } of buttons) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = `bx ${icon}`;
-            button.title = title;
-            // iOS sends no `click` after the surface cancels a `touchstart`, so a press acts on
-            // `pointerup`, and `click` only for the keyboard. A press is not the start of a drag.
-            let pressedBy: number | undefined;
-            button.addEventListener("pointerdown", (e) => {
-                e.stopPropagation();
-                pressedBy = e.pointerId;
-            });
-            button.addEventListener("pointerup", (e) => {
-                if (e.pointerId !== pressedBy) return;
-                pressedBy = undefined;
-                action();
-            });
-            button.addEventListener("pointercancel", () => {
-                pressedBy = undefined;
-            });
-            button.addEventListener("click", (e) => {
-                if (e.detail === 0) action();
-            });
-            bar.append(button);
-        }
-        return bar;
+        render(h(BoxBar, {
+            actions: [
+                {
+                    icon: "bx-duplicate",
+                    title: t("handwriting.duplicate_selection"),
+                    run: () => this.host.onDuplicate()
+                },
+                {
+                    icon: "bx-trash",
+                    title: t("handwriting.delete_selection"),
+                    run: () => this.host.onDelete()
+                }
+            ]
+        }), this.barHost);
+        return this.barHost;
     }
 }
 

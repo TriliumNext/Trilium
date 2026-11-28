@@ -8,6 +8,7 @@ import { t } from "../../../services/i18n";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import { RawHtmlBlock } from "../../react/RawHtml";
+import BoxBar from "./BoxBar";
 import { createObjectId, type InkTextBox } from "./ink_document";
 
 const loadTextBoxEditor = () => import("./TextBoxEditor");
@@ -234,16 +235,10 @@ function TextBox({
             }}
         >
             {isSelected && (
-                <div className="handwriting-box-bar" onPointerDown={(e) => startMove(e, box)}>
-                    <span className="bx bx-move" />
-                    <button
-                        type="button"
-                        className="bx bx-trash"
-                        title={t("handwriting.delete_text_box")}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={onDelete}
-                    />
-                </div>
+                <BoxBar
+                    onMoveStart={(e) => startMove(e, box)}
+                    actions={[ { icon: "bx-trash", title: t("handwriting.delete_text_box"), run: onDelete } ]}
+                />
             )}
             {isEditing && (
                 <div className={clsx("handwriting-text-editor-host", !isEditorReady && "pending")}>

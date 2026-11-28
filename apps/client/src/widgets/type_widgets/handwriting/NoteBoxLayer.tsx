@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import appContext from "../../../components/app_context";
 import { t } from "../../../services/i18n";
 import NoteEmbeddable from "../canvas/NoteEmbeddable";
+import BoxBar from "./BoxBar";
 import { createObjectId, type InkNoteBox, type InkView } from "./ink_document";
 import type InkSurface from "./ink_surface";
 import { useDrag } from "./TextBoxLayer";
@@ -164,23 +165,17 @@ function NoteBox({
             }}
         >
             {isSelected && (
-                <div className="handwriting-box-bar" onPointerDown={(e) => startMove(e, box)}>
-                    <span className="bx bx-move" />
-                    <button
-                        type="button"
-                        className="bx bx-link-external"
-                        title={t("handwriting.open_note_box")}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => void appContext.tabManager.openInNewTab(box.noteId, null, true)}
-                    />
-                    <button
-                        type="button"
-                        className="bx bx-trash"
-                        title={t("handwriting.delete_note_box")}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={onDelete}
-                    />
-                </div>
+                <BoxBar
+                    onMoveStart={(e) => startMove(e, box)}
+                    actions={[
+                        {
+                            icon: "bx-link-external",
+                            title: t("handwriting.open_note_box"),
+                            run: () => void appContext.tabManager.openInNewTab(box.noteId, null, true)
+                        },
+                        { icon: "bx-trash", title: t("handwriting.delete_note_box"), run: onDelete }
+                    ]}
+                />
             )}
             <NoteEmbeddable noteId={box.noteId} isReadOnly />
             <canvas ref={inkRef} className="handwriting-note-box-ink" />
