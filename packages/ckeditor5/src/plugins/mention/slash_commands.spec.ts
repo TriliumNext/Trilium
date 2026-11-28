@@ -1,6 +1,7 @@
 import {
     Alignment,
     BlockQuote,
+    Bookmark,
     BookmarkUI,
     type ClassicEditor,
     type Editor,
@@ -197,7 +198,7 @@ describe("TriliumSlashCommands", () => {
     });
 
     it("registers no feed for a host that gives it no list", async () => {
-        editor = await createTestEditor([ Essentials, Paragraph, MentionEditing, TriliumMentionUI, TriliumSlashCommands ]);
+        editor = await createTestEditor([ Essentials, Paragraph, BlockQuote, MentionEditing, TriliumMentionUI, TriliumSlashCommands ]);
         expect(slashFeed()).toBeUndefined();
         // The catalog is still there to be searched.
         expect(paletteIds("")).not.toEqual([]);
@@ -256,8 +257,9 @@ describe("TriliumSlashCommands", () => {
             expect(ids).not.toContain("codeBlock");
             expect(ids.filter((id) => id.startsWith("heading"))).toEqual([]);
 
-            // Trilium's own execute-only entries have no command to gate them, so they stay.
-            expect(ids).toContain("align-left");
+            // Trilium's own entries are gated on what they run as well: no alignment, admonition,
+            // math or anchor without its plugin.
+            expect(ids).toEqual([ "blockQuote" ]);
         });
 
         it("uses a generic icon for a heading level outside h1-h6", async () => {
@@ -341,11 +343,16 @@ describe("TriliumSlashCommands", () => {
         });
 
         it("orders the catalog as CKEditor's own entries, then Trilium's, then the snippets", async () => {
+            // The editor loads alignment and bookmarks, which Trilium's entries need to be offered.
+            await editor.destroy();
+            editor = await createTestEditor(
+                [ Essentials, Paragraph, Heading, BlockQuote, Alignment, Bookmark, MentionEditing, TriliumMentionUI, TriliumSlashCommands ],
+                { heading: { options: HEADING_OPTIONS }, slashCommand: { list: createStubList } }
+            );
+            setModelData(editor.model, "<paragraph>[]</paragraph>");
             const ids = paletteIds("");
 
-            // The heading entries lead the defaults; Trilium's own group follows them. Only
-            // execute-only entries are compared, since anything naming a command whose plugin this
-            // editor does not load is filtered out before ordering matters.
+            // The heading entries lead the defaults; Trilium's own group follows them.
             expect(ids[0]).toBe("paragraph");
             expect(ids.indexOf("blockQuote")).toBeLessThan(ids.indexOf("align-left"));
             expect(ids.indexOf("align-left")).toBeLessThan(ids.indexOf("anchor"));
@@ -646,8 +653,9 @@ describe("TriliumSlashCommands", () => {
                 .map((definition) => definition.id);
 
             expect(paletteIds("")).not.toContain("blockQuote");
-            expect(ids).toEqual(expect.arrayContaining([ "blockQuote", "math" ]));
+            expect(ids).toEqual(expect.arrayContaining([ "blockQuote", "horizontalLine" ]));
             expect(ids).not.toContain("codeBlock");
+            expect(ids).not.toContain("math");
         });
 
         it("runs an entry in a new paragraph before or after a block, undone in one step", () => {

@@ -222,6 +222,27 @@ describe("an editor raised on TEXT_BOX_PLUGINS", () => {
         }
     });
 
+    it("offers only the slash commands a text box can run, admonitions among them", async () => {
+        const editor = await textBoxEditor();
+        const palette = editor.plugins.get(TriliumSlashCommands);
+        const offered = palette.listAll().map(({ id }) => id);
+        expect(offered).toEqual(expect.arrayContaining([ "note", "warning", "math" ]));
+        // Anchors need the bookmarks of text notes.
+        expect(offered).not.toContain("anchor");
+
+        editor.setData("<p>Careful</p>");
+        const note = palette.listAll().find(({ id }) => id === "note");
+        expect(note).toBeDefined();
+        if (note) palette.run(note);
+        expect(editor.getData()).toBe(`<aside class="admonition note"><p>Careful</p></aside>`);
+
+        // An editor without admonitions is not offered them.
+        const bare = await createTestEditor([ ...CORE_PLUGINS, TriliumSlashCommands ]);
+        expect(bare.plugins.get(TriliumSlashCommands).listAll().map(({ id }) => id))
+            .not.toEqual(expect.arrayContaining([ "note" ]));
+        await bare.destroy();
+    });
+
     it("keeps what a page imported into a text box holds", async () => {
         const editor = await textBoxEditor();
         const keeps = (html: string, ...kept: string[]) => {

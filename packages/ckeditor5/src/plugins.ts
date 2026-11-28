@@ -312,6 +312,9 @@ export const TEXT_BOX_PLUGINS: typeof Plugin[] = [
     AdaptiveColors,
     Math,
     AutoformatMath,
+    Admonition,
+    AdmonitionTypeDropdown,
+    AdmonitionToolbar,
     BlockToolbar,
     TriliumSlashCommands
 ];
@@ -327,7 +330,7 @@ export const TEXT_BOX_TOOLBAR = [
 export const TEXT_BOX_BLOCK_TOOLBAR = [
     "heading",
     "|", "bulletedList", "numberedList", "todoList",
-    "|", "blockQuote", "codeBlock", "insertTable", "math", "horizontalLine"
+    "|", "blockQuote", "admonition", "codeBlock", "insertTable", "math", "horizontalLine"
 ];
 
 /**
