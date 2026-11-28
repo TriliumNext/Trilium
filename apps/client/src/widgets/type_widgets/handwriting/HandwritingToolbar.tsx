@@ -65,12 +65,14 @@ interface HandwritingToolbarProps {
     onTechnicalInfoChange(shown: boolean): void;
     onInsertImage(): void;
     onInsertPdf(): void;
+    onInsertNote(): void;
 }
 
 /** The toolbar of a handwriting note: its tools, undo and redo, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf
+    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
+    onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
 
@@ -110,6 +112,7 @@ export default function HandwritingToolbar({
                 <InsertMenu
                     onInsertImage={onInsertImage}
                     onInsertPdf={onInsertPdf}
+                    onInsertNote={onInsertNote}
                 />
             </OverlayControlGroup>
 
@@ -263,14 +266,19 @@ export function CustomPressureItem({ value, onChange }: CustomPressureItemProps)
 interface InsertMenuProps {
     onInsertImage(): void;
     onInsertPdf(): void;
+    onInsertNote(): void;
 }
 
-/** The button of the toolbar whose menu adds an image or a PDF to the note, each from a file. */
-export function InsertMenu({ onInsertImage, onInsertPdf }: InsertMenuProps) {
+/**
+ * The button of the toolbar whose menu adds to the note: an image or a PDF, each from a file, or
+ * a box that shows another note.
+ */
+export function InsertMenu({ onInsertImage, onInsertPdf, onInsertNote }: InsertMenuProps) {
     return (
         <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus">
             <FormListItem icon="bx bx-image-add" onClick={onInsertImage}>{t("handwriting.insert_image")}</FormListItem>
             <FormListItem icon="bx bxs-file-pdf" onClick={onInsertPdf}>{t("handwriting.insert_pdf")}</FormListItem>
+            <FormListItem icon="bx bx-note" onClick={onInsertNote}>{t("handwriting.insert_note")}</FormListItem>
         </OverlayControlDropdown>
     );
 }

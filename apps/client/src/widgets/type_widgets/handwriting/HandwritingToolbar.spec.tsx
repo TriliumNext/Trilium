@@ -27,10 +27,11 @@ describe("InsertMenu", () => {
     document.body.append(host);
     afterEach(() => act(() => render(null, host)));
 
-    it("offers an image and a PDF behind one button, each opening its own file chooser", async () => {
+    it("offers an image, a PDF and a note behind one button, each with its own chooser", async () => {
         const onImage = vi.fn();
         const onPdf = vi.fn();
-        act(() => render(<InsertMenu onInsertImage={onImage} onInsertPdf={onPdf} />, host));
+        const onNote = vi.fn();
+        act(() => render(<InsertMenu onInsertImage={onImage} onInsertPdf={onPdf} onInsertNote={onNote} />, host));
 
         const toggle = host.querySelector<HTMLButtonElement>(".tn-overlay-control-dropdown > button");
         expect(toggle?.getAttribute("aria-label")).toBe("handwriting.insert");
@@ -39,15 +40,19 @@ describe("InsertMenu", () => {
         await act(async () => toggle?.click());
         const items = await vi.waitFor(() => {
             const found = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
-            expect(found).toHaveLength(2);
+            expect(found).toHaveLength(3);
             return found;
         });
-        expect(items.map((item) => item.textContent?.trim())).toEqual([ "handwriting.insert_image", "handwriting.insert_pdf" ]);
-        expect(items.map((item) => item.querySelector(".bx")?.classList.contains("bx-image-add") || item.querySelector(".bx")?.classList.contains("bxs-file-pdf")))
-            .toEqual([ true, true ]);
+        expect(items.map((item) => item.textContent?.trim())).toEqual([ "handwriting.insert_image", "handwriting.insert_pdf", "handwriting.insert_note" ]);
+        const icons = [ "bx-image-add", "bxs-file-pdf", "bx-note" ];
+        expect(items.map((item, index) => item.querySelector(".bx")?.classList.contains(icons[index])))
+            .toEqual([ true, true, true ]);
 
         await act(async () => items[1].click());
         expect(onPdf).toHaveBeenCalledOnce();
         expect(onImage).not.toHaveBeenCalled();
+        expect(onNote).not.toHaveBeenCalled();
+        await act(async () => items[2].click());
+        expect(onNote).toHaveBeenCalledOnce();
     });
 });

@@ -350,6 +350,29 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         }
     }
 
+    function addNoteBoxes(surface: InkSurface, boxes: InkNoteBox[]) {
+        changeNoteBoxes([ ...surface.getNoteBoxes(), ...boxes ]);
+        // The boxes take presses with the select tool, to be moved and resized.
+        setTool("select");
+    }
+
+    /** Asks for a note and shows it in a box in the middle of the view. */
+    async function insertNote() {
+        const { default: dialog } = await import("../../../services/dialog");
+        const noteId = await dialog.chooseNote({
+            title: t("handwriting.insert_note_title"), okLabel: t("handwriting.insert")
+        });
+        const surface = surfaceRef.current;
+        if (!noteId || !surface || isReadOnly || noteIdRef.current !== note?.noteId) return;
+        if (noteId === note?.noteId) {
+            toast.showMessage(t("handwriting.insert_note_self"));
+            return;
+        }
+        const [ box ] = createNoteBoxes([ noteId ], 0, 0, () => surface.takeOrder());
+        const { x, y } = surface.getCenterView();
+        addNoteBoxes(surface, [ { ...box, x: x - box.width / 2, y: y - box.height / 2 } ]);
+    }
+
     function changeNoteBoxes(boxes: InkNoteBox[]) {
         setNoteBoxes(boxes);
         surfaceRef.current?.setNoteBoxes(boxes);
@@ -394,11 +417,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     e.preventDefault();
                     e.stopPropagation();
                     const { x, y } = surface.toWorld(e.clientX, e.clientY);
-                    changeNoteBoxes([
-                        ...surface.getNoteBoxes(), ...createNoteBoxes(noteIds, x, y, () => surface.takeOrder())
-                    ]);
-                    // The boxes take presses with the select tool, to be moved and resized.
-                    setTool("select");
+                    addNoteBoxes(surface, createNoteBoxes(noteIds, x, y, () => surface.takeOrder()));
                     return;
                 }
                 const files = getImageFiles(e.dataTransfer);
@@ -462,6 +481,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onTechnicalInfoChange={setShowsTechnicalInfo}
                     onInsertImage={() => imageInputRef.current?.click()}
                     onInsertPdf={() => pdfInputRef.current?.click()}
+                    onInsertNote={() => void insertNote()}
                 />
             )}
 
