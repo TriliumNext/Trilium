@@ -8,6 +8,7 @@ import type {
 
 import blobService from "./blob.js";
 import entityChangesService from "./entity_changes.js";
+import { forgetErasedNotes } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
 import {
     checkSyncedChange,
@@ -402,6 +403,8 @@ function eraseEntity(entityChange: EntityChange) {
 
     if (entityName === "notifications") {
         deleteNotificationParts([ entityId ]);
+    } else if (entityName === "notes") {
+        forgetErasedNotes([ entityId ]);
     }
 }
 

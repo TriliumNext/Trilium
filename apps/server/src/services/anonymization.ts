@@ -19,7 +19,8 @@ const stagingInProgress = new Set<string>();
 
 /**
  * Blanks what neither kind of copy must hold: the password, the document and sync secrets, the
- * second factor, the enrolled OpenID account and the sessions with their tokens.
+ * second factor, the enrolled OpenID account, the sessions with their tokens and the sealed items
+ * of the keyring.
  */
 const CREDENTIALS_SCRIPT = /*sql*/`
 UPDATE options SET value = 'anonymized' WHERE name IN
@@ -34,6 +35,7 @@ UPDATE options SET value = '' WHERE name IN
 UPDATE options SET value = 'false' WHERE name = 'encryptedRecoveryCodes';
 DELETE FROM user_data;
 DELETE FROM sessions;
+DELETE FROM keyring;
 `;
 
 /**

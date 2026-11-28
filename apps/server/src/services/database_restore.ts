@@ -11,10 +11,12 @@ import {
     type DatabaseRejection,
     events as eventService,
     getBackup,
+    getKeyring,
     getLog,
     getSql,
     leaveSetupMode,
     notifications,
+    options as optionService,
     sql_init as sqlInit,
     utils as coreUtils
 } from "@triliumnext/core";
@@ -25,7 +27,6 @@ import type ServerBackupService from "../backup_provider.js";
 import config from "./config.js";
 import dataDir from "./data_dir.js";
 import { validateDatabaseFile } from "./database_validation.js";
-import { setSecretsAside } from "./notifications/notification_secrets.js";
 
 /**
  * Puts a backup in place of this instance's database.
@@ -294,9 +295,9 @@ export async function restoreDatabase(request: RestoreRequest): Promise<void> {
                 + `, ${validation.needsMigration ? "needs migrating" : "already current"}`);
 
             report("swapping");
-            // The webhook secrets file is set aside with the database that the restore replaces,
+            // The keyring withdraws every approval in a new installation before the database goes,
             // and the delivery record keeps forwarding paused until the user has looked.
-            await setSecretsAside();
+            await getKeyring().setDocument(null);
             await notifications.getNotificationForwarder().pauseFor("restore");
             swapInDatabase(candidate);
 
@@ -624,11 +625,24 @@ async function openRestoredDatabase(needsMigration: boolean): Promise<void> {
     }
 
     logRestore(`the restored database is open after ${describeElapsed(openedAt)}`);
+    await nameRestoredDocument();
     eventService.emit(eventService.DB_INITIALIZED);
 
     // The restore is over, so neither the previous database nor the marker has anything left to say.
     removeQuietly(setAsideFor(document));
     removeQuietly(markerFor(document));
+}
+
+/**
+ * Names the restored database to the keyring before anything that waits for a database starts. A
+ * keyring that cannot take it stays locked, which does not fail a restore that is in place.
+ */
+async function nameRestoredDocument(): Promise<void> {
+    try {
+        await getKeyring().setDocument(optionService.getOption("documentId"));
+    } catch (e) {
+        logRestoreError(`the keyring could not be given the restored database: ${messageOf(e)}`);
+    }
 }
 
 /** Where the database being replaced waits until the restored one has opened. */

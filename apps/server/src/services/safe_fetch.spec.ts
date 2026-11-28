@@ -399,7 +399,8 @@ describe("safeFetch", () => {
         expect(refusal).toBeInstanceOf(SafeFetchRefusal);
         expect(refusal).toBeInstanceOf(ValidationError);
         expect(refusal).toMatchObject({
-            reason: "redirect", message: expect.stringContaining("Refusing to follow a redirect")
+            reason: "redirect", status: 302,
+            message: expect.stringContaining("Refusing to follow a redirect")
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         // The body of the redirect is never read, so its connection is closed at once.

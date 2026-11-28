@@ -280,6 +280,10 @@ export const NOTIFICATION_ERROR_CODES = [
     "not-forwarding",
     /** The route asks for the password, and none is set. */
     "password-not-set",
+    /** The keyring of this instance is locked, so no secret can be read or changed. */
+    "keyring-locked",
+    /** This platform has no keyring. */
+    "keyring-unavailable",
     /** The type of channel does not run on this runtime. */
     "type-unavailable",
     /** The server runs in safe mode, which runs no code of a channel. */

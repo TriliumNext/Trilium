@@ -1,4 +1,5 @@
-import { getLog, options } from "@triliumnext/core";
+import { events, getLog } from "@triliumnext/core";
+import { initKeyring, KeyringError } from "@triliumnext/core/src/services/keyring/keyring.js";
 import {
     hashTemplate
 } from "@triliumnext/core/src/services/notifications/channels/body_template.js";
@@ -9,27 +10,10 @@ import {
     onAddressChanged
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
-import fs from "fs";
-import path from "path";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// The secrets file is written for real, in a folder of its own.
-vi.mock("../data_dir.js", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../data_dir.js")>();
-    const { mkdtempSync } = await import("fs");
-    const { tmpdir } = await import("os");
-    const { join } = await import("path");
-    return {
-        ...original,
-        default: {
-            ...original.default,
-            TRILIUM_DATA_DIR: mkdtempSync(join(tmpdir(), "trilium-secrets-spec-"))
-        }
-    };
-});
+import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import config from "../config.js";
-import dataDir from "../data_dir.js";
 import {
     applySecretPut,
     changeSecretEntry,
@@ -42,16 +26,20 @@ import {
     registerWebhookChannelType,
     type SecretChange,
     type SecretEntryFields,
-    setSecretsAside
+    SECRETS_OWNER
 } from "./notification_secrets.js";
 
-const SECRETS_PATH = path.join(dataDir.TRILIUM_DATA_DIR, "notification-channel-secrets.json");
 const ADDRESS = "https://hooks.example/unguessable-path";
 const PUBLIC_ONLY = { allowPrivate: false, allowLoopback: false };
+let keyring: MemoryKeyring;
 let changed: string[] = [];
 let stopListening = () => false;
 
-beforeEach(() => {
+beforeEach(async () => {
+    keyring = new MemoryKeyring();
+    await keyring.setDocument("documentA");
+    initKeyring(keyring);
+    await loadNotificationSecrets();
     changed = [];
     stopListening = onAddressChanged((channelId) => changed.push(channelId));
 });
@@ -62,68 +50,61 @@ afterEach(() => {
     config.Notifications.allowLocalNetworkWebhooks = true;
 });
 
-afterAll(() => fs.rmSync(dataDir.TRILIUM_DATA_DIR, { recursive: true, force: true }));
-
-describe("the secrets file", () => {
-    it("is read once, refused when it cannot be read, and read before the type loads", async () => {
-        expect(getSecretEntry("channelFirst")).toBeNull();
-
-        fs.writeFileSync(SECRETS_PATH, "{ \"entries\": [ not json, https://hooks.example/x");
-        const error = await loadNotificationSecrets().then(() => null, (e: Error) => e);
-        expect(error?.message).toBe("notification-channel-secrets.json cannot be read: invalid");
-        for (const text of [
-            JSON.stringify({ entries: [ { channelId: 1 } ], removed: [] }),
-            JSON.stringify({ entries: [], removed: [ { channelId: "a", version: "1" } ] }),
-            JSON.stringify({ entries: [] }),
-            "[]"
-        ]) {
-            fs.writeFileSync(SECRETS_PATH, text);
-            await expect(loadNotificationSecrets(), text).rejects.toThrow("cannot be read");
-        }
-
+describe("the entries in the keyring", () => {
+    it("are read before the type loads, and absent while the keyring is unreadable", async () => {
+        await changeSecretEntry("channelFirst", 0, () => fieldsOf());
+        keyring.lock("password-missing");
         const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+        await expect(loadNotificationSecrets()).rejects.toMatchObject({ code: "keyring-locked" });
+
         registerWebhookChannelType();
         await loadChannelTypes();
         // The type of the server, which replaces the unavailable one of the registry.
         expect(getChannelType("webhook")?.isAvailable()).toBe(true);
         expect(logError).toHaveBeenCalledWith(
-            "notification-channel-secrets.json cannot be read, so no webhook has an address.");
+            "The webhooks have no address: their secrets cannot be read from the keyring: "
+            + "keyring-locked.");
         clearChannelTypes();
 
-        fs.rmSync(SECRETS_PATH);
+        keyring.unlock();
+        vi.spyOn(keyring, "getNames").mockRejectedValueOnce(new Error("not a refusal"));
+        registerWebhookChannelType();
+        await loadChannelTypes();
+        expect(logError).toHaveBeenLastCalledWith(
+            "The webhooks have no address: their secrets cannot be read from the keyring: "
+            + "internal.");
+        clearChannelTypes();
+
         await loadNotificationSecrets();
-        expect(getSecretEntry("channelFirst")).toBeNull();
+        expect(getSecretEntry("channelFirst")).toMatchObject({ url: ADDRESS, version: 1 });
     });
 
-    it("writes an entry readable by the server's user only, and keeps it in memory", async () => {
+    it("writes an entry as an item of its channel, and keeps it in memory", async () => {
         const entry = await changeSecretEntry("channelWrite", 0, (current) => {
             expect(current).toBeNull();
             return fieldsOf();
         });
 
-        expect(entry).toMatchObject({ ...fieldsOf(), version: 1 });
+        expect(entry).toEqual({ ...fieldsOf(), version: 1 });
         expect(getSecretEntry("channelWrite")).toEqual(entry);
         expect(changed).toEqual([ "channelWrite" ]);
-        expect(fs.readdirSync(dataDir.TRILIUM_DATA_DIR)).not.toContain(
-            "notification-channel-secrets.json.tmp");
-        if (process.platform !== "win32") {
-            expect(fs.statSync(SECRETS_PATH).mode & 0o777).toBe(0o600);
-        }
+        expect(JSON.parse(await keyring.get(SECRETS_OWNER, "channelWrite") ?? "")).toEqual({
+            v: 1, url: ADDRESS, headers: [ [ "Authorization", "Bearer header-secret" ] ],
+            network: PUBLIC_ONLY, signingSecret: "signing-secret",
+            values: [ [ "token", "value-secret" ] ], label: "ntfy on the NAS",
+            configurationId: "configuration1", changedAt: "2026-01-01 10:00:00.000Z",
+            templateHash: hashTemplate(undefined)
+        });
 
-        // The next change reads the entry back from the file, with its maps.
+        // The next change reads the entry back from the keyring, with its maps.
         await changeSecretEntry("channelWrite", 1, (current) => {
             expect(current).toEqual(entry);
             return { ...fieldsOf(), signingSecret: undefined, label: undefined };
         });
-        const stored: { entries: { channelId: string }[] } =
-            JSON.parse(fs.readFileSync(SECRETS_PATH, "utf-8"));
-        expect(stored.entries.find(({ channelId }) => channelId === "channelWrite"))
-            .toEqual({
-                ...fieldsOf(), signingSecret: undefined, label: undefined,
-                channelId: "channelWrite", version: 2,
-                headers: [ [ "Authorization", "Bearer header-secret" ] ],
-                values: [ [ "token", "value-secret" ] ]
-            });
+        expect(JSON.parse(await keyring.get(SECRETS_OWNER, "channelWrite") ?? ""))
+            .not.toHaveProperty("signingSecret");
+        expect(getSecretEntry("channelWrite"))
+            .toMatchObject({ signingSecret: undefined, version: 2 });
     });
 
     it("refuses another version, and never gives a removed entry's version again", async () => {
@@ -147,36 +128,53 @@ describe("the secrets file", () => {
         expect(changed).toEqual([ "channelVersion", "channelVersion", "channelVersion" ]);
     });
 
-    it("ignores an entry entered for the database of another document", async () => {
-        await changeSecretEntry("channelOther", 0, () => fieldsOf({ documentId: "another" }));
+    it("counts an item that does not open as no entry, which a new address replaces", async () => {
+        await changeSecretEntry("channelOther", 0, () => fieldsOf());
+        await keyring.setDocument("documentB");
 
-        expect(getSecretEntry("channelOther")).toBeNull();
+        expect(getSecretEntry("channelOther")).toMatchObject({ version: 1 });
         expect(await getSecretView("channelOther")).toMatchObject({ isSet: false, version: 1 });
+        await expect(changeSecretEntry("channelOther", 1, () => null))
+            .rejects.toMatchObject({ code: "not-found" });
         await changeSecretEntry("channelOther", 1, (current) => {
             expect(current).toBeNull();
-            return null;
+            return fieldsOf({ url: `${ADDRESS}-of-B` });
         });
-        expect(await getSecretView("channelOther")).toMatchObject({ isSet: false, version: 2 });
+        expect(await getSecretView("channelOther")).toMatchObject({ isSet: true, version: 2 });
     });
 
     it("changes nothing when the write fails, and goes on with the next change", async () => {
         await changeSecretEntry("channelFail", 0, () => fieldsOf());
-        const before = fs.readFileSync(SECRETS_PATH, "utf-8");
-        vi.spyOn(fs.promises, "rename").mockRejectedValueOnce(
-            Object.assign(new Error(`EACCES: permission denied, rename '${SECRETS_PATH}'`),
-                { code: "EACCES" }));
+        vi.spyOn(keyring, "set").mockRejectedValueOnce(new KeyringError("failed"));
 
-        const error = await changeSecretEntry("channelFail", 1,
-            () => fieldsOf({ url: `${ADDRESS}2` })).then(() => null, (e: Error) => e);
-        expect(error?.message).toBe("notification-channel-secrets.json cannot be written: EACCES");
-        expect(fs.readFileSync(SECRETS_PATH, "utf-8")).toBe(before);
-        expect(fs.readdirSync(dataDir.TRILIUM_DATA_DIR)).not.toContain(
-            "notification-channel-secrets.json.tmp");
+        await expect(changeSecretEntry("channelFail", 1, () => fieldsOf({ url: `${ADDRESS}2` })))
+            .rejects.toMatchObject({ code: "internal" });
         expect(getSecretEntry("channelFail")).toMatchObject({ url: ADDRESS, version: 1 });
         expect(changed).toEqual([ "channelFail" ]);
 
         await changeSecretEntry("channelFail", 1, () => fieldsOf({ url: `${ADDRESS}2` }));
         expect(getSecretEntry("channelFail")).toMatchObject({ url: `${ADDRESS}2`, version: 2 });
+    });
+
+    it("answers the refusals of the keyring by codes of the route", async () => {
+        await expect(changeSecretEntry("channelTooLarge", 0, () => fieldsOf({
+            values: new Map([ [ "big", "x".repeat(65 * 1024) ] ])
+        }))).rejects.toMatchObject({ code: "too-large" });
+
+        keyring.lock("os-keyring");
+        await expect(getSecretView("channelLocked"))
+            .rejects.toMatchObject({ code: "keyring-locked" });
+        await expect(changeSecretEntry("channelLocked", 0, () => fieldsOf()))
+            .rejects.toMatchObject({ code: "keyring-locked" });
+        keyring.unlock();
+
+        const getRevision = vi.spyOn(keyring, "getRevision")
+            .mockRejectedValueOnce(new KeyringError("unavailable"))
+            .mockRejectedValueOnce(new Error("not a refusal"));
+        await expect(getSecretView("channelNone"))
+            .rejects.toMatchObject({ code: "keyring-unavailable" });
+        await expect(getSecretView("channelNone")).rejects.toThrow("not a refusal");
+        expect(getRevision).toHaveBeenCalledTimes(2);
     });
 
     it("keeps a change whose listener fails", async () => {
@@ -196,49 +194,55 @@ describe("the secrets file", () => {
             "A listener of an address change of a notification channel failed.");
     });
 
-    it("sets the file aside for a restore, never to be read again", async () => {
-        await changeSecretEntry("channelAside", 0, () => fieldsOf());
-        const text = fs.readFileSync(SECRETS_PATH, "utf-8");
-        const ids = JSON.parse(text).entries.map((entry: { channelId: string }) => entry.channelId);
+    it("counts no entry in another installation, and reads them as a database opens", async () => {
+        registerWebhookChannelType();
+        await changeSecretEntry("channelRestored", 0, () => fieldsOf());
+        await changeSecretEntry("channelGone", 0, () => fieldsOf());
+        await keyring.setDocument(null);
+        expect(getSecretEntry("channelRestored")).toBeNull();
+
+        // The restore of the same document brings one of the two items back.
+        await keyring.setDocument("documentA");
+        await keyring.delete(SECRETS_OWNER, "channelGone");
         changed = [];
+        events.emit(events.DB_INITIALIZED);
+        await vi.waitFor(() => expect([ ...new Set(changed) ].sort())
+            .toEqual([ "channelGone", "channelRestored" ]));
+        expect(getSecretEntry("channelRestored")).toMatchObject({ url: ADDRESS, version: 1 });
+        expect(getSecretEntry("channelGone")).toBeNull();
 
-        await setSecretsAside();
-
-        expect(fs.existsSync(SECRETS_PATH)).toBe(false);
-        const aside = setAsideFiles();
-        expect(aside).toHaveLength(1);
-        expect(fs.readFileSync(path.join(dataDir.TRILIUM_DATA_DIR, aside[0]), "utf-8")).toBe(text);
-        expect(getSecretEntry("channelAside")).toBeNull();
-        expect(changed).toEqual(ids);
-        expect(ids).toContain("channelAside");
-
-        // Without a file there is nothing to set aside, and no listener is notified.
+        keyring.lock("password-missing");
         changed = [];
-        await setSecretsAside();
-        expect(setAsideFiles()).toHaveLength(1);
-        expect(changed).toEqual([]);
+        events.emit(events.DB_INITIALIZED);
+        await vi.waitFor(() => expect([ ...new Set(changed) ]).toEqual([ "channelRestored" ]));
+        keyring.unlock();
+        expect(getSecretEntry("channelRestored")).toBeNull();
 
-        // A file that cannot be read is set aside as well.
-        fs.writeFileSync(SECRETS_PATH, "not json");
-        await setSecretsAside();
-        expect(fs.existsSync(SECRETS_PATH)).toBe(false);
-        expect(setAsideFiles()).toHaveLength(2);
-        expect(changed).toEqual([]);
-        for (const name of setAsideFiles()) {
-            fs.rmSync(path.join(dataDir.TRILIUM_DATA_DIR, name));
-        }
+        // A database that opens after a failed read starts from no entry.
+        changed = [];
+        events.emit(events.DB_INITIALIZED);
+        await vi.waitFor(() => expect([ ...new Set(changed) ]).toEqual([ "channelRestored" ]));
+        expect(getSecretEntry("channelRestored")).toMatchObject({ version: 1 });
     });
 
-    it("fails a restore whose file cannot be set aside, naming no path", async () => {
-        fs.writeFileSync(SECRETS_PATH, JSON.stringify({ entries: [], removed: [] }));
-        vi.spyOn(fs.promises, "rename").mockRejectedValueOnce(
-            Object.assign(new Error(`EPERM: operation not permitted, rename '${SECRETS_PATH}'`),
-                { code: "EPERM" }));
+    it("reads every entry again before a change in another installation", async () => {
+        await changeSecretEntry("channelKept", 0, () => fieldsOf());
+        await keyring.setDocument(null);
+        await keyring.setDocument("documentA");
+        expect(getSecretEntry("channelKept")).toBeNull();
 
-        await expect(setSecretsAside()).rejects.toThrow(
-            /^notification-channel-secrets.json cannot be set aside: EPERM$/);
-        expect(fs.existsSync(SECRETS_PATH)).toBe(true);
-        fs.rmSync(SECRETS_PATH);
+        await changeSecretEntry("channelNew", 0, () => fieldsOf());
+        expect(getSecretEntry("channelKept")).toMatchObject({ version: 1 });
+        expect(getSecretEntry("channelNew")).toMatchObject({ version: 1 });
+    });
+
+    it("skips an item whose value does not parse", async () => {
+        await keyring.set(SECRETS_OWNER, "channelBroken", "{ not json");
+        await keyring.set(SECRETS_OWNER, "channelOld", JSON.stringify({ v: 2, url: ADDRESS }));
+        await loadNotificationSecrets();
+        expect(getSecretEntry("channelBroken")).toBeNull();
+        expect(getSecretEntry("channelOld")).toBeNull();
+        expect(await getSecretView("channelBroken")).toMatchObject({ isSet: false, version: 1 });
     });
 });
 
@@ -389,7 +393,7 @@ describe("a change of the secret route", () => {
             url: `${ADDRESS}-new`, headers: new Map(), network: PUBLIC_ONLY,
             signingSecret: undefined, values: new Map(), label: undefined,
             configurationId: expect.any(String), changedAt: expect.any(String),
-            templateHash: hashTemplate(undefined), documentId: options.getOption("documentId")
+            templateHash: hashTemplate(undefined)
         });
         expect(fields.configurationId).not.toBe(current.configurationId);
         expect(fields.changedAt).not.toBe(current.changedAt);
@@ -454,7 +458,6 @@ function fieldsOf(overrides: Partial<SecretEntryFields> = {}): SecretEntryFields
         configurationId: "configuration1",
         changedAt: "2026-01-01 10:00:00.000Z",
         templateHash: hashTemplate(undefined),
-        documentId: options.getOption("documentId"),
         ...overrides
     };
 }
@@ -472,11 +475,6 @@ function manyOf(count: number, prefix: string) {
     return Object.fromEntries(Array.from({ length: count }, (_, index) => [
         `${prefix}${index}`, "x"
     ]));
-}
-
-function setAsideFiles() {
-    return fs.readdirSync(dataDir.TRILIUM_DATA_DIR)
-        .filter((name) => name.startsWith("notification-channel-secrets.set-aside-"));
 }
 
 function codeOf(run: () => unknown) {

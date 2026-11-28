@@ -2,7 +2,7 @@ import "./WebhookDialog.css";
 
 import type {
     NotificationChannelSecretPutRequest, NotificationChannelSecretView, NotificationChannelView,
-    NotificationForwardingState, NotificationWebhookNetwork, TOTPStatus
+    NotificationForwardingState, NotificationWebhookNetwork
 } from "@triliumnext/commons";
 import {
     NOTIFICATION_TEMPLATE_FIELDS, WEBHOOK_MAX_HEADERS, WEBHOOK_MAX_VALUES
@@ -14,11 +14,9 @@ import {
     changeSettings, createChannel, deleteSecret, editChannel, getSecret, putSecret
 } from "../../../../services/notification_channels";
 import { markBidiControls } from "../../../../services/notification_display";
-import options from "../../../../services/options";
-import server, { type Credentials } from "../../../../services/server";
 import { formatDateTime } from "../../../../utils/formatters";
 import ActionButton from "../../../react/ActionButton";
-import Admonition from "../../../react/Admonition";
+import Admonition, { PlainHttpSecretNotice } from "../../../react/Admonition";
 import Button from "../../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../../react/Card";
 import CodeBlock from "../../../react/CodeBlock";
@@ -27,7 +25,6 @@ import FormTextArea from "../../../react/FormTextArea";
 import FormTextBox from "../../../react/FormTextBox";
 import HelpButton from "../../../react/HelpButton";
 import Modal from "../../../react/Modal";
-import { useCredentialsPrompt } from "../components/CredentialsModal";
 import { getRefusalCode, getRefusalMessage } from "./channel_messages";
 import { ChannelSettingsFields, getSettingsChange, useChannelSettings } from "./ChannelDialog";
 
@@ -58,8 +55,7 @@ const NO_LOCAL_NETWORK: NotificationWebhookNetwork = { allowPrivate: false, allo
 
 /**
  * Adds or edits a webhook: its title and body template, its settings once it is enabled, and on
- * the forwarding instance its address. A change of the address needs the password, asked once
- * per save.
+ * the forwarding instance its address, which that instance keeps in its keyring.
  */
 export default function WebhookDialog({
     channel, forwarding, onChanged, onClosed
@@ -74,27 +70,9 @@ export default function WebhookDialog({
     const { secret, edit, setEdit, loadSecret } = useAddress(isForwarding, channel?.channelId);
     const [ notice, setNotice ] = useState<string>();
     const [ isBusy, setIsBusy ] = useState(false);
-    const [ askCredentials, credentialsModal ] = useCredentialsPrompt();
     // The ID of a webhook that this dialog created, before the card lists it.
     const createdId = useRef<string | undefined>(undefined);
     const isNewAddress = edit.url.trim() !== "";
-
-    async function askForCredentials(): Promise<Credentials | null> {
-        if (!options.is("isPasswordSet")) {
-            setNotice(t("notification_channels.refusals.password-not-set"));
-            return null;
-        }
-        let isCodeAsked: boolean;
-        try {
-            ({ isCodeAsked } = await server.get<TOTPStatus>("totp/status"));
-        } catch (e) {
-            setNotice(getRefusalMessage(e));
-            return null;
-        }
-        return await askCredentials({
-            title: t("notification_channels.credentials_title"), isCodeAsked
-        });
-    }
 
     async function save() {
         if (isBusy || !title.trim()) {
@@ -110,10 +88,6 @@ export default function WebhookDialog({
         const secretChange = isForwarding
             ? getSecretChange(edit, secret, isTemplateChanged || channel?.isTemplateBound === false)
             : null;
-        const credentials = secretChange ? await askForCredentials() : null;
-        if (secretChange && !credentials) {
-            return;
-        }
 
         setIsBusy(true);
         let channelId = channel?.channelId ?? createdId.current;
@@ -127,9 +101,9 @@ export default function WebhookDialog({
                 await editChannel(channelId, { title, ...(isTemplateChanged ? config : {}) });
             }
 
-            if (secretChange && credentials) {
+            if (secretChange) {
                 const expected = secret?.version ?? (await getSecret(channelId)).version;
-                await putSecret(channelId, { ...secretChange, template, expected }, credentials);
+                await putSecret(channelId, { ...secretChange, template, expected });
             }
 
             const settingsChange = channel?.state === "enabled"
@@ -156,15 +130,11 @@ export default function WebhookDialog({
         if (!channelId || !secret) {
             return;
         }
-        const credentials = await askForCredentials();
-        if (!credentials) {
-            return;
-        }
 
         setIsBusy(true);
         setNotice(undefined);
         try {
-            await deleteSecret(channelId, { expected: secret.version }, credentials);
+            await deleteSecret(channelId, { expected: secret.version });
             onChanged();
         } catch (e) {
             setNotice(getRefusalMessage(e));
@@ -214,7 +184,8 @@ export default function WebhookDialog({
                 onChange={setTemplate}
             />
 
-            {isForwarding ? (
+            {isForwarding ? <>
+                <PlainHttpSecretNotice />
                 <AddressCard
                     secret={secret}
                     edit={edit}
@@ -223,7 +194,7 @@ export default function WebhookDialog({
                     onChange={setEdit}
                     onRemove={() => void removeAddress()}
                 />
-            ) : (
+            </> : (
                 <Card className="webhook-address" heading={t("notification_channels.address")}>
                     <CardSection>
                         {channel?.isAddressSet
@@ -238,7 +209,6 @@ export default function WebhookDialog({
             )}
             {notice && <Admonition type="caution">{notice}</Admonition>}
         </Modal>
-        {credentialsModal}
     </>;
 }
 

@@ -232,3 +232,14 @@ CREATE TABLE IF NOT EXISTS "notification_deliveries"
     utcDateCreated TEXT NOT NULL,
     utcDateFinished TEXT
 );
+
+CREATE TABLE IF NOT EXISTS "keyring"
+(
+    owner TEXT NOT NULL,
+    name TEXT NOT NULL,
+    keyId TEXT NOT NULL,
+    value BLOB,
+    revision INTEGER NOT NULL,
+    utcDateModified TEXT NOT NULL,
+    PRIMARY KEY (owner, name)
+);

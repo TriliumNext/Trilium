@@ -1247,6 +1247,85 @@ export interface ScriptNotificationApi {
     ): ScriptTransientNotificationHandle;
 }
 
+/**
+ * Where `api.secrets.fetch()` sends a secret, fixed when the secret is set: a new destination needs
+ * the secret to be set again.
+ */
+export interface ScriptSecretBinding {
+    /** The origin that the secret goes to, such as `https://api.example.com`. */
+    origin: string;
+    /**
+     * Where the credential goes: a header, with a `prefix` such as `Bearer `, or a query
+     * parameter.
+     */
+    placement: { header: string; prefix?: string } | { query: string };
+    /** The path that every request stays under, `/` when absent. */
+    pathPrefix?: string;
+    /**
+     * The methods that a request can use: `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE`
+     * when absent.
+     */
+    methods?: string[];
+    /**
+     * Whether the destination can be a private or a loopback address, where the server allows
+     * the local network.
+     */
+    network?: { allowPrivate: boolean; allowLoopback: boolean };
+}
+
+/** A request of `api.secrets.fetch()`, sent to the origin of the secret's binding. */
+export interface ScriptSecretRequest {
+    /** The path below the binding's prefix, with a query of its own if needed. */
+    path: string;
+    /** `GET` when absent. */
+    method?: string;
+    /**
+     * Headers other than the one of the credential, `Authorization`, `Cookie` and transport
+     * headers.
+     */
+    headers?: Record<string, string>;
+    body?: string;
+    /** `text` when absent; `base64` for a binary answer. */
+    responseType?: "text" | "base64";
+}
+
+/** The answer of `api.secrets.fetch()`. A redirect is not followed and has no body. */
+export interface ScriptSecretResponse {
+    status: number;
+    /** Without `Location` and `Set-Cookie`. */
+    headers: Record<string, string>;
+    body: string;
+}
+
+/**
+ * `api.secrets` of a backend script: secrets that only this device's keyring holds, owned by the
+ * script's note. A call works only for code that the user approved on this device, in the
+ * _Secrets of scripts_ options; one of changed code rejects with `not-approved`. Code that a
+ * frontend script sends with `api.runOnBackend()` gets `not-allowed`. Every refusal rejects with
+ * an error whose message is its code.
+ *
+ * Approved code is trusted with each value it reads: what it returns, logs or stores is its own
+ * doing. A value typed into a page served over plain HTTP crosses the network in clear text.
+ */
+export interface ScriptSecretsApi {
+    /** The value, or `null` for a secret that is not set. */
+    get(name: string): Promise<string | null>;
+    /**
+     * Sets or replaces a secret. With a binding, `fetch()` can send it to that destination
+     * alone.
+     */
+    set(name: string, value: string, binding?: ScriptSecretBinding): Promise<void>;
+    has(name: string): Promise<boolean>;
+    /** Removes a secret. Resolves to whether one was set. */
+    delete(name: string): Promise<boolean>;
+    getNames(): Promise<string[]>;
+    /**
+     * Sends a request to the destination of a secret with a binding, with the credential in the
+     * place that the binding names. At most 60 calls a minute, 30 seconds each.
+     */
+    fetch(name: string, request: ScriptSecretRequest): Promise<ScriptSecretResponse>;
+}
+
 /** `api.notifications` of frontend scripts, with the handlers of actions. */
 export interface ScriptFrontendNotificationApi extends ScriptNotificationApi {
     /**
@@ -3432,6 +3511,13 @@ export interface BackendApi {
      * into the bell and into the channels that forward notifications.
      */
     notifications: ScriptNotificationApi;
+
+    /**
+     * The secrets of the script's note in this device's keyring, for code that the user approved
+     * on this device. Name the secrets that the script uses with owned `#secret` labels, so that
+     * the options show a field for each.
+     */
+    secrets: ScriptSecretsApi;
 
     /**
      * In a notification channel script, the notification that the attempt forwards. Absent in

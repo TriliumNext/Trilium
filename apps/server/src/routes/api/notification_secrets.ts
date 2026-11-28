@@ -2,16 +2,16 @@
  * @module
  *
  * The secret route of a webhook channel, served on the forwarding instance only: `GET` returns
- * the names of what is set, and `PUT` and `DELETE`, which ask for the password, change the
- * secrets file. The body of a refusal is its code alone.
+ * the names of what is set, and `PUT` and `DELETE` change the channel's item of the keyring, with
+ * the signed-in session alone. The body of a refusal is its code alone.
  */
 import type { NotificationErrorBody, NotificationErrorCode } from "@triliumnext/commons";
-import { getLog, password as passwordService, sql_init as sqlInit, utils } from "@triliumnext/core";
+import { getLog, sql_init as sqlInit, utils } from "@triliumnext/core";
 import {
     isForwardingInstance
 } from "@triliumnext/core/src/services/notifications/channels/forwarder.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
-import type { NextFunction, Request, Response } from "express";
+import type { Request } from "express";
 
 import {
     applySecretPut,
@@ -29,23 +29,10 @@ const STATUS_OF_CODE: Partial<Record<NotificationErrorCode, number>> = {
     "stale-revision": 409,
     "not-initialized": 409,
     "not-forwarding": 409,
-    "password-not-set": 409,
+    "keyring-locked": 409,
+    "keyring-unavailable": 409,
     "internal": 500
 };
-
-/**
- * Refuses a change before its password is checked: on a database that has not opened, on an
- * instance that does not forward, and where no password is set.
- */
-function checkSecretChange(_req: Request, res: Response, next: NextFunction) {
-    const code = getRefusal() ?? (passwordService.isPasswordSet() ? null : "password-not-set");
-    if (code) {
-        const [ status, body ] = refuse(code);
-        res.status(status).json(body);
-        return;
-    }
-    next();
-}
 
 /** The names of what is set, never a value or part of the URL. */
 function getSecret(req: ChannelRequest) {
@@ -119,7 +106,6 @@ function getStackFrames(error: unknown) {
 }
 
 export default {
-    checkSecretChange,
     getSecret,
     putSecret,
     deleteSecret

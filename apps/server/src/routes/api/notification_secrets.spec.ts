@@ -1,4 +1,5 @@
-import { getLog, password, sql_init as coreSqlInit } from "@triliumnext/core";
+import { getKeyring, getLog, getSql, password, sql_init as coreSqlInit } from "@triliumnext/core";
+import { initKeyring, KeyringError } from "@triliumnext/core/src/services/keyring/keyring.js";
 import {
     hashTemplate
 } from "@triliumnext/core/src/services/notifications/channels/body_template.js";
@@ -11,7 +12,7 @@ import path from "path";
 import supertest from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-// The secrets file is written for real, in a folder of its own.
+// The keyring and the files of the app live in a folder of their own.
 vi.mock("../../services/data_dir.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../services/data_dir.js")>();
     const { mkdtempSync } = await import("fs");
@@ -36,10 +37,10 @@ vi.mock("@triliumnext/core/src/services/notifications/channels/forwarder.js",
 import { refreshAuth } from "../../services/auth.js";
 import config from "../../services/config.js";
 import dataDir from "../../services/data_dir.js";
+import { SealedTableKeyring } from "../../services/keyring/sealed_table.js";
+import { SECRETS_OWNER } from "../../services/notifications/notification_secrets.js";
 
 const SECRET_PATH = "/api/notification-channels/channelRoute/secret";
-const CREDENTIALS = Buffer.from("user:demo1234").toString("base64");
-const WRONG_CREDENTIALS = Buffer.from("user:wrong-password").toString("base64");
 const TEMPLATE = "{ \"text\": \"{{title}}\", \"token\": \"{{secret.token}}\" }";
 const SECRETS = [
     "hooks.example", "unguessable", "header-secret", "value-secret", "signing-secret"
@@ -48,9 +49,17 @@ const SECRETS = [
 let app: Application;
 let agent: ReturnType<typeof supertest.agent>;
 let csrfToken: string;
+let keyring: SealedTableKeyring;
 
 describe("the secret route of a webhook channel", () => {
     beforeAll(async () => {
+        getSql().execute("DELETE FROM keyring");
+        keyring = new SealedTableKeyring({
+            dataDir: dataDir.TRILIUM_DATA_DIR,
+            environment: { password: null, previousPassword: null, protector: null, reason: null }
+        });
+        await keyring.setDocument("documentOfTheRoute");
+        initKeyring(keyring);
         // The spec configuration turns authentication off.
         config.General.noAuthentication = false;
         refreshAuth();
@@ -67,7 +76,7 @@ describe("the secret route of a webhook channel", () => {
 
     afterAll(() => fs.rmSync(dataDir.TRILIUM_DATA_DIR, { recursive: true, force: true }));
 
-    it("enters an address with the password, and shows its names, never a value", async () => {
+    it("enters an address with the session alone, and shows its names, never a value", async () => {
         const logged = spyOnLog();
         const changed: string[] = [];
         const stop = onAddressChanged((channelId) => changed.push(channelId));
@@ -76,7 +85,7 @@ describe("the secret route of a webhook channel", () => {
             expected: 0, url: "https://hooks.example/unguessable", label: "ntfy on the NAS",
             headers: { Authorization: "Bearer header-secret" }, values: { token: "value-secret" },
             signingSecret: "signing-secret", template: TEMPLATE
-        }).set("trilium-cred", CREDENTIALS);
+        });
         stop();
         const get = await agent.get(SECRET_PATH).expect(200);
 
@@ -90,95 +99,86 @@ describe("the secret route of a webhook channel", () => {
             isNetworkAllowed: true
         });
         expect(changed).toEqual([ "channelRoute" ]);
+        expect(await getKeyring().get(SECRETS_OWNER, "channelRoute")).toContain("value-secret");
+
+        const database = Buffer.from(getSql().serialize()).toString("latin1");
+        const files = fs.readdirSync(dataDir.TRILIUM_DATA_DIR)
+            .filter((name) => fs.statSync(path.join(dataDir.TRILIUM_DATA_DIR, name)).isFile())
+            .map((name) => fs.readFileSync(path.join(dataDir.TRILIUM_DATA_DIR, name), "latin1"));
         const answers = JSON.stringify([ put.body, get.body ]);
         for (const secret of SECRETS) {
             expect(answers).not.toContain(secret);
             expect(logged()).not.toContain(secret);
+            expect(database).not.toContain(secret);
+            for (const file of files) {
+                expect(file).not.toContain(secret);
+            }
         }
-        const stored = fs.readFileSync(path.join(dataDir.TRILIUM_DATA_DIR,
-            "notification-channel-secrets.json"), "utf-8");
-        expect(stored).toContain("value-secret");
-        expect(stored).not.toContain("{{title}}");
     });
 
-    it("refuses a change without the password, with a wrong one, or a stale one", async () => {
+    it("refuses a stale or malformed change, and one without a CSRF token or session", async () => {
         const body = { expected: 1, headers: { "X-Other": "x" } };
 
-        const withoutPassword = await change("put", body);
-        expect(withoutPassword.status).toBe(401);
-        expect(withoutPassword.text).toBe("Incorrect password");
-        expect((await change("delete", { expected: 1 }).set("trilium-cred", WRONG_CREDENTIALS))
-            .status).toBe(401);
-        expect((await change("put", { ...body, expected: 0 }).set("trilium-cred", CREDENTIALS))
-            .body).toEqual({ code: "stale-revision" });
-        expect((await change("put", { ...body, label: 42 }).set("trilium-cred", CREDENTIALS)))
+        expect((await change("put", { ...body, expected: 0 })).body)
+            .toEqual({ code: "stale-revision" });
+        expect(await change("put", { ...body, label: 42 }))
             .toMatchObject({ status: 400, body: { code: "invalid-input" } });
         expect((await agent.get("/api/notification-channels/bad-id!/secret")).body)
             .toEqual({ code: "invalid-input" });
         expect((await agent.get(SECRET_PATH).expect(200)).body)
             .toMatchObject({ version: 1, headers: [ "Authorization" ] });
 
-        // Without the CSRF token, and without a session.
-        expect((await agent.delete(SECRET_PATH).send({ expected: 1 })
-            .set("trilium-cred", CREDENTIALS)).status).toBe(403);
+        expect((await agent.delete(SECRET_PATH).send({ expected: 1 })).status).toBe(403);
         expect((await supertest(app).get(SECRET_PATH)).status).toBe(401);
+        expect((await supertest(app).delete(SECRET_PATH).set("x-csrf-token", csrfToken)
+            .send({ expected: 1 })).status).toBe(401);
+        expect((await agent.get(SECRET_PATH).expect(200)).body).toMatchObject({ version: 1 });
     });
 
     it("keeps the other headers when a PUT without a URL sets one, and deletes", async () => {
-        const put = await change("put", { expected: 1, headers: { "X-Other": "x" } })
-            .set("trilium-cred", CREDENTIALS);
+        const put = await change("put", { expected: 1, headers: { "X-Other": "x" } });
         expect(put.body).toMatchObject({ version: 2, headers: [ "Authorization", "X-Other" ] });
 
-        const removal = await change("delete", { expected: 2 }).set("trilium-cred", CREDENTIALS);
+        const removal = await change("delete", { expected: 2 });
         expect(removal.body).toMatchObject({ isSet: false, version: 3, headers: [] });
-        expect((await change("delete", { expected: 3 }).set("trilium-cred", CREDENTIALS)).body)
-            .toEqual({ code: "not-found" });
+        expect((await change("delete", { expected: 3 })).body).toEqual({ code: "not-found" });
     });
 
-    it("refuses before the password: none is set, or not the forwarding instance", async () => {
+    it("changes a secret on an instance without a password", async () => {
         vi.spyOn(password, "isPasswordSet").mockReturnValue(false);
-        const unset = await change("put", { expected: 3, url: "https://hooks.example/x" })
-            .set("trilium-cred", CREDENTIALS);
-        expect(unset.status).toBe(409);
-        expect(unset.body).toEqual({ code: "password-not-set" });
-        vi.restoreAllMocks();
+        const put = await change("put", { expected: 3, url: "https://hooks.example/x" });
+        expect(put.status).toBe(200);
+        expect(put.body).toMatchObject({ isSet: true, version: 4 });
+    });
 
+    it("refuses on an instance that does not forward, and before the database opens", async () => {
         forwarding.isForwarding = false;
         expect((await agent.get(SECRET_PATH)).body).toEqual({ code: "not-forwarding" });
-        expect((await change("delete", { expected: 3 }).set("trilium-cred", WRONG_CREDENTIALS))
-            .body).toEqual({ code: "not-forwarding" });
+        expect((await change("delete", { expected: 4 })).body).toEqual({ code: "not-forwarding" });
         forwarding.isForwarding = true;
 
         vi.spyOn(coreSqlInit, "isDbInitialized").mockReturnValue(false);
         expect((await agent.get(SECRET_PATH)).body).toEqual({ code: "not-initialized" });
-        expect((await change("put", { expected: 3 }).set("trilium-cred", CREDENTIALS)).body)
-            .toEqual({ code: "not-initialized" });
+        expect((await change("put", { expected: 4 })).body).toEqual({ code: "not-initialized" });
     });
 
-    it("answers internal without a message when the file cannot be read", async () => {
-        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
-        vi.spyOn(fs.promises, "readFile").mockRejectedValueOnce(
-            Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }));
+    it("answers a locked keyring by its code, and anything else as internal", async () => {
+        vi.spyOn(keyring, "getRevision").mockRejectedValueOnce(new KeyringError("locked"));
+        expect(await agent.get(SECRET_PATH)).toMatchObject({
+            status: 409, body: { code: "keyring-locked" }
+        });
 
-        const answer = await change("put", { expected: 3, url: "https://hooks.example/x" })
-            .set("trilium-cred", CREDENTIALS);
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+        vi.spyOn(keyring, "getRevision").mockRejectedValueOnce(
+            Object.assign(new Error("EACCES: permission denied, open 'keyring.json'"),
+                { code: "EACCES" }));
+        const answer = await change("put", { expected: 4, url: "https://hooks.example/y" });
 
         expect(answer.status).toBe(500);
         expect(answer.body).toEqual({ code: "internal" });
         expect(logError).toHaveBeenCalledWith(expect.stringMatching(
             /^A secret route of notification channels failed: internal\.\n\s+at /));
         expect(String(logError.mock.calls[0][0])).not.toContain("EACCES");
-    });
-
-    it("counts a wrong password until the limiter refuses", async () => {
-        const statuses: number[] = [];
-        for (let attempt = 0; attempt < 11 && !statuses.includes(429); attempt++) {
-            statuses.push((await change("delete", { expected: 3 })
-                .set("trilium-cred", WRONG_CREDENTIALS)).status);
-        }
-
-        expect(statuses.length).toBeGreaterThan(1);
-        expect(statuses).toEqual([ ...statuses.slice(0, -1).map(() => 401), 429 ]);
     });
 });
 

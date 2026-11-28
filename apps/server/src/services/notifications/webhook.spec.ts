@@ -1,5 +1,6 @@
 import type { NotificationChannelPayload } from "@triliumnext/commons";
-import { getLog, options } from "@triliumnext/core";
+import { getLog } from "@triliumnext/core";
+import { initKeyring } from "@triliumnext/core/src/services/keyring/keyring.js";
 import {
     hashTemplate
 } from "@triliumnext/core/src/services/notifications/channels/body_template.js";
@@ -8,26 +9,11 @@ import {
     type ChannelSendRequest
 } from "@triliumnext/core/src/services/notifications/channels/types.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
+import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
 import crypto from "crypto";
-import fs from "fs";
 import http from "http";
 import type { AddressInfo, Socket } from "net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-// The secrets file is written for real, in a folder of its own.
-vi.mock("../data_dir.js", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../data_dir.js")>();
-    const { mkdtempSync } = await import("fs");
-    const { tmpdir } = await import("os");
-    const { join } = await import("path");
-    return {
-        ...original,
-        default: {
-            ...original.default,
-            TRILIUM_DATA_DIR: mkdtempSync(join(tmpdir(), "trilium-webhook-spec-"))
-        }
-    };
-});
 
 // The real `safeFetch()`, with a spy on what it is asked.
 const { safeFetch } = vi.hoisted(() => ({ safeFetch: vi.fn() }));
@@ -38,11 +24,11 @@ vi.mock("../safe_fetch.js", async (importOriginal) => {
 });
 
 import config from "../config.js";
-import dataDir from "../data_dir.js";
 import {
     applySecretPut,
     changeSecretEntry,
     getSecretEntry,
+    loadNotificationSecrets,
     type SecretEntryFields
 } from "./notification_secrets.js";
 import { webhookChannelType } from "./webhook.js";
@@ -71,8 +57,12 @@ let received: Received[] = [];
 let respond: (response: http.ServerResponse) => void = (response) => response.end();
 let lastSocket: Socket | null = null;
 let channelCount = 0;
+let keyring: MemoryKeyring;
 
 beforeAll(async () => {
+    keyring = new MemoryKeyring();
+    await keyring.setDocument("documentA");
+    initKeyring(keyring);
     server = http.createServer((request, response) => {
         lastSocket = request.socket;
         const chunks: Buffer[] = [];
@@ -102,7 +92,6 @@ afterEach(() => {
 afterAll(async () => {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    fs.rmSync(dataDir.TRILIUM_DATA_DIR, { recursive: true, force: true });
 });
 
 describe("the webhook channel type", () => {
@@ -284,7 +273,11 @@ describe("the webhook channel type", () => {
     it("fails with secret without the entry or a value that the template names", async () => {
         const template = "{ \"token\": \"{{secret.token}}\" }";
         const withoutValue = await addChannel({ values: new Map() });
-        const otherDocument = await addChannel({ documentId: "another-document" });
+        // An item entered for the database of another document does not open in this one.
+        await keyring.setDocument("documentB");
+        const otherDocument = await addChannel();
+        await keyring.setDocument("documentA");
+        await loadNotificationSecrets();
 
         for (const request of [
             requestOf(withoutValue, undefined, template),
@@ -345,7 +338,6 @@ function fieldsOf(overrides: Partial<SecretEntryFields>): SecretEntryFields {
         configurationId: `configuration${channelCount}`,
         changedAt: "2026-11-27 10:00:00.000Z",
         templateHash: hashTemplate(undefined),
-        documentId: options.getOption("documentId"),
         ...overrides
     };
 }

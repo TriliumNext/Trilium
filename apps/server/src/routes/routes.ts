@@ -22,6 +22,7 @@ import databaseRoute from "./api/database.js";
 import downloadTokenRoute, { checkDownloadToken } from "./api/download_token.js";
 import etapiTokensApiRoutes from "./api/etapi_tokens.js";
 import filesRoute from "./api/files.js";
+import keyringRoute from "./api/keyring.js";
 // API routes
 import llmChatRoute from "./api/llm_chat.js";
 import loginApiRoute from "./api/login.js";
@@ -32,6 +33,7 @@ import ocrRoute from "./api/ocr.js";
 import onenoteImportRoute from "./api/onenote_import.js";
 import recoveryCodes from './api/recovery_codes.js';
 import resourcesRoute from "./api/resources.js";
+import scriptSecretsRoute from "./api/script_secrets.js";
 import senderRoute from "./api/sender.js";
 import setupRestoreRoute from "./api/setup_restore.js";
 import shareTargetRoute from "./api/share_target.js";
@@ -111,21 +113,28 @@ function register(app: express.Application) {
     route(PST, '/api/database/download-token', withCredentials,
         downloadTokenRoute.issueDownloadToken, apiResultHandler);
 
-    // The secrets of a webhook channel. A change is refused before the password is checked on an
-    // instance that does not forward or that has no password.
-    const withChannelSecretCredentials = [
-        auth.checkApiAuth,
-        csrfMiddleware,
-        loginRateLimiter,
-        notificationSecretsRoute.checkSecretChange,
-        auth.checkCredentials
-    ];
+    // The secrets of a webhook channel, in the keyring. A change needs the signed-in session alone.
     asyncApiRoute(GET, "/api/notification-channels/:channelId/secret",
         notificationSecretsRoute.getSecret);
-    asyncRoute(PUT, "/api/notification-channels/:channelId/secret", withChannelSecretCredentials,
-        notificationSecretsRoute.putSecret, apiResultHandler);
-    asyncRoute(DEL, "/api/notification-channels/:channelId/secret", withChannelSecretCredentials,
-        notificationSecretsRoute.deleteSecret, apiResultHandler);
+    asyncApiRoute(PUT, "/api/notification-channels/:channelId/secret",
+        notificationSecretsRoute.putSecret);
+    asyncApiRoute(DEL, "/api/notification-channels/:channelId/secret",
+        notificationSecretsRoute.deleteSecret);
+
+    // The keyring, and the secrets of backend scripts. A confirmation can check the password.
+    asyncApiRoute(GET, "/api/keyring/status", keyringRoute.getStatus);
+    asyncApiRoute(PST, "/api/keyring/confirmations", keyringRoute.requestConfirmation);
+    asyncRoute(PST, "/api/keyring/confirmations/:ticket",
+        [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], keyringRoute.confirm,
+        apiResultHandler);
+    asyncApiRoute(GET, "/api/script-secrets", scriptSecretsRoute.list);
+    asyncApiRoute(PUT, "/api/script-secrets/script/:noteId/secrets/:name",
+        scriptSecretsRoute.putSecret);
+    asyncApiRoute(DEL, "/api/script-secrets/script/:noteId/secrets/:name",
+        scriptSecretsRoute.deleteSecret);
+    asyncApiRoute(DEL, "/api/script-secrets/script/:noteId/approval",
+        scriptSecretsRoute.withdrawApproval);
+    asyncApiRoute(GET, "/api/script-secrets/script/:noteId/review", scriptSecretsRoute.getReview);
 
     routes.buildSharedApiRoutes({
         route,

@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const backend = vi.hoisted(() => {
     const state = {
         calls: [] as { route: string; body?: unknown }[],
-        routes: {} as Record<string, unknown>,
-        credentials: [] as unknown[]
+        routes: {} as Record<string, unknown>
     };
     /** Looks a request up in `routes` by its method and URL. A function there can throw. */
     const send = (method: string, url: string, body?: unknown) => {
@@ -30,15 +29,10 @@ vi.mock("../../../../services/server", () => ({
         post: async (url: string, body?: unknown) => backend.send("POST", url, body),
         postWithSilentErrors: async (url: string, body?: unknown) =>
             backend.send("POST", url, body),
+        put: async (url: string, body?: unknown) => backend.send("PUT", url, body),
         patch: async (url: string, body?: unknown) => backend.send("PATCH", url, body),
         remove: async (url: string, _componentId?: string, body?: unknown) =>
-            backend.send("DELETE", url, body),
-        withCredentials: async (
-            method: string, url: string, body: unknown, credentials: unknown
-        ) => {
-            backend.state.credentials.push(credentials);
-            return backend.send(`${method} with credentials`, url, body);
-        }
+            backend.send("DELETE", url, body)
     }
 }));
 vi.mock("../../../../services/toast", () => ({
@@ -80,16 +74,15 @@ import { renderInto } from "../../../../test/render";
 import WebhookDialog, { getSecretChange } from "./WebhookDialog";
 
 const SECRET_ROUTE = "notification-channels/w1/secret";
-const PUT_SECRET = `PUT with credentials ${SECRET_ROUTE}`;
+const PUT_SECRET = `PUT ${SECRET_ROUTE}`;
 
 beforeEach(() => {
     backend.state.calls = [];
-    backend.state.credentials = [];
     backend.state.routes = {
-        [`GET ${SECRET_ROUTE}`]: makeSecret(),
-        "GET totp/status": { set: false, isCodeAsked: false }
+        [`GET ${SECRET_ROUTE}`]: makeSecret()
     };
     options.set("isPasswordSet", "true");
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
 });
 
 afterEach(() => {
@@ -98,43 +91,58 @@ afterEach(() => {
 });
 
 describe("a webhook on the forwarding instance", () => {
-    it("saves a changed template with the address after one password prompt", async () => {
+    it("saves a changed template with the address, and asks for nothing more", async () => {
         const dialog = await openDialog(makeWebhook({ config: { template: "{}" } }));
         const template = "{\n    \"message\": \"{{title}}\"\n}";
         await type(templateBox(dialog), template);
         await submit(dialog);
 
-        expect(credentialsBoxes()).toHaveLength(1);
-        expect(sentRoutes()).toEqual([]);
-        await answerCredentials("the password");
-
+        expect(credentialsBoxes()).toHaveLength(0);
         expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1", PUT_SECRET ]);
         expect(bodies("PATCH notification-channels/w1")).toEqual([
             { title: "Webhook", config: { template } }
         ]);
         expect(bodies(PUT_SECRET)).toEqual([ { template, expected: 3 } ]);
-        expect(backend.state.credentials).toEqual([ { password: "the password", code: "" } ]);
-        expect(credentialsBoxes()).toHaveLength(0);
     });
 
-    it("asks for a password only where one is set", async () => {
+    it("saves an address without a password set, and explains a locked keyring", async () => {
         options.set("isPasswordSet", "false");
         const dialog = await openDialog(makeWebhook());
         await type(templateBox(dialog), "{}");
         await submit(dialog);
-        expect(credentialsBoxes()).toHaveLength(0);
-        expect(dialog.textContent).toContain("notification_channels.refusals.password-not-set");
-        expect(sentRoutes()).toEqual([]);
-
-        // The route refuses with the same code when the server has no password.
-        options.set("isPasswordSet", "true");
-        backend.state.routes[PUT_SECRET] = () => {
-            throw JSON.stringify({ code: "password-not-set" });
-        };
-        await submit(dialog);
-        await answerCredentials("guess");
         expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1", PUT_SECRET ]);
-        expect(dialog.textContent).toContain("notification_channels.refusals.password-not-set");
+        expect(document.querySelector(".modal.webhook-dialog")).toBeNull();
+
+        backend.state.routes[PUT_SECRET] = () => {
+            throw JSON.stringify({ code: "keyring-locked" });
+        };
+        const locked = await openDialog(makeWebhook());
+        await type(templateBox(locked), "{ \"a\": 1 }");
+        await submit(locked);
+        expect(locked.isConnected).toBe(true);
+        expect(locked.textContent).toContain("notification_channels.refusals.keyring-locked");
+    });
+
+    it("removes the address with the version that it shows", async () => {
+        const dialog = await openDialog(makeWebhook());
+        await act(async () => button(dialog, "remove-webhook-address")?.click());
+        await settle();
+
+        expect(credentialsBoxes()).toHaveLength(0);
+        expect(sentRoutes()).toEqual([ `DELETE ${SECRET_ROUTE}` ]);
+        expect(bodies(`DELETE ${SECRET_ROUTE}`)).toEqual([ { expected: 3 } ]);
+    });
+
+    it("says beside the secrets that a page without HTTPS sends them in clear text", async () => {
+        Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
+        const dialog = await openDialog(makeWebhook());
+        expect(dialog.querySelector(".plain-http-secret-notice")?.textContent)
+            .toBe("keyring.plain_http_notice");
+        document.body.innerHTML = "";
+
+        Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+        expect((await openDialog(makeWebhook())).querySelector(".plain-http-secret-notice"))
+            .toBeNull();
     });
 
     it("sends a new address without the credentials of the old one, and says so", async () => {
@@ -148,7 +156,6 @@ describe("a webhook on the forwarding instance", () => {
         await type(dialog.querySelector("input[name=\"webhook-headers-value\"]"), "high");
         await act(async () => button(dialog, "webhook-headers-add")?.click());
         await submit(dialog);
-        await answerCredentials("the password");
 
         expect(sentRoutes()).toEqual([ PUT_SECRET ]);
         expect(bodies(PUT_SECRET)).toEqual([ {
@@ -178,7 +185,6 @@ describe("a webhook on the forwarding instance", () => {
         expect(entryNames(dialog, "webhook-headers")).toEqual([]);
 
         await submit(dialog);
-        await answerCredentials("the password");
         expect(bodies(PUT_SECRET)).toEqual([
             { headers: { Authorization: null }, template: "", expected: 3 }
         ]);
@@ -207,14 +213,13 @@ describe("a webhook on the forwarding instance", () => {
 
         await type(textBox(dialog, "webhook-url"), "https://hooks.example/abc");
         await submit(dialog);
-        await answerCredentials("the password");
 
         expect(bodies("POST notification-channels")).toEqual([ {
             type: "webhook",
             title: "notification_channels.webhook_default_title",
             config: { template: "" }
         } ]);
-        expect(bodies("PUT with credentials notification-channels/n1/secret")).toEqual([ {
+        expect(bodies("PUT notification-channels/n1/secret")).toEqual([ {
             url: "https://hooks.example/abc",
             label: "",
             network: { allowPrivate: false, allowLoopback: false },
@@ -228,12 +233,15 @@ describe("a webhook on the forwarding instance", () => {
 
 describe("a webhook on another instance", () => {
     it("shows the template read-only, says where the address is set, asks nothing", async () => {
+        Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
         const template = "{\"message\": \"{{title}}\"}";
         const dialog = await openDialog(makeWebhook({ config: { template } }), false);
 
         expect(templateBox(dialog)).toBeNull();
         expect(dialog.querySelector(".webhook-template-text code")?.textContent).toBe(template);
         expect(dialog.textContent).toContain("notification_channels.address_set_elsewhere");
+        // No field of this dialog takes a secret here.
+        expect(dialog.querySelector(".plain-http-secret-notice")).toBeNull();
 
         await type(textBox(dialog, "webhook-title"), "Pager");
         await submit(dialog);
@@ -335,13 +343,5 @@ async function type(field: HTMLInputElement | HTMLTextAreaElement | null, value:
 
 async function submit(container: HTMLElement) {
     await act(async () => container.querySelector("form")?.requestSubmit());
-    await settle();
-}
-
-async function answerCredentials(password: string) {
-    await type(credentialsBoxes()[0] ?? null, password);
-    await act(async () => {
-        document.querySelector<HTMLFormElement>(".credentials-modal form")?.requestSubmit();
-    });
     await settle();
 }

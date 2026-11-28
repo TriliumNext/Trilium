@@ -3,6 +3,7 @@ import "./Admonition.css";
 import clsx from "clsx";
 import { ComponentChildren, HTMLAttributes } from "preact";
 
+import { t } from "../../services/i18n";
 import Collapsible from "./Collapsible";
 import Icon from "./Icon";
 
@@ -18,6 +19,19 @@ export default function Admonition({ type, children, className, ...props }: Admo
             {children}
         </div>
     );
+}
+
+/**
+ * The notice beside every field that takes a secret, shown while the page is not in a secure
+ * context: what is typed there crosses the network in clear text.
+ */
+export function PlainHttpSecretNotice() {
+    if (window.isSecureContext) {
+        return null;
+    }
+    return <Admonition type="caution" className="plain-http-secret-notice">
+        {t("keyring.plain_http_notice")}
+    </Admonition>;
 }
 
 interface ExtendedAdmonitionProps extends AdmonitionProps {

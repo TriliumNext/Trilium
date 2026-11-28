@@ -34,6 +34,9 @@ vi.mock("../../react/hooks/options", async (importOriginal) => ({
 }));
 
 vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
+vi.mock("./keyring/KeyringCards", () => ({
+    default: () => <div className="keyring-cards-stub" />
+}));
 
 import AdvancedSettings from "./advanced";
 
@@ -63,6 +66,13 @@ function open() {
 
 const cardHeadings = () => [ ...host.querySelectorAll(".tn-card-heading") ].map((heading) => heading.textContent);
 const featureSwitches = () => [ ...host.querySelectorAll<HTMLInputElement>("input.switch-toggle") ];
+
+describe("the advanced options", () => {
+    it("open with the cards of the keyring, below the header", () => {
+        open();
+        expect(host.querySelector(".header-stub + .keyring-cards-stub")).not.toBeNull();
+    });
+});
 
 describe("the experimental features card", () => {
     it("leaves out the features that are switched somewhere better suited to them", () => {
