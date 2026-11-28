@@ -8,7 +8,10 @@ import BlockDragHandle from "./plugins/block_drag_handle.js";
 import BlockReference from "./plugins/block_reference/block_reference.js";
 import ItalicAsEmPlugin from "./plugins/italic_as_em.js";
 import StrikethroughAsDel from "./plugins/strikethrough_as_del.js";
-import { CHAT_INPUT_PLUGINS, CLASSIC_EDITOR_PLUGINS, COMMON_PLUGINS, CORE_PLUGINS, MEMO_PLUGINS, POPUP_EDITOR_PLUGINS, TEXT_BOX_PLUGINS } from "./plugins.js";
+import {
+    CHAT_INPUT_PLUGINS, CLASSIC_EDITOR_PLUGINS, COMMON_PLUGINS, CORE_PLUGINS, MEMO_PLUGINS, POPUP_EDITOR_PLUGINS,
+    TEXT_BOX_BLOCK_TOOLBAR, TEXT_BOX_PLUGINS, TEXT_BOX_TOOLBAR
+} from "./plugins.js";
 import ChildNotePlugin from "./plugins/child_note.js";
 import CutToNotePlugin from "./plugins/cuttonote.js";
 import Uploadfileplugin from "./plugins/file_upload/uploadfileplugin.js";
@@ -199,19 +202,22 @@ describe("an editor raised on TEXT_BOX_PLUGINS", () => {
      * formula engine in place of KaTeX, which the client configures.
      */
     const textBoxEditor = () => createTestEditor([ ...CORE_PLUGINS, ...TEXT_BOX_PLUGINS ], {
+        blockToolbar: TEXT_BOX_BLOCK_TOOLBAR,
         math: { engine: (equation: string, element: HTMLElement) => { element.textContent = equation; } }
     });
 
-    it("builds on the memo's plugins and carries every button of the text box's toolbar", async () => {
-        for (const plugin of MEMO_PLUGINS) {
+    it("builds on the memo's plugins and carries every button of the text box's toolbars", async () => {
+        for (const plugin of [ ...MEMO_PLUGINS, BlockToolbar, TriliumSlashCommands ]) {
             expect(TEXT_BOX_PLUGINS).toContain(plugin);
         }
+        // The toolbar over a selection formats, and the block toolbar inserts.
+        expect(TEXT_BOX_TOOLBAR).toContain("bold");
+        expect(TEXT_BOX_TOOLBAR).not.toContain("math");
+        expect(TEXT_BOX_BLOCK_TOOLBAR).toEqual(expect.arrayContaining([ "heading", "bulletedList", "insertTable", "math" ]));
+
         const editor = await textBoxEditor();
-        // The toolbar of TextBoxEditor.tsx: a name that nothing answers to is dropped with a warning.
-        for (const item of [
-            "bold", "italic", "underline", "strikethrough", "code", "fontSize", "fontColor", "fontBackgroundColor",
-            "link", "bulletedList", "numberedList", "todoList", "insertTable", "blockQuote", "codeBlock", "math"
-        ]) {
+        // A name that nothing answers to is dropped with a warning.
+        for (const item of [ ...TEXT_BOX_TOOLBAR, ...TEXT_BOX_BLOCK_TOOLBAR ].filter((name) => name !== "|")) {
             expect(editor.ui.componentFactory.has(item), item).toBe(true);
         }
     });

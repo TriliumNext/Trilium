@@ -1,20 +1,14 @@
-import { AttributeEditor, type EditorConfig, TEXT_BOX_PLUGINS } from "@triliumnext/ckeditor5";
+import {
+    AttributeEditor, type EditorConfig, TEXT_BOX_BLOCK_TOOLBAR, TEXT_BOX_PLUGINS, TEXT_BOX_TOOLBAR
+} from "@triliumnext/ckeditor5";
 import type { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
 import { useRef } from "preact/hooks";
 
 import link from "../../../services/link";
+import options from "../../../services/options";
 import CKEditor, { type CKEditorApi } from "../../react/CKEditor";
 import { useTriliumOption } from "../../react/hooks/options";
-import { buildMathConfig } from "../text/config";
-
-/** What the toolbar over a selection offers, which `TEXT_BOX_PLUGINS` provides. */
-const TOOLBAR_ITEMS = [
-    "bold", "italic", "underline", "strikethrough", "code",
-    "|", "fontSize", "fontColor", "fontBackgroundColor",
-    "|", "link",
-    "|", "bulletedList", "numberedList", "todoList",
-    "|", "insertTable", "blockQuote", "codeBlock", "math"
-];
+import { buildMathConfig, buildSlashCommandConfig } from "../text/config";
 
 interface TextBoxEditorProps {
     /** The content the editor starts with. A later value does not replace what is typed. */
@@ -26,8 +20,9 @@ interface TextBoxEditorProps {
 
 /**
  * The text editor of a text box: an `AttributeEditor` with `TEXT_BOX_PLUGINS`, which keep the
- * formatting of an imported page, and a toolbar over the selection. `TextBoxLayer` loads this module, and the text editor with it, when a box can first
- * be edited.
+ * formatting of an imported page, a toolbar over the selection that formats it, and a block
+ * toolbar and the slash commands that insert content. `TextBoxLayer` loads this module, and the
+ * text editor with it, when a box can first be edited.
  */
 export default function TextBoxEditor({ html, onReady, onChange }: TextBoxEditorProps) {
     const apiRef = useRef<CKEditorApi | undefined>(undefined);
@@ -53,10 +48,14 @@ export default function TextBoxEditor({ html, onReady, onChange }: TextBoxEditor
     );
 }
 
-function buildConfig(): EditorConfig {
+/** The configuration of the editor; the slash commands follow the option of text notes. */
+export function buildConfig(): EditorConfig {
     return {
         extraPlugins: TEXT_BOX_PLUGINS,
-        toolbar: { items: TOOLBAR_ITEMS },
+        removePlugins: options.get("textNoteSlashCommandsEnabled") === "true" ? [] : [ "TriliumSlashCommands" ],
+        toolbar: { items: TEXT_BOX_TOOLBAR },
+        blockToolbar: TEXT_BOX_BLOCK_TOOLBAR,
+        slashCommand: buildSlashCommandConfig(),
         table: { contentToolbar: [ "tableColumn", "tableRow", "mergeTableCells" ] },
         math: buildMathConfig(),
         referenceLink: {

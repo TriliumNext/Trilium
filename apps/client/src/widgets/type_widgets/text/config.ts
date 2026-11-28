@@ -332,12 +332,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             cut: bindHostCommand(opts, "cutIntoNote"),
             saveNow: bindHostCommand(opts, "saveNoteDetailNow")
         },
-        slashCommand: {
-            // Drop CKEditor's built-in list slash commands, whose Title Case titles the palette
-            // re-defines in sentence case.
-            removeCommands: ["bulletedList", "numberedList"],
-            list: createSlashCommandList
-        },
+        slashCommand: buildSlashCommandConfig(),
         ...(options.get("textNoteSlashCommandsEnabled") === "true" && {
             blockDragHandle: { openInsertMenu: openSlashCommandMenu }
         }),
@@ -472,6 +467,16 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
     return {
         ...config,
         ...buildToolbarConfig(opts.isClassicEditor, !!aiAssistantStream)
+    };
+}
+
+/** The configuration of `TriliumSlashCommands`: the palette of the `/` key. */
+export function buildSlashCommandConfig(): EditorConfig["slashCommand"] {
+    return {
+        // Drop CKEditor's built-in list slash commands, whose Title Case titles the palette
+        // re-defines in sentence case.
+        removeCommands: [ "bulletedList", "numberedList" ],
+        list: createSlashCommandList
     };
 }
 

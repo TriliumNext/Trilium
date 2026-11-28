@@ -96,7 +96,8 @@ Each image is saved as an [attachment](../Basic%20Concepts%20and%20Features/Note
 Typed text goes in text boxes, which lie over the ink and the images.
 
 *   To add a text box, select the <span class="tn-icon bx bx-text"></span> _Text_ tool and tap or click the paper, then type. With this tool, dragging or pinching still moves and zooms the page.
-*   The text is formatted as in a <a class="reference-link" href="Text.md">Text</a> note: select some of it to show a toolbar with bold, italics, the size and the colors of the text, links, lists, tables, quotes, code blocks and math equations (see <a class="reference-link" href="Text/Math%20Equations.md">Math Equations</a>).
+*   The text is formatted as in a <a class="reference-link" href="Text.md">Text</a> note: select some of it to show a toolbar with bold, italics, the size and the colors of the text, and links.
+*   To add a heading, a list, a quote, a code block, a table, a math equation (see <a class="reference-link" href="Text/Math%20Equations.md">Math Equations</a>) or a horizontal line, press the sequence of dots to the left of the paragraph being typed. While <a class="reference-link" href="Text/Slash%20Commands.md">Slash Commands</a> are turned on for text notes, typing <kbd>/</kbd> in a text box offers them as well.
 *   To finish typing, press <kbd>Esc</kbd> or press outside the box. A box left without text is removed.
 *   To edit a text box later, double-click it with the _Text_ tool or the <span class="tn-icon bx bx-pointer"></span> _Select_ tool.
 *   To move a text box, press it with one of those tools and drag the <span class="tn-icon bx bx-move"></span> bar above it. To make it wider or narrower, drag its right edge; its height follows the text.

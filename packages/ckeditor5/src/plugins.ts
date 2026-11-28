@@ -311,7 +311,23 @@ export const TEXT_BOX_PLUGINS: typeof Plugin[] = [
     InlineIconEditing,
     AdaptiveColors,
     Math,
-    AutoformatMath
+    AutoformatMath,
+    BlockToolbar,
+    TriliumSlashCommands
+];
+
+/** The toolbar over the selection in a text box, which formats the text. */
+export const TEXT_BOX_TOOLBAR = [
+    "bold", "italic", "underline", "strikethrough", "code",
+    "|", "fontSize", "fontColor", "fontBackgroundColor",
+    "|", "link"
+];
+
+/** The block toolbar of a text box, beside the block of the caret, which inserts content. */
+export const TEXT_BOX_BLOCK_TOOLBAR = [
+    "heading",
+    "|", "bulletedList", "numberedList", "todoList",
+    "|", "blockQuote", "codeBlock", "insertTable", "math", "horizontalLine"
 ];
 
 /**
