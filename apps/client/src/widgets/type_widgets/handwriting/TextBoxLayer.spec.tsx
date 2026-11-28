@@ -65,6 +65,14 @@ describe("TextBoxLayer", () => {
         } ] });
         await vi.waitFor(() => expect(host.querySelector(".handwriting-text-preview .katex")).not.toBeNull());
         expect(host.querySelector(".handwriting-text-preview")?.textContent).toContain("Area:");
+
+        // With KaTeX loaded, a preview shows its formulas before it is painted, without the TeX.
+        renderLayer({ noteId: "b", boxes: [ {
+            id: "other", order: 0, x: 0, y: 0, width: 100, html: "<p><span class=\"math-tex\">\\(x^2\\)</span></p>"
+        } ] });
+        const preview = host.querySelector(".handwriting-text-preview");
+        expect(preview?.querySelector(".katex")).not.toBeNull();
+        expect(preview?.textContent).not.toContain("\\(");
     });
 
     it("does not carry the selection over to a box of the same ID in another note", () => {

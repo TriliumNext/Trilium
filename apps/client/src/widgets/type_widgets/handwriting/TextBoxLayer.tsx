@@ -2,7 +2,7 @@ import { MIN_TEXT_BOX_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js"
 import clsx from "clsx";
 import type { RefObject, TargetedPointerEvent } from "preact";
 import { lazy, Suspense } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
@@ -264,6 +264,9 @@ function TextBox({
     );
 }
 
+/** The KaTeX service once loaded, so that a preview renders its formulas before it is painted. */
+let mathModule: typeof import("../../../services/math") | undefined;
+
 /**
  * The text of a box as it is shown while it is not edited, or a hint for a box without text. A
  * box without text whose editor `isOpening` shows an empty line, as the editor will.
@@ -271,11 +274,18 @@ function TextBox({
 function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) {
     const previewRef = useRef<HTMLDivElement>(null);
     const isEmpty = isHtmlEmpty(html);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const preview = previewRef.current;
         if (isEmpty || !preview?.querySelector("span.math-tex")) return;
+        if (mathModule) {
+            mathModule.renderFormulas(preview);
+            return;
+        }
         // KaTeX is heavy, so it loads only for a box with formulas.
-        void import("../../../services/math").then(({ renderFormulas }) => renderFormulas(preview));
+        void import("../../../services/math").then((loaded) => {
+            mathModule = loaded;
+            if (preview.isConnected) loaded.renderFormulas(preview);
+        });
     }, [ html, isEmpty ]);
 
     if (isEmpty) {

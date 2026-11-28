@@ -190,6 +190,10 @@
         .handwriting-text-preview {
             user-select: none;
 
+            span.math-tex:not(:has(.katex)) {
+                visibility: hidden;
+            }
+
             &.empty {
                 opacity: 0.5;
             }
