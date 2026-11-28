@@ -12,7 +12,10 @@ describe("ink surface input", () => {
     const onChange = vi.fn();
     const onStateChange = vi.fn();
     const onGesture = vi.fn();
-    /** `[x, y, width, height, globalAlpha]` of each `fillRect()` call on any canvas. */
+    /**
+     * `[x, y, width, height, globalAlpha]` of each `fillRect()` call on any canvas, where the view
+     * shows it: a tile is a canvas of its own, which the view shows at the place of the tile.
+     */
     const fillRects: number[][] = [];
     /** The `fillStyle` of each `fillRect()` call, in the order of `fillRects`. */
     const fillRectStyles: unknown[] = [];
@@ -27,7 +30,9 @@ describe("ink surface input", () => {
         drawImages.length = 0;
         now = 0;
         vi.spyOn(performance, "now").mockImplementation(() => now);
-        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => stubContext(fillRects, fillRectStyles, fills, drawImages));
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+            return stubContext(this, fillRects, fillRectStyles, fills, drawImages);
+        });
         vi.stubGlobal("Path2D", class { moveTo() {} quadraticCurveTo() {} closePath() {} });
         vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
         Element.prototype.setPointerCapture ??= () => {};
@@ -252,9 +257,10 @@ describe("ink surface input", () => {
     });
 
     it("draws each line of the paper where the view puts it, rounded on its own", async () => {
-        const lines = (calls: number[][]) => calls
-            .filter(([ , , width, height, alpha ]) => width === 400 && height === 1 && alpha < 1)
-            .map(([ , y ]) => y);
+        // Each tile draws its part of a line, so a line that crosses tiles is drawn in pieces.
+        const lines = (calls: number[][]) => [ ...new Set(clipToView(calls, 400, 300)
+            .filter(([ , , , height, alpha ]) => height === 1 && alpha < 1)
+            .map(([ , y ]) => y)) ].sort((a, b) => a - b);
         surface.destroy();
         vi.spyOn(container, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
         surface = new InkSurface(container, { onChange, onGesture, onStateChange: () => {} });
@@ -269,8 +275,8 @@ describe("ink surface input", () => {
         const zoomed = lines(fillRects);
         expect(zoomed.slice(0, 4)).toEqual([ 0, 23, 45, 67 ]);
         expect(zoomed).toContain(269);
-        // The preview frame and the settled redraw both draw them, at the same positions.
-        expect(new Set(zoomed).size).toBe(14);
+        // The tiles painted once the zoom has settled draw them, each tile at the same positions.
+        expect(zoomed.length).toBe(14);
     });
 
     it("shows a view, or the whole content, around the middle of the container", () => {
@@ -365,7 +371,8 @@ describe("ink surface input", () => {
         fillRects.length = 0;
         surface.showView({ x: 397, y: 0, zoom: 0.25 });
         const sheets = fillRects.filter(([ , , width, height, alpha ]) => alpha === 1 && width === 199 && height < 300);
-        expect(sheets.map(([ x, y, , height ]) => [ x, y, height ])).toEqual([ [ 101, 150, 281 ] ]);
+        // Each tile that the sheet reaches fills it whole, at the same place.
+        expect([ ...new Set(sheets.map(([ x, y, , height ]) => [ x, y, height ].join()) ) ]).toEqual([ "101,150,281" ]);
     });
 
     it("puts the pages on the background of the note list, or on a tint of the text color", () => {
@@ -376,11 +383,11 @@ describe("ink surface input", () => {
         container.style.setProperty("--note-list-view-content-background", "rgba(0, 0, 0, 0.2)");
         surface = new InkSurface(container, { onChange, onGesture, onStateChange });
         surface.load({ version: 2, paper: "blank", layout: "pages", strokes: [] });
-        // The fills across the whole view, over the page's own background.
+        // The fills across the whole tile that covers the view, over the page's own background.
         const desk = () => fillRects
             .map(([ x, y, width, height, alpha ], index) => ({ x, y, width, height, alpha, style: fillRectStyles[index] }))
             .filter(({ x, y, width, height, style }) =>
-                x === 0 && y === 0 && width === 400 && height === 300 && style !== "rgb(255, 255, 255)")
+                x === 0 && y === 0 && width >= 400 && height >= 300 && style !== "rgb(255, 255, 255)")
             .map(({ style, alpha }) => [ style, alpha ]);
 
         fillRects.length = 0;
@@ -580,7 +587,7 @@ describe("ink surface input", () => {
         fillRects.length = 0;
         surface.refreshTheme();
         expect(fills).toEqual([ "rgb(240, 240, 240)" ]);
-        expect(fillRects[0]).toEqual([ 0, 0, 400, 300, 1 ]);
+        expect(clipToView(fillRects, 400, 300)[0]).toEqual([ 0, 0, 400, 300, 1 ]);
 
         // The stroke being drawn takes the new color as well.
         surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [] });
@@ -1140,11 +1147,15 @@ describe("ink surface input", () => {
  * calls are recorded in `fillRects` with their `fillStyle` in `fillRectStyles`, and the `fillStyle`
  * of `fill()` calls in `fills`.
  */
-function stubContext(fillRects: number[][], fillRectStyles: unknown[], fills: unknown[], drawImages: unknown[][]) {
+function stubContext(
+    canvas: HTMLCanvasElement, fillRects: number[][], fillRectStyles: unknown[], fills: unknown[], drawImages: unknown[][]
+) {
     const target: Record<string | symbol, unknown> = { globalAlpha: 1 };
     target.drawImage = (...args: unknown[]) => drawImages.push(args);
     target.fillRect = (x: number, y: number, width: number, height: number) => {
-        fillRects.push([ x, y, width, height, target.globalAlpha as number ]);
+        const offset = getViewOffset(canvas);
+        if (!offset) return;
+        fillRects.push([ x + offset.x, y + offset.y, width, height, target.globalAlpha as number ]);
         fillRectStyles.push(target.fillStyle);
     };
     target.fill = () => fills.push(target.fillStyle);
@@ -1155,6 +1166,34 @@ function stubContext(fillRects: number[][], fillRectStyles: unknown[], fills: un
             return true;
         }
     }) as unknown as CanvasRenderingContext2D;
+}
+
+/**
+ * Where the view shows the origin of `canvas`, in pixels: for a tile, where its generation and its
+ * place in it put it, and `undefined` for a tile scaled to the view, such as one of the underlay.
+ */
+function getViewOffset(canvas: HTMLCanvasElement) {
+    const generation = canvas.parentElement;
+    if (!generation?.classList.contains("handwriting-tile-generation")) return { x: 0, y: 0 };
+    const translate = generation.style.transform.match(/^translate\((-?[\d.]+)px, (-?[\d.]+)px\)$/);
+    if (!translate) return undefined;
+    return {
+        x: parseFloat(canvas.style.left) + Number(translate[1]),
+        y: parseFloat(canvas.style.top) + Number(translate[2])
+    };
+}
+
+/** The part of each of `rects` inside a view of `width` by `height`, without those outside it. */
+function clipToView(rects: number[][], width: number, height: number) {
+    const clipped: number[][] = [];
+    for (const [ x, y, rectWidth, rectHeight, ...rest ] of rects) {
+        const left = Math.max(0, x);
+        const top = Math.max(0, y);
+        const right = Math.min(width, x + rectWidth);
+        const bottom = Math.min(height, y + rectHeight);
+        if (right > left && bottom > top) clipped.push([ left, top, right - left, bottom - top, ...rest ]);
+    }
+    return clipped;
 }
 
 function nextFrame() {
