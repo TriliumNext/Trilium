@@ -2,8 +2,8 @@
  * @module
  *
  * The body template of a webhook: JSON whose string values contain placeholders, `{{title}}` and
- * the other fields of the payload, and `{{secret.<name>}}` for a secret value of the secrets
- * file. A send fills them in and writes the body with `JSON.stringify()`.
+ * the other fields of the payload, and `{{secret.<name>}}` for a secret value of the address. A
+ * send fills them in and writes the body with `JSON.stringify()`.
  */
 import {
     NOTIFICATION_TEMPLATE_FIELDS,

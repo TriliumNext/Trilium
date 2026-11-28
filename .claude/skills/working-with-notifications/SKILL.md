@@ -135,7 +135,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `packages/trilium-core/src/services/notifications/channels/` | channel types and registry, script channels, payload, body template, forwarder |
 | `packages/trilium-core/src/routes/api/notifications.ts` | the notification routes, `STATUS_OF_CODE` |
 | `packages/trilium-core/src/routes/api/notification_channels.ts` | the channel routes |
-| `apps/server/src/services/notifications/` | the webhook type, its secrets file, the delivery record file |
+| `apps/server/src/services/notifications/` | the webhook type, its credentials in the keyring, the delivery record file |
 | `apps/client/src/services/notifications.ts` | the client store, `NotificationRequestError` |
 | `apps/client/src/services/notification_display.ts` | text, icon, shown actions, `runNotificationAction()` (lazy) |
 | `apps/client/src/services/notification_channels.ts` | the frontend channel runner and the card's requests (lazy) |

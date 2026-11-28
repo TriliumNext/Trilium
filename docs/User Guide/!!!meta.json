@@ -10280,6 +10280,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "d5QBXHlmyrSF",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "d5QBXHlmyrSF"
+                            ],
+                            "title": "Keyring",
+                            "notePosition": 210,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "keyring",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-key",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Keyring.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "ivYnonVFBxbQ",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -12265,6 +12299,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "e2SOG45X5ca2",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "e2SOG45X5ca2"
+                            ],
+                            "title": "Secrets in scripts",
+                            "notePosition": 140,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "secrets",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-lock-alt",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Secrets in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "cNpC0ITcfX0N",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -12272,7 +12340,7 @@
                                 "cNpC0ITcfX0N"
                             ],
                             "title": "Breaking changes",
-                            "notePosition": 140,
+                            "notePosition": 150,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "book",
@@ -12503,7 +12571,7 @@
                                 "fiHicjpHjIRJ"
                             ],
                             "title": "Security",
-                            "notePosition": 150,
+                            "notePosition": 160,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

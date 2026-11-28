@@ -5,11 +5,14 @@ import { transform } from "sucrase";
 import type Becca from "../becca/becca-interface.js";
 import type BNote from "../becca/entities/bnote.js";
 import type { ApiParams } from "./backend_script_api_interface.js";
+import { getCrypto } from "./encryption/crypto.js";
+import { getKeyring } from "./keyring/keyring.js";
+import type { ScriptSecretRun } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
 import ScriptContext from "./script_context.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { getContext } from "./context.js";
-import { unwrapStringOrBuffer } from "./utils/binary.js";
+import { encodeBase64, unwrapStringOrBuffer } from "./utils/binary.js";
 import ws from "./ws.js";
 
 export interface Bundle {
@@ -19,6 +22,11 @@ export interface Bundle {
     html: string;
     allNotes?: BNote[];
     allNoteIds?: string[];
+    /**
+     * The digest of the record of a backend bundle loaded from the database, which an approval
+     * of its secrets names.
+     */
+    digest?: string;
 }
 
 function executeNote(note: BNote, apiParams: ApiParams) {
@@ -102,13 +110,25 @@ export function runBundle(bundle: Bundle, apiParams: ApiParams = {}) {
     const script = `function() {\r
 ${bundle.script}\r
 }`;
-    const ctx = new ScriptContext(bundle.allNotes || [], apiParams);
+    const ctx = new ScriptContext(bundle.allNotes || [], apiParams, getSecretRun(bundle));
 
     try {
         return execute(ctx, script);
     } finally {
         getContext().set("componentId", originalComponentId);
     }
+}
+
+/** The facts that `api.secrets` of a run checks. A bundle without a digest runs without secrets. */
+function getSecretRun(bundle: Bundle): ScriptSecretRun | undefined {
+    if (!bundle.note || bundle.digest === undefined) {
+        return undefined;
+    }
+    return {
+        noteId: bundle.note.noteId,
+        digest: bundle.digest,
+        installation: getKeyring().getStatus().installation
+    };
 }
 
 /**
@@ -367,7 +387,10 @@ return module.exports;
     return bundle;
 }
 
-/** The bundle of a record, with the notes that `collectScriptRecord()` collected for it. */
+/**
+ * The bundle of a record, with the notes that `collectScriptRecord()` collected for it. A backend
+ * root that has no override and is no repeat also gets the digest of its record.
+ */
 export function toBundle(
     record: ScriptRecordNote,
     notes: ReadonlyMap<string, BNote | null>,
@@ -383,12 +406,22 @@ export function toBundle(
             allNotes.push(note);
         }
     }
-    return {
+    const bundle: Bundle = {
         note: notes.get(record.noteId) ?? undefined,
         script: built.script,
         html: built.html,
         allNotes
     };
+    if (scriptEnv === "backend" && root && overrideContent === null && !record.isRepeat) {
+        bundle.digest = digestOfRecord(record);
+    }
+    return bundle;
+}
+
+/** The SHA-512 of a script's record, in base64url: what an approval of its secrets names. */
+export function digestOfRecord(record: ScriptRecordNote): string {
+    const digest = getCrypto().createHash("sha512", JSON.stringify(record));
+    return encodeBase64(digest).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 /**

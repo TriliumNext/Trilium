@@ -59,7 +59,9 @@ const MARKERS = {
     erasedNotification: "MARKERERASEDNOTIFICATION",
     channelSetting: "MARKER-CHANNEL-SETTING",
     channelBuiltInLabel: "MARKER-CHANNEL-ICON",
-    disabledChannelSetting: "MARKER-DISABLED-CHANNEL-SETTING"
+    disabledChannelSetting: "MARKER-DISABLED-CHANNEL-SETTING",
+    keyringName: "MARKER-KEYRING-NAME",
+    keyringValue: "MARKER-KEYRING-VALUE"
 };
 
 /** The tables of notifications, and the entity name of each that syncs. */
@@ -105,6 +107,9 @@ function openLiveDatabase() {
         .run(MARKERS.openIdUser, MARKERS.openIdUser, MARKERS.openIdUser);
     db.prepare("INSERT INTO sessions (id, data, expires) VALUES (?, ?, 0)")
         .run("session1", MARKERS.session);
+    db.prepare(/*sql*/`INSERT INTO keyring (owner, name, keyId, value, revision, utcDateModified)
+        VALUES ('trilium:notifications', ?, 'keyId1', ?, 1, '2026-01-01')`)
+        .run(MARKERS.keyringName, Buffer.from(MARKERS.keyringValue.repeat(100)));
     insertNotificationRows(db);
 
     return db;
@@ -277,6 +282,7 @@ describe("createAnonymizedCopy", () => {
             expect(value("encryptedRecoveryCodes")).toBe("false");
             expect(count("user_data")).toBe(0);
             expect(count("sessions")).toBe(0);
+            expect(count("keyring")).toBe(0);
             for (const table of NOTIFICATION_TABLES) {
                 expect(count(table), table).toBe(0);
             }

@@ -12,12 +12,6 @@
         margin-bottom: 1rem;
     }
 
-    .notification-channel-review-text {
-        margin: 0;
-        max-height: 20em;
-        overflow-y: auto;
-    }
-
     .notification-channel-changes {
         display: flex;
         flex-direction: column;
@@ -47,4 +41,10 @@
         white-space: pre-wrap;
         overflow-wrap: anywhere;
     }
+}
+
+.script-review .script-review-text {
+    margin: 0;
+    max-height: 20em;
+    overflow-y: auto;
 }

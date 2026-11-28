@@ -2,12 +2,13 @@
  * @module
  *
  * The secrets of the webhook channels: the URL, the headers, the signing secret and the secret
- * values of each, kept in `notification-channel-secrets.json` in the data directory and never in
- * the database. Every change goes through one queue that writes the whole file, and the entries
- * are kept in memory after the first read and after each write.
+ * values of each, one item of the keyring per channel, owned by `trilium:notifications`. The checks
+ * of the forwarder read the entries synchronously, so they are kept in memory after each read and
+ * write, and count as absent once the keyring starts another installation.
  */
 import {
     type NotificationChannelSecretView,
+    type NotificationErrorCode,
     type NotificationWebhookNetwork,
     WEBHOOK_MAX_HEADERS,
     WEBHOOK_MAX_VALUES,
@@ -15,8 +16,10 @@ import {
 } from "@triliumnext/commons";
 import {
     date_utils as dateUtils,
+    events as eventService,
+    getKeyring,
     getLog,
-    options as optionService,
+    KeyringError,
     utils
 } from "@triliumnext/core";
 import {
@@ -28,19 +31,11 @@ import {
     registerChannelTypeLoader
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
-import fs from "fs";
-import path from "path";
 
 import config from "../config.js";
-import dataDir from "../data_dir.js";
-import {
-    getErrorCode,
-    readFileIfExists,
-    syncFolder,
-    writeFileAtomically
-} from "./delivery_record_file.js";
 
-const SECRETS_FILE_NAME = "notification-channel-secrets.json";
+/** The owner of the items of the webhooks in the keyring. Each item is named by its channel. */
+export const SECRETS_OWNER = "trilium:notifications";
 const PUBLIC_ONLY: NotificationWebhookNetwork = { allowPrivate: false, allowLoopback: false };
 /** The name of a secret value, the `<name>` of `{{secret.<name>}}` in a body template. */
 const VALUE_NAME = /^[A-Za-z0-9_]{1,64}$/;
@@ -59,8 +54,16 @@ const LABEL_MAX_BYTES = 1024;
 const PUT_FIELDS = new Set([
     "url", "headers", "network", "signingSecret", "values", "label", "template", "expected"
 ]);
+/** The codes of the keyring that the secret route answers as they are. */
+const KEYRING_CODES: Partial<Record<string, NotificationErrorCode>> = {
+    "stale": "stale-revision",
+    "locked": "keyring-locked",
+    "unavailable": "keyring-unavailable",
+    "too-large": "too-large",
+    "invalid-input": "invalid-input"
+};
 
-/** The entry of a channel in the secrets file. */
+/** The entry of a channel in the keyring. */
 export interface NotificationSecretEntry {
     url: string;
     /** By name as entered; two names that differ in case only are one header. */
@@ -76,9 +79,7 @@ export interface NotificationSecretEntry {
     changedAt: string;
     /** The SHA-256 of the template that the credentials were entered for, in hex. */
     templateHash: string;
-    /** The `documentId` of the database that the entry was entered for. */
-    documentId: string;
-    /** One higher at every change of the entry. */
+    /** The revision of the item in the keyring, one higher at every change. */
     version: number;
 }
 
@@ -95,37 +96,35 @@ export interface SecretChange {
     templateHash?: string;
 }
 
-interface SecretsFile {
-    entries: Map<string, NotificationSecretEntry>;
-    /** The last version of each channel whose entry was removed, so that no version repeats. */
-    removedVersions: Map<string, number>;
-}
-
-/** The file as JSON: arrays of pairs, so that no name becomes a key of an object. */
-interface StoredSecrets {
-    entries: StoredEntry[];
-    removed: { channelId: string; version: number }[];
-}
-
-interface StoredEntry extends Omit<NotificationSecretEntry, "headers" | "values"> {
-    channelId: string;
+/** The value of an item, as JSON: arrays of pairs, so that no name becomes a key of an object. */
+interface StoredEntry extends Omit<SecretEntryFields, "headers" | "values"> {
+    v: 1;
     headers: [ string, string ][];
     values: [ string, string ][];
 }
 
-let secrets: SecretsFile | null = null;
+/** The entries in memory, with the installation of the keyring that they were read in. */
+interface LoadedSecrets {
+    installation: string;
+    entries: Map<string, NotificationSecretEntry>;
+}
+
+let loaded: LoadedSecrets | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
 /**
  * Registers the webhook type through a loader, so that its module loads when the channels start,
- * once the secrets file is in memory.
+ * once the entries are in memory. A database that opens later, a restored one among them, has its
+ * entries read again.
  */
 export function registerWebhookChannelType() {
+    eventService.subscribe(eventService.DB_INITIALIZED, () => void reloadNotificationSecrets());
     registerChannelTypeLoader(async () => {
         try {
             await loadNotificationSecrets();
-        } catch {
-            getLog().error(`${SECRETS_FILE_NAME} cannot be read, so no webhook has an address.`);
+        } catch (e) {
+            getLog().error("The webhooks have no address: their secrets cannot be read from the "
+                + `keyring: ${describeError(e)}.`);
         }
         const { webhookChannelType } = await import("./webhook.js");
         return [ webhookChannelType ];
@@ -133,48 +132,52 @@ export function registerWebhookChannelType() {
 }
 
 /**
- * Reads the secrets file into memory, unless it is there already.
+ * Reads the entry of every channel from the keyring into memory.
  *
- * @throws when the file exists and cannot be read.
+ * @throws NotificationError with the code of the keyring's refusal.
  */
 export async function loadNotificationSecrets(): Promise<void> {
-    await loadSecrets();
+    await enqueue(readEntries);
 }
 
 /**
- * The entry of a channel, from memory: `null` when none is set, when the file is not read yet,
- * or when the entry was entered for the database of another document.
+ * The entry of a channel, from memory: `null` when none is set, when the entries are not read
+ * yet, or when the keyring started another installation since they were read.
  */
 export function getSecretEntry(channelId: string): NotificationSecretEntry | null {
-    return getOwnEntry(secrets?.entries.get(channelId));
+    if (!loaded || loaded.installation !== getKeyring().getStatus().installation) {
+        return null;
+    }
+    return loaded.entries.get(channelId) ?? null;
 }
 
 /**
  * What the secret route shows of a channel's entry: names, never a value or part of the URL.
  *
- * @throws when the file exists and cannot be read.
+ * @throws NotificationError with the code of the keyring's refusal.
  */
-export async function getSecretView(channelId: string): Promise<NotificationChannelSecretView> {
-    const file = await loadSecrets();
-    const entry = getOwnEntry(file.entries.get(channelId));
-    const common = { version: getVersion(file, channelId), isNetworkAllowed: isNetworkAllowed() };
-    if (!entry) {
+export function getSecretView(channelId: string): Promise<NotificationChannelSecretView> {
+    return enqueue(async () => {
+        const { entry, version } = await readEntry(channelId);
+        const common = { version, isNetworkAllowed: isNetworkAllowed() };
+        if (!entry) {
+            return {
+                ...common, isSet: false, headers: [], values: [], hasSigningSecret: false,
+                network: PUBLIC_ONLY, templateHash: hashTemplate(undefined)
+            };
+        }
         return {
-            ...common, isSet: false, headers: [], values: [], hasSigningSecret: false,
-            network: PUBLIC_ONLY, templateHash: hashTemplate(undefined)
+            ...common,
+            isSet: true,
+            label: entry.label,
+            headers: [ ...entry.headers.keys() ],
+            values: [ ...entry.values.keys() ],
+            hasSigningSecret: entry.signingSecret !== undefined,
+            network: entry.network,
+            changedAt: entry.changedAt,
+            templateHash: entry.templateHash
         };
-    }
-    return {
-        ...common,
-        isSet: true,
-        label: entry.label,
-        headers: [ ...entry.headers.keys() ],
-        values: [ ...entry.values.keys() ],
-        hasSigningSecret: entry.signingSecret !== undefined,
-        network: entry.network,
-        changedAt: entry.changedAt,
-        templateHash: entry.templateHash
-    };
+    });
 }
 
 /**
@@ -215,10 +218,11 @@ export function parseSecretDelete(body: unknown): { expected: number } {
 /**
  * The fields of an entry after a `PUT`. With a URL the change replaces the whole entry, so that
  * nothing entered for one address is sent to another; without a URL, it changes the fields that
- * it includes.
+ * it includes and keeps the template, since a template can name another receiver.
  *
- * @throws NotificationError `not-found` without a URL where no entry is set, and `invalid-input`
- *         for more than ten headers or ten values.
+ * @throws NotificationError `not-found` without a URL where no entry is set, `address-required`
+ *         without a URL for another template, and `invalid-input` for more than ten headers or
+ *         ten values.
  */
 export function applySecretPut(
     current: NotificationSecretEntry | null,
@@ -234,12 +238,14 @@ export function applySecretPut(
             label: change.label || undefined,
             configurationId: utils.randomString(16),
             changedAt: dateUtils.utcNowDateTime(),
-            templateHash: change.templateHash ?? hashTemplate(undefined),
-            documentId: optionService.getOption("documentId")
+            templateHash: change.templateHash ?? hashTemplate(undefined)
         };
     }
     if (!current) {
         throw new NotificationError("not-found");
+    }
+    if (change.templateHash !== undefined && change.templateHash !== current.templateHash) {
+        throw new NotificationError("address-required");
     }
 
     const headers = new Map(current.headers);
@@ -273,19 +279,18 @@ export function applySecretPut(
         signingSecret: change.signingSecret === undefined
             ? current.signingSecret
             : change.signingSecret ?? undefined,
-        label: change.label === undefined ? current.label : change.label || undefined,
-        templateHash: change.templateHash ?? current.templateHash
+        label: change.label === undefined ? current.label : change.label || undefined
     };
 }
 
 /**
- * Changes the entry of a channel through the queue when `expected` is its version, 0 for none:
- * writes the fields that `change` returns, or removes the entry for `null`. Settles after the
- * rename, with the file in memory and the listeners of address changes notified.
+ * Changes the entry of a channel when `expected` is its version, 0 for none: writes the fields
+ * that `change` returns, or removes the entry for `null`. Settles after the write, with the
+ * entries in memory and the listeners of address changes notified.
  *
  * @param change receives the entry of the open database, or `null`.
- * @throws NotificationError `stale-revision` for another version, and `not-found` for a removal
- *         where no entry is set.
+ * @throws NotificationError `stale-revision` for another version, `not-found` for a removal
+ *         where no entry is set, and the code of the keyring's refusal.
  */
 export async function changeSecretEntry(
     channelId: string,
@@ -293,57 +298,34 @@ export async function changeSecretEntry(
     change: (current: NotificationSecretEntry | null) => SecretEntryFields | null
 ): Promise<NotificationSecretEntry | null> {
     const entry = await enqueue(async () => {
-        const file = await readSecretsFile();
-        const version = getVersion(file, channelId);
+        const keyring = getKeyring();
+        if (!isLoadedHere()) {
+            await readEntries();
+        }
+        const { entry: current, version } = await readEntry(channelId);
         if (expected !== version) {
             throw new NotificationError("stale-revision");
         }
-
-        const stored = file.entries.get(channelId);
-        const fields = change(getOwnEntry(stored));
-        if (fields) {
-            file.entries.set(channelId, { ...fields, version: version + 1 });
-            file.removedVersions.delete(channelId);
-        } else if (stored) {
-            file.entries.delete(channelId);
-            file.removedVersions.set(channelId, version + 1);
-        } else {
+        const fields = change(current);
+        if (!fields && !current) {
             throw new NotificationError("not-found");
         }
+        await withKeyringCodes<unknown>(() => fields
+            ? keyring.set(SECRETS_OWNER, channelId, serializeEntry(fields), { revision: version })
+            : keyring.delete(SECRETS_OWNER, channelId, { revision: version }));
 
-        await writeFileAtomically(getSecretsFilePath(), serializeSecrets(file));
-        secrets = file;
-        return file.entries.get(channelId) ?? null;
+        const written = fields ? { ...fields, version: version + 1 } : null;
+        const entries = new Map(loaded?.entries);
+        if (written) {
+            entries.set(channelId, written);
+        } else {
+            entries.delete(channelId);
+        }
+        loaded = { installation: keyring.getStatus().installation, entries };
+        return written;
     });
     notifyChannels([ channelId ]);
     return entry;
-}
-
-/**
- * Renames the secrets file, for a restore of the database, to a name that is never read again,
- * and notifies the listeners of address changes for its channels. Runs after a write in progress.
- */
-export async function setSecretsAside(): Promise<void> {
-    const channelIds = await enqueue(async () => {
-        const filePath = getSecretsFilePath();
-        if (!fs.existsSync(filePath)) {
-            secrets = emptySecrets();
-            return [];
-        }
-
-        const file = await readSecretsFile().catch(() => emptySecrets());
-        const asidePath = path.join(path.dirname(filePath),
-            `notification-channel-secrets.set-aside-${Date.now()}.json`);
-        try {
-            await fs.promises.rename(filePath, asidePath);
-        } catch (e) {
-            throw new Error(`${SECRETS_FILE_NAME} cannot be set aside: ${getErrorCode(e)}`);
-        }
-        await syncFolder(path.dirname(filePath));
-        secrets = emptySecrets();
-        return [ ...file.entries.keys() ];
-    });
-    notifyChannels(channelIds);
 }
 
 /** Whether the host lets a webhook reach the local network. */
@@ -351,9 +333,44 @@ export function isNetworkAllowed() {
     return config.Notifications.allowLocalNetworkWebhooks;
 }
 
-/** The file in memory, read through the queue the first time. */
-function loadSecrets(): Promise<SecretsFile> {
-    return enqueue(async () => (secrets ??= await readSecretsFile()));
+/**
+ * Reads the entries again for a database that opened, and notifies the listeners of the channels
+ * of both reads. A keyring that cannot be read leaves no entry in memory.
+ */
+async function reloadNotificationSecrets() {
+    const before = [ ...loaded?.entries.keys() ?? [] ];
+    try {
+        await loadNotificationSecrets();
+    } catch {
+        loaded = null;
+    }
+    notifyChannels([ ...new Set([ ...before, ...loaded?.entries.keys() ?? [] ]) ]);
+}
+
+/** Reads the entry of every channel into memory, in the installation that the read starts in. */
+async function readEntries() {
+    const keyring = getKeyring();
+    const installation = keyring.getStatus().installation;
+    const entries = new Map<string, NotificationSecretEntry>();
+    for (const channelId of await withKeyringCodes(() => keyring.getNames(SECRETS_OWNER))) {
+        const { entry } = await readEntry(channelId);
+        if (entry) {
+            entries.set(channelId, entry);
+        }
+    }
+    loaded = { installation, entries };
+}
+
+/** The entry of a channel and the revision of its item, 0 for one that never existed. */
+async function readEntry(channelId: string) {
+    const keyring = getKeyring();
+    const version = await withKeyringCodes(() => keyring.getRevision(SECRETS_OWNER, channelId));
+    const text = await withKeyringCodes(() => keyring.get(SECRETS_OWNER, channelId));
+    return { entry: text === null ? null : parseStoredEntry(text, version), version };
+}
+
+function isLoadedHere() {
+    return loaded?.installation === getKeyring().getStatus().installation;
 }
 
 /** Runs the steps one at a time. A step that fails does not stop the next. */
@@ -361,6 +378,18 @@ function enqueue<T>(step: () => Promise<T>): Promise<T> {
     const result = queue.then(step);
     queue = result.catch(() => undefined);
     return result;
+}
+
+/** Runs a call of the keyring, and turns its refusal into a code of the secret route. */
+async function withKeyringCodes<T>(call: () => Promise<T>): Promise<T> {
+    try {
+        return await call();
+    } catch (e) {
+        if (e instanceof KeyringError) {
+            throw new NotificationError(KEYRING_CODES[e.code] ?? "internal");
+        }
+        throw e;
+    }
 }
 
 /** Notifies the listeners of address changes. A listener that throws does not undo the change. */
@@ -374,97 +403,58 @@ function notifyChannels(channelIds: string[]) {
     }
 }
 
-function getSecretsFilePath() {
-    return path.join(dataDir.TRILIUM_DATA_DIR, SECRETS_FILE_NAME);
+function serializeEntry(fields: SecretEntryFields): string {
+    const stored: StoredEntry = {
+        v: 1,
+        url: fields.url,
+        headers: [ ...fields.headers ],
+        network: fields.network,
+        signingSecret: fields.signingSecret,
+        values: [ ...fields.values ],
+        label: fields.label,
+        configurationId: fields.configurationId,
+        changedAt: fields.changedAt,
+        templateHash: fields.templateHash
+    };
+    return JSON.stringify(stored);
 }
 
-/** An entry entered for the open database, or `null`. */
-function getOwnEntry(entry: NotificationSecretEntry | undefined) {
-    return entry && entry.documentId === optionService.getOptionOrNull("documentId")
-        ? entry
-        : null;
-}
-
-/** The version that a change names: the entry's, the last of a removed one, or 0. */
-function getVersion(file: SecretsFile, channelId: string) {
-    return file.entries.get(channelId)?.version ?? file.removedVersions.get(channelId) ?? 0;
-}
-
-async function readSecretsFile(): Promise<SecretsFile> {
-    const text = await readFileIfExists(getSecretsFilePath());
-    return text === null ? emptySecrets() : parseSecretsFile(text);
-}
-
-function emptySecrets(): SecretsFile {
-    return { entries: new Map(), removedVersions: new Map() };
-}
-
-/** Parses the file. No error includes its text, which contains the secrets. */
-function parseSecretsFile(text: string): SecretsFile {
+/** Parses the value of an item. One that does not parse counts as no entry. */
+function parseStoredEntry(text: string, version: number): NotificationSecretEntry | null {
     let stored: unknown;
     try {
         stored = JSON.parse(text);
     } catch {
-        stored = null;
+        return null;
     }
-    if (!isStoredSecrets(stored)) {
-        throw new Error(`${SECRETS_FILE_NAME} cannot be read: invalid`);
+    if (!isStoredEntry(stored)) {
+        return null;
     }
-
     return {
-        entries: new Map(stored.entries.map((entry) => [ entry.channelId, {
-            url: entry.url,
-            headers: new Map(entry.headers),
-            network: {
-                allowPrivate: entry.network.allowPrivate,
-                allowLoopback: entry.network.allowLoopback
-            },
-            signingSecret: entry.signingSecret,
-            values: new Map(entry.values),
-            label: entry.label,
-            configurationId: entry.configurationId,
-            changedAt: entry.changedAt,
-            templateHash: entry.templateHash,
-            documentId: entry.documentId,
-            version: entry.version
-        } ])),
-        removedVersions: new Map(stored.removed.map(({ channelId, version }) => [
-            channelId, version
-        ]))
+        url: stored.url,
+        headers: new Map(stored.headers),
+        network: {
+            allowPrivate: stored.network.allowPrivate,
+            allowLoopback: stored.network.allowLoopback
+        },
+        signingSecret: stored.signingSecret,
+        values: new Map(stored.values),
+        label: stored.label,
+        configurationId: stored.configurationId,
+        changedAt: stored.changedAt,
+        templateHash: stored.templateHash,
+        version
     };
-}
-
-function serializeSecrets(file: SecretsFile) {
-    const stored: StoredSecrets = {
-        entries: [ ...file.entries ].map(([ channelId, entry ]) => ({
-            ...entry, channelId, headers: [ ...entry.headers ], values: [ ...entry.values ]
-        })),
-        removed: [ ...file.removedVersions ].map(([ channelId, version ]) => ({
-            channelId, version
-        }))
-    };
-    return JSON.stringify(stored, null, 2);
-}
-
-function isStoredSecrets(value: unknown): value is StoredSecrets {
-    const stored = value as Partial<StoredSecrets> | null;
-    return isPlainObject(stored)
-        && Array.isArray(stored.entries) && stored.entries.every(isStoredEntry)
-        && Array.isArray(stored.removed) && stored.removed.every((removal: unknown) => {
-            const { channelId, version } = removal as Partial<StoredSecrets["removed"][number]>;
-            return typeof channelId === "string" && Number.isSafeInteger(version);
-        });
 }
 
 function isStoredEntry(value: unknown): value is StoredEntry {
     const entry = value as Partial<StoredEntry>;
-    return isPlainObject(entry)
-        && typeof entry.channelId === "string" && typeof entry.url === "string"
+    return isPlainObject(entry) && entry.v === 1
+        && typeof entry.url === "string"
         && isPairs(entry.headers) && isNetwork(entry.network)
         && isOptionalString(entry.signingSecret) && isPairs(entry.values)
         && isOptionalString(entry.label) && typeof entry.configurationId === "string"
-        && typeof entry.changedAt === "string" && typeof entry.templateHash === "string"
-        && typeof entry.documentId === "string" && Number.isSafeInteger(entry.version);
+        && typeof entry.changedAt === "string" && typeof entry.templateHash === "string";
 }
 
 function isPairs(value: unknown): value is [ string, string ][] {
@@ -484,6 +474,10 @@ function isOptionalString(value: unknown) {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function describeError(error: unknown) {
+    return error instanceof NotificationError ? error.code : "internal";
 }
 
 function parseExpected(value: unknown): number {

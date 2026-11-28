@@ -2,7 +2,7 @@
  * @module
  *
  * The webhook channel type: a `POST` of the payload, or of the body template filled in, to the
- * address of the secrets file, under the policy of `safeFetch()`.
+ * address in the keyring, under the policy of `safeFetch()`.
  */
 import type { NotificationChannelConfig, NotificationWebhookNetwork } from "@triliumnext/commons";
 import {
@@ -67,7 +67,7 @@ function checkConfig(value: unknown): NotificationChannelConfig {
 
 /**
  * Makes one attempt. The entry is read before the first `await`, so that a change of the
- * secrets file after the call cannot reach the request.
+ * address after the call cannot reach the request.
  *
  * The headers are the user's, then `Content-Type: application/json` and `Idempotency-Key` with the
  * delivery key. undici sets `Host`, `Content-Length` and `Connection`, no `Transfer-Encoding` for

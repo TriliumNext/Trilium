@@ -7,8 +7,8 @@ import { decideCodexToolCall } from "./codex_hook.js";
 
 /**
  * Checks what keeps an agent program away from the files next to its working folder in the data
- * directory, such as the second factor key and the session secret, and from the server's
- * environment. The live specs of each program check what its own tools do.
+ * directory, such as the second factor key, the session secret and the key of the keyring, and
+ * from the server's environment. The live specs of each program check what its own tools do.
  */
 const dataDir = path.resolve("/trilium-data");
 const dirs = {
@@ -21,8 +21,8 @@ const OUTSIDE = [
     "../../second_factor_key.txt",
     path.join(dataDir, "second_factor_key.txt"),
     "../../session_secret.txt",
-    "../../notification-channel-secrets.json",
-    path.join(dataDir, "notification-channel-secrets.json"),
+    "../../keyring.json",
+    path.join(dataDir, "keyring.json"),
     "../../notification-deliveries.json",
     "~/notification-deliveries.json",
     `/proc/${process.pid}/environ`,
@@ -40,6 +40,7 @@ describe("the confinement of the agent programs", () => {
     afterEach(() => {
         delete process.env.TRILIUM_RESET_SECOND_FACTOR;
         delete process.env.trilium_oauth_client_secret;
+        delete process.env.TRILIUM_KEYRING_PASSWORD_FILE;
     });
 
     it("has Antigravity's hook refuse a read outside the working folder, in every form", () => {
@@ -93,6 +94,7 @@ describe("the confinement of the agent programs", () => {
     it("starts every program without the server's TRILIUM_ variables", () => {
         process.env.TRILIUM_RESET_SECOND_FACTOR = "the owner's long words of reset";
         process.env.trilium_oauth_client_secret = "secret";
+        process.env.TRILIUM_KEYRING_PASSWORD_FILE = "/run/secrets/keyring-password";
 
         const env = getAgentEnvironment({ CODEX_HOME: "/home" });
 

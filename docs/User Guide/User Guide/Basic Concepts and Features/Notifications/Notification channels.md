@@ -8,8 +8,8 @@ A webhook sends each notification to a web address. Many push services accept th
 1.  Go to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Notifications_ and find the _Channels_ card. If you use a sync server, open Trilium on the server in a browser and set up the webhook there: only the server keeps the address of a webhook.
 2.  Press <span class="tn-icon bx bx-plus"></span> _Add webhook..._ and enter a _Title_.
 3.  Under _Body template_, press _ntfy_, _Pushover_ or _Generic JSON_ to start from a template, or leave it empty to send the notification as JSON. See _Writing a body template_ below.
-4.  Under _Address_, enter the _URL_ of the service. Put access tokens and other credentials in _Headers_ or _Secret values_, never in the template: the template syncs to all your devices, while the address and its credentials stay where you enter them.
-5.  Press _Save_ and enter your password, plus a code of your second factor if you use one.
+4.  Under _Address_, enter the _URL_ of the service. Put access tokens and other credentials in _Headers_ or _Secret values_, never in the template: the template syncs to all your devices, while the address and its credentials stay in the <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a> of the device where you enter them.
+5.  Press _Save_.
 6.  Turn on the switch of the new webhook. In the dialog, check the _Grace time_ and _Protected notes_ settings, and press _Enable_.
 7.  Press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_ and check that the test arrives.
 
@@ -25,17 +25,19 @@ A webhook sends each notification to a web address. Many push services accept th
 The _Channels_ card shows each channel with its state and how many notifications it sent, skipped or failed to send.
 
 *   To check that a webhook or a backend script channel works, press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_.
-*   To change the settings of a channel, or the template and the address of a webhook, press <span class="tn-icon bx bx-edit"></span> _Edit_. When you replace the URL of a webhook, enter the credentials for the new address, such as its headers and secret values, and send a test.
+*   To change the settings of a channel, or the template and the address of a webhook, press <span class="tn-icon bx bx-edit"></span> _Edit_. When you replace the URL or change the body template of a webhook, enter the URL and its credentials again, and send a test. This keeps a new template from sending your credentials somewhere else.
 *   To stop a channel, turn off its switch.
 *   To delete a webhook, press <span class="tn-icon bx bx-trash"></span> _Delete_. To remove a script channel, delete its note or its `#notificationChannel` label.
 
 If a channel stops forwarding on its own, for example because its script changed, Trilium raises a notification about it.
 
+If a webhook says that its body template changed, for example after an edit on another device, it sends nothing. Press _Enter credentials..._ and enter the URL and its credentials again.
+
 ## After a restore or a move
 
 After the database is restored from a backup, moved, or rolled back, Trilium pauses forwarding, so that it doesn't send old notifications again. Regular forwarding waits for your choice in the last step below, but test sends still work. To resume:
 
-1.  Check your webhooks. A restore removes their addresses, and a move can leave them behind. If a webhook shows _No address is set._, press <span class="tn-icon bx bx-edit"></span> _Edit_ and enter its URL and credentials again.
+1.  Check your webhooks. A restore brings back the addresses that the backup held, and a move to another computer leaves them behind unless the keyring moves too (see <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a>). If a webhook shows _No address is set._, press <span class="tn-icon bx bx-edit"></span> _Edit_ and enter its URL and credentials again.
 2.  If a channel shows _Enable again..._, press it, review the channel and enable it again. Until then, the channel forwards nothing, even if a test succeeds. Press _Disable_ instead if you no longer need it.
 3.  Press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_ to check each webhook.
 4.  In the _Channels_ card, press _Send what is due_ to forward the notifications that waited, or _Skip what is due_ to drop them.

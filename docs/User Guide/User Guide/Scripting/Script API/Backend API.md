@@ -240,6 +240,10 @@ The `api` global available inside **backend** script notes (`application/javascr
             <td><p><a href="#type-NotificationApi"><code>NotificationApi</code></a><br>The notifications of the bell: raise, change and dismiss them, and show transient notifications of an operation, with the script's note as their source. Each call works at once, inside the script's transaction. A script raises at most 30 notifications a minute and 500 a day, updates included. The handlers of actions run in the frontend only. A custom request handler that raises notifications lets whoever can reach its URL put text into the bell and into the channels that forward notifications.</p></td>
         </tr>
         <tr>
+            <td><code>secrets</code></td>
+            <td><p><a href="#type-SecretsApi"><code>SecretsApi</code></a><br>The secrets of the script's note in this device's keyring, for code that the user approved on this device. Name the secrets that the script uses with owned <code>#secret</code> labels, so that the options show a field for each.</p></td>
+        </tr>
+        <tr>
             <td><code>notification</code><br><em>optional</em></td>
             <td><p><a href="#type-ChannelPayload"><code>ChannelPayload</code></a><br>In a notification channel script, the notification that the attempt forwards. Absent in other scripts.</p></td>
         </tr>
@@ -1250,6 +1254,47 @@ Direct access to Trilium's SQLite database (subset of trilium-core's `SqlService
     </tbody>
 </table>
 
+## <a id="type-SecretsApi"></a>`SecretsApi`
+
+`api.secrets` of a backend script: secrets that only this device's keyring holds, owned by the script's note. A call works only for code that the user approved on this device, in the _Secrets of scripts_ options; one of changed code rejects with `not-approved`. Code that a frontend script sends with `api.runOnBackend()` gets `not-allowed`. Every refusal rejects with an error whose message is its code.
+
+Approved code is trusted with each value it reads: what it returns, logs or stores is its own doing. A value typed into a page served over plain HTTP crosses the network in clear text.
+
+<table>
+    <thead>
+        <tr>
+            <th>Member</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>get</code></td>
+            <td><pre><code class="language-application-typescript">get(name: string): Promise&lt;string | null&gt;</code></pre><p>The value, or <code>null</code> for a secret that is not set.</p></td>
+        </tr>
+        <tr>
+            <td><code>set</code></td>
+            <td><pre><code class="language-application-typescript">set(name: string, value: string, binding?: SecretBinding): Promise&lt;void&gt;</code></pre><p>Sets or replaces a secret. With a binding, <code>fetch()</code> can send it to that destination alone.</p></td>
+        </tr>
+        <tr>
+            <td><code>has</code></td>
+            <td><pre><code class="language-application-typescript">has(name: string): Promise&lt;boolean&gt;</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>delete</code></td>
+            <td><pre><code class="language-application-typescript">delete(name: string): Promise&lt;boolean&gt;</code></pre><p>Removes a secret. Resolves to whether one was set.</p></td>
+        </tr>
+        <tr>
+            <td><code>getNames</code></td>
+            <td><pre><code class="language-application-typescript">getNames(): Promise&lt;string[]&gt;</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>fetch</code></td>
+            <td><pre><code class="language-application-typescript">fetch(name: string, request: SecretRequest): Promise&lt;SecretResponse&gt;</code></pre><p>Sends a request to the destination of a secret with a binding, with the credential in the place that the binding names. At most 60 calls a minute, 30 seconds each.</p></td>
+        </tr>
+    </tbody>
+</table>
+
 ## <a id="type-DayjsInstance"></a>`DayjsInstance`
 
 A date as day.js wraps it (subset).
@@ -1593,6 +1638,40 @@ A notification of an ongoing operation, which is never stored. Its backend holds
 ```typescript
 type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">
 ```
+
+### <a id="type-SecretBinding"></a>`SecretBinding`
+
+Where `api.secrets.fetch()` sends a secret, fixed when the secret is set: a new destination needs the secret to be set again.
+
+| Property | Description |
+| --- | --- |
+| `origin` | `string`  <br>The origin that the secret goes to, such as `https://api.example.com`. |
+| `placement` | `{ header: string; prefix?: string } \| { query: string }`  <br>Where the credential goes: a header, with a `prefix` such as `Bearer` , or a query parameter. |
+| `pathPrefix`  <br>_optional_ | `string`  <br>The path that every request stays under, `/` when absent. |
+| `methods`  <br>_optional_ | `string[]`  <br>The methods that a request can use: `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE` when absent. |
+| `network`  <br>_optional_ | `{ allowPrivate: boolean; allowLoopback: boolean }`  <br>Whether the destination can be a private or a loopback address, where the server allows the local network. |
+
+### <a id="type-SecretRequest"></a>`SecretRequest`
+
+A request of `api.secrets.fetch()`, sent to the origin of the secret's binding.
+
+| Property | Description |
+| --- | --- |
+| `path` | `string`  <br>The path below the binding's prefix, with a query of its own if needed. |
+| `method`  <br>_optional_ | `string`  <br>`GET` when absent. |
+| `headers`  <br>_optional_ | `Record<string, string>`  <br>Headers other than the one of the credential, `Authorization`, `Cookie` and transport headers. |
+| `body`  <br>_optional_ | `string` |
+| `responseType`  <br>_optional_ | `"text" \| "base64"`  <br>`text` when absent; `base64` for a binary answer. |
+
+### <a id="type-SecretResponse"></a>`SecretResponse`
+
+The answer of `api.secrets.fetch()`. A redirect is not followed and has no body.
+
+| Property | Description |
+| --- | --- |
+| `status` | `number` |
+| `headers` | `Record<string, string>`  <br>Without `Location` and `Set-Cookie`. |
+| `body` | `string` |
 
 ### <a id="type-NotificationAction"></a>`NotificationAction`
 

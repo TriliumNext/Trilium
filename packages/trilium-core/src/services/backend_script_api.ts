@@ -8,8 +8,9 @@ import type {
     BackendApi as PublicBackendApi, ScriptAppInfo, ScriptBAttachment, ScriptBEtapiToken,
     ScriptBNote as PublicScriptBNote, ScriptBOption, ScriptChannelDelivery, ScriptChannelPayload,
     ScriptNotification, ScriptNotificationApi, ScriptNotificationInput, ScriptNotificationPatch,
-    ScriptRequest, ScriptResponse, ScriptSearchParams, ScriptSql, ScriptTransientNotification,
-    ScriptTransientNotificationInput
+    ScriptRequest, ScriptResponse, ScriptSearchParams, ScriptSecretBinding, ScriptSecretRequest,
+    ScriptSecretResponse, ScriptSecretsApi as PublicScriptSecretsApi, ScriptSql,
+    ScriptTransientNotification, ScriptTransientNotificationInput
 } from "@triliumnext/commons/src/lib/script_api.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity";
 import Becca from "../becca/becca-interface";
@@ -35,6 +36,10 @@ import { getBackup } from "./backup.js";
 import cloningService from "./cloning.js";
 import config from "./config.js";
 import dateNoteService from "./date_notes.js";
+import {
+    createScriptSecretsApi, type ScriptSecretRun, type ScriptSecretsApi, type SecretBinding,
+    type SecretRequest, type SecretResponse
+} from "./keyring/script_secrets.js";
 import log, { getLog } from "./log.js";
 import noteService from "./notes.js";
 import { createScriptNotificationApi } from "./notifications/script_api.js";
@@ -247,6 +252,9 @@ export interface Api {
 
     notifications: NotificationApi;
 
+    /** The secrets of the bundle's root note, for an approved bundle loaded from the database. */
+    secrets: ScriptSecretsApi;
+
     /** In a notification channel script, the notification that the attempt forwards. */
     notification?: NotificationChannelPayload;
     /** In a notification channel script, the attempt. */
@@ -270,7 +278,12 @@ export interface Api {
  *
  * @constructor
  */
-function BackendScriptApi(this: Api, currentNote: BNote, apiParams: ApiParams) {
+function BackendScriptApi(
+    this: Api,
+    currentNote: BNote,
+    apiParams: ApiParams,
+    secretRun?: ScriptSecretRun
+) {
     this.startNote = apiParams.startNote;
 
     this.currentNote = currentNote;
@@ -564,6 +577,7 @@ function BackendScriptApi(this: Api, currentNote: BNote, apiParams: ApiParams) {
     this.backupNow = (name: string) => getBackup().backupNow(name);
     this.duplicateSubtree = noteService.duplicateSubtree;
     this.notifications = createScriptNotificationApi(this.startNote?.noteId ?? currentNote.noteId);
+    this.secrets = createScriptSecretsApi(secretRun);
 
     this.__private = {
         becca
@@ -571,7 +585,7 @@ function BackendScriptApi(this: Api, currentNote: BNote, apiParams: ApiParams) {
 }
 
 export default BackendScriptApi as any as {
-    new(currentNote: BNote, apiParams: ApiParams): Api;
+    new(currentNote: BNote, apiParams: ApiParams, secretRun?: ScriptSecretRun): Api;
 };
 
 // --- Drift guards -----------------------------------------------------------
@@ -626,3 +640,10 @@ type _NotificationDrift =
 const _notificationDriftGuard: [_NotificationDrift] extends [never]
     ? true
     : _NotificationDrift = true;
+type _SecretsDrift =
+    | _Mismatch<PublicScriptSecretsApi, ScriptSecretsApi>
+    | _Mismatch<ScriptSecretBinding, SecretBinding>
+    | _Mismatch<ScriptSecretRequest, SecretRequest>
+    | _Mismatch<ScriptSecretResponse, SecretResponse>;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const _secretsDriftGuard: [_SecretsDrift] extends [never] ? true : _SecretsDrift = true;

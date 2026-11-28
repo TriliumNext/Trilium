@@ -9,6 +9,23 @@ export function getMaxMigrationVersion() {
 
 // Migrations should be kept in descending order, so the latest migration is first.
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
+    // The local table of the keyring, which has no entity changes. The statement is that of
+    // schema.sql.
+    {
+        version: 247,
+        sql: /*sql*/`
+            CREATE TABLE IF NOT EXISTS "keyring"
+            (
+                owner TEXT NOT NULL,
+                name TEXT NOT NULL,
+                keyId TEXT NOT NULL,
+                value BLOB,
+                revision INTEGER NOT NULL,
+                utcDateModified TEXT NOT NULL,
+                PRIMARY KEY (owner, name)
+            );
+        `
+    },
     // A device option added in this version. Earlier versions stored a peer's row under any name,
     // so a row with this name can come from a peer: it starts empty.
     {

@@ -22,7 +22,7 @@ import {
 
 import { executeBundleWithoutErrorHandling } from "./bundle.js";
 import { getErrorCode, NotificationRequestError, SILENT_REFUSALS } from "./notifications.js";
-import server, { type Credentials } from "./server.js";
+import server from "./server.js";
 import { randomString } from "./utils.js";
 import { logError } from "./ws.js";
 
@@ -162,18 +162,17 @@ export async function getSecret(channelId: string) {
         `${channelUrl(channelId)}/secret`));
 }
 
-export async function putSecret(
-    channelId: string, body: NotificationChannelSecretPutRequest, credentials: Credentials
-) {
-    await request(() => server.withCredentials(
-        "PUT", `${channelUrl(channelId)}/secret`, body, credentials, SILENT_REFUSALS));
+export async function putSecret(channelId: string, body: NotificationChannelSecretPutRequest) {
+    await request(() => server.put(`${channelUrl(channelId)}/secret`, body, undefined,
+        SILENT_REFUSALS));
 }
 
 export async function deleteSecret(
-    channelId: string, body: NotificationChannelSecretDeleteRequest, credentials: Credentials
+    channelId: string,
+    body: NotificationChannelSecretDeleteRequest
 ) {
-    await request(() => server.withCredentials(
-        "DELETE", `${channelUrl(channelId)}/secret`, body, credentials, SILENT_REFUSALS));
+    await request(() => server.remove(`${channelUrl(channelId)}/secret`, undefined, body,
+        SILENT_REFUSALS));
 }
 
 let profileIdPromise: Promise<string> | undefined;

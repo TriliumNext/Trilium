@@ -15,7 +15,8 @@ import { NotificationRequestError } from "../../../../services/notifications";
 /** The refusals that the card explains. Any other is shown as a failed request. */
 const EXPLAINED_REFUSALS: NotificationErrorCode[] = [
     "invalid-input", "invalid-template", "too-large", "not-found", "stale-revision", "rate-limit",
-    "not-forwarding", "password-not-set", "safe-mode", "not-runnable", "type-unavailable"
+    "not-forwarding", "keyring-locked", "keyring-unavailable", "safe-mode", "not-runnable",
+    "type-unavailable"
 ];
 
 /** The code of a failed request of the card, `internal` for one that has none. */

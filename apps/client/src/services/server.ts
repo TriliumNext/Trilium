@@ -114,7 +114,10 @@ async function getWithTimeout<T>(url: string, timeoutMs: number, componentId?: s
  * The POST counterpart of {@link getWithTimeout}. `silence` suppresses the error toast for a
  * caller that shows the failure itself.
  */
-async function postWithTimeout<T>(url: string, timeoutMs: number, data?: unknown, componentId?: string, silence?: Pick<CallOptions, "silentBadRequest">) {
+async function postWithTimeout<T>(
+    url: string, timeoutMs: number, data?: unknown, componentId?: string,
+    silence?: Pick<CallOptions, "silentBadRequest" | "silentNotFound" | "silentConflict">
+) {
     return await call<T>("POST", url, componentId, { data, timeoutMs, ...silence });
 }
 

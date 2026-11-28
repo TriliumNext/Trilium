@@ -75,7 +75,9 @@ export interface SafeFetchPolicy {
 /** A request that `safeFetch()` refused to send: for its destination, or for a redirect. */
 export class SafeFetchRefusal extends ValidationError {
 
-    constructor(readonly reason: "destination" | "redirect", message: string) {
+    /** @param status the status of a redirect that was not followed. */
+    constructor(readonly reason: "destination" | "redirect", message: string,
+        readonly status?: number) {
         super(message);
         this.name = "SafeFetchRefusal";
     }
@@ -335,7 +337,7 @@ async function safeFetch(url: string, options: RequestInit = {}, policy: SafeFet
                 // Closes the connection without reading the body of the redirect.
                 void dispatcher.destroy();
                 throw new SafeFetchRefusal("redirect",
-                    `Refusing to follow a redirect from ${currentUrl}`);
+                    `Refusing to follow a redirect from ${currentUrl}`, response.status);
             }
             const location = response.headers.get("location");
             if (!location) throw new Error("Redirect without Location header");

@@ -9,11 +9,15 @@ import {
     getSql,
     notifications,
     OLDEST_SUPPORTED_DB_VERSION,
+    options,
     sql_init as sqlInit
 } from "@triliumnext/core";
 import {
-    onAddressChanged
-} from "@triliumnext/core/src/services/notifications/channels/registry.js";
+    createUnavailableKeyring,
+    initKeyring,
+    KeyringError
+} from "@triliumnext/core/src/services/keyring/keyring.js";
+import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
 import Database from "better-sqlite3";
 import fs from "fs";
 import os from "os";
@@ -70,7 +74,6 @@ let counter = 0;
 /** The database being replaced, and the files a restore leaves beside it. */
 const DOCUMENT_FILES = [ "", "-wal", "-shm", ".pre-restore", ".restore-in-progress" ]
     .map((suffix) => `${dataDir.DOCUMENT_PATH}${suffix}`);
-const SECRETS_PATH = path.join(dataDir.TRILIUM_DATA_DIR, "notification-channel-secrets.json");
 
 beforeEach(() => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
@@ -126,15 +129,6 @@ function fileWith(content: string, name = `file-${counter++}.bin`) {
     fs.writeFileSync(filePath, content);
 
     return filePath;
-}
-
-/** An entry of the webhook secrets file, as the file stores it. */
-function storedSecretEntry(channelId: string) {
-    return {
-        channelId, url: "https://hooks.example/unguessable", headers: [], values: [],
-        network: { allowPrivate: false, allowLoopback: false }, configurationId: "configuration",
-        changedAt: "2026-01-01 00:00:00.000Z", templateHash: "", documentId: "document", version: 1
-    };
 }
 
 describe("reading what a backup file is", () => {
@@ -685,50 +679,84 @@ describe("putting a restored database in place", () => {
         expect(db.log()).toContain("finished in");
     });
 
-    it("sets the webhook secrets aside before the exchange, and tells their channels", async () => {
+    it("pauses forwarding in the delivery record before the exchange", async () => {
         const db = attachedDatabase();
-        fs.writeFileSync(SECRETS_PATH, JSON.stringify({
-            entries: [ storedSecretEntry("channelRestored") ], removed: []
-        }));
-        const told = vi.fn();
-        const stopListening = onAddressChanged(told);
-        const request = { path: validDatabase(), fileName: "backup.db", consumable: false };
+        const pause = vi.spyOn(notifications.getNotificationForwarder(), "pauseFor");
 
-        try {
-            await restoreDatabase(request);
-        } finally {
-            stopListening();
-        }
+        await restoreDatabase({ path: validDatabase(), fileName: "backup.db", consumable: false });
 
-        expect(fs.existsSync(SECRETS_PATH)).toBe(false);
-        const setAside = fs.readdirSync(dataDir.TRILIUM_DATA_DIR)
-            .filter((name) => name.startsWith("notification-channel-secrets.set-aside-"));
-        expect(setAside).toHaveLength(1);
-        expect(told).toHaveBeenCalledExactlyOnceWith("channelRestored");
-        expect(told).toHaveBeenCalledBefore(db.detach);
-        // The delivery record holds the pause before the database is replaced.
+        expect(pause).toHaveBeenCalledExactlyOnceWith("restore");
+        expect(pause).toHaveBeenCalledBefore(db.detach);
         expect(notifications.getNotificationForwarder().record.getState()?.pause?.causes)
             .toEqual([ "restore" ]);
-        fs.rmSync(path.join(dataDir.TRILIUM_DATA_DIR, setAside[0]));
     });
 
-    it("stops before the exchange when the webhook secrets cannot be set aside", async () => {
+    it("starts a keyring installation for the exchange, naming the document after it", async () => {
+        const db = attachedDatabase();
+        const keyring = new MemoryKeyring();
+        initKeyring(keyring);
+        await keyring.setDocument("documentBefore");
+        await keyring.setDeviceState("approval.one", "digest");
+        const installation = keyring.getStatus().installation;
+        const setDocument = vi.spyOn(keyring, "setDocument");
+
+        try {
+            await restoreDatabase({
+                path: validDatabase(), fileName: "backup.db", consumable: false
+            });
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
+
+        // The options are read through Becca, which holds the shared fixture here.
+        expect(setDocument.mock.calls).toEqual([ [ null ], [ options.getOption("documentId") ] ]);
+        const [ beforeExchange, afterExchange ] = setDocument.mock.invocationCallOrder;
+        expect(beforeExchange).toBeLessThan(db.detach.mock.invocationCallOrder[0]);
+        expect(afterExchange).toBeGreaterThan(db.open.mock.invocationCallOrder[0]);
+        expect(afterExchange).toBeLessThan(db.announce.mock.invocationCallOrder[0]);
+        expect(keyring.getStatus().installation).not.toBe(installation);
+        expect(await keyring.getDeviceState("approval.one")).toBeNull();
+    });
+
+    it("stops before the exchange when the keyring cannot record the replacement", async () => {
         const db = attachedDatabase();
         fs.writeFileSync(document, "the database it had");
-        fs.writeFileSync(SECRETS_PATH, JSON.stringify({ entries: [], removed: [] }));
-        vi.spyOn(fs.promises, "rename").mockRejectedValueOnce(
-            Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" }));
-        const request = { path: validDatabase(), fileName: "backup.db", consumable: false };
+        const keyring = new MemoryKeyring();
+        initKeyring(keyring);
+        vi.spyOn(keyring, "setDocument").mockRejectedValueOnce(new KeyringError("failed"));
 
-        await expect(restoreDatabase(request))
-            .rejects.toMatchObject({
-                reason: "swap-failed",
-                message: "notification-channel-secrets.json cannot be set aside: EPERM"
-            });
-
+        try {
+            await expect(restoreDatabase({
+                path: validDatabase(), fileName: "backup.db", consumable: false
+            })).rejects.toMatchObject({ reason: "swap-failed", message: "failed" });
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
         expect(db.detach).not.toHaveBeenCalled();
         expect(fs.readFileSync(document, "utf-8")).toBe("the database it had");
-        fs.rmSync(SECRETS_PATH);
+    });
+
+    it("completes a restore although the keyring cannot take its document", async () => {
+        const db = attachedDatabase();
+        const keyring = new MemoryKeyring();
+        initKeyring(keyring);
+        await keyring.setDocument("documentBefore");
+        const recordReplacement = keyring.setDocument.bind(keyring);
+        vi.spyOn(keyring, "setDocument").mockImplementation((documentId) => documentId === null
+            ? recordReplacement(null)
+            : Promise.reject(new KeyringError("failed")));
+
+        try {
+            await restoreDatabase({
+                path: validDatabase(), fileName: "backup.db", consumable: false
+            });
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
+        expect(getRestoreProgress()).toMatchObject({ stage: "done" });
+        expect(db.announce).toHaveBeenCalledWith(events.DB_INITIALIZED);
+        expect(db.log()).toContain("the keyring could not be given the restored database: failed");
+        expect(keyring.getStatus()).toMatchObject({ state: "locked", reason: "no-document" });
     });
 
     it("migrates an older locked backup it was given, and takes on the password that opened it", async () => {

@@ -9,11 +9,14 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
+import { MemoryKeyring } from "../test/memory_keyring.js";
 import contentHashService from "./content_hash.js";
 import * as cls from "./context.js";
 import { getCrypto } from "./encryption/crypto.js";
 import events from "./events.js";
 import getInstanceId from "./instance_id.js";
+import { createUnavailableKeyring, initKeyring } from "./keyring/keyring.js";
+import { approvalStateName, scriptOwnerOf } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
 import notes from "./notes.js";
 import { formatUtcDateTime, getMarkId, getNotificationId } from "./notifications/model.js";
@@ -118,6 +121,39 @@ describe("sync_update service (real DB)", () => {
         const noteId = createNote();
         apply([{ entityChange: buildEC({ entityId: noteId, isErased: true }), entity: undefined }]);
         expect(getSql().getRowOrNull("SELECT 1 FROM notes WHERE noteId = ?", [noteId])).toBeNull();
+    });
+
+    it("removes from the keyring the secrets of a note that a peer erased", async () => {
+        const documentId = optionService.getOption("documentId");
+        const keyring = new MemoryKeyring();
+        await keyring.setDocument(documentId);
+        initKeyring(keyring);
+        try {
+            const noteId = createNote();
+            const approval = approvalStateName(documentId, noteId);
+            await keyring.set(scriptOwnerOf(noteId), "token", "x");
+            await keyring.setDeviceState(approval, "digest");
+
+            apply([ {
+                entityChange: buildEC({ entityId: noteId, isErased: true }), entity: undefined
+            } ]);
+
+            await vi.waitFor(async () => expect(await keyring.getDeviceState(approval)).toBeNull());
+            expect(await keyring.getNames(scriptOwnerOf(noteId))).toEqual([]);
+
+            // The erasure of another entity leaves the keyring alone.
+            const kept = createNote();
+            const branchId = becca.getNoteOrThrow(kept).getParentBranches()[0]?.branchId ?? "";
+            await keyring.set(scriptOwnerOf(kept), "token", "x");
+            const erasure = buildEC({ entityName: "branches", entityId: branchId, isErased: true });
+            apply([ { entityChange: erasure, entity: undefined } ]);
+            const branchRow = "SELECT 1 FROM branches WHERE branchId = ?";
+            expect(getSql().getRowOrNull(branchRow, [ branchId ])).toBeNull();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(await keyring.getNames(scriptOwnerOf(kept))).toEqual([ "token" ]);
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
     });
 
     it("re-erases a note that was already erased locally", () => {

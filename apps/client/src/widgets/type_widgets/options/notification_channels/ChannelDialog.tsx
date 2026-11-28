@@ -291,13 +291,29 @@ function ReviewCard({ review }: { review: NotificationChannelReview }) {
     }
 
     return (
-        <Card
+        <ScriptReviewCard
             className="notification-channel-review"
             heading={t("notification_channels.review")}
             description={t("notification_channels.review_description")}
-        >
+            text={review.text}
+        />
+    );
+}
+
+interface ScriptReviewCardProps {
+    className: string;
+    heading: string;
+    description: string;
+    /** What a script runs: the code and the attributes of each of its notes. */
+    text: string;
+}
+
+/** The text of a script's review, as a script channel and an approval of secrets show it. */
+export function ScriptReviewCard({ className, heading, description, text }: ScriptReviewCardProps) {
+    return (
+        <Card className={`script-review ${className}`} heading={heading} description={description}>
             <CardSection noPadding>
-                <CodeBlock className="notification-channel-review-text" code={review.text} wrap />
+                <CodeBlock className="script-review-text" code={text} wrap />
             </CardSection>
         </Card>
     );

@@ -373,9 +373,9 @@ export interface NotificationChannelSecretView {
 }
 
 /**
- * `PUT /api/notification-channels/:channelId/secret`, with the password and the code in the
- * `trilium-cred` and `trilium-totp` headers. With `url` it replaces the whole entry; without,
- * it changes what it carries, a header or a value by its name, `null` removing it.
+ * `PUT /api/notification-channels/:channelId/secret`, with the signed-in session. With `url` it
+ * replaces the whole entry; without, it changes what it carries, a header or a value by its
+ * name, `null` removing it.
  */
 export interface NotificationChannelSecretPutRequest {
     url?: string;
@@ -386,7 +386,8 @@ export interface NotificationChannelSecretPutRequest {
     label?: string;
     /**
      * The body template that the credentials go with, as the dialog shows it, or `""` for the
-     * default body. The route stores its SHA-256, never the text.
+     * default body. The route stores its SHA-256, never the text. Without `url`, a template other
+     * than the entry's is refused with `address-required`, since a template can name the receiver.
      */
     template?: string;
     /** The version that the page read. Another one is refused with 409. */

@@ -98,7 +98,7 @@ describe("the review of a script channel", () => {
         };
         const dialog = await openDialog(makeChannel({ channelId: "s1", ...FOUND }));
 
-        expect(dialog.querySelector(".notification-channel-review-text code")?.textContent)
+        expect(dialog.querySelector(".script-review-text code")?.textContent)
             .toBe(text);
         expect(dialog.querySelector("img")).toBeNull();
         expect(dialog.textContent).toContain("notification_channels.runs_on_backend");
@@ -117,7 +117,7 @@ describe("the review of a script channel", () => {
         };
         const dialog = await openDialog(makeChannel({ channelId: "s1", state: "changed" }));
 
-        expect(dialog.querySelector(".notification-channel-review-text")).toBeNull();
+        expect(dialog.querySelector(".script-review-text")).toBeNull();
         const changes = [ ...dialog.querySelectorAll(".notification-channel-changes li") ];
         expect(changes).toHaveLength(1);
         expect(changes[0].textContent).toContain("notification_channels.attribute_changed");

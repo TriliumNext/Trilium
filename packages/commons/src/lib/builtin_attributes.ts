@@ -119,6 +119,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "customResourceProvider", valueType: "text", isDangerous: true },
     // Makes the note a channel that forwards notifications, once the user enables it.
     { type: "label", name: "notificationChannel", valueType: "boolean", isDangerous: true },
+    // Names a secret that the script's note uses through `api.secrets`.
+    { type: "label", name: "secret", valueType: "text" },
     { type: "label", name: "widget", valueType: "boolean", isDangerous: true },
     { type: "label", name: "workspace", valueType: "boolean" },
     { type: "label", name: "workspaceIconClass", valueType: "text" },

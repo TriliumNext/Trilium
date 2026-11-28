@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
     loadBecca: vi.fn(),
     recalculateMaxEntityChangeId: vi.fn(),
     setupMarker: { kind: "restore" },
-    setupPlatform: { name: "server" }
+    setupPlatform: { name: "server" },
+    keyring: { store: "sealed table" },
+    createServerKeyring: vi.fn()
 }));
 
 vi.mock("@triliumnext/core", async (importOriginal) => ({
@@ -38,6 +40,7 @@ vi.mock("./services/setup_marker.js", () => ({
     consumeSetupMarker: () => mocks.setupMarker,
     setupPlatform: mocks.setupPlatform
 }));
+vi.mock("./services/keyring/index.js", () => ({ createServerKeyring: mocks.createServerKeyring }));
 
 import { initializeServerCore } from "./core_init.js";
 import NodejsCryptoProvider from "./crypto_provider.js";
@@ -73,6 +76,7 @@ describe("initializeServerCore", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.createServerKeyring.mockReturnValue(mocks.keyring);
         vi.spyOn(fs, "readFileSync").mockImplementation(((file: fs.PathOrFileDescriptor, options?: unknown) => {
             if (file === dataDirs.DOCUMENT_PATH) {
                 return documentBuffer;
@@ -118,8 +122,10 @@ describe("initializeServerCore", () => {
         expect(args.platform).toBeInstanceOf(ServerPlatformProvider);
         expect(args.inAppHelp).toBeInstanceOf(NodejsInAppHelpProvider);
         expect(args.schema).toEqual(expect.stringContaining("CREATE TABLE"));
+        expect(mocks.createServerKeyring).toHaveBeenCalledExactlyOnceWith("server");
         expect(args).toMatchObject({
             config,
+            keyring: mocks.keyring,
             zipExportProviderFactory: serverZipExportProviderFactory,
             translations: initializeTranslationsWithParams,
             image: serverImageProvider,
