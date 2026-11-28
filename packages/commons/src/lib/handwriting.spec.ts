@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    adaptInkColor, decodePoints, dropRepeatedPoints, encodePoints, HANDWRITING_FORMAT_VERSION, lineToPoints, pathToPoints,
-    polygonToPoints, reflectLightness, serializeImportedHandwriting
+    adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
+    getTextBoxWidth, HANDWRITING_FORMAT_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
+    polygonToPoints, reflectLightness, serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
 describe("serializeImportedHandwriting", () => {
@@ -101,6 +102,38 @@ describe("stroke points", () => {
 
     it("drops a point that falls on the one before it at the saved precision", () => {
         expect(dropRepeatedPoints([ 0, 0, 0.1, 0.04, 0.02, 0.9, 0.1, 0, 0.5 ])).toEqual([ 0, 0, 0.1, 0.1, 0, 0.5 ]);
+    });
+});
+
+describe("buildImportedStroke", () => {
+    it("keeps the look, rounds and caps the width, and drops repeated points", () => {
+        expect(buildImportedStroke({ c: "#f00" }, 2.345, 40, [ 0, 0, 0.5, 0.01, 0, 0.5, 1, 1, 1 ]))
+            .toEqual({ c: "#f00", w: 2.35, k: 40, p: encodePoints([ 0, 0, 0.5, 1, 1, 1 ]) });
+        // The highlighter carries no sensitivity.
+        expect(buildImportedStroke({ t: "h" }, 1000, 40, [ 0, 0, 0.5 ]))
+            .toEqual({ t: "h", w: MAX_STROKE_SIZE, p: encodePoints([ 0, 0, 0.5 ]) });
+    });
+
+    it("builds nothing for a stroke of no width", () => {
+        expect(buildImportedStroke({}, 0, 100, [ 0, 0, 0.5 ])).toBeUndefined();
+        expect(buildImportedStroke({}, Number.NaN, 100, [ 0, 0, 0.5 ])).toBeUndefined();
+    });
+});
+
+describe("text boxes", () => {
+    it("estimates the width of text from its longest line", () => {
+        expect(estimateTextWidth("ab\r\nabcd\rabc\na", 10)).toBe(4 * 10 * 0.6);
+        expect(estimateTextWidth("", 10)).toBe(0);
+    });
+
+    it("pads the width of a text box and keeps it from getting too narrow", () => {
+        expect(getTextBoxWidth(200)).toBe(200 + 2 * TEXT_BOX_PADDING.x);
+        expect(getTextBoxWidth(0)).toBe(MIN_TEXT_BOX_WIDTH);
+    });
+
+    it("colors the HTML of a text box so that it adapts to the theme", () => {
+        expect(colorSpan("#123456", "<b>a</b>"))
+            .toBe(`<span style="color:#123456;--tn-color:#123456;"><b>a</b></span>`);
     });
 });
 
