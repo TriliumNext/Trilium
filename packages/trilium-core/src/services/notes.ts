@@ -1812,6 +1812,7 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         }
 
         newNote.setContent(content);
+        duplicateAttachments(origNote, newNote);
 
         for (const attribute of origNote.getOwnedAttributes()) {
             const attr = new BAttribute({
@@ -1861,6 +1862,21 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         branch: createDuplicatedBranch()
     };
 
+}
+
+/**
+ * Copies the attachments of `origNote` to `newNote`, apart from those scheduled for erasure. A
+ * canvas refers to its images by the title of the attachment, so its copies are found as they
+ * are. Content that names an attachment by its ID still names the original: for those,
+ * `checkImageAttachments()` finds the copy by its role and its blob, and rewrites the content.
+ */
+function duplicateAttachments(origNote: BNote, newNote: BNote) {
+    for (const attachment of origNote.getAttachments()) {
+        if (attachment.utcDateScheduledForErasureSince) continue;
+        const copy = attachment.copy();
+        copy.ownerId = newNote.noteId;
+        copy.setContent(attachment.getContent(), { forceSave: true });
+    }
 }
 
 function getNoteIdMapping(origNote: BNote) {
