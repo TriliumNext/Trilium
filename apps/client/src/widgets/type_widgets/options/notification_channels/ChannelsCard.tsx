@@ -465,7 +465,7 @@ function useReloadOnChannelChanges(
 
 /**
  * On the forwarding instance: when the address of each webhook last changed, as the secret route
- * reads it from the secrets file.
+ * reads it from the keyring.
  */
 function useAddressTimes(list: NotificationChannelListResponse | undefined) {
     const [ times, setTimes ] = useState<Record<string, string>>({});

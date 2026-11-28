@@ -29,6 +29,7 @@ const STATUS_OF_CODE: Partial<Record<NotificationErrorCode, number>> = {
     "stale-revision": 409,
     "not-initialized": 409,
     "not-forwarding": 409,
+    "address-required": 409,
     "keyring-locked": 409,
     "keyring-unavailable": 409,
     "internal": 500

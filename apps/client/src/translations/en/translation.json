@@ -5704,7 +5704,8 @@
       "type-unavailable": "Webhooks need a sync server.",
       "internal": "The request failed.",
       "keyring-locked": "The keyring of this device is locked, so the address cannot be read or changed. The Advanced options show why.",
-      "keyring-unavailable": "This version of Trilium has no keyring, so it keeps no address of a webhook."
+      "keyring-unavailable": "This version of Trilium has no keyring, so it keeps no address of a webhook.",
+      "address-required": "A new body template needs the address again: enter its URL and credentials, or undo the change of the template."
     },
     "enable_title": "Enable {{title}}",
     "edit_title": "Edit {{title}}",
@@ -5748,7 +5749,7 @@
     "template_set_elsewhere": "The body template is set on the sync server, together with the address.",
     "template_default": "No template: the webhook sends the notification as JSON.",
     "address": "Address",
-    "address_description": "The URL and the credentials stay on this instance, in a file of its data directory, and no page shows them again. Saving them asks for your password.",
+    "address_description": "The URL and the credentials stay in the keyring of this device, and no page shows them again.",
     "remove_address": "Remove address...",
     "url": "URL",
     "url_set": "An address is set, changed {{time}}. Enter a new one to replace it.",
@@ -5776,7 +5777,8 @@
     "entry_delete": "Delete",
     "entry_set": "Set",
     "entry_new": "New",
-    "entry_new_value": "New value"
+    "entry_new_value": "New value",
+    "template_needs_address": "The body template is not the one that the address was entered for. Enter the address again, with its credentials, since a template can send them to another receiver."
   },
   "keyring": {
     "plain_http_notice": "This page is not served over HTTPS, so what you type here crosses the network in clear text.",

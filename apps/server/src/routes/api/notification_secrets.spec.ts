@@ -180,6 +180,23 @@ describe("the secret route of a webhook channel", () => {
             /^A secret route of notification channels failed: internal\.\n\s+at /));
         expect(String(logError.mock.calls[0][0])).not.toContain("EACCES");
     });
+
+    it("refuses another template without a new address, and binds one that has it", async () => {
+        const other = "{ \"user\": \"another-user\", \"message\": \"{{secret.token}}\" }";
+        expect(await change("put", { expected: 4, values: { token: "t" }, template: other }))
+            .toMatchObject({ status: 409, body: { code: "address-required" } });
+        expect((await agent.get(SECRET_PATH).expect(200)).body)
+            .toMatchObject({ version: 4, values: [], templateHash: hashTemplate(undefined) });
+
+        expect((await change("put", { expected: 4, label: "Pager", template: "" })).body)
+            .toMatchObject({ version: 5, label: "Pager", templateHash: hashTemplate(undefined) });
+        const bound = await change("put", {
+            expected: 5, url: "https://hooks.example/z", values: { token: "t" }, template: other
+        });
+        expect(bound.body).toMatchObject({
+            version: 6, values: [ "token" ], templateHash: hashTemplate(other)
+        });
+    });
 });
 
 function change(method: "put" | "delete", body: object) {

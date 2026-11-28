@@ -91,33 +91,61 @@ afterEach(() => {
 });
 
 describe("a webhook on the forwarding instance", () => {
-    it("saves a changed template with the address, and asks for nothing more", async () => {
+    it("asks for the address again with a new template, then binds them together", async () => {
         const dialog = await openDialog(makeWebhook({ config: { template: "{}" } }));
         const template = "{\n    \"message\": \"{{title}}\"\n}";
+        expect(dialog.textContent).not.toContain("notification_channels.template_needs_address");
         await type(templateBox(dialog), template);
+        expect(dialog.textContent).toContain("notification_channels.template_needs_address");
         await submit(dialog);
 
+        expect(sentRoutes()).toEqual([]);
+        expect(dialog.textContent).toContain("notification_channels.refusals.address-required");
+
+        await type(textBox(dialog, "webhook-url"), "https://ntfy.example/alerts");
+        expect(dialog.textContent).not.toContain("notification_channels.template_needs_address");
+        await submit(dialog);
         expect(credentialsBoxes()).toHaveLength(0);
         expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1", PUT_SECRET ]);
         expect(bodies("PATCH notification-channels/w1")).toEqual([
             { title: "Webhook", config: { template } }
         ]);
-        expect(bodies(PUT_SECRET)).toEqual([ { template, expected: 3 } ]);
+        expect(bodies(PUT_SECRET)).toEqual([ {
+            url: "https://ntfy.example/alerts",
+            label: "ntfy on the NAS",
+            network: { allowPrivate: false, allowLoopback: false },
+            headers: {},
+            values: {},
+            template,
+            expected: 3
+        } ]);
+    });
+
+    it("says that a template changed elsewhere needs the address, and saves the rest", async () => {
+        const dialog = await openDialog(makeWebhook({ isTemplateBound: false }));
+        expect(dialog.textContent).toContain("notification_channels.template_needs_address");
+
+        await type(textBox(dialog, "webhook-title"), "Pager");
+        await type(textBox(dialog, "webhook-address-label"), "Phone");
+        await submit(dialog);
+        expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1", PUT_SECRET ]);
+        expect(bodies("PATCH notification-channels/w1")).toEqual([ { title: "Pager" } ]);
+        expect(bodies(PUT_SECRET)).toEqual([ { label: "Phone", expected: 3 } ]);
     });
 
     it("saves an address without a password set, and explains a locked keyring", async () => {
         options.set("isPasswordSet", "false");
         const dialog = await openDialog(makeWebhook());
-        await type(templateBox(dialog), "{}");
+        await type(textBox(dialog, "webhook-address-label"), "Phone");
         await submit(dialog);
-        expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1", PUT_SECRET ]);
+        expect(sentRoutes()).toEqual([ PUT_SECRET ]);
         expect(document.querySelector(".modal.webhook-dialog")).toBeNull();
 
         backend.state.routes[PUT_SECRET] = () => {
             throw JSON.stringify({ code: "keyring-locked" });
         };
         const locked = await openDialog(makeWebhook());
-        await type(templateBox(locked), "{ \"a\": 1 }");
+        await type(textBox(locked, "webhook-address-label"), "Pager");
         await submit(locked);
         expect(locked.isConnected).toBe(true);
         expect(locked.textContent).toContain("notification_channels.refusals.keyring-locked");
@@ -185,9 +213,7 @@ describe("a webhook on the forwarding instance", () => {
         expect(entryNames(dialog, "webhook-headers")).toEqual([]);
 
         await submit(dialog);
-        expect(bodies(PUT_SECRET)).toEqual([
-            { headers: { Authorization: null }, template: "", expected: 3 }
-        ]);
+        expect(bodies(PUT_SECRET)).toEqual([ { headers: { Authorization: null }, expected: 3 } ]);
     });
 
     it("starts from a known receiver's template, and names the values it lacks", async () => {
@@ -252,19 +278,25 @@ describe("a webhook on another instance", () => {
 });
 
 describe("getSecretChange", () => {
-    it("sends what changed, and a template that needs binding, but nothing for no change", () => {
+    it("sends what changed, the template only with a URL, and nothing for no change", () => {
         const secret = makeSecret();
         const edit = {
             url: "", label: "ntfy on the NAS", headers: {}, values: {},
             network: { allowPrivate: false, allowLoopback: false }
         };
 
-        expect(getSecretChange(edit, secret, false)).toBeNull();
-        expect(getSecretChange(edit, secret, true)).toEqual({});
-        expect(getSecretChange({ ...edit, label: "Phone", values: { token: null } }, secret, false))
+        expect(getSecretChange(edit, secret, "{}")).toBeNull();
+        expect(getSecretChange({ ...edit, label: "Phone", values: { token: null } }, secret, "{}"))
             .toEqual({ label: "Phone", values: { token: null } });
-        // Without an address, a template has nothing to be bound to.
-        expect(getSecretChange(edit, makeSecret({ isSet: false }), true)).toBeNull();
+        expect(getSecretChange({ ...edit, url: " https://hooks.example/a " }, secret, "{}"))
+            .toEqual({
+                url: "https://hooks.example/a", label: "ntfy on the NAS",
+                network: { allowPrivate: false, allowLoopback: false }, headers: {}, values: {},
+                template: "{}"
+            });
+        // Without an address, only a URL makes one.
+        expect(getSecretChange({ ...edit, label: "Phone" }, makeSecret({ isSet: false }), "{}"))
+            .toBeNull();
     });
 });
 

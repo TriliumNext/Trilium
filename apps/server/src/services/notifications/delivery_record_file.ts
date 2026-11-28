@@ -1,8 +1,8 @@
 /**
  * @module
  *
- * The files of the notification channels in the data directory, each written whole: the delivery
- * record of the forwarder here, and the secrets file of the webhooks through the same helpers.
+ * The delivery record of the forwarder, a file of the data directory written whole, and the
+ * helpers of such files, which the key file of the keyring uses too.
  */
 import type {
     DeliveryRecordPort

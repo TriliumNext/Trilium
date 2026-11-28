@@ -49,7 +49,7 @@ export interface AddressEdit {
     network: NotificationWebhookNetwork;
 }
 
-type SecretChange = Omit<NotificationChannelSecretPutRequest, "template" | "expected">;
+type SecretChange = Omit<NotificationChannelSecretPutRequest, "expected">;
 
 const NO_LOCAL_NETWORK: NotificationWebhookNetwork = { allowPrivate: false, allowLoopback: false };
 
@@ -73,6 +73,7 @@ export default function WebhookDialog({
     // The ID of a webhook that this dialog created, before the card lists it.
     const createdId = useRef<string | undefined>(undefined);
     const isNewAddress = edit.url.trim() !== "";
+    const isTemplateChanged = isForwarding && template !== savedTemplate;
 
     async function save() {
         if (isBusy || !title.trim()) {
@@ -83,11 +84,13 @@ export default function WebhookDialog({
             setNotice(t("notification_channels.refusals.invalid-template"));
             return;
         }
+        // A template can name another receiver, so it is bound only to an address entered with it.
+        if (isTemplateChanged && secret?.isSet && !isNewAddress) {
+            setNotice(t("notification_channels.refusals.address-required"));
+            return;
+        }
 
-        const isTemplateChanged = isForwarding && template !== savedTemplate;
-        const secretChange = isForwarding
-            ? getSecretChange(edit, secret, isTemplateChanged || channel?.isTemplateBound === false)
-            : null;
+        const secretChange = isForwarding ? getSecretChange(edit, secret, template) : null;
 
         setIsBusy(true);
         let channelId = channel?.channelId ?? createdId.current;
@@ -103,7 +106,7 @@ export default function WebhookDialog({
 
             if (secretChange) {
                 const expected = secret?.version ?? (await getSecret(channelId)).version;
-                await putSecret(channelId, { ...secretChange, template, expected });
+                await putSecret(channelId, { ...secretChange, expected });
             }
 
             const settingsChange = channel?.state === "enabled"
@@ -190,6 +193,7 @@ export default function WebhookDialog({
                     secret={secret}
                     edit={edit}
                     isNewAddress={isNewAddress}
+                    isTemplateUnbound={isTemplateChanged || channel?.isTemplateBound === false}
                     isBusy={isBusy}
                     onChange={setEdit}
                     onRemove={() => void removeAddress()}
@@ -300,13 +304,17 @@ interface AddressCardProps {
     secret: NotificationChannelSecretView | undefined;
     edit: AddressEdit;
     isNewAddress: boolean;
+    /** Whether the template of the dialog is not the one that the address was entered for. */
+    isTemplateUnbound: boolean;
     isBusy: boolean;
     onChange(edit: AddressEdit): void;
     onRemove(): void;
 }
 
 /** The write-only fields of a webhook's address, which only the forwarding instance keeps. */
-function AddressCard({ secret, edit, isNewAddress, isBusy, onChange, onRemove }: AddressCardProps) {
+function AddressCard({
+    secret, edit, isNewAddress, isTemplateUnbound, isBusy, onChange, onRemove
+}: AddressCardProps) {
     const isSet = !!secret?.isSet;
     // A new address drops what was entered for the old one, so those names are not listed.
     const keptSecret = isNewAddress ? undefined : secret;
@@ -345,9 +353,13 @@ function AddressCard({ secret, edit, isNewAddress, isBusy, onChange, onRemove }:
                 />
             </OptionCardSection>
 
-            {isNewAddress && isSet && (
+            {isSet && (isNewAddress || isTemplateUnbound) && (
                 <CardSection>
-                    <Admonition type="note">{t("notification_channels.new_address")}</Admonition>
+                    <Admonition type="note">
+                        {isNewAddress
+                            ? t("notification_channels.new_address")
+                            : t("notification_channels.template_needs_address")}
+                    </Admonition>
                 </CardSection>
             )}
 
@@ -541,15 +553,15 @@ function SecretEntries({ name, label, description, names, changes, onChange }: S
 }
 
 /**
- * The change of the address that a save sends, without its template and version, or `null` when
- * the save sends none. A change with a new URL replaces the whole entry, so it includes every field
- * of the address; one without includes only the fields that changed, and the template when it
- * needs binding.
+ * The change of the address that a save sends, without its version, or `null` when the save
+ * sends none. A change with a new URL replaces the whole entry, so it includes every field of the
+ * address and the template that the entry is bound to; one without includes only the fields that
+ * changed, and the entry keeps its template.
  */
 export function getSecretChange(
     edit: AddressEdit,
     secret: NotificationChannelSecretView | undefined,
-    isTemplateToBind: boolean
+    template: string
 ): SecretChange | null {
     const url = edit.url.trim();
     if (url) {
@@ -558,7 +570,8 @@ export function getSecretChange(
             label: edit.label,
             network: edit.network,
             headers: withoutRemovals(edit.headers),
-            values: withoutRemovals(edit.values)
+            values: withoutRemovals(edit.values),
+            template
         };
         if (edit.signingSecret) {
             change.signingSecret = edit.signingSecret;
@@ -586,7 +599,7 @@ export function getSecretChange(
         || edit.network.allowLoopback !== secret.network.allowLoopback) {
         change.network = edit.network;
     }
-    return Object.keys(change).length > 0 || isTemplateToBind ? change : null;
+    return Object.keys(change).length > 0 ? change : null;
 }
 
 function getInitialEdit(secret: NotificationChannelSecretView | undefined): AddressEdit {

@@ -218,10 +218,11 @@ export function parseSecretDelete(body: unknown): { expected: number } {
 /**
  * The fields of an entry after a `PUT`. With a URL the change replaces the whole entry, so that
  * nothing entered for one address is sent to another; without a URL, it changes the fields that
- * it includes.
+ * it includes and keeps the template, since a template can name another receiver.
  *
- * @throws NotificationError `not-found` without a URL where no entry is set, and `invalid-input`
- *         for more than ten headers or ten values.
+ * @throws NotificationError `not-found` without a URL where no entry is set, `address-required`
+ *         without a URL for another template, and `invalid-input` for more than ten headers or
+ *         ten values.
  */
 export function applySecretPut(
     current: NotificationSecretEntry | null,
@@ -242,6 +243,9 @@ export function applySecretPut(
     }
     if (!current) {
         throw new NotificationError("not-found");
+    }
+    if (change.templateHash !== undefined && change.templateHash !== current.templateHash) {
+        throw new NotificationError("address-required");
     }
 
     const headers = new Map(current.headers);
@@ -275,8 +279,7 @@ export function applySecretPut(
         signingSecret: change.signingSecret === undefined
             ? current.signingSecret
             : change.signingSecret ?? undefined,
-        label: change.label === undefined ? current.label : change.label || undefined,
-        templateHash: change.templateHash ?? current.templateHash
+        label: change.label === undefined ? current.label : change.label || undefined
     };
 }
 

@@ -278,6 +278,11 @@ export const NOTIFICATION_ERROR_CODES = [
     "rate-limit",
     /** The address of a webhook is entered on the forwarding instance only. */
     "not-forwarding",
+    /**
+     * A change of a webhook's address without a URL carries a body template other than the one
+     * that its credentials were entered for.
+     */
+    "address-required",
     /** The route asks for the password, and none is set. */
     "password-not-set",
     /** The keyring of this instance is locked, so no secret can be read or changed. */

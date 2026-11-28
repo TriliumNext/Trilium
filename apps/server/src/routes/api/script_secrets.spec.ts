@@ -109,6 +109,20 @@ describe("the routes of the secrets of scripts", () => {
             .toEqual({ code: "not-found" });
     });
 
+    it("move a secret to another destination only with a new value", async () => {
+        const note = createScript("return 5;", [ "token" ]);
+        const url = secretUrl(note, "token");
+        await put(url, { value: "first-value", binding: BINDING, expected: 0 }).expect(200);
+
+        const moved: SecretBinding = { ...BINDING, origin: "https://other.example" };
+        expect((await put(url, { binding: moved, expected: 1 }).expect(400)).body)
+            .toEqual({ code: "invalid-input" });
+        await put(url, { value: "second-value", binding: moved, expected: 1 }).expect(200);
+        const stored = await keyring.get(scriptOwnerOf(note.noteId), "token") ?? "";
+        expect(parseStoredSecret(stored)).toEqual({ value: "second-value", binding: moved });
+        expect(stored).not.toContain("first-value");
+    });
+
     it("refuse a malformed change, an unknown note and a secret over the limit", async () => {
         const note = createScript("return 2;");
         const url = secretUrl(note, "token");

@@ -425,14 +425,13 @@ describe("a change of the secret route", () => {
         expect(applySecretPut(current, changeOf({
             headers: new Map([ [ "X-B", null ], [ "X-Missing", null ] ]),
             values: new Map([ [ "token", null ], [ "user", "u2" ], [ "extra", "e" ] ]),
-            signingSecret: null, label: "", network: { allowPrivate: true, allowLoopback: true },
-            templateHash: "new-hash"
+            signingSecret: null, label: "", network: { allowPrivate: true, allowLoopback: true }
         }))).toEqual({
             ...current,
             headers: new Map([ [ "Authorization", "old" ], [ "X-A", "a" ] ]),
             values: new Map([ [ "user", "u2" ], [ "extra", "e" ] ]),
             signingSecret: undefined, label: undefined,
-            network: { allowPrivate: true, allowLoopback: true }, templateHash: "new-hash"
+            network: { allowPrivate: true, allowLoopback: true }
         });
         expect(applySecretPut(current, changeOf({ signingSecret: "new", label: "New" })))
             .toMatchObject({ signingSecret: "new", label: "New", url: current.url });
@@ -444,6 +443,26 @@ describe("a change of the secret route", () => {
         expect(codeOf(() => applySecretPut(current, changeOf({
             values: new Map(Object.entries(manyOf(9, "more")))
         })))).toBe("invalid-input");
+    });
+
+    it("binds another template only with a new URL, so no stored secret follows it", () => {
+        const bound = "{ \"user\": \"{{secret.user}}\", \"message\": \"{{title}}\" }";
+        const other = "{ \"user\": \"another-user\", \"message\": \"{{secret.token}}\" }";
+        const current = entryOf({ templateHash: hashTemplate(bound) });
+
+        expect(applySecretPut(current, changeOf({
+            label: "Phone", templateHash: hashTemplate(bound)
+        }))).toEqual({ ...current, label: "Phone" });
+        expect(codeOf(() => applySecretPut(current, changeOf({
+            values: new Map([ [ "user", "u2" ] ]), templateHash: hashTemplate(other)
+        })))).toBe("address-required");
+
+        expect(applySecretPut(current, changeOf({
+            url: ADDRESS, templateHash: hashTemplate(other)
+        }))).toMatchObject({
+            headers: new Map(), values: new Map(), signingSecret: undefined,
+            templateHash: hashTemplate(other)
+        });
     });
 });
 
