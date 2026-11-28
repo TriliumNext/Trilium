@@ -219,6 +219,9 @@ jobs:
       - name: Install Electron's system libraries
         run: pnpm exec playwright install-deps chromium
 
+      - name: Download Electron
+        run: pnpm --filter desktop exec node -e "require('electron')"
+
       - name: Desktop end-to-end tests
         run: xvfb-run --auto-servernum pnpm --filter desktop e2e
 
