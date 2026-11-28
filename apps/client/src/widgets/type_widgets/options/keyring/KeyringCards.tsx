@@ -180,10 +180,11 @@ function KeyringStatusSections({ status: response }: { status: KeyringStatusResp
                 {store === "sealed-table" ? t("keyring.stores.sealed-table") : store}
             </span>
         </OptionCardSection>
-        <OptionCardSection label={t("keyring.key")}>
+        <OptionCardSection className="keyring-key" label={t("keyring.key")}>
             <span className="keyring-value">
                 {protector ? t(`keyring.protectors.${protector}`) : t("keyring.no_key")}
             </span>
+            <HelpButton helpPage="d5QBXHlmyrSF" />
         </OptionCardSection>
         <OptionCardSection
             label={t("keyring.items")}

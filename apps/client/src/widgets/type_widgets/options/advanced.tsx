@@ -16,9 +16,9 @@ import KeyringCards from "./keyring/KeyringCards";
 export default function AdvancedSettings() {
     return <>
         <OptionsPageHeader />
-        <KeyringCards />
         <ExperimentalOptions />
         <AdvancedSyncOptions />
+        <KeyringCards />
     </>;
 }
 

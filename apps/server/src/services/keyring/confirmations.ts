@@ -379,7 +379,7 @@ export function describeApproval(subject: ApprovalSubject, revision: number,
         revision,
         installation,
         text,
-        summary: `approve the bundle of ${subject.owner}`,
+        summary: `approve the code of ${subject.owner}`,
         hasProtectedNote: subject.hasProtectedNote
     };
 }

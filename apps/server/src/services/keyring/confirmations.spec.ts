@@ -241,8 +241,7 @@ describe("the console authority", () => {
             `Ticket ${published.id}`,
             "",
             "Reset the keyring of this device.",
-            "Items that it removes: 3. Approvals that it removes: 1. "
-                + "The key of the keyring goes too.",
+            "Secrets to delete: 3. Approvals to delete: 1. The key is deleted too.",
             ""
         ].join("\n"));
         expect(write).toHaveBeenCalledExactlyOnceWith([
@@ -407,7 +406,7 @@ describe("the texts of the operations", () => {
             approvalName: "approval:x",
             revision: 3,
             installation: "installationA",
-            summary: "approve the bundle of script:noteA",
+            summary: "approve the code of script:noteA",
             hasProtectedNote: true,
             text: [
                 "Approve the code of script:noteA to use its secrets on this device.",
@@ -427,11 +426,11 @@ describe("the texts of the operations", () => {
             kind: "reset",
             installation: "installationA",
             summary: "reset the keyring",
-            text: "Reset the keyring of this device.\nItems that it removes: 4. Approvals that it "
-                + "removes: 2. The key of the keyring goes too."
+            text: "Reset the keyring of this device.\nSecrets to delete: 4. "
+                + "Approvals to delete: 2. The key is deleted too."
         });
         expect(describeReset("installationA", null).text).toBe("Reset the keyring of this "
-            + "device.\nIt removes every item, every approval and the key of the keyring.");
+            + "device.\nThis deletes the key and all secrets and approvals.");
     });
 
     it("write a text that a note chose on one line of at most 200 characters", () => {
@@ -471,7 +470,7 @@ function approvalOperation(noteId: string, fields: Partial<ApprovalOperation> = 
         revision: 0,
         installation: keyring.getStatus().installation,
         text: `Approve ${noteId}`,
-        summary: `approve the bundle of script:${noteId}`,
+        summary: `approve the code of script:${noteId}`,
         hasProtectedNote: false,
         ...fields
     };

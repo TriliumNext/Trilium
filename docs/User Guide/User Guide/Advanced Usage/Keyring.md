@@ -18,9 +18,15 @@ Keep `keyring.json` safe. Without it, the secrets can't be opened.
 
 ## Protecting the key
 
-On the desktop, your operating system's keyring protects the key. There is nothing to set up. If the operating system has no keyring, such as Linux without GNOME Keyring or KWallet, Trilium keeps the key unprotected in `keyring.json`. You can then protect it with a password, as on a server. The _Key_ row of the _Keyring_ card shows which protection is in use.
+The _Key_ row of the _Keyring_ card shows how the key is protected:
 
-On a server, `keyring.json` holds the key without protection by default. Anyone who can read the data directory can then open your secrets. To prevent this, protect the key with a password:
+*   _Key file_: nothing protects the key. Anyone who can read the data directory can open your secrets.
+*   _Password_: a password protects the key.
+*   _Operating system keyring_: the keyring of your operating system protects the key.
+
+On the desktop, your operating system's keyring protects the key. There is nothing to set up. If the operating system has no keyring, such as Linux without GNOME Keyring or KWallet, Trilium keeps the key unprotected in `keyring.json`. You can then protect it with a password, as on a server.
+
+On a server, the key has no protection by default, and the row shows _Key file_. To protect the key with a password:
 
 1.  Choose a password of at least 8 characters.
 2.  Put it in the `TRILIUM_KEYRING_PASSWORD` environment variable. Or put it in a file, and set `TRILIUM_KEYRING_PASSWORD_FILE` to the path of that file.
@@ -79,25 +85,25 @@ Trilium reads these variables from the environment only, not from `config.ini`.
 Approving a script and resetting the keyring need a confirmation on the device itself. This way, a script or a web page can't do them on its own. You have 5 minutes to confirm.
 
 *   **On the desktop**, a window shows what you confirm, and a dialog asks you to confirm it. Press _Approve_ or _Reset_. If you didn't ask for it, press _Cancel_.
-*   **On a server**, Trilium prints a code on its output. It also writes what you confirm to a file in the data directory. Read the file, then type the code in the dialog and press _Confirm_.
+*   **On a server**, Trilium prints a code in its console. It also writes what you confirm to a file in the data directory. Read the file, then type the code in the dialog and press _Confirm_.
 
-The output of the server looks like this:
+The console of the server looks like this:
 
 ```
 Keyring: a change waits for confirmation.
-  Change:  approve the bundle of script:pBSaiS1dhWJr
+  Change:  approve the code of script:pBSaiS1dhWJr
   Review:  keyring-confirm-W5AQ7KXN3B2M.txt
   Code:    9TQH4MZ2XC
 ```
 
-With [Docker](../Installation%20%26%20Setup/Server%20Installation/1.%20Installing%20the%20server/Using%20Docker.md), run `docker compose logs trilium` to see the output. The file is in the `trilium-data` folder.
+With [Docker](../Installation%20%26%20Setup/Server%20Installation/1.%20Installing%20the%20server/Using%20Docker.md), run `docker compose logs trilium` to see the console. The file is in the `trilium-data` folder.
 
 ### Confirming in the page
 
-If you can't read the output of the server, start it with `TRILIUM_KEYRING_CONFIRMATION=page`. The dialog then asks for your Trilium password, and for a code of the [second factor](../Installation%20%26%20Setup/Server%20Installation/Multi-factor%20authentication%20with%20TOTP.md) if you use one.
+If you can't read the console of the server, start it with `TRILIUM_KEYRING_CONFIRMATION=page`. The dialog then asks for your Trilium password, and for a code of the [second factor](../Installation%20%26%20Setup/Server%20Installation/Multi-factor%20authentication%20with%20TOTP.md) if you use one.
 
 > [!WARNING]
-> With `page`, scripts in the page and sync peers that know your password can confirm too. Prefer the code on the output when you can read it.
+> With `page`, scripts in the page and sync peers that know your password can confirm too. Prefer the code from the console when you can read it.
 
 ## When the keyring is locked
 
@@ -123,7 +129,7 @@ A reset removes every secret, every approval and the key of this device. Use it 
 A key that the operating system protects opens only on its own computer. To move it:
 
 1.  On the old computer, start Trilium once with `TRILIUM_KEYRING_PASSWORD` set, for example from a terminal.
-2.  Check that the _Key_ row of the _Keyring_ card says _Protected by the password in TRILIUM\_KEYRING\_PASSWORD_.
+2.  Check that the _Key_ row of the _Keyring_ card says _Password_.
 3.  Copy `keyring.json` and the database to the new computer.
 4.  On the new computer, start Trilium once with the same `TRILIUM_KEYRING_PASSWORD` and with `TRILIUM_KEYRING_PROTECTOR=os`. The operating system then protects the key again. After that, Trilium no longer needs either variable.
 

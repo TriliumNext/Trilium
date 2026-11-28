@@ -102,8 +102,8 @@ describe("api.secrets of a run", () => {
             id: `trilium:keyring:approval:${waiting.noteId}`,
             category: "general",
             attentionLevel: "medium",
-            title: "A script waits for the approval of its secrets",
-            description: expect.stringContaining("the keyring of the server,"),
+            title: "A script needs approval to use its secrets",
+            description: expect.stringContaining("isn't approved on the server."),
             link: "#root/_hidden/_options/_optionsAdvanced"
         }), KEYRING_PRODUCER);
         expect(create.mock.results[0]?.value).toMatchObject({ outcome: "new" });
@@ -121,7 +121,7 @@ describe("api.secrets of a run", () => {
         await expectCode(createScriptSecretsApi(await createRun("d", false)).get("x"),
             "not-approved");
         expect(create).toHaveBeenCalledWith(expect.objectContaining({
-            description: expect.stringContaining("the keyring of the desktop app,")
+            description: expect.stringContaining("isn't approved on the desktop app.")
         }), KEYRING_PRODUCER);
     });
 

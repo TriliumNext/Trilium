@@ -184,8 +184,8 @@ describe("the routes of the keyring", () => {
         const ticket = await requestTicket({ kind: "reset" });
         const review = fs.readFileSync(path.join(dataDir.TRILIUM_DATA_DIR, ticket.fileName ?? ""),
             "utf-8");
-        expect(review).toContain(`Items that it removes: ${before.itemCount}. `
-            + `Approvals that it removes: ${approvals.length}.`);
+        expect(review).toContain(`Secrets to delete: ${before.itemCount}. `
+            + `Approvals to delete: ${approvals.length}.`);
         const { body: after } = await confirm(ticket, { code: codeOf(ticket) }).expect(200);
         expect(after).toMatchObject({ itemCount: 0, status: { state: "uninitialized" } });
         expect(after.status.installation).not.toBe(before.status.installation);
@@ -199,8 +199,7 @@ describe("the routes of the keyring", () => {
         const ticket = await requestTicket({ kind: "reset" });
         const review = fs.readFileSync(path.join(dataDir.TRILIUM_DATA_DIR, ticket.fileName ?? ""),
             "utf-8");
-        expect(review)
-            .toContain("It removes every item, every approval and the key of the keyring.");
+        expect(review).toContain("This deletes the key and all secrets and approvals.");
         expect((await agent.get("/api/keyring/status").expect(200)).body.itemCount).toBe(0);
     });
 

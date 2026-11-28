@@ -95,9 +95,9 @@ describe("createServerKeyring", () => {
             attentionLevel: "high",
             icon: "bx bx-lock-alt",
             title: "Stored secrets cannot be used",
-            description: "The keyring of the server is locked, so webhooks and scripts that use "
-                + "its secrets fail. The environment variables of the keyring contradict each "
-                + "other. The Advanced options show the keyring.",
+            description: "The keyring of the server is locked, so webhooks and scripts can't use "
+                + "its secrets. The keyring's environment variables conflict with each other. "
+                + "The keyring is in the Advanced options.",
             link: "#root/_hidden/_options/_optionsAdvanced"
         });
     });
@@ -118,9 +118,9 @@ describe("raiseLockedNotice", () => {
         raiseLockedNotice({ state: "locked", reason: "password-missing", installation: "I1",
             store: "sealed-table" }, "desktop");
         expect(lockedNotice("desktop")?.description).toBe("The keyring of the desktop app Lab is "
-            + "locked, so webhooks and scripts that use its secrets fail. Its key is protected "
-            + "by a password, and TRILIUM_KEYRING_PASSWORD is not set. The Advanced options "
-            + "show the keyring.");
+            + "locked, so webhooks and scripts can't use its secrets. The key is protected by a "
+            + "password, but TRILIUM_KEYRING_PASSWORD isn't set. The keyring is in the Advanced "
+            + "options.");
 
         raiseLockedNotice({ state: "locked", reason: "key-missing", installation: "I1",
             store: "sealed-table" }, "server");

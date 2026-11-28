@@ -68,9 +68,10 @@ const cardHeadings = () => [ ...host.querySelectorAll(".tn-card-heading") ].map(
 const featureSwitches = () => [ ...host.querySelectorAll<HTMLInputElement>("input.switch-toggle") ];
 
 describe("the advanced options", () => {
-    it("open with the cards of the keyring, below the header", () => {
+    it("end with the cards of the keyring", () => {
         open();
-        expect(host.querySelector(".header-stub + .keyring-cards-stub")).not.toBeNull();
+        expect(host.firstElementChild?.className).toBe("header-stub");
+        expect(host.lastElementChild?.className).toBe("keyring-cards-stub");
     });
 });
 

@@ -161,15 +161,23 @@ describe("the keyring card", () => {
         expect(card?.querySelector(".keyring-state.uninitialized")).not.toBeNull();
     });
 
-    it("opens the help page of each card", async () => {
+    it("opens the help page of each card, and of the key", async () => {
         backend.state.routes = {
-            "GET keyring/status": statusOf({ state: "unlocked" }),
+            "GET keyring/status": statusOf({ state: "unlocked", protector: "file" }),
             "GET script-secrets": { owners: [] }
         };
         const container = await renderCards();
-        await click(container.querySelector(".keyring-card .bx-help-circle"));
+        const card = container.querySelector(".keyring-card");
+        const keyRow = card?.querySelector(".keyring-key");
+        expect(keyRow?.querySelector(".keyring-value")?.textContent)
+            .toBe("keyring.protectors.file");
+
+        await click(card?.querySelector(".tn-card-heading-actions .bx-help-circle") ?? null);
+        await click(keyRow?.querySelector(".bx-help-circle") ?? null);
         await click(container.querySelector(".script-secrets-card .bx-help-circle"));
-        expect(mocks.openHelp.mock.calls).toEqual([ [ "d5QBXHlmyrSF" ], [ "e2SOG45X5ca2" ] ]);
+        expect(mocks.openHelp.mock.calls).toEqual([
+            [ "d5QBXHlmyrSF" ], [ "d5QBXHlmyrSF" ], [ "e2SOG45X5ca2" ]
+        ]);
     });
 
     it("resets the keyring once the device confirms it, and loads both cards again", async () => {
