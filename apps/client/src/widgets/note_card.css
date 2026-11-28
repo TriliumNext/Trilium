@@ -35,7 +35,7 @@
 }
 
 /* The same defaults for a dark theme. On `:root` so that a theme's own `:root` rule overrides them. */
-:where(:root:has(> body.dark-theme)) {
+:where(:root:has(> body.dark-theme), :root.theme-dark) {
   --board-item-background-saturation: 21%;
   --board-item-background-lightness: 32%;
 

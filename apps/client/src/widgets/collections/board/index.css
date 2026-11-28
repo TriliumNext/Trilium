@@ -80,7 +80,7 @@
 }
 
 /* The same defaults for a dark theme. On `:root` so that a theme's own `:root` rule overrides them. */
-:where(:root:has(> body.dark-theme)) {
+:where(:root:has(> body.dark-theme), :root.theme-dark) {
   --board-limit-exceeded-background: #e57373;
   --board-limit-exceeded-outline: #e5737380;
   --board-column-background: #3b3b3b;
