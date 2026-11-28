@@ -97,7 +97,7 @@ export default function HandwritingToolbar({
                     onInsertPdf={onInsertPdf}
                     onInsertNote={onInsertNote}
                 />
-                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded">
+                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
                     <FormDropdownSubmenu icon="bx bx-file-blank" title={t("handwriting.layout")}>
                         {INK_LAYOUTS.map((layout) => (
                             <FormListItem
@@ -255,7 +255,7 @@ interface InsertMenuProps {
  */
 export function InsertMenu({ onInsertImage, onInsertPdf, onInsertNote }: InsertMenuProps) {
     return (
-        <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus">
+        <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus" menuIndicator>
             <FormListItem icon="bx bx-image-add" onClick={onInsertImage}>{t("handwriting.insert_image")}</FormListItem>
             <FormListItem icon="bx bxs-file-pdf" onClick={onInsertPdf}>{t("handwriting.insert_pdf")}</FormListItem>
             <FormListItem icon="bx bx-note" onClick={onInsertNote}>{t("handwriting.insert_note")}</FormListItem>

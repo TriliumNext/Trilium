@@ -35,7 +35,7 @@ describe("InsertMenu", () => {
 
         const toggle = host.querySelector<HTMLButtonElement>(".tn-overlay-control-dropdown > button");
         expect(toggle?.getAttribute("aria-label")).toBe("handwriting.insert");
-        expect(toggle?.classList.contains("bx-plus")).toBe(true);
+        expect(toggle?.querySelector(".bx-plus")).not.toBeNull();
 
         await act(async () => toggle?.click());
         const items = await vi.waitFor(() => {
