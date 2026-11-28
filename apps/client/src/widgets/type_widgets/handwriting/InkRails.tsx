@@ -4,6 +4,7 @@ import type { CSSProperties } from "preact";
 import { useRef } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import { AUTO_COLOR, type InkTool } from "./ink_document";
 import { ERASER_MODES, type EraserMode } from "./ink_surface";
@@ -13,34 +14,28 @@ export interface InkSettings {
     size: number;
 }
 
-/** The colors and the three thicknesses each tool offers. Its first color and middle thickness are its default. */
+/** The names of the hues of `DEFAULT_COLOR_PALETTE`, the colors that a note can be given. */
+const HUE_NAMES = [
+    "red", "orange", "yellow", "light_green", "green", "aquamarine", "cyan", "light_blue", "blue", "purple", "pink"
+];
+const HUES = DEFAULT_COLOR_PALETTE.map((color, index) => ({ color, name: HUE_NAMES[index] }));
+
+/** The colors and the three thicknesses each tool offers, the middle thickness its default. */
 const INK_PRESETS: Record<InkTool, { colors: { color: string, name: string }[], sizes: number[] }> = {
     pen: {
-        colors: [
-            { color: AUTO_COLOR, name: "text" },
-            { color: "#e64d4d", name: "red" },
-            { color: "#4d99e6", name: "blue" },
-            { color: "#4dae4d", name: "green" },
-            { color: "#994de6", name: "purple" }
-        ],
+        colors: [ { color: AUTO_COLOR, name: "text" }, ...HUES ],
         sizes: [ 1.5, 3, 6 ]
     },
     highlighter: {
-        colors: [
-            { color: "#facc15", name: "yellow" },
-            { color: "#99e64d", name: "green" },
-            { color: "#e64db3", name: "pink" },
-            { color: "#4de5e6", name: "cyan" },
-            { color: "#e6994d", name: "orange" }
-        ],
+        colors: HUES,
         sizes: [ 2, 4, 8 ]
     }
 };
 const SIZE_NAMES = [ "fine", "medium", "bold" ];
 
 export const DEFAULT_INK_SETTINGS: Record<InkTool, InkSettings> = {
-    pen: { color: INK_PRESETS.pen.colors[0].color, size: INK_PRESETS.pen.sizes[1] },
-    highlighter: { color: INK_PRESETS.highlighter.colors[0].color, size: INK_PRESETS.highlighter.sizes[1] }
+    pen: { color: AUTO_COLOR, size: INK_PRESETS.pen.sizes[1] },
+    highlighter: { color: DEFAULT_COLOR_PALETTE[HUE_NAMES.indexOf("yellow")], size: INK_PRESETS.highlighter.sizes[1] }
 };
 export const MIN_SIZE = 1;
 export const MAX_SIZE = 12;
