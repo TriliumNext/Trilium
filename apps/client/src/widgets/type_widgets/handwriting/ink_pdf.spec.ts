@@ -1,6 +1,7 @@
+import { PAGE_HEIGHT } from "@triliumnext/commons/src/lib/handwriting.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PAGE_HEIGHT, PageLayout, type SheetSpec } from "./ink_document";
+import { PageLayout, type SheetSpec } from "./ink_document";
 import PdfLayer, { fitPage, MAX_PAGE_PIXELS, type PdfPages, toSheetSize } from "./ink_pdf";
 
 describe("PDF layer", () => {

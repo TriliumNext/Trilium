@@ -6,10 +6,10 @@ import noteService from "../../services/notes.js";
 import protectedSessionService from "../protected_session.js";
 import type TaskContext from "../task_context.js";
 import type { File } from "./common.js";
+import { convertDrawing } from "./drawing.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
-import { convertRnote, isRnoteFile, RNOTE_EXTENSION, saveRnoteImages, serializeRnote } from "./rnote.js";
 import importUtils, { importedAttributeName } from "./utils.js";
 import { getNoteTitle } from "../utils/index.js";
 import { sanitizeHtml } from "../sanitizer.js";
@@ -78,8 +78,8 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
         return importCustomType(taskContext, file, parentNote, "spreadsheet", mime);
     }
 
-    if (taskContext?.data?.drawingImportedAsHandwriting && isRnoteFile(file.originalname)) {
-        const note = importRnote(taskContext, file, parentNote);
+    if (taskContext?.data?.drawingImportedAsHandwriting) {
+        const note = importDrawing(taskContext, file, parentNote);
         if (note) return note;
     }
 
@@ -169,26 +169,26 @@ function importCustomType(taskContext: TaskContext<"importNotes">, file: File, p
 }
 
 /**
- * Imports an RNote document as a handwriting note, with its images as attachments of the note.
- * Returns `undefined` for a file that `convertRnote()` cannot read or that holds nothing a
- * handwriting note can, which is then imported as a file.
+ * Imports an RNote or Xournal++ document as a handwriting note, with its images as attachments of
+ * the note. Returns `undefined` for another file, and for one that `convertDrawing()` cannot read
+ * or that holds nothing a handwriting note can, which is then imported as a file.
  */
-function importRnote(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
-    const converted = convertRnote(wrapStringOrBuffer(file.buffer));
+function importDrawing(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
+    const converted = convertDrawing(file.originalname, wrapStringOrBuffer(file.buffer));
     if (!converted) return undefined;
 
     const { note } = noteService.createNewNote({
         parentNoteId: parentNote.noteId,
-        title: getNoteTitle(file.originalname.slice(0, -RNOTE_EXTENSION.length), !!taskContext.data?.replaceUnderscoresWithSpaces),
-        content: serializeRnote(converted),
+        title: getNoteTitle(converted.name, !!taskContext.data?.replaceUnderscoresWithSpaces),
+        content: converted.content,
         type: "code",
         mime: HANDWRITING_MIME,
         isProtected: parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable()
     });
     note.addLabel("originalFileName", file.originalname);
 
-    if (converted.images.length) {
-        note.setContent(saveRnoteImages(note, converted, !!taskContext.data?.shrinkImages));
+    if (converted.hasImages) {
+        note.setContent(converted.saveImages(note, !!taskContext.data?.shrinkImages));
     }
 
     const skipped = Object.entries(converted.skipped).map(([ kind, count ]) => `${count} ${kind}`);

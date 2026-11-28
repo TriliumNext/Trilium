@@ -1,0 +1,130 @@
+import { decodePoints } from "@triliumnext/commons";
+import { gzipSync, strToU8 } from "fflate";
+import { describe, expect, it } from "vitest";
+
+import { convertXournal, serializeXournal } from "./xournal.js";
+
+/** A page of 600 by 300 points: a sheet of 800 by 400 world units, 3 units left of an A4 one. */
+const PAGE = `<page width="600" height="300"><background type="solid" color="#ffffffff" style="lined"/>`;
+const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4));
+const PDF = btoa("%PDF-1.5\n");
+/** The pressure of a stroke of one width, as a saved stroke holds it. */
+const EVEN = 128 / 255;
+
+function xopp(body: string) {
+    return gzipSync(strToU8(`<?xml version="1.0" standalone="no"?>\n<xournal creator="Xournal++ 1.2.3" fileversion="4">`
+        + `<title>Xournal++ document</title><preview>${PNG}</preview>${body}</xournal>`));
+}
+
+function stroke(points: string, attributes = `tool="pen" color="#000000ff" width="1.5"`) {
+    return `<stroke ${attributes}>${points}</stroke>`;
+}
+
+function convert(file: Uint8Array) {
+    const converted = convertXournal(file);
+    if (!converted) throw new Error("The file was not converted.");
+    const urls = converted.images.map((_, index) => `api/attachments/a${index}/image/image.png`);
+    const document = JSON.parse(serializeXournal(converted, urls));
+    const objects: Record<string, unknown>[] = document.objects;
+    return {
+        conversion: converted,
+        skipped: converted.skipped,
+        document,
+        strokes: objects.filter(({ o }) => o === undefined).map(({ id, p, ...look }) => ({ ...look, points: decodePoints(p as number[]) })),
+        placed: objects.filter(({ o }) => o === "image").map(({ o, id, ...image }) => image),
+        texts: objects.filter(({ o }) => o === "text").map(({ o, ...text }) => text)
+    };
+}
+
+describe("convertXournal", () => {
+    it("lays the pages out as sheets of their size and keeps the ink where it is on them", () => {
+        const { document, strokes, skipped } = convert(xopp(
+            `${PAGE}<layer>${stroke("0 0 30 15")}</layer><layer>${stroke("3 0 3 3")}</layer></page>`
+            + `<page width="300" height="600"><background type="pdf" domain="attach" filename="bg.pdf" pageno="1ll"/>`
+            + `<layer>${stroke("30 15 60 15")}</layer></page>`
+            + `<page width="600" height="300"><background type="solid" color="#ffffffff" style="graph"/><layer/></page>`
+        ));
+        expect(document).toMatchObject({
+            paper: "ruled", layout: "pages", sheets: [ [ 800, 400 ], [ 400, 800 ], [ 800, 400 ] ]
+        });
+        // Points become world units, 4/3 of a point. A sheet is centered on an A4 sheet, 794 units
+        // wide, and lies 24 units under the one before it.
+        expect(strokes.map(({ points }) => points)).toEqual([
+            [ -3, 0, EVEN, 37, 20, EVEN ],
+            [ 1, 0, EVEN, 1, 4, EVEN ],
+            [ 237, 444, EVEN, 277, 444, EVEN ]
+        ]);
+        // The page of a PDF lies on its sheet in Xournal++ only, as the PDF is a file of its own.
+        expect(skipped).toEqual({ "PDF background": 1 });
+
+        const paper = (style: string) => convert(xopp(
+            `<page width="600" height="300"><background type="solid" color="#ffffffff" style="${style}"/>`
+            + `<layer>${stroke("0 0")}</layer></page>`
+        )).document.paper;
+        expect([ "plain", "lined", "ruled", "staves", "graph", "isograph", "dotted", "isodotted", "other" ].map(paper))
+            .toEqual([ "blank", "ruled", "ruled", "ruled", "grid", "grid", "dots", "dots", "blank" ]);
+    });
+
+    it("keeps the tool, the color and the width of each stroke, and the pressure it was drawn at", () => {
+        const { strokes, skipped } = convert(xopp(`${PAGE}<layer>${[
+            stroke("0 0 3 0"),
+            stroke("0 0 3 0", `tool="pen" color="#3333ccff" width="0.75"`),
+            stroke("0 0 3 0", `tool="highlighter" color="#ffff007f" width="9"`),
+            // A width of 3, and the width of each segment.
+            stroke("0 0 3 0 6 0", `tool="pen" color="#000000ff" width="3 1.5 3"`),
+            // A color of Xournal, by its name.
+            stroke("0 0 3 0", `tool="pen" color="red" width="1.5"`),
+            stroke("0 0 3 0", `tool="eraser" color="white" width="6"`),
+            stroke("0 0 3", `tool="pen" color="#000000ff" width="1.5"`),
+            stroke("0 0 3 0", `tool="pen" color="#000000ff" width="0"`)
+        ].join("")}</layer></page>`));
+
+        expect(strokes.map(({ points, ...look }) => look)).toEqual([
+            { w: 2, k: 0 },
+            { c: "#3333cc", w: 1, k: 0 },
+            { t: "h", c: "#ffff00", w: 12 },
+            { w: 2, k: 100 },
+            { c: "#ff0000", w: 2, k: 0 }
+        ]);
+        // A point has the width of the segment that starts there, and the last one that of the last segment.
+        expect(strokes[3].points).toEqual([ -3, 0, EVEN, 1, 0, 1, 5, 0, 1 ]);
+        expect(skipped).toEqual({ eraser: 1, stroke: 2 });
+    });
+
+    it("turns typed text into text boxes and keeps the pictures", () => {
+        const converted = convert(xopp(`${PAGE}<layer>`
+            + `<image left="30" top="15" right="60" bottom="45">${PNG}</image>`
+            + `<text font="Sans" size="12" x="30" y="15" color="#000000ff">Hi</text>`
+            + `<text font="Liberation Serif Bold Italic" size="9" x="0" y="150" color="#ff0000ff">a &amp; &lt;b&gt;\nlonger line</text>`
+            + `<teximage text="x^2" left="0" top="0" right="15" bottom="15">${PNG}</teximage>`
+            + `<teximage text="\\LaTeX" left="0" top="0" right="15" bottom="15">${PDF}</teximage>`
+            + `<image left="0" top="0" right="15" bottom="15">AAAA!=</image>`
+            + `<text font="Sans" size="12" x="0" y="0" color="#000000ff">  </text>`
+            + `</layer></page>`));
+
+        expect(converted.placed).toEqual([
+            { url: "api/attachments/a0/image/image.png", x: 37, y: 20, w: 40, h: 40 },
+            { url: "api/attachments/a1/image/image.png", x: -3, y: 0, w: 20, h: 20 }
+        ]);
+        expect(converted.texts).toEqual([
+            { id: "xournal1", x: 29, y: 16, w: 80, s: 16, html: "<p>Hi</p>" },
+            {
+                id: "xournal2", x: -11, y: 196, w: 95.2, s: 12,
+                html: "<p><span style=\"color:#ff0000;--tn-color:#ff0000;\"><strong><i>a &amp; &lt;b&gt;<br>longer line</i></strong></span></p>"
+            }
+        ]);
+        expect(converted.skipped).toEqual({ "LaTeX formula": 1, image: 1, text: 1 });
+        // The pictures are kept as they are.
+        const png = [ ...atob(PNG) ].map((character) => character.charCodeAt(0));
+        expect(converted.conversion.images.map((image) => [ ...image.data ])).toEqual([ png, png ]);
+    });
+
+    it("returns nothing for a file that is not a Xournal++ document or holds nothing it can convert", () => {
+        expect(convertXournal(strToU8("not gzipped"))).toBeUndefined();
+        expect(convertXournal(gzipSync(strToU8("<html></html>")))).toBeUndefined();
+        expect(convertXournal(xopp(`${PAGE}<layer/></page>`))).toBeUndefined();
+        // Xournal++ also reads a document that is not compressed.
+        expect(convertXournal(strToU8(`<?xml version="1.0"?><xournal>${PAGE}<layer>${stroke("0 0")}</layer></page></xournal>`)))
+            .toBeDefined();
+    });
+});

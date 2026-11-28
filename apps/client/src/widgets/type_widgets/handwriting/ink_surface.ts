@@ -1,11 +1,11 @@
-import { adaptInkColor } from "@triliumnext/commons/src/lib/handwriting.js";
+import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import { isIOS } from "../../../services/utils";
 import {
     AUTO_COLOR, type Bounds, createImage, createStroke, DEFAULT_PRESSURE_SENSITIVITY, getStrokePath,
     HIGHLIGHTER_ALPHA, type InkDocument, type InkImage, type InkLayout, type InkTextBox, type InkTool,
-    type InkView, MAX_SHEETS, type OpaqueObject, PAGE_GAP,
-    getPdfUrls, PAGE_HEIGHT, PAGE_WIDTH, PageLayout, type PaperStyle, type SheetSpec, serializeInkDocument, serializeStroke, splitStroke, type Stroke,
+    type InkView, MAX_SHEETS, type OpaqueObject,
+    getPdfUrls, PageLayout, type PaperStyle, type SheetSpec, serializeInkDocument, serializeStroke, splitStroke, type Stroke,
     strokeHitsSegment, StrokeIndex
 } from "./ink_document";
 import ImageLayer, { type Picture, placeImage } from "./ink_images";

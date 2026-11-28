@@ -1,6 +1,6 @@
 import type { SerializedStroke } from "@triliumnext/commons";
 import {
-    decodePoints, encodePoints, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE
+    decodePoints, encodePoints, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH
 } from "@triliumnext/commons/src/lib/handwriting.js";
 import { getStroke, getStrokeOutlinePoints, type StrokePoint } from "perfect-freehand";
 
@@ -12,11 +12,6 @@ export type PaperStyle = (typeof PAPER_STYLES)[number];
 /** Whether the note is a column of pages, or a canvas without bounds. */
 export const INK_LAYOUTS = [ "pages", "infinite" ] as const;
 export type InkLayout = (typeof INK_LAYOUTS)[number];
-
-/** The size of a page (A4 at 96 dpi) and the gap between two pages, in world units. */
-export const PAGE_WIDTH = 794;
-export const PAGE_HEIGHT = 1123;
-export const PAGE_GAP = 24;
 
 /** The shortest and the longest side of a sheet with a size of its own, and how many a note holds. */
 export const MIN_SHEET_SIDE = 16;

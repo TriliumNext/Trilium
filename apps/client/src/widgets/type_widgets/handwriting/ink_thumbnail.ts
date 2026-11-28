@@ -1,6 +1,7 @@
+import { PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
+
 import {
-    AUTO_COLOR, type Bounds, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, PAGE_HEIGHT,
-    PAGE_WIDTH, type Stroke
+    AUTO_COLOR, type Bounds, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, type Stroke
 } from "./ink_document";
 import type { Picture } from "./ink_images";
 import { drawTextBox, type MeasuredTextBox } from "./ink_text";

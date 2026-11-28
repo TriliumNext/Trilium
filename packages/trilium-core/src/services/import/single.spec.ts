@@ -360,6 +360,38 @@ describe("importSingleFile dispatch", () => {
         expect(off.importedNote).toMatchObject({ type: "file", title: "Off.rnote" });
     });
 
+    it("imports a Xournal++ document as a handwriting note in pages, with its images", async () => {
+        const xopp = (layer: string) => Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="600" height="300">`
+            + `<background type="solid" color="#ffffffff" style="graph"/><layer>${layer}</layer></page></xournal>`
+        )));
+        const line = `<stroke tool="pen" color="#ff0000ff" width="1.5">0 0 30 0</stroke>`;
+        // One pixel, shown 30 by 15 points at the top left of the page.
+        const image = `<image left="0" top="0" right="30" bottom="15">${PIXEL_PNG.toString("base64")}</image>`;
+
+        const { importedNote } = await testImport("Week_2.xopp", "application/octet-stream", xopp(`${image}${line}`));
+        expect(importedNote).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json", title: "Week_2" });
+        expect(importedNote.getOwnedLabelValue("originalFileName")).toBe("Week_2.xopp");
+        await imageService.awaitPendingImageWrites();
+        const [ attachment ] = importedNote.getAttachments();
+        expect(attachment).toMatchObject({ role: "image", mime: "image/png", title: "image1.png" });
+        expect(JSON.parse(importedNote.getContent() as string)).toEqual({
+            version: 2, paper: "grid", layout: "pages", sheets: [ [ 800, 400 ] ],
+            objects: [
+                { o: "image", id: "i1", url: `api/attachments/${attachment.attachmentId}/image/image1.png`, x: -3, y: 0, w: 40, h: 20 },
+                { id: "s1", c: "#ff0000", w: 2, k: 0, p: [ -30, 0, 128, 400, 0, 0 ] }
+            ]
+        });
+
+        // The format of Xournal, which Xournal++ also opens.
+        const xoj = await testImport("Old.xoj", "application/octet-stream", xopp(line));
+        expect(xoj.importedNote).toMatchObject({ type: "code", title: "Old" });
+        const broken = await testImport("Broken.xopp", "application/octet-stream", Buffer.from("not a Xournal++ file"));
+        expect(broken.importedNote).toMatchObject({ type: "file", title: "Broken.xopp" });
+        const off = await testImport("Off.xopp", "application/octet-stream", xopp(line), { drawingImportedAsHandwriting: false });
+        expect(off.importedNote).toMatchObject({ type: "file", title: "Off.xopp" });
+    });
+
     it("strips the extension and underscores from a PDF's title", async () => {
         // importFile passes `mime === "application/pdf"` as replaceUnderscoresWithSpaces, so only PDFs
         // get the underscore treatment.

@@ -163,7 +163,7 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 
 A document of [RNote](https://rnote.flxzt.net/) (a `.rnote` file) is imported as a handwriting note. Drag the file into the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, or select _Import into note_ (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a>). The `.rnote` files inside a ZIP archive are imported the same way.
 
-To keep an RNote document as it is, as a <a class="reference-link" href="File.md">File</a> note, turn off _Import RNote drawings as handwriting notes rather than files_ in the _Options_ of the import dialog.
+To keep an RNote document as it is, as a <a class="reference-link" href="File.md">File</a> note, turn off _Import RNote and Xournal++ drawings as handwriting notes rather than files_ in the _Options_ of the import dialog.
 
 *   Pen strokes keep their position, color, thickness and pressure. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme, and translucent ink becomes highlighter ink.
 *   The shapes of the shape tool (lines, arrows, rectangles, ellipses, curves, polylines and polygons) become ordinary ink, drawn smooth even when RNote draws them in its rough style. A filled shape keeps only its outline.
@@ -171,6 +171,17 @@ To keep an RNote document as it is, as a <a class="reference-link" href="File.md
 *   Images keep their position and size, and are saved as attachments of the note. A rotated image is imported upright.
 *   Typed text becomes text boxes at the same place, keeping its size, line breaks and colors, and its italic, bold, underlined and struck-through parts. The text takes the font of the note, so its lines can break at other words than in RNote.
 *   Vector images, such as the pages of an imported PDF, are left out. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
+
+## Importing from Xournal++
+
+A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of Xournal (a `.xoj` file), is imported as a handwriting note in the same way as an RNote document (see above), and the same option of the import dialog keeps it as a <a class="reference-link" href="File.md">File</a> note instead.
+
+*   The note uses the _Pages_ layout, with a sheet for each page of the document, at the size of that page. The paper is the one nearest to the background of the first page that has one: lined and staves become _Ruled_, graph _Grid_ and dotted _Dots_.
+*   Pen strokes keep their position, color, thickness and pressure, and highlighter strokes become highlighter ink. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme.
+*   Images keep their position and size, and are saved as attachments of the note.
+*   Text becomes text boxes at the same place, keeping its size, line breaks and color, and is bold or italic when its font is. The text takes the font of the note, so its lines can break at other words than in Xournal++.
+*   The layers of a page are merged, with their ink in the order of the layers.
+*   A PDF under the pages is left out, as Xournal++ keeps it in a file of its own: the sheets keep the size of its pages, but are blank. LaTeX formulas are left out too, apart from those that older versions of Xournal++ saved as pictures, which become images. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
 
 ## Limitations
 

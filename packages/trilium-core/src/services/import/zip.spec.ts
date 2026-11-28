@@ -771,6 +771,29 @@ describe("processNoteContent", () => {
         expect(file?.getOwnedLabelValue("originalFileName")).toBe("Off.rnote");
     });
 
+    it("imports a Xournal++ entry as a handwriting note with its images", async () => {
+        // One transparent pixel, shown 30 by 15 points at the top left of the page.
+        const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=";
+        const xopp = Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="600" height="300"><layer>`
+            + `<image left="0" top="0" right="30" bottom="15">${png}</image></layer></page></xournal>`
+        )));
+        const { rootNote } = await testImportBuffer(
+            await createZipBuffer({ "Week_2.xopp": xopp }), "import-xournal", { drawingImportedAsHandwriting: true }
+        );
+        await imageService.awaitPendingImageWrites();
+        const drawing = rootNote.getChildNotes().find((n) => n.title === "Week_2");
+        expect(drawing).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(drawing?.getOwnedLabelValue("originalFileName")).toBe("Week_2.xopp");
+        const [ attachment ] = drawing?.getAttachments() ?? [];
+        expect(JSON.parse(String(drawing?.getContent()))).toEqual({
+            version: 2, paper: "blank", layout: "pages", sheets: [ [ 800, 400 ] ],
+            objects: [
+                { o: "image", id: "i1", url: `api/attachments/${attachment?.attachmentId}/image/image1.png`, x: -3, y: 0, w: 40, h: 20 }
+            ]
+        });
+    });
+
     it("imports a CSV entry as a plain file note when the spreadsheet option is off", async () => {
         const zipBuffer = await createZipBuffer({ "csv_as_file_sample.csv": "a,b\r\n1,2" });
         const { rootNote } = await testImportBuffer(zipBuffer, "import-csv-off", { spreadsheetImportedAsSpreadsheet: false });

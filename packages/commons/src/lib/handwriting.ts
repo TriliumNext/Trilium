@@ -67,6 +67,14 @@ export interface SerializedTextBox {
  */
 export const TEXT_BOX_PADDING = { x: 8, y: 4 };
 
+/**
+ * The size of a page (A4 at 96 dpi) and the gap between two pages, in world units. A note laid out
+ * in pages is a column of sheets `PAGE_GAP` apart, each centered on the middle of an A4 sheet.
+ */
+export const PAGE_WIDTH = 794;
+export const PAGE_HEIGHT = 1123;
+export const PAGE_GAP = 24;
+
 /** The parts of a handwriting note that an importer builds. */
 export interface ImportedHandwriting {
     paper: string;
@@ -74,15 +82,17 @@ export interface ImportedHandwriting {
     strokes: string[];
     images?: SerializedImage[];
     texts?: SerializedTextBox[];
+    /** The size of each page of a note laid out in pages, in world units. Left out for a canvas without bounds. */
+    sheets?: { width: number, height: number }[];
 }
 
 /**
- * Returns the content of a handwriting note on a canvas without bounds, as the client's
- * `parseInkDocument()` reads it: the images at the bottom, then the strokes, then the text boxes,
- * which is how the client shows them. Positions and sizes are rounded to the precision of a saved
- * stroke. The images and the strokes are numbered for their `id`.
+ * Returns the content of a handwriting note, as the client's `parseInkDocument()` reads it: a
+ * column of the `sheets` given, or a canvas without bounds. The images lie at the bottom, then
+ * the strokes, then the text boxes, which is how the client shows them. Positions and sizes are
+ * rounded to the precision of a saved stroke. The images and the strokes are numbered for their `id`.
  */
-export function serializeImportedHandwriting({ paper, strokes, images = [], texts = [] }: ImportedHandwriting) {
+export function serializeImportedHandwriting({ paper, strokes, images = [], texts = [], sheets }: ImportedHandwriting) {
     const round = (value: number) => Math.round(value * POSITION_SCALE) / POSITION_SCALE;
     const objects = [
         ...images.map(({ url, x, y, w, h }, index) => JSON.stringify(
@@ -93,7 +103,10 @@ export function serializeImportedHandwriting({ paper, strokes, images = [], text
             { o: "text", id, x: round(x), y: round(y), w: round(w), ...(s !== undefined && { s: round(s) }), html }
         ))
     ];
-    return `{"version":${HANDWRITING_FORMAT_VERSION},"paper":${JSON.stringify(paper)},"layout":"infinite",`
+    const layout = sheets
+        ? `"layout":"pages","sheets":${JSON.stringify(sheets.map(({ width, height }) => [ round(width), round(height) ]))}`
+        : `"layout":"infinite"`;
+    return `{"version":${HANDWRITING_FORMAT_VERSION},"paper":${JSON.stringify(paper)},${layout},`
         + `"objects":[${objects.join(",")}]}`;
 }
 

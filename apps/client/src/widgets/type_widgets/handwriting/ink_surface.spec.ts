@@ -1,6 +1,7 @@
+import { PAGE_GAP, PAGE_HEIGHT } from "@triliumnext/commons/src/lib/handwriting.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AUTO_COLOR, createStroke, MAX_SHEETS, PAGE_GAP, PAGE_HEIGHT, parseInkDocument } from "./ink_document";
+import { AUTO_COLOR, createStroke, MAX_SHEETS, parseInkDocument } from "./ink_document";
 import { darkenPicture } from "./ink_images";
 import type { PdfPages } from "./ink_pdf";
 import InkSurface, { isDarkColor } from "./ink_surface";

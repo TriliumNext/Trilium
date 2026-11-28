@@ -25,9 +25,9 @@ import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import type TaskContext from "../task_context.js";
 import treeService from "../tree.js";
+import { convertDrawing } from "./drawing.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
-import { convertRnote, isRnoteFile, RNOTE_EXTENSION, saveRnoteImages, serializeRnote } from "./rnote.js";
 import { importedAttributeName } from "./utils.js";
 import { AttachmentMeta, AttributeMeta, NoteMeta } from "../../meta.js";
 import { getArchivedLinkSuffix, getLinkTargetParameters } from "../export/rewrite_links.js";
@@ -741,14 +741,14 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             return;
         }
 
-        // An RNote document in a plain archive becomes a handwriting note, as it does on its own,
-        // and a file that `convertRnote()` cannot read stays a file.
-        const rnote = !noteMeta && taskContext.data?.drawingImportedAsHandwriting && isRnoteFile(filePath) && typeof content !== "string"
-            ? convertRnote(content)
+        // An RNote or Xournal++ document in a plain archive becomes a handwriting note, as it does on
+        // its own, and a file that `convertDrawing()` cannot read stays a file.
+        const drawing = !noteMeta && taskContext.data?.drawingImportedAsHandwriting && typeof content !== "string"
+            ? convertDrawing(filePath, content)
             : undefined;
-        if (rnote) content = serializeRnote(rnote);
+        if (drawing) content = drawing.content;
 
-        let { mime, type: detectedType } = rnote
+        let { mime, type: detectedType } = drawing
             ? { mime: HANDWRITING_MIME, type: "code" as NoteType }
             : noteMeta ? noteMeta : detectFileTypeAndMime(taskContext, filePath);
         const type = resolveNoteType(detectedType);
@@ -772,7 +772,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         // reads the mime to drop the extension of the types that record their format in the note's
         // own mime (video, audio, fonts), which single-file import already does.
         const noteTitle = getNoteTitle(
-            rnote ? filePath.slice(0, -RNOTE_EXTENSION.length) : filePath,
+            drawing ? drawing.name : filePath,
             taskContext.data?.replaceUnderscoresWithSpaces || false,
             noteMeta ?? { mime }
         );
@@ -866,11 +866,11 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             trackFirstNote(note);
         }
 
-        if (rnote?.images.length) {
-            note.setContent(saveRnoteImages(note, rnote, !!taskContext.data?.shrinkImages));
+        if (drawing?.hasImages) {
+            note.setContent(drawing.saveImages(note, !!taskContext.data?.shrinkImages));
         }
 
-        if (!noteMeta && (type === "file" || type === "image" || rnote)) {
+        if (!noteMeta && (type === "file" || type === "image" || drawing)) {
             attributes.push({
                 noteId,
                 type: "label",

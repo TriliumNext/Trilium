@@ -26,6 +26,16 @@ describe("serializeImportedHandwriting", () => {
         });
         expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", strokes: [] })).objects).toEqual([]);
     });
+
+    it("lays the note out in pages of the sizes given", () => {
+        const content = serializeImportedHandwriting({
+            paper: "ruled", strokes: [], sheets: [ { width: 1122.51, height: 793.7 }, { width: 794, height: 1123 } ]
+        });
+        expect(JSON.parse(content)).toEqual({
+            version: HANDWRITING_FORMAT_VERSION, paper: "ruled", layout: "pages",
+            sheets: [ [ 1122.5, 793.7 ], [ 794, 1123 ] ], objects: []
+        });
+    });
 });
 
 describe("reflectLightness", () => {

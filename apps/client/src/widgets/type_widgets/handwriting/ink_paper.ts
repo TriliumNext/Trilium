@@ -1,4 +1,6 @@
-import { type InkLayout, type PageLayout, PAGE_WIDTH, type PaperStyle, type SheetSize } from "./ink_document";
+import { PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
+
+import { type InkLayout, type PageLayout, type PaperStyle, type SheetSize } from "./ink_document";
 
 /** What the paper is drawn from: the note's paper and layout, the view and the theme's colors. */
 export interface PaperScene {
