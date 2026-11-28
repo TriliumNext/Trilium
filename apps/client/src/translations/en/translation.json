@@ -1292,7 +1292,7 @@
     "convert_to_markdown_successful": "Note has been converted to Markdown.",
     "convert_to_text_successful": "Note has been converted to a text note.",
     "convert_to_handwriting": "Convert to handwriting note...",
-    "convert_to_handwriting_warning": "The freehand strokes, the text and the images of the canvas are kept, with their colors and sizes. Shapes, arrows and every other element are removed, and text and images lose their rotation.<br><br>A revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?",
+    "convert_to_handwriting_warning": "The freehand strokes, the text and the images of the canvas are kept, with their colors and sizes. Shapes, lines and arrows become pictures, which can be moved but no longer edited. Every other element is removed, and text and images lose their rotation.<br><br>A revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?",
     "convert_to_handwriting_successful": "Note has been converted to a handwriting note.",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
     "convert_to_handwriting_skipped_other": "{{count}} elements that a handwriting note cannot hold were left out. The revision saved before the conversion keeps the canvas as it was.",

@@ -194,9 +194,11 @@ A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into 
 *   Strokes keep their color, their thickness and the pressure of the pen. Black ink takes the _Text color_, and translucent ink becomes highlighter ink.
 *   Text becomes text boxes, with its color, its font size, its line breaks and its alignment. The font is that of text notes, so lines can be a little longer or shorter than on the canvas. Rotated text is laid out upright.
 *   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image is shown whole, with the part the canvas showed in its place.
-*   Images lie under the ink and text boxes over it, whatever their order on the canvas.
-*   Shapes, arrows, lines, frames and embedded notes are removed. A message says how many elements were left out.
-*   The attachments that only the canvas used are deleted: its library items, its preview and the images of elements that were left out. Other attachments of the note are kept.
+*   Rectangles, diamonds, ellipses, lines and arrows become images, one for each shape, drawn as on the canvas with their fill, their line style and their hand-drawn look. Like any image they can be selected, moved, resized and deleted, but not edited or erased in part.
+*   The shapes are taken from the preview that the canvas saves a few seconds after each change. Shapes are left out if the canvas has no preview yet, or was changed after its last one; in that case, restore the revision, wait a moment with the canvas open and convert again.
+*   Images, including the shapes, lie under the ink and text boxes over it, whatever their order on the canvas.
+*   Frames, embedded notes and web embeds are removed. A message says how many elements were left out.
+*   The attachments that only the canvas used are deleted: its library items, its preview and the images that the note no longer shows. Other attachments of the note are kept.
 *   A handwriting note cannot be converted back into a canvas. To get the canvas back, restore the revision.
 
 ## Importing from RNote

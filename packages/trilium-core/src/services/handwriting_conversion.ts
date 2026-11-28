@@ -1,10 +1,11 @@
 import {
     buildImportedStroke, colorSpan, type ConvertToHandwritingResponse, estimateTextWidth, EVEN_PRESSURE,
-    getTextBoxWidth, HANDWRITING_MIME, NOTE_TYPE_IMAGE_ATTACHMENTS, type SerializedImage,
+    getTextBoxWidth, HANDWRITING_MIME, NOTE_TYPE_IMAGE_ATTACHMENTS, POSITION_SCALE, type SerializedImage,
     serializeImportedHandwriting, type SerializedStroke, type SerializedTextBox, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
+import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 import { ValidationError } from "../errors.js";
 import noteService from "./notes.js";
@@ -18,18 +19,28 @@ export interface CanvasConversion {
     skippedElements: number;
 }
 
+/** The picture of a canvas, which its shapes are cut out of. */
+export interface CanvasPicture {
+    /** The SVG that the canvas saves of its scene, which must show the scene as it is. */
+    picture: string;
+    /** Saves the SVG of a shape, and returns the URL that serves it, if it could be saved. */
+    save(svg: string): string | undefined;
+}
+
 /**
  * Converts the scene of a canvas note to the content of a handwriting note on an infinite canvas.
  * The freehand strokes are kept with their color, their width and their pressure, the text
  * becomes text boxes, and an image whose `fileId` is in `imageUrls` stays an image at that URL,
- * which must match the client's `IMAGE_URL_PATTERN`. Excalidraw measures in pixels at 96 dpi, as
- * a handwriting note does, so positions are kept.
+ * which must match the client's `IMAGE_URL_PATTERN`. Given the picture of the canvas, each
+ * rectangle, diamond, ellipse, line and arrow becomes an image cut out of it. Excalidraw measures
+ * in pixels at 96 dpi, as a handwriting note does, so positions are kept.
  */
 export function convertCanvasToHandwriting(
-    content: string, imageUrls: ReadonlyMap<string, string> = new Map()
+    content: string, imageUrls: ReadonlyMap<string, string> = new Map(), shapes?: CanvasPicture
 ): CanvasConversion {
     const scene = parseScene(content);
     const elements: unknown[] = Array.isArray(scene.elements) ? scene.elements : [];
+    const pictures = shapes && cutShapePictures(shapes.picture, elements);
     const strokes: string[] = [];
     const images: SerializedImage[] = [];
     const texts: SerializedTextBox[] = [];
@@ -38,7 +49,9 @@ export function convertCanvasToHandwriting(
         const element = asRecord(value);
         if (!element || element.isDeleted === true) continue;
         const stroke = element.type === "freedraw" ? convertFreedraw(element) : undefined;
-        const image = element.type === "image" ? convertImage(element, imageUrls) : undefined;
+        const image = element.type === "image"
+            ? convertImage(element, imageUrls)
+            : saveShapePicture(pictures?.get(element), shapes);
         const text = element.type === "text" ? convertText(element) : undefined;
         if (stroke) {
             strokes.push(JSON.stringify(stroke));
@@ -81,11 +94,22 @@ export function convertNoteToHandwriting(note: BNote): ConvertToHandwritingRespo
         if (!attachmentId || title === NOTE_TYPE_IMAGE_ATTACHMENTS.canvas) continue;
         imageUrls.set(title, `api/attachments/${attachmentId}/image/${encodeURIComponent(title)}`);
     }
-    const { content, skippedElements } = convertCanvasToHandwriting(scene, imageUrls);
+    const picture = readCurrentPicture(note);
 
     // One transaction, so that a sync peer never sees the new type with the scene as its content.
-    getSql().transactional(() => {
+    return getSql().transactional(() => {
         note.saveRevision({ description: t("note_conversion.revision_before_handwriting"), source: "manual" });
+
+        // The shapes are saved after the revision, which holds the canvas as it was.
+        let shapeCount = 0;
+        const { content, skippedElements } = convertCanvasToHandwriting(scene, imageUrls, picture && {
+            picture,
+            save(svg) {
+                const title = `shape${++shapeCount}.svg`;
+                const { attachmentId } = note.saveAttachment({ role: "image", mime: "image/svg+xml", title, content: svg });
+                return attachmentId && `api/attachments/${attachmentId}/image/${title}`;
+            }
+        });
 
         // The type changes before the content, so that `updateNoteData()` scans it as handwriting.
         note.type = "code";
@@ -95,14 +119,26 @@ export function convertNoteToHandwriting(note: BNote): ConvertToHandwritingRespo
         noteService.updateNoteData(note.noteId, content);
 
         for (const attachment of note.getAttachments()) {
-            const url = imageUrls.get(attachment.title);
-            const isShown = !!url && content.includes(url);
+            const isShown = content.includes(`api/attachments/${attachment.attachmentId}/image/`);
             if (attachment.role === CANVAS_LIBRARY_ROLE || (attachment.role === "image" && !isShown)) {
                 attachment.markAsDeleted();
             }
         }
+        return { skippedElements };
     });
-    return { skippedElements };
+}
+
+/**
+ * Returns the picture that the canvas saved of `note`, or `undefined` when it has none or the
+ * content changed since. The canvas saves its picture a few seconds after its content.
+ */
+function readCurrentPicture(note: BNote) {
+    const picture = note.getAttachmentsByRole("image")
+        .find(({ title }) => title === NOTE_TYPE_IMAGE_ATTACHMENTS.canvas);
+    const contentDate = becca.getBlob(note)?.utcDateModified;
+    if (!picture?.utcDateModified || !contentDate || picture.utcDateModified < contentDate) return undefined;
+    const svg = picture.getContent();
+    return typeof svg === "string" ? svg : undefined;
 }
 
 export default {
@@ -273,6 +309,152 @@ function convertText(element: JsonRecord): Omit<SerializedTextBox, "id"> | undef
 /** The font size of Excalidraw's text tool. */
 const DEFAULT_FONT_SIZE = 20;
 
+/** A shape as an SVG of its own, and the rectangle it covers on the canvas. */
+interface ShapePicture {
+    svg: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** The elements that become images cut out of the picture of the canvas. */
+const SHAPE_TYPES = new Set([ "rectangle", "diamond", "ellipse", "line", "arrow" ]);
+/**
+ * The space kept around a shape, in world units, on top of twice its stroke width. The hand-drawn
+ * line of a shape, the head of an arrow and the bend of a curve reach outside of its box.
+ */
+const SHAPE_MARGIN = 24;
+/** How far the place of an element in the picture can be from its place in the scene. */
+const POSITION_TOLERANCE = 0.5;
+
+/**
+ * Returns the picture of each shape among `elements`, cut out of `picture`, the SVG that
+ * Excalidraw exports of the scene. The export holds one node for each element that is not deleted,
+ * in their order, which is moved to the place of the element in the scene, less the top left
+ * corner of the scene. Returns `undefined` unless every node is at the place of its element, as a
+ * picture of another state of the scene would show other shapes.
+ */
+function cutShapePictures(picture: string, elements: unknown[]): Map<JsonRecord, ShapePicture> | undefined {
+    const shown: JsonRecord[] = [];
+    for (const value of elements) {
+        const element = asRecord(value);
+        if (element && element.isDeleted !== true) shown.push(element);
+    }
+    const nodes = readPictureNodes(picture);
+    if (!nodes || nodes.length !== shown.length) return undefined;
+
+    let offset: { x: number, y: number } | undefined;
+    for (const [ index, { x, y } ] of nodes.entries()) {
+        const element = shown[index];
+        if (!isFiniteNumber(element.x) || !isFiniteNumber(element.y)) return undefined;
+        offset ??= { x: x - element.x, y: y - element.y };
+        if (Math.abs(x - element.x - offset.x) > POSITION_TOLERANCE) return undefined;
+        if (Math.abs(y - element.y - offset.y) > POSITION_TOLERANCE) return undefined;
+    }
+
+    const pictures = new Map<JsonRecord, ShapePicture>();
+    for (const [ index, element ] of shown.entries()) {
+        const box = SHAPE_TYPES.has(String(element.type)) ? getShapeBox(element) : undefined;
+        if (!box || !offset) continue;
+        const [ left, top ] = [ round(box.x + offset.x), round(box.y + offset.y) ];
+        const [ width, height ] = [ round(box.width), round(box.height) ];
+        pictures.set(element, {
+            ...box,
+            svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${width} ${height}" `
+                + `width="${width}" height="${height}">${nodes[index].markup}</svg>`
+        });
+    }
+    return pictures;
+}
+
+/** Saves the picture of a shape, and returns its image, if there is a picture and it was saved. */
+function saveShapePicture(shape: ShapePicture | undefined, shapes: CanvasPicture | undefined): SerializedImage | undefined {
+    const url = shape && shapes?.save(shape.svg);
+    return shape && url ? { url, x: shape.x, y: shape.y, w: shape.width, h: shape.height } : undefined;
+}
+
+/** A tag of an SVG: whether it closes an element, its name, and its attributes. */
+const SVG_TAG = /<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+const TRANSLATE = /translate\(\s*(-?[\d.e+-]+)[\s,]+(-?[\d.e+-]+)\s*\)/;
+
+/**
+ * Returns the nodes that the exported `picture` holds after its definitions, each with the place
+ * it is first moved to, or `undefined` for a picture that cannot be read. A mask belongs to the
+ * node that follows it.
+ */
+function readPictureNodes(picture: string) {
+    const definitionsEnd = picture.indexOf("</defs>");
+    const end = picture.lastIndexOf("</svg>");
+    if (definitionsEnd < 0 || end < 0) return undefined;
+    const body = picture.slice(definitionsEnd + "</defs>".length, end);
+
+    const nodes: { markup: string, x: number, y: number }[] = [];
+    let depth = 0;
+    let nodeStart = 0;
+    let markupStart: number | undefined;
+    for (const tag of body.matchAll(SVG_TAG)) {
+        const [ text, isClosing, name, attributes ] = tag;
+        if (depth === 0 && !isClosing) {
+            nodeStart = tag.index;
+            markupStart ??= tag.index;
+        }
+        if (isClosing) {
+            depth--;
+        } else if (!attributes.endsWith("/")) {
+            depth++;
+        }
+        if (depth < 0) return undefined;
+        if (depth > 0 || name === "mask") continue;
+
+        const nodeEnd = tag.index + text.length;
+        const place = TRANSLATE.exec(body.slice(nodeStart, nodeEnd));
+        const [ x, y ] = [ Number(place?.[1]), Number(place?.[2]) ];
+        if (markupStart === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+        nodes.push({ markup: body.slice(markupStart, nodeEnd), x, y });
+        markupStart = undefined;
+    }
+    return depth === 0 ? nodes : undefined;
+}
+
+/**
+ * Returns the rectangle that a shape covers on the canvas with its `SHAPE_MARGIN`, or `undefined`
+ * for one that cannot be read. A line or an arrow covers its points, and a turned shape the box
+ * around its turned corners.
+ */
+function getShapeBox(element: JsonRecord) {
+    const { x, y, width, height, angle, strokeWidth, type } = element;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y)) return undefined;
+    let corners: number[][];
+    if (type === "line" || type === "arrow") {
+        const positions = getPositions({ x, y, points: element.points });
+        if (!positions?.length) return undefined;
+        const xs = positions.map(([ px ]) => px);
+        const ys = positions.map(([ , py ]) => py);
+        corners = [ [ Math.min(...xs), Math.min(...ys) ], [ Math.max(...xs), Math.max(...ys) ] ];
+    } else {
+        if (!isFiniteNumber(width) || !isFiniteNumber(height)) return undefined;
+        corners = [ [ x, y ], [ x + width, y + height ] ];
+    }
+
+    const [ [ left, top ], [ right, bottom ] ] = corners;
+    const turned = turn([ [ left, top ], [ right, top ], [ right, bottom ], [ left, bottom ] ], angle);
+    const xs = turned.map(([ px ]) => px);
+    const ys = turned.map(([ , py ]) => py);
+    const margin = SHAPE_MARGIN + 2 * (isFiniteNumber(strokeWidth) ? Math.max(0, strokeWidth) : 0);
+    return {
+        x: Math.min(...xs) - margin,
+        y: Math.min(...ys) - margin,
+        width: Math.max(...xs) - Math.min(...xs) + 2 * margin,
+        height: Math.max(...ys) - Math.min(...ys) + 2 * margin
+    };
+}
+
+/** Rounds to the precision of a saved position, so that the picture and its place agree. */
+function round(value: number) {
+    return Math.round(value * POSITION_SCALE) / POSITION_SCALE;
+}
+
 /**
  * Returns the points of a freehand stroke on the canvas, or `undefined` when one cannot be read.
  * Excalidraw saves them relative to the element, and turns the element about the middle of its
@@ -286,6 +468,11 @@ function getPositions({ x, y, angle, points }: JsonRecord): number[][] | undefin
         if (!isFiniteNumber(px) || !isFiniteNumber(py)) return undefined;
         positions.push([ x + px, y + py ]);
     }
+    return turn(positions, angle);
+}
+
+/** Returns `positions` turned by `angle` about the middle of the box around them. */
+function turn(positions: number[][], angle: unknown): number[][] {
     if (!isFiniteNumber(angle) || !angle || !positions.length) return positions;
 
     const xs = positions.map(([ px ]) => px);

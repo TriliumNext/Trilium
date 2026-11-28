@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getContext } from "./context.js";
 import { convertCanvasToHandwriting, convertNoteToHandwriting } from "./handwriting_conversion.js";
 import noteService from "./notes.js";
+import { getSql } from "./sql/index.js";
 
 function freedraw(props: Record<string, unknown> = {}) {
     return {
@@ -150,6 +151,69 @@ describe("convertCanvasToHandwriting", () => {
         expect(objects[1]).toMatchObject({ x: -90, y: 20, w: 200, h: 50 });
     });
 
+    describe("shapes", () => {
+        const rectangle = {
+            type: "rectangle", x: 100, y: 200, width: 50, height: 30, angle: 0, strokeWidth: 2, isDeleted: false
+        };
+        const arrow = {
+            type: "arrow", x: 300, y: 400, width: 40, height: 20, angle: 0, strokeWidth: 4, isDeleted: false,
+            points: [ [ 0, 0 ], [ 40, -20 ] ]
+        };
+        const elements = [ rectangle, freedraw({ x: 0, y: 0 }), { ...rectangle, isDeleted: true }, arrow ];
+        // The picture lays the scene out from its top left corner, (0, 0), behind a padding of 5.
+        const group = (x: number, y: number, body: string) =>
+            `<g stroke-linecap="round" transform="translate(${x} ${y}) rotate(0 1 1)">${body}</g>`;
+        const nodes = [
+            group(105, 205, `<path d="M0 0" stroke="#e03131"></path>`),
+            `<mask></mask><g transform="translate(5 5) rotate(0 0 0)" stroke="none"><path d="M1 1"/></g>`,
+            `<mask id="m"></mask><g stroke-linecap="round" mask="url(#m)">${group(305, 405, `<path d="M2 2"></path>`)}</g>`
+        ];
+        const picture = (body = nodes.join("")) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" `
+            + `class="trilium-drawing-picture"><style>svg > g { filter: invert(1); }</style><defs><style>@font-face {}`
+            + `</style><symbol id="image-a"><image href="data:x"/></symbol></defs>${body}</svg>`;
+
+        function convertShapes(body?: string, scene = elements) {
+            const saved: string[] = [];
+            const { content, skippedElements } = convertCanvasToHandwriting(JSON.stringify({ elements: scene }), new Map(), {
+                picture: picture(body),
+                save: (svg) => `api/attachments/shape${saved.push(svg)}/image/shape.svg`
+            });
+            const images = (JSON.parse(content).objects as Record<string, unknown>[]).filter(({ o }) => o === "image");
+            return { saved, images, skippedElements };
+        }
+
+        it("cuts each shape out of the picture of the canvas, as an image of its own", () => {
+            const { saved, images, skippedElements } = convertShapes();
+
+            expect(skippedElements).toBe(0);
+            // A margin of 24 and twice the stroke width lies around each shape.
+            expect(images).toEqual([
+                { o: "image", id: "i1", url: "api/attachments/shape1/image/shape.svg", x: 72, y: 172, w: 106, h: 86 },
+                { o: "image", id: "i2", url: "api/attachments/shape2/image/shape.svg", x: 268, y: 348, w: 104, h: 84 }
+            ]);
+            expect(saved[0]).toBe(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="77 177 106 86" width="106" height="86">`
+                + `${nodes[0]}</svg>`);
+            // The mask of an arrow comes along, and the styles and the definitions of the picture do not.
+            expect(saved[1]).toBe(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="273 353 104 84" width="104" height="84">`
+                + `${nodes[2]}</svg>`);
+        });
+
+        it("covers a rotated shape, and leaves the shapes out of a picture of another scene", () => {
+            const turned = { ...rectangle, angle: Math.PI / 2 };
+            const { images } = convertShapes(nodes[0], [ turned ]);
+            // The box of 50 by 30 turns about its middle, (125, 215), into one of 30 by 50.
+            expect(images).toMatchObject([ { x: 82, y: 162, w: 86, h: 106 } ]);
+
+            // A node too few, a shape that moved since, and markup that does not close.
+            for (const body of [ nodes.slice(0, 2).join(""), [ group(105, 260, ""), nodes[1], nodes[2] ].join(""), `${nodes.join("")}<g>` ]) {
+                const stale = convertShapes(body);
+                expect(stale.images).toEqual([]);
+                expect(stale.saved).toEqual([]);
+                expect(stale.skippedElements).toBe(2);
+            }
+        });
+    });
+
     it("reads an empty canvas and rejects content that is not a scene", () => {
         expect(convert([]).strokes).toEqual([]);
         expect(JSON.parse(convertCanvasToHandwriting("").content).objects).toEqual([]);
@@ -209,6 +273,39 @@ describe("convertNoteToHandwriting (real DB)", () => {
         const revision = note.getRevisions().at(-1);
         expect(revision?.getAttachments().map(({ title }) => title).sort())
             .toEqual([ "canvas-export.svg", "erased", "file1", "item", "notes.txt" ]);
+    });
+
+    it("saves the shapes of an up-to-date picture as images, and none of an older one", () => {
+        const rectangle = { type: "rectangle", x: 0, y: 0, width: 10, height: 10, strokeWidth: 1, isDeleted: false };
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg"><defs></defs><g transform="translate(5 5)"><path d="M0 0"/></g></svg>`;
+        function convertWithPicture(isOutdated: boolean) {
+            const note = createNote("canvas", scene([ rectangle ]));
+            const picture = getContext().init(() => note.saveAttachment({
+                role: "image", mime: "image/svg+xml", title: "canvas-export.svg", content: svg
+            }));
+            if (isOutdated) {
+                getSql().execute("UPDATE attachments SET utcDateModified = ? WHERE attachmentId = ?",
+                    [ "2000-01-01 00:00:00.000Z", picture.attachmentId ]);
+            }
+            const response = getContext().init(() => convertNoteToHandwriting(note));
+            return { note, response };
+        }
+
+        const { note, response } = convertWithPicture(false);
+        expect(response).toEqual({ skippedElements: 0 });
+        const [ shape ] = note.getAttachments();
+        expect(note.getAttachments()).toHaveLength(1);
+        expect(shape).toMatchObject({ role: "image", mime: "image/svg+xml", title: "shape1.svg" });
+        expect(shape.getContent()).toContain(`<g transform="translate(5 5)">`);
+        expect(JSON.parse(note.getContent() as string).objects).toMatchObject([
+            { o: "image", url: `api/attachments/${shape.attachmentId}/image/shape1.svg` }
+        ]);
+        // The revision of the canvas holds its picture, and not the shape cut out of it.
+        expect(note.getRevisions().at(-1)?.getAttachments().map(({ title }) => title)).toEqual([ "canvas-export.svg" ]);
+
+        const outdated = convertWithPicture(true);
+        expect(outdated.response).toEqual({ skippedElements: 1 });
+        expect(outdated.note.getAttachments()).toEqual([]);
     });
 
     it("rejects a note of another type and unavailable content", () => {
