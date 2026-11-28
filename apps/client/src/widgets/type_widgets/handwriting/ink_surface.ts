@@ -75,6 +75,18 @@ interface TouchPoint {
     moved: boolean;
 }
 
+export interface InkStats {
+    strokes: number;
+    /** How many tile canvases hold the finished content. */
+    tiles: number;
+    /** The size of the surface, in device pixels. */
+    width: number;
+    height: number;
+    dpr: number;
+    /** The mean time to draw a frame of the stroke in progress, in ms, if one was drawn. */
+    strokeDrawTime: number | undefined;
+}
+
 type Mode = "idle" | "draw" | "erase" | "image" | "pan" | "pinch";
 
 const MIN_ZOOM = 0.25;
@@ -1249,6 +1261,18 @@ export default class InkSurface {
     private toDevice(clientX: number, clientY: number) {
         const rect = this.container.getBoundingClientRect();
         return { x: (clientX - rect.left) * this.dpr, y: (clientY - rect.top) * this.dpr };
+    }
+
+    /** What `TechnicalInfo` shows of the surface. Each call starts the mean of `strokeDrawTime` again. */
+    getStats(): InkStats {
+        return {
+            strokes: this.strokes.size,
+            tiles: this.tiles.tileCount,
+            width: this.viewWidth,
+            height: this.viewHeight,
+            dpr: this.dpr,
+            strokeDrawTime: this.liveStroke.takeDrawStats()
+        };
     }
 
     getTextBoxes() {

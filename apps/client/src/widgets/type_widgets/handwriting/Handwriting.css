@@ -302,6 +302,24 @@
         transform: translateX(-50%);
     }
 
+    .handwriting-technical-info {
+        position: absolute;
+        top: 12px;
+        inset-inline-end: 12px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: rgb(0 0 0 / 70%);
+        color: white;
+        font-family: var(--monospace-font-family);
+        font-size: 12px;
+        white-space: pre;
+        pointer-events: none;
+
+        @media (max-width: 991px) {
+            top: 68px;
+        }
+    }
+
     .handwriting-rail {
         position: absolute;
         top: 50%;
@@ -372,6 +390,14 @@
     &.handwriting-page-fullscreen {
         .handwriting-toolbar {
             --handwriting-toolbar-top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+        }
+
+        .handwriting-technical-info {
+            top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+
+            @media (max-width: 991px) {
+                top: calc(68px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+            }
         }
 
         .handwriting-zoom,

@@ -105,6 +105,15 @@ export default class TileLayer {
         this.root.style.backgroundColor = color;
     }
 
+    /** How many tiles hold a canvas. */
+    get tileCount() {
+        let count = 0;
+        for (const generation of [ this.current, this.next, this.underlay, this.staleUnderlay ]) {
+            count += generation?.tiles.size ?? 0;
+        }
+        return count;
+    }
+
     /** Sets the size of the view, in device pixels. `redraw()` follows it. */
     resize(width: number, height: number, dpr: number) {
         this.width = width;

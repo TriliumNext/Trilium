@@ -68,6 +68,9 @@ export default class LiveStroke {
     /** Raw `x, y, pressure` triples of the input that the browser predicts after the last move. */
     private predicted: number[] = [];
     private frame: number | undefined;
+    /** How long `draw()` took since the last `takeDrawStats()`, in ms, and how many times it ran. */
+    private drawTime = 0;
+    private drawCount = 0;
     private holdTimer: ReturnType<typeof setTimeout> | undefined;
     /** Where the pointer was when `holdTimer` started, in client coordinates. */
     private holdX = 0;
@@ -97,6 +100,14 @@ export default class LiveStroke {
     /** Whether a stroke is being drawn. */
     get active() {
         return this.stroke !== undefined;
+    }
+
+    /** The mean time of a `draw()` since the last call, in ms, or `undefined` when none ran. */
+    takeDrawStats() {
+        const mean = this.drawCount ? this.drawTime / this.drawCount : undefined;
+        this.drawTime = 0;
+        this.drawCount = 0;
+        return mean;
     }
 
     /** Sizes the canvases to the surface, in device pixels. */
@@ -235,7 +246,10 @@ export default class LiveStroke {
         if (this.frame !== undefined) return;
         this.frame = requestAnimationFrame(() => {
             this.frame = undefined;
+            const start = performance.now();
             this.draw();
+            this.drawTime += performance.now() - start;
+            this.drawCount++;
         });
     }
 

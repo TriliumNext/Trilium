@@ -3,7 +3,7 @@ import "./Handwriting.css";
 import { HANDWRITING_FORMAT_VERSION } from "@triliumnext/commons/src/lib/handwriting.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import clsx from "clsx";
-import type { CSSProperties, TargetedKeyboardEvent } from "preact";
+import type { CSSProperties, RefObject, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
@@ -13,7 +13,7 @@ import toast from "../../../services/toast";
 import { isIOS } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import FormFileUpload from "../../react/FormFileUpload";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListItem } from "../../react/FormList";
+import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../../react/FormList";
 import FormTextBox from "../../react/FormTextBox";
 import { useFullscreen } from "../../react/hooks/dom";
 import { type SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
@@ -32,7 +32,7 @@ import {
 import { openPdf } from "./ink_pdf";
 import TextBoxMeasurer from "./ink_text";
 import InkSurface, {
-    ERASER_MODES, type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState, type SurfaceTool
+    ERASER_MODES, type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkStats, type InkSurfaceState, type SurfaceTool
 } from "./ink_surface";
 
 /** The tools of the toolbar, with the keys of drawing apps: H pans, and Shift+P is a second pen. */
@@ -111,6 +111,8 @@ const PRESSURE_PRESETS = [
 const HAS_TOUCH = navigator.maxTouchPoints > 0;
 
 /** The view of each note left in this session, which reopening the note shows again. */
+/** Whether handwriting notes show `TechnicalInfo`, until the page is reloaded. */
+let technicalInfoShown = false;
 const sessionViews = new Map<string, InkView>();
 
 /** The version of the thumbnail that each save sends. */
@@ -121,6 +123,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ containerEl, setContainerEl ] = useState<HTMLDivElement | null>(null);
     const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(containerEl, note?.noteId);
     const surfaceRef = useRef<InkSurface | undefined>(undefined);
+    const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useState(technicalInfoShown);
     const pendingDocRef = useRef<InkDocument | undefined>(undefined);
     const noteIdRef = useRef(note?.noteId);
     noteIdRef.current = note?.noteId;
@@ -541,10 +544,22 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                                     {t("handwriting.finger_drawing")}
                                 </FormListItem>
                             )}
+                            <FormDropdownDivider />
+                            <FormListToggleableItem
+                                icon="bx bx-chip"
+                                title={t("handwriting.technical_info")}
+                                currentValue={showsTechnicalInfo}
+                                onChange={(shown) => {
+                                    technicalInfoShown = shown;
+                                    setShowsTechnicalInfo(shown);
+                                }}
+                            />
                         </OverlayControlDropdown>
                     </OverlayControlGroup>
                 </div>
             )}
+
+            {showsTechnicalInfo && <TechnicalInfo surfaceRef={surfaceRef} />}
 
             {isNewer && (
                 <div className="handwriting-toolbar">
@@ -991,6 +1006,57 @@ function loadPicture(url: string): Promise<HTMLImageElement | undefined> {
         pictures.set(url, picture);
     }
     return picture;
+}
+
+/** How often `TechnicalInfo` shows new figures, in ms. */
+const TECHNICAL_INFO_INTERVAL = 500;
+
+interface TechnicalFigures extends InkStats {
+    fps: number;
+    /** The longest time between two animation frames, in ms. */
+    slowestFrame: number;
+}
+
+/** The frame rate of the page and figures of the surface, for reports of slow drawing. */
+export function TechnicalInfo({ surfaceRef }: { surfaceRef: RefObject<InkSurface | undefined> }) {
+    const [ figures, setFigures ] = useState<TechnicalFigures>();
+
+    useEffect(() => {
+        let since = performance.now();
+        let last = since;
+        let frames = 0;
+        let slowestFrame = 0;
+        let frame = requestAnimationFrame(function tick(now) {
+            frames++;
+            slowestFrame = Math.max(slowestFrame, now - last);
+            last = now;
+            const stats = now - since >= TECHNICAL_INFO_INTERVAL ? surfaceRef.current?.getStats() : undefined;
+            if (stats) {
+                setFigures({ ...stats, fps: frames * 1000 / (now - since), slowestFrame });
+                since = now;
+                frames = 0;
+                slowestFrame = 0;
+            }
+            frame = requestAnimationFrame(tick);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [ surfaceRef ]);
+
+    if (!figures) return null;
+    const { width, height, dpr, strokeDrawTime } = figures;
+    return (
+        <div className="handwriting-technical-info">
+            {[
+                t("handwriting.technical_info_fps", { fps: Math.round(figures.fps) }),
+                t("handwriting.technical_info_slowest_frame", { time: figures.slowestFrame.toFixed(1) }),
+                strokeDrawTime !== undefined
+                    && t("handwriting.technical_info_stroke", { time: strokeDrawTime.toFixed(2) }),
+                t("handwriting.technical_info_strokes", { count: figures.strokes }),
+                t("handwriting.technical_info_tiles", { count: figures.tiles }),
+                t("handwriting.technical_info_surface", { width, height, ratio: dpr })
+            ].filter(Boolean).join("\n")}
+        </div>
+    );
 }
 
 /** The thumbnail of `surface`, or `undefined` when the saved one is current or it cannot be drawn. */

@@ -188,6 +188,17 @@ A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of 
 *   Xournal++ keeps the PDF under the pages in a file of its own, next to the document (such as `Lecture.xopp.bg.pdf` for `Lecture.xopp`). To bring it along, put both files in a ZIP archive and import the archive: the PDF is saved as an attachment of the note and its pages lie on their sheets, as after _Insert PDF_ (see _Writing on a PDF_ above). A PDF that Xournal++ names by its full path on another computer is looked for by its file name, in the folder of the document within the archive. Without the PDF, the sheets keep the size of its pages but are blank.
 *   LaTeX formulas are left out, apart from those that older versions of Xournal++ saved as pictures, which become images. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
 
+## Technical information
+
+To see how smoothly a note draws (for example before reporting that writing or scrolling feels slow), open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and turn on _Technical information_. A panel in the corner of the note then shows, twice a second:
+
+*   The frames per second at which the page is drawn, and the time of the slowest frame. A screen at 60 Hz shows a frame every 16.7 ms, and one at 120 Hz every 8.3 ms.
+*   The time it takes to draw the stroke in progress, while one is drawn.
+*   The number of strokes in the note and the number of tiles that hold the ink around the view.
+*   The size of the note's surface in pixels of the screen, and the pixel ratio of the screen.
+
+The panel stays on for every handwriting note until the application is reloaded.
+
 ## Limitations
 
 *   It is not possible to select, move or recolor ink that is already on the page.

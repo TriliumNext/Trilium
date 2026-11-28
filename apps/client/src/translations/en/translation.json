@@ -4418,7 +4418,14 @@
     "text": "Text",
     "text_box_empty": "Double-click to type",
     "delete_text_box": "Remove text box",
-    "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device."
+    "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
+    "technical_info": "Technical information",
+    "technical_info_fps": "{{fps}} frames per second",
+    "technical_info_slowest_frame": "Slowest frame: {{time}} ms",
+    "technical_info_stroke": "Stroke drawing: {{time}} ms",
+    "technical_info_strokes": "Strokes: {{count}}",
+    "technical_info_tiles": "Tiles: {{count}}",
+    "technical_info_surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
   },
   "mind-map": {
     "addChild": "Add child",
