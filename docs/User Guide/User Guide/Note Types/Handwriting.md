@@ -28,7 +28,7 @@ While the pen or the highlighter is selected, a rail on the side of the note set
 
 ### Pressure sensitivity
 
-How much pressing harder thickens the pen's line is set in the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar, under _Pressure sensitivity_. The sensitivity goes from 0, where every line keeps the same thickness however hard the pen is pressed, to 100, where a light touch draws a hairline and a firm one a line several times as thick. With a mouse or a finger, the setting changes how much the speed of the stroke changes the thickness instead.
+How much pressing harder thickens the pen's line is set in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar, under _Pressure sensitivity_. The sensitivity goes from 0, where every line keeps the same thickness however hard the pen is pressed, to 100, where a light touch draws a hairline and a firm one a line several times as thick. With a mouse or a finger, the setting changes how much the speed of the stroke changes the thickness instead.
 
 *   To pick a sensitivity, select one of the presets: _Off_ (0), _Low_ (30), _Normal_ (60, the default), _High_ (80) or _Maximum_ (100).
 *   To use a value between them, type it into the box of the _Custom_ row and press <kbd>Enter</kbd>, or step it by 5 with <kbd>Up</kbd> and <kbd>Down</kbd>.
@@ -54,7 +54,7 @@ A note opens at the place and zoom at which it was last left.
 
 ### Drawing with a finger
 
-To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and turn on _Finger drawing_. One finger then draws, and two fingers scroll and zoom. The option only appears on devices with a touch screen and applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
+To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_. One finger then draws, and two fingers scroll and zoom. The option only appears on devices with a touch screen and applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
 
 ## Shapes
 
@@ -145,14 +145,25 @@ A PDF, such as the slides of a lecture, can be the paper of a handwriting note, 
 *   Ink is not held to the sheets. To write more than a page has room for, write beside it or below it.
 *   The note switches to the _Pages_ layout and shows a sheet for every page of the PDF. Once the last one has ink, A4 sheets follow.
 *   The pages of a new PDF are added after the last sheet in use: after the pages of the PDFs already in the note, and after any sheet that has ink or an image. Nothing above them moves, and the view goes to the first new page.
-*   To take a PDF away, open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, and the other PDFs stay on theirs.
+*   To take a PDF away, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, and the other PDFs stay on theirs.
 *   In a dark theme, the pages are shown with their colors inverted, as images are.
 
 The PDF is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note and is not changed: the ink is kept in the note, not written into the file. To read the PDF with its text, links and outline, open the attachment, or keep the PDF as a <a class="reference-link" href="File.md">File</a> note as well.
 
+### Annotating a PDF note or attachment
+
+A PDF that is already in Trilium can be annotated without adding it by hand:
+
+*   For a <a class="reference-link" href="File.md">File</a> note holding a PDF, open the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and select _Annotate by hand_.
+*   For a PDF attachment, open the menu of the attachment (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Attachments.md">Attachments</a>) and select _Annotate by hand_.
+
+This creates a handwriting note as a child of the note that holds the PDF, named after the PDF, with a page for each page of the PDF, and opens it. Selecting _Annotate by hand_ again opens the same note.
+
+The handwriting note keeps a copy of the PDF as its own attachment, so the ink stays on the pages it was written on if the original is later replaced or deleted. The copy takes no extra space while the original is unchanged. The original PDF is not modified: the annotations are in the handwriting note only.
+
 ## Configuration
 
-The layout and the paper are set from the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and are saved with the note.
+The layout and the paper are set from the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and are saved with the note.
 
 ### Layout
 
@@ -238,7 +249,7 @@ A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of 
 
 ## Technical information
 
-To see how smoothly a note draws (for example before reporting that writing or scrolling feels slow), open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and turn on _Technical information_. A panel in the corner of the note then shows, twice a second:
+To see how smoothly a note draws (for example before reporting that writing or scrolling feels slow), open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Technical information_. A panel in the corner of the note then shows, twice a second:
 
 *   The frames per second at which the page is drawn, and the time of the slowest frame. A screen at 60 Hz shows a frame every 16.7 ms, and one at 120 Hz every 8.3 ms.
 *   The time it takes to draw the stroke in progress, while one is drawn.

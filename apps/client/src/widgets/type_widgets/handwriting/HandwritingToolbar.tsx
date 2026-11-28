@@ -97,10 +97,7 @@ export default function HandwritingToolbar({
                     onInsertPdf={onInsertPdf}
                     onInsertNote={onInsertNote}
                 />
-            </OverlayControlGroup>
-
-            <OverlayControlGroup titlePosition="bottom">
-                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-horizontal-rounded">
+                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded">
                     <FormDropdownSubmenu icon="bx bx-file-blank" title={t("handwriting.layout")}>
                         {INK_LAYOUTS.map((layout) => (
                             <FormListItem
