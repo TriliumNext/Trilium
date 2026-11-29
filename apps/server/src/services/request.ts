@@ -192,13 +192,12 @@ export default class NodeRequestProvider implements RequestProvider {
                     }
 
                     // A compressed body is decoded on the thread pool while it arrives.
-                    let decoder: ReturnType<typeof createContentDecoder>;
-                    try {
-                        decoder = clientDecodes ? null : createContentDecoder(response.headers["content-encoding"]);
-                    } catch (e: unknown) {
+                    const encoding = response.headers["content-encoding"];
+                    const decoder = clientDecodes ? null : createContentDecoder(encoding);
+                    if (decoder === undefined) {
                         clearTimeout(idleTimer);
                         cancelRequest(request);
-                        reject(generateError(opts, e instanceof Error ? e.message : String(e)));
+                        reject(generateError(opts, `Unsupported Content-Encoding '${encoding}'`));
                         return;
                     }
 
@@ -453,8 +452,11 @@ function requestContentType(body: unknown, pageCount: number) {
     return pageCount === 1 ? "application/json" : "text/plain";
 }
 
-/** A decoder for the `Content-Encoding` of a response, or `null` for a body sent as is. */
-function createContentDecoder(encoding: string | undefined): zlib.BrotliDecompress | zlib.Gunzip | zlib.Inflate | null {
+/**
+ * A decoder for the `Content-Encoding` of a response, `null` for a body sent as is, or
+ * `undefined` for an encoding it cannot decode.
+ */
+function createContentDecoder(encoding: string | undefined) {
     switch (encoding?.trim().toLowerCase()) {
         case undefined:
         case "":
@@ -467,6 +469,6 @@ function createContentDecoder(encoding: string | undefined): zlib.BrotliDecompre
         case "deflate":
             return zlib.createInflate();
         default:
-            throw new Error(`Unsupported Content-Encoding '${encoding}'`);
+            return undefined;
     }
 }

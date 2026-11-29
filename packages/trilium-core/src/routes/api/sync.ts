@@ -384,13 +384,15 @@ function update(req: Request) {
             continue;
         }
         const { entityId } = record.entityChange;
-        const upload = record.uploadId ? uploadedBlobs[record.uploadId] : undefined;
-        if (!record.uploadId || upload?.blobId !== entityId || !upload.content || !record.entity) {
+        const { uploadId } = record;
+        const upload = uploadId === undefined ? undefined : uploadedBlobs[uploadId];
+        if (uploadId === undefined || upload?.blobId !== entityId || !upload.content
+            || !record.entity) {
             throw new ValidationError(`The content of blob ${entityId} was not uploaded.`);
         }
         record.entity.content = upload.content;
         delete record.contentEncoding;
-        usedUploadIds.push(record.uploadId);
+        usedUploadIds.push(uploadId);
         delete record.uploadId;
     }
 

@@ -1,4 +1,4 @@
-import { EMPTY_BLOB_ID, type EntityChange, type EntityChangeRecord, type EntityRow } from "@triliumnext/commons";
+import { deferred, EMPTY_BLOB_ID, type EntityChange, type EntityChangeRecord, type EntityRow } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import appInfo from "./app_info.js";
@@ -417,14 +417,9 @@ async function pullChangeBatches(syncContext: SyncContext) {
         }
 
         if (changeCount > 0) {
-            let markSent = () => {};
-            const sent = new Promise<void>((resolve) => { markSent = resolve; });
-            nextChunk = fetchChangesChunk(syncContext, cursor, maxBlobContentSize, markSent);
-            // If the apply throws, the request in flight is abandoned; the handler keeps a late
-            // network failure from surfacing as an unhandled rejection.
-            nextChunk.catch(() => {});
-            // On Node, the request is created and written only once the event loop runs again.
-            await Promise.race([ sent, nextChunk.then(() => {}, () => {}) ]);
+            const ahead = await sendAhead((onSent) =>
+                fetchChangesChunk(syncContext, cursor, maxBlobContentSize, onSent));
+            nextChunk = ahead.response;
         }
 
         const applyStart = Date.now();
@@ -822,13 +817,10 @@ function getSyncStubIds(entityChanges: EntityChange[]) {
  * are still being repaired). `continueSync` reports whether another round can achieve anything.
  */
 async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<string, number>): Promise<{ continueSync: boolean; unresolvable: FailedCheck[] }> {
-    let markSent = () => {};
-    const sent = new Promise<void>((resolve) => { markSent = resolve; });
-    const pendingResp = syncRequest<CheckResponse>(syncContext, "GET", "/api/sync/check", undefined, markSent);
-    pendingResp.catch(() => {});
+    const { response: pendingResp } = await sendAhead((onSent) =>
+        syncRequest<CheckResponse>(syncContext, "GET", "/api/sync/check", undefined, onSent));
     // The local hashes are computed while the sync server computes its own, and
     // `checkContentHashes()` finds them cached.
-    await Promise.race([ sent, pendingResp.then(() => {}, () => {}) ]);
     contentHashService.getEntityHashes();
 
     const resp = await pendingResp;
@@ -906,6 +898,20 @@ const PAGE_SIZE = 1000000;
 
 interface SyncContext {
     cookieJar: CookieJar;
+}
+
+/**
+ * Starts a request through `send` and waits until it is written, or until it settles, so the caller
+ * can work while the sync server prepares the answer. On Node, a request is created and written only
+ * once the event loop runs again. The response's rejection is handled, so a request that the caller
+ * abandons by throwing does not surface as an unhandled rejection.
+ */
+async function sendAhead<T>(send: (onSent: () => void) => Promise<T>) {
+    const sent = deferred<void>();
+    const response = send(() => sent.resolve());
+    response.catch(() => {});
+    await Promise.race([ sent, response.then(() => {}, () => {}) ]);
+    return { response };
 }
 
 async function syncRequest<T extends {}>(syncContext: SyncContext, method: string, requestPath: string, _body?: {}, onSent?: () => void) {
