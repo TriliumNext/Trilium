@@ -154,4 +154,20 @@ describe("LabelComparisonExp", () => {
 
         expect(noteIds(result)).toEqual([plain.note.noteId]);
     });
+    it("keeps inherited matches within the input note set", () => {
+        const template = note("Template").label("tag", "x");
+        const consumer = note("Consumer").relation("template", template.note);
+        const parent = note("Parent").label("tag", "x", /* isInheritable */ true);
+        const child = note("Child");
+        rootNote.child(template).child(consumer).child(parent.child(child));
+
+        const exp = new LabelComparisonExp("label", "tag", () => true);
+
+        // Inheriting notes outside the input are not added back.
+        expect(noteIds(execute(exp, new NoteSet([template.note, parent.note]))))
+            .toEqual([template.note.noteId, parent.note.noteId].sort());
+        // Inheriting notes inside the input match even when the owner is not in it.
+        expect(noteIds(execute(exp, new NoteSet([consumer.note, child.note]))))
+            .toEqual([consumer.note.noteId, child.note.noteId].sort());
+    });
 });
