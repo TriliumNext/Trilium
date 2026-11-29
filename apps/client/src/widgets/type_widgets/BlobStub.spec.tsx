@@ -18,6 +18,7 @@ vi.mock("../../services/ws", () => ({
 }));
 
 import type FNote from "../../entities/fnote";
+import options from "../../services/options";
 import BlobStub from "./BlobStub";
 import type { TypeWidgetProps } from "./type_widget";
 
@@ -42,6 +43,7 @@ const buttons = () => [ ...container.querySelectorAll("button") ].map((button) =
 
 beforeEach(() => {
     post.mockReset();
+    options.set("syncServerHost", "");
 });
 
 afterEach(async () => {
@@ -88,6 +90,20 @@ describe("BlobStub", () => {
         post.mockResolvedValue({ status: "unavailable" });
         await mount();
         expect(text()).toContain("blob_stub.not_synced");
+    });
+
+    it("opens the note on the sync server", async () => {
+        options.set("syncServerHost", "https://sync.example.com//");
+        const open = vi.spyOn(window, "open").mockImplementation(() => null);
+        post.mockResolvedValue({ status: "unavailable" });
+        await mount();
+
+        const openOnServer = [ ...container.querySelectorAll("button") ].find((button) => button.textContent?.trim() === "blob_stub.open_on_server");
+        expect(openOnServer).toBeDefined();
+        await act(async () => openOnServer?.click());
+
+        expect(open).toHaveBeenCalledWith("https://sync.example.com/#root/stubNote", "_blank", "noopener,noreferrer");
+        open.mockRestore();
     });
 
     it("treats a failed request as a failed download", async () => {
