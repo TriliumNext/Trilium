@@ -61,6 +61,7 @@ import { setSpecOptions } from "../../services/notifications/email/smtp_client.j
 
 const USER = "alerts@example.com";
 const PASSWORD = "app-password-secret";
+const HOST_PATH = "/api/notification-channels/email-host";
 
 let app: Application;
 let agent: ReturnType<typeof supertest.agent>;
@@ -166,6 +167,31 @@ describe("the settings routes of an email channel", () => {
             }
             expect(lines()).not.toContain(PASSWORD);
         });
+
+    it("answers what the host allows every email channel, before a channel exists", async () => {
+        expect((await supertest(app).get(HOST_PATH)).status).toBe(401);
+        expect((await agent.get(HOST_PATH).expect(200)).body).toEqual({
+            isNetworkAllowed: true, relays: [], runsBackendScripts: false
+        });
+
+        config.Notifications.allowLocalNetworkWebhooks = false;
+        config.Notifications.mailRelaysWithoutSignIn = {
+            relays: [ { host: "::1", port: 25 } ], leftOut: 0
+        };
+        try {
+            expect((await agent.get(HOST_PATH)).body).toEqual({
+                isNetworkAllowed: false, relays: [ { host: "::1", port: 25 } ],
+                runsBackendScripts: false
+            });
+        } finally {
+            config.Notifications.allowLocalNetworkWebhooks = true;
+            config.Notifications.mailRelaysWithoutSignIn = { relays: [], leftOut: 0 };
+        }
+
+        forwarding.isForwarding = false;
+        const refused = await agent.get(HOST_PATH);
+        expect([ refused.status, refused.body ]).toEqual([ 409, { code: "not-forwarding" } ]);
+    });
 
     it("refuses with a code alone", async () => {
         const channelId = await addChannel();

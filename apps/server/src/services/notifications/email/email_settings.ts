@@ -16,6 +16,7 @@ import {
     type EmailRelay,
     type EmailServer,
     type EmailSignInView,
+    type NotificationEmailHostView,
     type NotificationEmailView,
     type NotificationErrorCode
 } from "@triliumnext/commons";
@@ -120,12 +121,7 @@ export async function getEmailView(
 ): Promise<NotificationEmailView> {
     const { item, version } = await readItem(channelId, EMAIL_TYPE);
     const entry = toEntry(item);
-    const common = {
-        version,
-        isNetworkAllowed: isNetworkAllowed(),
-        relays: getRelays(),
-        runsBackendScripts: isScriptingEnabled()
-    };
+    const common = { version, ...getEmailHostView() };
     if (!entry) {
         return { ...common, isSet: false, network: NO_LOCAL_RANGES, isAccepted: false };
     }
@@ -138,6 +134,15 @@ export async function getEmailView(
         message: entry.message,
         changedAt: entry.changedAt,
         isAccepted: isAccepted(channelId, entry)
+    };
+}
+
+/** What the host allows every email channel: the local network, the relays, backend scripts. */
+export function getEmailHostView(): NotificationEmailHostView {
+    return {
+        isNetworkAllowed: isNetworkAllowed(),
+        relays: getRelays(),
+        runsBackendScripts: isScriptingEnabled()
     };
 }
 

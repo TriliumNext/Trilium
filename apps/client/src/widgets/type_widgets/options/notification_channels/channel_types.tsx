@@ -8,7 +8,8 @@
 import type { NotificationChannelView, NotificationForwardingState } from "@triliumnext/commons";
 import type { ComponentType } from "preact";
 
-import { getSecret } from "../../../../services/notification_channels";
+import { getEmail, getSecret } from "../../../../services/notification_channels";
+import EmailDialog from "./EmailDialog";
 import WebhookDialog from "./WebhookDialog";
 
 /** What the card gives the dialog of a built-in type. */
@@ -45,6 +46,15 @@ const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
         addressUnsetElsewhereKey: "notification_channels.address_unset_elsewhere",
         readAddressChangedAt: async (channelId) => (await getSecret(channelId)).changedAt,
         Dialog: WebhookDialog
+    } ],
+    [ "email", {
+        addButtonName: "add-email",
+        addLabelKey: "notification_channels.add_email",
+        unavailableKey: "notification_channels.email_needs_sync_server",
+        addressUnsetKey: "notification_channels.email_unset",
+        addressUnsetElsewhereKey: "notification_channels.email_unset_elsewhere",
+        readAddressChangedAt: async (channelId) => (await getEmail(channelId)).changedAt,
+        Dialog: EmailDialog
     } ]
 ]);
 

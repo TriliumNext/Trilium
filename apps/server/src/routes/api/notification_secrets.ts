@@ -66,20 +66,32 @@ function deleteSecret(req: ChannelRequest) {
 }
 
 /**
- * Runs a handler on the forwarding instance, on an opened database, for a valid channel ID. An
- * error that is not a refusal is logged by its stack frames alone and answered as `internal`.
- * The routes of every built-in type that keeps its settings in the keyring answer through it.
+ * Runs a handler of a channel's settings on the forwarding instance, as
+ * {@link answerOnForwardingInstance} does, for a valid channel ID. The routes of every built-in
+ * type that keeps its settings in the keyring use it.
  */
-export async function answer<T>(
+export function answer<T>(
     req: ChannelRequest,
+    run: () => Promise<T>
+): Promise<T | [ number, NotificationErrorBody ]> {
+    return answerOnForwardingInstance(() => {
+        if (!utils.isValidEntityId(req.params.channelId)) {
+            throw new NotificationError("invalid-input");
+        }
+        return run();
+    });
+}
+
+/**
+ * Runs a handler on the forwarding instance, on an opened database. An error that is not a
+ * refusal is logged by its stack frames alone and answered as `internal`.
+ */
+export async function answerOnForwardingInstance<T>(
     run: () => Promise<T>
 ): Promise<T | [ number, NotificationErrorBody ]> {
     const refusal = getRefusal();
     if (refusal) {
         return refuse(refusal);
-    }
-    if (!utils.isValidEntityId(req.params.channelId)) {
-        return refuse("invalid-input");
     }
 
     try {

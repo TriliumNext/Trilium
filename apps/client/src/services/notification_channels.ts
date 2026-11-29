@@ -14,7 +14,9 @@ import type {
     NotificationChannelSettingsRequest, NotificationChannelSwitchResponse,
     NotificationChannelTestResponse, NotificationDeliveryClaimRequest,
     NotificationDeliveryClaimResponse, NotificationDeliveryResultRequest,
-    NotificationForwardingResumeRequest, WebSocketMessage
+    NotificationEmailCheckResponse, NotificationEmailDeleteRequest, NotificationEmailHostView,
+    NotificationEmailPutRequest, NotificationEmailView, NotificationForwardingResumeRequest,
+    WebSocketMessage
 } from "@triliumnext/commons";
 import {
     NOTIFICATION_DELIVERY_DEADLINE_MS
@@ -175,6 +177,35 @@ export async function deleteSecret(
         SILENT_REFUSALS));
 }
 
+/** What the host allows every email channel, readable before a channel exists. */
+export async function getEmailHost() {
+    return await request(() => server.get<NotificationEmailHostView>(
+        `${CHANNELS_URL}/email-host`, undefined, undefined, SILENT_REFUSALS));
+}
+
+/** The mail settings without any secret. A locked keyring is a refusal that the caller shows. */
+export async function getEmail(channelId: string) {
+    return await request(() => server.get<NotificationEmailView>(emailUrl(channelId),
+        undefined, undefined, SILENT_REFUSALS));
+}
+
+/** Changes the mail settings, and returns them as they are after the change. */
+export async function putEmail(channelId: string, body: NotificationEmailPutRequest) {
+    return await request(() => server.put<NotificationEmailView>(emailUrl(channelId), body,
+        undefined, SILENT_REFUSALS));
+}
+
+export async function deleteEmail(channelId: string, body: NotificationEmailDeleteRequest) {
+    return await request(() => server.remove<NotificationEmailView>(emailUrl(channelId),
+        undefined, body, SILENT_REFUSALS));
+}
+
+/** Signs in to the mail server with the stored settings, and sends nothing. */
+export async function checkEmail(channelId: string) {
+    return await request(() => server.postWithSilentErrors<NotificationEmailCheckResponse>(
+        `${emailUrl(channelId)}/check`));
+}
+
 let profileIdPromise: Promise<string> | undefined;
 
 /**
@@ -262,6 +293,10 @@ async function request<T>(send: () => Promise<T>): Promise<T> {
 
 function channelUrl(channelId: string) {
     return `${CHANNELS_URL}/${encodeURIComponent(channelId)}`;
+}
+
+function emailUrl(channelId: string) {
+    return `${channelUrl(channelId)}/email`;
 }
 
 /** Logs a failure by a fixed text and its code: nothing of a delivery reaches the log. */

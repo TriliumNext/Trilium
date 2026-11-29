@@ -122,6 +122,8 @@ function register(app: express.Application) {
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/secret",
         notificationSecretsRoute.deleteSecret);
     // The mail settings of an email channel, in the keyring, and a sign-in that sends nothing.
+    asyncApiRoute(GET, "/api/notification-channels/email-host",
+        notificationEmailRoute.getEmailHost);
     asyncApiRoute(GET, "/api/notification-channels/:channelId/email",
         notificationEmailRoute.getEmail);
     asyncApiRoute(PUT, "/api/notification-channels/:channelId/email",

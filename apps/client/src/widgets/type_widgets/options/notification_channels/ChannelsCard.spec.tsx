@@ -107,9 +107,21 @@ vi.mock("../../../react/Modal", async () => {
 
 import { renderInto } from "../../../../test/render";
 import {
-    makeChannel, makeList, makeReview, makeSecret, makeType, makeWebhook
+    makeChannel, makeEmailChannel, makeEmailHost, makeEmailSettings, makeList, makeReview,
+    makeSecret, makeType, makeWebhook
 } from "../../../../test/notification_channels";
 import NotificationChannelsCard from "./ChannelsCard";
+
+const EMAIL_TYPE = { type: "email", title: "Email", icon: "bx bx-envelope" };
+/** The routes that the email dialog reads as it opens. */
+const EMAIL_DIALOG_ROUTES = {
+    "GET notification-channels/email-host": makeEmailHost(),
+    "GET keyring/status": {
+        status: { state: "unlocked", store: "sealed-table", protector: "os", installation: "i1" },
+        itemCount: 0,
+        authority: "native"
+    }
+};
 
 beforeEach(() => {
     backend.state.calls = [];
@@ -495,30 +507,72 @@ describe("a channel", () => {
 describe("the list", () => {
     it("offers to add each type that it knows and that runs here, else its hint", async () => {
         backend.state.routes = {
+            ...EMAIL_DIALOG_ROUTES,
             "GET notification-channels": makeList([], {}, [
-                makeType(), makeType({ type: "pager", title: "Pager" })
+                makeType(), makeType(EMAIL_TYPE), makeType({ type: "pager", title: "Pager" })
             ])
         };
         const card = await open();
         expect(card.textContent).toContain("notification_channels.no_channels");
-        expect(creationButtons(card)).toEqual([ "add-webhook" ]);
+        expect(creationButtons(card)).toEqual([ "add-webhook", "add-email" ]);
         expect(card.querySelector(".notification-type-unavailable")).toBeNull();
 
         await act(async () => button(card, "add-webhook")?.click());
         await settle();
         expect(isOnBody(card, ".modal.webhook-dialog")).toBe(true);
+        await act(async () => button(card, "add-email")?.click());
+        await settle();
+        expect(isOnBody(card, ".modal.email-dialog")).toBe(true);
+        expect(document.querySelector(".modal.webhook-dialog")).toBeNull();
+        expect(bodies("GET notification-channels/email-host")).toHaveLength(1);
 
         backend.state.routes = {
             "GET notification-channels": makeList([], {}, [
-                makeType({ isAvailable: false }), makeType({ type: "pager", isAvailable: false })
+                makeType({ isAvailable: false }), makeType({ ...EMAIL_TYPE, isAvailable: false }),
+                makeType({ type: "pager", isAvailable: false })
             ])
         };
         const standalone = await open();
         expect(creationButtons(standalone)).toEqual([]);
         expect([ ...standalone.querySelectorAll(".notification-type-unavailable") ]
             .map(({ textContent }) => textContent))
-            .toEqual([ "notification_channels.webhooks_need_sync_server" ]);
+            .toEqual([
+                "notification_channels.webhooks_need_sync_server",
+                "notification_channels.email_needs_sync_server"
+            ]);
     });
+
+    it("shows the lines of an email channel, the time of its recipient, and its dialog",
+        async () => {
+            backend.state.routes = {
+                ...EMAIL_DIALOG_ROUTES,
+                "GET notification-channels": makeList([
+                    makeEmailChannel(),
+                    makeEmailChannel({ channelId: "e2", isAddressSet: false })
+                ], {}, [ makeType(), makeType(EMAIL_TYPE) ]),
+                "GET notification-channels/e1/email": makeEmailSettings()
+            };
+            const card = await open();
+            const [ set, unset ] = rows(card);
+            expect(set.textContent).toContain("notification_channels.address_changed");
+            expect(unset.textContent).toContain("notification_channels.email_unset");
+            expect(unset.textContent).not.toContain("notification_channels.email_unset_elsewhere");
+            expect(bodies("GET notification-channels/e2/email")).toHaveLength(0);
+            expect(actionsOf(set)).toEqual([ "bx-edit", "bx-trash" ]);
+
+            await act(async () => set.querySelector<HTMLButtonElement>(".bx-edit")?.click());
+            await settle();
+            expect(isOnBody(card, ".modal.email-dialog")).toBe(true);
+            // The card read the time of the recipient, then the dialog read the settings.
+            expect(bodies("GET notification-channels/e1/email")).toHaveLength(2);
+
+            backend.state.routes["GET notification-channels"] = makeList(
+                [ makeEmailChannel({ isAddressSet: false }) ], { isForwardingInstance: false },
+                [ makeType(), makeType(EMAIL_TYPE) ]);
+            const other = await open();
+            expect(rows(other)[0].textContent)
+                .toContain("notification_channels.email_unset_elsewhere");
+        });
 
     it("loads again once after changes that concern channels, and not after others", async () => {
         backend.state.routes = {

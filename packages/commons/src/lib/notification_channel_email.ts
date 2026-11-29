@@ -53,8 +53,21 @@ export type EmailSignInView =
     | { method: "none" }
     | { method: "password"; user: string; hasPassword: boolean };
 
+/**
+ * `GET /api/notification-channels/email-host`: what the host allows every email channel, which a
+ * dialog reads before the channel exists.
+ */
+export interface NotificationEmailHostView {
+    /** Whether the host lets an email channel reach the local network. */
+    isNetworkAllowed: boolean;
+    /** The mail servers that the host names for mail without a sign-in. */
+    relays: EmailRelay[];
+    /** Whether the forwarding instance runs backend scripts, which can read the credentials. */
+    runsBackendScripts: boolean;
+}
+
 /** `GET /api/notification-channels/:channelId/email`: the mail settings without any secret. */
-export interface NotificationEmailView {
+export interface NotificationEmailView extends NotificationEmailHostView {
     isSet: boolean;
     /**
      * The version that a change passes as `expected`: an opaque text of the keyring's
@@ -70,12 +83,6 @@ export interface NotificationEmailView {
     changedAt?: string;
     /** Whether a mail server accepted the credentials and has not refused them since. */
     isAccepted: boolean;
-    /** Whether the host lets an email channel reach the local network. */
-    isNetworkAllowed: boolean;
-    /** The mail servers that the host names for mail without a sign-in. */
-    relays: EmailRelay[];
-    /** Whether the forwarding instance runs backend scripts, which can read the credentials. */
-    runsBackendScripts: boolean;
 }
 
 /** The sign-in of a `PUT`. A password is sent only to set it or to change it. */

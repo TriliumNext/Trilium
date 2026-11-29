@@ -5,6 +5,7 @@
  * signed-in session alone: `GET` returns the settings without any secret, `PUT` and `DELETE`
  * change the channel's item of the keyring, and `POST .../check` signs in with the stored settings
  * and sends nothing. A channel that does not exist or is not an email channel is `not-found`.
+ * `GET /api/notification-channels/email-host` returns what the host allows every email channel.
  */
 import { getKeyring } from "@triliumnext/core";
 import { getDefinition } from "@triliumnext/core/src/services/notifications/channels/records.js";
@@ -23,13 +24,23 @@ import {
     type EmailChange,
     type EmailEntry,
     getEmailEntry,
+    getEmailHostView,
     getEmailView,
     getKeyringCode,
     getRelays,
     parseEmailDelete,
     parseEmailPut
 } from "../../services/notifications/email/email_settings.js";
-import { answer, type ChannelRequest } from "./notification_secrets.js";
+import {
+    answer,
+    answerOnForwardingInstance,
+    type ChannelRequest
+} from "./notification_secrets.js";
+
+/** What the host allows every email channel, for the dialog of a channel that does not exist. */
+function getEmailHost() {
+    return answerOnForwardingInstance(async () => getEmailHostView());
+}
 
 /** The settings without any secret, and the version that a change names. */
 function getEmail(req: ChannelRequest) {
@@ -131,6 +142,7 @@ function isAcceptedNow(channelId: string, entry: EmailEntry) {
 }
 
 export default {
+    getEmailHost,
     getEmail,
     putEmail,
     deleteEmail,

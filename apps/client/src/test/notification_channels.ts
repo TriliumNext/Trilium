@@ -1,6 +1,7 @@
 import type {
     NotificationChannelListResponse, NotificationChannelReview, NotificationChannelSecretView,
-    NotificationChannelTypeView, NotificationChannelView, NotificationForwardingState
+    NotificationChannelTypeView, NotificationChannelView, NotificationEmailHostView,
+    NotificationEmailView, NotificationForwardingState
 } from "@triliumnext/commons";
 
 /** A channel as the list route returns it: by default an enabled backend script. */
@@ -36,6 +37,50 @@ export function makeWebhook(overrides: Partial<NotificationChannelView> = {}) {
         isTemplateBound: true,
         ...overrides
     });
+}
+
+/** An email channel as the list route returns it: by default found, with its settings set. */
+export function makeEmailChannel(overrides: Partial<NotificationChannelView> = {}) {
+    return makeChannel({
+        channelId: "e1",
+        kind: "built-in",
+        type: "email",
+        title: "Email",
+        icon: "bx bx-envelope",
+        state: "found",
+        activationId: undefined,
+        config: {},
+        isAddressSet: true,
+        isTemplateBound: true,
+        ...overrides
+    });
+}
+
+/** What the host allows every email channel: by default the local network, and no relay. */
+export function makeEmailHost(
+    overrides: Partial<NotificationEmailHostView> = {}
+): NotificationEmailHostView {
+    return { isNetworkAllowed: true, relays: [], runsBackendScripts: false, ...overrides };
+}
+
+/** The view of an email channel whose settings are set, with a password for Gmail. */
+export function makeEmailSettings(
+    overrides: Partial<NotificationEmailView> = {}
+): NotificationEmailView {
+    return {
+        ...makeEmailHost(),
+        isSet: true,
+        version: "installation1:2",
+        server: { host: "smtp.gmail.com", port: 465, security: "tls" },
+        network: { allowPrivate: false, allowLoopback: false },
+        signIn: { method: "password", user: "alerts@example.com", hasPassword: true },
+        message: {
+            fromAddress: "alerts@example.com", to: "me@example.org", subjectLine: "Trilium Notes"
+        },
+        changedAt: "2026-11-28 10:00:00.000Z",
+        isAccepted: false,
+        ...overrides
+    };
 }
 
 /** The forwarding of an instance without a sync server, with nothing that stops it. */

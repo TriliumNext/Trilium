@@ -1,0 +1,42 @@
+:where(:root) {
+    --email-sample-border-color: var(--main-border-color);
+    --email-sample-background-color: var(--accented-background-color);
+}
+
+.modal.email-dialog {
+    .tn-card,
+    .modal-body > .admonition,
+    .modal-body > .email-check {
+        margin-bottom: 1rem;
+    }
+
+    .email-network {
+        display: flex;
+        flex-direction: column;
+        gap: .5em;
+    }
+
+    :is(.email-password-again, .email-credential-notes) .admonition {
+        margin-bottom: 0;
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    .email-sample-text {
+        margin: 0;
+        border: 1px solid var(--email-sample-border-color);
+        border-radius: 4px;
+        padding: .5em .75em;
+        background: var(--email-sample-background-color);
+        font-family: var(--monospace-font-family);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .email-check-code,
+    .email-check-status {
+        margin-inline-start: .5em;
+    }
+}
