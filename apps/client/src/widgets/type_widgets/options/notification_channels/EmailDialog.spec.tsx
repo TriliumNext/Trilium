@@ -1,6 +1,7 @@
 import type {
     KeyringStatusResponse, NotificationChannelView, NotificationForwardingState
 } from "@triliumnext/commons";
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,7 +81,8 @@ vi.mock("../../../react/Modal", async () => {
 });
 
 import {
-    makeEmailChannel, makeEmailHost, makeEmailSettings, makeForwarding
+    makeDeviceSignIn, makeEmailChannel, makeEmailHost, makeEmailSettings, makeForwarding,
+    makeOAuthEmailSettings
 } from "../../../../test/notification_channels";
 import { renderInto } from "../../../../test/render";
 import EmailDialog from "./EmailDialog";
@@ -91,6 +93,15 @@ const PUT_EMAIL = `PUT ${EMAIL_ROUTE}`;
 const CHECK_EMAIL = `POST ${EMAIL_ROUTE}/check`;
 const HOST_ROUTE = "GET notification-channels/email-host";
 const KEYRING_ROUTE = "GET keyring/status";
+const GET_SIGN_IN = `GET ${EMAIL_ROUTE}/oauth`;
+const START_SIGN_IN = `POST ${EMAIL_ROUTE}/oauth`;
+const CANCEL_SIGN_IN = `DELETE ${EMAIL_ROUTE}/oauth/pending`;
+const SIGN_OUT = `DELETE ${EMAIL_ROUTE}/oauth`;
+const SIGNED_IN_AT = "2026-11-29 10:00:00.000Z";
+const BROWSER_SIGN_IN = { status: "pending", flow: "loopback", isChecking: false };
+/** An OAuth channel at Google that is not signed in. */
+const SIGNED_OUT = makeOAuthEmailSettings({ isSignedIn: false, signedInAt: undefined },
+    { isAccepted: false });
 const RELAYS = [ { host: "relay.lan", port: 25 }, { host: "::1", port: 2525 } ];
 /** The view of a channel whose mail settings are not set. */
 const UNSET = makeEmailSettings({
@@ -386,12 +397,14 @@ describe("an email channel on the forwarding instance", () => {
     it("offers no sign-in only where the host names a relay, with a choice among them",
         async () => {
             const noRelay = await openDialog(makeEmailChannel());
-            expect(select(noRelay.dialog, "email-method")).toBeNull();
+            expect(optionsOf(select(noRelay.dialog, "email-method")))
+                .toEqual([ "password", "oauth2" ]);
             document.body.innerHTML = "";
 
             backend.state.routes[GET_EMAIL] = makeEmailSettings({ relays: RELAYS });
             const { dialog } = await openDialog(makeEmailChannel());
-            expect(optionsOf(select(dialog, "email-method"))).toEqual([ "password", "none" ]);
+            expect(optionsOf(select(dialog, "email-method")))
+                .toEqual([ "password", "oauth2", "none" ]);
             await choose(select(dialog, "email-method"), "none");
 
             expect(textBox(dialog, "email-host")).toBeNull();
@@ -519,6 +532,357 @@ describe("an email channel on the forwarding instance", () => {
         });
 });
 
+describe("an email channel with OAuth 2.0", () => {
+    beforeEach(() => {
+        // Each spec advances the two-second reads of a sign-in in progress with `nextPoll()`.
+        vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+        backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings();
+        backend.state.routes[GET_SIGN_IN] = { status: "signed-in", signedInAt: SIGNED_IN_AT };
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        delete (window as { electronApi?: unknown }).electronApi;
+    });
+
+    it("offers the mail servers of the provider alone, and saves without a check", async () => {
+        backend.state.routes = {
+            ...backend.state.routes,
+            "POST notification-channels": {
+                channel: makeEmailChannel({ channelId: "n1", isAddressSet: false })
+            },
+            "GET notification-channels/n1/email": UNSET,
+            "PUT notification-channels/n1/email": makeOAuthEmailSettings({
+                provider: "microsoft", isSignedIn: false, hasClientSecret: false
+            }, { version: "installation1:1" }),
+            "GET notification-channels/n1/email/oauth": { status: "none" }
+        };
+        const { dialog, onClosed } = await openDialog(undefined);
+        await choose(select(dialog, "email-method"), "oauth2");
+
+        for (const name of [ "email-host", "email-port", "email-password" ]) {
+            expect(textBox(dialog, name), name).toBeNull();
+        }
+        expect(select(dialog, "email-preset")).toBeNull();
+        expect(select(dialog, "email-security")).toBeNull();
+        expect(checkbox(dialog, "email-allow-private")).toBeNull();
+        expect(optionsOf(select(dialog, "email-provider"))).toEqual([ "google", "microsoft" ]);
+        expect(optionsOf(select(dialog, "email-oauth-server")))
+            .toEqual([ "smtp.gmail.com:465", "smtp.gmail.com:587" ]);
+        expect(textBox(dialog, "email-tenant")).toBeNull();
+        expect(textBox(dialog, "email-client-secret")?.type).toBe("password");
+        expect(dialog.textContent).toContain(
+            "notification_channels.email_client_secret_description");
+
+        await choose(select(dialog, "email-provider"), "microsoft");
+        expect(optionsOf(select(dialog, "email-oauth-server")))
+            .toEqual([ "smtp.office365.com:587", "smtp-mail.outlook.com:587" ]);
+        expect(select(dialog, "email-oauth-server")?.options[1].textContent).toBe(
+            "notification_channels.email_oauth_server_choice {\"server\":"
+            + "\"smtp-mail.outlook.com:587\",\"security\":"
+            + "\"notification_channels.email_securities.starttls\"}");
+        await choose(select(dialog, "email-oauth-server"), "smtp-mail.outlook.com:587");
+        await fill(dialog, {
+            "email-user": "alerts@outlook.com",
+            "email-client-id": "app-1",
+            "email-tenant": "consumers",
+            "email-from-address": "alerts@outlook.com",
+            "email-to": "me@example.org"
+        });
+        // Nothing is stored yet, so there is nothing to sign in with.
+        expect(signInState(dialog)).toBe("notification_channels.email_sign_in_save_first");
+        expect(button(dialog, "start-email-sign-in")).toBeNull();
+        await submit(dialog);
+
+        expect(sentRoutes()).toEqual([
+            "POST notification-channels", "PUT notification-channels/n1/email"
+        ]);
+        expect(bodies("PUT notification-channels/n1/email")).toEqual([ {
+            server: { host: "smtp-mail.outlook.com", port: 587, security: "starttls" },
+            signIn: {
+                method: "oauth2", provider: "microsoft", user: "alerts@outlook.com",
+                clientId: "app-1", tenant: "consumers"
+            },
+            message: {
+                fromAddress: "alerts@outlook.com", fromName: "", to: "me@example.org",
+                subjectLine: "Trilium Notes"
+            },
+            expected: "installation1:0"
+        } ]);
+        // The dialog stays open for the sign-in.
+        expect(dialog.isConnected).toBe(true);
+        expect(onClosed).not.toHaveBeenCalled();
+        expect(footerButtons(dialog)[0]).toBe("common.close");
+        expect(bodies("GET notification-channels/n1/email/oauth")).toHaveLength(1);
+        expect(signInState(dialog)).toContain("notification_channels.not_signed_in");
+        expect(button(dialog, "start-email-sign-in")?.disabled).toBe(false);
+        expect(button(dialog, "sign-out-email")).toBeNull();
+    });
+
+    it("signs in on the desktop through the browser, and follows the sign-in to its end",
+        async () => {
+            (window as { electronApi?: unknown }).electronApi = {};
+            const refreshed = gate(makeOAuthEmailSettings());
+            backend.state.routes[GET_EMAIL] = answersInTurn(SIGNED_OUT, () => refreshed.promise);
+            backend.state.routes[GET_SIGN_IN] = answersInTurn(
+                { status: "none" },
+                { ...BROWSER_SIGN_IN, isChecking: true },
+                { status: "signed-in", signedInAt: "2026-11-29 11:00:00.000Z" });
+            backend.state.routes[START_SIGN_IN] = BROWSER_SIGN_IN;
+            const { dialog, onChanged } = await openDialog(makeEmailChannel());
+            expect(dialog.querySelector(".email-oauth-registration")?.textContent)
+                .toBe("notification_channels.email_oauth_google_desktop");
+            expect(signInState(dialog)).toContain("notification_channels.not_signed_in");
+            expect(button(dialog, "sign-out-email")).toBeNull();
+
+            await act(async () => button(dialog, "start-email-sign-in")?.click());
+            await settle();
+            expect(bodies(START_SIGN_IN)).toEqual([ undefined ]);
+            expect(signInState(dialog)).toContain("notification_channels.email_sign_in_browser");
+            expect(button(dialog, "start-email-sign-in")).toBeNull();
+            expect(button(dialog, "cancel-email-sign-in")).not.toBeNull();
+
+            await nextPoll();
+            expect(signInState(dialog)).toContain("notification_channels.email_sign_in_checking");
+
+            await nextPoll();
+            expect(onChanged).toHaveBeenCalledTimes(1);
+            // The state is signed in before the view is read again.
+            expect(signInState(dialog)).toContain(
+                "notification_channels.email_signed_in {\"time\":");
+            expect(button(dialog, "sign-out-email")).not.toBeNull();
+            await act(async () => refreshed.release());
+            await settle();
+            expect(bodies(GET_EMAIL)).toHaveLength(2);
+            expect(signInState(dialog)).toContain("notification_channels.email_signed_in");
+
+            // No read follows a sign-in that ended.
+            await nextPoll();
+            expect(bodies(GET_SIGN_IN)).toHaveLength(3);
+        });
+
+    it("shows a device code on a server, and the failure of the sign-in", async () => {
+        backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings(
+            { provider: "microsoft", isSignedIn: false, hasClientSecret: false },
+            { server: { host: "smtp.office365.com", port: 587, security: "starttls" } });
+        backend.state.routes[GET_SIGN_IN] = answersInTurn(
+            { status: "none" },
+            refusal("internal"),
+            { status: "failed", failure: "account", smtpStatus: "535 5.7.139" });
+        backend.state.routes[START_SIGN_IN] = makeDeviceSignIn();
+        const { dialog } = await openDialog(makeEmailChannel());
+        expect(dialog.querySelector(".email-oauth-registration")?.textContent)
+            .toBe("notification_channels.email_oauth_public_client");
+        expect(textBox(dialog, "email-tenant")?.placeholder).toBe("common");
+
+        await act(async () => button(dialog, "start-email-sign-in")?.click());
+        await settle();
+        const link = dialog.querySelector<HTMLAnchorElement>("a.email-device-address");
+        expect(link?.href).toBe("https://microsoft.com/devicelogin");
+        expect(link?.target).toBe("_blank");
+        expect(link?.rel).toBe("noopener noreferrer");
+        expect(dialog.querySelector(".email-device-code")?.textContent).toBe("ABCD-EFGH");
+        expect(dialog.querySelector(".email-device-expiry")?.textContent)
+            .toContain("notification_channels.email_device_expires");
+
+        // A read that fails is tried again.
+        await nextPoll();
+        expect(dialog.querySelector(".email-device-code")).not.toBeNull();
+        await nextPoll();
+        const failure = dialog.querySelector(".email-sign-in-failure");
+        expect(failure?.textContent).toContain(
+            "notification_channels.email_sign_in_failures.account");
+        expect(failure?.querySelector(".email-sign-in-smtp-status")?.textContent)
+            .toBe("notification_channels.test_status_smtp {\"status\":\"535 5.7.139\"}");
+        expect(button(dialog, "start-email-sign-in")?.disabled).toBe(false);
+        await nextPoll();
+        expect(bodies(GET_SIGN_IN)).toHaveLength(3);
+    });
+
+    it("shows an address of the provider that is not https as text alone", async () => {
+        backend.state.routes[GET_SIGN_IN] = makeDeviceSignIn({
+            verificationUri: "javascript:alert(1)"
+        });
+        const { dialog } = await openDialog(makeEmailChannel());
+        expect(dialog.querySelector("a.email-device-address")).toBeNull();
+        expect(dialog.querySelector(".email-device-address")?.textContent)
+            .toBe("javascript:alert(1)");
+    });
+
+    it("signs out, cancels a sign-in, and explains a refused request", async () => {
+        backend.state.routes[START_SIGN_IN] = answersInTurn(refusal("rate-limit"),
+            BROWSER_SIGN_IN);
+        backend.state.routes[CANCEL_SIGN_IN] = answersInTurn(refusal("not-found"),
+            { status: "none" });
+        backend.state.routes[SIGN_OUT] = SIGNED_OUT;
+        const { dialog, onChanged } = await openDialog(makeEmailChannel());
+        expect(signInState(dialog)).toContain("notification_channels.email_signed_in");
+
+        await act(async () => button(dialog, "sign-out-email")?.click());
+        await settle();
+        expect(bodies(SIGN_OUT)).toEqual([ undefined ]);
+        expect(onChanged).toHaveBeenCalledTimes(1);
+        expect(signInState(dialog)).toContain("notification_channels.not_signed_in");
+        expect(button(dialog, "sign-out-email")).toBeNull();
+
+        await act(async () => button(dialog, "start-email-sign-in")?.click());
+        await settle();
+        expect(notice(dialog)).toBe("notification_channels.email_refusals.rate-limit");
+        await act(async () => button(dialog, "start-email-sign-in")?.click());
+        await settle();
+        expect(notice(dialog)).toBeUndefined();
+        expect(button(dialog, "cancel-email-sign-in")).not.toBeNull();
+
+        await act(async () => button(dialog, "cancel-email-sign-in")?.click());
+        await settle();
+        expect(notice(dialog)).toBe("notification_channels.refusals.not-found");
+        await act(async () => button(dialog, "cancel-email-sign-in")?.click());
+        await settle();
+        expect(signInState(dialog)).toContain("notification_channels.not_signed_in");
+        // The sign-in sends no change of the settings.
+        expect(sentRoutes()).toEqual([
+            SIGN_OUT, START_SIGN_IN, START_SIGN_IN, CANCEL_SIGN_IN, CANCEL_SIGN_IN
+        ]);
+    });
+
+    it("asks to save before a sign-in, and for a new sign-in after a replacement", async () => {
+        const { dialog } = await openDialog(makeEmailChannel());
+        expect(dialog.textContent).toContain("notification_channels.email_client_secret_set");
+        expect(dialog.querySelector(".email-sign-in-again")).toBeNull();
+
+        await type(textBox(dialog, "email-client-secret"), "new secret");
+        expect(signInState(dialog)).toContain("notification_channels.email_sign_in_save_first");
+        expect(button(dialog, "start-email-sign-in")?.disabled).toBe(true);
+        expect(button(dialog, "sign-out-email")).toBeNull();
+        await type(textBox(dialog, "email-client-secret"), "");
+
+        await type(textBox(dialog, "email-to"), "other@example.net");
+        expect(dialog.querySelector(".email-sign-in-again")?.textContent)
+            .toBe("notification_channels.email_oauth_secret_again");
+        expect(dialog.textContent).not.toContain("notification_channels.email_client_secret_set");
+        expect(button(dialog, "start-email-sign-in")?.disabled).toBe(true);
+        document.body.innerHTML = "";
+
+        backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings({ hasClientSecret: false });
+        backend.state.routes[PUT_EMAIL] = SIGNED_OUT;
+        const other = (await openDialog(makeEmailChannel())).dialog;
+        await type(textBox(other, "email-client-id"), "client-2");
+        expect(other.querySelector(".email-sign-in-again")?.textContent)
+            .toBe("notification_channels.email_oauth_sign_in_again");
+        await submit(other);
+        expect(sentRoutes()).toEqual([ PUT_EMAIL ]);
+        expect(bodies(PUT_EMAIL)).toEqual([ {
+            server: { host: "smtp.gmail.com", port: 465, security: "tls" },
+            signIn: {
+                method: "oauth2", provider: "google", user: "alerts@example.com",
+                clientId: "client-2"
+            },
+            message: {
+                fromAddress: "alerts@example.com", fromName: "", to: "me@example.org",
+                subjectLine: "Trilium Notes"
+            },
+            expected: "installation1:2"
+        } ]);
+        expect(other.isConnected).toBe(true);
+    });
+
+    it("says beside the sign-in what a Google token opens and who else can read it",
+        async () => {
+            backend.state.routes[KEYRING_ROUTE] = keyringStatus("file");
+            backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings({}, {
+                runsBackendScripts: true
+            });
+            Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
+            const google = (await openDialog(makeEmailChannel())).dialog;
+            const notes = google.querySelector(".email-credential-notes");
+            expect([ ...notes?.querySelectorAll("p") ?? [] ].map(({ className }) => className))
+                .toEqual([
+                    "email-oauth-google", "email-key-unprotected", "email-backend-scripts"
+                ]);
+            expect(notes?.textContent)
+                .toContain("notification_channels.email_oauth_key_unprotected");
+            expect(google.querySelector(".plain-http-secret-notice")).not.toBeNull();
+            // On a server, the dialog names no address to register for Google.
+            expect(google.querySelector(".email-oauth-registration")).toBeNull();
+            document.body.innerHTML = "";
+
+            (window as { electronApi?: unknown }).electronApi = {};
+            backend.state.routes[KEYRING_ROUTE] = keyringStatus("os");
+            backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings({ provider: "microsoft" },
+                { server: { host: "smtp.office365.com", port: 587, security: "starttls" } });
+            const microsoft = (await openDialog(makeEmailChannel())).dialog;
+            expect(microsoft.querySelector(".email-credential-notes")).toBeNull();
+            expect(microsoft.querySelector(".email-oauth-registration")?.textContent).toBe(
+                "notification_channels.email_oauth_register_loopback "
+                + "{\"address\":\"http://localhost\"}");
+        });
+
+    it("shows a refused sign-in, a failure kept from before, and a state it cannot read",
+        async () => {
+            backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings(
+                { isSignedIn: false, isRefused: true });
+            backend.state.routes[GET_SIGN_IN] = { status: "none" };
+            const refused = (await openDialog(makeEmailChannel())).dialog;
+            expect(signInState(refused)).toContain("notification_channels.email_sign_in_refused");
+            document.body.innerHTML = "";
+
+            backend.state.routes[GET_SIGN_IN] = { status: "failed", failure: "unverified" };
+            const failed = (await openDialog(makeEmailChannel())).dialog;
+            expect(failed.querySelector(".email-sign-in-failure")?.textContent)
+                .toBe("notification_channels.email_sign_in_failures.unverified");
+            expect(failed.querySelector(".email-sign-in-smtp-status")).toBeNull();
+            document.body.innerHTML = "";
+
+            backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings();
+            backend.state.routes[GET_SIGN_IN] = refusal("internal");
+            const unread = (await openDialog(makeEmailChannel())).dialog;
+            expect(signInState(unread)).toContain("notification_channels.email_signed_in");
+            expect(unread.querySelector(".email-sign-in-failure")).toBeNull();
+        });
+
+    it("stops following a sign-in once the dialog closes, without cancelling it", async () => {
+        backend.state.routes[GET_SIGN_IN] = BROWSER_SIGN_IN;
+        const opened = await openDialog(makeEmailChannel());
+        await nextPoll();
+        expect(bodies(GET_SIGN_IN)).toHaveLength(2);
+
+        await close(opened);
+        await nextPoll();
+        await nextPoll();
+        expect(bodies(GET_SIGN_IN)).toHaveLength(2);
+        expect(sentRoutes()).toEqual([]);
+    });
+
+    it("drops a read of the sign-in that ends after the dialog closed", async () => {
+        const first = gate({ status: "none" });
+        backend.state.routes[GET_SIGN_IN] = () => first.promise;
+        await close(await openDialog(makeEmailChannel()));
+        await act(async () => first.release());
+        await settle();
+
+        const poll = gate(BROWSER_SIGN_IN);
+        backend.state.routes[GET_SIGN_IN] = answersInTurn(BROWSER_SIGN_IN, () => poll.promise);
+        const following = await openDialog(makeEmailChannel());
+        await nextPoll();
+        await close(following);
+        await act(async () => poll.release());
+        await nextPoll();
+        expect(bodies(GET_SIGN_IN)).toHaveLength(3);
+        expect(document.querySelector(".modal.email-dialog")).toBeNull();
+    });
+
+    it("says why the settings cannot be read again once a sign-in is done", async () => {
+        backend.state.routes[GET_EMAIL] = answersInTurn(SIGNED_OUT, refusal("keyring-locked"));
+        backend.state.routes[GET_SIGN_IN] = answersInTurn(BROWSER_SIGN_IN,
+            { status: "signed-in", signedInAt: SIGNED_IN_AT });
+        const { dialog } = await openDialog(makeEmailChannel());
+        await nextPoll();
+        expect(dialog.querySelector(".email-load-error")?.textContent)
+            .toBe("notification_channels.email_refusals.keyring-locked");
+        expect(dialog.querySelector(".email-server")).toBeNull();
+    });
+});
+
 describe("an email channel on another instance", () => {
     it("says where the settings are kept, reads none of them, and saves its settings",
         async () => {
@@ -583,13 +947,50 @@ async function openDialog(
     if (!container || !dialog || container.contains(dialog)) {
         throw new Error("The dialog was not rendered on the body");
     }
-    return { dialog, onChanged, onClosed };
+    return { dialog, container, onChanged, onClosed };
 }
 
+/** Closes the dialog with its cancel button, then unmounts it, as the card does. */
+async function close({ dialog, container, onClosed }: Awaited<ReturnType<typeof openDialog>>) {
+    await act(async () => dialog.querySelector<HTMLButtonElement>(
+        ".modal-footer button:not([name])")?.click());
+    await settle();
+    expect(onClosed).toHaveBeenCalled();
+    act(() => render(null, container));
+}
+
+/** Lets the requests and the renders in progress end, also under fake timers. */
 async function settle() {
     for (let round = 0; round < 3; round++) {
-        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        await act(async () => {
+            if (vi.isFakeTimers()) {
+                await vi.advanceTimersByTimeAsync(0);
+            } else {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+        });
     }
+}
+
+/** Lets the dialog read the sign-in in progress once more, which it does every two seconds. */
+async function nextPoll() {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+    });
+    await settle();
+}
+
+/** A route that returns its answers in order. An answer that is a function is called. */
+function answersInTurn(...answers: unknown[]) {
+    return () => {
+        const answer = answers.shift();
+        return typeof answer === "function" ? answer() : answer;
+    };
+}
+
+/** The text of the state of the sign-in, with its buttons. */
+function signInState(container: HTMLElement) {
+    return container.querySelector(".email-sign-in-state")?.textContent ?? "";
 }
 
 /** A promise that a test resolves with `release()`, for a request that is held back. */

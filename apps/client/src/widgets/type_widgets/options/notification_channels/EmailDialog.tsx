@@ -1,11 +1,13 @@
 import "./EmailDialog.css";
 
 import type {
-    EmailNetwork, EmailRelay, EmailSecurity, NotificationEmailCheckResponse,
-    NotificationEmailHostView, NotificationEmailView, NotificationErrorCode
+    EmailDeviceCode, EmailNetwork, EmailOAuthProvider, EmailOAuthSignInView, EmailRelay,
+    EmailSecurity, EmailSignInFailure, NotificationEmailCheckResponse, NotificationEmailHostView,
+    NotificationEmailOAuthState, NotificationEmailView, NotificationErrorCode
 } from "@triliumnext/commons";
 import {
-    EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_LINE_MAX_LENGTH
+    EMAIL_CLIENT_ID_MAX_LENGTH, EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_DEFAULT_TENANT,
+    EMAIL_LINE_MAX_LENGTH, EMAIL_OAUTH_PROVIDERS, EMAIL_OAUTH_SERVERS
 } from "@triliumnext/commons/src/lib/notification_channel_email.js";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
@@ -13,10 +15,11 @@ import { dayjs } from "../../../../services/dayjs";
 import { t } from "../../../../services/i18n";
 import { getKeyringStatus } from "../../../../services/keyring";
 import {
-    changeSettings, checkEmail, createChannel, deleteEmail, editChannel, getEmail, getEmailHost,
-    putEmail
+    cancelEmailSignIn, changeSettings, checkEmail, createChannel, deleteEmail, editChannel,
+    getEmail, getEmailHost, getEmailSignIn, putEmail, signOutEmail, startEmailSignIn
 } from "../../../../services/notification_channels";
 import { markBidiControls } from "../../../../services/notification_display";
+import { isElectron } from "../../../../services/utils";
 import { formatDateTime } from "../../../../utils/formatters";
 import Admonition, { PlainHttpSecretNotice } from "../../../react/Admonition";
 import Button from "../../../react/Button";
@@ -32,7 +35,7 @@ import { ChannelSettingsFields, getSettingsChange, useChannelSettings } from "./
 import {
     CUSTOM_PRESET, EMAIL_PRESETS, type EmailEdit, type EmailMethod, formatServer,
     getEmailChange, getInitialEdit, getPresetName, getSecurities, isCheckNeeded, isReplacement,
-    withMethod, withPreset, withRelay, withSecurity
+    isSignInNeeded, withMethod, withOAuthServer, withPreset, withProvider, withRelay, withSecurity
 } from "./email_edit";
 
 type CheckState =
@@ -45,11 +48,16 @@ const EMAIL_REFUSALS: NotificationErrorCode[] = [
     "address-required", "rate-limit", "keyring-locked", "keyring-unavailable", "not-forwarding"
 ];
 const MAX_PORT = 65535;
+/** How often the dialog reads the state of a sign-in in progress. */
+const SIGN_IN_POLL_MS = 2000;
+/** The redirect address that a Microsoft app registers for the sign-in of the desktop app. */
+const LOOPBACK_ADDRESS = "http://localhost";
 
 /**
  * Adds or edits an email channel: its title, its settings once it is enabled, and on the
  * forwarding instance its mail settings, which that instance keeps in its keyring. A save that
- * changes the mail server or the sign-in checks them and shows the outcome.
+ * changes the mail server or the sign-in checks them and shows the outcome. A channel that signs in
+ * with OAuth 2.0 signs in from the dialog once its settings are saved.
  */
 export default function EmailDialog({
     channel, forwarding, onChanged, onClosed
@@ -74,6 +82,10 @@ export default function EmailDialog({
     const { view, edit } = mail;
     // Set while the fields of the mail settings show: on the forwarding instance, once read.
     const host = isForwarding && !loadError ? mail.host : undefined;
+    const signIn = useSignInState(channelId, view, (id) => {
+        void mail.refreshView(id);
+        onChanged();
+    });
 
     async function save() {
         if (isBusy || !title.trim()) {
@@ -112,7 +124,10 @@ export default function EmailDialog({
                 await changeSettings(savedId, settingsChange);
             }
             onChanged();
-            if (change && isCheckNeeded(change)) {
+            if (change && isSignInNeeded(change)) {
+                // The dialog stays open for the sign-in, which checks the token itself.
+                setIsSaved(true);
+            } else if (change && isCheckNeeded(change)) {
                 setIsSaved(true);
                 await runCheck(savedId, method);
             } else {
@@ -153,6 +168,37 @@ export default function EmailDialog({
         } finally {
             setIsBusy(false);
         }
+    }
+
+    /** Runs a request of the sign-in, and shows why it was refused. */
+    async function runSignInRequest(request: () => Promise<void>) {
+        setIsBusy(true);
+        setNotice(undefined);
+        try {
+            await request();
+        } catch (e) {
+            setNotice(getEmailRefusalMessage(getRefusalCode(e)));
+        } finally {
+            setIsBusy(false);
+        }
+    }
+
+    /** The requests of the sign-in of a channel that exists. */
+    function getSignInControls(id: string): SignInControls {
+        return {
+            state: signIn.state,
+            onStart: () => void runSignInRequest(async () => {
+                signIn.show(await startEmailSignIn(id));
+            }),
+            onCancel: () => void runSignInRequest(async () => {
+                signIn.show(await cancelEmailSignIn(id));
+            }),
+            onSignOut: () => void runSignInRequest(async () => {
+                mail.updateView(await signOutEmail(id));
+                signIn.show({ status: "none" });
+                onChanged();
+            })
+        };
     }
 
     return (
@@ -216,6 +262,7 @@ export default function EmailDialog({
                     edit={edit}
                     isKeyUnprotected={isKeyUnprotected}
                     isBusy={isBusy}
+                    signIn={channelId ? getSignInControls(channelId) : null}
                     onChange={mail.setEdit}
                     onRemove={view?.isSet && channelId
                         ? () => void removeSettings(channelId, view)
@@ -244,12 +291,17 @@ function useMailSettings(isEnabled: boolean, channelId: string | undefined) {
     // A channel that the dialog creates has no settings until its first save.
     const [ initialChannelId ] = useState(channelId);
 
-    const showView = useCallback((shown: NotificationEmailView) => {
+    /** Shows a view and keeps what the fields hold, as after a sign-in or a sign-out. */
+    const updateView = useCallback((shown: NotificationEmailView) => {
         setView(shown);
         setHost(shown);
-        setEdit(getInitialEdit(shown));
         setLoadError(undefined);
     }, []);
+
+    const showView = useCallback((shown: NotificationEmailView) => {
+        updateView(shown);
+        setEdit(getInitialEdit(shown));
+    }, [ updateView ]);
 
     const loadView = useCallback(async (id: string) => {
         try {
@@ -258,6 +310,15 @@ function useMailSettings(isEnabled: boolean, channelId: string | undefined) {
             setLoadError(getRefusalCode(e));
         }
     }, [ showView ]);
+
+    /** Reads the view again and keeps what the fields hold. */
+    const refreshView = useCallback(async (id: string) => {
+        try {
+            updateView(await getEmail(id));
+        } catch (e) {
+            setLoadError(getRefusalCode(e));
+        }
+    }, [ updateView ]);
 
     useEffect(() => {
         if (!isEnabled) {
@@ -270,7 +331,75 @@ function useMailSettings(isEnabled: boolean, channelId: string | undefined) {
         }
     }, [ isEnabled, initialChannelId, loadView ]);
 
-    return { view, host, loadError, edit, setEdit, showView, loadView };
+    return { view, host, loadError, edit, setEdit, showView, updateView, loadView, refreshView };
+}
+
+/**
+ * The sign-in of a channel whose stored settings sign in with OAuth 2.0: read with each version of
+ * the settings, and every two seconds while one is in progress. `onSignedIn` runs when a sign-in
+ * that the dialog follows completes. Closing the dialog stops the reads, not the sign-in.
+ */
+function useSignInState(
+    channelId: string | undefined,
+    view: NotificationEmailView | undefined,
+    onSignedIn: (channelId: string) => void
+) {
+    const [ state, setState ] = useState<NotificationEmailOAuthState>();
+    const onSignedInRef = useRef(onSignedIn);
+    onSignedInRef.current = onSignedIn;
+    const isOAuth = view?.signIn?.method === "oauth2";
+    const version = view?.version;
+    const isPending = state?.status === "pending";
+
+    useEffect(() => {
+        setState(undefined);
+        if (!channelId || !isOAuth) {
+            return;
+        }
+        let isCancelled = false;
+        getEmailSignIn(channelId).then((loaded) => {
+            if (!isCancelled) {
+                setState(loaded);
+            }
+        }, () => undefined);
+        return () => {
+            isCancelled = true;
+        };
+    }, [ channelId, isOAuth, version ]);
+
+    useEffect(() => {
+        if (!channelId || !isPending) {
+            return;
+        }
+        let isCancelled = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const poll = async () => {
+            let next: NotificationEmailOAuthState | undefined;
+            try {
+                next = await getEmailSignIn(channelId);
+            } catch {
+                // A read that fails is tried again two seconds later.
+            }
+            if (isCancelled) {
+                return;
+            }
+            if (next) {
+                setState(next);
+            }
+            if (next?.status === "signed-in") {
+                onSignedInRef.current(channelId);
+            } else if (!next || next.status === "pending") {
+                timer = setTimeout(() => void poll(), SIGN_IN_POLL_MS);
+            }
+        };
+        timer = setTimeout(() => void poll(), SIGN_IN_POLL_MS);
+        return () => {
+            isCancelled = true;
+            clearTimeout(timer);
+        };
+    }, [ channelId, isPending ]);
+
+    return { state, show: setState };
 }
 
 /** Whether the keyring of this device keeps its key unprotected, in its data folder. */
@@ -288,12 +417,22 @@ function useIsKeyUnprotected(isForwarding: boolean) {
     return isUnprotected;
 }
 
+/** The sign-in of an OAuth channel as the dialog shows it, and what can be done about it. */
+interface SignInControls {
+    state: NotificationEmailOAuthState | undefined;
+    onStart(): void;
+    onCancel(): void;
+    onSignOut(): void;
+}
+
 interface MailSettingsFieldsProps {
     view: NotificationEmailView | undefined;
     host: NotificationEmailHostView;
     edit: EmailEdit;
     isKeyUnprotected: boolean;
     isBusy: boolean;
+    /** The sign-in of the channel, or `null` before the channel exists. */
+    signIn: SignInControls | null;
     onChange(edit: EmailEdit): void;
     /** Removes the stored settings. Absent while none are stored. */
     onRemove?(): void;
@@ -305,15 +444,19 @@ function MailSettingsFields(props: MailSettingsFieldsProps) {
 
     return <>
         <ServerCard {...props} />
-        {props.edit.method === "password" && <PlainHttpSecretNotice />}
+        {props.edit.method !== "none" && <PlainHttpSecretNotice />}
         <SignInCard {...props} isReplacing={isReplacing} />
         <MessageCard {...props} isReplacing={isReplacing} />
     </>;
 }
 
-/** A provider's mail server or the user's, or a relay that the host names, and its security. */
+/**
+ * A provider's mail server or the user's, a mail server of the provider for OAuth 2.0, or a relay
+ * that the host names, and its security.
+ */
 function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFieldsProps) {
     const isRelay = edit.method === "none";
+    const isOAuth = edit.method === "oauth2";
 
     return (
         <Card
@@ -329,7 +472,7 @@ function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFiel
                 />
             )}
         >
-            {isRelay ? (
+            {isRelay && (
                 <OptionCardSection
                     name="email-relay"
                     stacked
@@ -345,7 +488,24 @@ function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFiel
                         onChange={(choice) => onChange(withRelay(edit, host.relays, choice))}
                     />
                 </OptionCardSection>
-            ) : <>
+            )}
+            {isOAuth && (
+                <OptionCardSection
+                    name="email-oauth-server"
+                    stacked
+                    label={t("notification_channels.email_oauth_server")}
+                    description={t("notification_channels.email_oauth_server_description")}
+                >
+                    <FormSelect
+                        values={getOAuthServerChoices(edit.provider)}
+                        keyProperty="value"
+                        titleProperty="label"
+                        currentValue={formatServer(edit.host, edit.port)}
+                        onChange={(choice) => onChange(withOAuthServer(edit, choice))}
+                    />
+                </OptionCardSection>
+            )}
+            {!isRelay && !isOAuth && <>
                 <OptionCardSection
                     name="email-preset"
                     label={t("notification_channels.email_preset")}
@@ -385,24 +545,26 @@ function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFiel
                 </OptionCardSection>
             </>}
 
-            <OptionCardSection
-                name="email-security"
-                label={t("notification_channels.email_security")}
-            >
-                <FormSelect
-                    values={getSecurities(edit.method).map((security) => ({
-                        value: security,
-                        label: t(`notification_channels.email_securities.${security}`)
-                    }))}
-                    keyProperty="value"
-                    titleProperty="label"
-                    currentValue={edit.security}
-                    onChange={(security) => onChange(
-                        withSecurity(edit, security as EmailSecurity))}
-                />
-            </OptionCardSection>
+            {!isOAuth && (
+                <OptionCardSection
+                    name="email-security"
+                    label={t("notification_channels.email_security")}
+                >
+                    <FormSelect
+                        values={getSecurities(edit.method).map((security) => ({
+                            value: security,
+                            label: t(`notification_channels.email_securities.${security}`)
+                        }))}
+                        keyProperty="value"
+                        titleProperty="label"
+                        currentValue={edit.security}
+                        onChange={(security) => onChange(
+                            withSecurity(edit, security as EmailSecurity))}
+                    />
+                </OptionCardSection>
+            )}
 
-            {!isRelay && host.isNetworkAllowed && (
+            {edit.method === "password" && host.isNetworkAllowed && (
                 <NetworkSection
                     network={edit.network}
                     onChange={(network) => onChange({ ...edit, network })}
@@ -447,89 +609,404 @@ interface SignInCardProps extends MailSettingsFieldsProps {
     isReplacing: boolean;
 }
 
-/** The sign-in method, and for a password the account, with what the password should be. */
+/** The sign-in method, and the fields of the method. */
 function SignInCard(props: SignInCardProps) {
-    const { view, host, edit, isKeyUnprotected, isReplacing, onChange } = props;
-    const signIn = view?.signIn;
-    const isPasswordKept = !isReplacing && signIn?.method === "password" && signIn.hasPassword;
+    const { host, edit, onChange } = props;
     // Without a sign-in only a named relay takes the mail.
     const isRelayOffered = host.relays.length > 0 || edit.method === "none";
 
     return (
         <Card className="email-sign-in" heading={t("notification_channels.email_sign_in")}>
-            {isRelayOffered && (
-                <OptionCardSection
-                    name="email-method"
-                    label={t("notification_channels.email_method")}
-                >
-                    <FormSelect
-                        values={getMethodChoices()}
-                        keyProperty="value"
-                        titleProperty="label"
-                        currentValue={edit.method}
-                        onChange={(method) => onChange(
-                            withMethod(edit, method as EmailMethod, host.relays))}
-                    />
-                </OptionCardSection>
-            )}
-
-            {edit.method === "password" && <>
-                <OptionCardSection
-                    name="email-user"
-                    stacked
-                    label={t("notification_channels.email_user")}
-                >
-                    <FormTextBox
-                        required
-                        autocomplete="off"
-                        spellcheck={false}
-                        currentValue={edit.user}
-                        onChange={(user) => onChange({ ...edit, user })}
-                    />
-                </OptionCardSection>
-                <OptionCardSection
-                    name="email-password"
-                    stacked
-                    label={t("notification_channels.email_password")}
-                    description={isPasswordKept
-                        ? t(view?.isAccepted
-                            ? "notification_channels.email_password_accepted"
-                            : "notification_channels.email_password_set")
-                        : undefined}
-                >
-                    <FormTextBox
-                        type="password"
-                        autocomplete="new-password"
-                        required={!isPasswordKept}
-                        currentValue={edit.password}
-                        onChange={(password) => onChange({ ...edit, password })}
-                    />
-                </OptionCardSection>
-                {isReplacing && view?.isSet && (
-                    <CardSection className="email-password-again">
-                        <Admonition type="note">
-                            {t("notification_channels.email_password_again")}
-                        </Admonition>
-                    </CardSection>
-                )}
-                <CardSection className="email-credential-notes">
-                    <Admonition type="note">
-                        <p>{t("notification_channels.email_password_advice")}</p>
-                        {isKeyUnprotected && (
-                            <p className="email-key-unprotected">
-                                {t("notification_channels.email_key_unprotected")}
-                            </p>
-                        )}
-                        {host.runsBackendScripts && (
-                            <p className="email-backend-scripts">
-                                {t("notification_channels.email_backend_scripts")}
-                            </p>
-                        )}
-                    </Admonition>
-                </CardSection>
-            </>}
+            <OptionCardSection name="email-method" label={t("notification_channels.email_method")}>
+                <FormSelect
+                    values={getMethodChoices(isRelayOffered)}
+                    keyProperty="value"
+                    titleProperty="label"
+                    currentValue={edit.method}
+                    onChange={(method) => onChange(
+                        withMethod(edit, method as EmailMethod, host.relays))}
+                />
+            </OptionCardSection>
+            {edit.method === "password" && <PasswordFields {...props} />}
+            {edit.method === "oauth2" && <OAuthFields {...props} />}
         </Card>
     );
+}
+
+/** The account of a password, with what the password should be. */
+function PasswordFields(props: SignInCardProps) {
+    const { view, host, edit, isKeyUnprotected, isReplacing, onChange } = props;
+    const signIn = view?.signIn;
+    const isPasswordKept = !isReplacing && signIn?.method === "password" && signIn.hasPassword;
+
+    return <>
+        <OptionCardSection
+            name="email-user"
+            stacked
+            label={t("notification_channels.email_user")}
+        >
+            <FormTextBox
+                required
+                autocomplete="off"
+                spellcheck={false}
+                currentValue={edit.user}
+                onChange={(user) => onChange({ ...edit, user })}
+            />
+        </OptionCardSection>
+        <OptionCardSection
+            name="email-password"
+            stacked
+            label={t("notification_channels.email_password")}
+            description={isPasswordKept
+                ? t(view?.isAccepted
+                    ? "notification_channels.email_password_accepted"
+                    : "notification_channels.email_password_set")
+                : undefined}
+        >
+            <FormTextBox
+                type="password"
+                autocomplete="new-password"
+                required={!isPasswordKept}
+                currentValue={edit.password}
+                onChange={(password) => onChange({ ...edit, password })}
+            />
+        </OptionCardSection>
+        {isReplacing && view?.isSet && (
+            <CardSection className="email-password-again">
+                <Admonition type="note">
+                    {t("notification_channels.email_password_again")}
+                </Admonition>
+            </CardSection>
+        )}
+        <CardSection className="email-credential-notes">
+            <Admonition type="note">
+                <p>{t("notification_channels.email_password_advice")}</p>
+                {isKeyUnprotected && (
+                    <p className="email-key-unprotected">
+                        {t("notification_channels.email_key_unprotected")}
+                    </p>
+                )}
+                {host.runsBackendScripts && (
+                    <p className="email-backend-scripts">
+                        {t("notification_channels.email_backend_scripts")}
+                    </p>
+                )}
+            </Admonition>
+        </CardSection>
+    </>;
+}
+
+/**
+ * The provider, the account and the client of a sign-in with OAuth 2.0, what to register at the
+ * provider, and the state of the sign-in.
+ */
+function OAuthFields(props: SignInCardProps) {
+    const { view, host, edit, isKeyUnprotected, isReplacing, isBusy, signIn, onChange } = props;
+    const stored = view?.signIn?.method === "oauth2" ? view.signIn : undefined;
+    const isSecretKept = !isReplacing && !!stored?.hasClientSecret;
+    const canSignIn = !!stored && !isReplacing && !edit.clientSecret;
+    const registration = getRegistrationText(edit.provider, isElectron());
+    const notes = getOAuthNotes(edit.provider, isKeyUnprotected, host.runsBackendScripts);
+
+    return <>
+        <OptionCardSection
+            name="email-provider"
+            label={t("notification_channels.email_oauth_provider")}
+        >
+            <FormSelect
+                values={getProviderChoices()}
+                keyProperty="value"
+                titleProperty="label"
+                currentValue={edit.provider}
+                onChange={(provider) => onChange(
+                    withProvider(edit, provider as EmailOAuthProvider))}
+            />
+        </OptionCardSection>
+        <OptionCardSection
+            name="email-user"
+            stacked
+            label={t("notification_channels.email_user")}
+            description={t("notification_channels.email_oauth_user_description")}
+        >
+            <FormTextBox
+                required
+                autocomplete="off"
+                spellcheck={false}
+                currentValue={edit.user}
+                onChange={(user) => onChange({ ...edit, user })}
+            />
+        </OptionCardSection>
+        <OptionCardSection
+            name="email-client-id"
+            stacked
+            label={t("notification_channels.email_client_id")}
+        >
+            <FormTextBox
+                required
+                autocomplete="off"
+                spellcheck={false}
+                maxLength={EMAIL_CLIENT_ID_MAX_LENGTH}
+                currentValue={edit.clientId}
+                onChange={(clientId) => onChange({ ...edit, clientId })}
+            />
+        </OptionCardSection>
+        <OptionCardSection
+            name="email-client-secret"
+            stacked
+            label={t("notification_channels.email_client_secret")}
+            description={isSecretKept
+                ? t("notification_channels.email_client_secret_set")
+                : t("notification_channels.email_client_secret_description")}
+        >
+            <FormTextBox
+                type="password"
+                autocomplete="new-password"
+                currentValue={edit.clientSecret}
+                onChange={(clientSecret) => onChange({ ...edit, clientSecret })}
+            />
+        </OptionCardSection>
+        {edit.provider === "microsoft" && (
+            <OptionCardSection
+                name="email-tenant"
+                stacked
+                label={t("notification_channels.email_tenant")}
+                description={t("notification_channels.email_tenant_description")}
+            >
+                <FormTextBox
+                    autocomplete="off"
+                    spellcheck={false}
+                    maxLength={EMAIL_CLIENT_ID_MAX_LENGTH}
+                    placeholder={EMAIL_DEFAULT_TENANT}
+                    currentValue={edit.tenant}
+                    onChange={(tenant) => onChange({ ...edit, tenant })}
+                />
+            </OptionCardSection>
+        )}
+        {registration && (
+            <CardSection className="email-oauth-registration">
+                <Admonition type="note">{registration}</Admonition>
+            </CardSection>
+        )}
+        {isReplacing && view?.isSet && (
+            <CardSection className="email-sign-in-again">
+                <Admonition type="note">
+                    {stored?.hasClientSecret
+                        ? t("notification_channels.email_oauth_secret_again")
+                        : t("notification_channels.email_oauth_sign_in_again")}
+                </Admonition>
+            </CardSection>
+        )}
+        {signIn ? (
+            <SignInStateSection
+                stored={stored}
+                controls={signIn}
+                canSignIn={canSignIn}
+                isBusy={isBusy}
+            />
+        ) : (
+            <CardSection className="email-sign-in-state">
+                <p className="email-sign-in-status">
+                    {t("notification_channels.email_sign_in_save_first")}
+                </p>
+            </CardSection>
+        )}
+        {notes.length > 0 && (
+            <CardSection className="email-credential-notes">
+                <Admonition type="note">
+                    {notes.map(({ className, text }) => (
+                        <p key={className} className={className}>{text}</p>
+                    ))}
+                </Admonition>
+            </CardSection>
+        )}
+    </>;
+}
+
+interface SignInStateSectionProps {
+    /** The stored OAuth sign-in, or none while the fields hold another method. */
+    stored: EmailOAuthSignInView | undefined;
+    controls: SignInControls;
+    /** Whether the OAuth settings are stored as the fields show them. */
+    canSignIn: boolean;
+    isBusy: boolean;
+}
+
+/** Signed in or not, a sign-in in progress, or the failure of the last sign-in. */
+function SignInStateSection({ stored, controls, canSignIn, isBusy }: SignInStateSectionProps) {
+    const { state } = controls;
+    if (state?.status === "pending") {
+        return (
+            <CardSection className="email-sign-in-state">
+                <PendingSignIn state={state} />
+                <div className="email-sign-in-actions">
+                    <Button
+                        name="cancel-email-sign-in"
+                        size="small"
+                        text={t("notification_channels.email_cancel_sign_in")}
+                        disabled={isBusy}
+                        onClick={controls.onCancel}
+                    />
+                </div>
+            </CardSection>
+        );
+    }
+
+    const isSignedIn = state?.status === "signed-in" || !!stored?.isSignedIn;
+    return (
+        <CardSection className="email-sign-in-state">
+            {canSignIn && state?.status === "failed" && (
+                <SignInFailure failure={state.failure} smtpStatus={state.smtpStatus} />
+            )}
+            <p className="email-sign-in-status">
+                {canSignIn
+                    ? getSignInStatus(state, stored)
+                    : t("notification_channels.email_sign_in_save_first")}
+            </p>
+            <div className="email-sign-in-actions">
+                <Button
+                    name="start-email-sign-in"
+                    size="small"
+                    text={t("notification_channels.email_start_sign_in")}
+                    disabled={!canSignIn || isBusy}
+                    onClick={controls.onStart}
+                />
+                {canSignIn && isSignedIn && (
+                    <Button
+                        name="sign-out-email"
+                        size="small"
+                        text={t("notification_channels.email_sign_out")}
+                        disabled={isBusy}
+                        onClick={controls.onSignOut}
+                    />
+                )}
+            </div>
+        </CardSection>
+    );
+}
+
+type PendingState = Extract<NotificationEmailOAuthState, { status: "pending" }>;
+
+/** A sign-in in progress: in the browser, by a device code, or checked by the mail server. */
+function PendingSignIn({ state }: { state: PendingState }) {
+    if (state.isChecking) {
+        return (
+            <p className="email-sign-in-status">
+                <LoadingSpinner /> {t("notification_channels.email_sign_in_checking")}
+            </p>
+        );
+    }
+    if (state.device) {
+        return <DeviceCode device={state.device} />;
+    }
+    return (
+        <p className="email-sign-in-status">
+            <LoadingSpinner /> {t("notification_channels.email_sign_in_browser")}
+        </p>
+    );
+}
+
+/** The code that the user enters at the provider, and where. */
+function DeviceCode({ device }: { device: EmailDeviceCode }) {
+    const { verificationUri, userCode, expiresAt } = device;
+
+    return (
+        <div className="email-device">
+            <p>{t("notification_channels.email_device_instructions")}</p>
+            {verificationUri.startsWith("https://") ? (
+                <a
+                    className="tn-link external email-device-address"
+                    href={verificationUri}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    {verificationUri}
+                </a>
+            ) : (
+                <span className="email-device-address">{verificationUri}</span>
+            )}
+            <code className="email-device-code">{userCode}</code>
+            <p className="email-device-expiry">
+                {t("notification_channels.email_device_expires", {
+                    time: formatDateTime(expiresAt, "none", "short")
+                })}
+            </p>
+        </div>
+    );
+}
+
+/** The failure of the last sign-in, with the SMTP status of a refused check. */
+function SignInFailure({ failure, smtpStatus }: {
+    failure: EmailSignInFailure;
+    smtpStatus?: string;
+}) {
+    return (
+        <Admonition type="caution" className="email-sign-in-failure">
+            <span>{t(`notification_channels.email_sign_in_failures.${failure}`)}</span>
+            {smtpStatus && (
+                <code className="email-sign-in-smtp-status">
+                    {t("notification_channels.test_status_smtp", { status: smtpStatus })}
+                </code>
+            )}
+        </Admonition>
+    );
+}
+
+/** The line of a sign-in that is not in progress: signed in, refused by the provider, or none. */
+function getSignInStatus(
+    state: NotificationEmailOAuthState | undefined,
+    stored: EmailOAuthSignInView | undefined
+) {
+    const signedInAt = state?.status === "signed-in" ? state.signedInAt : stored?.signedInAt;
+    if (state?.status === "signed-in" || stored?.isSignedIn) {
+        return t("notification_channels.email_signed_in", { time: formatDateTime(signedInAt) });
+    }
+    return stored?.isRefused
+        ? t("notification_channels.email_sign_in_refused")
+        : t("notification_channels.not_signed_in");
+}
+
+/**
+ * The notes beside a sign-in with OAuth 2.0: what a Google token opens, and who else can read the
+ * tokens on this device.
+ */
+function getOAuthNotes(
+    provider: EmailOAuthProvider,
+    isKeyUnprotected: boolean,
+    runsBackendScripts: boolean
+) {
+    const notes: { className: string; text: string }[] = [];
+    if (provider === "google") {
+        notes.push({
+            className: "email-oauth-google",
+            text: t("notification_channels.email_oauth_google_advice")
+        });
+    }
+    if (isKeyUnprotected) {
+        notes.push({
+            className: "email-key-unprotected",
+            text: t("notification_channels.email_oauth_key_unprotected")
+        });
+    }
+    if (runsBackendScripts) {
+        notes.push({
+            className: "email-backend-scripts",
+            text: t("notification_channels.email_oauth_backend_scripts")
+        });
+    }
+    return notes;
+}
+
+/**
+ * What to register at the provider for the sign-in that this device runs: the loopback address of
+ * the desktop app, or the public client flows of the device code. `null` where nothing is needed.
+ */
+function getRegistrationText(provider: EmailOAuthProvider, isDesktop: boolean) {
+    if (provider === "google") {
+        return isDesktop ? t("notification_channels.email_oauth_google_desktop") : null;
+    }
+    return isDesktop
+        ? t("notification_channels.email_oauth_register_loopback", { address: LOOPBACK_ADDRESS })
+        : t("notification_channels.email_oauth_public_client");
 }
 
 interface MessageCardProps extends MailSettingsFieldsProps {
@@ -675,10 +1152,32 @@ function getPresetChoices() {
     }));
 }
 
-function getMethodChoices() {
-    return [ "password", "none" ].map((method) => ({
+/** The sign-in methods: no sign-in only where a relay is offered. */
+function getMethodChoices(isRelayOffered: boolean) {
+    const methods: EmailMethod[] = isRelayOffered
+        ? [ "password", "oauth2", "none" ]
+        : [ "password", "oauth2" ];
+    return methods.map((method) => ({
         value: method,
         label: t(`notification_channels.email_methods.${method}`)
+    }));
+}
+
+function getProviderChoices() {
+    return EMAIL_OAUTH_PROVIDERS.map((provider) => ({
+        value: provider,
+        label: t(`notification_channels.email_oauth_providers.${provider}`)
+    }));
+}
+
+/** The mail servers of a provider, named with their security. */
+function getOAuthServerChoices(provider: EmailOAuthProvider) {
+    return EMAIL_OAUTH_SERVERS[provider].map(({ host, port, security }) => ({
+        value: formatServer(host, port),
+        label: t("notification_channels.email_oauth_server_choice", {
+            server: formatServer(host, port),
+            security: t(`notification_channels.email_securities.${security}`)
+        })
     }));
 }
 
@@ -693,4 +1192,3 @@ function getRelayChoices(relays: EmailRelay[], edit: EmailEdit) {
         ? choices
         : [ { value: "", label: t("notification_channels.email_relay_choose") }, ...choices ];
 }
-

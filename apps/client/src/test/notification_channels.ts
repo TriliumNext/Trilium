@@ -1,6 +1,7 @@
 import type {
-    NotificationChannelListResponse, NotificationChannelReview, NotificationChannelSecretView,
-    NotificationChannelTypeView, NotificationChannelView, NotificationEmailHostView,
+    EmailDeviceCode, EmailOAuthSignInView, NotificationChannelListResponse,
+    NotificationChannelReview, NotificationChannelSecretView, NotificationChannelTypeView,
+    NotificationChannelView, NotificationEmailHostView, NotificationEmailOAuthState,
     NotificationEmailView, NotificationForwardingState
 } from "@triliumnext/commons";
 
@@ -80,6 +81,45 @@ export function makeEmailSettings(
         changedAt: "2026-11-28 10:00:00.000Z",
         isAccepted: false,
         ...overrides
+    };
+}
+
+/** The view of an email channel signed in with OAuth 2.0 at Google, on its server for TLS. */
+export function makeOAuthEmailSettings(
+    signIn: Partial<EmailOAuthSignInView> = {},
+    overrides: Partial<NotificationEmailView> = {}
+): NotificationEmailView {
+    return makeEmailSettings({
+        signIn: {
+            method: "oauth2",
+            provider: "google",
+            user: "alerts@example.com",
+            clientId: "client-1.apps.googleusercontent.com",
+            hasClientSecret: true,
+            isSignedIn: true,
+            isRefused: false,
+            signedInAt: "2026-11-29 10:00:00.000Z",
+            ...signIn
+        },
+        isAccepted: true,
+        ...overrides
+    });
+}
+
+/** A sign-in that waits for a device code to be entered at Microsoft. */
+export function makeDeviceSignIn(
+    device: Partial<EmailDeviceCode> = {}
+): NotificationEmailOAuthState {
+    return {
+        status: "pending",
+        flow: "device",
+        isChecking: false,
+        device: {
+            verificationUri: "https://microsoft.com/devicelogin",
+            userCode: "ABCD-EFGH",
+            expiresAt: "2026-11-29 10:15:00.000Z",
+            ...device
+        }
     };
 }
 

@@ -21,6 +21,14 @@ export interface BuiltInDialogProps {
     onClosed(): void;
 }
 
+/** What the forwarding instance keeps of the address of a channel, as its type reads it. */
+export interface AddressDetails {
+    /** When the address last changed. */
+    changedAt?: string;
+    /** Whether the channel uses OAuth 2.0 and is not signed in, refused tokens included. */
+    isSignedOut?: boolean;
+}
+
 /** What the card knows of a built-in type. The texts are keys of the translation catalogue. */
 export interface BuiltInChannelType {
     /** The `name` of the type's add button. */
@@ -32,8 +40,8 @@ export interface BuiltInChannelType {
     addressUnsetKey: string;
     /** The line of a channel without an address, on an instance that does not forward. */
     addressUnsetElsewhereKey: string;
-    /** When the address of a channel last changed, as the forwarding instance reads it. */
-    readAddressChangedAt(channelId: string): Promise<string | undefined>;
+    /** What the forwarding instance keeps of the address of a channel. */
+    readAddressDetails(channelId: string): Promise<AddressDetails>;
     Dialog: ComponentType<BuiltInDialogProps>;
 }
 
@@ -44,7 +52,9 @@ const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
         unavailableKey: "notification_channels.webhooks_need_sync_server",
         addressUnsetKey: "notification_channels.address_unset",
         addressUnsetElsewhereKey: "notification_channels.address_unset_elsewhere",
-        readAddressChangedAt: async (channelId) => (await getSecret(channelId)).changedAt,
+        readAddressDetails: async (channelId) => ({
+            changedAt: (await getSecret(channelId)).changedAt
+        }),
         Dialog: WebhookDialog
     } ],
     [ "email", {
@@ -53,7 +63,10 @@ const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
         unavailableKey: "notification_channels.email_needs_sync_server",
         addressUnsetKey: "notification_channels.email_unset",
         addressUnsetElsewhereKey: "notification_channels.email_unset_elsewhere",
-        readAddressChangedAt: async (channelId) => (await getEmail(channelId)).changedAt,
+        readAddressDetails: async (channelId) => {
+            const { changedAt, signIn } = await getEmail(channelId);
+            return { changedAt, isSignedOut: signIn?.method === "oauth2" && !signIn.isSignedIn };
+        },
         Dialog: EmailDialog
     } ]
 ]);

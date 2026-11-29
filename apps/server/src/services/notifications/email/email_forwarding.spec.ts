@@ -25,13 +25,26 @@ import {
 } from "@triliumnext/core/src/services/notifications/channels/records.js";
 import {
     clearChannelTypes,
-    getChannelType
+    getChannelType,
+    notifyAddressChanged
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
 import { getNotificationService } from "@triliumnext/core/src/services/notifications/index.js";
 import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SPEC_MAIL_CA } from "../../../../spec/support/smtp_certificates.js";
+import {
+    addOAuthChannel,
+    getStoredTokens,
+    OAUTH_USER,
+    providerHosts,
+    storeTokens,
+    tokenAnswer
+} from "../../../../spec/support/email_oauth.js";
+import {
+    PROVIDER_CERTIFICATE,
+    SPEC_MAIL_CA,
+    SPEC_PROVIDER_CA
+} from "../../../../spec/support/smtp_certificates.js";
 import { ScriptedSmtpServer } from "../../../../spec/support/smtp_server.js";
 import config from "../../config.js";
 import { clearItems } from "../channel_secrets.js";
@@ -44,7 +57,16 @@ import {
     parseEmailPut
 } from "./email_settings.js";
 import { registerEmailChannelType } from "./index.js";
+import { resetOAuthTokens } from "./oauth_tokens.js";
 import { setSpecOptions } from "./smtp_client.js";
+
+// The token endpoints of the providers.
+const safeFetch = vi.hoisted(() =>
+    vi.fn<(url: string, init?: RequestInit, policy?: unknown) => Promise<Response>>());
+vi.mock("../../safe_fetch.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../safe_fetch.js")>(),
+    safeFetch
+}));
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -134,6 +156,8 @@ afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     Object.assign(config.Notifications, notifications);
+    safeFetch.mockReset();
+    resetOAuthTokens();
     setSpecOptions({});
     clearItems();
     clearChannelTypes();
@@ -267,6 +291,50 @@ describe("email channels through the forwarder", () => {
                 .toMatchObject({ status: "sent" }));
         });
 
+    it("raises failing for an enabled OAuth channel until it signs in, then mails what waited",
+        async () => {
+            useProviderServer();
+            await addOAuthChannel("mailO");
+            await start();
+            await enable("mailO");
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(notices.shown.has("trilium:channel:mailO:failing")).toBe(true);
+            const notification = raise({ id: "before-sign-in" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(notification, "mailO")).toMatchObject(
+                { status: "waiting", attempts: 0 });
+            expect(smtp.sessions).toHaveLength(0);
+
+            // A completed sign-in writes the tokens and tells the channels.
+            await storeTokens("mailO");
+            notifyAddressChanged("mailO");
+            await vi.waitFor(() => expect(ledgerRow(notification, "mailO"))
+                .toMatchObject({ status: "sent" }));
+            expect(notices.shown.has("trilium:channel:mailO:failing")).toBe(false);
+            expect(smtp.sessions[0].authentications.map(({ mechanism }) => mechanism))
+                .toEqual([ "XOAUTH2" ]);
+        });
+
+    it("raises failing at once for a refresh token that the provider refuses, unconnected",
+        async () => {
+            useProviderServer();
+            await addOAuthChannel("mailO");
+            await storeTokens("mailO", { accessTokenExpiresAt: Date.now() });
+            safeFetch.mockImplementation(async () =>
+                tokenAnswer({ error: "invalid_grant" }, 400));
+            await start();
+            await enable("mailO");
+            const notification = raise({ id: "refused-grant" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            await vi.waitFor(() =>
+                expect(notices.shown.has("trilium:channel:mailO:failing")).toBe(true));
+            expect(getStoredTokens("mailO")).toMatchObject({ isRefused: true });
+            expect(ledgerRow(notification, "mailO")).toMatchObject(
+                { status: "waiting", attempts: 0 });
+            expect(smtp.sessions).toHaveLength(0);
+            expect(safeFetch).toHaveBeenCalledTimes(1);
+        });
+
     it("logs how many relays the switch left out, and the code of a failed read", async () => {
         const info = vi.spyOn(getLog(), "info");
         const error = vi.spyOn(getLog(), "error");
@@ -330,6 +398,18 @@ async function addChannel(channelId: string, options: { security?: "tls" | "star
         network: { allowPrivate: false, allowLoopback: true },
         signIn: { method: "password", user: USER, password: "app-password-1" },
         message: { fromAddress: "trilium@example.com", fromName: "Trilium", to: "me@example.org" }
+    });
+}
+
+/** The scripted server as the mail server of Google, which takes the token `access-1`. */
+function useProviderServer() {
+    smtp.reset({
+        isImplicitTls: true, certificate: PROVIDER_CERTIFICATE,
+        accounts: { [OAUTH_USER]: "access-1" }
+    });
+    setSpecOptions({
+        ca: [ SPEC_PROVIDER_CA ], socketTimeoutMs: 10_000, greetingTimeoutMs: MINUTE,
+        hosts: providerHosts(smtp.port)
     });
 }
 

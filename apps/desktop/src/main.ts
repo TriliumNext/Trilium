@@ -10,6 +10,7 @@ import { recoverInterruptedRestore } from "@triliumnext/server/src/services/data
 import dataDirs from "@triliumnext/server/src/services/data_dir.js";
 import { registerNativeAuthority } from "@triliumnext/server/src/services/keyring/confirmations.js";
 import { createServerKeyring } from "@triliumnext/server/src/services/keyring/index.js";
+import { registerLoopbackFlow } from "@triliumnext/server/src/services/oauth/loopback.js";
 import port from "@triliumnext/server/src/services/port.js";
 import { consumeSetupMarker, setupPlatform } from "@triliumnext/server/src/services/setup_marker.js";
 import { RESOURCE_DIR } from "@triliumnext/server/src/services/resource_dir.js";
@@ -44,6 +45,7 @@ import {
     isPassphraseSet,
     registerBackupPassphraseIpcHandlers
 } from "./services/backup_passphrase";
+import { authorizeViaLoopback } from "./services/loopback_oauth";
 import { setupOneNoteHandlers } from "./services/onenote";
 import { createNativeAuthority } from "./services/keyring_authority";
 import { osKeyProtector } from "./services/os_keyring";
@@ -149,6 +151,7 @@ export async function main() {
     setupCustomDictionary();
     setupShellHandlers();
     setupOneNoteHandlers();
+    registerLoopbackFlow(authorizeViaLoopback);
     setupPrintingHandlers();
     setupExportHandlers();
     setupImportHandlers();

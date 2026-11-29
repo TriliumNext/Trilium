@@ -29,8 +29,14 @@ export interface SmtpScript {
     /** The capabilities of the EHLO answer; by default AUTH, and STARTTLS before TLS. */
     capabilities?: (isTls: boolean) => string[];
     replies?: Partial<Record<SmtpStep, SmtpAction>>;
-    /** The users and passwords that a sign-in needs; without, every sign-in is taken. */
+    /** The users and the passwords or tokens of their sign-ins; without, every one is taken. */
     accounts?: Record<string, string>;
+    /**
+     * Refuses a token of XOAUTH2 as Gmail does: `334` with an error in base64, then the refusal
+     * after the empty line of the client. Without, the refusal follows the command at once, as
+     * Microsoft answers.
+     */
+    isXoauth2Challenge?: boolean;
 }
 
 export interface SmtpAuthentication {
@@ -132,7 +138,8 @@ class ScriptedConnection {
     private buffer = "";
     private queue: Promise<void> = Promise.resolve();
     /** What the next line of the client is: a command, a line of data or a part of a sign-in. */
-    private mode: "command" | "data" | "plain" | "login-user" | "login-password" = "command";
+    private mode: "command" | "data" | "plain" | "login-user" | "login-password"
+        | "xoauth2-error" = "command";
     private data: string[] = [];
     private loginUser = "";
 
@@ -274,6 +281,11 @@ class ScriptedConnection {
         if (this.mode === "plain") {
             return this.signInPlain(line);
         }
+        if (this.mode === "xoauth2-error") {
+            this.mode = "command";
+            return this.run(this.script.replies?.auth
+                ?? "535-5.7.8 Username and Password not accepted.\r\n535 5.7.8 Learn more");
+        }
         if (this.mode === "login-user") {
             this.loginUser = decode(line);
             this.mode = "login-password";
@@ -292,6 +304,12 @@ class ScriptedConnection {
         this.session.authentications.push(authentication);
         const { accounts } = this.script;
         const isAccepted = !accounts || accounts[authentication.user] === authentication.secret;
+        if (!isAccepted && authentication.mechanism === "XOAUTH2"
+            && this.script.isXoauth2Challenge) {
+            this.mode = "xoauth2-error";
+            const error = Buffer.from(JSON.stringify({ status: "400", schemes: "Bearer" }));
+            return this.run(`334 ${error.toString("base64")}`);
+        }
         return this.run(this.script.replies?.auth ?? (isAccepted
             ? "235 2.7.0 Authentication successful"
             : "535 5.7.8 Authentication credentials invalid"));

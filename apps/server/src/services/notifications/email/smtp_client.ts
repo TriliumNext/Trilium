@@ -49,9 +49,20 @@ export interface SmtpDestination {
     localRanges: LocalRanges;
 }
 
-export interface SmtpSignIn {
+/** The sign-in of a session: a password, or an access token of OAuth 2.0 with XOAUTH2. */
+export type SmtpSignIn =
+    | { method: "password"; user: string; password: string }
+    | OAuthSmtpSignIn;
+
+export interface OAuthSmtpSignIn {
+    method: "oauth2";
     user: string;
-    password: string;
+    accessToken: string;
+    /**
+     * Gives another token after the mail server refused one on the connection, or rejects, which
+     * ends the sign-in with that refusal. nodemailer asks once at most.
+     */
+    renew(): Promise<string>;
 }
 
 /**
@@ -67,12 +78,16 @@ export interface SmtpOutcome {
     signIn: SignInEnd;
 }
 
-/** Options that only specs set: the authorities of their own certificates, shorter timeouts. */
+/**
+ * Options that only specs set: the authorities of their own certificates, shorter timeouts, and
+ * the scripted servers that answer for the name of a mail server, such as a provider's.
+ */
 export interface SpecOptions {
     ca?: string[];
     connectTimeoutMs?: number;
     greetingTimeoutMs?: number;
     socketTimeoutMs?: number;
+    hosts?: Record<string, { address: string; port: number }>;
 }
 
 /** The fields of a nodemailer error that the mapping reads. */
@@ -122,7 +137,11 @@ export function connect(destination: SmtpDestination, signal: AbortSignal): Prom
             return;
         }
 
-        resolveDestination(server.host, { localRanges }).then((addresses) => {
+        const scripted = specOptions.hosts?.[server.host];
+        const resolved = scripted
+            ? Promise.resolve([ { address: scripted.address, family: 4 } ])
+            : resolveDestination(server.host, { localRanges });
+        resolved.then((addresses) => {
             if (isDone) {
                 return;
             }
@@ -132,7 +151,7 @@ export function connect(destination: SmtpDestination, signal: AbortSignal): Prom
             }
             const opened = net.connect({
                 host: server.host,
-                port: server.port,
+                port: scripted?.port ?? server.port,
                 lookup: createPinnedLookup(addresses) as never,
                 autoSelectFamily: true
             });
@@ -159,13 +178,14 @@ export async function sendMail(
     mail: MailContent,
     signal: AbortSignal
 ): Promise<SmtpOutcome> {
+    const renewal = { isTokenRefused: false };
     let transport: Transporter | null = null;
     try {
-        transport = await createTransport(socket, server, signIn);
+        transport = await createTransport(getTransportOptions(socket, server, signIn, renewal));
         await transport.sendMail(getMailOptions(mail, signal));
         return { error: null, signIn: signIn ? "accepted" : "none" };
     } catch (e) {
-        return toOutcome(e, signIn !== null);
+        return toOutcome(e, signIn !== null, renewal.isTokenRefused);
     } finally {
         transport?.close();
         socket.destroy();
@@ -187,9 +207,10 @@ export async function verify(
         isLate = true;
         socket.destroy();
     }, Math.max(0, deadlineMs - Date.now()));
+    const renewal = { isTokenRefused: false };
     let transport: Transporter | null = null;
     try {
-        transport = await createTransport(socket, server, signIn);
+        transport = await createTransport(getTransportOptions(socket, server, signIn, renewal));
         await transport.verify();
         return { error: null, signIn: signIn ? "accepted" : "none" };
     } catch (e) {
@@ -199,7 +220,7 @@ export async function verify(
                 signIn: signIn ? "unanswered" : "none"
             };
         }
-        return toOutcome(e, signIn !== null);
+        return toOutcome(e, signIn !== null, renewal.isTokenRefused);
     } finally {
         clearTimeout(timer);
         transport?.close();
@@ -207,11 +228,16 @@ export async function verify(
     }
 }
 
-/** The options of a transport for one session over a given socket: 3.8 of the plan. */
+/**
+ * The options of a transport for one session over a given socket: 3.8 of the plan.
+ *
+ * @param renewal set when nodemailer asks for another token: the server refused one.
+ */
 export function getTransportOptions(
     socket: net.Socket,
     server: EmailServer,
-    signIn: SmtpSignIn | null
+    signIn: SmtpSignIn | null,
+    renewal: { isTokenRefused: boolean } = { isTokenRefused: false }
 ): SMTPTransportOptions {
     return {
         host: server.host,
@@ -224,7 +250,7 @@ export function getTransportOptions(
             minVersion: "TLSv1.2",
             ...(specOptions.ca ? { ca: specOptions.ca } : {})
         },
-        auth: signIn ? { user: signIn.user, pass: signIn.password } : undefined,
+        auth: signIn ? getAuth(signIn, renewal) : undefined,
         forceAuth: signIn !== null,
         name: GREETING_NAME,
         greetingTimeout: specOptions.greetingTimeoutMs ?? GREETING_TIMEOUT_MS,
@@ -265,8 +291,11 @@ export function getMailOptions(mail: MailContent, signal: AbortSignal): SendMail
 /**
  * Maps an error of nodemailer to a delivery code by its fields, with how the sign-in ended.
  * Neither `message` nor `response` is passed on: they hold the text of the server.
+ *
+ * @param isTokenRefused whether the server refused a token, after which a sign-in that ends with
+ *        the error of the provision callback ends as refused.
  */
-export function toOutcome(error: unknown, hasSignIn: boolean): SmtpOutcome {
+export function toOutcome(error: unknown, hasSignIn: boolean, isTokenRefused = false): SmtpOutcome {
     const { code, originalCode, responseCode, response, permanent, timeoutType }
         = (error ?? {}) as NodemailerError;
     const smtpStatus = getSmtpStatus(response);
@@ -280,7 +309,7 @@ export function toOutcome(error: unknown, hasSignIn: boolean): SmtpOutcome {
         return end(new ChannelSendError("auth", { smtpStatus }), "refused");
     }
     if (code === "EAUTH" && responseCode === undefined) {
-        return end(new ChannelSendError("auth"), "before");
+        return end(new ChannelSendError("auth"), isTokenRefused ? "refused" : "before");
     }
     if (code === "EENVELOPE" || code === "EMESSAGE") {
         return end(toStatusError(smtpStatus, responseCode, permanent), "accepted");
@@ -300,16 +329,38 @@ export function setSpecOptions(options: SpecOptions) {
     specOptions = options;
 }
 
-async function createTransport(
-    socket: net.Socket,
-    server: EmailServer,
-    signIn: SmtpSignIn | null
-): Promise<Transporter> {
+async function createTransport(options: SMTPTransportOptions): Promise<Transporter> {
     // Read through the interop: the ESM build has `default`, a CommonJS one can lack it.
     const nodemailer = await import("nodemailer");
     /* v8 ignore next -- specs load the ESM build, which always has `default` */
     const { createTransport: create } = nodemailer.default ?? nodemailer;
-    return create(getTransportOptions(socket, server, signIn));
+    return create(options);
+}
+
+/**
+ * The sign-in of a transport. For a token, nodemailer asks the provision callback for another one
+ * after the server refused it, on the same connection, and never a third time.
+ */
+function getAuth(signIn: SmtpSignIn, renewal: { isTokenRefused: boolean }) {
+    if (signIn.method === "password") {
+        return { user: signIn.user, pass: signIn.password };
+    }
+    return {
+        type: "OAuth2",
+        user: signIn.user,
+        accessToken: signIn.accessToken,
+        provisionCallback: (_user: string, isRenewal: boolean,
+            callback: (error: Error | null, accessToken?: string) => void) => {
+            if (!isRenewal) {
+                callback(null, signIn.accessToken);
+                return;
+            }
+            renewal.isTokenRefused = true;
+            // The error reaches nodemailer, so it carries no text of the provider.
+            signIn.renew().then((token) => callback(null, token),
+                () => callback(new Error("The token was refused.")));
+        }
+    };
 }
 
 /** An `smtp` failure of a status: permanent for a 5xx status, held for five minutes for a 4xx. */

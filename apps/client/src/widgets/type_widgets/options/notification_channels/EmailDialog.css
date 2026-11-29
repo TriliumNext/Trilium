@@ -1,6 +1,7 @@
 :where(:root) {
     --email-sample-border-color: var(--main-border-color);
     --email-sample-background-color: var(--accented-background-color);
+    --email-device-code-background-color: var(--accented-background-color);
 }
 
 .modal.email-dialog {
@@ -16,12 +17,56 @@
         gap: .5em;
     }
 
-    :is(.email-password-again, .email-credential-notes) .admonition {
+    :is(
+        .email-password-again, .email-credential-notes, .email-oauth-registration,
+        .email-sign-in-again
+    ) .admonition {
         margin-bottom: 0;
 
         p:last-child {
             margin-bottom: 0;
         }
+    }
+
+    .email-sign-in-state {
+        display: flex;
+        flex-direction: column;
+        gap: .5em;
+
+        .email-sign-in-status,
+        .email-sign-in-failure {
+            margin: 0;
+        }
+    }
+
+    .email-sign-in-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5em;
+    }
+
+    .email-device {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .5em;
+
+        p {
+            margin: 0;
+        }
+    }
+
+    .email-device-address {
+        overflow-wrap: anywhere;
+    }
+
+    .email-device-code {
+        border-radius: 4px;
+        padding: .25em .75em;
+        background: var(--email-device-code-background-color);
+        font-family: var(--monospace-font-family);
+        font-size: 1.5em;
+        letter-spacing: .1em;
     }
 
     .email-sample-text {
@@ -36,7 +81,8 @@
     }
 
     .email-check-code,
-    .email-check-status {
+    .email-check-status,
+    .email-sign-in-smtp-status {
         margin-inline-start: .5em;
     }
 }

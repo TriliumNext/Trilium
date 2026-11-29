@@ -3,14 +3,16 @@
  *
  * The mail settings of an email channel as the dialog edits them: the fields of a view, the moves
  * between providers, securities and sign-in methods, and the change that a save sends. A new mail
- * server, account or recipient replaces the whole entry, so its password is typed again.
+ * server, account or recipient replaces the whole entry, so its password is typed again, and an
+ * OAuth channel signs in again.
  */
 import type {
-    EmailMessageSettings, EmailNetwork, EmailRelay, EmailSecurity, EmailServer, EmailSignInView,
-    NotificationEmailPutRequest, NotificationEmailView
+    EmailMessageSettings, EmailNetwork, EmailOAuthProvider, EmailOAuthSignInView, EmailRelay,
+    EmailSecurity, EmailServer, EmailSignInView, NotificationEmailPutRequest, NotificationEmailView
 } from "@triliumnext/commons";
 import {
-    EMAIL_DEFAULT_PORTS, EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_SECURITIES
+    EMAIL_DEFAULT_PORTS, EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_DEFAULT_TENANT, EMAIL_OAUTH_SERVERS,
+    EMAIL_SECURITIES
 } from "@triliumnext/commons/src/lib/notification_channel_email.js";
 
 /** The sign-in methods of the dialog. */
@@ -19,7 +21,7 @@ export type EmailMethod = EmailSignInView["method"];
 /** What a save changes of the mail settings, without the version. */
 export type EmailChange = Omit<NotificationEmailPutRequest, "expected">;
 
-/** The mail settings as typed in the fields of the dialog. The page never reads a password. */
+/** The mail settings as typed in the fields of the dialog. The page never reads a secret. */
 export interface EmailEdit {
     host: string;
     /** The text of the port box. */
@@ -30,6 +32,13 @@ export interface EmailEdit {
     user: string;
     /** A new password, or empty to keep the stored one. */
     password: string;
+    /** The provider of an OAuth sign-in. */
+    provider: EmailOAuthProvider;
+    clientId: string;
+    /** A new client secret, or empty to keep the stored one. */
+    clientSecret: string;
+    /** The tenant of a Microsoft sign-in, or empty for the default one. */
+    tenant: string;
     fromAddress: string;
     fromName: string;
     to: string;
@@ -69,14 +78,19 @@ export function getInitialEdit(view: NotificationEmailView | undefined): EmailEd
     const server = view?.server ?? NEW_SERVER;
     const signIn = view?.signIn;
     const message = view?.message;
+    const oauth = signIn?.method === "oauth2" ? signIn : null;
     return {
         host: server.host,
         port: String(server.port),
         security: server.security,
         network: view?.network ?? NO_LOCAL_NETWORK,
         method: signIn?.method ?? "password",
-        user: signIn?.method === "password" ? signIn.user : "",
+        user: signIn && signIn.method !== "none" ? signIn.user : "",
         password: "",
+        provider: oauth?.provider ?? "google",
+        clientId: oauth?.clientId ?? "",
+        clientSecret: "",
+        tenant: oauth?.tenant ?? "",
         fromAddress: message?.fromAddress ?? "",
         fromName: message?.fromName ?? "",
         to: message?.to ?? "",
@@ -95,8 +109,8 @@ export function isReplacement(edit: EmailEdit, view: NotificationEmailView | und
 
 /**
  * The change that a save sends, or `null` when it sends none. A replacement sends the whole entry
- * with the password; an edit sends what changed of the local network, the password, the sender
- * and the subject line.
+ * with the password or the client secret; an edit sends what changed of the local network, the
+ * password, the client secret, the sender and the subject line.
  *
  * @param isNetworkAllowed whether the host lets an email channel reach the local network.
  */
@@ -116,8 +130,15 @@ export function getEmailChange(
         && !isSameNetwork(edit.network, stored.network)) {
         change.network = edit.network;
     }
-    if (stored.signIn.method === "password" && edit.password) {
-        change.signIn = { method: "password", user: stored.signIn.user, password: edit.password };
+    const { signIn } = stored;
+    if (signIn.method === "password" && edit.password) {
+        change.signIn = { method: "password", user: signIn.user, password: edit.password };
+    } else if (signIn.method === "oauth2" && edit.clientSecret) {
+        const { provider, user, clientId, tenant } = signIn;
+        change.signIn = {
+            method: "oauth2", provider, user, clientId, clientSecret: edit.clientSecret,
+            ...(tenant ? { tenant } : {})
+        };
     }
     const message = getMessageChange(edit, stored.message);
     if (message) {
@@ -126,10 +147,21 @@ export function getEmailChange(
     return Object.keys(change).length > 0 ? change : null;
 }
 
-/** Whether a change concerns what a check signs in with: the mail server or the sign-in. */
+/**
+ * Whether a change concerns what a check signs in with: the mail server or the sign-in. A sign-in
+ * with OAuth 2.0 runs a check of its own.
+ */
 export function isCheckNeeded(change: EmailChange) {
+    if (isSignInNeeded(change)) {
+        return false;
+    }
     return change.server !== undefined || change.network !== undefined
         || change.signIn !== undefined;
+}
+
+/** Whether a change leaves an OAuth channel without tokens, so that it signs in again. */
+export function isSignInNeeded(change: EmailChange) {
+    return change.signIn?.method === "oauth2";
 }
 
 /** The provider whose mail server the host names, or {@link CUSTOM_PRESET}. */
@@ -166,17 +198,35 @@ export function withSecurity(edit: EmailEdit, security: EmailSecurity): EmailEdi
 
 /**
  * Another sign-in method. Without a sign-in the mail goes through a relay that the host names,
- * the current server where it is one; a password needs encryption.
+ * the current server where it is one; a password needs encryption; OAuth 2.0 takes a mail server
+ * of its provider, with no allowance for the local network.
  */
 export function withMethod(edit: EmailEdit, method: EmailMethod, relays: EmailRelay[]): EmailEdit {
     if (method === "password") {
         const next: EmailEdit = { ...edit, method };
         return edit.security === "none" ? withSecurity(next, "tls") : next;
     }
+    if (method === "oauth2") {
+        return withProvider({ ...edit, method, network: NO_LOCAL_NETWORK }, edit.provider);
+    }
     const relay = relays.find((candidate) => isAt(candidate, edit)) ?? relays.at(0);
     return relay
         ? { ...edit, method, host: relay.host, port: String(relay.port) }
         : { ...edit, method };
+}
+
+/** Another provider of OAuth 2.0, with its first mail server unless the current one is its own. */
+export function withProvider(edit: EmailEdit, provider: EmailOAuthProvider): EmailEdit {
+    const servers = EMAIL_OAUTH_SERVERS[provider];
+    const server = servers.find((candidate) => isAtServer(candidate, edit)) ?? servers[0];
+    return { ...edit, provider, ...toServerFields(server) };
+}
+
+/** The mail server of the provider that a choice names, which {@link formatServer} formats. */
+export function withOAuthServer(edit: EmailEdit, choice: string): EmailEdit {
+    const server = EMAIL_OAUTH_SERVERS[edit.provider].find(
+        ({ host, port }) => formatServer(host, port) === choice);
+    return server ? { ...edit, ...toServerFields(server) } : edit;
 }
 
 /** The relay of a choice, which {@link formatServer} names, or the fields as they are. */
@@ -204,8 +254,17 @@ function isOtherDestination(edit: EmailEdit, { server, signIn, message }: Stored
         || Number(edit.port) !== server.port
         || edit.security !== server.security
         || edit.method !== signIn.method
-        || (signIn.method === "password" && edit.user.trim() !== signIn.user)
+        || (signIn.method !== "none" && edit.user.trim() !== signIn.user)
+        || (signIn.method === "oauth2" && isOtherClient(edit, signIn))
         || normalizeAddress(edit.to) !== message.to;
+}
+
+/** Whether the fields name another provider, client or tenant than an OAuth sign-in. */
+function isOtherClient(edit: EmailEdit, signIn: EmailOAuthSignInView) {
+    return edit.provider !== signIn.provider
+        || edit.clientId.trim() !== signIn.clientId
+        || (signIn.provider === "microsoft"
+            && normalizeTenant(edit.tenant) !== normalizeTenant(signIn.tenant ?? ""));
 }
 
 function getReplacement(edit: EmailEdit, network: EmailNetwork): EmailChange {
@@ -218,6 +277,21 @@ function getReplacement(edit: EmailEdit, network: EmailNetwork): EmailChange {
     };
     if (edit.method === "none") {
         return { server, signIn: { method: "none" }, message };
+    }
+    if (edit.method === "oauth2") {
+        const tenant = edit.tenant.trim();
+        return {
+            server,
+            signIn: {
+                method: "oauth2",
+                provider: edit.provider,
+                user: edit.user.trim(),
+                clientId: edit.clientId.trim(),
+                ...(edit.clientSecret ? { clientSecret: edit.clientSecret } : {}),
+                ...(edit.provider === "microsoft" && tenant ? { tenant } : {})
+            },
+            message
+        };
     }
     return {
         server,
@@ -244,6 +318,10 @@ function getMessageChange(edit: EmailEdit, stored: EmailMessageSettings) {
     return Object.keys(change).length > 0 ? change : null;
 }
 
+function toServerFields({ host, port, security }: EmailServer) {
+    return { host, port: String(port), security };
+}
+
 function isSameNetwork(a: EmailNetwork, b: EmailNetwork) {
     return a.allowPrivate === b.allowPrivate && a.allowLoopback === b.allowLoopback;
 }
@@ -252,9 +330,18 @@ function isAt(relay: EmailRelay, edit: EmailEdit) {
     return relay.host === normalizeHost(edit.host) && String(relay.port) === edit.port;
 }
 
+function isAtServer(server: EmailServer, edit: EmailEdit) {
+    return isAt(server, edit) && server.security === edit.security;
+}
+
 /** A host as the server compares it: in lower case, without spaces around it. */
 function normalizeHost(host: string) {
     return host.trim().toLowerCase();
+}
+
+/** A tenant as the server compares it: in lower case, the default one when none is typed. */
+function normalizeTenant(tenant: string) {
+    return (tenant.trim() || EMAIL_DEFAULT_TENANT).toLowerCase();
 }
 
 /** An address as the server compares it, with its domain in lower case. */

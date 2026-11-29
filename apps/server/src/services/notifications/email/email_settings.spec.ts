@@ -1,3 +1,4 @@
+import { EMAIL_OAUTH_PROVIDERS, EMAIL_OAUTH_SERVERS } from "@triliumnext/commons";
 import { cls, getConfig } from "@triliumnext/core";
 import {
     createUnavailableKeyring,
@@ -23,12 +24,16 @@ import {
     changeEmailEntry,
     EMAIL_TYPE,
     type EmailEntry,
+    type EmailTokens,
     getEmailEntry,
     getEmailView,
+    getGrantId,
     getKeyringCode,
     getRelays,
+    getSignInUser,
     parseEmailDelete,
     parseEmailPut,
+    toDestinationSettings,
     toEntry,
     toStoredEntry
 } from "./email_settings.js";
@@ -38,6 +43,24 @@ const REPLACEMENT = {
     server: { host: "smtp.example.com", port: 465, security: "tls" },
     signIn: { method: "password", user: "alerts@example.com", password: "secret-one" },
     message: { fromAddress: "trilium@example.com", to: "me@example.org" }
+};
+const GOOGLE = {
+    method: "oauth2", provider: "google", user: "alerts@gmail.com",
+    clientId: "client-1.apps.googleusercontent.com", clientSecret: "client-secret-one"
+};
+const MICROSOFT = {
+    method: "oauth2", provider: "microsoft", user: "alerts@contoso.com",
+    clientId: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d"
+};
+const GMAIL = { host: "smtp.gmail.com", port: 465, security: "tls" };
+const OAUTH_MESSAGE = { fromAddress: "alerts@gmail.com", to: "me@example.org" };
+const TOKENS: EmailTokens = {
+    grantId: "grant-1",
+    refreshToken: "refresh-token-one",
+    accessToken: "access-token-one",
+    accessTokenExpiresAt: Date.UTC(2026, 10, 29, 13, 0, 0),
+    signedInAt: "2026-11-29 12:00:00.000Z",
+    refreshedAt: "2026-11-29 12:00:00.000Z"
 };
 const RELAYS = [ { host: "relay.lan", port: 25 }, { host: "fd00::1", port: 25 } ];
 const ALWAYS = () => true;
@@ -362,6 +385,298 @@ describe("the view of the settings", () => {
             expect((await getEmailView(CHANNEL, ALWAYS)).version).toBe(version(9));
         });
 });
+
+describe("a sign-in with OAuth 2.0", () => {
+    it("replaces an entry on each mail server of its provider, without tokens", async () => {
+        for (const provider of EMAIL_OAUTH_PROVIDERS) {
+            const signIn = provider === "google" ? GOOGLE : MICROSOFT;
+            for (const server of EMAIL_OAUTH_SERVERS[provider]) {
+                const entry = await put({ server, signIn, message: OAUTH_MESSAGE,
+                    expected: await currentVersion() });
+                expect(entry?.server, JSON.stringify(server)).toEqual(server);
+                expect(entry?.signIn).toEqual(signIn);
+            }
+        }
+    });
+
+    it("refuses a server outside its provider's, the local network, and a tenant for Google",
+        async () => {
+            for (const body of [
+                { server: { ...GMAIL, security: "starttls" }, signIn: GOOGLE },
+                { server: { ...GMAIL, port: 587 }, signIn: GOOGLE },
+                { server: { ...GMAIL, host: "smtp.office365.com" }, signIn: GOOGLE },
+                {
+                    server: { host: "mail.example.com", port: 465, security: "tls" },
+                    signIn: GOOGLE
+                },
+                { server: GMAIL, signIn: MICROSOFT },
+                { server: GMAIL, signIn: GOOGLE,
+                    network: { allowPrivate: true, allowLoopback: false } },
+                { server: GMAIL, signIn: GOOGLE,
+                    network: { allowPrivate: false, allowLoopback: true } }
+            ]) {
+                await expect(put({ ...body, message: OAUTH_MESSAGE, expected: version(0) }),
+                    JSON.stringify(body)).rejects.toMatchObject({ code: "invalid-input" });
+            }
+            expect(codeOf(() => parseEmailPut({ expected: version(0),
+                signIn: { ...GOOGLE, tenant: "organizations" } }))).toBe("invalid-input");
+            expect(await keyring.has(SECRETS_OWNER, CHANNEL)).toBe(false);
+
+            // An edit cannot open the local network to the token either.
+            await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE,
+                expected: version(0) });
+            await expect(put({ expected: await currentVersion(),
+                network: { allowPrivate: false, allowLoopback: true } }))
+                .rejects.toMatchObject({ code: "invalid-input" });
+        });
+
+    it("checks the grammar and the size of each field of the client", () => {
+        const expected = version(0);
+        for (const signIn of [
+            { ...MICROSOFT, tenant: "contoso.com/evil" },
+            { ...MICROSOFT, tenant: "contoso.com?x" },
+            { ...MICROSOFT, tenant: "contoso.com#x" },
+            { ...MICROSOFT, tenant: "contoso..com" },
+            { ...MICROSOFT, tenant: "10.0.0.1" },
+            { ...MICROSOFT, tenant: "contoso" },
+            { ...MICROSOFT, tenant: "contoso.123" },
+            { ...MICROSOFT, tenant: "" },
+            { ...MICROSOFT, tenant: 7 },
+            { ...MICROSOFT, clientId: "client id" },
+            { ...MICROSOFT, clientId: "client/id" },
+            { ...MICROSOFT, clientId: "" },
+            { ...MICROSOFT, clientId: 5 },
+            { ...MICROSOFT, user: "" },
+            { ...MICROSOFT, user: "alerts\x00@contoso.com" },
+            { ...MICROSOFT, user: "alerts\x01@contoso.com" },
+            { ...MICROSOFT, clientSecret: "secret\x00" },
+            { ...MICROSOFT, clientSecret: "secret\x01" },
+            { ...MICROSOFT, clientSecret: "" },
+            { ...MICROSOFT, provider: "yahoo" },
+            { ...MICROSOFT, provider: undefined },
+            { ...MICROSOFT, scope: "Mail.Send" },
+            { ...MICROSOFT, tokens: TOKENS }
+        ]) {
+            expect(codeOf(() => parseEmailPut({ expected, signIn })), JSON.stringify(signIn))
+                .toBe("invalid-input");
+        }
+        // A method that is none of the three.
+        expect(codeOf(() => parseEmailPut({ expected, signIn: { method: "xoauth2", user: "a" } })))
+            .toBe("invalid-input");
+        for (const signIn of [
+            { ...MICROSOFT, clientId: "c".repeat(257) },
+            { ...MICROSOFT, tenant: "t".repeat(257) },
+            { ...MICROSOFT, clientSecret: "s".repeat(4097) },
+            { ...MICROSOFT, user: "u".repeat(321) }
+        ]) {
+            expect(codeOf(() => parseEmailPut({ expected, signIn })),
+                JSON.stringify(signIn).slice(0, 80)).toBe("too-large");
+        }
+        const longest = [ "a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61) ]
+            .join(".");
+        const largest = {
+            ...MICROSOFT, clientId: "c".repeat(256), clientSecret: "s".repeat(4096), tenant: longest
+        };
+        expect(parseEmailPut({ expected, signIn: largest }).change.signIn).toEqual(largest);
+    });
+
+    it("keeps a tenant in lower case, and the tenant common as none", () => {
+        const tenantOf = (tenant: string) => {
+            const { signIn } = parseEmailPut({ expected: version(0),
+                signIn: { ...MICROSOFT, tenant } }).change;
+            return signIn?.method === "oauth2" ? signIn.tenant : null;
+        };
+        expect(tenantOf("common")).toBeUndefined();
+        expect(tenantOf("COMMON")).toBeUndefined();
+        expect(tenantOf("Organizations")).toBe("organizations");
+        expect(tenantOf("consumers")).toBe("consumers");
+        expect(tenantOf("0A1B2C3D-4E5F-6A7B-8C9D-0E1F2A3B4C5D"))
+            .toBe("0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d");
+        expect(tenantOf("Contoso.OnMicrosoft.com")).toBe("contoso.onmicrosoft.com");
+        expect(parseEmailPut({ expected: version(0), signIn: { ...MICROSOFT, tenant: "common" } })
+            .change.signIn).toEqual(MICROSOFT);
+    });
+
+    it("drops the tokens with a new client secret, and keeps them through another edit",
+        async () => {
+            await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE,
+                expected: version(0) });
+            await signInWith(TOKENS);
+            const kept = await put({ expected: await currentVersion(),
+                signIn: { ...GOOGLE, clientSecret: undefined },
+                message: { subjectLine: "Pager" } });
+            expect(kept?.signIn).toEqual({ ...GOOGLE, tokens: TOKENS });
+            expect(kept?.isAccepted).toBeUndefined();
+
+            const renewed = await put({ expected: await currentVersion(),
+                signIn: { ...GOOGLE, clientSecret: "client-secret-two" } });
+            expect(renewed?.signIn).toEqual({ ...GOOGLE, clientSecret: "client-secret-two" });
+            const stored = await keyring.get(SECRETS_OWNER, CHANNEL) ?? "";
+            expect(stored).toContain("client-secret-two");
+            for (const secret of [ GOOGLE.clientSecret, TOKENS.refreshToken, TOKENS.accessToken ]) {
+                expect(stored).not.toContain(secret);
+            }
+        });
+
+    it("asks for the address with another provider, user, client or tenant", async () => {
+        await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE, expected: version(0) });
+        for (const signIn of [
+            { ...GOOGLE, provider: "microsoft" },
+            { ...GOOGLE, user: "other@gmail.com" },
+            { ...GOOGLE, clientId: "client-2.apps.googleusercontent.com" },
+            REPLACEMENT.signIn,
+            { method: "none" }
+        ]) {
+            await expect(put({ expected: version(1), signIn }), JSON.stringify(signIn))
+                .rejects.toMatchObject({ code: "address-required" });
+        }
+
+        const outlook = EMAIL_OAUTH_SERVERS.microsoft[1];
+        await put({ server: outlook, signIn: { ...MICROSOFT, tenant: "organizations" },
+            message: OAUTH_MESSAGE, expected: version(1) });
+        for (const signIn of [
+            { ...MICROSOFT, tenant: "consumers" }, { ...MICROSOFT, tenant: "common" }, MICROSOFT
+        ]) {
+            await expect(put({ expected: version(2), signIn }), JSON.stringify(signIn))
+                .rejects.toMatchObject({ code: "address-required" });
+        }
+        expect(await put(
+            { expected: version(2), signIn: { ...MICROSOFT, tenant: "ORGANIZATIONS" } }))
+            .toMatchObject({ settingsRevision: 3 });
+
+        // A password entry takes no OAuth client without a server either.
+        await put({ ...REPLACEMENT, expected: version(3) });
+        await expect(put({ expected: version(4), signIn: GOOGLE }))
+            .rejects.toMatchObject({ code: "address-required" });
+    });
+
+    it("shows a sign-in without its secret or a token", async () => {
+        await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE, expected: version(0) });
+        const google = {
+            method: "oauth2", provider: "google", user: GOOGLE.user, clientId: GOOGLE.clientId
+        };
+        expect((await getEmailView(CHANNEL, ALWAYS)).signIn).toEqual(
+            { ...google, hasClientSecret: true, isSignedIn: false, isRefused: false });
+
+        await signInWith(TOKENS);
+        const view = await getEmailView(CHANNEL, ALWAYS);
+        expect(view.signIn).toEqual({ ...google, hasClientSecret: true, isSignedIn: true,
+            isRefused: false, signedInAt: TOKENS.signedInAt });
+        const text = JSON.stringify(view);
+        for (const secret of [ GOOGLE.clientSecret, TOKENS.refreshToken, TOKENS.accessToken,
+            TOKENS.grantId ]) {
+            expect(text).not.toContain(secret);
+        }
+
+        await signInWith({ ...TOKENS, isRefused: true });
+        expect((await getEmailView(CHANNEL, ALWAYS)).signIn).toEqual({ ...google,
+            hasClientSecret: true, isSignedIn: false, isRefused: true,
+            signedInAt: TOKENS.signedInAt });
+
+        await put({ server: EMAIL_OAUTH_SERVERS.microsoft[0],
+            signIn: { ...MICROSOFT, tenant: "organizations" }, message: OAUTH_MESSAGE,
+            expected: await currentVersion() });
+        expect((await getEmailView(CHANNEL, ALWAYS)).signIn).toEqual({
+            method: "oauth2", provider: "microsoft", user: MICROSOFT.user,
+            clientId: MICROSOFT.clientId, tenant: "organizations", hasClientSecret: false,
+            isSignedIn: false, isRefused: false
+        });
+    });
+
+    it("reads the tokens of a stored entry back, and no entry from malformed ones", async () => {
+        await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE, expected: version(0) });
+        await signInWith({ ...TOKENS, isRefused: false });
+        clearItems();
+        await loadItems();
+        expect(getEmailEntry(CHANNEL)).toMatchObject({
+            signIn: { ...GOOGLE, tokens: { ...TOKENS, isRefused: false } }, isAccepted: true
+        });
+
+        const stored = toStoredEntry(getEmailEntry(CHANNEL) as EmailEntry);
+        const signIn = stored.signIn as Record<string, unknown>;
+        for (const value of [
+            { ...signIn, tokens: { ...TOKENS, grantId: undefined } },
+            { ...signIn, tokens: { ...TOKENS, grantId: "" } },
+            { ...signIn, tokens: { ...TOKENS, grantId: 1 } },
+            { ...signIn, tokens: { ...TOKENS, refreshToken: undefined } },
+            { ...signIn, tokens: { ...TOKENS, refreshToken: "" } },
+            { ...signIn, tokens: { ...TOKENS, signedInAt: 5 } },
+            { ...signIn, tokens: { ...TOKENS, refreshedAt: undefined } },
+            { ...signIn, tokens: { ...TOKENS, accessToken: 7 } },
+            { ...signIn, tokens: { ...TOKENS, accessTokenExpiresAt: 1.5 } },
+            { ...signIn, tokens: { ...TOKENS, accessTokenExpiresAt: "soon" } },
+            { ...signIn, tokens: { ...TOKENS, isRefused: "yes" } },
+            { ...signIn, tokens: { ...TOKENS, scope: "x" } },
+            { ...signIn, tokens: "tokens" },
+            { ...signIn, tenant: "organizations" },
+            "oauth2"
+        ]) {
+            await keyring.set(SECRETS_OWNER, CHANNEL,
+                JSON.stringify({ ...stored, signIn: value, type: "email" }));
+            clearItems();
+            await loadItems();
+            expect(getEmailEntry(CHANNEL), JSON.stringify(value).slice(0, 80)).toBeNull();
+        }
+    });
+
+    it("keeps the version across writes of tokens, so that a save read before them lands",
+        async () => {
+            await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE,
+                expected: version(0) });
+            const before = await currentVersion();
+            await signInWith(TOKENS);
+            await signInWith({ ...TOKENS, accessToken: "access-token-two" });
+            expect(await currentVersion()).toBe(before);
+
+            const edited = await put({ expected: before, message: { subjectLine: "Pager" } });
+            expect(edited).toMatchObject({
+                settingsRevision: 4, signIn: { tokens: { accessToken: "access-token-two" } }
+            });
+            expect(edited?.isAccepted).toBeUndefined();
+        });
+
+    it("names the destination, the user and the grant of an entry", async () => {
+        const network = { allowPrivate: false, allowLoopback: false };
+        const server = { host: "smtp.gmail.com", port: 465, security: "tls" as const };
+        const oauth = {
+            method: "oauth2" as const, provider: "google" as const, user: "alerts@gmail.com",
+            clientId: "client-1"
+        };
+        const password = { method: "password" as const, user: "u", password: "p" };
+        expect(toDestinationSettings({ server, network, signIn: { method: "none" } }))
+            .toEqual({ server, network, hasSignIn: false, provider: undefined });
+        expect(toDestinationSettings({ server, network, signIn: password }))
+            .toEqual({ server, network, hasSignIn: true, provider: undefined });
+        expect(toDestinationSettings({ server, network, signIn: oauth }))
+            .toEqual({ server, network, hasSignIn: true, provider: "google" });
+
+        expect(getSignInUser({ method: "none" })).toBeNull();
+        expect(getSignInUser(password)).toBe("u");
+        expect(getSignInUser(oauth)).toBe("alerts@gmail.com");
+
+        const entry = await put({ server: GMAIL, signIn: GOOGLE, message: OAUTH_MESSAGE,
+            expected: version(0) });
+        expect(entry && getGrantId(entry)).toBeUndefined();
+        await signInWith(TOKENS);
+        expect(getGrantId(getEmailEntry(CHANNEL) as EmailEntry)).toBe("grant-1");
+        const replaced = await put({ ...REPLACEMENT, expected: await currentVersion() });
+        expect(replaced && getGrantId(replaced)).toBeUndefined();
+    });
+});
+
+/** Writes tokens into the OAuth entry of the channel as a sign-in does, with `isAccepted`. */
+async function signInWith(tokens: EmailTokens) {
+    expect(await updateItem(CHANNEL, EMAIL_TYPE, (current) => {
+        const entry = toEntry(current) as EmailEntry;
+        const signIn = { ...entry.signIn, tokens } as EmailEntry["signIn"];
+        return toStoredEntry({ ...entry, signIn, isAccepted: true });
+    })).toBe(true);
+}
+
+/** The version that the view of the channel names now. */
+async function currentVersion() {
+    return (await getEmailView(CHANNEL, ALWAYS)).version;
+}
 
 function addRecord(channelId: string, type = EMAIL_TYPE, isDeleted = false) {
     cls.init(() => writeDefinition(channelId, {

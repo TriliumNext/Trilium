@@ -132,6 +132,14 @@ function register(app: express.Application) {
         notificationEmailRoute.deleteEmail);
     asyncApiRoute(PST, "/api/notification-channels/:channelId/email/check",
         notificationEmailRoute.checkEmail);
+    asyncApiRoute(GET, "/api/notification-channels/:channelId/email/oauth",
+        notificationEmailRoute.getEmailOAuth);
+    asyncApiRoute(PST, "/api/notification-channels/:channelId/email/oauth",
+        notificationEmailRoute.startEmailOAuth);
+    asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth/pending",
+        notificationEmailRoute.cancelEmailOAuth);
+    asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth",
+        notificationEmailRoute.signOutEmail);
 
     // The keyring, and the secrets of backend scripts. A confirmation can check the password.
     asyncApiRoute(GET, "/api/keyring/status", keyringRoute.getStatus);

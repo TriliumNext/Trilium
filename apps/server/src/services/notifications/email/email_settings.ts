@@ -6,13 +6,17 @@
  * routes return, without any secret.
  */
 import {
+    EMAIL_CLIENT_ID_MAX_LENGTH,
     EMAIL_DEFAULT_SUBJECT_LINE,
+    EMAIL_DEFAULT_TENANT,
     EMAIL_LINE_MAX_LENGTH,
+    EMAIL_OAUTH_PROVIDERS,
     EMAIL_PASSWORD_MAX_BYTES,
     EMAIL_SECURITIES,
     EMAIL_USER_MAX_BYTES,
     type EmailMessageSettings,
     type EmailNetwork,
+    type EmailOAuthProvider,
     type EmailRelay,
     type EmailServer,
     type EmailSignInView,
@@ -27,6 +31,7 @@ import type {
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
 import { isScriptingEnabled } from "@triliumnext/core/src/services/scripting_guard.js";
 import crypto from "crypto";
+import net from "net";
 
 import config from "../../config.js";
 import {
@@ -38,22 +43,61 @@ import {
     registerItemType
 } from "../channel_secrets.js";
 import { getDomain, isPort, normalizeAddress, normalizeHost } from "./addresses.js";
-import { isAllowedCombination } from "./policy.js";
+import { type DestinationSettings, isAllowedCombination } from "./policy.js";
 
 /** The type of the email channels, which their items name. */
 export const EMAIL_TYPE = "email";
 const NO_LOCAL_RANGES: EmailNetwork = { allowPrivate: false, allowLoopback: false };
 const PUT_FIELDS = [ "server", "network", "signIn", "message", "expected" ];
 const MESSAGE_FIELDS = [ "fromAddress", "fromName", "to", "subjectLine" ];
+const OAUTH_FIELDS = [ "method", "provider", "user", "clientId", "clientSecret", "tenant" ];
+const TOKEN_FIELDS = [
+    "grantId", "refreshToken", "accessToken", "accessTokenExpiresAt", "signedInAt", "refreshedAt",
+    "isRefused"
+];
 /** The size of a host or an address as a request sends it, before its one form is checked. */
 const NAME_INPUT_MAX_BYTES = 1024;
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f]/;
 /** 32 random bytes in base64. */
 const MESSAGE_ID_KEY = /^[A-Za-z0-9+/]{43}=$/;
+/** A client ID: letters, digits, `.`, `_` and `-`. */
+const CLIENT_ID = /^[A-Za-z0-9._-]+$/;
+/** The tenants of Microsoft that are a word, beside a GUID or a domain name. */
+const TENANT_WORDS = [ "organizations", "consumers" ];
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The characters of a tenant that is a domain name, before its one form is checked. */
+const TENANT_DOMAIN = /^[a-z0-9.-]+$/;
+
+/** The tokens of a sign-in with OAuth 2.0. */
+export interface EmailTokens {
+    /** A new ID at every completed sign-in, so that a late refresh writes nothing. */
+    grantId: string;
+    refreshToken: string;
+    accessToken?: string;
+    /** When the access token expires, in epoch milliseconds. */
+    accessTokenExpiresAt?: number;
+    signedInAt: string;
+    refreshedAt: string;
+    /** Set when the provider refused the refresh token for good. */
+    isRefused?: boolean;
+}
+
+/** A sign-in with OAuth 2.0, with the client of the user. */
+export interface EmailOAuthSignIn {
+    method: "oauth2";
+    provider: EmailOAuthProvider;
+    user: string;
+    clientId: string;
+    clientSecret?: string;
+    /** Microsoft only. Absent for {@link EMAIL_DEFAULT_TENANT}. */
+    tenant?: string;
+    tokens?: EmailTokens;
+}
 
 export type EmailSignIn =
     | { method: "none" }
-    | { method: "password"; user: string; password: string };
+    | { method: "password"; user: string; password: string }
+    | EmailOAuthSignIn;
 
 /** The mail settings of a channel, the value of its item in the keyring. */
 export interface EmailEntry {
@@ -85,7 +129,8 @@ export interface EmailChange {
 
 export type EmailSignInChange =
     | { method: "none" }
-    | { method: "password"; user: string; password?: string };
+    | { method: "password"; user: string; password?: string }
+    | Omit<EmailOAuthSignIn, "tokens">;
 
 /** What a `PUT` needs beside the change: the revision that its write raises, and the relays. */
 export interface PutContext {
@@ -191,11 +236,33 @@ export function applyEmailPut(
     const entry = change.server
         ? replaceEntry(current, change.server, change)
         : editEntry(current, change);
-    const hasSignIn = entry.signIn.method !== "none";
-    if (!isAllowedCombination({ ...entry, hasSignIn }, context.relays)) {
+    if (!isAllowedCombination(toDestinationSettings(entry), context.relays)) {
         throw new NotificationError("invalid-input");
     }
     return { ...entry, settingsRevision: context.revision + 1, isAccepted: undefined };
+}
+
+/** What the destination rules of `policy.ts` read of an entry. */
+export function toDestinationSettings(
+    entry: Pick<EmailEntry, "server" | "network" | "signIn">
+): DestinationSettings {
+    const { server, network, signIn } = entry;
+    return {
+        server,
+        network,
+        hasSignIn: signIn.method !== "none",
+        provider: signIn.method === "oauth2" ? signIn.provider : undefined
+    };
+}
+
+/** The user of a sign-in, `null` for none: with the host, the account of a stop. */
+export function getSignInUser(signIn: EmailSignIn | EmailSignInChange): string | null {
+    return signIn.method === "none" ? null : signIn.user;
+}
+
+/** The grant of the stored tokens of an OAuth sign-in. */
+export function getGrantId(entry: EmailEntry): string | undefined {
+    return entry.signIn.method === "oauth2" ? entry.signIn.tokens?.grantId : undefined;
 }
 
 /**
@@ -285,13 +352,10 @@ function editEntry(current: EmailEntry | null, change: EmailChange): EmailEntry 
     if (isOtherRecipient || (signIn && !isSameAccount(current.signIn, signIn))) {
         throw new NotificationError("address-required");
     }
-    const password = signIn?.method === "password" ? signIn.password : undefined;
     return {
         ...current,
         network: change.network ?? current.network,
-        signIn: password !== undefined && current.signIn.method === "password"
-            ? { ...current.signIn, password }
-            : current.signIn,
+        signIn: editSignIn(current.signIn, signIn),
         message: {
             ...current.message,
             fromAddress: message?.fromAddress ?? current.message.fromAddress,
@@ -304,12 +368,13 @@ function editEntry(current: EmailEntry | null, change: EmailChange): EmailEntry 
 }
 
 /**
- * The sign-in of a whole entry: a password one needs its password.
+ * The sign-in of a whole entry: a password one needs its password, and an OAuth one has no tokens
+ * until it signs in.
  *
  * @throws NotificationError `invalid-input` for a password sign-in without a password.
  */
 function toSignIn(signIn: EmailSignInChange): EmailSignIn {
-    if (signIn.method === "none") {
+    if (signIn.method !== "password") {
         return signIn;
     }
     if (!signIn.password) {
@@ -318,18 +383,56 @@ function toSignIn(signIn: EmailSignInChange): EmailSignIn {
     return { method: "password", user: signIn.user, password: signIn.password };
 }
 
-/** Whether a sign-in of a request names the account of the stored one: its method and user. */
+/**
+ * The stored sign-in after an edit: a new password, or a new client secret, which drops the tokens
+ * that the old one obtained.
+ */
+function editSignIn(stored: EmailSignIn, requested: EmailSignInChange | undefined): EmailSignIn {
+    if (stored.method === "password" && requested?.method === "password"
+        && requested.password !== undefined) {
+        return { ...stored, password: requested.password };
+    }
+    if (stored.method === "oauth2" && requested?.method === "oauth2"
+        && requested.clientSecret !== undefined) {
+        return { ...stored, clientSecret: requested.clientSecret, tokens: undefined };
+    }
+    return stored;
+}
+
+/**
+ * Whether a sign-in of a request names the account of the stored one: its method and user, and
+ * for OAuth its provider, client and tenant.
+ */
 function isSameAccount(stored: EmailSignIn, requested: EmailSignInChange) {
     if (stored.method === "password" && requested.method === "password") {
         return stored.user === requested.user;
+    }
+    if (stored.method === "oauth2" && requested.method === "oauth2") {
+        return stored.provider === requested.provider && stored.user === requested.user
+            && stored.clientId === requested.clientId && stored.tenant === requested.tenant;
     }
     return stored.method === requested.method;
 }
 
 function toSignInView(signIn: EmailSignIn): EmailSignInView {
-    return signIn.method === "none"
-        ? signIn
-        : { method: "password", user: signIn.user, hasPassword: signIn.password !== "" };
+    if (signIn.method === "none") {
+        return signIn;
+    }
+    if (signIn.method === "password") {
+        return { method: "password", user: signIn.user, hasPassword: signIn.password !== "" };
+    }
+    const { provider, user, clientId, tenant, clientSecret, tokens } = signIn;
+    return {
+        method: "oauth2",
+        provider,
+        user,
+        clientId,
+        ...(tenant ? { tenant } : {}),
+        hasClientSecret: !!clientSecret,
+        isSignedIn: !!tokens && !tokens.isRefused,
+        isRefused: !!tokens?.isRefused,
+        ...(tokens ? { signedInAt: tokens.signedInAt } : {})
+    };
 }
 
 /** Parses the value of an item. One that fails its checks counts as no entry. */
@@ -337,7 +440,7 @@ function parseStoredEntry(stored: Record<string, unknown>): EmailEntry | null {
     try {
         const { configurationId, changedAt, messageIdDomain, messageIdKey } = stored;
         const { settingsRevision, isAccepted } = stored;
-        const signIn = parseSignIn(stored.signIn);
+        const signIn = parseStoredSignIn(stored.signIn);
         const message = parseMessage(stored.message);
         if (stored.v !== 1 || !message.fromAddress || !message.to
             || message.subjectLine === undefined
@@ -350,7 +453,7 @@ function parseStoredEntry(stored: Record<string, unknown>): EmailEntry | null {
         return {
             server: parseServer(stored.server),
             network: parseNetwork(stored.network),
-            signIn: toSignIn(signIn),
+            signIn,
             message: {
                 fromAddress: message.fromAddress,
                 fromName: message.fromName || undefined,
@@ -416,11 +519,27 @@ function parseAllowedNetwork(value: unknown): EmailNetwork {
     return network;
 }
 
-/** No sign-in, or a user name and an optional password, neither with a control character. */
+/** The sign-in of a stored entry, with the tokens of an OAuth one. */
+function parseStoredSignIn(value: unknown): EmailSignIn {
+    if (!isPlainObject(value) || value.method !== "oauth2") {
+        return toSignIn(parseSignIn(value));
+    }
+    const { tokens, ...signIn } = value;
+    const parsed = parseOAuthSignIn(signIn);
+    return tokens === undefined ? parsed : { ...parsed, tokens: parseTokens(tokens) };
+}
+
+/**
+ * No sign-in; a user name and an optional password; or an OAuth client of the user. None of the
+ * texts has a control character.
+ */
 function parseSignIn(value: unknown): EmailSignInChange {
     if (isPlainObject(value) && value.method === "none") {
         parseObject(value, [ "method" ]);
         return { method: "none" };
+    }
+    if (isPlainObject(value) && value.method === "oauth2") {
+        return parseOAuthSignIn(value);
     }
     const { method, user, password } = parseObject(value, [ "method", "user", "password" ]);
     if (method !== "password") {
@@ -432,6 +551,87 @@ function parseSignIn(value: unknown): EmailSignInChange {
         password: password === undefined
             ? undefined
             : parseCredential(password, EMAIL_PASSWORD_MAX_BYTES)
+    };
+}
+
+/**
+ * A provider, a user, a client ID of letters, digits, `.`, `_` and `-`, an optional client secret,
+ * and for Microsoft an optional tenant.
+ */
+function parseOAuthSignIn(value: Record<string, unknown>): Omit<EmailOAuthSignIn, "tokens"> {
+    const { provider, user, clientId, clientSecret, tenant } = parseObject(value, OAUTH_FIELDS);
+    if (!isProvider(provider) || (provider !== "microsoft" && tenant !== undefined)) {
+        throw new NotificationError("invalid-input");
+    }
+    const signIn: Omit<EmailOAuthSignIn, "tokens"> = {
+        method: "oauth2",
+        provider,
+        user: parseCredential(user, EMAIL_USER_MAX_BYTES),
+        clientId: parseClientId(clientId)
+    };
+    if (clientSecret !== undefined) {
+        signIn.clientSecret = parseCredential(clientSecret, EMAIL_PASSWORD_MAX_BYTES);
+    }
+    const parsedTenant = tenant === undefined ? undefined : parseTenant(tenant);
+    if (parsedTenant) {
+        signIn.tenant = parsedTenant;
+    }
+    return signIn;
+}
+
+function isProvider(value: unknown): value is EmailOAuthProvider {
+    return (EMAIL_OAUTH_PROVIDERS as readonly unknown[]).includes(value);
+}
+
+function parseClientId(value: unknown): string {
+    const text = parseText(value, EMAIL_CLIENT_ID_MAX_LENGTH);
+    if (!CLIENT_ID.test(text)) {
+        throw new NotificationError("invalid-input");
+    }
+    return text;
+}
+
+/**
+ * A tenant of Microsoft: a word, a GUID or a domain name, in lower case, since it becomes a part
+ * of the path of Microsoft's endpoints.
+ *
+ * @returns `undefined` for {@link EMAIL_DEFAULT_TENANT}.
+ */
+function parseTenant(value: unknown): string | undefined {
+    const text = parseText(value, EMAIL_CLIENT_ID_MAX_LENGTH).toLowerCase();
+    if (text === EMAIL_DEFAULT_TENANT) {
+        return undefined;
+    }
+    if (TENANT_WORDS.includes(text) || GUID.test(text)) {
+        return text;
+    }
+    const domain = TENANT_DOMAIN.test(text) ? normalizeHost(text) : null;
+    if (!domain || !domain.includes(".") || net.isIP(domain)) {
+        throw new NotificationError("invalid-input");
+    }
+    return domain;
+}
+
+/** The stored tokens of an OAuth sign-in. */
+function parseTokens(value: unknown): EmailTokens {
+    const {
+        grantId, refreshToken, accessToken, accessTokenExpiresAt, signedInAt, refreshedAt, isRefused
+    } = parseObject(value, TOKEN_FIELDS);
+    if (typeof grantId !== "string" || !grantId || typeof refreshToken !== "string"
+        || !refreshToken || typeof signedInAt !== "string" || typeof refreshedAt !== "string"
+        || (accessToken !== undefined && typeof accessToken !== "string")
+        || (accessTokenExpiresAt !== undefined && !Number.isSafeInteger(accessTokenExpiresAt))
+        || (isRefused !== undefined && typeof isRefused !== "boolean")) {
+        throw new NotificationError("invalid-input");
+    }
+    return {
+        grantId,
+        refreshToken,
+        accessToken,
+        accessTokenExpiresAt: accessTokenExpiresAt as number | undefined,
+        signedInAt,
+        refreshedAt,
+        isRefused
     };
 }
 

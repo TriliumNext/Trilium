@@ -15,8 +15,8 @@ import type {
     NotificationChannelTestResponse, NotificationDeliveryClaimRequest,
     NotificationDeliveryClaimResponse, NotificationDeliveryResultRequest,
     NotificationEmailCheckResponse, NotificationEmailDeleteRequest, NotificationEmailHostView,
-    NotificationEmailPutRequest, NotificationEmailView, NotificationForwardingResumeRequest,
-    WebSocketMessage
+    NotificationEmailOAuthState, NotificationEmailPutRequest, NotificationEmailView,
+    NotificationForwardingResumeRequest, WebSocketMessage
 } from "@triliumnext/commons";
 import {
     NOTIFICATION_DELIVERY_DEADLINE_MS
@@ -206,6 +206,30 @@ export async function checkEmail(channelId: string) {
         `${emailUrl(channelId)}/check`));
 }
 
+/** The sign-in of an email channel with OAuth 2.0: none, pending, signed in or failed. */
+export async function getEmailSignIn(channelId: string) {
+    return await request(() => server.get<NotificationEmailOAuthState>(oauthUrl(channelId),
+        undefined, undefined, SILENT_REFUSALS));
+}
+
+/** Starts a sign-in with the stored OAuth settings, by the flow that the backend runs here. */
+export async function startEmailSignIn(channelId: string) {
+    return await request(() => server.postWithSilentErrors<NotificationEmailOAuthState>(
+        oauthUrl(channelId)));
+}
+
+/** Cancels the sign-in in progress of an email channel. */
+export async function cancelEmailSignIn(channelId: string) {
+    return await request(() => server.remove<NotificationEmailOAuthState>(
+        `${oauthUrl(channelId)}/pending`, undefined, undefined, SILENT_REFUSALS));
+}
+
+/** Signs out: drops the tokens, and returns the mail settings as they are after it. */
+export async function signOutEmail(channelId: string) {
+    return await request(() => server.remove<NotificationEmailView>(oauthUrl(channelId),
+        undefined, undefined, SILENT_REFUSALS));
+}
+
 let profileIdPromise: Promise<string> | undefined;
 
 /**
@@ -297,6 +321,10 @@ function channelUrl(channelId: string) {
 
 function emailUrl(channelId: string) {
     return `${channelUrl(channelId)}/email`;
+}
+
+function oauthUrl(channelId: string) {
+    return `${emailUrl(channelId)}/oauth`;
 }
 
 /** Logs a failure by a fixed text and its code: nothing of a delivery reaches the log. */

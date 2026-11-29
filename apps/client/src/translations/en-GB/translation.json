@@ -271,5 +271,8 @@
   },
   "editorfeatures": {
     "scroll_rail_highlights_description": "Show coloured marks on the scrollbar so you can see where text is highlighted in the note."
+  },
+  "notification_channels": {
+    "email_tenant_description": "Optional. Leave it empty for personal and work accounts, or enter the ID or the domain of one organisation."
   }
 }

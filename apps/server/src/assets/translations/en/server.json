@@ -399,6 +399,16 @@
       "failed-resources-item_other": "{{- pageLink}}: {{count}} resources could not be downloaded"
     }
   },
+  "oauth_loopback": {
+    "page-title": "Trilium sign-in",
+    "signed-in": "Signed in. You can close this window and return to Trilium.",
+    "declined": "The sign-in was declined. You can close this window and return to Trilium.",
+    "failed": "The sign-in could not be completed. You can close this window and try again in Trilium.",
+    "declined-error": "The sign-in was declined.",
+    "failed-error": "The sign-in could not be completed.",
+    "expired-error": "The sign-in was not completed within ten minutes. Please try again.",
+    "cancelled-error": "The sign-in was canceled."
+  },
   "notion_import": {
     "root-title": "Notion import",
     "markdown-export-unsupported": "This looks like a Notion \"Markdown & CSV\" export, which Trilium cannot import. Please re-export your Notion workspace using the \"HTML\" export format and import that instead.",

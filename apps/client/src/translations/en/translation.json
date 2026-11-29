@@ -5822,7 +5822,8 @@
     "email_method": "Method",
     "email_methods": {
       "password": "Password",
-      "none": "None, through a relay"
+      "none": "None, through a relay",
+      "oauth2": "OAuth 2.0"
     },
     "email_user": "User name",
     "email_password": "Password",
@@ -5857,7 +5858,52 @@
       "keyring-locked": "The keyring of this device is locked, so the mail settings cannot be read or changed. The Advanced options show why.",
       "keyring-unavailable": "This version of Trilium has no keyring, so it keeps no mail settings.",
       "not-forwarding": "The mail settings of an email channel are entered on the sync server."
-    }
+    },
+    "email_oauth_server": "Server",
+    "email_oauth_server_description": "OAuth 2.0 signs in only at the mail servers of its provider.",
+    "email_oauth_server_choice": "{{server}} ({{security}})",
+    "email_oauth_provider": "Provider",
+    "email_oauth_providers": {
+      "google": "Google",
+      "microsoft": "Microsoft"
+    },
+    "email_oauth_user_description": "The address of the account that signs in.",
+    "email_client_id": "Client ID",
+    "email_client_secret": "Client secret",
+    "email_client_secret_description": "Optional. Leave it empty for a client without a secret.",
+    "email_client_secret_set": "A client secret is set. Type a new one to replace it, which signs the channel out.",
+    "email_tenant": "Tenant",
+    "email_tenant_description": "Optional. Leave it empty for personal and work accounts, or enter the ID or the domain of one organization.",
+    "email_oauth_google_desktop": "Use an OAuth client of the type Desktop app.",
+    "email_oauth_register_loopback": "Register {{address}} as a redirect address of the app, for mobile and desktop applications.",
+    "email_oauth_public_client": "Turn on Allow public client flows for the app: this device signs in with a code.",
+    "email_oauth_sign_in_again": "A new mail server, account or recipient needs a new sign-in.",
+    "email_oauth_secret_again": "A new mail server, account or recipient needs the client secret again, and a new sign-in.",
+    "email_oauth_google_advice": "A Google sign-in opens the whole mailbox, as an app password does. Use an account that only sends mail.",
+    "email_oauth_key_unprotected": "Anyone who can read the data folder of this device can read the sign-in.",
+    "email_oauth_backend_scripts": "Backend scripts on this device can read the sign-in, including scripts that arrive through sync.",
+    "email_sign_in_save_first": "Save the settings to sign in.",
+    "email_signed_in": "Signed in {{time}}.",
+    "email_sign_in_refused": "The provider refused the sign-in. Sign in again.",
+    "email_sign_in_browser": "Finish the sign-in in the browser.",
+    "email_sign_in_checking": "Checking the sign-in with the mail server...",
+    "email_device_instructions": "Open the address, then enter the code.",
+    "email_device_expires": "The code expires at {{time}}.",
+    "email_start_sign_in": "Sign in...",
+    "email_cancel_sign_in": "Cancel sign-in",
+    "email_sign_out": "Sign out",
+    "email_sign_in_failures": {
+      "declined": "The sign-in was declined at the provider.",
+      "expired": "The sign-in was not completed in time.",
+      "no-refresh-token": "The provider did not let the channel stay signed in.",
+      "account": "The mail server refused the sign-in: it might be another account, or one whose SMTP sign-in is turned off.",
+      "unverified": "The mail server did not answer, so the account could not be confirmed. Nothing was saved.",
+      "limit": "This device had no room to check the sign-in. Try again later.",
+      "exchange": "The provider refused the sign-in. Check the client ID and the client secret.",
+      "network": "The provider could not be reached.",
+      "keyring": "The keyring of this device did not take the sign-in."
+    },
+    "not_signed_in": "Not signed in."
   },
   "keyring": {
     "plain_http_notice": "This page doesn't use HTTPS, so what you type here is sent unencrypted.",

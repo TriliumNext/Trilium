@@ -29,7 +29,7 @@ import Icon from "../../../react/Icon";
 import { PageLink } from "../../../react/LinkButton";
 import NoItems from "../../../react/NoItems";
 import { getOutcomeText, getRefusalMessage } from "./channel_messages";
-import { getBuiltInChannelType } from "./channel_types";
+import { type AddressDetails, getBuiltInChannelType } from "./channel_types";
 import ChannelDialog from "./ChannelDialog";
 
 /** How long the card waits after a change that concerns channels before it loads the list. */
@@ -53,7 +53,7 @@ type TestResults = Record<string, NotificationChannelTestResponse>;
 /** The channels that forward notifications, and the state of forwarding on this instance. */
 export default function NotificationChannelsCard() {
     const { list, isFailed, reload } = useChannelList();
-    const addressTimes = useAddressTimes(list);
+    const addressDetails = useAddressDetails(list);
     const [ openDialog, setOpenDialog ] = useState<OpenDialog>();
     const [ testResults, setTestResults ] = useState<TestResults>({});
     const isForwarding = !!list?.forwarding.isForwardingInstance;
@@ -147,8 +147,9 @@ export default function NotificationChannelsCard() {
                     channel={channel}
                     isForwarding={isForwarding}
                     addressChangedAt={isForwarding
-                        ? addressTimes[channel.channelId]
+                        ? addressDetails[channel.channelId]?.changedAt
                         : channel.status?.addressChangedAt}
+                    isSignedOut={isForwarding && !!addressDetails[channel.channelId]?.isSignedOut}
                     testResult={testResults[channel.channelId]}
                     onToggle={(isOn) => toggle(channel, isOn)}
                     onReview={() => review(channel)}
@@ -282,8 +283,10 @@ function ForwardingSections({ forwarding, onResume }: ForwardingSectionsProps) {
 interface ChannelRowProps {
     channel: NotificationChannelView;
     isForwarding: boolean;
-    /** When the webhook's address last changed. */
+    /** When the address of a built-in channel last changed. */
     addressChangedAt?: string;
+    /** Whether the channel uses OAuth 2.0 and is not signed in, refused tokens included. */
+    isSignedOut: boolean;
     testResult?: NotificationChannelTestResponse;
     onToggle(isOn: boolean): void;
     /** Opens the review of the channel, to enable it again. */
@@ -296,7 +299,7 @@ interface ChannelRowProps {
 
 /** A channel: its title and state, its status, and what can be done with it. */
 function ChannelRow(props: ChannelRowProps) {
-    const { channel, isForwarding, addressChangedAt, onToggle, onEdit, onDelete, onTest } = props;
+    const { channel, isForwarding, onToggle, onEdit, onDelete, onTest } = props;
     const { state, kind, runsOn } = channel;
     const notices = getNotices(props);
     // A built-in channel of a type that this version lacks can only be switched or deleted.
@@ -319,7 +322,7 @@ function ChannelRow(props: ChannelRowProps) {
                     />
                 </span>
             }
-            description={getStatusLines(channel, isForwarding, addressChangedAt).join("\n")}
+            description={getStatusLines(props).join("\n")}
             subSections={notices}
             subSectionsVisible={notices.length > 0}
         >
@@ -493,11 +496,11 @@ function useReloadOnChannelChanges(
 }
 
 /**
- * On the forwarding instance: when the address of each built-in channel last changed, as its type
- * reads it from the keyring.
+ * On the forwarding instance: what each built-in channel keeps of its address, as its type reads
+ * it from the keyring. A read that fails gives nothing.
  */
-function useAddressTimes(list: NotificationChannelListResponse | undefined) {
-    const [ times, setTimes ] = useState<Record<string, string>>({});
+function useAddressDetails(list: NotificationChannelListResponse | undefined) {
+    const [ details, setDetails ] = useState<Record<string, AddressDetails>>({});
 
     useEffect(() => {
         if (!list?.forwarding.isForwardingInstance) {
@@ -513,14 +516,13 @@ function useAddressTimes(list: NotificationChannelListResponse | undefined) {
         });
         void Promise.all(withAddress.map(async ({ channelId, builtInType }) => {
             try {
-                return [ channelId, await builtInType.readAddressChangedAt(channelId) ] as const;
+                return [ channelId, await builtInType.readAddressDetails(channelId) ] as const;
             } catch {
-                return [ channelId, undefined ] as const;
+                return [ channelId, {} ] as const;
             }
         })).then((entries) => {
             if (!isCancelled) {
-                setTimes(Object.fromEntries(entries.filter(
-                    (entry): entry is readonly [ string, string ] => !!entry[1])));
+                setDetails(Object.fromEntries(entries));
             }
         });
         return () => {
@@ -528,7 +530,7 @@ function useAddressTimes(list: NotificationChannelListResponse | undefined) {
         };
     }, [ list ]);
 
-    return times;
+    return details;
 }
 
 function concernsChannels(change: EntityChange, channelIds: Set<string>) {
@@ -546,11 +548,7 @@ function concernsChannels(change: EntityChange, channelIds: Set<string>) {
 }
 
 /** The status lines of a channel's row, below its title. */
-function getStatusLines(
-    channel: NotificationChannelView,
-    isForwarding: boolean,
-    addressChangedAt: string | undefined
-) {
+function getStatusLines({ channel, isForwarding, addressChangedAt, isSignedOut }: ChannelRowProps) {
     const { kind, runsOn, state, recordHold, status } = channel;
     const lines = [ runsOn === "backend"
         ? t("notification_channels.status_runs_on_backend")
@@ -581,6 +579,9 @@ function getStatusLines(
             lines.push(t("notification_channels.address_changed", {
                 time: formatDateTime(addressChangedAt)
             }));
+        }
+        if (isSignedOut) {
+            lines.push(t("notification_channels.not_signed_in"));
         }
     }
 

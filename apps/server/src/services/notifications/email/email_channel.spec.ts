@@ -25,9 +25,22 @@ import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
 import net from "net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SPEC_MAIL_CA } from "../../../../spec/support/smtp_certificates.js";
-import { ScriptedSmtpServer } from "../../../../spec/support/smtp_server.js";
+import {
+    addOAuthChannel,
+    getStoredTokens,
+    OAUTH_USER,
+    providerHosts,
+    storeTokens,
+    tokenAnswer
+} from "../../../../spec/support/email_oauth.js";
+import {
+    PROVIDER_CERTIFICATE,
+    SPEC_MAIL_CA,
+    SPEC_PROVIDER_CA
+} from "../../../../spec/support/smtp_certificates.js";
+import { ScriptedSmtpServer, type SmtpScript } from "../../../../spec/support/smtp_server.js";
 import config from "../../config.js";
+import { registerLoopbackFlow } from "../../oauth/loopback.js";
 import {
     clearItems,
     loadItems,
@@ -35,7 +48,12 @@ import {
     startItemReloads,
     updateItem
 } from "../channel_secrets.js";
-import { checkEmailChannel, emailChannelType, startEmailChannels } from "./email_channel.js";
+import {
+    checkEmailChannel,
+    checkSignInToken,
+    emailChannelType,
+    startEmailChannels
+} from "./email_channel.js";
 import {
     EmailLimits,
     getAccountKey,
@@ -57,6 +75,8 @@ import {
     toEntry,
     toStoredEntry
 } from "./email_settings.js";
+import { resetSignIns } from "./oauth_sign_in.js";
+import { resetOAuthTokens } from "./oauth_tokens.js";
 import { setSpecOptions } from "./smtp_client.js";
 
 // Holds of the process are a value of the spec here; `watchHolds()` has its own spec.
@@ -64,6 +84,14 @@ const holds = vi.hoisted(() => ({ ms: 0 }));
 vi.mock("./email_limits.js", async (importOriginal) => ({
     ...await importOriginal<typeof import("./email_limits.js")>(),
     watchHolds: () => ({ stop: () => holds.ms })
+}));
+
+// The token endpoints of the providers.
+const safeFetch = vi.hoisted(() =>
+    vi.fn<(url: string, init?: RequestInit, policy?: unknown) => Promise<Response>>());
+vi.mock("../../safe_fetch.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../safe_fetch.js")>(),
+    safeFetch
 }));
 
 const SECOND = 1000;
@@ -158,6 +186,10 @@ afterEach(() => {
     vi.restoreAllMocks();
     Object.assign(config.Notifications, notifications);
     setSpecOptions({});
+    resetSignIns();
+    resetOAuthTokens();
+    registerLoopbackFlow(null);
+    safeFetch.mockReset();
     clearItems();
     resetEmailLimits();
     initKeyring(createUnavailableKeyring());
@@ -805,6 +837,207 @@ describe("a check", () => {
     });
 });
 
+describe("a channel that signs in with OAuth 2.0", () => {
+    beforeEach(() => {
+        useProviderServer({ accounts: { [OAUTH_USER]: "access-1" } });
+    });
+
+    it("sends with the stored token by XOAUTH2, and asks the provider for nothing", async () => {
+        await signedInChannel("mailA");
+        expect(await outcomeOf(send("mailA").promise)).toBe("sent");
+        expect(smtp.sessions[0].authentications)
+            .toEqual([ { mechanism: "XOAUTH2", user: OAUTH_USER, secret: "access-1" } ]);
+        expect(smtp.sessions[0].messages).toHaveLength(1);
+        expect(safeFetch).not.toHaveBeenCalled();
+        expect(emailChannelType.getProblem?.("mailA")).toBeNull();
+
+        // A check signs in with it as well.
+        expect(await checkEmailChannel("mailA")).toEqual({ code: "ok" });
+    });
+
+    it("refreshes an expiring token before the connection", async () => {
+        await signedInChannel("mailA", { accessTokenExpiresAt: Date.now() + 30 * SECOND });
+        useProviderServer({ accounts: { [OAUTH_USER]: "access-2" } });
+        safeFetch.mockImplementation(async () => tokenAnswer());
+        expect(await outcomeOf(send("mailA").promise)).toBe("sent");
+        expect(safeFetch).toHaveBeenCalledTimes(1);
+        expect(getStoredTokens("mailA")).toMatchObject({ accessToken: "access-2" });
+        expect(smtp.sessions[0].authentications.map(({ secret }) => secret))
+            .toEqual([ "access-2" ]);
+    });
+
+    it("renews an older token once after a refusal, with a place written before it goes out",
+        async () => {
+            await signedInChannel("mailA", {}, false);
+            useProviderServer({
+                isXoauth2Challenge: true, accounts: { [OAUTH_USER]: "access-2" }
+            });
+            safeFetch.mockImplementation(async () => tokenAnswer());
+            expect(await outcomeOf(send("mailA").promise)).toBe("sent");
+            expect(smtp.sessions).toHaveLength(1);
+            expect(smtp.sessions[0].authentications.map(({ secret }) => secret))
+                .toEqual([ "access-1", "access-2" ]);
+            // The first token was refused: it counts among the ten, and its account stops,
+            // until the second one is accepted.
+            const state = await getLimitsState();
+            expect(state.refusals).toHaveLength(1);
+            expect(state.stops).toEqual([]);
+        });
+
+    it("sends no second token after a refusal of one that the attempt just obtained",
+        async () => {
+            await signedInChannel("mailA", { accessTokenExpiresAt: Date.now() });
+            useProviderServer({ isXoauth2Challenge: true, accounts: { [OAUTH_USER]: "other" } });
+            safeFetch.mockImplementation(async () => tokenAnswer());
+            expect(await outcomeOf(send("mailA").promise))
+                .toMatchObject({ code: "auth", retryAfterMs: about(15 * MINUTE) });
+            expect(safeFetch).toHaveBeenCalledTimes(1);
+            expect(smtp.sessions[0].authentications.map(({ secret }) => secret))
+                .toEqual([ "access-2" ]);
+            expect(smtp.verbs).not.toContain("MAIL");
+        });
+
+    it("sends no second token without a free place among the refused sign-ins", async () => {
+        await signedInChannel("mailA", {}, false);
+        await countRefusals(9);
+        useProviderServer({ isXoauth2Challenge: true, accounts: { [OAUTH_USER]: "access-2" } });
+        safeFetch.mockImplementation(async () => tokenAnswer());
+        expect(await outcomeOf(send("mailA").promise)).toMatchObject({ code: "auth" });
+        expect(smtp.sessions[0].authentications).toHaveLength(1);
+        expect((await getLimitsState()).refusals).toHaveLength(10);
+    });
+
+    it("sends no second token whose sign-in is not written within five seconds", async () => {
+        await signedInChannel("mailA", {}, false);
+        let release = () => undefined as void;
+        useProviderServer({
+            isXoauth2Challenge: true, accounts: { [OAUTH_USER]: "access-2" },
+            replies: {
+                // The refusal of the first token: from here the writes of the counts wait.
+                auth: (session) => {
+                    if (session.authentications.length === 1) {
+                        release = keyring.hold();
+                    }
+                    return "535 5.7.8 Username and Password not accepted";
+                }
+            }
+        });
+        safeFetch.mockImplementation(async () => tokenAnswer());
+        // The connection waits for the provision callback as long as for a reply.
+        setSpecOptions({
+            ca: [ SPEC_PROVIDER_CA ], socketTimeoutMs: 10 * SECOND, greetingTimeoutMs: 400,
+            hosts: providerHosts(smtp.port)
+        });
+        const started = Date.now();
+        const outcome = await outcomeOf(send("mailA").promise);
+        release();
+        expect(outcome).toMatchObject({ code: "auth" });
+        expect(Date.now() - started).toBeGreaterThanOrEqual(5 * SECOND - 100);
+        expect(smtp.sessions[0].authentications).toHaveLength(1);
+    }, 20_000);
+
+    it("sends no second token with less than 15 seconds of the attempt left", async () => {
+        await signedInChannel("mailA", {}, false);
+        useProviderServer({ isXoauth2Challenge: true, accounts: { [OAUTH_USER]: "access-2" } });
+        const now = Date.now.bind(Date);
+        let offset = 0;
+        vi.spyOn(Date, "now").mockImplementation(() => now() + offset);
+        safeFetch.mockImplementation(async () => {
+            // The renewal comes 16 seconds into the attempt.
+            offset = 16 * SECOND;
+            return tokenAnswer();
+        });
+        expect(await outcomeOf(send("mailA").promise)).toMatchObject({ code: "auth" });
+        expect(smtp.sessions[0].authentications).toHaveLength(1);
+        // The second sign-in was given back.
+        expect((await getLimitsState()).refusals).toHaveLength(1);
+    });
+
+    it("waits without a connection where it is not signed in or its token was refused",
+        async () => {
+            await addOAuthChannel("mailA");
+            const deferral = { code: "auth", isDeferred: true, retryAfterMs: HOUR };
+            expect(await outcomeOf(send("mailA").promise)).toEqual(deferral);
+            expect(emailChannelType.getProblem?.("mailA")).toBe("auth");
+            expect(await checkEmailChannel("mailA")).toEqual({ code: "auth" });
+
+            await storeTokens("mailA", { isRefused: true });
+            expect(await outcomeOf(send("mailA").promise)).toEqual(deferral);
+            expect(emailChannelType.getProblem?.("mailA")).toBe("auth");
+            expect(smtp.sessions).toHaveLength(0);
+            expect(safeFetch).not.toHaveBeenCalled();
+            expect((await getLimitsState()).mails).toEqual([]);
+        });
+
+    it("marks a refresh token that the provider refuses, with no connection", async () => {
+        await signedInChannel("mailA", { accessTokenExpiresAt: Date.now() });
+        safeFetch.mockImplementation(async () => tokenAnswer({ error: "invalid_grant" }, 400));
+        expect(await outcomeOf(send("mailA").promise))
+            .toEqual({ code: "auth", isDeferred: true, retryAfterMs: HOUR });
+        expect(getStoredTokens("mailA")).toMatchObject({ isRefused: true });
+        expect(emailChannelType.getProblem?.("mailA")).toBe("auth");
+        expect(smtp.sessions).toHaveLength(0);
+        // The places of the attempt came back.
+        expect((await getLimitsState()).mails).toEqual([]);
+    });
+
+    it("sends no token to a server that is not its provider's, written past the PUT", async () => {
+        await signedInChannel("mailA");
+        await updateItem("mailA", EMAIL_TYPE, (current) => toStoredEntry({
+            ...toEntry(current) as EmailEntry,
+            server: { host: "127.0.0.1", port: smtp.port, security: "tls" }
+        }));
+        expect(await outcomeOf(send("mailA").promise)).toEqual({ code: "refused-destination" });
+        expect(await checkEmailChannel("mailA")).toEqual({ code: "refused-destination" });
+        expect(emailChannelType.getProblem?.("mailA")).toBe("refused-destination");
+        const entry = getEmailEntry("mailA") as EmailEntry;
+        expect(await checkSignInToken("mailA", entry, { accessToken: "access-9", grantId: "g9" },
+            Date.now() + MINUTE)).toEqual({
+            error: expect.objectContaining({ code: "refused-destination" }), signIn: "before"
+        });
+        expect(smtp.sessions).toHaveLength(0);
+    });
+
+    it("checks a new token as new credentials, which write no flag on the stored ones",
+        async () => {
+            const entry = await addOAuthChannel("mailA");
+            useProviderServer({ accounts: { [OAUTH_USER]: "access-9" } });
+            const set = vi.spyOn(keyring, "set");
+            expect(await checkSignInToken("mailA", entry,
+                { accessToken: "access-9", grantId: "grant-9" }, Date.now() + MINUTE))
+                .toEqual({ error: null, signIn: "accepted" });
+            await getEmailLimits().write();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(set.mock.calls.filter(([ owner ]) => owner === SECRETS_OWNER)).toEqual([]);
+
+            // A check whose counts cannot be written does not take place.
+            keyring.isLimitsWriteFailing = true;
+            expect(await checkSignInToken("mailA", entry,
+                { accessToken: "access-9", grantId: "grant-10" }, Date.now() + MINUTE))
+                .toBeNull();
+            expect(smtp.sessions).toHaveLength(1);
+        });
+
+    it("clears the flag of accepted OAuth credentials that a server refuses", async () => {
+        await signedInChannel("mailA");
+        useProviderServer({ accounts: { [OAUTH_USER]: "other" } });
+        expect(await outcomeOf(send("mailA").promise)).toMatchObject({ code: "auth" });
+        await vi.waitFor(() =>
+            expect((getEmailEntry("mailA") as EmailEntry).isAccepted).toBeUndefined());
+        expect(getEmailLimits().getFlagClears()).toEqual([]);
+    });
+
+    it("forgets the sign-in in progress of a deleted channel", async () => {
+        await addOAuthChannel("mailA");
+        const { startSignIn, getSignInState } = await import("./oauth_sign_in.js");
+        registerLoopbackFlow(() => new Promise(() => undefined));
+        await startSignIn("mailA", true);
+        await addRecord("mailA", true);
+        emailChannelType.forget?.("mailA");
+        await vi.waitFor(() => expect(getSignInState("mailA")).toEqual({ status: "none" }));
+    });
+});
+
 describe("the log and the output", () => {
     it("carries neither the password nor the user of a sign-in", async () => {
         const log = getLog();
@@ -854,6 +1087,25 @@ async function addChannel(channelId: string, options: ChannelOptions = {}): Prom
 
 function signInOf(password: string, user = USER) {
     return { method: "password", user, password };
+}
+
+/** The scripted server as the mail server of Google, for the providers' names. */
+function useProviderServer(script: SmtpScript) {
+    smtp.reset({ isImplicitTls: true, certificate: PROVIDER_CERTIFICATE, ...script });
+    setSpecOptions({
+        ca: [ SPEC_PROVIDER_CA ], socketTimeoutMs: 400, greetingTimeoutMs: 400,
+        hosts: providerHosts(smtp.port)
+    });
+}
+
+/** An OAuth channel of Google, signed in with the token `access-1`. */
+async function signedInChannel(
+    channelId: string,
+    tokens: Parameters<typeof storeTokens>[1] = {},
+    isAccepted = true
+) {
+    await addOAuthChannel(channelId);
+    return storeTokens(channelId, tokens, isAccepted);
 }
 
 /** Writes the settings of a channel as a `PUT` does, without its count. */

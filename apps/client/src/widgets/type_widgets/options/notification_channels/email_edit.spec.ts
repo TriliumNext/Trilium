@@ -1,10 +1,11 @@
 import type { NotificationEmailView } from "@triliumnext/commons";
 import { describe, expect, it } from "vitest";
 
-import { makeEmailSettings } from "../../../../test/notification_channels";
+import { makeEmailSettings, makeOAuthEmailSettings } from "../../../../test/notification_channels";
 import {
     CUSTOM_PRESET, type EmailEdit, formatServer, getEmailChange, getInitialEdit, getPresetName,
-    getSecurities, isCheckNeeded, isReplacement, withMethod, withPreset, withRelay, withSecurity
+    getSecurities, isCheckNeeded, isReplacement, isSignInNeeded, withMethod, withOAuthServer,
+    withPreset, withProvider, withRelay, withSecurity
 } from "./email_edit";
 
 const RELAYS = [ { host: "relay.lan", port: 25 }, { host: "::1", port: 2525 } ];
@@ -12,6 +13,12 @@ const RELAYS = [ { host: "relay.lan", port: 25 }, { host: "::1", port: 2525 } ];
 const UNSET: NotificationEmailView = makeEmailSettings({
     isSet: false, server: undefined, signIn: undefined, message: undefined, changedAt: undefined
 });
+const NO_NETWORK = { allowPrivate: false, allowLoopback: false };
+/** The view of an OAuth channel at Microsoft 365, for one organization. */
+const MICROSOFT = makeOAuthEmailSettings({
+    provider: "microsoft", clientId: "app-1", tenant: "contoso.onmicrosoft.com",
+    hasClientSecret: false
+}, { server: { host: "smtp.office365.com", port: 587, security: "starttls" } });
 
 describe("the fields of the dialog", () => {
     it("come from the settings of a view, and from defaults without them", () => {
@@ -19,6 +26,7 @@ describe("the fields of the dialog", () => {
             host: "", port: "465", security: "tls",
             network: { allowPrivate: false, allowLoopback: false },
             method: "password", user: "", password: "",
+            provider: "google", clientId: "", clientSecret: "", tenant: "",
             fromAddress: "", fromName: "", to: "", subjectLine: "Trilium Notes"
         };
         expect(getInitialEdit(undefined)).toEqual(defaults);
@@ -34,6 +42,7 @@ describe("the fields of the dialog", () => {
             host: "smtp.gmail.com", port: "465", security: "tls",
             network: { allowPrivate: true, allowLoopback: false },
             method: "password", user: "alerts@example.com", password: "",
+            provider: "google", clientId: "", clientSecret: "", tenant: "",
             fromAddress: "alerts@example.com", fromName: "Trilium", to: "me@example.org",
             subjectLine: "Pager"
         });
@@ -41,6 +50,17 @@ describe("the fields of the dialog", () => {
             server: { host: "relay.lan", port: 25, security: "none" },
             signIn: { method: "none" }
         }))).toMatchObject({ host: "relay.lan", port: "25", method: "none", user: "" });
+    });
+
+    it("come from an OAuth sign-in, without its client secret", () => {
+        expect(getInitialEdit(MICROSOFT)).toMatchObject({
+            host: "smtp.office365.com", port: "587", security: "starttls", method: "oauth2",
+            user: "alerts@example.com", password: "", provider: "microsoft", clientId: "app-1",
+            clientSecret: "", tenant: "contoso.onmicrosoft.com"
+        });
+        expect(getInitialEdit(makeOAuthEmailSettings())).toMatchObject({
+            provider: "google", clientId: "client-1.apps.googleusercontent.com", tenant: ""
+        });
     });
 });
 
@@ -144,6 +164,114 @@ describe("a save", () => {
         expect(isCheckNeeded({ signIn: { method: "password", user: "u", password: "p" } }))
             .toBe(true);
         expect(isCheckNeeded({ message: { subjectLine: "Pager" } })).toBe(false);
+
+        // A sign-in with OAuth 2.0 runs a check of its own.
+        const oauth = {
+            server: { host: "smtp.gmail.com", port: 465, security: "tls" as const },
+            signIn: {
+                method: "oauth2" as const, provider: "google" as const, user: "u", clientId: "c"
+            }
+        };
+        expect(isCheckNeeded(oauth)).toBe(false);
+        expect(isSignInNeeded(oauth)).toBe(true);
+        expect(isSignInNeeded({ server: oauth.server, signIn: { method: "none" } })).toBe(false);
+        expect(isSignInNeeded({ message: { subjectLine: "Pager" } })).toBe(false);
+    });
+});
+
+describe("a save with OAuth 2.0", () => {
+    it("replaces the entry for another provider, client, tenant or account", () => {
+        const google = makeOAuthEmailSettings();
+        const stored = getInitialEdit(google);
+        expect(isReplacement(stored, google)).toBe(false);
+        // Google has no tenant, and a typed client secret is an edit, not a replacement.
+        for (const same of [ { tenant: "contoso.com" }, { clientSecret: "new secret" },
+            { clientId: " client-1.apps.googleusercontent.com " } ]) {
+            expect(isReplacement({ ...stored, ...same }, google), JSON.stringify(same))
+                .toBe(false);
+        }
+        for (const other of [
+            { provider: "microsoft" as const }, { clientId: "client-2" },
+            { user: "other@example.com" }, { port: "587", security: "starttls" as const },
+            { method: "password" as const }
+        ]) {
+            expect(isReplacement({ ...stored, ...other }, google), JSON.stringify(other))
+                .toBe(true);
+        }
+
+        const microsoft = getInitialEdit(MICROSOFT);
+        expect(isReplacement({ ...microsoft, tenant: " CONTOSO.onmicrosoft.com " }, MICROSOFT))
+            .toBe(false);
+        expect(isReplacement({ ...microsoft, tenant: "fabrikam.com" }, MICROSOFT)).toBe(true);
+        // An empty tenant and `common` are the default tenant, which the view leaves out.
+        const common = makeOAuthEmailSettings(
+            { provider: "microsoft", clientId: "app-1", hasClientSecret: false },
+            { server: MICROSOFT.server });
+        expect(isReplacement({ ...microsoft, tenant: "common" }, common)).toBe(false);
+        expect(isReplacement({ ...microsoft, tenant: "" }, common)).toBe(false);
+        expect(isReplacement({ ...microsoft, tenant: "organizations" }, common)).toBe(true);
+    });
+
+    it("sends the whole sign-in for a replacement, with no allowance for the local network",
+        () => {
+            const edit: EmailEdit = {
+                ...getInitialEdit(MICROSOFT),
+                user: " alerts@example.com ", clientId: " app-2 ", tenant: " contoso.com ",
+                network: { allowPrivate: true, allowLoopback: true }, to: "other@example.org"
+            };
+            const message = {
+                fromAddress: "alerts@example.com", fromName: "", to: "other@example.org",
+                subjectLine: "Trilium Notes"
+            };
+            expect(getEmailChange(edit, MICROSOFT, true)).toEqual({
+                server: { host: "smtp.office365.com", port: 587, security: "starttls" },
+                signIn: {
+                    method: "oauth2", provider: "microsoft", user: "alerts@example.com",
+                    clientId: "app-2", tenant: "contoso.com"
+                },
+                message
+            });
+            // A typed secret goes with the replacement; the default tenant does not.
+            expect(getEmailChange({ ...edit, clientSecret: " secret ", tenant: "  " }, MICROSOFT,
+                true)?.signIn).toEqual({
+                method: "oauth2", provider: "microsoft", user: "alerts@example.com",
+                clientId: "app-2", clientSecret: " secret "
+            });
+            // Google takes no tenant.
+            const google = withProvider({ ...edit, tenant: "contoso.com" }, "google");
+            expect(getEmailChange(google, UNSET, true)).toEqual({
+                server: { host: "smtp.gmail.com", port: 465, security: "tls" },
+                signIn: {
+                    method: "oauth2", provider: "google", user: "alerts@example.com",
+                    clientId: "app-2"
+                },
+                message
+            });
+        });
+
+    it("sends a new client secret with the stored account, and the message as it changed", () => {
+        const stored = getInitialEdit(MICROSOFT);
+        expect(getEmailChange(stored, MICROSOFT, true)).toBeNull();
+        expect(getEmailChange({ ...stored, clientSecret: "new secret", subjectLine: "Pager" },
+            MICROSOFT, true)).toEqual({
+            signIn: {
+                method: "oauth2", provider: "microsoft", user: "alerts@example.com",
+                clientId: "app-1", clientSecret: "new secret", tenant: "contoso.onmicrosoft.com"
+            },
+            message: { subjectLine: "Pager" }
+        });
+
+        const google = makeOAuthEmailSettings();
+        expect(getEmailChange({ ...getInitialEdit(google), clientSecret: "s" }, google, true))
+            .toEqual({
+                signIn: {
+                    method: "oauth2", provider: "google", user: "alerts@example.com",
+                    clientId: "client-1.apps.googleusercontent.com", clientSecret: "s"
+                }
+            });
+        // A typed password is not the secret of an OAuth sign-in.
+        expect(getEmailChange({ ...getInitialEdit(google), password: "left over" }, google, true))
+            .toBeNull();
     });
 });
 
@@ -192,6 +320,38 @@ describe("the moves of the fields", () => {
             { method: "password", security: "tls", port: "465", host: "relay.lan" });
         expect(withMethod({ ...relay, security: "starttls" }, "password", RELAYS))
             .toMatchObject({ method: "password", security: "starttls", port: "25" });
+    });
+
+    it("take a mail server of the provider for OAuth 2.0, with no local network", () => {
+        const edit = {
+            ...getInitialEdit(undefined), host: "mail.example.com", port: "2525",
+            network: { allowPrivate: true, allowLoopback: false }
+        };
+        expect(withMethod(edit, "oauth2", RELAYS)).toMatchObject({
+            method: "oauth2", provider: "google", host: "smtp.gmail.com", port: "465",
+            security: "tls", network: NO_NETWORK
+        });
+        // A server of the provider stays, its security included.
+        const gmail587 = {
+            ...edit, host: "smtp.gmail.com", port: "587", security: "starttls" as const
+        };
+        expect(withMethod(gmail587, "oauth2", RELAYS)).toMatchObject(
+            { host: "smtp.gmail.com", port: "587", security: "starttls" });
+        expect(withMethod({ ...gmail587, security: "tls" }, "oauth2", RELAYS))
+            .toMatchObject({ host: "smtp.gmail.com", port: "465", security: "tls" });
+
+        const microsoft = withProvider(withMethod(edit, "oauth2", RELAYS), "microsoft");
+        expect(microsoft).toMatchObject({
+            provider: "microsoft", host: "smtp.office365.com", port: "587", security: "starttls"
+        });
+        expect(withOAuthServer(microsoft, "smtp-mail.outlook.com:587")).toMatchObject(
+            { host: "smtp-mail.outlook.com", port: "587", security: "starttls" });
+        // A server of another provider is no choice of this one.
+        expect(withOAuthServer(microsoft, "smtp.gmail.com:465")).toBe(microsoft);
+
+        // Back to a password, the server of the provider stays.
+        expect(withMethod(microsoft, "password", RELAYS)).toMatchObject(
+            { method: "password", host: "smtp.office365.com", port: "587" });
     });
 
     it("name a relay as the dialog lists it, with an IPv6 address in brackets", () => {

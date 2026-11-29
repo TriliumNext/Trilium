@@ -1,12 +1,21 @@
 import { getLog } from "@triliumnext/core";
+import {
+    createUnavailableKeyring,
+    initKeyring
+} from "@triliumnext/core/src/services/keyring/keyring.js";
+import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     ChangeRefusal,
     EmailLimits,
     getAccountKey,
+    getEmailLimits,
+    LIMITS_NAME,
+    LIMITS_OWNER,
     LimitRefusal,
     type LimitsStore,
+    resetEmailLimits,
     type SessionKind,
     type SignInRequest,
     watchHolds
@@ -431,6 +440,320 @@ describe("the changes of the settings", () => {
         expect(store.state.changes).toHaveLength(1);
         expect(() => limits.reserve("channelA", "send", signIn())).not.toThrow();
     });
+
+    it("gives back a change that allowed no try when its count is not written", async () => {
+        store.isWriteFailing = true;
+        await expect(limits.takeChange("channelA", null).confirm()).rejects.toThrow();
+        await expect(limits.takeChange("channelA", "accountA").confirm()).rejects.toThrow();
+        store.isWriteFailing = false;
+        await limits.write();
+        expect(store.state.changes).toEqual([]);
+    });
+});
+
+describe("the credentials of a grant", () => {
+    const GRANT = {
+        channelId: "channelG", installation: "installation1", settingsRevision: 1, grantId: "grant1"
+    };
+
+    it("tells the grants of one channel and revision apart, in memory and in the item",
+        async () => {
+            expect(end(signIn("accountG", true, "channelG", 1, "grant1"), "refused")).toEqual(
+                { flagClear: GRANT, stoppedUntil: now + 15 * MINUTE });
+            expect(limits.hasFlagClear(GRANT)).toBe(true);
+            expect(limits.hasFlagClear({ ...GRANT, grantId: "grant2" })).toBe(false);
+            expect(limits.hasFlagClear({ channelId: "channelG", installation: "installation1",
+                settingsRevision: 1 })).toBe(false);
+
+            // With ten refusals, the flag-clear of one grant takes the exemption of that grant.
+            for (let index = 0; index < 9; index++) {
+                end(signIn(`account${index}`), "refused");
+            }
+            expect(refusalOf(() => limits.reserve("channelG", "send",
+                signIn("accountH", true, "channelG", 1, "grant1"))))
+                .toEqual({ reason: "limit", retryAfterMs: HOUR });
+            limits.reserve("channelG", "send", signIn("accountH", true, "channelG", 1, "grant2"))
+                .end("accepted");
+
+            await limits.write();
+            expect(store.state.flagClears).toEqual([ GRANT ]);
+            const restarted = new EmailLimits(store, () => now);
+            await restarted.load();
+            expect(restarted.getFlagClears()).toEqual([ GRANT ]);
+            expect(restarted.hasFlagClear({ ...GRANT, grantId: "grant2" })).toBe(false);
+        });
+
+    it("keeps the grant of a sign-in that a restart cut short", async () => {
+        const begun = limits.reserve("channelG", "send",
+            signIn("accountG", true, "channelG", 1, "grant1"));
+        expect(await begun.confirm(null)).toBe(true);
+        expect(store.state.begun).toMatchObject([ { grantId: "grant1", isAccepted: true } ]);
+
+        const restarted = new EmailLimits(store, () => now);
+        await restarted.load();
+        expect(restarted.getFlagClears()).toEqual([ GRANT ]);
+    });
+
+    it("cannot read an item whose grant is not a text", async () => {
+        const info = vi.spyOn(getLog(), "info");
+        store.text = JSON.stringify({
+            v: 1, stops: [], refusals: [], begun: [], changes: [], mails: [],
+            flagClears: [ { ...GRANT, grantId: 7 } ]
+        });
+        const fresh = new EmailLimits(store, () => now);
+        expect(await fresh.load()).toBe(true);
+        expect(fresh.getFlagClears()).toEqual([]);
+        expect(info).toHaveBeenCalledWith(
+            "The counts of the email channels could not be read, so they start empty.");
+    });
+});
+
+describe("the check of the tokens of a sign-in", () => {
+    it("counts neither as a check nor as a mail, and takes a conversation", async () => {
+        for (let index = 0; index < 9; index++) {
+            limits.reserve(`channel${index}`, "check", null).end(null);
+        }
+        const checking = limits.reserve("channelA", "sign-in", signIn());
+        expect(await checking.confirm(null)).toBe(true);
+        expect(store.state).toMatchObject(
+            { mails: [], begun: [ { account: "accountA", hasPlace: true } ] });
+        // The tenth check of the instance still has room, and a sign-in passes the ten.
+        limits.reserve("channel9", "check", null).end(null);
+        expect(refusalOf(() => limits.reserve("channelB", "check", null)))
+            .toMatchObject({ reason: "limit" });
+
+        limits.reserve("channelB", "sign-in", null);
+        limits.reserve("channelC", "send", null);
+        expect(refusalOf(() => limits.reserve("channelD", "sign-in", null)))
+            .toEqual({ reason: "limit", retryAfterMs: MINUTE });
+        checking.end("accepted");
+        await limits.write();
+        expect(store.state).toMatchObject({ begun: [], refusals: [] });
+    });
+
+    it("takes a connection of the minute and a place among the refused sign-ins", () => {
+        for (let index = 0; index < 29; index++) {
+            limits.reserve(`channel${index}`, "send", null).end(null);
+        }
+        limits.reserve("channelA", "sign-in", null).end(null);
+        expect(refusalOf(() => limits.reserve("channelB", "send", null)))
+            .toEqual({ reason: "limit", retryAfterMs: MINUTE });
+
+        now += MINUTE;
+        for (let index = 0; index < 9; index++) {
+            end(signIn(`account${index}`), "refused");
+        }
+        const checking = limits.reserve("channelA", "sign-in", signIn("accountX"));
+        expect(refusalOf(() => limits.reserve("channelB", "send", signIn("accountY"))))
+            .toEqual({ reason: "limit", retryAfterMs: MINUTE });
+        checking.end("accepted");
+        expect(() => limits.reserve("channelB", "send", signIn("accountY"))).not.toThrow();
+    });
+});
+
+describe("a try after a sign-in", () => {
+    it("lets an account try once during its stop, among the three tries of six hours", () => {
+        end(signIn(), "refused");
+        limits.allowTry("accountA");
+        expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + HOUR });
+        limits.takeChange("channelA", "accountA");
+        expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + 6 * HOUR });
+        limits.allowTry("accountA");
+        expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + 6 * HOUR });
+
+        // A fourth try in six hours comes neither from a sign-in nor from a change.
+        limits.allowTry("accountA");
+        limits.takeChange("channelA", "accountA");
+        expect(refusalOf(() => limits.reserve("channelA", "send", signIn())))
+            .toMatchObject({ reason: "stop" });
+    });
+
+    it("allows nothing without a stop, twice before a sign-in, or at the end of a step", () => {
+        limits.allowTry("accountA");
+        expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + 15 * MINUTE });
+
+        // Two grants before a sign-in make one try, of the three.
+        limits.allowTry("accountA");
+        limits.allowTry("accountA");
+        expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + HOUR });
+        expect(refusalOf(() => limits.reserve("channelA", "send", signIn())))
+            .toMatchObject({ reason: "stop" });
+        for (let index = 0; index < 2; index++) {
+            limits.allowTry("accountA");
+            expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + 6 * HOUR });
+        }
+        limits.allowTry("accountA");
+        expect(refusalOf(() => limits.reserve("channelA", "send", signIn())))
+            .toMatchObject({ reason: "stop" });
+
+        // At the end of a step the account has its try, and a grant adds none.
+        now += 6 * HOUR;
+        limits.allowTry("accountA");
+        expect(end(signIn(), "refused")).toEqual({ stoppedUntil: now + 6 * HOUR });
+        expect(refusalOf(() => limits.reserve("channelA", "send", signIn())))
+            .toMatchObject({ reason: "stop" });
+    });
+});
+
+describe("a second sign-in on a connection", () => {
+    const CREDENTIALS = {
+        channelId: "channelA", installation: "installation1", settingsRevision: 1
+    };
+
+    it("settles the refusal of the first sign-in at once, while the session goes on", async () => {
+        const session = limits.reserve("channelA", "send", signIn("accountA", true));
+        expect(session.settleSignIn("refused")).toEqual(
+            { flagClear: CREDENTIALS, stoppedUntil: now + 15 * MINUTE });
+        expect(limits.hasFlagClear(CREDENTIALS)).toBe(true);
+        await limits.write();
+        expect(store.state).toMatchObject({ refusals: [ START ], begun: [] });
+
+        // The session keeps its conversation, and settles nothing more.
+        limits.reserve("channelB", "send", null);
+        limits.reserve("channelC", "send", null);
+        expect(refusalOf(() => limits.reserve("channelD", "send", null)))
+            .toEqual({ reason: "limit", retryAfterMs: MINUTE });
+        expect(session.settleSignIn("refused")).toEqual({});
+        expect(session.end("refused")).toEqual({});
+        expect(() => limits.reserve("channelD", "send", null)).not.toThrow();
+        await limits.write();
+        expect(store.state.refusals).toEqual([ START ]);
+    });
+
+    it("takes a place for the second sign-in, past the stop that the first refusal moved",
+        async () => {
+            const session = limits.reserve("channelA", "send", signIn("accountA", true));
+            session.settleSignIn("refused");
+            expect(limits.isStopped("accountA")).toBe(true);
+
+            session.beginSignIn(signIn("accountA", true));
+            expect(await session.confirmSignIn(5 * SECOND)).toBe(true);
+            expect(store.state.begun).toMatchObject(
+                [ { account: "accountA", isAccepted: false, hasPlace: true } ]);
+            // The second sign-in took no try of the stop.
+            expect(store.state.stops).toEqual(
+                [ [ "accountA", 0, START + 15 * MINUTE, START, [], 0, null ] ]);
+
+            // Its acceptance ends the stop, and the session settles once.
+            expect(session.end("accepted")).toEqual({});
+            expect(limits.isStopped("accountA")).toBe(false);
+            expect(session.end("refused")).toEqual({});
+            await limits.write();
+            expect(store.state).toMatchObject({ refusals: [ START ], begun: [], stops: [] });
+        });
+
+    it("begins a second sign-in for an account without a stop", async () => {
+        const session = limits.reserve("channelA", "send", signIn());
+        session.settleSignIn("returned");
+        session.beginSignIn(signIn());
+        expect(await session.confirmSignIn(5 * SECOND)).toBe(true);
+        expect(store.state.begun).toMatchObject([ { account: "accountA", hasPlace: true } ]);
+        expect(session.end("returned")).toEqual({});
+        expect(limits.isStopped("accountA")).toBe(false);
+    });
+
+    it("takes no second sign-in past the ten refused sign-ins", () => {
+        for (let index = 0; index < 9; index++) {
+            end(signIn(`account${index}`), "refused");
+        }
+        const session = limits.reserve("channelA", "send", signIn("accountA", true));
+        session.settleSignIn("refused");
+        expect(refusalOf(() => session.beginSignIn(signIn("accountA", true))))
+            .toEqual({ reason: "limit", retryAfterMs: HOUR });
+        expect(session.end(null)).toEqual({});
+    });
+
+    it("takes no second sign-in at 200 stops for an account without one", () => {
+        for (let index = 0; index < 200; index++) {
+            end(signIn(`account${index}`, true, `channel${index}`), "refused");
+            now += 2 * SECOND;
+        }
+        now += HOUR;
+        const fresh = limits.reserve("channelN", "send", signIn("accountNew", true, "channelN"));
+        expect(fresh.settleSignIn("refused")).toEqual({
+            flagClear: { channelId: "channelN", installation: "installation1", settingsRevision: 1 }
+        });
+        expect(refusalOf(() => fresh.beginSignIn(signIn("accountNew", true, "channelN"))))
+            .toEqual({ reason: "limit", retryAfterMs: START + 12 * HOUR - now });
+        fresh.end(null);
+
+        // An account with a stop gets its second sign-in.
+        const stopped = limits.reserve("channel0", "send", signIn("account0", true, "channel0"));
+        stopped.settleSignIn("refused");
+        expect(() => stopped.beginSignIn(signIn("account0", true, "channel0"))).not.toThrow();
+    });
+
+    it("refuses a second sign-in once the session ended, and settles nothing then", () => {
+        const session = limits.reserve("channelA", "send", signIn());
+        session.end("returned");
+        expect(refusalOf(() => session.beginSignIn(signIn())))
+            .toEqual({ reason: "limit", retryAfterMs: MINUTE });
+        expect(session.settleSignIn("refused")).toEqual({});
+    });
+
+    it("gives the second sign-in back when its write fails or comes late, counting nothing",
+        async () => {
+            vi.useFakeTimers({ now: START });
+            const failing = limits.reserve("channelA", "send", signIn("accountA", true));
+            failing.settleSignIn("refused");
+            failing.beginSignIn(signIn("accountA", true));
+            store.isWriteFailing = true;
+            expect(await failing.confirmSignIn(5 * SECOND)).toBe(false);
+            store.isWriteFailing = false;
+            expect(failing.end("refused")).toEqual({});
+            await limits.write();
+            expect(store.state).toMatchObject({ refusals: [ START ], begun: [] });
+
+            store.hold();
+            const late = limits.reserve("channelB", "send", signIn("accountB", true, "channelB"));
+            late.settleSignIn("refused");
+            late.beginSignIn(signIn("accountB", true, "channelB"));
+            const confirming = late.confirmSignIn(5 * SECOND);
+            await vi.advanceTimersByTimeAsync(5 * SECOND);
+            expect(await confirming).toBe(false);
+            store.release();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(late.end("refused")).toEqual({});
+            await limits.write();
+            expect(store.state).toMatchObject({ refusals: [ START, START ], begun: [] });
+        });
+
+    it("lets no second sign-in out of a session that ended while its write ran", async () => {
+        store.hold();
+        const session = limits.reserve("channelA", "send", signIn("accountA", true));
+        session.settleSignIn("refused");
+        session.beginSignIn(signIn("accountA", true));
+        const confirming = session.confirmSignIn(5 * SECOND);
+        expect(session.end("returned")).toEqual({});
+        store.release();
+        expect(await confirming).toBe(false);
+        await limits.write();
+        expect(store.state).toMatchObject({ refusals: [ START ], begun: [] });
+    });
+});
+
+describe("the limits of the process", () => {
+    afterEach(() => {
+        resetEmailLimits();
+        initKeyring(createUnavailableKeyring());
+    });
+
+    it("keeps one object over the keyring, until a spec puts another in its place", async () => {
+        const keyring = new MemoryKeyring();
+        await keyring.setDocument("documentA");
+        initKeyring(keyring);
+        resetEmailLimits();
+        const processLimits = getEmailLimits();
+        expect(getEmailLimits()).toBe(processLimits);
+
+        expect(await processLimits.load()).toBe(true);
+        await processLimits.takeChange("channelA", null).confirm();
+        expect(JSON.parse(await keyring.get(LIMITS_OWNER, LIMITS_NAME) ?? "{}"))
+            .toMatchObject({ v: 1, changes: [ [ expect.any(Number), expect.any(String) ] ] });
+
+        resetEmailLimits(limits);
+        expect(getEmailLimits()).toBe(limits);
+    });
 });
 
 describe("the writes of the counts", () => {
@@ -660,10 +983,11 @@ describe("the holds of the process", () => {
 
 /** A sign-in of the account `accountA` by default, of credentials that no server accepted. */
 function signIn(account = "accountA", isAccepted = false, channelId = "channelA",
-    settingsRevision = 1): SignInRequest {
+    settingsRevision = 1, grantId?: string): SignInRequest {
+    const credentials = { channelId, installation: "installation1", settingsRevision };
     return {
         account,
-        credentials: { channelId, installation: "installation1", settingsRevision },
+        credentials: grantId === undefined ? credentials : { ...credentials, grantId },
         isAccepted
     };
 }

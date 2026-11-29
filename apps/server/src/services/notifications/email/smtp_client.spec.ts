@@ -7,8 +7,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
     EXPIRED_CERTIFICATE,
     OTHER_NAME_CERTIFICATE,
+    PROVIDER_CERTIFICATE,
     SELF_SIGNED_CERTIFICATE,
-    SPEC_MAIL_CA
+    SPEC_MAIL_CA,
+    SPEC_PROVIDER_CA
 } from "../../../../spec/support/smtp_certificates.js";
 import { ScriptedSmtpServer, type SmtpScript } from "../../../../spec/support/smtp_server.js";
 import type { MailContent } from "./message.js";
@@ -26,7 +28,9 @@ import {
 } from "./smtp_client.js";
 
 const LOOPBACK = { allowPrivate: false, allowLoopback: true };
-const SIGN_IN: SmtpSignIn = { user: "alerts@example.com", password: "app-password-1" };
+const SIGN_IN = {
+    method: "password", user: "alerts@example.com", password: "app-password-1"
+} satisfies SmtpSignIn;
 const MAIL: MailContent = {
     fromAddress: "trilium@example.com",
     fromName: "Trilium",
@@ -474,6 +478,116 @@ describe("the mapping of a failure", () => {
     });
 });
 
+describe("a sign-in with a token", () => {
+    it("signs in by XOAUTH2 where AUTH does not list it, and asks for no other token",
+        async () => {
+            smtp.reset({ isImplicitTls: true, accounts: { [SIGN_IN.user]: "token-1" } });
+            const { signIn, renew } = oauthSignIn("token-1");
+            expect(await send("tls", { signIn })).toEqual({ error: null, signIn: "accepted" });
+            expect(smtp.sessions[0].authentications).toEqual([
+                { mechanism: "XOAUTH2", user: SIGN_IN.user, secret: "token-1" }
+            ]);
+            expect(smtp.verbs).toContain("MAIL");
+            expect(renew).not.toHaveBeenCalled();
+        });
+
+    it("sends one renewed token after a 334 and a refusal, on the same connection", async () => {
+        smtp.reset({
+            isImplicitTls: true, isXoauth2Challenge: true, accounts: { [SIGN_IN.user]: "token-2" }
+        });
+        const { signIn, renew } = oauthSignIn("token-1");
+        renew.mockResolvedValue("token-2");
+        expect(await send("tls", { signIn })).toEqual({ error: null, signIn: "accepted" });
+        expect(renew).toHaveBeenCalledTimes(1);
+        expect(smtp.sessions).toHaveLength(1);
+        expect(smtp.sessions[0].authentications.map(({ secret }) => secret))
+            .toEqual([ "token-1", "token-2" ]);
+    });
+
+    it("ends as a refusal when no token follows: the refused one crossed once, nothing was sent",
+        async () => {
+            smtp.reset({
+                isImplicitTls: true, isXoauth2Challenge: true,
+                accounts: { [SIGN_IN.user]: "token-2" }
+            });
+            const { signIn, renew } = oauthSignIn("token-1");
+            renew.mockRejectedValue(new Error("no token"));
+            expect(await send("tls", { signIn })).toEqual({
+                error: expect.objectContaining({ code: "auth" }), signIn: "refused"
+            });
+            expect(smtp.sessions).toHaveLength(1);
+            expect(smtp.sessions[0].authentications.map(({ secret }) => secret))
+                .toEqual([ "token-1" ]);
+            expect(smtp.verbs).not.toContain("MAIL");
+
+            // A check ends the same way.
+            smtp.reset({
+                isImplicitTls: true, isXoauth2Challenge: true,
+                accounts: { [SIGN_IN.user]: "token-2" }
+            });
+            expect(await check("tls", Date.now() + 5000, signIn)).toEqual({
+                error: expect.objectContaining({ code: "auth" }), signIn: "refused"
+            });
+        });
+
+    it("never asks a third time: a second refusal ends with its status", async () => {
+        smtp.reset({
+            isImplicitTls: true, isXoauth2Challenge: true, accounts: { [SIGN_IN.user]: "token-3" }
+        });
+        const { signIn, renew } = oauthSignIn("token-1");
+        renew.mockResolvedValue("token-2");
+        expect(await send("tls", { signIn })).toEqual({
+            error: expect.objectContaining({ code: "auth", details: { smtpStatus: "535 5.7.8" } }),
+            signIn: "refused"
+        });
+        expect(renew).toHaveBeenCalledTimes(1);
+        expect(smtp.sessions[0].authentications.map(({ secret }) => secret))
+            .toEqual([ "token-1", "token-2" ]);
+    });
+
+    it("asks for no token after a refusal that follows the command, as Microsoft answers",
+        async () => {
+            smtp.reset({ isImplicitTls: true, accounts: { [SIGN_IN.user]: "token-2" } });
+            const { signIn, renew } = oauthSignIn("token-1");
+            expect(await check("tls", Date.now() + 5000, signIn)).toEqual({
+                error: expect.objectContaining({
+                    code: "auth", details: { smtpStatus: "535 5.7.8" }
+                }),
+                signIn: "refused"
+            });
+            expect(renew).not.toHaveBeenCalled();
+        });
+
+    it("connects the name of a provider to a scripted server, with no lookup", async () => {
+        smtp.reset({ isImplicitTls: true, certificate: PROVIDER_CERTIFICATE });
+        setSpecOptions({ ...SPEC_OPTIONS, ca: [ SPEC_PROVIDER_CA ],
+            hosts: { "smtp.gmail.com": { address: "127.0.0.1", port: smtp.port } } });
+        const lookup = vi.spyOn(dns.promises, "lookup");
+        const target: SmtpDestination = {
+            server: server("smtp.gmail.com", 465, "tls"),
+            localRanges: { allowPrivate: false, allowLoopback: false }
+        };
+        const socket = await connect(target, new AbortController().signal);
+        expect(await sendMail(socket, target.server, oauthSignIn("token-1").signIn, MAIL,
+            new AbortController().signal)).toEqual({ error: null, signIn: "accepted" });
+        expect(lookup).not.toHaveBeenCalled();
+        expect(smtp.sessions[0].isTls).toBe(true);
+    });
+
+    it("answers the stored token to a provision callback that renews nothing", () => {
+        const { signIn, renew } = oauthSignIn("token-1");
+        const { auth } = getTransportOptions(new net.Socket(),
+            server("smtp.gmail.com", 465, "tls"), signIn);
+        expect(auth).toMatchObject({ type: "OAuth2", user: SIGN_IN.user, accessToken: "token-1" });
+        const callback = vi.fn();
+        auth?.provisionCallback?.(SIGN_IN.user, false, callback);
+        expect(callback).toHaveBeenCalledWith(null, "token-1");
+        expect(renew).not.toHaveBeenCalled();
+        expect(toOutcome({ code: "EAUTH" }, true, true))
+            .toEqual({ error: expect.objectContaining({ code: "auth" }), signIn: "refused" });
+    });
+});
+
 describe("the options of a session", () => {
     it("state every option that the policy rests on", () => {
         setSpecOptions({});
@@ -509,6 +623,15 @@ describe("the options of a session", () => {
 
 function server(host: string, port: number, security: EmailServer["security"]): EmailServer {
     return { host, port, security };
+}
+
+/** A sign-in with a token, whose renewal a spec answers. */
+function oauthSignIn(accessToken: string) {
+    const renew = vi.fn<() => Promise<string>>();
+    const signIn = {
+        method: "oauth2", user: SIGN_IN.user, accessToken, renew
+    } satisfies SmtpSignIn;
+    return { signIn, renew };
 }
 
 function destination(security: EmailServer["security"], host = "127.0.0.1"): SmtpDestination {

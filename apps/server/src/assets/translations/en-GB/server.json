@@ -106,5 +106,8 @@
   },
   "hidden-subtree": {
     "task-state-cancelled": "Cancelled"
+  },
+  "oauth_loopback": {
+    "cancelled-error": "The sign-in was cancelled."
   }
 }

@@ -13,6 +13,7 @@ import fs from "fs";
 import supertest from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { oauthBody, storeTokens } from "../../../spec/support/email_oauth.js";
 import { SPEC_MAIL_CA } from "../../../spec/support/smtp_certificates.js";
 import { ScriptedSmtpServer } from "../../../spec/support/smtp_server.js";
 
@@ -38,6 +39,26 @@ vi.mock("@triliumnext/core/src/services/notifications/channels/forwarder.js",
         isForwardingInstance: () => forwarding.isForwarding
     }));
 
+// The token and device endpoints of the providers.
+const safeFetch = vi.hoisted(() =>
+    vi.fn<(url: string, init?: RequestInit, policy?: unknown) => Promise<Response>>());
+vi.mock("../../services/safe_fetch.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../services/safe_fetch.js")>(),
+    safeFetch
+}));
+
+// A request of the window of the desktop app, for the sign-in routes alone.
+const desktop = vi.hoisted(() => ({ isWindow: false }));
+vi.mock("../../services/electron_request.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../services/electron_request.js")>();
+    return {
+        ...original,
+        isInternalElectronRequest: (req: { originalUrl?: string }) =>
+            (desktop.isWindow && !!req.originalUrl?.includes("/email/oauth"))
+            || original.isInternalElectronRequest(req)
+    };
+});
+
 import { refreshAuth } from "../../services/auth.js";
 import config from "../../services/config.js";
 import dataDir from "../../services/data_dir.js";
@@ -57,7 +78,9 @@ import {
     toStoredEntry
 } from "../../services/notifications/email/email_settings.js";
 import { registerEmailChannelType } from "../../services/notifications/email/index.js";
+import { resetSignIns } from "../../services/notifications/email/oauth_sign_in.js";
 import { setSpecOptions } from "../../services/notifications/email/smtp_client.js";
+import { registerLoopbackFlow } from "../../services/oauth/loopback.js";
 
 const USER = "alerts@example.com";
 const PASSWORD = "app-password-secret";
@@ -106,6 +129,10 @@ describe("the settings routes of an email channel", () => {
     afterEach(() => {
         vi.restoreAllMocks();
         forwarding.isForwarding = true;
+        desktop.isWindow = false;
+        safeFetch.mockReset();
+        resetSignIns();
+        registerLoopbackFlow(null);
         setSpecOptions({});
     });
 
@@ -412,10 +439,176 @@ describe("the settings routes of an email channel", () => {
         expect((await pending).body).toEqual({ code: "disabled" });
         expect(smtp.verbs).toEqual([]);
     });
+
+    describe("the sign-in routes of an email channel", () => {
+        it("answer no request without the session", async () => {
+            const channelId = await addOAuthChannelThroughRoute();
+            const anonymous = supertest(app);
+            expect((await anonymous.get(`${pathOf(channelId)}/oauth`)).status).toBe(401);
+            for (const [ method, path ] of [ [ "post", "/oauth" ], [ "delete", "/oauth" ],
+                [ "delete", "/oauth/pending" ] ] as const) {
+                expect((await anonymous[method](`${pathOf(channelId)}${path}`)).status)
+                    .toBeGreaterThanOrEqual(400);
+            }
+            expect(safeFetch).not.toHaveBeenCalled();
+        });
+
+        it("start a device sign-in on a server, show its state and cancel it", async () => {
+            const channelId = await addOAuthChannelThroughRoute();
+            safeFetch.mockImplementation(async (url) => url.endsWith("/devicecode")
+                ? deviceAnswer()
+                : new Response(JSON.stringify({ error: "authorization_pending" }),
+                    { status: 400 }));
+            expect(await state(channelId)).toEqual({ status: "none" });
+            const started = await oauthRequest("post", channelId).expect(200);
+            expect(started.body).toMatchObject({
+                status: "pending", flow: "device",
+                device: {
+                    verificationUri: "https://microsoft.com/devicelogin", userCode: "WXYZ-9876"
+                }
+            });
+            expect(JSON.stringify(started.body)).not.toContain("device-secret");
+            expect(await state(channelId)).toMatchObject({ status: "pending", flow: "device" });
+            expect((await oauthRequest("delete", channelId, "/pending").expect(200)).body)
+                .toEqual({ status: "none" });
+        });
+
+        it("run the loopback flow for the window of the desktop app", async () => {
+            const channelId = await addOAuthChannelThroughRoute();
+            const flow = vi.fn(() => new Promise<never>(() => undefined));
+            registerLoopbackFlow(flow);
+            desktop.isWindow = true;
+            expect((await oauthRequest("post", channelId).expect(200)).body)
+                .toMatchObject({ status: "pending", flow: "loopback" });
+            expect(flow).toHaveBeenCalledTimes(1);
+        });
+
+        it("refuse with a code alone", async () => {
+            const channelId = await addOAuthChannelThroughRoute();
+            const refusal = async (request: supertest.Test, status: number, code: string) => {
+                const answer = await request;
+                expect({ status: answer.status, body: answer.body })
+                    .toEqual({ status, body: { code } });
+            };
+            await refusal(oauthRequest("post", channelId).send({ path: "/" }), 400,
+                "invalid-input");
+            await refusal(oauthRequest("delete", channelId).send({ all: true }), 400,
+                "invalid-input");
+            const webhookId = addRecord("webhook");
+            await refusal(oauthRequest("post", webhookId), 404, "not-found");
+            await refusal(agent.get(`${pathOf(webhookId)}/oauth`), 404, "not-found");
+            await refusal(oauthRequest("delete", webhookId, "/pending"), 404, "not-found");
+            await refusal(oauthRequest("delete", webhookId), 404, "not-found");
+
+            const passwordId = await addChannel();
+            await refusal(oauthRequest("post", passwordId), 400, "invalid-input");
+            await refusal(oauthRequest("delete", passwordId), 404, "not-found");
+            const googleId = await addOAuthChannelThroughRoute("google");
+            await refusal(oauthRequest("post", googleId), 400, "invalid-input");
+
+            // A replacement without a sign-in is refused after its count.
+            await refusal(change("put", passwordId, {
+                server: { host: "smtp.gmail.com", port: 465, security: "tls" },
+                message: { fromAddress: "a@example.com", to: "b@example.com" },
+                expected: await versionOf(passwordId)
+            }), 400, "invalid-input");
+
+            safeFetch.mockImplementation(async () => deviceAnswer());
+            for (let index = 0; index < 5; index++) {
+                await oauthRequest("post", channelId).expect(200);
+            }
+            await refusal(oauthRequest("post", channelId), 409, "rate-limit");
+        });
+
+        it("cancel a pending sign-in and forget a failure at each change of the settings",
+            async () => {
+                const channelId = await addOAuthChannelThroughRoute();
+                safeFetch.mockImplementation(async () => deviceAnswer());
+                await oauthRequest("post", channelId).expect(200);
+                await change("put", channelId, { message: { subjectLine: "Alerts" },
+                    expected: await versionOf(channelId) }).expect(200);
+                expect(await state(channelId)).toEqual({ status: "none" });
+
+                safeFetch.mockRejectedValue(new Error("ECONNRESET"));
+                expect((await oauthRequest("post", channelId).expect(200)).body)
+                    .toEqual({ status: "failed", failure: "network" });
+                await change("delete", channelId, { expected: await versionOf(channelId) })
+                    .expect(200);
+                expect(await state(channelId)).toEqual({ status: "none" });
+            });
+
+        it("sign out: drop the tokens, keep the version, and show the channel signed out",
+            async () => {
+                const channelId = await addOAuthChannelThroughRoute();
+                await storeTokens(channelId);
+                const before = (await agent.get(pathOf(channelId)).expect(200)).body;
+                expect(before).toMatchObject({
+                    isAccepted: true, signIn: { method: "oauth2", isSignedIn: true }
+                });
+                expect(await state(channelId)).toMatchObject({ status: "signed-in" });
+
+                const after = (await oauthRequest("delete", channelId).expect(200)).body;
+                expect(after).toMatchObject({
+                    version: before.version, isAccepted: false,
+                    signIn: { method: "oauth2", isSignedIn: false, isRefused: false }
+                });
+                expect(await state(channelId)).toEqual({ status: "none" });
+                expect(JSON.stringify(after)).not.toMatch(/access-1|refresh-1/);
+                expect(safeFetch).not.toHaveBeenCalled();
+            });
+
+        it("send nothing to a provider at a deletion of the settings or of the channel",
+            async () => {
+                const settingsId = await addOAuthChannelThroughRoute();
+                await storeTokens(settingsId);
+                await change("delete", settingsId, { expected: await versionOf(settingsId) })
+                    .expect(200);
+                expect(await keyring.has("trilium:notifications", settingsId)).toBe(false);
+
+                const channelId = await addOAuthChannelThroughRoute();
+                await storeTokens(channelId);
+                await agent.delete(`/api/notification-channels/${channelId}`)
+                    .set("x-csrf-token", csrfToken).expect(204);
+                await vi.waitFor(async () => expect(
+                    await keyring.has("trilium:notifications", channelId)).toBe(false),
+                { timeout: 10_000 });
+                expect(safeFetch).not.toHaveBeenCalled();
+            });
+    });
 });
 
 function pathOf(channelId: string) {
     return `/api/notification-channels/${channelId}/email`;
+}
+
+/** A request of a sign-in route, with the CSRF token. */
+function oauthRequest(method: "post" | "delete", channelId: string, path = "") {
+    return agent[method](`${pathOf(channelId)}/oauth${path}`).set("x-csrf-token", csrfToken);
+}
+
+async function state(channelId: string) {
+    return (await agent.get(`${pathOf(channelId)}/oauth`).expect(200)).body;
+}
+
+/** An email channel with an OAuth sign-in at a provider's server, entered through the route. */
+async function addOAuthChannelThroughRoute(provider: "google" | "microsoft" = "microsoft") {
+    const channelId = addRecord();
+    await change("put", channelId, {
+        ...oauthBody({ provider }), expected: await versionOf(channelId)
+    }).expect(200);
+    return channelId;
+}
+
+/** An answer of Microsoft's device endpoint, with a message that no route answers. */
+function deviceAnswer() {
+    return new Response(JSON.stringify({
+        device_code: "device-secret",
+        user_code: "WXYZ-9876",
+        verification_uri: "https://microsoft.com/devicelogin",
+        expires_in: 900,
+        interval: 5,
+        message: "Enter the code at a page of the provider."
+    }));
 }
 
 function change(method: "put" | "delete", channelId: string, body: object) {

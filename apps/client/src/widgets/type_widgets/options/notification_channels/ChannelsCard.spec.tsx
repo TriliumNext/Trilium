@@ -107,8 +107,8 @@ vi.mock("../../../react/Modal", async () => {
 
 import { renderInto } from "../../../../test/render";
 import {
-    makeChannel, makeEmailChannel, makeEmailHost, makeEmailSettings, makeList, makeReview,
-    makeSecret, makeType, makeWebhook
+    makeChannel, makeEmailChannel, makeEmailHost, makeEmailSettings, makeList,
+    makeOAuthEmailSettings, makeReview, makeSecret, makeType, makeWebhook
 } from "../../../../test/notification_channels";
 import NotificationChannelsCard from "./ChannelsCard";
 
@@ -261,6 +261,28 @@ describe("a channel", () => {
         expect(bodies("GET notification-channels/s2/review")).toHaveLength(1);
         expect(isOnBody(card, ".modal.notification-channel-dialog")).toBe(true);
         expect(bodies("POST notification-channels/s2/enable")).toHaveLength(0);
+    });
+
+    it("loads the list again after an enabling in its review, which then closes", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([
+                makeChannel({ channelId: "s2", state: "found", activationId: undefined })
+            ]),
+            "GET notification-channels/s2/review": makeReview(),
+            "POST notification-channels/s2/enable": {
+                channel: makeChannel({ channelId: "s2" }), isRecorded: true
+            }
+        };
+        const card = await open();
+        const [ toggle ] = card.querySelectorAll<HTMLInputElement>("input.switch-toggle");
+        await flip(toggle);
+        await act(async () => document.querySelector<HTMLFormElement>(
+            ".modal.notification-channel-dialog form")?.requestSubmit());
+        await settle();
+
+        expect(bodies("POST notification-channels/s2/enable")).toHaveLength(1);
+        expect(bodies("GET notification-channels")).toHaveLength(2);
+        expect(document.querySelector(".modal.notification-channel-dialog")).toBeNull();
     });
 
     it("shows the outcome of a test send, with the message of a script as text", async () => {
@@ -574,6 +596,62 @@ describe("the list", () => {
                 .toContain("notification_channels.email_unset_elsewhere");
         });
 
+    it("says which email channels with OAuth 2.0 are not signed in", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([
+                makeEmailChannel({ channelId: "e1" }),
+                makeEmailChannel({ channelId: "e2" }),
+                makeEmailChannel({ channelId: "e3" }),
+                makeEmailChannel({ channelId: "e4" })
+            ], {}, [ makeType(), makeType(EMAIL_TYPE) ]),
+            "GET notification-channels/e1/email": makeOAuthEmailSettings(),
+            "GET notification-channels/e2/email": makeOAuthEmailSettings(
+                { isSignedIn: false, signedInAt: undefined }),
+            "GET notification-channels/e3/email": makeOAuthEmailSettings(
+                { isSignedIn: false, isRefused: true }),
+            "GET notification-channels/e4/email": makeEmailSettings()
+        };
+        const card = await open();
+        expect(rows(card).map((row) => row.textContent?.includes(
+            "notification_channels.not_signed_in"))).toEqual([ false, true, true, false ]);
+        // One read gives the time of the recipient and the sign-in.
+        expect(rows(card).every((row) => row.textContent?.includes(
+            "notification_channels.address_changed"))).toBe(true);
+
+        // An instance that does not forward reads no mail settings.
+        backend.state.calls = [];
+        backend.state.routes["GET notification-channels"] = makeList(
+            [ makeEmailChannel({ channelId: "e2" }) ], { isForwardingInstance: false },
+            [ makeType(), makeType(EMAIL_TYPE) ]);
+        const other = await open();
+        expect(rows(other)[0].textContent).not.toContain("notification_channels.not_signed_in");
+        expect(bodies("GET notification-channels/e2/email")).toHaveLength(0);
+    });
+
+    it("drops a read of the settings that a reload of the list overtook", async () => {
+        let release = () => undefined as void;
+        const late = new Promise((resolve) => {
+            release = () => resolve(makeOAuthEmailSettings({ isSignedIn: false }));
+        });
+        const reads: unknown[] = [ late, makeOAuthEmailSettings() ];
+        backend.state.routes = {
+            // A new list at each load, so that the card reads the settings again.
+            "GET notification-channels": () => makeList([ makeEmailChannel() ], {},
+                [ makeType(), makeType(EMAIL_TYPE) ]),
+            "GET notification-channels/e1/email": () => reads.shift()
+        };
+        const card = await open();
+        await act(async () => {
+            dispatch(entityChange("notification_channel_records", "r1"));
+            await wait(600);
+        });
+        await settle();
+        await act(async () => release());
+        await settle();
+        expect(bodies("GET notification-channels/e1/email")).toHaveLength(2);
+        expect(rows(card)[0].textContent).not.toContain("notification_channels.not_signed_in");
+    });
+
     it("loads again once after changes that concern channels, and not after others", async () => {
         backend.state.routes = {
             "GET notification-channels": makeList([ makeChannel({ channelId: "s1" }) ])
@@ -584,7 +662,8 @@ describe("the list", () => {
 
         await act(async () => {
             dispatch(entityChange("notes", "unrelated"),
-                entityChange("attributes", "a1", { noteId: "unrelated", name: "iconClass" }));
+                entityChange("attributes", "a1", { noteId: "unrelated", name: "iconClass" }),
+                entityChange("attributes", "a0"), entityChange("branches", "b1"));
             await wait(600);
         });
         expect(loads()).toBe(1);
@@ -596,6 +675,46 @@ describe("the list", () => {
             await wait(600);
         });
         expect(loads()).toBe(2);
+    });
+
+    it("shows the newest load, whatever an older one answers after it", async () => {
+        const fresh = makeList([ makeChannel({ channelId: "s1", title: "Fresh" }) ]);
+        let answerOld = (_answer: unknown) => undefined as void;
+        let refuseOld = () => undefined as void;
+        const answers: (() => unknown)[] = [
+            () => fresh,
+            () => new Promise((resolve) => {
+                answerOld = resolve;
+            }),
+            () => fresh,
+            () => new Promise((_resolve, reject) => {
+                refuseOld = () => reject(JSON.stringify({ code: "internal" }));
+            }),
+            () => fresh
+        ];
+        backend.state.routes = { "GET notification-channels": () => answers.shift()?.() };
+        const card = await open();
+        const reloadTwice = async () => {
+            for (let load = 0; load < 2; load++) {
+                await act(async () => {
+                    dispatch(entityChange("notification_channel_records", `r${load}`));
+                    await wait(600);
+                });
+            }
+            await settle();
+        };
+
+        await reloadTwice();
+        const old = makeList([ makeChannel({ channelId: "s1", title: "Old" }) ]);
+        await act(async () => answerOld(old));
+        await settle();
+        expect(rows(card)[0].textContent).toContain("Fresh");
+
+        await reloadTwice();
+        await act(async () => refuseOld());
+        await settle();
+        expect(bodies("GET notification-channels")).toHaveLength(5);
+        expect(card.textContent).not.toContain("notification_channels.load_failed");
     });
 });
 

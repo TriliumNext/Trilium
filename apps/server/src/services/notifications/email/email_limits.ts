@@ -47,11 +47,13 @@ const MAILS_PER_DAY = 300;
 export const HOLDS_LIMIT_MS = 5 * SECOND;
 const ITEM_VERSION = 1;
 
-/** What names the credentials of an entry: changes of either part make other credentials. */
+/** What names the credentials of an entry: changes of any part make other credentials. */
 export interface Credentials {
     channelId: string;
     installation: string;
     settingsRevision: number;
+    /** The grant of the tokens of an OAuth sign-in, which every completed sign-in renews. */
+    grantId?: string;
 }
 
 /** The sign-in of a session: the account, the credentials, and their exemption. */
@@ -63,7 +65,8 @@ export interface SignInRequest {
     isAccepted: boolean;
 }
 
-export type SessionKind = "send" | "test" | "check";
+/** A send, a test send, a check that a page asks for, or the check of the tokens of a sign-in. */
+export type SessionKind = "send" | "test" | "check" | "sign-in";
 
 /** How a sign-in ended, as the limits settle it. */
 export type SignInSettlement =
@@ -215,11 +218,11 @@ export class EmailLimits {
         this.prune(now);
         const channel = getChannelKey(channelId);
         this.checkMoment(now, channel, kind);
-        const isMail = kind !== "check";
+        const isMail = kind === "send" || kind === "test";
         if (isMail) {
             this.checkMails(now, channel);
         }
-        const begun = signIn ? this.beginSignIn(now, signIn) : null;
+        const begun = signIn ? this.beginSignIn(now, signIn, false) : null;
 
         this.conversations++;
         this.connections.push(now);
@@ -256,14 +259,17 @@ export class EmailLimits {
         }
         const change = { at: now, channel };
         changes.push(change);
-        const stop = account ? this.state.stops.get(account) : undefined;
-        const isGranted = !!stop && !stop.isAllowed && now < stop.until
-            && stop.grants.length < CHANGE_TRIES;
-        if (stop && isGranted) {
-            stop.grants.push(now);
-            stop.isAllowed = true;
-        }
-        return new Change(this, change, isGranted ? stop : undefined);
+        return new Change(this, change, account ? this.grantTry(account, now) : undefined);
+    }
+
+    /**
+     * Lets an account try once more during its stop, as a change of the settings does, after a
+     * sign-in with OAuth 2.0 brought new tokens: three times in six hours at most.
+     */
+    allowTry(account: string) {
+        const now = this.now();
+        this.prune(now);
+        this.grantTry(account, now);
     }
 
     /** Whether a refusal cleared the flag of the credentials, before their entry was written. */
@@ -309,15 +315,21 @@ export class EmailLimits {
 
     /** Gives back what a session took and did not use, and settles its sign-in. */
     endSession(session: SessionParts, settlement: SignInSettlement | null): SessionEffects {
-        const now = this.now();
         this.conversations--;
         if (session.mail && !session.isHandedOff) {
             this.state.mails = this.state.mails.filter((mail) => mail !== session.mail);
         }
+        return this.settleSignIn(session, settlement);
+    }
+
+    /** Settles the sign-in of a session, which then has none. */
+    settleSignIn(session: SessionParts, settlement: SignInSettlement | null): SessionEffects {
         const { begun } = session;
         if (!begun) {
             return {};
         }
+        session.begun = null;
+        const now = this.now();
         this.state.begun = this.state.begun.filter((other) => other !== begun);
         const stop = this.state.stops.get(begun.account);
         const effects: SessionEffects = {};
@@ -342,6 +354,26 @@ export class EmailLimits {
         return effects;
     }
 
+    /**
+     * Begins a second sign-in of a session on its connection, with a place among the refused
+     * sign-ins. The stop that the refusal of the first one moved does not hold it back.
+     *
+     * @throws LimitRefusal without a free place.
+     */
+    beginRenewal(session: SessionParts, signIn: SignInRequest) {
+        session.begun = this.beginSignIn(this.now(), signIn, true);
+    }
+
+    /** Gives back the sign-in of a session whose counts were not written in time. */
+    cancelSignIn(session: SessionParts) {
+        const { begun } = session;
+        if (begun) {
+            session.begun = null;
+            this.state.begun = this.state.begun.filter((other) => other !== begun);
+            restoreTry(this.state.stops.get(begun.account), begun);
+        }
+    }
+
     /** Gives back everything that a session took: its counts were not written in time. */
     cancelSession(session: SessionParts) {
         this.conversations--;
@@ -355,11 +387,7 @@ export class EmailLimits {
         if (session.mail) {
             this.state.mails = this.state.mails.filter((mail) => mail !== session.mail);
         }
-        const { begun } = session;
-        if (begun) {
-            this.state.begun = this.state.begun.filter((other) => other !== begun);
-            restoreTry(this.state.stops.get(begun.account), begun);
-        }
+        this.cancelSignIn(session);
     }
 
     /** Gives back a change whose count was not written. */
@@ -445,14 +473,14 @@ export class EmailLimits {
 
     /**
      * Takes the try of a stop, or a place among the refused sign-ins for credentials that no
-     * server accepted.
+     * server accepted. A renewal, the second sign-in on a connection, takes no try of the stop.
      */
-    private beginSignIn(now: number, signIn: SignInRequest): BegunSignIn {
+    private beginSignIn(now: number, signIn: SignInRequest, isRenewal: boolean): BegunSignIn {
         const { account, credentials } = signIn;
         const { stops, refusals, begun } = this.state;
         const stop = stops.get(account);
         let tryKind: BegunSignIn["tryKind"];
-        if (stop) {
+        if (stop && !isRenewal) {
             if (stop.takenBy !== undefined) {
                 throw new LimitRefusal("stop", MINUTE);
             }
@@ -483,12 +511,23 @@ export class EmailLimits {
             hasPlace: !isExempt,
             tryKind
         };
-        if (stop) {
+        if (stop && !isRenewal) {
             stop.takenBy = sign.id;
             stop.isAllowed &&= tryKind !== "change";
         }
         begun.push(sign);
         return sign;
+    }
+
+    /** Lets the account try once during its stop, three times in six hours at most. */
+    private grantTry(account: string, now: number): Stop | undefined {
+        const stop = this.state.stops.get(account);
+        if (!stop || stop.isAllowed || now >= stop.until || stop.grants.length >= CHANGE_TRIES) {
+            return undefined;
+        }
+        stop.grants.push(now);
+        stop.isAllowed = true;
+        return stop;
     }
 
     private countRefusal(at: number) {
@@ -581,17 +620,7 @@ export class Session {
      * @returns whether the session may connect.
      */
     async confirm(timeoutMs: number | null): Promise<boolean> {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<false>((resolve) => {
-            if (timeoutMs !== null) {
-                timer = setTimeout(() => resolve(false), timeoutMs);
-            }
-        });
-        const isWritten = await Promise.race([
-            this.limits.write().then(() => true, () => false),
-            timeout
-        ]);
-        clearTimeout(timer);
+        const isWritten = await writeWithin(this.limits, timeoutMs);
         if (!isWritten && !this.isEnded) {
             this.isEnded = true;
             this.limits.cancelSession(this.parts);
@@ -603,6 +632,42 @@ export class Session {
     /** The mail reached its handoff: its room stays among the mails of the day. */
     markHandedOff() {
         this.parts.isHandedOff = true;
+    }
+
+    /** Settles the sign-in of the session now: the session goes on without one. */
+    settleSignIn(settlement: SignInSettlement): SessionEffects {
+        return this.isEnded ? {} : this.limits.settleSignIn(this.parts, settlement);
+    }
+
+    /**
+     * Begins a second sign-in on the connection of the session, with a place among the refused
+     * sign-ins. The caller then waits for {@link confirmSignIn} before it signs in.
+     *
+     * @throws LimitRefusal without a free place, or once the session ended.
+     */
+    beginSignIn(signIn: SignInRequest) {
+        if (this.isEnded) {
+            throw new LimitRefusal("limit", MINUTE);
+        }
+        this.limits.beginRenewal(this.parts, signIn);
+    }
+
+    /**
+     * Waits until the second sign-in is written. One whose write fails or does not land in
+     * `timeoutMs` is given back.
+     *
+     * @returns whether the second sign-in may go out.
+     */
+    async confirmSignIn(timeoutMs: number): Promise<boolean> {
+        const isWritten = await writeWithin(this.limits, timeoutMs);
+        if (this.isEnded) {
+            return false;
+        }
+        if (!isWritten) {
+            this.limits.cancelSignIn(this.parts);
+            void this.limits.write().catch(() => undefined);
+        }
+        return isWritten;
     }
 
     /** Ends the session once, settles its sign-in, and writes the counts at once. */
@@ -687,6 +752,22 @@ export function watchHolds(now: () => number = Date.now) {
     };
 }
 
+/** Writes the counts, and tells whether the write landed within `timeoutMs`, or at all. */
+async function writeWithin(limits: EmailLimits, timeoutMs: number | null): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<false>((resolve) => {
+        if (timeoutMs !== null) {
+            timer = setTimeout(() => resolve(false), timeoutMs);
+        }
+    });
+    const isWritten = await Promise.race([
+        limits.write().then(() => true, () => false),
+        timeout
+    ]);
+    clearTimeout(timer);
+    return isWritten;
+}
+
 /** A short key of a channel, so that the item stays small whatever the length of an ID. */
 function getChannelKey(channelId: string) {
     return crypto.createHash("sha256").update(channelId, "utf-8").digest("base64url")
@@ -712,13 +793,16 @@ function restoreTry(stop: Stop | undefined, begun: BegunSignIn) {
     }
 }
 
-function toCredentials({ channelId, installation, settingsRevision }: Credentials): Credentials {
-    return { channelId, installation, settingsRevision };
+function toCredentials(credentials: Credentials): Credentials {
+    const { channelId, installation, settingsRevision, grantId } = credentials;
+    return grantId === undefined
+        ? { channelId, installation, settingsRevision }
+        : { channelId, installation, settingsRevision, grantId };
 }
 
 function isSame(a: Credentials, b: Credentials) {
     return a.channelId === b.channelId && a.installation === b.installation
-        && a.settingsRevision === b.settingsRevision;
+        && a.settingsRevision === b.settingsRevision && a.grantId === b.grantId;
 }
 
 function emptyState(): LimitsState {
@@ -779,12 +863,15 @@ function parseBegun(value: unknown): BegunSignIn {
 }
 
 function parseCredentials(value: unknown): Credentials {
-    const { channelId, installation, settingsRevision } = value as Partial<Credentials>;
+    const { channelId, installation, settingsRevision, grantId } = value as Partial<Credentials>;
     if (typeof channelId !== "string" || typeof installation !== "string"
-        || !Number.isInteger(settingsRevision)) {
+        || !Number.isInteger(settingsRevision)
+        || (grantId !== undefined && typeof grantId !== "string")) {
         throw new Error("invalid");
     }
-    return { channelId, installation, settingsRevision: settingsRevision as number };
+    return toCredentials({
+        channelId, installation, settingsRevision: settingsRevision as number, grantId
+    });
 }
 
 function parseCounted(value: unknown): Counted {

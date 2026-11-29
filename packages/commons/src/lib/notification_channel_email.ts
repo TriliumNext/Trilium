@@ -2,8 +2,8 @@
  * @module
  *
  * The email channel type: the mail settings of a channel as its routes show and change them, the
- * answer of a check, and the limits of the settings. The settings stay in the keyring of the
- * forwarding instance, and none of them syncs.
+ * answer of a check, the state of a sign-in with OAuth 2.0, and the limits of the settings. The
+ * settings stay in the keyring of the forwarding instance, and none of them syncs.
  */
 import type { NotificationDeliveryErrorCode } from "./notification_channels.js";
 
@@ -48,10 +48,47 @@ export interface EmailMessageSettings {
     subjectLine: string;
 }
 
+/** The providers of a sign-in with OAuth 2.0. */
+export const EMAIL_OAUTH_PROVIDERS = [ "google", "microsoft" ] as const;
+export type EmailOAuthProvider = typeof EMAIL_OAUTH_PROVIDERS[number];
+
+/** The mail servers of each provider, the only ones that its tokens go to. */
+export const EMAIL_OAUTH_SERVERS: Record<EmailOAuthProvider, EmailServer[]> = {
+    google: [
+        { host: "smtp.gmail.com", port: 465, security: "tls" },
+        { host: "smtp.gmail.com", port: 587, security: "starttls" }
+    ],
+    microsoft: [
+        { host: "smtp.office365.com", port: 587, security: "starttls" },
+        { host: "smtp-mail.outlook.com", port: 587, security: "starttls" }
+    ]
+};
+
+/** The tenant of a Microsoft sign-in that names none: personal and work accounts. */
+export const EMAIL_DEFAULT_TENANT = "common";
+
 /** The sign-in of an email channel, as the view shows it: never its secret. */
 export type EmailSignInView =
     | { method: "none" }
-    | { method: "password"; user: string; hasPassword: boolean };
+    | { method: "password"; user: string; hasPassword: boolean }
+    | EmailOAuthSignInView;
+
+/** A sign-in with OAuth 2.0, as the view shows it: never the client secret or a token. */
+export interface EmailOAuthSignInView {
+    method: "oauth2";
+    provider: EmailOAuthProvider;
+    user: string;
+    clientId: string;
+    /** Microsoft only. Absent for {@link EMAIL_DEFAULT_TENANT}. */
+    tenant?: string;
+    hasClientSecret: boolean;
+    /** Whether tokens are stored that the provider has not refused. */
+    isSignedIn: boolean;
+    /** Whether the provider refused the stored refresh token, so the channel signs in again. */
+    isRefused: boolean;
+    /** When the stored tokens were obtained. */
+    signedInAt?: string;
+}
 
 /**
  * `GET /api/notification-channels/email-host`: what the host allows every email channel, which a
@@ -85,10 +122,22 @@ export interface NotificationEmailView extends NotificationEmailHostView {
     isAccepted: boolean;
 }
 
-/** The sign-in of a `PUT`. A password is sent only to set it or to change it. */
+/**
+ * The sign-in of a `PUT`. A password or a client secret is sent only to set it or to change it,
+ * and a new client secret drops the tokens.
+ */
 export type EmailSignInRequest =
     | { method: "none" }
-    | { method: "password"; user: string; password?: string };
+    | { method: "password"; user: string; password?: string }
+    | {
+        method: "oauth2";
+        provider: EmailOAuthProvider;
+        user: string;
+        clientId: string;
+        clientSecret?: string;
+        /** Microsoft only: {@link EMAIL_DEFAULT_TENANT} by default. */
+        tenant?: string;
+    };
 
 /**
  * `PUT /api/notification-channels/:channelId/email`, with the signed-in session. With `server` it
@@ -122,6 +171,67 @@ export interface NotificationEmailCheckResponse {
     smtpStatus?: string;
 }
 
+/** Why a sign-in with OAuth 2.0 failed. */
+export const EMAIL_SIGN_IN_FAILURES = [
+    /** The user declined at the provider. */
+    "declined",
+    /** The sign-in was not completed in time, or its device code expired. */
+    "expired",
+    /** The provider answered without a refresh token. */
+    "no-refresh-token",
+    /** The mail server refused the token: another account, or one without SMTP sign-in. */
+    "account",
+    /** The mail server did not answer the check of the token, so nothing was stored. */
+    "unverified",
+    /** The limits of this device left the check of the token no room. */
+    "limit",
+    /** The provider refused the code, or answered outside the protocol. */
+    "exchange",
+    /** The provider could not be reached. */
+    "network",
+    /** The keyring did not take the tokens. */
+    "keyring"
+] as const;
+export type EmailSignInFailure = typeof EMAIL_SIGN_IN_FAILURES[number];
+
+/**
+ * How a sign-in reaches the provider: a redirect to a listener of the desktop app on this
+ * machine, or a code that the user enters at the provider.
+ */
+export type EmailSignInFlow = "loopback" | "device";
+
+/** A device code as the dialog shows it: only what passed the checks of the backend. */
+export interface EmailDeviceCode {
+    /** An `https` address of the provider's own list, or the provider's constant address. */
+    verificationUri: string;
+    /** Letters, digits and `-`, 20 characters at most. */
+    userCode: string;
+    /** When the code expires. */
+    expiresAt: string;
+}
+
+/**
+ * `GET`, `POST` and `DELETE .../email/oauth/pending`: the sign-in of a channel. A failure stays
+ * until the next sign-in or a change of the settings, and is forgotten at a restart.
+ */
+export type NotificationEmailOAuthState =
+    | { status: "none" }
+    | {
+        status: "pending";
+        flow: EmailSignInFlow;
+        /** Whether the tokens arrived and the mail server checks them. */
+        isChecking: boolean;
+        /** For the device flow. */
+        device?: EmailDeviceCode;
+    }
+    | { status: "signed-in"; signedInAt: string }
+    | {
+        status: "failed";
+        failure: EmailSignInFailure;
+        /** The SMTP status of a refused check, with the enhanced status if sent. */
+        smtpStatus?: string;
+    };
+
 /** The subject line of a channel that sets none. */
 export const EMAIL_DEFAULT_SUBJECT_LINE = "Trilium Notes";
 /** The length of a host, in ASCII form. */
@@ -130,8 +240,10 @@ export const EMAIL_HOST_MAX_LENGTH = 253;
 export const EMAIL_ADDRESS_MAX_LENGTH = 254;
 /** The size of a user name, in bytes of UTF-8. */
 export const EMAIL_USER_MAX_BYTES = 320;
-/** The size of a password, in bytes of UTF-8. */
+/** The size of a password and of a client secret, in bytes of UTF-8. */
 export const EMAIL_PASSWORD_MAX_BYTES = 4 * 1024;
+/** The length of a client ID and of a tenant. */
+export const EMAIL_CLIENT_ID_MAX_LENGTH = 256;
 /** The length of the sender name and of the subject line, each one line. */
 export const EMAIL_LINE_MAX_LENGTH = 100;
 /** The relays that the host can name for mail without a sign-in. */

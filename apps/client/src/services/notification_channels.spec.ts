@@ -157,6 +157,24 @@ describe("runForwardedDelivery", () => {
             "A notification channel request failed: claim, internal.");
         expect(posts).toHaveLength(0);
     });
+
+    it("logs a result that the backend refused by its code only", async () => {
+        claim = { granted: true, payload: PAYLOAD, bundle: channelBundle("") };
+        vi.mocked(server.postWithSilentErrors).mockImplementation(async (url, data) => {
+            posts.push([ url, data ]);
+            if (url.endsWith("/result")) {
+                throw JSON.stringify({ code: "stale-revision", deliveryKey: "k1" });
+            }
+            return claim as never;
+        });
+        await runForwardedDelivery(forward("k1"));
+
+        expect(posts.map(([ url ]) => url)).toEqual([
+            "notification-channels/deliveries/claim", "notification-channels/deliveries/result"
+        ]);
+        expect(logError).toHaveBeenCalledWith(
+            "A notification channel request failed: result, stale-revision.");
+    });
 });
 
 describe("readProfileId", () => {
@@ -195,6 +213,38 @@ describe("readProfileId", () => {
         expect(await readProfileId(throwing, "doc1")).toBe(FALLBACK_PROFILE_ID);
         expect(await readProfileId(new FakeIndexedDb() as unknown as IDBFactory, undefined))
             .toBe(FALLBACK_PROFILE_ID);
+    });
+
+    it("uses the fixed ID where the transaction that writes the ID aborts", async () => {
+        const close = vi.fn();
+        const aborting = {
+            open() {
+                const opening: { result?: unknown; onsuccess?: () => void } = {};
+                // `readProfileId()` sets its handlers on this object; `get()` never succeeds.
+                const transaction: {
+                    onabort?: () => void;
+                    error: DOMException;
+                    objectStore(): unknown;
+                } = {
+                    error: new DOMException("The quota is used up.", "QuotaExceededError"),
+                    objectStore: () => ({ get: () => ({}) })
+                };
+                setTimeout(() => {
+                    opening.result = {
+                        transaction: () => {
+                            setTimeout(() => transaction.onabort?.());
+                            return transaction;
+                        },
+                        close
+                    };
+                    opening.onsuccess?.();
+                });
+                return opening;
+            }
+        } as unknown as IDBFactory;
+
+        expect(await readProfileId(aborting, "doc1")).toBe(FALLBACK_PROFILE_ID);
+        expect(close).toHaveBeenCalledTimes(1);
     });
 });
 
