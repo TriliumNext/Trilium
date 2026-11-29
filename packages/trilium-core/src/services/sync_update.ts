@@ -52,7 +52,7 @@ function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string)
     logUpdateContext(updateContext);
 }
 
-function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: "utf8") {
+function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     if (!remoteEntityRow && remoteEC.entityName === "options") {
         return; // can be undefined for options with isSynced=false
     }
@@ -82,7 +82,7 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
     }
 }
 
-function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: "utf8") {
+function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     // A change dated later than now was written while a clock ran ahead, so its real age is
     // unknown: an incoming one is stored as now, and a local one loses the conflict.
     const now = dateUtils.utcNowDateTime();
@@ -176,7 +176,7 @@ function requeueOwnBlobIfRemoteLacksIt(remoteEC: EntityChange, remoteEntityRow: 
     }
 }
 
-function preProcessContent(remoteEC: EntityChange, remoteEntityRow: EntityRow, contentEncoding?: "utf8") {
+function preProcessContent(remoteEC: EntityChange, remoteEntityRow: EntityRow, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     if (remoteEC.entityName === "blobs" && remoteEntityRow.content !== null) {
         // we always use a Buffer object which is different from normal saving - there we use a simple string type for
         // "string notes". The problem is that in general, it's not possible to detect whether a blob content

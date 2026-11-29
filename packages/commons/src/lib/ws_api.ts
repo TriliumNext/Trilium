@@ -30,9 +30,10 @@ export interface EntityChangeRecord {
     entity?: EntityRow;
     /**
      * `utf8` when a blob's `content` is its UTF-8 bytes as text rather than base64, sent only to a
-     * client that asks for it with `contentAsText`.
+     * client that asks for it with `contentAsText`; `uploaded` in a push when the content went ahead
+     * through `PUT /api/sync/blobs/:blobId`, to a server that announces `blobUploads`.
      */
-    contentEncoding?: "utf8";
+    contentEncoding?: "utf8" | "uploaded";
 }
 
 type TaskDataDefinitions = {

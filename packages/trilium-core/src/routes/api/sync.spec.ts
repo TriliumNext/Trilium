@@ -570,6 +570,67 @@ describe("Sync API (core)", () => {
         });
     });
 
+    describe("uploadBlob (PUT /api/sync/blobs/:blobId)", () => {
+        const upload = (blobId: string, pages: number[][], requestId = "up1") => Promise.all(pages.map((page, pageIndex) => api.put<{ message: string }>(`/api/sync/blobs/${blobId}`, {
+            headers: { pageCount: String(pages.length), pageIndex: String(pageIndex), requestId },
+            body: new Uint8Array(page)
+        })));
+        const push = (blobId: string) => api.put<{ message: string }>("/api/sync/update", {
+            headers: { pageCount: "1", pageIndex: "0" },
+            body: {
+                entities: [ { entityChange: { entityName: "blobs", entityId: blobId }, entity: { blobId, content: null }, contentEncoding: "uploaded" } ],
+                instanceId: "UPLOADER"
+            }
+        });
+
+        it("applies a pushed blob with the content uploaded before it, once", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+
+            expect((await upload("upBlob", [ [ 1, 2, 3 ], [ 4, 5 ] ])).map((res) => res.status)).toEqual([ 204, 204 ]);
+            expect((await push("upBlob")).status).toBe(204);
+
+            const [ records, instanceId ] = update.mock.calls[0] ?? [];
+            expect(instanceId).toBe("UPLOADER");
+            expect([ ...(records?.[0]?.entity?.content as Uint8Array) ]).toEqual([ 1, 2, 3, 4, 5 ]);
+            expect(records?.[0]?.contentEncoding).toBeUndefined();
+
+            // The content was used up by that push.
+            const again = await push("upBlob");
+            expect(again.status).toBe(400);
+            expect(update).toHaveBeenCalledTimes(1);
+        });
+
+        it("refuses a push naming a blob whose content was not uploaded, or not completely", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+            await api.put(`/api/sync/blobs/halfBlob`, { headers: { pageCount: "2", pageIndex: "0", requestId: "up2" }, body: new Uint8Array([ 1 ]) });
+
+            for (const blobId of [ "neverUploaded", "halfBlob" ]) {
+                const res = await push(blobId);
+                expect(res.status).toBe(400);
+                expect(res.body.message).toContain(blobId);
+            }
+            expect(update).not.toHaveBeenCalled();
+        });
+
+        it("drops uploaded content that no push names within 20 minutes", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+            let now = Date.now();
+            vi.spyOn(Date, "now").mockImplementation(() => now);
+            await upload("staleBlob", [ [ 9 ] ]);
+
+            now += 21 * 60 * 1000;
+            cleanUpPartialRequests();
+
+            expect((await push("staleBlob")).status).toBe(400);
+            expect(update).not.toHaveBeenCalled();
+        });
+
+        it("refuses a page that is not raw bytes", async () => {
+            const res = await api.put<{ message: string }>("/api/sync/blobs/textBlob", { headers: { pageCount: "1", pageIndex: "0", requestId: "up3" }, body: "text" });
+            expect(res.status).toBe(400);
+        });
+    });
+
     describe("update (PUT /api/sync/update)", () => {
         it("applies a single-page push", async () => {
             const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});

@@ -34,7 +34,7 @@ interface CheckResponse {
 }
 
 interface FakeConfig {
-    login?: { instanceId: string; maxEntityChangeId: number } | null;
+    login?: { instanceId: string; maxEntityChangeId: number; blobUploads?: boolean } | null;
     loginThrows?: Error;
     changed?: ChangesResponse[];
     check?: CheckResponse[];
@@ -53,7 +53,7 @@ interface FakeConfig {
 let config: FakeConfig = {};
 let changedIdx = 0;
 let checkIdx = 0;
-const requestLog: Array<Pick<ExecOpts, "method" | "url" | "body" | "responseType" | "timeout" | "idleTimeout">> = [];
+const requestLog: Array<Pick<ExecOpts, "method" | "url" | "body" | "responseType" | "timeout" | "idleTimeout" | "paging">> = [];
 
 /** The entity IDs actually sent to the sync server, across every push of the run. */
 const pushedEntityIds = () => requestLog
@@ -64,12 +64,12 @@ const pushedEntityIds = () => requestLog
 
 const fakeRequest: RequestProvider = fakeRequestProvider({
     exec: (<T,>(opts: ExecOpts): Promise<T> => {
-        const { method, url: requestUrl, body, responseType, timeout, idleTimeout } = opts;
-        requestLog.push({ method, url: requestUrl, body, responseType, timeout, idleTimeout });
+        const { method, url: requestUrl, body, responseType, timeout, idleTimeout, paging } = opts;
+        requestLog.push({ method, url: requestUrl, body, responseType, timeout, idleTimeout, paging });
         const url = opts.url;
         const reply = (value: unknown) => Promise.resolve(value as T);
 
-        if (url.includes("/api/sync/blobs/")) {
+        if (url.includes("/api/sync/blobs/") && method === "GET") {
             const blob = config.blobs?.[url.split("/api/sync/blobs/")[1]];
             return blob instanceof Error ? Promise.reject(blob) : reply(blob ?? null);
         }
@@ -656,6 +656,70 @@ describe("sync service", () => {
         });
     });
 
+    describe("pushing large blobs", () => {
+        const bigId = "pushBigBlob";
+        const smallId = "pushSmallBlob";
+        const big = new Uint8Array(1_500_000).map((_, index) => index % 251);
+        /** The records of every push, its pages joined. */
+        const pushedRecords = () => {
+            const bodies = new Map<string, string>();
+            for (const r of requestLog.filter((r) => r.url.includes("/api/sync/update"))) {
+                const requestId = r.paging?.requestId ?? "";
+                bodies.set(requestId, (bodies.get(requestId) ?? "") + (r.body as string));
+            }
+            return [ ...bodies.values() ].flatMap((body) => (JSON.parse(body).entities ?? []) as EntityChangeRecord[]);
+        };
+        const uploads = () => requestLog.filter((r) => r.method === "PUT" && r.url.endsWith(`/api/sync/blobs/${bigId}`));
+
+        beforeEach(() => {
+            cls.init(() => {
+                options.setOption("lastSyncedPush", String(syncService.getMaxEntityChangeId()));
+                const now = dateUtils.utcNowDateTime();
+                for (const [ blobId, content ] of [ [ bigId, big ], [ smallId, "small" ] ] as const) {
+                    getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, ?, ?)", [ blobId, content, now, now ]);
+                    entityChangesService.putEntityChange({ entityName: "blobs", entityId: blobId, hash: "h", isErased: false, utcDateChanged: now, isSynced: true } as EntityChange);
+                }
+            });
+        });
+
+        afterEach(() => {
+            getSql().execute("DELETE FROM blobs WHERE blobId IN (?, ?)", [ bigId, smallId ]);
+            getSql().execute("DELETE FROM entity_changes WHERE entityName = 'blobs' AND entityId IN (?, ?)", [ bigId, smallId ]);
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
+        });
+
+        it("uploads the content of a large blob in raw pages before the push that names it", async () => {
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 0, blobUploads: true };
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            const pages = uploads().map((r) => r.body as Uint8Array);
+            expect(pages.map((page) => page.length)).toEqual([ 1_000_000, 500_000 ]);
+            expect([ ...pages.flatMap((page) => [ ...page ]) ]).toEqual([ ...big ]);
+            expect(requestLog.indexOf(uploads()[1])).toBeLessThan(requestLog.findIndex((r) => r.url.includes("/api/sync/update")));
+
+            const records = pushedRecords();
+            expect(records.find((r) => r.entityChange.entityId === bigId)).toMatchObject({ entity: { content: null }, contentEncoding: "uploaded" });
+            expect(records.find((r) => r.entityChange.entityId === smallId)?.entity?.content).toBe(encodeBase64("small"));
+        });
+
+        it("pushes the content inline to a server that does not take uploads, and from a device with a blob size limit", async () => {
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(uploads()).toHaveLength(0);
+            expect(pushedRecords().find((r) => r.entityChange.entityId === bigId)?.entity?.content).toBe(encodeBase64(big));
+
+            requestLog.length = 0;
+            cls.init(() => {
+                options.setOption("lastSyncedPush", "0");
+                options.setOption("syncMaxBlobContentSize", "1048576");
+            });
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 0, blobUploads: true };
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(uploads()).toHaveLength(0);
+            expect(pushedRecords().find((r) => r.entityChange.entityId === bigId)?.entity?.content).toBe(encodeBase64(big));
+        });
+    });
+
     it("re-runs the content check while the server reports outstanding pulls", async () => {
         config.check = [
             { maxEntityChangeId: 999_999_999, entityHashes: {} }, // lastSyncedPull < max -> loop again
@@ -1140,6 +1204,19 @@ describe("sync service", () => {
                 [ encodeBase64(withBom), undefined ],
                 [ encodeBase64(invalid), undefined ]
             ]);
+        });
+
+        it("leaves the content of blobs over the upload threshold out, marked as uploaded, and counts it toward the cap", () => {
+            const changes = insertBinaryBlobs(500, 501, 50);
+            const sizesRead = watchContentReads();
+
+            const records = syncService.getEntityChangeRecords(changes, 1000, undefined, false, 100);
+
+            expect(records.map(({ entity, contentEncoding }) => [ entity?.content, contentEncoding ])).toEqual([
+                [ null, "uploaded" ],
+                [ null, "uploaded" ]
+            ]);
+            expect([ ...sizesRead ]).toEqual([]);
         });
 
         it("throws for a change of an unknown entity only once the change is reached", () => {

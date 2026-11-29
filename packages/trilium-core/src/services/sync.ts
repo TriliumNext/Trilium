@@ -89,6 +89,8 @@ interface CheckResponse {
 interface SyncResponse {
     instanceId: string;
     maxEntityChangeId: number;
+    /** Whether the sync server takes the content of a pushed blob through `PUT /api/sync/blobs/:blobId`. */
+    blobUploads?: boolean;
 }
 
 interface ChangesResponse {
@@ -100,6 +102,7 @@ interface ChangesResponse {
 interface SyncContext {
     cookieJar: CookieJar;
     instanceId?: string;
+    blobUploads?: boolean;
 }
 
 async function sync() {
@@ -314,6 +317,7 @@ async function doLogin(): Promise<SyncContext> {
     }
 
     syncContext.instanceId = resp.instanceId;
+    syncContext.blobUploads = resp.blobUploads === true;
 
     const lastSyncedPull = getLastSyncedPull();
 
@@ -608,8 +612,12 @@ async function pushChanges(syncContext: SyncContext) {
             continue;
         }
 
-        const entityChangesRecords = getEntityChangeRecords(filteredEntityChanges);
+        // A device with a blob size limit is the mobile app, whose request bridge carries no bytes.
+        const uploadBlobsOver = syncContext.blobUploads && getMaxBlobContentSize() === 0 ? DEFERRED_BLOB_THRESHOLD : undefined;
+        const entityChangesRecords = getEntityChangeRecords(filteredEntityChanges, undefined, undefined, false, uploadBlobsOver);
         const startDate = new Date();
+
+        await uploadBlobContents(syncContext, entityChangesRecords);
 
         const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
 
@@ -627,6 +635,37 @@ async function pushChanges(syncContext: SyncContext) {
         /* v8 ignore next -- the pushed records are rows of entity_changes, which always carry an id */
         if (lastSyncedPush) {
             setLastSyncedPush(lastSyncedPush);
+        }
+    }
+}
+
+/**
+ * Sends the content of each blob in `records` that `getEntityChangeRecords()` left out for upload to
+ * `PUT /api/sync/blobs/:blobId`, as raw bytes in pages of {@link PAGE_SIZE}, as a reverse proxy can
+ * limit the size of a request. The sync server holds it until the push that names the blob arrives.
+ */
+async function uploadBlobContents(syncContext: SyncContext, records: EntityChangeRecord[]) {
+    for (const { entityChange, contentEncoding } of records) {
+        if (contentEncoding !== "uploaded") {
+            continue;
+        }
+
+        const content = getSql().getValue<string | Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ entityChange.entityId ]);
+        const bytes = typeof content === "string" ? binary_utils.encodeUtf8(content) : content ?? new Uint8Array();
+        const pageCount = Math.max(1, Math.ceil(bytes.byteLength / PAGE_SIZE));
+        const requestId = randomString(10);
+        const timeout = syncOptions.getSyncTimeout();
+
+        for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+            await timeLimit(request.exec({
+                method: "PUT",
+                url: `${syncOptions.getSyncServerHost()}/api/sync/blobs/${encodeURIComponent(entityChange.entityId)}`,
+                cookieJar: syncContext.cookieJar,
+                timeout,
+                paging: { pageIndex, pageCount, requestId },
+                body: bytes.subarray(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE),
+                proxy: proxyToggle ? syncOptions.getSyncProxy() : null
+            }), timeout);
         }
     }
 }
@@ -938,7 +977,7 @@ function entityRowKey(entityName: string, entityId: string) {
  */
 export const MAX_PULL_RESPONSE_BYTES = 8 * 1024 * 1024;
 
-function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes = MAX_PULL_RESPONSE_BYTES, maxBlobContentSize?: number, contentAsText = false) {
+function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes = MAX_PULL_RESPONSE_BYTES, maxBlobContentSize?: number, contentAsText = false, uploadBlobsOver?: number) {
     const rows = loadEntityRows(entityChanges);
     const records: EntityChangeRecord[] = [];
     const blobsToRead = new Map<string, EntityChangeRecord>();
@@ -969,6 +1008,10 @@ function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes 
             // the raw (pre-base64) content, so the threshold matches the user-facing byte size.
             if (maxBlobContentSize && contentBytes > maxBlobContentSize) {
                 entity.content = "";
+            } else if (uploadBlobsOver !== undefined && contentBytes > uploadBlobsOver) {
+                // Pushed as raw bytes ahead of this record, by `uploadBlobContents()`.
+                record.contentEncoding = "uploaded";
+                recordBytes += contentBytes;
             } else {
                 blobsToRead.set(entityChange.entityId, record);
                 recordBytes += Math.ceil(contentBytes / 3) * 4;

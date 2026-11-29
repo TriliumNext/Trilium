@@ -285,6 +285,47 @@ const partialRequests: Record<
     }
 > = {};
 
+/** Blob content uploaded ahead of the push that names the blob, by `blobId`. */
+const uploadedBlobs: Record<string, { requestId: string; lastPageAt: number; pages: Uint8Array[]; content?: Uint8Array }> = {};
+
+/**
+ * Takes one page of the raw content of a blob that a client pushes next, and holds the content
+ * until `update()` gets the push, which marks the record `contentEncoding: "uploaded"`.
+ */
+function uploadBlob(req: Request<{ blobId: string }>) {
+    const pageCount = parseInt(req.get("pageCount") as string);
+    const pageIndex = parseInt(req.get("pageIndex") as string);
+    const requestId = req.get("requestId");
+    const { blobId } = req.params;
+
+    if (!(req.body instanceof Uint8Array) || !requestId || !(pageIndex >= 0 && pageIndex < pageCount)) {
+        throw new ValidationError("Expected a page of raw blob content with its paging headers.");
+    }
+
+    if (pageIndex === 0) {
+        uploadedBlobs[blobId] = { requestId, lastPageAt: Date.now(), pages: [] };
+    }
+
+    const upload = uploadedBlobs[blobId];
+    if (upload?.requestId !== requestId || upload.pages.length !== pageIndex) {
+        throw new ValidationError(`Upload ${requestId} of blob ${blobId} has no page before page ${pageIndex + 1}.`);
+    }
+
+    upload.lastPageAt = Date.now();
+    upload.pages.push(req.body);
+
+    if (pageIndex === pageCount - 1) {
+        const content = new Uint8Array(upload.pages.reduce((length, page) => length + page.byteLength, 0));
+        let offset = 0;
+        for (const page of upload.pages) {
+            content.set(page, offset);
+            offset += page.byteLength;
+        }
+        upload.pages = [];
+        upload.content = content;
+    }
+}
+
 function update(req: Request) {
     let { body } = req;
 
@@ -321,9 +362,28 @@ function update(req: Request) {
         delete partialRequests[requestId];
     }
 
-    const { entities, instanceId } = body;
+    const { entities, instanceId } = body as { entities: EntityChangeRecord[]; instanceId: string };
+
+    const uploadedIds: string[] = [];
+    for (const record of entities) {
+        if (record.contentEncoding !== "uploaded") {
+            continue;
+        }
+        const { entityId } = record.entityChange;
+        const content = uploadedBlobs[entityId]?.content;
+        if (!content || !record.entity) {
+            throw new ValidationError(`The content of blob ${entityId} was not uploaded.`);
+        }
+        record.entity.content = content;
+        delete record.contentEncoding;
+        uploadedIds.push(entityId);
+    }
 
     getSql().transactional(() => syncUpdateService.updateEntities(entities, instanceId));
+
+    for (const blobId of uploadedIds) {
+        delete uploadedBlobs[blobId];
+    }
 }
 
 /** Drops paged pushes that received no page for 20 minutes, which their client has abandoned. */
@@ -333,6 +393,14 @@ export function cleanUpPartialRequests() {
             getLog().info(`Cleaning up unfinished partial requests for ${key}`);
 
             delete partialRequests[key];
+        }
+    }
+
+    for (const blobId in uploadedBlobs) {
+        if (Date.now() - uploadedBlobs[blobId].lastPageAt > 20 * 60 * 1000) {
+            getLog().info(`Dropping the uploaded content of blob ${blobId}, which no push named`);
+
+            delete uploadedBlobs[blobId];
         }
     }
 }
@@ -365,6 +433,7 @@ export default {
     forceFullSync,
     getChanged,
     getBlob,
+    uploadBlob,
     getBlobSizes,
     update,
     getStats,
