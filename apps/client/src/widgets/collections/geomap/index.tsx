@@ -16,10 +16,20 @@ import { fileAccept } from "../../../services/utils";
 import { logError } from "../../../services/ws";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import { FormListItem } from "../../react/FormList";
-import { useCollectionTreeDrag, useColorScheme, useEffectiveReadOnly, useNoteBlob, useNoteContext, useNoteLabel, useNoteLabelBoolean, useNoteLabelByName, useNoteProperty, useNoteRelation, useSpacedUpdate, useTriliumEvent } from "../../react/hooks";
+import { useSpacedUpdate } from "../../react/hooks/dom";
+import { useTriliumEvent } from "../../react/hooks/events";
+import {
+    useNoteBlob, useNoteLabel, useNoteLabelBoolean, useNoteLabelByName, useNoteProperty,
+    useNoteRelation
+} from "../../react/hooks/note";
+import { useColorScheme } from "../../react/hooks/options";
+import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
+import { useCollectionTreeDrag } from "../../react/hooks/drag";
 import NoItems from "../../react/NoItems";
 import { ViewModeProps } from "../interface";
-import { createNewNote, createNoteForPlace, createShapeNote, importGpxTrack, moveMarker } from "./api";
+import {
+    createNewNote, createNoteForPlace, createShapeNote, importGpxTrack, moveMarker
+} from "./api";
 import Buildings from "./Buildings";
 import ContextMenus from "./ContextMenus";
 import { pointPlace } from "./coordinates";
@@ -43,7 +53,9 @@ import { NOTE_ZOOM, type SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
-import { geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent } from "./space";
+import {
+    geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
+} from "./space";
 import Tooltips from "./Tooltips";
 
 /**
@@ -96,7 +108,9 @@ type Placement =
     | { mode: "move"; noteId: string }
     | { mode: "draw"; tool: DrawTool };
 
-export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenNote }: ViewModeProps<MapData>) {
+export default function GeoView({
+    note, noteIds, viewConfig, saveConfig, onOpenNote, isReadOnly: forcedReadOnly
+}: ViewModeProps<MapData>) {
     const { noteContext } = useNoteContext();
     const [ placement, setPlacement ] = useState<Placement>();
     // Which marker the detail pane stands for. Held here rather than in the pane so that creating a
@@ -129,7 +143,7 @@ export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenN
     const [ hasScale ] = useNoteLabelBoolean(note, "map:scale");
     const [ hideLabels ] = useNoteLabelBoolean(note, "map:hideLabels");
     const [ clustered ] = useNoteLabelBoolean(note, "map:cluster");
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
     const [ notes, setNotes ] = useState<FNote[]>([]);
     const imageMap = useImageMap(note);

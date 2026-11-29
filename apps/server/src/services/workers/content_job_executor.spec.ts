@@ -17,6 +17,7 @@ vi.mock("@triliumnext/core", () => ({
 type Listener = (...args: never[]) => void;
 
 class FakeWorker implements WorkerHandle {
+    connected = true;
     sent: { id: number; request: ContentJob }[] = [];
     killed = false;
     private listeners = new Map<string, Listener[]>();

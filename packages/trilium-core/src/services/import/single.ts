@@ -1,4 +1,4 @@
-import { getAttachedFileMime, type NoteType } from "@triliumnext/commons";
+import { getAttachedFileMime, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
 
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../../services/image.js";
@@ -8,11 +8,13 @@ import { getContentJobExecutor } from "../content_jobs/executor.js";
 import protectedSessionService from "../protected_session.js";
 import type TaskContext from "../task_context.js";
 import type { File } from "./common.js";
+import { convertDrawing } from "./drawing.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import mimeService from "./mime.js";
-import importUtils from "./utils.js";
+import importUtils, { importedAttributeName } from "./utils.js";
 import { getNoteTitle } from "../utils/index.js";
-import { processStringOrBuffer } from "../utils/binary.js";
+import { processStringOrBuffer, wrapStringOrBuffer } from "../utils/binary.js";
+import { getLog } from "../log.js";
 
 // MIME of an `.xlsx` upload (Office Open XML spreadsheet), as resolved by `mime-types`.
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -74,6 +76,11 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
     // Univer workbook JSON is re-imported verbatim, unlike `.xlsx`/`.csv` which are parsed into a workbook.
     if (mime === "text/x-spreadsheet") {
         return importCustomType(taskContext, file, parentNote, "spreadsheet", mime);
+    }
+
+    if (taskContext?.data?.drawingImportedAsHandwriting) {
+        const note = importDrawing(taskContext, file, parentNote);
+        if (note) return note;
     }
 
     if (taskContext?.data?.codeImportedAsCode && mimeService.getType(taskContext.data, mime) === "code") {
@@ -161,10 +168,44 @@ function importCustomType(taskContext: TaskContext<"importNotes">, file: File, p
     return note;
 }
 
+/**
+ * Imports an RNote or Xournal++ document as a handwriting note, with its images as attachments of
+ * the note. Returns `undefined` for another file, and for one that `convertDrawing()` cannot read
+ * or that holds nothing a handwriting note can, which is then imported as a file.
+ */
+function importDrawing(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
+    const converted = convertDrawing(file.originalname, wrapStringOrBuffer(file.buffer));
+    if (!converted) return undefined;
+
+    const { note } = noteService.createNewNote({
+        parentNoteId: parentNote.noteId,
+        title: getNoteTitle(converted.name, !!taskContext.data?.replaceUnderscoresWithSpaces),
+        content: converted.content,
+        type: "code",
+        mime: HANDWRITING_MIME,
+        isProtected: parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable()
+    });
+    note.addLabel("originalFileName", file.originalname);
+
+    if (converted.hasImages) {
+        note.setContent(converted.saveAttachments(note, !!taskContext.data?.shrinkImages));
+    }
+
+    const skipped = Object.entries(converted.skipped).map(([ kind, count ]) => `${count} ${kind}`);
+    if (skipped.length) {
+        getLog().info(`Imported '${file.originalname}' without: ${skipped.join(", ")}`);
+    }
+
+    taskContext.increaseProgressCount();
+
+    return note;
+}
+
 async function importSpreadsheet(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
     // Dynamically import the exceljs-backed parser so exceljs only loads when an `.xlsx` is
     // actually imported, keeping it out of the core barrel (and the standalone/browser bundle).
     const { parseXlsxToWorkbook } = await import("@triliumnext/commons/src/lib/spreadsheet/parse_from_xlsx.js");
+    /* v8 ignore next -- an uploaded .xlsx always arrives as bytes; only text formats arrive as strings */
     const buffer = typeof file.buffer === "string" ? Buffer.from(file.buffer) : file.buffer;
     const workbook = await parseXlsxToWorkbook(buffer);
 
@@ -260,7 +301,7 @@ async function importMarkdown(taskContext: TaskContext<"importNotes">, file: Fil
     });
 
     for (const attribute of attributes) {
-        note.addLabel(attribute.name, attribute.value);
+        note.addLabel(importedAttributeName("label", attribute.name, taskContext.data?.safeImport), attribute.value);
     }
 
     taskContext.increaseProgressCount();

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import options from "../options.js";
 import { getContext } from "../context.js";
 import protectedSessionService from "../protected_session.js";
+import dataEncryptionService from "./data_encryption.js";
 import passwordEncryptionService from "./password_encryption.js";
 import passwordService from "./password.js";
 
@@ -108,6 +109,22 @@ describe("password service (real DB)", () => {
             expect(await passwordEncryptionService.verifyPassword(loser)).toBe(false);
             const dataKeyAfter = (await passwordEncryptionService.getDataKey(winner)) as Uint8Array;
             expect(Array.from(dataKeyAfter)).toEqual(Array.from(dataKeyBefore));
+        });
+
+        it("leaves the stored data key alone when it cannot be recovered", async () => {
+            const current = (await passwordEncryptionService.verifyPassword("overlapA-1"))
+                ? "overlapA-1"
+                : "overlapB-2";
+            vi.spyOn(dataEncryptionService, "decrypt").mockReturnValueOnce(false);
+            const encryptedDataKey = options.getOption("encryptedDataKey");
+
+            const result = await getContext().init(() =>
+                passwordService.changePassword(current, "thirdPass-789")
+            );
+
+            expect(result.success).toBe(true);
+            expect(options.getOption("encryptedDataKey")).toBe(encryptedDataKey);
+            expect(await passwordEncryptionService.verifyPassword("thirdPass-789")).toBe(true);
         });
     });
 

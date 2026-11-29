@@ -24,6 +24,7 @@ vi.mock("../config.js", () => ({ default: { General: { get searchWorker() { retu
 type Listener = (...args: never[]) => void;
 
 class FakeReplica implements WorkerHandle {
+    connected = true;
     sent: ReplicaRequest[] = [];
     killed = false;
     postError?: Error;

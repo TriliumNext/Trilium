@@ -19,6 +19,16 @@ export function encodeBase64(stringOrBuffer: string | Uint8Array): string {
     return getCrypto().base64Encode(wrapStringOrBuffer(stringOrBuffer));
 }
 
+/**
+ * Decodes a standard base64 string, or returns `undefined` for one that is not. Node decodes
+ * malformed base64 where `atob()` throws, so data from a file is checked before it is decoded.
+ */
+export function decodeStrictBase64(base64: string): Uint8Array | undefined {
+    // A grouped repetition overflows the stack on the pixels of a large image, so the length is checked apart.
+    if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return undefined;
+    return decodeBase64(base64);
+}
+
 /** Decodes a standard base64 string into raw bytes via the active crypto provider. */
 export function decodeBase64(base64: string): Uint8Array {
     return getCrypto().base64Decode(base64);

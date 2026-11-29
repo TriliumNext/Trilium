@@ -6,6 +6,7 @@ import EventEmitter from "events";
 import type { Application, Response as ExpressResponse } from "express";
 import { createResponse, type MockResponse } from "node-mocks-http";
 
+import { holdFirstPaint, isFirstPaintGateUrl } from "./services/first_paint_gate.js";
 import { isTriliumAppShellUrl, TRILIUM_APP_ORIGIN, TRILIUM_APP_SCHEME } from "./services/trilium_app_origin.js";
 
 /**
@@ -66,6 +67,12 @@ export function setupTriliumAppProtocol(app: Application | Promise<Application>)
                 console.error(`[trilium-app] blocked ${request.method} ${request.url} from origin '${origin}'`);
                 return new Response("Forbidden", { status: 403 });
             }
+            // `installFrameOriginGuard()` has already held it for as long as the first paint waits.
+            // Not cached, as a page served from the cache would skip that hold: a window opened with
+            // `window.open()` shares its opener's renderer process, which has the script already.
+            if (isFirstPaintGateUrl(request.url)) {
+                return new Response("", { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
+            }
             try {
                 return await dispatch(await app, request);
             } catch (err) {
@@ -112,6 +119,12 @@ export function setupTriliumAppProtocol(app: Application | Promise<Application>)
  * - DevTools frames are allowed so source-map fetches for `trilium-app://`
  *   scripts keep working; page content can never navigate a frame to the
  *   privileged `devtools://` scheme.
+ * - A request with no frame at all is allowed only as a `GET`/`HEAD` of the
+ *   static bundle (`isPublicAssetRequest`). Electron reports a dedicated
+ *   worker's requests with no frame, no `webContentsId` and no referrer, so the
+ *   app's own workers (MapLibre, Excalidraw, PDF.js) look exactly like a
+ *   foreign frame's worker. The bundle is what a server install serves without
+ *   a login, so this exposes nothing, while the API stays closed to workers.
  *
  * `<webview>` guests are out of scope by construction: they live in a
  * dedicated session partition where the `trilium-app://` handler is not even
@@ -131,9 +144,14 @@ function installFrameOriginGuard() {
             frameUrls = ["<disposed frame>"];
         }
 
-        const allowed = isRequestorChainTrusted(details.resourceType, frameUrls);
+        const allowed = isRequestorChainTrusted(details.resourceType, frameUrls)
+            || (frameUrls.length === 0 && isPublicAssetRequest(details.method, details.url));
         if (!allowed) {
             console.error(`[trilium-app] blocked ${details.method} ${details.url} from frame chain [${frameUrls.join(" ← ")}]`);
+        } else if (isFirstPaintGateUrl(details.url)) {
+            // The one listener `webRequest` allows per session, so the first-paint gate holds here.
+            holdFirstPaint(details.webContentsId, () => callback({ cancel: false }));
+            return;
         }
         callback({ cancel: !allowed });
     });
@@ -149,6 +167,28 @@ export function isRequestorChainTrusted(resourceType: string, frameUrls: string[
         return false;
     }
     return committed.every(isTrustedFrameUrl);
+}
+
+/**
+ * Path prefixes of the static bundle: the client (`/assets/`, `/src/`) and the PDF.js viewer
+ * (`/pdfjs/`). `apps/server/src/routes/assets.ts` mounts them without an auth check.
+ */
+const PUBLIC_ASSET_PREFIXES = [ "/assets/", "/src/", "/pdfjs/" ];
+
+/**
+ * Whether a request reads a file of the static bundle, which {@link installFrameOriginGuard}
+ * allows without a frame. Checks the path `dispatch()` hands Express, as `new URL()` resolves
+ * `..` and `%2e%2e` segments for both.
+ */
+export function isPublicAssetRequest(method: string, rawUrl: string): boolean {
+    if (method !== "GET" && method !== "HEAD") {
+        return false;
+    }
+    if (!isTriliumAppShellUrl(rawUrl)) {
+        return false;
+    }
+    const { pathname } = new URL(rawUrl);
+    return PUBLIC_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
 function isTrustedFrameUrl(frameUrl: string): boolean {

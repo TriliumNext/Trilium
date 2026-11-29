@@ -35,6 +35,7 @@ vi.mock("./image_codec.js", () => ({
 type Listener = (...args: unknown[]) => void;
 
 class FakeChild implements WorkerHandle {
+    connected = true;
     sent: { id: number; request: unknown }[] = [];
     killed = false;
     private handlers = new Map<string, Listener[]>();

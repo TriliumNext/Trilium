@@ -145,7 +145,14 @@ export function createProcessPool<Req, Res>(options: ProcessPoolOptions): Proces
             return null;
         }
 
-        const free = idle.pop();
+        let free = idle.pop();
+
+        // An idle worker can be disconnected before its exit reaches forgetIdle(); its place is
+        // freed here instead.
+        while (free && !free.handle.connected) {
+            started--;
+            free = idle.pop();
+        }
 
         if (free) {
             return free;
@@ -177,6 +184,16 @@ export function createProcessPool<Req, Res>(options: ProcessPoolOptions): Proces
 
         idle.push(worker);
         scheduleShutdown();
+    }
+
+    /** Removes a worker that died while idle, so its place goes to a fresh process. */
+    function forgetIdle(worker: PooledWorker<Res>) {
+        const index = idle.indexOf(worker);
+
+        if (index !== -1) {
+            idle.splice(index, 1);
+            started--;
+        }
     }
 
     function retire(worker: PooledWorker<Res>) {
@@ -275,6 +292,7 @@ export function createProcessPool<Req, Res>(options: ProcessPoolOptions): Proces
 
             readiness.died?.(error);
             pooled.failed?.(error);
+            forgetIdle(pooled);
         });
         handle.unref();
 

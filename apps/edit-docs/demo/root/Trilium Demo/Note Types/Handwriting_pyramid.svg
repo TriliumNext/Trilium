@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+<style>
+.edge{stroke:#111;stroke-width:2.6;stroke-linecap:round}
+.hidden{stroke:#111;stroke-width:2;stroke-dasharray:9 7;stroke-linecap:round}
+text{font-family:"DejaVu Serif",serif;font-style:italic;font-size:26px;fill:#111}
+</style>
+<line x1="70.0" y1="360.0" x2="230.0" y2="267.6" class="hidden"/><line x1="230.0" y1="267.6" x2="566.0" y2="267.6" class="hidden"/><line x1="318.0" y1="89.8" x2="230.0" y2="267.6" class="hidden"/><line x1="70.0" y1="360.0" x2="566.0" y2="267.6" class="hidden"/><line x1="406.0" y1="360.0" x2="230.0" y2="267.6" class="hidden"/><line x1="318.0" y1="89.8" x2="318.0" y2="313.8" class="hidden"/>
+<line x1="70.0" y1="360.0" x2="406.0" y2="360.0" class="edge"/><line x1="406.0" y1="360.0" x2="566.0" y2="267.6" class="edge"/><line x1="318.0" y1="89.8" x2="70.0" y2="360.0" class="edge"/><line x1="318.0" y1="89.8" x2="406.0" y2="360.0" class="edge"/><line x1="318.0" y1="89.8" x2="566.0" y2="267.6" class="edge"/>
+<circle cx="318.0" cy="313.8" r="3.5" fill="#111"/>
+<text x="309.0" y="75.8">V</text><text x="42.0" y="382.0">A</text><text x="410.0" y="386.0">B</text>
+<text x="576.0" y="275.6">C</text><text x="218.0" y="253.6">D</text><text x="309.0" y="347.8">O</text>
+</svg>

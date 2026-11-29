@@ -139,13 +139,15 @@ describe("Image API (core)", () => {
         });
 
         it.each([
-            [ "canvas", "canvas-export.svg" ],
-            [ "mermaid", "mermaid-export.svg" ],
-            [ "mindMap", "mindmap-export.svg" ]
-        ])("renders a real %s note from its SVG attachment", async (type, attachmentTitle) => {
+            [ "canvas", "application/json", "canvas-export.svg" ],
+            [ "mermaid", "application/json", "mermaid-export.svg" ],
+            [ "mindMap", "application/json", "mindmap-export.svg" ],
+            // A handwriting note is a code note of a media type of its own.
+            [ "code", "application/vnd.triliumnotes.handwriting+json", "handwriting-export.svg" ]
+        ])("renders a real %s note from its SVG attachment", async (type, mime, attachmentTitle) => {
             const noteId = await createImageNote({
                 type,
-                mime: "application/json",
+                mime,
                 attachments: [ { title: attachmentTitle, content: `<svg id='${type}'><script>alert(9)</script></svg>` } ]
             });
             const res = await api.get<string>(`/api/images/${noteId}/file.svg`);
@@ -313,6 +315,18 @@ describe("Image API (core)", () => {
             cls.init(() => {
                 expect(becca.getNoteOrThrow(noteId).getOwnedLabelValue("originalFileName")).toBe("x.png");
             });
+        });
+    });
+
+    describe("cancelImageCompression (POST /api/image-compression/:taskId/cancel)", () => {
+        it("calls off the run of that name, which then leaves every image alone", async () => {
+            const noteId = await createImageNote({ content: PNG_BYTES });
+
+            expect((await api.post("/api/image-compression/cancelledSpecRun/cancel")).status).toBe(204);
+
+            const res = await api.post<{ items: { compressed: boolean; skipReason?: string }[] }>(
+                `/api/notes/${noteId}/compress-images`, { body: { taskId: "cancelledSpecRun" } });
+            expect(res.body.items).toEqual([ expect.objectContaining({ compressed: false, skipReason: "cancelled" }) ]);
         });
     });
 

@@ -1,0 +1,52 @@
+.handwriting-container {
+    .handwriting-note-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 0;
+        height: 0;
+        transform-origin: 0 0;
+        pointer-events: none;
+    }
+
+    .handwriting-note-box {
+        position: absolute;
+        box-sizing: border-box;
+        outline: 1px solid var(--main-border-color);
+        border-radius: 4px;
+        pointer-events: none;
+
+        &.interactive {
+            cursor: default;
+            pointer-events: auto;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        &.selected {
+            outline: 2px solid var(--main-link-color, #4d99e6);
+        }
+
+        .canvas-note-embeddable {
+            border-radius: inherit;
+        }
+
+        .handwriting-note-box-ink {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .handwriting-note-box-resize {
+            position: absolute;
+            right: -6px;
+            bottom: -6px;
+            width: 16px;
+            height: 16px;
+            cursor: nwse-resize;
+            touch-action: none;
+        }
+    }
+}

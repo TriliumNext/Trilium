@@ -32,6 +32,7 @@ import IpcMessagingProvider from "./ipc_messaging_provider";
 import DesktopPlatformProvider from "./platform_provider";
 import { registerTriliumAppScheme, setupTriliumAppProtocol } from "./protocol";
 import { applyLaunchOnStartup, setupAutoLaunch, wasLaunchedHidden } from "./services/auto_launch";
+import { setupBackupLocationHandlers } from "./services/backup_location";
 import { setupCustomDictionary } from "./services/custom_dictionary";
 import { setupReferer } from "./services/referer";
 import { setupDialogHandlers } from "./services/dialog";
@@ -40,6 +41,7 @@ import { setupImportHandlers } from "./services/import";
 import {
     adoptBackupPassphrase,
     getBackupPassphrase,
+    isPassphraseSet,
     registerBackupPassphraseIpcHandlers
 } from "./services/backup_passphrase";
 import { setupOneNoteHandlers } from "./services/onenote";
@@ -153,6 +155,7 @@ export async function main() {
     setupDialogHandlers();
     registerSecurityIpcHandlers();
     registerBackupPassphraseIpcHandlers();
+    setupBackupLocationHandlers();
     setupStartupMetricsIpc();
     setupResourceDownloads();
     setupTranscriptionHandlers();
@@ -285,7 +288,7 @@ export async function main() {
         messaging,
         schema: loadCoreSchema(),
         platform: new DesktopPlatformProvider(),
-        translations: (await import("@triliumnext/server/src/services/i18n.js")).initializeTranslations,
+        translations: (await import("@triliumnext/server/src/services/i18n.js")).initializeTranslationsWithParams,
         // demo.zip is a server-owned asset; src/assets is copied to dist/assets
         // by the build script, so the same RESOURCE_DIR-relative path works in
         // both source and bundled-production modes.
@@ -298,6 +301,7 @@ export async function main() {
             {
                 allowCustomDirectory: true,
                 getPassphrase: getBackupPassphrase,
+                isPassphraseStored: isPassphraseSet,
                 setPassphrase: adoptBackupPassphrase
             }
         ),

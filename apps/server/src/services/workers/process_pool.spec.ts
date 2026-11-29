@@ -21,6 +21,8 @@ class FakeWorker implements WorkerHandle {
     sent: { id: number; request: unknown }[] = [];
     killed = false;
     unrefed = false;
+    /** Cleared by an `exit`, as Node closes a dead child's channel. */
+    connected = true;
     postError?: Error;
     private listeners = new Map<string, Listener[]>();
 
@@ -31,6 +33,10 @@ class FakeWorker implements WorkerHandle {
             throw this.postError;
         }
 
+        if (!this.connected) {
+            throw new Error("The worker's channel is closed.");
+        }
+
         this.sent.push(message as { id: number; request: unknown });
     }
 
@@ -39,6 +45,10 @@ class FakeWorker implements WorkerHandle {
     }
 
     emit(event: string, ...args: unknown[]) {
+        if (event === "exit") {
+            this.connected = false;
+        }
+
         for (const listener of this.listeners.get(event) ?? []) {
             (listener as (...values: unknown[]) => void)(...args);
         }
@@ -358,6 +368,77 @@ describe("createProcessPool", () => {
         await flush();
         workers[1].answer("2");
         await expect(second).resolves.toBe("2");
+    });
+
+    describe("a worker that dies while idle", () => {
+        /** Runs one job to completion on a pool of one worker, leaving that worker idle. */
+        async function idleWorker(pool: Awaited<ReturnType<typeof createPool>>) {
+            const first = pool.run("one");
+
+            await flush();
+
+            const [ worker ] = workers;
+
+            worker.announce();
+            await flush();
+            worker.answer("1");
+            await expect(first).resolves.toBe("1");
+
+            return worker;
+        }
+
+        it("is replaced by a fresh worker for the next job", async () => {
+            const pool = await createPool();
+            const dead = await idleWorker(pool);
+
+            dead.emit("exit", null, "SIGKILL");
+            expect(h.logs)
+                .toContain("Test Pool: worker 4000 exited unexpectedly with code SIGKILL while idle");
+
+            const next = pool.run("two");
+
+            await flush();
+            expect(dead.sent).toHaveLength(1);
+            expect(workers).toHaveLength(2);
+
+            workers[1].announce();
+            await flush();
+            workers[1].answer("2");
+            await expect(next).resolves.toBe("2");
+        });
+
+        it("is passed over once its channel has closed, and its late exit frees no extra place", async () => {
+            const pool = await createPool();
+            const dead = await idleWorker(pool);
+
+            // Node closes the channel and reports the exit in separate callbacks.
+            dead.connected = false;
+
+            const next = pool.run("two");
+
+            await flush();
+            expect(dead.sent).toHaveLength(1);
+            expect(workers).toHaveLength(2);
+
+            const fresh = workers[1];
+
+            fresh.announce();
+            await flush();
+
+            // With one worker allowed and the fresh one busy, the next job queues for it.
+            dead.emit("exit", null, "SIGKILL");
+
+            const queued = pool.run("three");
+
+            await flush();
+            expect(workers).toHaveLength(2);
+
+            fresh.answer("2");
+            await expect(next).resolves.toBe("2");
+            await flush();
+            fresh.answer("3");
+            await expect(queued).resolves.toBe("3");
+        });
     });
 
     it("never runs more jobs than maxWorkers, and serves the queue in order", async () => {

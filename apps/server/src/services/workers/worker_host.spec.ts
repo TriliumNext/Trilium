@@ -67,8 +67,10 @@ describe("default fork spawner", () => {
         child.emit("error", new Error("spawn failed"));
         expect(errors.map((error) => error.message)).toEqual([ "EPIPE", "spawn failed" ]);
 
-        // A closed channel throws synchronously.
+        // A closed channel shows in `connected` and throws synchronously.
+        expect(handle.connected).toBe(true);
         child.connected = false;
+        expect(handle.connected).toBe(false);
         expect(() => handle.postMessage({ id: 4 })).toThrow("closed");
 
         handle.unref();

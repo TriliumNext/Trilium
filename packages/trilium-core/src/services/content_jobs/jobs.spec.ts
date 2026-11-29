@@ -114,7 +114,7 @@ describe("content jobs", () => {
         cases.push([ { kind: "formatHtml", html: RICH_HTML }, () => formatHtml(RICH_HTML) ]);
         cases.push([
             { kind: "officeToHtml", bytes: rtf, mime: "application/rtf", options: {} },
-            () => convertOfficeToHtml(rtf, "application/rtf", {})
+            async () => ({ html: await convertOfficeToHtml(rtf, "application/rtf", {}) })
         ]);
 
         for (const [ job, direct ] of cases) {

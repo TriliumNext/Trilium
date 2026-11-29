@@ -16,6 +16,11 @@ export interface WorkerHandle {
     /** Undefined until the process has spawned, or when spawning failed. */
     readonly pid: number | undefined;
     /**
+     * False once the channel to the process is closed. A process that died can report its exit
+     * after its channel closed, so a pool checks this before reusing an idle worker.
+     */
+    readonly connected: boolean;
+    /**
      * Sends a structured-clone message. Throws when the channel is gone; a failure detected later
      * arrives as an `error` event.
      */
@@ -139,6 +144,9 @@ const forkSpawner: WorkerSpawner = (entryFile, { execArgv, env }) => {
     return {
         get pid() {
             return child.pid;
+        },
+        get connected() {
+            return child.connected;
         },
         postMessage(message) {
             if (!child.connected) {

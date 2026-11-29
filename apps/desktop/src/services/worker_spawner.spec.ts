@@ -104,8 +104,10 @@ describe("utilityProcessSpawner", () => {
         handle.kill();
         expect(child.kill).toHaveBeenCalled();
 
+        expect(handle.connected).toBe(true);
         child.emit("exit", 9);
         expect(exits).toEqual([ [ 9 ] ]);
+        expect(handle.connected).toBe(false);
         expect(() => handle.postMessage({ id: 4 })).toThrow("exited");
         expect(child.postMessage).toHaveBeenCalledTimes(2);
     });

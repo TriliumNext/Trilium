@@ -231,7 +231,7 @@ exports[`import golden output > enex sample: File with attachments.enex 1`] = `
               {
                 "content": "binary:3:bcbe3365e6ac95ea2c0343a2395834dd",
                 "mime": "application/octet-stream",
-                "position": 10,
+                "position": 20,
                 "role": "file",
                 "title": "attachments2",
               },
@@ -384,7 +384,7 @@ exports[`import golden output > enex sample: Formatting.enex 1`] = `
               },
             ],
             "children": [],
-            "content": "<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Task</span></label></li><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Another task</span></label></li></ul><p> </p><p> </p><p> </p><h2>Heading 1</h2><h2>Heading 2</h2><h3>Heading 3</h3><h4>Heading 4</h4><p><b>Bold</b>, <i>Italic</i>, Underline, <s>Strikethrough</s></p><p> </p><table><colgroup><col style="width:188px" /><col style="width:188px" /></colgroup><tbody><tr><td style="border-color:#ccc;border-width:1px;border-style:solid"><p>A</p></td><td style="border-color:#ccc;border-width:1px;border-style:solid"><p>B</p></td></tr><tr><td style="border-color:#ccc;border-width:1px;border-style:solid"><p>C</p></td><td style="border-color:#ccc;border-width:1px;border-style:solid"><p>D</p></td></tr></tbody></table><p> </p><blockquote><p>The quick brown fox jumps over the lazy dog.</p></blockquote><p> </p><aside class="admonition tip"><p>Callout with default icon.</p></aside><aside class="admonition note"><p>🤖 Callout with custom emoji.</p></aside><p> </p><details class="trilium-collapsible"><summary>Toggle goes here</summary><p style="padding-left:40px">Content goes here.</p></details><p><sup>superscript </sup><sub>subscript</sub></p><p> </p><p>Left align</p><p style="text-align:right">Right align</p><p style="text-align:center">Center align</p><p> </p><ul><li>Bullet<ul><li>Sub</li></ul></li><li>Another bullet</li></ul><p> </p><ol><li>Number<ol><li>Sub</li></ol></li><li>Another number</li></ol><p> </p><ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Checkbox</span></label><ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Sub</span></label></li></ul></li><li><label class="todo-list__label"><input type="checkbox" checked="checked" disabled="disabled" /><span class="todo-list__label__description">Checked</span></label></li></ul><p> </p><img src="api/attachments/<R/0/0@0>/image/Screenshot%202025-09-22%20194022.png" /><p> </p><pre><code class="language-text-x-csrc">void main() {
+            "content": "<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Task</span></label></li><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Another task</span></label></li></ul><p> </p><p> </p><p> </p><h2>Heading 1</h2><h2>Heading 2</h2><h3>Heading 3</h3><h4>Heading 4</h4><p><b>Bold</b>, <i>Italic</i>, Underline, <s>Strikethrough</s></p><p> </p><table><colgroup><col style="width:188px" /><col style="width:188px" /></colgroup><tbody><tr><td style="border-color:#ccc;border-width:1px;border-style:solid;padding:10px"><p>A</p></td><td style="border-color:#ccc;border-width:1px;border-style:solid;padding:10px"><p>B</p></td></tr><tr><td style="border-color:#ccc;border-width:1px;border-style:solid;padding:10px"><p>C</p></td><td style="border-color:#ccc;border-width:1px;border-style:solid;padding:10px"><p>D</p></td></tr></tbody></table><p> </p><blockquote><p>The quick brown fox jumps over the lazy dog.</p></blockquote><p> </p><aside class="admonition tip"><p>Callout with default icon.</p></aside><aside class="admonition note"><p>🤖 Callout with custom emoji.</p></aside><p> </p><details class="trilium-collapsible"><summary>Toggle goes here</summary><p style="padding-left:40px">Content goes here.</p></details><p><sup>superscript </sup><sub>subscript</sub></p><p> </p><p>Left align</p><p style="text-align:right">Right align</p><p style="text-align:center">Center align</p><p> </p><ul><li>Bullet<ul><li>Sub</li></ul></li><li>Another bullet</li></ul><p> </p><ol><li>Number<ol><li>Sub</li></ol></li><li>Another number</li></ol><p> </p><ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Checkbox</span></label><ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Sub</span></label></li></ul></li><li><label class="todo-list__label"><input type="checkbox" checked="checked" disabled="disabled" /><span class="todo-list__label__description">Checked</span></label></li></ul><p> </p><img src="api/attachments/<R/0/0@0>/image/Screenshot%202025-09-22%20194022.png" /><p> </p><pre><code class="language-text-x-csrc">void main() {
     printf("Hello world.\\n");
 }</code></pre><p><code>Inline code goes here</code></p><span class="math-tex">\\[e=mc^2\\]</span><p> </p><pre><code class="language-mermaid">graph TD
   Mermaid --&gt; Diagram</code></pre><p> </p><p><span style="color:rgb(192, 192, 192)">Black </span><span style="color:rgb(153, 153, 153)">Dark Gray </span><span style="color:rgb(102, 102, 102)">Another Gray </span><span style="color:rgb(51, 51, 51)">Almost white </span><span style="color:rgb(93, 20, 167)">Purple </span><span style="color:rgb(140, 0, 38)">Pink </span><span style="color:rgb(255, 21, 67)">Red</span></p><p><span style="color:rgb(255, 122, 0)">Color 1</span><span style="color:rgb(255, 21, 67)"> </span><span style="color:rgb(255, 185, 6)">Color 2</span><span style="color:rgb(255, 21, 67)"> </span><span style="color:rgb(92, 254, 195)">Color 3</span><span style="color:rgb(255, 21, 67)"> </span><span style="color:rgb(24, 94, 185)">Color 4</span><span style="color:rgb(255, 21, 67)"> </span><span style="color:rgb(44, 97, 232)">Color 5</span><span style="color:rgb(24, 94, 185)"> </span><span style="color:rgb(0, 0, 0)">Color 6</span></p>",
@@ -11271,7 +11271,7 @@ Reports Q2 FY25 Results</span></p>
               <td>
               <table class="MsoNormalTable">
                <tr>
-                <td>
+                <td style="padding:21.0pt 37.5pt 9.0pt 37.5pt">
                 <div data-block-id="5">
                 <p class="MsoNormal"><span style="color:#0B344F">IREN
                 Reports Q2 FY25 Results</span><span style="color:#0B344F"></span></p>
@@ -11493,7 +11493,7 @@ Reports Q2 FY25 Results</span></p>
               <td>
               <table class="MsoNormalTable" data-block-id="19">
                <tr>
-                <td></td>
+                <td style="height:8.55pt"></td>
                </tr>
               </table>
               </td>
@@ -11502,7 +11502,7 @@ Reports Q2 FY25 Results</span></p>
               <td>
               <table class="MsoNormalTable" data-block-id="20">
                <tr>
-                <td></td>
+                <td style="height:8.55pt"></td>
                </tr>
               </table>
               </td>
@@ -11528,7 +11528,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=43aa14c877&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/twitter-filled-dark-40.png" alt="Twitter icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -11537,7 +11537,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=da1ee71fe8&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/website-filled-dark-40.png" alt="Website icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -11546,7 +11546,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=657d6cea85&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/linkedin-filled-dark-40.png" alt="LinkedIn icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -11555,7 +11555,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=ec50a3da18&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/youtube-filled-dark-40.png" alt="YouTube icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -11633,7 +11633,7 @@ Reports Q2 FY25 Results</span></p>
             <td data-block-id="-3">
             <table class="MsoNormalTable" data-block-id="29">
              <tr>
-              <td>
+              <td style="padding:6.0pt 6.0pt 6.0pt 6.0pt">
               <div align="center">
               <table class="MsoNormalTable">
                <tr>
@@ -11647,7 +11647,7 @@ Reports Q2 FY25 Results</span></p>
                     <div align="center">
                     <table class="MsoNormalTable">
                      <tr>
-                      <td>
+                      <td style="padding:9.0pt 12.0pt 9.0pt 12.0pt">
                       <div data-block-id="27">
                       <p class="MsoNormal" align="center" style="text-align:center"><em><span style="color:#F9F3F0">Copyright
                       (C) 2025 IREN Limited. All rights reserved.</span></em><span style="color:#0B344F"></span></p>
@@ -12141,7 +12141,7 @@ Reports Q2 FY25 Results</span></p>
               <td>
               <table class="MsoNormalTable">
                <tr>
-                <td>
+                <td style="padding:21.0pt 37.5pt 9.0pt 37.5pt">
                 <div data-block-id="5">
                 <p class="MsoNormal"><span style="color:#0B344F">IREN
                 Reports Q2 FY25 Results</span><span style="color:#0B344F"></span></p>
@@ -12363,7 +12363,7 @@ Reports Q2 FY25 Results</span></p>
               <td>
               <table class="MsoNormalTable" data-block-id="19">
                <tr>
-                <td></td>
+                <td style="height:8.55pt"></td>
                </tr>
               </table>
               </td>
@@ -12372,7 +12372,7 @@ Reports Q2 FY25 Results</span></p>
               <td>
               <table class="MsoNormalTable" data-block-id="20">
                <tr>
-                <td></td>
+                <td style="height:8.55pt"></td>
                </tr>
               </table>
               </td>
@@ -12398,7 +12398,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=43aa14c877&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/twitter-filled-dark-40.png" alt="Twitter icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -12407,7 +12407,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=da1ee71fe8&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/website-filled-dark-40.png" alt="Website icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -12416,7 +12416,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=657d6cea85&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/linkedin-filled-dark-40.png" alt="LinkedIn icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -12425,7 +12425,7 @@ Reports Q2 FY25 Results</span></p>
                         <td>
                         <table class="MsoNormalTable" align="left">
                          <tr>
-                          <td>
+                          <td style="padding:2.25pt 9.0pt 2.25pt 9.0pt">
                           <p class="MsoNormal" align="center" style="text-align:center"><span><a href="https://iren.us14.list-manage.com/track/click?u=d65d3565f9cb81130e9bfb0ca&amp;id=ec50a3da18&amp;e=f5f7aeeaa6"><span><img width="32" height="32" src="https://cdn-images.mailchimp.com/icons/social-block-v3/block-icons-v3/youtube-filled-dark-40.png" alt="YouTube icon" class="mceSocialFollowImage" /></span></a></span></p>
                           </td>
                          </tr>
@@ -12503,7 +12503,7 @@ Reports Q2 FY25 Results</span></p>
             <td data-block-id="-3">
             <table class="MsoNormalTable" data-block-id="29">
              <tr>
-              <td>
+              <td style="padding:6.0pt 6.0pt 6.0pt 6.0pt">
               <div align="center">
               <table class="MsoNormalTable">
                <tr>
@@ -12517,7 +12517,7 @@ Reports Q2 FY25 Results</span></p>
                     <div align="center">
                     <table class="MsoNormalTable">
                      <tr>
-                      <td>
+                      <td style="padding:9.0pt 12.0pt 9.0pt 12.0pt">
                       <div data-block-id="27">
                       <p class="MsoNormal" align="center" style="text-align:center"><em><span style="color:#F9F3F0">Copyright
                       (C) 2025 IREN Limited. All rights reserved.</span></em><span style="color:#0B344F"></span></p>

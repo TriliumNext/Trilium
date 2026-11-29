@@ -26,7 +26,7 @@ import LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
-import type { SavedData } from "../../react/hooks";
+import type { SavedData } from "../../react/hooks/editor";
 import type { EmbedHostHistory } from "../text/embed_history";
 import { applyDrawingView, type DrawingView } from "./drawing_view";
 import { CANVAS_EXPORT_TITLE } from "./image_attachments";
@@ -379,6 +379,23 @@ describe("useCanvasPersistence saves", () => {
         const content = (post.mock.calls[0]?.[1] as { content: string }).content;
         expect(content).toContain("@media (prefers-color-scheme: dark)");
         expect(content).toContain(`<use href="#image-f1" class="trilium-drawing-bitmap"`);
+    });
+
+    it("saves no picture of a note that is no longer a canvas", async () => {
+        const { note, elements } = buildNoteWithPicture(PICTURE_TIME, PICTURE_TIME);
+        await mount(note);
+        sceneElements = elements;
+        change();
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        change();
+        await waitFor(1500);
+        expect(puts).toHaveLength(1);
+
+        // The note is converted to a handwriting note while the picture waits.
+        note.type = "code";
+        await waitFor(5000);
+        expect(exportToSvg).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
     });
 
     it("saves a pen stroke to 3 decimals", async () => {
@@ -954,6 +971,39 @@ describe("useCanvasDrawingPersistence", () => {
         editor.getUnsavedContent.mockReturnValue(JSON.stringify({ elements: loaded }));
         await reportSave();
         expect(updateScene).not.toHaveBeenCalled();
+    });
+
+    it("shows a save made elsewhere once the user picks it over the waiting changes", async () => {
+        const loaded = [ { id: "r1", type: "rectangle", version: 3, versionNonce: 1 } ];
+        const { attachment, getBlob } = buildAttachment({ elements: loaded });
+        const listeners = new Set<() => void>();
+        const editor = {
+            ...buildEditor(),
+            subscribeVersionLoaded: (listener: () => void) => {
+                listeners.add(listener);
+                return () => listeners.delete(listener);
+            }
+        };
+        showUpdatedElements();
+        await mount(attachment, editor, { rootRef: { current: document.createElement("div") } });
+        change();
+        sceneElements = loaded;
+        change();
+
+        const saved = [ { ...loaded[0], version: 4, versionNonce: 2 } ];
+        getBlob.mockResolvedValue({ content: JSON.stringify({ elements: saved }) });
+        editor.getUnsavedContent.mockReturnValue(JSON.stringify({ elements: loaded }));
+        await reportSave();
+        expect(updateScene).not.toHaveBeenCalled();
+
+        editor.getUnsavedContent.mockReturnValue(undefined);
+        expect(listeners.size).toBe(1);
+        await act(async () => {
+            for (const listener of listeners) listener();
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(updateScene).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ elements: saved }));
     });
 
     it("shows a save made elsewhere once it shows, as in a tab in the background", async () => {

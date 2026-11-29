@@ -43,6 +43,19 @@ export function sanitizeHtml(dirtyHtml: string, allowedTags?: readonly string[])
         ],
         "border-width": sizeRegex
     };
+    // A converted Word document gives cells a value for each side, in points.
+    const length = String.raw`\d+(?:\.\d+)?(?:px|em|%|pt)`;
+    const sides = (value: string) => new RegExp(String.raw`^\s*${value}(?:\s+${value}){0,3}\s*$`, "i");
+    const borderStyle = "(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)";
+    const tableCellStyles = {
+        ...tableBorderStyles,
+        "border-color": [ ...borderColorRegex, sides("#[0-9a-f]+") ],
+        "border-style": [ sides(borderStyle) ],
+        "border-width": [ sides(length) ],
+        padding: [ sides(length) ],
+        "vertical-align": [ /^\s*(top|middle|bottom)\s*$/ ],
+        height: [ new RegExp(`^\\s*${length}\\s*$`) ]
+    };
 
     // to minimize document changes, compress H
     return sanitizeHtmlCustom(dirtyHtml, {
@@ -90,6 +103,15 @@ export function sanitizeHtml(dirtyHtml: string, allowedTags?: readonly string[])
             section: {
                 "--include-note-width": sizeRegex
             },
+            // The editor's page break.
+            div: {
+                "page-break-after": [ /^\s*always\s*$/ ],
+                "page-break-before": [ /^\s*always\s*$/ ]
+            },
+            // The width of a resized aside.
+            aside: {
+                "--aside-width": sizeRegex
+            },
             img: {
                 // Allow fractional ratios too (e.g. OneNote reports 577.5×277.5 screen clippings).
                 "aspect-ratio": [ /^\d+(\.\d+)?\/\d+(\.\d+)?$/ ],
@@ -97,8 +119,8 @@ export function sanitizeHtml(dirtyHtml: string, allowedTags?: readonly string[])
                 height: sizeRegex
             },
             table: tableBorderStyles,
-            td: tableBorderStyles,
-            th: tableBorderStyles,
+            td: tableCellStyles,
+            th: tableCellStyles,
             col: {
                 width: sizeRegex
             }

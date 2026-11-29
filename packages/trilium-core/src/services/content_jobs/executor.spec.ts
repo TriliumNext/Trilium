@@ -7,7 +7,7 @@ import type BNote from "../../becca/entities/bnote.js";
 import type { ExportFormat } from "../../meta.js";
 import { CoreApiTester } from "../../test/api_tester.js";
 import { getContext } from "../context.js";
-import singleExport from "../export/single.js";
+import singleExport, { type SingleExportFormat } from "../export/single.js";
 import zipExport from "../export/zip.js";
 import enex from "../import/enex.js";
 import singleImport from "../import/single.js";
@@ -131,7 +131,7 @@ async function exportZip(note: BNote, format: ExportFormat) {
     await zipExport.exportToZip(new TaskContext("no-progress-reporting", "export", null), note.getParentBranches()[0], format, destination, false);
 }
 
-async function exportSingle(note: BNote, format: ExportFormat) {
+async function exportSingle(note: BNote, format: SingleExportFormat) {
     const response = { setHeader: () => response, send: () => response };
     await singleExport.exportSingleNote(new TaskContext("no-progress-reporting", "export", null), note.getParentBranches()[0], format,
         response as unknown as Parameters<typeof singleExport.exportSingleNote>[3]);

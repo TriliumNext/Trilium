@@ -11,7 +11,9 @@ export default class MarkdownExportProvider extends ZipExportProvider {
     async prepareContent(title: string, content: string | Uint8Array, noteMeta: NoteMeta): Promise<string | Uint8Array> {
         if (noteMeta.format === "markdown" && typeof content === "string") {
             content = this.rewriteFn(content, noteMeta);
-            content = await getContentJobExecutor().run({ kind: "htmlToMarkdown", html: content, env: this.contentEnv });
+            content = await getContentJobExecutor().run({
+                kind: "htmlToMarkdown", html: content, blockIds: "markers", env: this.contentEnv
+            });
 
             if (content.trim().length > 0 && !content.startsWith("# ")) {
                 content = `\

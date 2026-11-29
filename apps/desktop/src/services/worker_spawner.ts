@@ -34,6 +34,9 @@ export const utilityProcessSpawner: WorkerSpawner = (entryFile, { execArgv, env,
         get pid() {
             return child.pid;
         },
+        get connected() {
+            return !exited;
+        },
         postMessage(message) {
             if (exited) {
                 throw new Error("The worker has exited.");

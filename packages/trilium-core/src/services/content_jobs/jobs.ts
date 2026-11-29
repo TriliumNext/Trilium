@@ -1,10 +1,11 @@
 import { formatHtml } from "../export/format_html.js";
-import markdownExportService, { type HeaderlessTableMode } from "../export/markdown.js";
+import markdownExportService, { type ToMarkdownOptions } from "../export/markdown.js";
 import { type EnexTask, extractEnexNoteContent } from "../import/enex_converter.js";
 import markdownImportService from "../import/markdown.js";
 import { prepareNoteText, type PrepareNoteTextInput, type PreparedNoteText } from "../import/note_text.js";
 import { convertOfficeToHtml, type OfficePreviewOptions } from "../office_preview.js";
 import { sanitizeHtml } from "../sanitizer.js";
+import type { TocPassOutcome } from "../toc/epub.js";
 import type { ContentJobEnv } from "./env.js";
 
 /**
@@ -14,11 +15,17 @@ import type { ContentJobEnv } from "./env.js";
  */
 export type ContentJob =
     | { kind: "markdownToHtml"; markdown: string; title: string; obsidian?: boolean; env: ContentJobEnv }
-    | { kind: "htmlToMarkdown"; html: string; headerlessTables?: HeaderlessTableMode; env: ContentJobEnv }
+    | {
+        kind: "htmlToMarkdown";
+        html: string;
+        headerlessTables?: ToMarkdownOptions["headerlessTables"];
+        blockIds?: ToMarkdownOptions["blockIds"];
+        env: ContentJobEnv;
+    }
     | { kind: "formatHtml"; html: string }
     | { kind: "sanitizeHtml"; html: string; env: ContentJobEnv }
     | { kind: "enexNoteContent"; content: string; tasks: EnexTask[]; env: ContentJobEnv }
-    | { kind: "officeToHtml"; bytes: Uint8Array; mime: string; options: OfficePreviewOptions }
+    | { kind: "officeToHtml"; bytes: Uint8Array; mime: string; options: Omit<OfficePreviewOptions, "onTocPass"> }
     | { kind: "prepareNoteText"; input: PrepareNoteTextInput; env: ContentJobEnv };
 
 export type ContentJobKind = ContentJob["kind"];
@@ -31,8 +38,14 @@ export interface ContentJobResults {
     formatHtml: string;
     sanitizeHtml: string;
     enexNoteContent: string;
-    officeToHtml: string;
+    officeToHtml: OfficeToHtmlResult;
     prepareNoteText: PreparedNoteText;
+}
+
+/** The preview of an office document, with what the ToC pass of an EPUB did for it. */
+export interface OfficeToHtmlResult {
+    html: string;
+    tocPass?: TocPassOutcome;
 }
 
 export type ContentJobResult<J extends ContentJob> = ContentJobResults[J["kind"]];
@@ -51,11 +64,31 @@ const HANDLERS: { [K in ContentJobKind]: (job: ContentJobOf<K>) => ContentJobRes
     }),
     htmlToMarkdown: (job) => markdownExportService.toMarkdown(job.html, {
         headerlessTables: job.headerlessTables,
+        blockIds: job.blockIds,
         taskStates: job.env.taskStates
     }),
     formatHtml: (job) => formatHtml(job.html),
     sanitizeHtml: (job) => sanitizeHtml(job.html, job.env.allowedHtmlTags),
     enexNoteContent: (job) => extractEnexNoteContent(job.content, job.tasks, job.env.allowedHtmlTags),
-    officeToHtml: (job) => convertOfficeToHtml(job.bytes, job.mime, job.options),
+    officeToHtml: (job) => convertOfficeToHtmlJob(job),
     prepareNoteText: (job) => prepareNoteText(job.input, job.env)
 };
+
+async function convertOfficeToHtmlJob(job: ContentJobOf<"officeToHtml">): Promise<OfficeToHtmlResult> {
+    let tocPass: TocPassOutcome | undefined;
+    const html = await convertOfficeToHtml(job.bytes, job.mime, {
+        ...job.options,
+        onTocPass: (outcome) => {
+            tocPass = outcome;
+        }
+    });
+    return { html, tocPass: toCloneableTocPass(tocPass) };
+}
+
+/** A failed pass carries whatever was thrown, which has to survive `structuredClone`. */
+function toCloneableTocPass(tocPass: TocPassOutcome | undefined): TocPassOutcome | undefined {
+    if (tocPass?.status !== "failed" || tocPass.error instanceof Error) {
+        return tocPass;
+    }
+    return { status: "failed", error: new Error(String(tocPass.error)) };
+}
