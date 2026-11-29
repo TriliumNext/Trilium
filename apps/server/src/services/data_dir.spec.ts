@@ -496,6 +496,49 @@ describe("data_dir.ts unit tests", () => {
         });
     });
 
+    describe("#getDataDirs() w/ a document in another data directory", () => {
+        const legacyDocument = "/home/node/.local/share/trilium-data/document.db";
+        const stubFiles = (...existing: string[]) => {
+            mockFn.existsSyncMock.mockImplementation((path: string) => existing.includes(path));
+        };
+
+        beforeEach(() => {
+            resetAllMocks();
+            mockFn.osPlatformMock.mockReturnValue("linux");
+            mockFn.osHomedirMock.mockReturnValue("/home/node");
+            mockFn.pathJoinMock.mockImplementation((...parts: string[]) => parts.join("/"));
+            vi.spyOn(console, "error").mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            resetAllMocks();
+        });
+
+        it("in a container – names both directories and the mount that fixes it, and exits", () => {
+            stubFiles("/.dockerenv", legacyDocument);
+
+            const message = runUntilExit(() => getDataDirs("/home/node/trilium-data"));
+            expect(message).toContain("Trilium cannot start because its data directory, /home/node/trilium-data, "
+                + "holds no document, but /home/node/.local/share/trilium-data does.");
+            expect(message).toContain("  -v /path/on/host:/home/node/trilium-data");
+            expect(message).toContain("  -e TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data");
+        });
+
+        it("starts when the data directory has a document, the other one has none, or there is no container", () => {
+            stubFiles("/run/.containerenv", legacyDocument, "/home/node/trilium-data/document.db");
+            expect(getDataDirs("/home/node/trilium-data").DOCUMENT_PATH).toBe("/home/node/trilium-data/document.db");
+
+            stubFiles("/.dockerenv");
+            getDataDirs("/home/node/trilium-data");
+
+            stubFiles(legacyDocument);
+            getDataDirs("/srv/second-instance");
+
+            expect(console.error).not.toHaveBeenCalled();
+        });
+    });
+
     describe("createDirIfNotExisting error handling (via getTriliumDataDir case A)", () => {
         beforeEach(() => {
             resetAllMocks();
