@@ -233,6 +233,11 @@ const STEPS = {
         title: "Pull remote changes",
         desc: "pullChanges() asks for the changes after lastEntityChangeId. The server returns up to ~8 MB of them (MAX_PULL_RESPONSE_BYTES) and the count still outstanding. The client accumulates chunks up to its batch budget, prefetches the next chunk, and applies the batch in one transaction through sync_update.updateEntities()."
     },
+    "blob": {
+        label: "Blob", color: "--step-pull",
+        title: "Download a deferred blob",
+        desc: "Pulls stub blobs larger than DEFERRED_BLOB_THRESHOLD (deferBlobsOver). After a run converges, downloadDeferredBlobs() fetches their content one at a time as raw bytes and writes it into the stub row, without an entity change."
+    },
     "finished": {
         label: "Finished", color: "--step-finished",
         title: "Report the round finished",
@@ -328,6 +333,7 @@ function classify(ex) {
     if (p === "/api/sync/check") return "check";
     if (p === "/api/sync/check-entity-changes") return "check-ec";
     if (p.startsWith("/api/sync/queue-sector/")) return "queue-sector";
+    if (p.startsWith("/api/sync/blobs/")) return "blob";
     return "other";
 }
 
@@ -357,6 +363,8 @@ function gist(ex) {
         }
         case "queue-sector":
             return ex.path.split("/").slice(-2).join(" / ");
+        case "blob":
+            return ex.response?.status === 200 ? `${ex.path.split("/").pop()} · ${fmtBytes(ex.response.bytes)}` : ex.path.split("/").pop();
         default:
             return "";
     }
@@ -410,6 +418,8 @@ function renderSummary() {
     const first = exchanges[0]?.startMs ?? 0;
     const last = exchanges.reduce((m, e) => Math.max(m, e.endMs), 0);
     const repairs = exchanges.filter((e) => e.step === "queue-sector").length;
+    const blobs = exchanges.filter((e) => e.step === "blob" && e.response?.status === 200);
+    const blobBytes = blobs.reduce((n, e) => n + e.response.bytes, 0);
 
     const rows = [ ...counts.entries() ].sort((a, b) => b[1].pulled + b[1].pushed - a[1].pulled - a[1].pushed)
         .map(([ name, c ]) => `<tr><td>${esc(name)}</td><td class="num">${c.pulled}</td><td class="num">${c.pushed}</td></tr>`).join("");
@@ -420,6 +430,7 @@ function renderSummary() {
         <div class="card"><div class="value">${pulled}</div><div class="label">entity changes pulled</div></div>
         <div class="card"><div class="value">${pushed}</div><div class="label">entity changes pushed</div></div>
         <div class="card"><div class="value">${repairs}</div><div class="label">sectors re-queued</div></div>
+        <div class="card"><div class="value">${blobs.length}</div><div class="label">deferred blobs downloaded (${fmtBytes(blobBytes)})</div></div>
         ${rows ? `<div class="card"><table><tr><td class="label">entity</td><td class="label num">pulled</td><td class="label num">pushed</td></tr>${rows}</table></div>` : ""}`;
 }
 

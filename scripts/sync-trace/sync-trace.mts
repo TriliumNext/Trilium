@@ -475,8 +475,8 @@ function recordPaging(exchange: Exchange, body: Buffer) {
 
 function decodeBody(body: Buffer, headers: IncomingHttpHeaders): TraceBody {
     const contentType = headers["content-type"] ?? null;
-    if (body.length === 0) {
-        return { bytes: 0, contentType, data: null };
+    if (body.length === 0 || contentType?.startsWith("application/octet-stream")) {
+        return { bytes: body.length, contentType, data: null };
     }
     const text = body.toString("utf-8");
     let data: unknown;
