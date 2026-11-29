@@ -617,7 +617,7 @@ export class Session {
      * Waits until the counts of the session are written. A write that fails, or that does not land
      * in `timeoutMs`, ends the session as if it never began.
      *
-     * @returns whether the session may connect.
+     * @returns whether the session can connect.
      */
     async confirm(timeoutMs: number | null): Promise<boolean> {
         const isWritten = await writeWithin(this.limits, timeoutMs);
@@ -656,7 +656,7 @@ export class Session {
      * Waits until the second sign-in is written. One whose write fails or does not land in
      * `timeoutMs` is given back.
      *
-     * @returns whether the second sign-in may go out.
+     * @returns whether the second sign-in can go out.
      */
     async confirmSignIn(timeoutMs: number): Promise<boolean> {
         const isWritten = await writeWithin(this.limits, timeoutMs);

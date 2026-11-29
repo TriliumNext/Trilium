@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { makeEmailSettings, makeOAuthEmailSettings } from "../../../../test/notification_channels";
 import {
     CUSTOM_PRESET, type EmailEdit, formatServer, getEmailChange, getInitialEdit, getPresetName,
-    getSecurities, isCheckNeeded, isReplacement, isSignInNeeded, withMethod, withOAuthServer,
-    withPreset, withProvider, withRelay, withSecurity
+    getSecurities, isCheckNeeded, isReplacement, isSignInNeeded, isUnsetEdit, withMethod,
+    withOAuthServer, withPreset, withProvider, withRelay, withSecurity
 } from "./email_edit";
 
 const RELAYS = [ { host: "relay.lan", port: 25 }, { host: "::1", port: 2525 } ];
@@ -85,6 +85,22 @@ describe("a save", () => {
         ]) {
             expect(isReplacement({ ...stored, ...other }, view), JSON.stringify(other)).toBe(true);
         }
+    });
+
+    it("leaves the settings unset while none are stored and the fields are as they opened", () => {
+        const blank = getInitialEdit(UNSET);
+        expect(isUnsetEdit(blank, UNSET)).toBe(true);
+        expect(isUnsetEdit(getInitialEdit(undefined), undefined)).toBe(true);
+        for (const filled of [
+            { host: "smtp.example.com" }, { port: "587" }, { method: "oauth2" as const },
+            { password: "p" }, { network: { allowPrivate: true, allowLoopback: false } },
+            { subjectLine: "" }
+        ]) {
+            expect(isUnsetEdit({ ...blank, ...filled }, UNSET), JSON.stringify(filled))
+                .toBe(false);
+        }
+        const view = makeEmailSettings();
+        expect(isUnsetEdit(getInitialEdit(view), view)).toBe(false);
     });
 
     it("sends the whole entry with the password for a replacement", () => {

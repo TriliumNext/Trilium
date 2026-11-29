@@ -107,6 +107,11 @@ export function isReplacement(edit: EmailEdit, view: NotificationEmailView | und
     return !stored || isOtherDestination(edit, stored);
 }
 
+/** Whether no settings are stored and every field still has its initial value. */
+export function isUnsetEdit(edit: EmailEdit, view: NotificationEmailView | undefined) {
+    return !getStored(view) && isSameEdit(edit, getInitialEdit(view));
+}
+
 /**
  * The change that a save sends, or `null` when it sends none. A replacement sends the whole entry
  * with the password or the client secret; an edit sends what changed of the local network, the
@@ -324,6 +329,12 @@ function toServerFields({ host, port, security }: EmailServer) {
 
 function isSameNetwork(a: EmailNetwork, b: EmailNetwork) {
     return a.allowPrivate === b.allowPrivate && a.allowLoopback === b.allowLoopback;
+}
+
+function isSameEdit(a: EmailEdit, b: EmailEdit) {
+    return (Object.keys(a) as (keyof EmailEdit)[]).every((key) => (key === "network"
+        ? isSameNetwork(a.network, b.network)
+        : a[key] === b[key]));
 }
 
 function isAt(relay: EmailRelay, edit: EmailEdit) {

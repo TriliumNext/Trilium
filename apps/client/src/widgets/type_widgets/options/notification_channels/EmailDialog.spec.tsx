@@ -407,8 +407,36 @@ describe("an email channel on the forwarding instance", () => {
         expect(onChanged).toHaveBeenCalledTimes(1);
         expect(button(dialog, "remove-email-settings")).toBeNull();
         expect(textBox(dialog, "email-host")?.value).toBe("");
-        expect(textBox(dialog, "email-password")?.required).toBe(true);
+        expect(textBox(dialog, "email-password")?.required).toBe(false);
+        expect(dialog.textContent).not.toContain("notification_channels.email_password_set");
     });
+
+    it("saves the title and the settings of a channel without mail settings alone",
+        async () => {
+            backend.state.routes[GET_EMAIL] = UNSET;
+            const { dialog, onClosed } = await openDialog(makeEmailChannel({
+                isAddressSet: false, state: "enabled", activationId: "a1"
+            }));
+            const required = () => [
+                "email-host", "email-user", "email-password", "email-from-address", "email-to"
+            ].map((name) => textBox(dialog, name)?.required);
+            expect(required()).toEqual([ false, false, false, false, false ]);
+
+            // Once a field is filled in, every field is required until it is empty again.
+            await type(textBox(dialog, "email-host"), "smtp.example.com");
+            expect(required()).toEqual([ true, true, true, true, true ]);
+            await type(textBox(dialog, "email-host"), "");
+            expect(required()).toEqual([ false, false, false, false, false ]);
+
+            await type(textBox(dialog, "email-title"), "Pager");
+            await choose(select(dialog, "notification-channel-protected-notes"), "public");
+            await submit(dialog);
+            expect(sentRoutes()).toEqual([
+                "PATCH notification-channels/e1", "PATCH notification-channels/e1/settings"
+            ]);
+            expect(bodies("PATCH notification-channels/e1")).toEqual([ { title: "Pager" } ]);
+            expect(onClosed).toHaveBeenCalled();
+        });
 
     it("offers no sign-in only where the host names a relay, with a choice among them",
         async () => {
@@ -947,6 +975,26 @@ describe("an email channel with OAuth 2.0", () => {
         await nextPoll();
         expect(bodies(GET_SIGN_IN)).toHaveLength(3);
         expect(document.querySelector(".modal.email-dialog")).toBeNull();
+    });
+
+    it("drops a first read of the sign-in that ends after a sign-in started", async () => {
+        const first = gate({ status: "none" });
+        backend.state.routes[GET_EMAIL] = SIGNED_OUT;
+        backend.state.routes[GET_SIGN_IN] = answersInTurn(() => first.promise,
+            makeDeviceSignIn());
+        backend.state.routes[START_SIGN_IN] = makeDeviceSignIn();
+        const { dialog } = await openDialog(makeEmailChannel());
+        await act(async () => button(dialog, "start-email-sign-in")?.click());
+        await settle();
+        expect(dialog.querySelector(".email-device-code")?.textContent).toBe("ABCD-EFGH");
+
+        await act(async () => first.release());
+        await settle();
+        expect(dialog.querySelector(".email-device-code")?.textContent).toBe("ABCD-EFGH");
+        expect(button(dialog, "cancel-email-sign-in")).not.toBeNull();
+        // The dialog still follows the sign-in.
+        await nextPoll();
+        expect(bodies(GET_SIGN_IN)).toHaveLength(2);
     });
 
     it("says why the settings cannot be read again once a sign-in is done", async () => {

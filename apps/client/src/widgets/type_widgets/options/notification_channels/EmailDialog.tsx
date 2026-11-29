@@ -37,7 +37,8 @@ import { ChannelSettingsFields, getSettingsChange, useChannelSettings } from "./
 import {
     CUSTOM_PRESET, EMAIL_PRESETS, type EmailEdit, type EmailMethod, formatServer,
     getEmailChange, getInitialEdit, getPresetName, getSecurities, isCheckNeeded, isReplacement,
-    isSignInNeeded, withMethod, withOAuthServer, withPreset, withProvider, withRelay, withSecurity
+    isSignInNeeded, isUnsetEdit, withMethod, withOAuthServer, withPreset, withProvider, withRelay,
+    withSecurity
 } from "./email_edit";
 
 type CheckState =
@@ -84,6 +85,8 @@ export default function EmailDialog({
     const { view, edit } = mail;
     // Set while the fields of the mail settings show: on the forwarding instance, once read.
     const host = isForwarding && !loadError ? mail.host : undefined;
+    // A new channel needs its mail settings. A channel that exists can be saved without them.
+    const isMailUnset = !!channelId && isUnsetEdit(edit, view);
     const signIn = useSignInState(channelId, view, (id) => {
         void mail.refreshView(id);
         onChanged();
@@ -95,7 +98,9 @@ export default function EmailDialog({
         }
         setNotice(undefined);
         setCheck(undefined);
-        const change = host ? getEmailChange(edit, view, host.isNetworkAllowed) : null;
+        const change = host && !isMailUnset
+            ? getEmailChange(edit, view, host.isNetworkAllowed)
+            : null;
         const { method } = edit;
 
         setIsBusy(true);
@@ -269,6 +274,7 @@ export default function EmailDialog({
                     view={view}
                     host={host}
                     edit={edit}
+                    isRequired={!isMailUnset}
                     isKeyUnprotected={isKeyUnprotected}
                     isBusy={isBusy}
                     signIn={channelId ? getSignInControls(channelId) : null}
@@ -368,7 +374,8 @@ function useSignInState(
         let isCancelled = false;
         getEmailSignIn(channelId).then((loaded) => {
             if (!isCancelled) {
-                setState(loaded);
+                // `show()` can set a newer state while the read runs.
+                setState((current) => current ?? loaded);
             }
         }, () => undefined);
         return () => {
@@ -438,6 +445,8 @@ interface MailSettingsFieldsProps {
     view: NotificationEmailView | undefined;
     host: NotificationEmailHostView;
     edit: EmailEdit;
+    /** Whether the fields must be filled in before a save. */
+    isRequired: boolean;
     isKeyUnprotected: boolean;
     isBusy: boolean;
     /** The sign-in of the channel, or `null` before the channel exists. */
@@ -463,7 +472,9 @@ function MailSettingsFields(props: MailSettingsFieldsProps) {
  * A provider's mail server or the user's, a mail server of the provider for OAuth 2.0, or a relay
  * that the host names, and its security.
  */
-function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFieldsProps) {
+function ServerCard({
+    host, edit, isRequired, isBusy, onChange, onRemove
+}: MailSettingsFieldsProps) {
     const isRelay = edit.method === "none";
     const isOAuth = edit.method === "oauth2";
 
@@ -489,7 +500,7 @@ function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFiel
                     description={t("notification_channels.email_relay_description")}
                 >
                     <FormSelect
-                        required
+                        required={isRequired}
                         values={getRelayChoices(host.relays, edit)}
                         keyProperty="value"
                         titleProperty="label"
@@ -533,7 +544,7 @@ function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFiel
                     label={t("notification_channels.email_host")}
                 >
                     <FormTextBox
-                        required
+                        required={isRequired}
                         autocomplete="off"
                         spellcheck={false}
                         placeholder="smtp.example.com"
@@ -544,7 +555,7 @@ function ServerCard({ host, edit, isBusy, onChange, onRemove }: MailSettingsFiel
                 <OptionCardSection name="email-port" label={t("notification_channels.email_port")}>
                     <FormTextBox
                         type="number"
-                        required
+                        required={isRequired}
                         allowEmpty
                         min={1}
                         max={MAX_PORT}
@@ -644,7 +655,7 @@ function SignInCard(props: SignInCardProps) {
 
 /** The account of a password, with what the password should be. */
 function PasswordFields(props: SignInCardProps) {
-    const { view, host, edit, isKeyUnprotected, isReplacing, onChange } = props;
+    const { view, host, edit, isRequired, isKeyUnprotected, isReplacing, onChange } = props;
     const signIn = view?.signIn;
     const isPasswordKept = !isReplacing && signIn?.method === "password" && signIn.hasPassword;
 
@@ -655,7 +666,7 @@ function PasswordFields(props: SignInCardProps) {
             label={t("notification_channels.email_user")}
         >
             <FormTextBox
-                required
+                required={isRequired}
                 autocomplete="off"
                 spellcheck={false}
                 currentValue={edit.user}
@@ -675,7 +686,7 @@ function PasswordFields(props: SignInCardProps) {
             <FormTextBox
                 type="password"
                 autocomplete="new-password"
-                required={!isPasswordKept}
+                required={isRequired && !isPasswordKept}
                 currentValue={edit.password}
                 onChange={(password) => onChange({ ...edit, password })}
             />
@@ -710,7 +721,9 @@ function PasswordFields(props: SignInCardProps) {
  * provider, and the state of the sign-in.
  */
 function OAuthFields(props: SignInCardProps) {
-    const { view, host, edit, isKeyUnprotected, isReplacing, isBusy, signIn, onChange } = props;
+    const {
+        view, host, edit, isRequired, isKeyUnprotected, isReplacing, isBusy, signIn, onChange
+    } = props;
     const stored = view?.signIn?.method === "oauth2" ? view.signIn : undefined;
     const isSecretKept = !isReplacing && !!stored?.hasClientSecret;
     const canSignIn = !!stored && !isReplacing && !edit.clientSecret;
@@ -737,7 +750,7 @@ function OAuthFields(props: SignInCardProps) {
             description={t("notification_channels.email_oauth_user_description")}
         >
             <FormTextBox
-                required
+                required={isRequired}
                 autocomplete="off"
                 spellcheck={false}
                 currentValue={edit.user}
@@ -750,7 +763,7 @@ function OAuthFields(props: SignInCardProps) {
             label={t("notification_channels.email_client_id")}
         >
             <FormTextBox
-                required
+                required={isRequired}
                 autocomplete="off"
                 spellcheck={false}
                 maxLength={EMAIL_CLIENT_ID_MAX_LENGTH}
@@ -1048,7 +1061,7 @@ interface MessageCardProps extends MailSettingsFieldsProps {
 }
 
 /** The sender, the recipient and the subject line, with a sample of a mail. */
-function MessageCard({ view, edit, isReplacing, onChange }: MessageCardProps) {
+function MessageCard({ view, edit, isRequired, isReplacing, onChange }: MessageCardProps) {
     const changedAt = isReplacing ? undefined : view?.changedAt;
 
     return (
@@ -1059,7 +1072,7 @@ function MessageCard({ view, edit, isReplacing, onChange }: MessageCardProps) {
                 label={t("notification_channels.email_from_address")}
             >
                 <FormTextBox
-                    required
+                    required={isRequired}
                     autocomplete="off"
                     spellcheck={false}
                     currentValue={edit.fromAddress}
@@ -1089,7 +1102,7 @@ function MessageCard({ view, edit, isReplacing, onChange }: MessageCardProps) {
                     : undefined}
             >
                 <FormTextBox
-                    required
+                    required={isRequired}
                     autocomplete="off"
                     spellcheck={false}
                     currentValue={edit.to}
@@ -1103,7 +1116,7 @@ function MessageCard({ view, edit, isReplacing, onChange }: MessageCardProps) {
                 description={t("notification_channels.email_subject_line_description")}
             >
                 <FormTextBox
-                    required
+                    required={isRequired}
                     maxLength={EMAIL_LINE_MAX_LENGTH}
                     currentValue={edit.subjectLine}
                     onChange={(subjectLine) => onChange({ ...edit, subjectLine })}
