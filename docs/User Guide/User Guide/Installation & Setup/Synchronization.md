@@ -94,4 +94,4 @@ If you edit the same note on multiple instances before synchronization, Trilium 
 
 ### Hash Check
 
-After each synchronization, Trilium computes a hash of all synced data on both the client and the sync server. If there is a discrepancy, Trilium will automatically initiate a recovery mechanism to resolve the issue.
+After each synchronization that exchanged changes, Trilium computes a hash of all synced data on both the client and the sync server. If there is a discrepancy, Trilium will automatically initiate a recovery mechanism to resolve the issue.

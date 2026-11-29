@@ -81,6 +81,13 @@ export const DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES = 4 * DEFERRED_BLOB_CONCURRE
  */
 let notifiedDivergedSectors: string | null = null;
 
+/**
+ * The state of the last sync whose content check found no difference, in this process. A sync that
+ * finds the same state pushed nothing, pulled nothing and found nothing new on the sync server, so
+ * its content check is skipped.
+ */
+let lastVerifiedState: string | null = null;
+
 interface CheckResponse {
     maxEntityChangeId: number;
     entityHashes: Record<string, Record<string, string>>;
@@ -103,6 +110,8 @@ interface SyncContext {
     cookieJar: CookieJar;
     instanceId?: string;
     blobUploads?: boolean;
+    /** The highest entity change ID of the sync server at login. */
+    serverMaxEntityChangeId?: number;
 }
 
 async function sync() {
@@ -144,10 +153,16 @@ async function sync() {
 
                 await syncFinished(syncContext);
 
-                const check = await checkContentHash(syncContext, sectorAttempts);
+                if (lastVerifiedState !== null && lastVerifiedState === getSyncState(syncContext.instanceId, syncContext.serverMaxEntityChangeId)) {
+                    getLog().info("Nothing changed since the last content check, skipping it.");
 
-                unresolvableChecks.push(...check.unresolvable);
-                continueSync = check.continueSync;
+                    continueSync = false;
+                } else {
+                    const check = await checkContentHash(syncContext, sectorAttempts);
+
+                    unresolvableChecks.push(...check.unresolvable);
+                    continueSync = check.continueSync;
+                }
             } while (continueSync);
 
             if (unresolvableChecks.length > 0) {
@@ -318,6 +333,7 @@ async function doLogin(): Promise<SyncContext> {
 
     syncContext.instanceId = resp.instanceId;
     syncContext.blobUploads = resp.blobUploads === true;
+    syncContext.serverMaxEntityChangeId = resp.maxEntityChangeId;
 
     const lastSyncedPull = getLastSyncedPull();
 
@@ -717,8 +733,11 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
 
     const retryable: FailedCheck[] = [];
     const unresolvable: FailedCheck[] = [];
+    const failedChecks = contentHashService.checkContentHashes(resp.entityHashes);
 
-    for (const failedCheck of contentHashService.checkContentHashes(resp.entityHashes)) {
+    lastVerifiedState = failedChecks.length === 0 ? getSyncState(syncContext.instanceId, resp.maxEntityChangeId) : null;
+
+    for (const failedCheck of failedChecks) {
         const key = `${failedCheck.entityName}:${failedCheck.sector}`;
         const attempts = (sectorAttempts.get(key) ?? 0) + 1;
 
@@ -749,6 +768,16 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
     // Sectors that are out of attempts are reported, not retried, so they must not keep the loop
     // running — only sectors that were actually re-queued can be fixed by another round.
     return { continueSync: retryable.length > 0, unresolvable };
+}
+
+/** Identifies the sync server, how far it has come, and how far this instance has pushed and pulled. */
+function getSyncState(serverInstanceId: string | undefined, serverMaxEntityChangeId: number | undefined) {
+    return JSON.stringify([ syncOptions.getSyncServerHost(), serverInstanceId, serverMaxEntityChangeId, getLastSyncedPush(), getLastSyncedPull() ]);
+}
+
+/** Makes the next sync run its content check. */
+export function forgetVerifiedState() {
+    lastVerifiedState = null;
 }
 
 const PAGE_SIZE = 1000000;

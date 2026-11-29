@@ -16,7 +16,7 @@ import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, Re
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
-import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, serializeSyncRequestBody } from "./sync.js";
+import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, forgetVerifiedState, serializeSyncRequestBody } from "./sync.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { encodeBase64 } from "./utils/binary.js";
@@ -128,6 +128,7 @@ describe("sync service", () => {
         // that want a divergence override this.
         vi.spyOn(contentHashService, "checkContentHashes").mockReturnValue([]);
         vi.spyOn(contentHashService, "getEntityHashes").mockReturnValue({});
+        forgetVerifiedState();
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -728,6 +729,49 @@ describe("sync service", () => {
         await expect(runSync()).resolves.toEqual({ success: true });
     });
 
+    describe("skipping the content check", () => {
+        const checkCount = () => requestLog.filter((r) => r.url.endsWith("/api/sync/check")).length;
+
+        it("skips it for a sync that changed nothing since the last passing check", async () => {
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(checkCount()).toBe(1);
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(checkCount()).toBe(1);
+            expect(requestLog.filter((r) => r.url.endsWith("/api/sync/finished"))).toHaveLength(2);
+        });
+
+        it("runs it once the sync server has a new change, or this instance pushed one", async () => {
+            await runSync();
+
+            // Another client pushed to the sync server.
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 3 };
+            config.check = [ { maxEntityChangeId: 3, entityHashes: {} } ];
+            config.changed = [ { entityChanges: [], lastEntityChangeId: 3, outstandingPullCount: 0 } ];
+            await runSync();
+            expect(checkCount()).toBe(2);
+            await runSync();
+            expect(checkCount()).toBe(2);
+
+            cls.init(() => notes.createNewNote({ parentNoteId: "root", title: "pushed", content: "<p>x</p>", type: "text" }));
+            await runSync();
+            expect(checkCount()).toBe(3);
+        });
+
+        it("runs it again after a check that found a difference, even with nothing changed", async () => {
+            vi.spyOn(consistencyChecks, "runEntityChangesChecks").mockImplementation(() => {});
+            vi.spyOn(entityChangesService, "addEntityChangesForSector").mockImplementation(() => {});
+            vi.spyOn(ws, "syncHashCheckFailed").mockImplementation(() => {});
+            vi.mocked(contentHashService.checkContentHashes).mockReturnValue([ { entityName: "notes", sector: "c" } ]);
+            await expect(runSync()).resolves.toMatchObject({ success: false });
+            const checksAfterFailure = checkCount();
+
+            vi.mocked(contentHashService.checkContentHashes).mockReturnValue([]);
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(checkCount()).toBe(checksAfterFailure + 1);
+        });
+    });
+
     it("re-queues failed sectors when content hashes diverge", async () => {
         // First content check diverges (one failed sector), the next converges.
         vi.mocked(contentHashService.checkContentHashes).mockReturnValueOnce([{ entityName: "notes", sector: "a" }]);
@@ -867,7 +911,8 @@ describe("sync service", () => {
             vi.mocked(contentHashService.checkContentHashes).mockReturnValue([]);
             await expect(runSync()).resolves.toEqual({ success: true });
 
-            // A divergence that comes back after a healthy sync is worth reporting again.
+            // A divergence that comes back with a later change is worth reporting again.
+            cls.init(() => notes.createNewNote({ parentNoteId: "root", title: "later change", content: "<p>x</p>", type: "text" }));
             vi.mocked(contentHashService.checkContentHashes).mockReturnValue([{ entityName: "notes", sector: "b" }]);
             await expect(runSync()).resolves.toMatchObject({ success: false });
             expect(notifySpy).toHaveBeenCalledTimes(2);
