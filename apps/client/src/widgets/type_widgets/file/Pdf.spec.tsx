@@ -15,6 +15,7 @@ import type { TocDocumentContext } from "../../sidebar/CachedToCProvider";
 const spacedUpdate = vi.hoisted(() => ({ resetUpdateTimer: vi.fn(), scheduleUpdate: vi.fn(), updateNowIfNecessary: vi.fn() }));
 const readOnly = vi.hoisted(() => ({ current: false }));
 const historyStore = vi.hoisted(() => vi.fn());
+const restoreHistory = vi.hoisted(() => vi.fn<() => Window["TRILIUM_VIEW_HISTORY_STORE"]>());
 /** What the component last handed the save hook: its data getter and content-change reaction. */
 const saveOptions = vi.hoisted(() => ({ current: null as null | {
     getData(): unknown; onContentChange(blob: unknown): void;
@@ -40,7 +41,7 @@ vi.mock("../../react/hooks/editor", async (importOriginal) => ({
     }
 }));
 vi.mock("../../collections/NoteList", () => ({
-    useViewModeConfig: () => ({ config: { files: [] }, storeFn: historyStore })
+    useViewModeConfig: () => ({ config: restoreHistory(), storeFn: historyStore })
 }));
 // The viewer iframe itself is a separate component with its own spec; here it only has to hand
 // back a frame the messages can be addressed to, and report it loaded. happy-dom does not load
@@ -105,6 +106,7 @@ let contextData: Record<string, unknown>;
 
 beforeEach(() => {
     readOnly.current = false;
+    restoreHistory.mockReset().mockReturnValue({ files: [] });
     contextData = {};
     frameAddresses.length = 0;
     // The component reads the ToC route after every load of the viewer.
@@ -712,6 +714,34 @@ describe("PdfPreview", () => {
 
         act(() => render(null, container));
         expect(window.TRILIUM_PDF_VIEW_HISTORY?.["note-1|ntx-1"]).toBeUndefined();
+    });
+
+    it("opens a PDF with no saved history without publishing a parent entry", () => {
+        act(() => render(null, container));
+        delete window.TRILIUM_PDF_VIEW_HISTORY;
+        restoreHistory.mockReturnValue(undefined);
+
+        act(() => render(<PdfPreview note={NOTE} noteContext={noteContext} blob={null} componentId="cmp" isVisible />, container));
+
+        expect(container.querySelector("iframe")).not.toBeNull();
+        expect(window.TRILIUM_PDF_VIEW_HISTORY).toBeUndefined();
+    });
+
+    it("moves the parent history entry when the note or context changes", () => {
+        const otherNote = { ...NOTE, noteId: "note-2" } as FNote;
+        const history = { files: [ { fingerprint: "f", page: 7, zoom: "150", scrollLeft: 0, scrollTop: 0, rotation: 0, sidebarView: 0 } ] };
+        restoreHistory.mockReturnValue(history);
+
+        act(() => render(<PdfPreview note={otherNote} noteContext={noteContext} blob={null} componentId="cmp" isVisible />, container));
+
+        expect(window.TRILIUM_PDF_VIEW_HISTORY?.["note-1|ntx-1"]).toBeUndefined();
+        expect(window.TRILIUM_PDF_VIEW_HISTORY?.["note-2|ntx-1"]).toBe(history);
+
+        const otherContext = { ...noteContext, ntxId: null } as NoteContext;
+        act(() => render(<PdfPreview note={otherNote} noteContext={otherContext} blob={null} componentId="cmp" isVisible />, container));
+
+        expect(window.TRILIUM_PDF_VIEW_HISTORY?.["note-2|ntx-1"]).toBeUndefined();
+        expect(window.TRILIUM_PDF_VIEW_HISTORY?.["note-2|"]).toBe(history);
     });
 
     it("stores the view history and the signature library the viewer hands back", () => {
