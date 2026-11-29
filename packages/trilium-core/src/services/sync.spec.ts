@@ -1,5 +1,5 @@
 import type { EntityChange, EntityChangeRecord } from "@triliumnext/commons";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import entityConstructor from "../becca/entity_constructor.js";
@@ -993,16 +993,26 @@ describe("sync service", () => {
             expect(getRows).toHaveBeenCalledTimes(2);
         });
 
-        it("stubs a binary blob over the limit without reading its content, and sends it in full without a limit", () => {
+        /** Inserts binary blobs of the given sizes, `sync_bin_<size>`, removed after the spec. */
+        function insertBinaryBlobs(...sizes: number[]) {
             cls.init(() => {
-                getSql().execute(
-                    "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('sync_binary_blob', zeroblob(500), ?, ?)",
-                    [dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime()]
-                );
+                for (const size of sizes) {
+                    getSql().execute(
+                        "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, zeroblob(?), ?, ?)",
+                        [ `sync_bin_${size}`, size, dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime() ]
+                    );
+                }
             });
-            const change = ec({ entityName: "blobs", entityId: "sync_binary_blob" });
-            // Checked as each read returns: the record is built by changing the row read.
-            let contentRead = false;
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId LIKE 'sync_bin_%'"); });
+            return sizes.map((size) => ec({ entityName: "blobs", entityId: `sync_bin_${size}` }));
+        }
+
+        /**
+         * Records the size of every binary content a read of the SQL layer returns, checked as each
+         * read returns, since the record is built by changing the row that was read.
+         */
+        function watchContentReads() {
+            const sizesRead = new Set<number>();
             const sql = getSql();
             for (const method of [ "getRow", "getRows", "getValue" ] as const) {
                 const read = sql[method].bind(sql) as (...args: unknown[]) => unknown;
@@ -1010,20 +1020,53 @@ describe("sync service", () => {
                     const value = read(...args);
                     for (const item of Array.isArray(value) ? value : [ value ]) {
                         const content = item instanceof Uint8Array ? item : (item as { content?: unknown } | undefined)?.content;
-                        contentRead ||= content instanceof Uint8Array && content.byteLength === 500;
+                        if (content instanceof Uint8Array) {
+                            sizesRead.add(content.byteLength);
+                        }
                     }
                     return value;
                 }) as never);
             }
-            const readContent = () => contentRead;
+            return sizesRead;
+        }
+
+        it("stubs a binary blob over the limit without reading its content, and sends it in full without one", () => {
+            const [ change ] = insertBinaryBlobs(500);
+            const sizesRead = watchContentReads();
 
             const [ stubbed ] = syncService.getEntityChangeRecords([ change ], undefined, 100);
             expect(stubbed?.entity?.content).toBe("");
-            expect(readContent()).toBe(false);
+            expect(sizesRead.has(500)).toBe(false);
 
-            const [ full ] = syncService.getEntityChangeRecords([ change ]);
-            expect(full?.entity?.content).toBe(encodeBase64(new Uint8Array(500)));
-            expect(readContent()).toBe(true);
+            // A limit of 0 means none, as it does for the client.
+            for (const limit of [ undefined, 0 ]) {
+                const [ full ] = syncService.getEntityChangeRecords([ change ], undefined, limit);
+                expect(full?.entity?.content).toBe(encodeBase64(new Uint8Array(500)));
+            }
+            expect(sizesRead.has(500)).toBe(true);
+            expect(getSql().getValue).not.toHaveBeenCalled();
+        });
+
+        it("reads the content of only the blobs within the response size cap", () => {
+            const changes = insertBinaryBlobs(500, 501, 502);
+
+            // Each record counts about 970 bytes: the second one crosses the cap and is the last.
+            for (const limit of [ undefined, 1_000_000 ]) {
+                const sizesRead = watchContentReads();
+                const records = syncService.getEntityChangeRecords(changes, 1000, limit);
+                expect(records.map(({ entityChange }) => entityChange.entityId)).toEqual([ "sync_bin_500", "sync_bin_501" ]);
+                expect([ ...sizesRead ].sort()).toEqual([ 500, 501 ]);
+                vi.restoreAllMocks();
+            }
+        });
+
+        it("throws for a change of an unknown entity only once the change is reached", () => {
+            const [ blob ] = insertBinaryBlobs(500);
+            const unknown = ec({ entityName: "unknown_entities" as EntityChange["entityName"], entityId: "x" });
+
+            expect(syncService.getEntityChangeRecords([ blob, unknown ], 100).map(({ entityChange }) => entityChange.entityId))
+                .toEqual([ "sync_bin_500" ]);
+            expect(() => syncService.getEntityChangeRecords([ blob, unknown ])).toThrow(/unknown_entities/);
         });
 
         it("throws when an entity type has no primary key", () => {
