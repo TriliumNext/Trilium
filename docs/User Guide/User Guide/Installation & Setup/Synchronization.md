@@ -41,7 +41,7 @@ This method is used when you already have a sync server and want to configure a 
 
 ![screenshot of the sync page](Synchronization_sync-in-progress.png)
 
-Once synchronization is complete, you will be automatically redirected to the Trilium application.
+Once the notes are synchronized, you will be automatically redirected to the Trilium application. Large images and files (over 32 KB) keep downloading in the background while you work. Until one has arrived, its note offers to open it on the sync server instead.
 
 ### Desktop-to-desktop sync
 
