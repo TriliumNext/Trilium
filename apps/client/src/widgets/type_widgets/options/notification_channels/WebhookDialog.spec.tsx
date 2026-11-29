@@ -1,6 +1,7 @@
+import VanillaCodeMirror from "@triliumnext/codemirror";
 import type { NotificationChannelView } from "@triliumnext/commons";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const backend = vi.hoisted(() => {
     const state = {
@@ -20,7 +21,8 @@ const backend = vi.hoisted(() => {
 });
 
 vi.mock("../../../../services/i18n", () => ({
-    t: (key: string, options?: object) => (options ? `${key} ${JSON.stringify(options)}` : key)
+    t: (key: string, options?: object) => (options ? `${key} ${JSON.stringify(options)}` : key),
+    translationsInitializedPromise: Promise.resolve()
 }));
 vi.mock("../../../../services/server", () => ({
     default: {
@@ -76,6 +78,11 @@ import WebhookDialog, { getSecretChange } from "./WebhookDialog";
 const SECRET_ROUTE = "notification-channels/w1/secret";
 const PUT_SECRET = `PUT ${SECRET_ROUTE}`;
 
+// Loads the module of the lazy template editor once, so a test waits only for the editor to render.
+beforeAll(async () => {
+    await import("../../code/Code");
+});
+
 beforeEach(() => {
     backend.state.calls = [];
     backend.state.routes = {
@@ -95,7 +102,7 @@ describe("a webhook on the forwarding instance", () => {
         const dialog = await openDialog(makeWebhook({ config: { template: "{}" } }));
         const template = "{\n    \"message\": \"{{title}}\"\n}";
         expect(dialog.textContent).not.toContain("notification_channels.template_needs_address");
-        await type(templateBox(dialog), template);
+        await typeTemplate(dialog, template);
         expect(dialog.textContent).toContain("notification_channels.template_needs_address");
         await submit(dialog);
 
@@ -202,6 +209,9 @@ describe("a webhook on the forwarding instance", () => {
         await type(dialog.querySelector("input[name=\"webhook-headers-name\"]"), "X-Priority");
         await type(dialog.querySelector("input[name=\"webhook-headers-value\"]"), "high");
         await act(async () => button(dialog, "webhook-headers-add")?.click());
+        const lastSection = nestedSections(dialog, "webhook-headers").at(-1);
+        expect(lastSection?.querySelector("input[name=\"webhook-headers-name\"]"))
+            .toBeInstanceOf(HTMLInputElement);
         expect(entryNames(dialog, "webhook-headers")).toEqual([ "Authorization", "X-Priority" ]);
 
         for (const entryName of [ "X-Priority", "Authorization" ]) {
@@ -218,14 +228,21 @@ describe("a webhook on the forwarding instance", () => {
         ]);
     });
 
-    it("starts from a known receiver's template, and names the values it lacks", async () => {
+    it("offers templates while the box is empty, and names the values one lacks", async () => {
         const dialog = await openDialog(makeWebhook());
-        await act(async () => button(dialog, "webhook-template-pushover")?.click());
+        const editor = await templateEditor(dialog);
+        await vi.waitFor(() => expect(editor.contentDOM.dataset.language).toBe("json"));
+        expect(starters(dialog)).toBeInstanceOf(HTMLElement);
 
-        expect(templateBox(dialog)?.value).toContain("\"token\": \"{{secret.token}}\"");
-        expect(templateBox(dialog)?.value).toContain("\"user\": \"{{secret.user}}\"");
+        await act(async () => button(dialog, "webhook-template-pushover")?.click());
+        expect(editor.state.doc.toString()).toContain("\"token\": \"{{secret.token}}\"");
+        expect(editor.state.doc.toString()).toContain("\"user\": \"{{secret.user}}\"");
         expect(dialog.querySelector(".webhook-template-missing")?.textContent)
             .toContain("\"names\":\"user\"");
+        expect(starters(dialog)).toBeNull();
+
+        await typeTemplate(dialog, "");
+        expect(starters(dialog)).toBeInstanceOf(HTMLElement);
     });
 
     it("adds a webhook, then enters its address under the new ID", async () => {
@@ -265,7 +282,7 @@ describe("a webhook on another instance", () => {
         const template = "{\"message\": \"{{title}}\"}";
         const dialog = await openDialog(makeWebhook({ config: { template } }), false);
 
-        expect(templateBox(dialog)).toBeNull();
+        expect(dialog.querySelector(".webhook-template-box")).toBeNull();
         expect(dialog.querySelector(".webhook-template-text code")?.textContent).toBe(template);
         expect(dialog.textContent).toContain("notification_channels.address_set_elsewhere");
         // No field of this dialog takes a secret here.
@@ -347,25 +364,58 @@ function textBox(container: HTMLElement, name: string) {
     return container.querySelector<HTMLInputElement>(`input[id^="${name}"]`);
 }
 
-function templateBox(container: HTMLElement) {
-    return container.querySelector<HTMLTextAreaElement>("textarea.webhook-template-text");
+/** The editor of the body template, once its module has loaded. */
+async function templateEditor(container: HTMLElement) {
+    return await vi.waitFor(() => {
+        const element = container.querySelector<HTMLElement>(".webhook-template-box .cm-editor");
+        const editor = element && VanillaCodeMirror.findFromDOM(element);
+        if (!editor) {
+            throw new Error("The template editor has not loaded");
+        }
+        return editor;
+    });
+}
+
+async function typeTemplate(container: HTMLElement, template: string) {
+    const editor = await templateEditor(container);
+    await act(async () => editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: template }
+    }));
+}
+
+/** The templates to start from, inside the box of the template. */
+function starters(container: HTMLElement) {
+    return container.querySelector(".webhook-template-box > .webhook-template-starters");
+}
+
+/** The nested sections under the option row of `name`: one per entry, then the one adding one. */
+function nestedSections(container: HTMLElement, name: string) {
+    const sections: Element[] = [];
+    let section = container.querySelector(`.${name}`)?.nextElementSibling;
+    while (section?.classList.contains("tn-card-section-nested")) {
+        sections.push(section);
+        section = section.nextElementSibling;
+    }
+    return sections;
 }
 
 function entryNames(container: HTMLElement, name: string) {
-    return [ ...container.querySelectorAll(`.${name} .webhook-secret-entry code`) ]
-        .map((code) => code.textContent);
+    return nestedSections(container, name).flatMap((section) => {
+        const code = section.querySelector("code");
+        return code ? [ code.textContent ] : [];
+    });
 }
 
 function entryRow(container: HTMLElement, name: string, entryName: string) {
-    return [ ...container.querySelectorAll(`.${name} .webhook-secret-entry`) ]
-        .find((row) => row.querySelector("code")?.textContent === entryName);
+    return nestedSections(container, name)
+        .find((section) => section.querySelector("code")?.textContent === entryName);
 }
 
 function credentialsBoxes() {
     return [ ...document.querySelectorAll<HTMLInputElement>(".credentials-modal input") ];
 }
 
-async function type(field: HTMLInputElement | HTMLTextAreaElement | null, value: string) {
+async function type(field: HTMLInputElement | null, value: string) {
     if (!field) {
         throw new Error("No field");
     }

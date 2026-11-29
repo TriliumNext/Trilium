@@ -1,5 +1,6 @@
 import "./WebhookDialog.css";
 
+import type VanillaCodeMirror from "@triliumnext/codemirror";
 import type {
     NotificationChannelSecretPutRequest, NotificationChannelSecretView, NotificationChannelView,
     NotificationForwardingState, NotificationWebhookNetwork
@@ -7,6 +8,7 @@ import type {
 import {
     NOTIFICATION_TEMPLATE_FIELDS, WEBHOOK_MAX_HEADERS, WEBHOOK_MAX_VALUES
 } from "@triliumnext/commons/src/lib/notification_channels.js";
+import { lazy, Suspense } from "preact/compat";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../../services/i18n";
@@ -21,7 +23,6 @@ import Button from "../../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../../react/Card";
 import CodeBlock from "../../../react/CodeBlock";
 import FormCheckbox from "../../../react/FormCheckbox";
-import FormTextArea from "../../../react/FormTextArea";
 import FormTextBox from "../../../react/FormTextBox";
 import HelpButton from "../../../react/HelpButton";
 import Modal from "../../../react/Modal";
@@ -173,8 +174,7 @@ export default function WebhookDialog({
             <Card className="webhook-general">
                 <OptionCardSection
                     name="webhook-title"
-                    stacked
-                    label={t("notification_channels.webhook_title")}
+                    label={t("notification_channels.channel_title")}
                 >
                     <FormTextBox required currentValue={title} onChange={setTitle} />
                 </OptionCardSection>
@@ -262,26 +262,7 @@ function TemplateCard({ template, isEditable, availableValues, onChange }: Templ
         >
             <CardSection>
                 {isEditable ? <>
-                    <FormTextArea
-                        className="webhook-template-text"
-                        rows={10}
-                        spellcheck={false}
-                        placeholder={t("notification_channels.template_placeholder")}
-                        currentValue={template}
-                        onChange={onChange}
-                    />
-                    <div className="webhook-template-starters">
-                        <span>{t("notification_channels.template_start_from")}</span>
-                        {WEBHOOK_TEMPLATES.map(({ name, text }) => (
-                            <Button
-                                key={name}
-                                name={`webhook-template-${name}`}
-                                size="micro"
-                                text={t(`notification_channels.template_${name}`)}
-                                onClick={() => onChange(text)}
-                            />
-                        ))}
-                    </div>
+                    <TemplateEditor template={template} onChange={onChange} />
                     {missingValues.length > 0 && (
                         <p className="webhook-template-missing">
                             {t("notification_channels.template_missing_values", {
@@ -292,13 +273,72 @@ function TemplateCard({ template, isEditable, availableValues, onChange }: Templ
                 </> : <>
                     <p>{t("notification_channels.template_set_elsewhere")}</p>
                     {template
-                        ? <CodeBlock className="webhook-template-text" code={template} wrap />
+                        ? <CodeBlock
+                            className="webhook-template-text"
+                            code={template}
+                            mimeType="application/json"
+                            wrap
+                        />
                         : <p>{t("notification_channels.template_default")}</p>}
                 </>}
             </CardSection>
         </Card>
     );
 }
+
+interface TemplateEditorProps {
+    template: string;
+    onChange(template: string): void;
+}
+
+/** The template as JSON code, with the templates to start from at the bottom of an empty box. */
+function TemplateEditor({ template, onChange }: TemplateEditorProps) {
+    // `CodeEditor` replaces its document whenever `content` changes, so it only receives the
+    // template the dialog opens with.
+    const [ initialTemplate ] = useState(template);
+    const editorRef = useRef<VanillaCodeMirror>(null);
+
+    // The editor owns its document, so the template reaches `onChange` through
+    // `onContentChanged`, as a change that can be undone.
+    function startFrom(text: string) {
+        editorRef.current?.setText(text);
+        editorRef.current?.focus();
+    }
+
+    return (
+        <div className="webhook-template-box form-control tn-input-field">
+            <Suspense fallback={null}>
+                <CodeEditor
+                    ntxId={null}
+                    editorRef={editorRef}
+                    content={initialTemplate}
+                    mime="application/json"
+                    lineWrapping
+                    placeholder={t("notification_channels.template_placeholder")}
+                    onContentChanged={() => onChange(editorRef.current?.getText() ?? "")}
+                />
+                {!template && (
+                    <div className="webhook-template-starters">
+                        <span>{t("notification_channels.template_start_from")}</span>
+                        {WEBHOOK_TEMPLATES.map(({ name, text }) => (
+                            <Button
+                                key={name}
+                                name={`webhook-template-${name}`}
+                                size="micro"
+                                text={t(`notification_channels.template_${name}`)}
+                                onClick={() => startFrom(text)}
+                            />
+                        ))}
+                    </div>
+                )}
+            </Suspense>
+        </div>
+    );
+}
+
+/** The code editor, loaded only once the dialog shows a template to edit. */
+const CodeEditor = lazy(() => import("../../code/Code")
+    .then(({ CodeEditor: editor }) => ({ default: editor })));
 
 interface AddressCardProps {
     secret: NotificationChannelSecretView | undefined;
@@ -336,7 +376,6 @@ function AddressCard({
         >
             <OptionCardSection
                 name="webhook-url"
-                stacked
                 label={t("notification_channels.url")}
                 description={isSet
                     ? t("notification_channels.url_set", {
@@ -365,7 +404,6 @@ function AddressCard({
 
             <OptionCardSection
                 name="webhook-address-label"
-                stacked
                 label={t("notification_channels.address_label")}
                 description={t("notification_channels.address_label_description")}
             >
@@ -400,7 +438,6 @@ function AddressCard({
 
             <OptionCardSection
                 name="webhook-signing-secret"
-                stacked
                 label={t("notification_channels.signing_secret")}
                 description={keptSecret?.hasSigningSecret
                     ? t("notification_channels.signing_secret_set")
@@ -503,13 +540,12 @@ function SecretEntries({ name, label, description, names, changes, onChange }: S
     return (
         <OptionCardSection
             className={`webhook-secret-entries ${name}`}
-            stacked
             label={label}
             description={description}
-        >
-            <div className="webhook-secret-entry-list">
+            subSectionsVisible
+            subSections={<>
                 {shownNames.map((entryName) => (
-                    <div key={entryName} className="webhook-secret-entry">
+                    <CardSection key={entryName} className="webhook-secret-entry">
                         <code>{markBidiControls(entryName)}</code>
                         <span className="webhook-secret-entry-state">
                             {getEntryState(changes[entryName], names.includes(entryName))}
@@ -520,9 +556,9 @@ function SecretEntries({ name, label, description, names, changes, onChange }: S
                             text={t("notification_channels.entry_delete")}
                             onClick={() => remove(entryName)}
                         />
-                    </div>
+                    </CardSection>
                 ))}
-                <div className="webhook-secret-entry-new">
+                <CardSection className="webhook-secret-entry-new">
                     <FormTextBox
                         name={`${name}-name`}
                         placeholder={t("notification_channels.entry_name")}
@@ -546,9 +582,9 @@ function SecretEntries({ name, label, description, names, changes, onChange }: S
                         disabled={!newName.trim() || !newValue}
                         onClick={add}
                     />
-                </div>
-            </div>
-        </OptionCardSection>
+                </CardSection>
+            </>}
+        />
     );
 }
 

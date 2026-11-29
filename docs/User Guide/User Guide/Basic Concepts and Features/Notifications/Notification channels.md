@@ -10,8 +10,8 @@ An email channel sends each notification as a plain text email, through the mail
 A webhook sends each notification to a web address. Many push services accept them, for example ntfy and Pushover.
 
 1.  Go to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Notifications_ and find the _Channels_ card. If you use a sync server, open Trilium on the server in a browser and set up the webhook there: only the server keeps the address of a webhook.
-2.  Press <span class="tn-icon bx bx-git-repo-forked bx-rotate-90"></span> _Add webhook..._ and enter a _Title_.
-3.  Under _Body template_, press _ntfy_, _Pushover_ or _Generic JSON_ to start from a template, or leave it empty to send the notification as JSON. See _Writing a body template_ below.
+2.  Press <span class="tn-icon bx bx-git-repo-forked bx-rotate-90"></span> _Add webhook..._ and enter a _Channel title_.
+3.  Under _Body template_, press _ntfy_, _Pushover_ or _Generic JSON_ to start from a template, or leave it empty to send the notification as JSON. The buttons show while the template is empty. See _Writing a body template_ below.
 4.  Under _Address_, enter the _URL_ of the service. Put access tokens and other credentials in _Headers_ or _Secret values_, never in the template: the template syncs to all your devices, while the address and its credentials stay in the <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a> of the device where you enter them.
 5.  Press _Save_.
 6.  Turn on the switch of the new webhook. In the dialog, check the _Grace time_ and _Protected notes_ settings, and press _Enable_.

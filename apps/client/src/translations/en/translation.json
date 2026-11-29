@@ -5741,7 +5741,6 @@
     "runs_on_built_in": "Sends from the backend of the forwarding instance.",
     "add_webhook_title": "Add webhook",
     "webhook_default_title": "Webhook",
-    "webhook_title": "Title",
     "template": "Body template",
     "template_description": "The JSON template of the body that the webhook sends.",
     "template_placeholder": "Empty: the webhook sends the notification as JSON.",

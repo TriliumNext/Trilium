@@ -28,7 +28,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../../services/i18n", () => ({
-    t: (key: string, options?: object) => (options ? `${key} ${JSON.stringify(options)}` : key)
+    t: (key: string, options?: object) => (options ? `${key} ${JSON.stringify(options)}` : key),
+    translationsInitializedPromise: Promise.resolve()
 }));
 vi.mock("../../../../services/server", () => ({
     default: {
