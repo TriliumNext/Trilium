@@ -11,7 +11,7 @@ import { gfm, serializeStructuralHtml, type TableBlockId } from "@triliumnext/tu
 import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
 import Turnish, { type Rule } from "turnish";
 
-import { getTaskStates } from "../task_states.js";
+import { getDefaultTaskStates } from "../content_jobs/env.js";
 import { escapeHtml } from "../utils/index.js";
 
 /** One converter per headerless-table mode, built lazily and reused across invocations. */
@@ -32,6 +32,8 @@ export type HeaderlessTableMode = "keepHtml" | "emptyHeader";
 
 export interface ToMarkdownOptions {
     headerlessTables?: HeaderlessTableMode;
+    /** Defaults to the task states of the `_taskStates` subtree. */
+    taskStates?: TaskStateDef[];
     /**
      * Whether the block ids of the note are written as block markers, so that the Markdown keeps
      * them ("markers"), or left out ("drop", the default), as on the clipboard.
@@ -83,7 +85,7 @@ const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
 ];
 
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
-    currentTaskStates = getTaskStates();
+    currentTaskStates = options.taskStates ?? getDefaultTaskStates();
     isWritingBlockMarkers = options.blockIds === "markers";
 
     const headerlessTables = options.headerlessTables ?? "keepHtml";

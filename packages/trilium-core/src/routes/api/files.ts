@@ -7,11 +7,11 @@ import becca from "../../becca/becca";
 import type BAttachment from "../../becca/entities/battachment";
 import type BNote from "../../becca/entities/bnote";
 import appInfo from "../../services/app_info.js";
+import { getContentJobExecutor } from "../../services/content_jobs/executor.js";
 import noteService from "../../services/notes.js";
-import { convertOfficeToHtml, convertXlsxToWorkbook } from "../../services/office_preview.js";
+import { assertOfficePreviewable, convertXlsxToWorkbook } from "../../services/office_preview.js";
 import { getPlatform } from "../../services/platform.js";
 import protected_session from "../../services/protected_session";
-import type { TocPassOutcome } from "../../services/toc/epub.js";
 import { getTocFormatOf, markTocHeadings } from "../../services/toc/index.js";
 import { isDev } from "../../services/utils/index.js";
 import { downloadData, downloadNoteInt } from "../helpers";
@@ -176,12 +176,9 @@ async function sendOfficePreview(req: Request, res: Response, entity: BNote | BA
     const format = getTocFormatOf(entity);
     const variant = [ trim ? "trim" : "full", format?.name ].filter(Boolean).join("-");
     await sendConversion(req, res, source, variant, "text/html; charset=utf-8", async (content) => {
-        let tocPass: TocPassOutcome | undefined;
-        const html = await convertOfficeToHtml(content, source.mime, {
-            trim,
-            onTocPass: (outcome) => {
-                tocPass = outcome;
-            }
+        const bytes = assertOfficePreviewable(content, source.mime);
+        const { html, tocPass } = await getContentJobExecutor().run({
+            kind: "officeToHtml", bytes, mime: source.mime, options: { trim }
         });
         const { blobId, isProtected } = source;
         const body = await markTocHeadings(format, html, { blobId, isProtected, content, tocPass });

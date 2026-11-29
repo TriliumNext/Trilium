@@ -1,3 +1,5 @@
+import { t } from "i18next";
+
 import type { Request } from "../../http_interface";
 import events from "../../services/events.js";
 import passwordEncryptionService from "../../services/encryption/password_encryption.js";
@@ -6,6 +8,7 @@ import ws from "../../services/ws.js";
 
 async function loginToProtectedSession(req: Request) {
     const password = req.body.password;
+    const lockGeneration = protectedSession.getLockGeneration();
 
     if (!(await passwordEncryptionService.verifyPassword(password))) {
         return {
@@ -19,6 +22,13 @@ async function loginToProtectedSession(req: Request) {
         return {
             success: false,
             message: "Unable to obtain data key."
+        };
+    }
+
+    if (protectedSession.getLockGeneration() !== lockGeneration) {
+        return {
+            success: false,
+            message: t("protected_session.locked-while-unlocking")
         };
     }
 

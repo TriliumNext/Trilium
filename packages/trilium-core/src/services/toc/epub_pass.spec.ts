@@ -9,7 +9,7 @@ import {
 } from "./epub.js";
 import { findLandings, markEpubPreview, readEpubToc, runTocPass } from "./epub_pass.js";
 import { buildEpub, xhtml } from "./fixtures/epub_books.js";
-import { getHeadingIds } from "./index.js";
+import { getHeadingIds } from "./outline.js";
 
 const EPUB_MIME = EPUB_MIME_TYPES[0];
 const SOURCE = { blobId: "blob0123456789", isProtected: false };

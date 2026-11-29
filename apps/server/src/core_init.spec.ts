@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
     loadBecca: vi.fn(),
     recalculateMaxEntityChangeId: vi.fn(),
     setupMarker: { kind: "restore" },
-    setupPlatform: { name: "server" }
+    setupPlatform: { name: "server" },
+    coreExtensions: { contentJobs: { run() {} }, search: { run() {} }, replicaSink: {} },
+    applyPostInit: vi.fn()
 }));
 
 vi.mock("@triliumnext/core", async (importOriginal) => ({
@@ -32,6 +34,10 @@ vi.mock("./sql_provider.js", () => ({
             mocks.providerConstructed();
         }
     }
+}));
+vi.mock("./services/core_extensions.js", () => ({
+    createCoreExtensions: () => mocks.coreExtensions,
+    applyPostInit: mocks.applyPostInit
 }));
 vi.mock("./services/database_restore.js", () => ({ recoverInterruptedRestore: mocks.recoverInterruptedRestore }));
 vi.mock("./services/setup_marker.js", () => ({
@@ -162,5 +168,15 @@ describe("initializeServerCore", () => {
         await vi.waitFor(() => expect(mocks.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(2));
         expect(mocks.loadBecca).toHaveBeenCalledOnce();
         expect(logInfo).toHaveBeenCalledWith("Transaction rollback dirtied the becca, forcing reload.");
+    });
+
+    it("hands core the content-job executor and the search replica, then applies them", async () => {
+        const args = await initialize();
+
+        expect(args.contentJobs).toBe(mocks.coreExtensions.contentJobs);
+        expect(args.search).toBe(mocks.coreExtensions.search);
+        expect(mocks.applyPostInit).toHaveBeenCalledExactlyOnceWith(mocks.coreExtensions);
+        expect(mocks.initializeCore.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.applyPostInit.mock.invocationCallOrder[0]);
     });
 });

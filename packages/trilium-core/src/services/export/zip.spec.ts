@@ -1420,14 +1420,17 @@ describe.skipIf(isBrowserRuntime)("zip export edge cases (real DB)", () => {
         }
     });
 
-    it("rewrites links with the function the options provide", async () => {
+    it("rewrites links with the function the options provide, in children too", async () => {
         const { note } = createNote("root", { title: "CustomRewrite", content: "<p>original</p>" });
+        const { note: child } = createNote(note.noteId, { title: "CustomRewriteChild", content: "<p>original</p>" });
 
         const { entries } = await exportSubtree(note.getParentBranches()[0], "html", {
-            customRewriteLinks: (rewriteLinks) => (content, meta) => rewriteLinks(content, meta).replace("original", "rewritten")
+            customRewriteLinks: (rewriteLinks) => (content, meta) =>
+                rewriteLinks(content, meta).replace("original", "rewritten")
         });
 
         expect(fileOf(entries, note.noteId)).toContain("rewritten");
+        expect(fileOf(entries, child.noteId)).toContain("rewritten");
     });
 
     it("reports a failure that is not an Error by its value", async () => {

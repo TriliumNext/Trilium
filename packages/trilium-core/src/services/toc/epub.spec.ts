@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 
 import { convertOfficeToHtml } from "../office_preview.js";
 import { EPUB_TOC_READER, epubTocFormat, type TocPassOutcome, TocPassRefusal } from "./epub.js";
-import { getHeadingIds, type TocFormat } from "./index.js";
+import type { TocFormat } from "./index.js";
+import { getHeadingIds } from "./outline.js";
 import { docxTocFormat, getOfficeIssueCode, odtTocFormat } from "./office.js";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");

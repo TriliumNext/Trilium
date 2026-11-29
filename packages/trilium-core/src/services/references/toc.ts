@@ -1,9 +1,8 @@
 import { MAX_TOC_DEPTH, type ReferenceTarget, type TocCache } from "@triliumnext/commons";
 
 import BAttachment from "../../becca/entities/battachment.js";
-import {
-    createLevelTracker, findTocFormat, getToc, type TocDocumentRef, type TocFormat
-} from "../toc/index.js";
+import { findTocFormat, getToc, type TocDocumentRef, type TocFormat } from "../toc/index.js";
+import { createLevelTracker } from "../toc/outline.js";
 import type { ReferenceProvider, ReferenceSource } from "./index.js";
 
 /**

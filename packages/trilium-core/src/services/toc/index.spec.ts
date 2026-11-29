@@ -24,11 +24,12 @@ import TaskContext from "../task_context.js";
 import { decodeUtf8, encodeUtf8 } from "../utils/binary.js";
 import { EPUB_TOC_READER } from "./epub.js";
 import {
-    buildToc, createLevelTracker, findTocFormat, type GeneratedToc, getToc, readCachedToc,
+    buildToc, findTocFormat, type GeneratedToc, getToc, readCachedToc,
     registerTocGenerator, saveClientToc, TOC_CACHE_ROLE, type TocDocumentRef, type TocGenerator,
     unregisterTocGenerator
 } from "./index.js";
 import { DOCX_TOC_READER, ODT_TOC_READER } from "./office.js";
+import { createLevelTracker } from "./outline.js";
 
 const PROPERTIES = { reader: PDF_TOC_READER };
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");

@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 
 import { ValidationError } from "../../errors.js";
 import { convertOfficeToHtml } from "../office_preview.js";
-import { getHeadingIds, type TocFormat } from "./index.js";
+import type { TocFormat } from "./index.js";
+import { getHeadingIds } from "./outline.js";
 import {
     DOCX_TOC_READER, docxTocFormat, getOfficeIssueCode, isOfficeInputFailure, ODT_TOC_READER,
     odtTocFormat

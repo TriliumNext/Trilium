@@ -6,7 +6,9 @@ import config from "../../services/config.js";
 import scriptService from "../../services/script.js";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
-import { isNewTemplate } from "./search";
+import type { Request, Response } from "../../http_interface";
+import { getContext } from "../../services/context.js";
+import searchRoute, { isNewTemplate } from "./search";
 
 let api: CoreApiTester;
 const UNIQUE_TOKEN = "ZzUniqueSearchTokenQwerty";
@@ -55,6 +57,15 @@ describe("Search API (core)", () => {
             query: { searchString: `  note.title *=*\n   ${token} ` }
         });
         expect(res.locals?.logSummary).toBe(`Search: note.title *=* ${token}  (returned 2 items)`);
+    });
+
+    it("leaves the log summary out where the response has no locals (standalone)", async () => {
+        const req = { query: { searchString: UNIQUE_TOKEN } } as unknown as Request;
+        const res = {} as Response;
+
+        const result = await getContext().init(() => searchRoute.search(req, res));
+        expect(result).toContain(createdNoteId);
+        expect(res.locals).toBeUndefined();
     });
 
     it("restricts a full search to the given ancestor's subtree", async () => {
@@ -106,6 +117,9 @@ describe("Search API (core)", () => {
             type: "plain"
         });
         expect(withTokens.body.error).toBeNull();
+        const count = withTokens.body.searchResultNoteIds.length;
+        expect(withTokens.locals?.logSummary)
+            .toBe(`Search: ${UNIQUE_TOKEN}  (returned ${count} items)`);
 
         // A query the parser rejects still answers 200, with the parse error in the body for the
         // client to show inline.

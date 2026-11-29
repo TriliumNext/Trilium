@@ -5,7 +5,8 @@ import { HTMLElement, type Node, parse } from "node-html-parser";
 
 import { decodeUtf8, wrapStringOrBuffer } from "../utils/binary.js";
 import { readZipPart } from "../utils/zip_records.js";
-import { createLevelTracker, getHeadingIds, type TocPreviewSource } from "./index.js";
+import type { TocPreviewSource } from "./index.js";
+import { createLevelTracker, getHeadingIds } from "./outline.js";
 import { indexElementIds, writePreviewMarks } from "./preview_marks.js";
 
 /** A heading of an office document's preview, as its table of contents reads it. */
