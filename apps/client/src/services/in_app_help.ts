@@ -53,6 +53,7 @@ export const byBlockType: Record<BlockType, string | null> = {
     collapsible: "4n4oQUVbnOxa",
     tabs: "EK2ckIZ74tbT",
     columns: "wYDzQ1fBFgfT",
+    aside: "dDYOyeOGdZRS",
     math: "YfYAtQBcfo5V",
     footnotes: "AgjCISero73a",
     footnote: "AgjCISero73a",
@@ -130,6 +131,8 @@ export type SidebarSectionId = keyof typeof bySidebarSection;
 export function getHelpUrlForNote(note: FNote | null | undefined) {
     if (note?.isMarkdown()) {
         return "6RM1Q7ppFVoj";
+    } else if (note?.isHandwriting()) {
+        return "BJCquOdYNvni";
     } else if (note && note.type !== "book" && byNoteType[note.type]) {
         return byNoteType[note.type];
     } else if (note?.hasLabel("calendarRoot")) {

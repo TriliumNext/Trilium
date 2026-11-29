@@ -12,31 +12,21 @@ import dialogService from "../../services/dialog";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { getErrorMessage, isShare } from "../../services/utils";
-import { resolveViewType, ViewTypeOptions } from "../collections/interface";
+import { ICON_MAPPINGS, resolveViewType, ViewTypeOptions } from "../collections/interface";
 import { searchTermsFor } from "../collections/search/SearchResultCard";
 import ActionButton from "../react/ActionButton";
 import { Card } from "../react/Card";
 import Dropdown from "../react/Dropdown";
 import { FormDropdownDivider, FormListItem } from "../react/FormList";
-import { useNoteContext, useNoteLabel, useNoteProperty, useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
+import { useNoteContext } from "../react/hooks/note_context";
 import Icon from "../react/Icon";
 import Modal from "../react/Modal";
 import {
     CheckBoxProperty, NumberProperty, PropertyHelp, ViewProperty, ViewPropertySection
 } from "../react/NotePropertyMenu";
 import { bookPropertiesConfig } from "./collection-properties-config";
-
-export const ICON_MAPPINGS: Record<ViewTypeOptions, string> = {
-    grid: "bx bxs-grid",
-    list: "bx bx-list-ul",
-    searchPreview: "bx bx-news",
-    calendar: "bx bx-calendar",
-    table: "bx bx-table",
-    geoMap: "bx bx-map-alt",
-    board: "bx bx-columns",
-    presentation: "bx bx-rectangle",
-    dashboard: "bx bxs-dashboard"
-};
 
 export const VIEW_TYPE_MAPPINGS: Record<ViewTypeOptions, string> = {
     grid: t("book_properties.grid"),
@@ -92,12 +82,16 @@ export const CollectionControls = createContext({ viewTypeSwitcher: true, viewOp
 /**
  * The bar above a collection that switches its view, sets its options and holds the view's own
  * controls, such as a calendar's navigation. A shared page keeps only the view's own controls, as a
- * visitor cannot change the note, and has no bar for a view without any.
+ * visitor cannot change the note, and so does a collection whose `CollectionControls` are all off.
+ * Either has no bar for a view without controls of its own, apart from a saved search outside a
+ * shared page, whose bar opens its results.
  */
 export default function CollectionProperties(props: CollectionPropertiesProps) {
-    return isShare && !props.leftChildren && !props.centerChildren && !props.rightChildren
-        ? null
-        : <CollectionPropertiesBar {...props} />;
+    const controls = useContext(CollectionControls);
+    const hasViewControls = !!(props.leftChildren || props.centerChildren || props.rightChildren);
+    const hasOwnControls = !isShare
+        && (controls.viewTypeSwitcher || controls.viewOptions || props.note.type === "search");
+    return hasViewControls || hasOwnControls ? <CollectionPropertiesBar {...props} /> : null;
 }
 
 function CollectionPropertiesBar({
@@ -326,6 +320,7 @@ export function CollectionPropertiesDialog({ className, title, show, stackable, 
     return (
         <Modal
             className={clsx("collection-properties-dialog", className)}
+            portal
             title={title}
             size="lg"
             scrollable

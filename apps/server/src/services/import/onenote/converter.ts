@@ -21,10 +21,10 @@
  * No fetch option recovers it; the only indentation Graph keeps is list nesting (ol/ul/li).
  */
 
+import { reflectLightness } from "@triliumnext/commons";
 import { sanitize, utils } from "@triliumnext/core";
+import Color, { type ColorInstance } from "color";
 import { HTMLElement, NodeType, parse } from "node-html-parser";
-
-import { parseColor, reflectLightness } from "./color.js";
 
 /**
  * The marker class the importer keys on to find OneNote file attachments (see importer.ts). The href
@@ -116,6 +116,121 @@ export function convertPageHtml(rawHtml: string): string {
     const scope = root.querySelector("body") ?? root;
 
     sortPositionedOutlines(scope);
+    convertContent(scope);
+
+    return sanitize.sanitizeHtml(scope.innerHTML);
+}
+
+/** A text box of a page: its top left corner and its width, in pixels from the corner of the page. */
+export interface PageTextBox {
+    x: number;
+    y: number;
+    width: number;
+    html: string;
+}
+
+/** An image lying on a page by itself, and the Graph URL of its picture. */
+export interface PageImage {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    url: string;
+}
+
+/** A page as OneNote lays it out, for a note that keeps the place of each text box and image. */
+export interface PageLayout {
+    /** The font size of the page in pixels, or `undefined` when the page states none. */
+    fontSize?: number;
+    texts: PageTextBox[];
+    images: PageImage[];
+}
+
+/** Where content that the page gives no position goes: the place of the first outline of a new OneNote page. */
+const DEFAULT_OUTLINE = { x: 48, y: 115, width: 624 };
+const LAYOUT_BOX_ATTRIBUTE = "data-onenote-box";
+
+/**
+ * Converts the HTML of a page as `convertPageHtml()` does, but keeps each text box and each image
+ * that lies on the page by itself apart, with its position. The text boxes are in reading order.
+ */
+export function convertPageLayout(rawHtml: string): PageLayout {
+    const root = parse(rawHtml);
+    const scope = root.querySelector("body") ?? root;
+    const fontSize = parseFontSize(parseStyle(scope.getAttribute("style")).get("font-size"));
+
+    const images: PageImage[] = [];
+    const boxes: Omit<PageTextBox, "html">[] = [];
+    for (const node of [...scope.childNodes]) {
+        if (!(node instanceof HTMLElement)) continue;
+        const style = parseStyle(node.getAttribute("style"));
+        if (!style.has("position")) continue;
+        const x = parseFloat(style.get("left") ?? "") || 0;
+        const y = parseFloat(style.get("top") ?? "") || 0;
+        const width = parseFloat(node.getAttribute("width") ?? "");
+        const height = parseFloat(node.getAttribute("height") ?? "");
+        const url = node.getAttribute("src");
+        if (node.tagName?.toLowerCase() === "img" && url && width > 0 && height > 0) {
+            images.push({ x, y, width, height, url });
+            node.remove();
+            continue;
+        }
+        // The conversion replaces some elements, so each box is found again by its index.
+        node.insertAdjacentHTML("beforebegin", `<div ${LAYOUT_BOX_ATTRIBUTE}="${boxes.length}"></div>`);
+        const wrapper = node.previousElementSibling;
+        node.remove();
+        wrapper?.appendChild(node);
+        boxes.push({ x, y, width: parseFloat(style.get("width") ?? "") || width || DEFAULT_OUTLINE.width });
+    }
+
+    convertContent(scope, true);
+    // The preview of a text box styles a table through its figure, which the text editor adds
+    // only once the box is edited.
+    for (const table of scope.querySelectorAll("table")) {
+        const parent = table.parentNode;
+        if (parent instanceof HTMLElement && parent.tagName?.toLowerCase() === "figure") continue;
+        table.insertAdjacentHTML("beforebegin", `<figure class="table">${table.toString()}</figure>`);
+        table.remove();
+    }
+
+    const texts: PageTextBox[] = [];
+    for (const wrapper of scope.querySelectorAll(`[${LAYOUT_BOX_ATTRIBUTE}]`)) {
+        const box = boxes[Number(wrapper.getAttribute(LAYOUT_BOX_ATTRIBUTE))];
+        // The outline of a text box is a `<div>`, whose content is the content of the box.
+        const [ outline, ...others ] = wrapper.childNodes.filter((node): node is HTMLElement => node instanceof HTMLElement);
+        const content = !others.length && outline?.tagName?.toLowerCase() === "div" ? outline : wrapper;
+        const html = sanitize.sanitizeHtml(content.innerHTML).trim();
+        wrapper.remove();
+        if (box && hasContent(html)) texts.push({ ...box, html });
+    }
+    const rest = sanitize.sanitizeHtml(scope.innerHTML).trim();
+    if (hasContent(rest)) texts.push({ ...DEFAULT_OUTLINE, html: rest });
+
+    texts.sort((a, b) => a.y - b.y || a.x - b.x);
+    return { ...(fontSize !== undefined && { fontSize }), texts, images };
+}
+
+/** Whether `html` shows something: text, or an element that needs none, such as an image. */
+function hasContent(html: string) {
+    const root = parse(html);
+    return !!root.querySelector("img, hr, table, a") || root.text.trim().length > 0;
+}
+
+/** Returns a CSS font size in pixels, from points or pixels. */
+function parseFontSize(value: string | undefined) {
+    const match = value?.match(/^([\d.]+)(pt|px)$/);
+    const size = match ? parseFloat(match[1]) : NaN;
+    if (!match || !(size > 0)) return undefined;
+    return match[2] === "pt" ? size * 96 / 72 : size;
+}
+
+/**
+ * Converts the content under `scope` to the HTML of a text note, in place and before it is
+ * sanitized. With `keepLayout`, the content takes the room it has on the page, for a note that
+ * shows it next to the ink: an empty line stays, and a table with column widths is as wide as on
+ * the page, where a text note stretches it to its own width.
+ */
+function convertContent(scope: HTMLElement, keepLayout = false) {
     convertResourceReferences(scope);
     wrapFloatingImages(scope);
     convertTags(scope);
@@ -128,10 +243,8 @@ export function convertPageHtml(rawHtml: string): string {
     normalizeTableBorders(scope);
     correctTableShadingColors(scope);
     removeEmptyListItems(scope);
-    removeBlockLevelBreaks(scope);
-    resizeTables(scope);
-
-    return sanitize.sanitizeHtml(scope.innerHTML);
+    removeBlockLevelBreaks(scope, keepLayout);
+    resizeTables(scope, keepLayout);
 }
 
 /**
@@ -159,13 +272,13 @@ export function extractPageCreatedDate(rawHtml: string): string | undefined {
 function sortPositionedOutlines(scope: HTMLElement) {
     const outlines = scope.childNodes.filter(
         (node): node is HTMLElement =>
-            node instanceof HTMLElement && node.tagName?.toLowerCase() === "div" && parseStyle(node.getAttribute("style") ?? "").has("position")
+            node instanceof HTMLElement && node.tagName?.toLowerCase() === "div" && parseStyle(node.getAttribute("style")).has("position")
     );
     if (outlines.length < 2) {
         return;
     }
 
-    const coord = (el: HTMLElement, property: string) => parseFloat(parseStyle(el.getAttribute("style") ?? "").get(property) ?? "") || 0;
+    const coord = (el: HTMLElement, property: string) => parseFloat(parseStyle(el.getAttribute("style")).get(property) ?? "") || 0;
     const sorted = [...outlines].sort((a, b) => coord(a, "top") - coord(b, "top") || coord(a, "left") - coord(b, "left"));
 
     for (const outline of sorted) {
@@ -228,7 +341,7 @@ function wrapFloatingImages(scope: HTMLElement) {
 
         const width = img.getAttribute("width");
         const height = img.getAttribute("height");
-        const style = parseStyle(img.getAttribute("style") ?? "");
+        const style = parseStyle(img.getAttribute("style"));
         if (width && height && !style.has("aspect-ratio") && /^\d+(\.\d+)?$/.test(width) && /^\d+(\.\d+)?$/.test(height)) {
             style.set("aspect-ratio", `${width}/${height}`);
             img.setAttribute("style", serializeStyle(style));
@@ -261,7 +374,7 @@ function takeTrailingCaption(img: HTMLElement): string | null {
         return null;
     }
 
-    const sizeClass = fontSizeClass(parseStyle(sibling.getAttribute("style") ?? "").get("font-size"), sibling);
+    const sizeClass = fontSizeClass(parseStyle(sibling.getAttribute("style")).get("font-size"), sibling);
     const cite = `<cite>${sibling.innerHTML}</cite>`;
     const caption = sizeClass ? `<span class="${sizeClass}">${cite}</span>` : cite;
 
@@ -290,7 +403,9 @@ function convertTags(scope: HTMLElement) {
     // (and if so, whether it's completed) so adjacent ones can be grouped.
     const completedByCheckbox = new Map<HTMLElement, boolean>();
     for (const p of tagged) {
-        const tags = (p.getAttribute("data-tag") ?? "").split(",").map((entry) => {
+        /* v8 ignore next -- the p[data-tag] selector guarantees the attribute, so the fallback never applies. */
+        const tagList = p.getAttribute("data-tag") ?? "";
+        const tags = tagList.split(",").map((entry) => {
             const [shape, status] = entry.trim().split(":");
             return { shape, status };
         });
@@ -350,7 +465,7 @@ function tagGlyph(shape: string) {
  */
 function convertInlineFormatting(scope: HTMLElement) {
     for (const el of scope.querySelectorAll("[style]")) {
-        const style = parseStyle(el.getAttribute("style") ?? "");
+        const style = parseStyle(el.getAttribute("style"));
         const weight = style.get("font-weight");
         const decorations = (style.get("text-decoration") ?? "").split(/\s+/);
 
@@ -502,7 +617,7 @@ function allTextMonospace(el: HTMLElement, inherited: boolean): boolean {
 
 /** The element's own font-family declaration, if any. */
 function declaredFontFamily(el: HTMLElement): string | undefined {
-    return parseStyle(el.getAttribute("style") ?? "").get("font-family");
+    return parseStyle(el.getAttribute("style")).get("font-family");
 }
 
 /**
@@ -511,7 +626,7 @@ function declaredFontFamily(el: HTMLElement): string | undefined {
  * skipped — their level already conveys size. Returns null for the base band and unparseable values.
  */
 function fontSizeClass(value: string | undefined, el: HTMLElement): string | null {
-    if (!value || /^h[1-6]$/.test(el.tagName?.toLowerCase() ?? "")) {
+    if (!value || /^h[1-6]$/i.test(el.tagName)) {
         return null;
     }
     const match = value.match(/^([\d.]+)\s*(pt|px)?$/);
@@ -531,10 +646,10 @@ function fontSizeClass(value: string | undefined, el: HTMLElement): string | nul
     return points < 28 ? "text-big" : "text-huge";
 }
 
-/** Parses an inline `style` attribute into a property→value map (both lowercased). */
-function parseStyle(style: string): Map<string, string> {
+/** Parses an inline `style` attribute into a property→value map (both lowercased); empty when absent. */
+function parseStyle(style: string | undefined): Map<string, string> {
     const declarations = new Map<string, string>();
-    for (const declaration of style.split(";")) {
+    for (const declaration of (style ?? "").split(";")) {
         const separator = declaration.indexOf(":");
         if (separator > 0) {
             const property = declaration.slice(0, separator).trim().toLowerCase();
@@ -552,7 +667,7 @@ function parseStyle(style: string): Map<string, string> {
  */
 function normalizeNamedColors(scope: HTMLElement) {
     for (const el of scope.querySelectorAll("[style]")) {
-        const style = parseStyle(el.getAttribute("style") ?? "");
+        const style = parseStyle(el.getAttribute("style"));
         let changed = false;
         for (const property of ["color", "background-color"]) {
             const hex = NAMED_COLORS.get(style.get(property) ?? "");
@@ -585,7 +700,7 @@ const DEFAULT_TEXT_COLORS = new Set(["#000000", "#000", "black"]);
  */
 function removeDefaultTextColor(scope: HTMLElement) {
     for (const el of scope.querySelectorAll("[style]")) {
-        const style = parseStyle(el.getAttribute("style") ?? "");
+        const style = parseStyle(el.getAttribute("style"));
         if (!DEFAULT_TEXT_COLORS.has(style.get("color") ?? "")) {
             continue;
         }
@@ -630,14 +745,14 @@ function normalizeListMarkers(scope: HTMLElement) {
             continue;
         }
         const firstItem = list.childNodes.find((node): node is HTMLElement => node instanceof HTMLElement && node.tagName?.toLowerCase() === "li");
-        const marker = firstItem && parseStyle(firstItem.getAttribute("style") ?? "").get("list-style-type");
+        const marker = firstItem && parseStyle(firstItem.getAttribute("style")).get("list-style-type");
         if (marker) {
             list.setAttribute("style", `list-style-type:${LIST_STYLE_MAP.get(marker) ?? marker};`);
         }
     }
 
     for (const li of scope.querySelectorAll("li")) {
-        const style = parseStyle(li.getAttribute("style") ?? "");
+        const style = parseStyle(li.getAttribute("style"));
         if (style.delete("list-style-type")) {
             if (style.size === 0) {
                 li.removeAttribute("style");
@@ -656,7 +771,7 @@ function normalizeListMarkers(scope: HTMLElement) {
  */
 function normalizeTableBorders(scope: HTMLElement) {
     for (const el of scope.querySelectorAll("table, td, th")) {
-        const style = parseStyle(el.getAttribute("style") ?? "");
+        const style = parseStyle(el.getAttribute("style"));
         const border = style.get("border");
         style.delete("border");
         style.delete("border-collapse");
@@ -686,7 +801,7 @@ function normalizeTableBorders(scope: HTMLElement) {
  * it in a table figure. Tables that don't width every column, or that merge cells (colspan/rowspan,
  * which this flat column model can't represent), are left untouched.
  */
-function resizeTables(scope: HTMLElement) {
+function resizeTables(scope: HTMLElement, keepTableWidths: boolean) {
     for (const table of scope.querySelectorAll("table")) {
         const cellRows = table.querySelectorAll("tr").map((row) => row.querySelectorAll("td, th"));
         const columnCount = Math.max(0, ...cellRows.map((cells) => cells.length));
@@ -710,7 +825,7 @@ function resizeTables(scope: HTMLElement) {
 
         for (const cells of cellRows) {
             for (const cell of cells) {
-                const style = parseStyle(cell.getAttribute("style") ?? "");
+                const style = parseStyle(cell.getAttribute("style"));
                 if (style.delete("width")) {
                     if (style.size === 0) {
                         cell.removeAttribute("style");
@@ -725,7 +840,8 @@ function resizeTables(scope: HTMLElement) {
         const existingClass = table.getAttribute("class");
         table.setAttribute("class", existingClass ? `${existingClass} ck-table-resized` : "ck-table-resized");
         table.set_content(`${colgroup}<tbody>${table.innerHTML}</tbody>`);
-        table.insertAdjacentHTML("beforebegin", `<figure class="table" style="width:100%;">${table.toString()}</figure>`);
+        const figureWidth = keepTableWidths ? `${Math.round(widths.reduce((sum, width) => sum + width, 0))}px` : "100%";
+        table.insertAdjacentHTML("beforebegin", `<figure class="table" style="width:${figureWidth};">${table.toString()}</figure>`);
         table.remove();
     }
 }
@@ -737,7 +853,7 @@ function hasCellSpan(cell: HTMLElement): boolean {
 
 /** A cell's positive pixel `width` (OneNote writes it unit-less, e.g. `width:150`), or undefined. */
 function columnWidth(cell: HTMLElement | undefined): number | undefined {
-    const value = cell && parseStyle(cell.getAttribute("style") ?? "").get("width");
+    const value = cell && parseStyle(cell.getAttribute("style")).get("width");
     const pixels = value ? parseFloat(value) : NaN;
     return Number.isFinite(pixels) && pixels > 0 ? pixels : undefined;
 }
@@ -770,12 +886,11 @@ function columnPercentages(widths: number[]): number[] {
  */
 function correctTableShadingColors(scope: HTMLElement) {
     for (const cell of scope.querySelectorAll("td, th")) {
-        const style = parseStyle(cell.getAttribute("style") ?? "");
+        const style = parseStyle(cell.getAttribute("style"));
         const background = parseColor(style.get("background-color") ?? "");
-        if (!background || background.lightness() >= 50) {
-            continue;
-        }
-        style.set("background-color", reflectLightness(background));
+        const reflected = background && background.lightness() < 50 ? reflectLightness(background.hex()) : undefined;
+        if (!reflected) continue;
+        style.set("background-color", reflected);
         cell.setAttribute("style", serializeStyle(style));
     }
 }
@@ -791,14 +906,32 @@ function removeEmptyListItems(scope: HTMLElement) {
     }
 }
 
-/** Removes <br> elements used as block-level spacing; soft breaks inside <p>/<span>/etc. are kept. */
-function removeBlockLevelBreaks(scope: HTMLElement) {
+/** The block containers that cannot hold a paragraph. */
+const LIST_CONTAINERS = new Set(["ol", "ul", "dl"]);
+
+/**
+ * Removes the `<br>` elements that OneNote writes between blocks, each for an empty line. Soft
+ * breaks inside `<p>`, `<span>` and the like are kept. With `keepEmptyLines`, an empty paragraph
+ * takes the place of each, except in a list.
+ */
+function removeBlockLevelBreaks(scope: HTMLElement, keepEmptyLines: boolean) {
     for (const br of scope.querySelectorAll("br")) {
-        const parent = br.parentNode;
-        if (parent instanceof HTMLElement && BLOCK_CONTAINERS.has(parent.tagName?.toLowerCase() ?? "")) {
-            br.remove();
+        const container = br.parentNode.tagName?.toLowerCase() ?? "";
+        if (!BLOCK_CONTAINERS.has(container)) continue;
+        if (keepEmptyLines && !LIST_CONTAINERS.has(container)) {
+            br.insertAdjacentHTML("beforebegin", "<p>&nbsp;</p>");
         }
+        br.remove();
     }
 }
 
-export default { convertPageHtml, extractPageCreatedDate };
+/** Parses any CSS color (`#rgb`, `#rrggbb`, a name, `rgb()` and the like), or returns `null` for a value that is not one. */
+export function parseColor(value: string): ColorInstance | null {
+    try {
+        return Color(value);
+    } catch {
+        return null;
+    }
+}
+
+export default { convertPageHtml, convertPageLayout, extractPageCreatedDate };

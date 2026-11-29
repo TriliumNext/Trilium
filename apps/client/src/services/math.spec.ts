@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import math, { renderMathInElement } from "./math";
+import math, { renderFormulas, renderMathInElement } from "./math";
 
 // KaTeX checks for standards mode when it loads, and happy-dom has no `document.compatMode`.
 vi.hoisted(() => {
@@ -31,6 +31,18 @@ describe("math", () => {
 
         renderMathInElement(container);
         expect(labels(container)).toEqual([ "img x^2", "img \\frac{a}{b}" ]);
+    });
+
+    it("renders the formulas of note content with Trilium's macros, and an invalid one as an error", () => {
+        const container = document.createElement("div");
+        container.innerHTML = '<p><span class="math-tex">\\(\\differentialD x\\)</span> '
+            + '<span class="math-tex">\\(\\frac{a}\\)</span></p>';
+
+        renderFormulas(container);
+        const [ macro, invalid ] = container.querySelectorAll("span.math-tex");
+        // Without the macro, KaTeX shows the unknown command itself, in red.
+        expect(macro.querySelector(".katex-html")?.textContent).toBe("dx");
+        expect(invalid.querySelector(".katex-error")).not.toBeNull();
     });
 });
 
