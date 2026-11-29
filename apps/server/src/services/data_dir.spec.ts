@@ -1,16 +1,21 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { getDataDirs as getDataDirsType, getPlatformAppDataDir as getPlatformAppDataDirType,getTriliumDataDir as getTriliumDataDirType } from "./data_dir.js";
+import type { getDataDirs as getDataDirsType, getPlatformAppDataDir as getPlatformAppDataDirType, getTriliumDataDir as getTriliumDataDirType, parseMountInfo as parseMountInfoType } from "./data_dir.js";
 
 describe("data_dir.ts unit tests", () => {
     let getTriliumDataDir: typeof getTriliumDataDirType;
     let getPlatformAppDataDir: typeof getPlatformAppDataDirType;
     let getDataDirs: typeof getDataDirsType;
+    let parseMountInfo: typeof parseMountInfoType;
 
     const mockFn = {
         accessSyncMock: vi.fn(),
         existsSyncMock: vi.fn(),
         mkdirSyncMock: vi.fn(),
+        readFileSyncMock: vi.fn((): string => {
+            throw new Error("ENOENT");
+        }),
+        realpathSyncMock: vi.fn((path: string) => path),
         statSyncMock: vi.fn(),
         osHomedirMock: vi.fn(),
         osPlatformMock: vi.fn(),
@@ -33,6 +38,8 @@ describe("data_dir.ts unit tests", () => {
                     constants: { R_OK: 4, W_OK: 2, X_OK: 1 },
                     existsSync: mockFn.existsSyncMock,
                     mkdirSync: mockFn.mkdirSyncMock,
+                    readFileSync: mockFn.readFileSyncMock,
+                    realpathSync: mockFn.realpathSyncMock,
                     statSync: mockFn.statSyncMock
                 }
             };
@@ -59,6 +66,7 @@ describe("data_dir.ts unit tests", () => {
         ({ getTriliumDataDir } = await import("./data_dir.js"));
         ({ getPlatformAppDataDir } = await import("./data_dir.js"));
         ({ getDataDirs } = await import("./data_dir.js"));
+        ({ parseMountInfo } = await import("./data_dir.js"));
     });
 
     // helper to reset call counts
@@ -497,108 +505,240 @@ describe("data_dir.ts unit tests", () => {
         });
     });
 
+    describe("#parseMountInfo()", () => {
+        it("reads mount points and filesystem types, decoding escapes and skipping lines it cannot read", () => {
+            expect(parseMountInfo([
+                "22 1 0:21 / / rw,relatime - overlay overlay rw",
+                "23 22 8:1 /vol /home/node/trilium\\040data rw shared:1 master:2 - ext4 /dev/sda1 rw",
+                "24 22 0:22 / /tmp rw - tmpfs tmpfs rw",
+                "25 22 0:23 / /no-separator rw",
+                "26 22",
+                ""
+            ].join("\n"))).toEqual([
+                { point: "/", fsType: "overlay" },
+                { point: "/home/node/trilium data", fsType: "ext4" },
+                { point: "/tmp", fsType: "tmpfs" }
+            ]);
+        });
+    });
+
     describe("#getDataDirs() in a container", () => {
         const dataDir = "/home/node/trilium-data";
         const oldDir = "/home/node/.local/share/trilium-data";
         const stubFiles = (...existing: string[]) => {
             mockFn.existsSyncMock.mockImplementation((path: string) => existing.includes(path));
         };
-        // Device 1 is the container's root filesystem; a path listed here sits on a volume.
-        const stubVolumes = (...onVolume: string[]) => {
+        // Each mount is a mount point on ext4, or [ mount point, filesystem type ]; "/" is the overlay.
+        const stubMounts = (...mounts: (string | [ string, string ])[]) => {
+            const lines = [ [ "/", "overlay" ], ...mounts.map((mount) => typeof mount === "string" ? [ mount, "ext4" ] : mount) ]
+                .map(([ point, fsType ], index) => `${index + 20} 1 0:${index} / ${point} rw - ${fsType} src rw`);
+            mockFn.readFileSyncMock.mockReturnValue(lines.join("\n"));
+        };
+        // Without /proc/self/mountinfo: device 1 is the root filesystem, and a path listed here is on another.
+        const stubDevices = (...onVolume: string[]) => {
             mockFn.statSyncMock.mockImplementation((path: string) => ({ dev: onVolume.includes(path) ? 2 : 1 }));
         };
         const warnings = () => vi.mocked(console.warn).mock.calls.map(([ message ]) => String(message));
+        const exitMessage = (run: () => unknown) => {
+            vi.mocked(console.error).mockClear();
+            return runUntilExit(run);
+        };
 
         beforeEach(() => {
             resetAllMocks();
             delete process.env.KUBERNETES_SERVICE_HOST;
+            delete process.env.TRILIUM_DOCUMENT_PATH;
             mockFn.osPlatformMock.mockReturnValue("linux");
             mockFn.osHomedirMock.mockReturnValue("/home/node");
             mockFn.pathJoinMock.mockImplementation((...parts: string[]) => parts.join("/"));
-            stubVolumes();
+            stubDevices();
             vi.spyOn(console, "error").mockImplementation(() => {});
             vi.spyOn(console, "warn").mockImplementation(() => {});
         });
 
         afterEach(() => {
             delete process.env.KUBERNETES_SERVICE_HOST;
+            delete process.env.TRILIUM_DOCUMENT_PATH;
             vi.restoreAllMocks();
             resetAllMocks();
         });
 
-        it("w/ the document only on the old path – names both directories, the fix and the notes at risk, and exits", () => {
+        it("w/ the document only on the old path – names both paths, the fix and the notes at risk, and exits", () => {
+            stubMounts(oldDir);
             stubFiles("/.dockerenv", `${oldDir}/document.db`);
 
-            const message = runUntilExit(() => getDataDirs(dataDir));
-            expect(message).toContain("!!! TRILIUM DID NOT START: YOUR VOLUME IS MOUNTED ON THE OLD PATH");
-            expect(message).toContain(`The data directory, ${dataDir}, holds no document, but ${oldDir} does.`);
+            const message = exitMessage(() => getDataDirs(dataDir));
+            expect(message).toContain("!!! TRILIUM DID NOT START: YOUR DOCUMENT IS ON ANOTHER PATH");
+            expect(message).toContain(`There is no document at ${dataDir}/document.db, but ${oldDir} holds one, on another mount.`);
+            expect(message).toContain(`Docker images up to v0.105 also found a volume mounted at ${oldDir};`);
+            expect(message).toContain(`  docker stop <old container>\n  docker cp <old container>:${dataDir} ./trilium-data-recent`);
             expect(message).toContain(`  -v /path/on/host:${dataDir}`);
             expect(message).toContain(`  -e TRILIUM_DATA_DIR=${oldDir}`);
-            expect(message).toContain(`  docker stop <old container>\n  docker cp <old container>:${dataDir} ./trilium-data-recent`);
             expect(message).toContain(`move every file in ${oldDir}\nelsewhere together`);
             expect(message).not.toContain("move document.db");
         });
 
+        it("w/ the document on a volume at any other path – exits without the old path's history", () => {
+            stubMounts("/data");
+            stubFiles("/.dockerenv", "/data/document.db");
+            const atData = exitMessage(() => getDataDirs(dataDir));
+            expect(atData).toContain(`There is no document at ${dataDir}/document.db, but /data holds one, on another mount.`);
+            expect(atData).toContain("  -e TRILIUM_DATA_DIR=/data");
+            expect(atData).not.toContain("v0.105");
+
+            // A volume holding a data directory, while TRILIUM_DOCUMENT_PATH points elsewhere.
+            process.env.TRILIUM_DOCUMENT_PATH = "/notes/document.db";
+            stubMounts("/srv");
+            stubFiles("/.dockerenv", "/srv/trilium-data/document.db");
+            const withDocumentPath = exitMessage(() => getDataDirs(dataDir));
+            expect(withDocumentPath).toContain("There is no document at /notes/document.db, but /srv/trilium-data holds one");
+            expect(withDocumentPath).toContain("  -v /path/on/host:/notes");
+            expect(withDocumentPath).toContain("  -e TRILIUM_DOCUMENT_PATH=/srv/trilium-data/document.db");
+        });
+
         it("in Kubernetes, which creates no marker file – exits the same way", () => {
+            stubMounts(oldDir);
             stubFiles(`${oldDir}/document.db`);
             process.env.KUBERNETES_SERVICE_HOST = "10.0.0.1";
 
-            expect(runUntilExit(() => getDataDirs(dataDir))).toContain("TRILIUM DID NOT START");
+            expect(exitMessage(() => getDataDirs(dataDir))).toContain("TRILIUM DID NOT START");
         });
 
-        it("w/ the data directory off every volume – warns, naming what to mount", () => {
+        it("w/ the document off every volume – warns, naming what to mount", () => {
             // Both documents, the volume on the old path.
+            stubMounts(oldDir);
             stubFiles("/.dockerenv", oldDir, `${oldDir}/document.db`, `${dataDir}/document.db`);
-            stubVolumes(oldDir);
             expect(getDataDirs(dataDir).DOCUMENT_PATH).toBe(`${dataDir}/document.db`);
             // A fresh install with the volume on the old path.
             stubFiles("/.dockerenv", oldDir);
             getDataDirs(dataDir);
             // A fresh install with no volume at all.
+            stubMounts();
             stubFiles("/.dockerenv");
-            stubVolumes();
             getDataDirs(dataDir);
 
-            const [ bothDocuments, oldPath, noVolume ] = warnings();
             expect(warnings()).toHaveLength(3);
-            for (const message of [ bothDocuments, oldPath, noVolume ]) {
+            const [ bothDocuments, oldPath, noVolume ] = warnings();
+            for (const message of warnings()) {
                 expect(message).toContain("!!! WARNING: YOUR NOTES ARE NOT ON A VOLUME AND WILL BE LOST");
+                expect(message).toContain(`Trilium keeps its document in ${dataDir}, which is not on a volume`);
                 expect(message).toContain(`  docker stop <this container>\n  docker cp <this container>:${dataDir} ./trilium-data-recent`);
             }
-            expect(bothDocuments).toContain(`Your volume is mounted at ${oldDir}, which holds an older document`);
-            expect(bothDocuments).toContain(`Then mount the volume at ${dataDir} instead of ${oldDir}.`);
-            expect(oldPath).toContain(`Your volume is mounted at ${oldDir}, which Trilium does not use.`);
-            expect(noVolume).toContain("No volume is mounted for it.");
+            expect(bothDocuments).toContain(`${oldDir} is on a volume and holds an older document that Trilium does not use.`);
+            expect(bothDocuments).toContain(`Then mount that volume at ${dataDir} instead:\n  -v /path/on/host:${dataDir}`);
+            expect(oldPath).toContain(`A volume is mounted at ${oldDir}, which Trilium does not use.`);
+            expect(noVolume).toContain("No volume is mounted at that directory or above it.");
             expect(noVolume).toContain(`Then mount a volume at ${dataDir}:\n  -v /path/on/host:${dataDir}`);
             expect(console.error).not.toHaveBeenCalled();
         });
 
-        it("w/ the data directory on a volume, or outside a container – starts quietly", () => {
-            // A volume at the data directory, both documents present.
+        it("w/ the document on tmpfs – warns that it is lost when the container stops, and to copy before that", () => {
+            stubMounts([ dataDir, "tmpfs" ]);
+            stubFiles("/.dockerenv", `${dataDir}/document.db`);
+            getDataDirs(dataDir);
+            // A tmpfs mounted over a volume at the same point hides it.
+            stubMounts(dataDir, [ dataDir, "tmpfs" ]);
+            getDataDirs(dataDir);
+
+            expect(warnings()).toHaveLength(2);
+            const [ message ] = warnings();
+            expect(message).toContain(`which is on ${dataDir}, a tmpfs\nmount: its files are kept in memory only`);
+            expect(message).toContain(`copy that whole directory out before the container stops:\n  docker cp <this container>:${dataDir}`);
+            expect(message).not.toContain("docker stop");
+            expect(message).not.toContain("No volume is mounted");
+        });
+
+        it("w/ document.db mounted as a file – warns that the WAL and the rest of its directory are not on the volume", () => {
+            stubMounts(`${dataDir}/document.db`);
+            stubFiles("/.dockerenv", `${dataDir}/document.db`);
+            getDataDirs(dataDir);
+
+            expect(warnings()).toHaveLength(1);
+            const [ message ] = warnings();
+            expect(message).toContain("!!! WARNING: PART OF YOUR NOTES IS NOT ON A VOLUME");
+            expect(message).toContain(`${dataDir}/document.db is mounted on its own, but SQLite keeps document.db-wal next to it`);
+            expect(message).toContain(`mount the directory that holds document.db instead of the file:\n  -v /path/on/host:${dataDir}`);
+        });
+
+        it("w/ TRILIUM_DOCUMENT_PATH – judges and copies the directory that holds the document", () => {
+            process.env.TRILIUM_DOCUMENT_PATH = "/notes/document.db";
+            stubFiles("/.dockerenv", "/notes/document.db");
+            // The data directory is on a volume, the document is not.
+            stubMounts(dataDir);
+            getDataDirs(dataDir);
+            // The document is on a volume, the data directory is not.
+            stubMounts("/notes");
+            getDataDirs(dataDir);
+
+            expect(warnings()).toHaveLength(1);
+            const [ message ] = warnings();
+            expect(message).toContain("Trilium keeps its document in /notes, which is not on a volume");
+            expect(message).toContain("  docker cp <this container>:/notes ./trilium-data-recent");
+            expect(message).toContain("Then mount a volume at /notes:\n  -v /path/on/host:/notes");
+        });
+
+        it("starts quietly when the document is on a volume, or another document is on the same mount", () => {
+            // The documented mount, with the old path also mounted and holding a document.
+            stubMounts(dataDir, oldDir);
             stubFiles("/.dockerenv", oldDir, `${oldDir}/document.db`, `${dataDir}/document.db`);
-            stubVolumes(dataDir);
             getDataDirs(dataDir);
-            // A volume at /home/node, which holds both data directories.
-            stubVolumes("/home/node", dataDir, oldDir);
-            getDataDirs(dataDir);
-            // A fresh install on a volume.
-            stubFiles("/.dockerenv");
-            stubVolumes(dataDir);
-            getDataDirs(dataDir);
-            // A platform without an app data directory, which leaves only ~/trilium-data to check.
-            mockFn.osPlatformMock.mockReturnValue("aix");
+            // A volume at /home/node, which holds both data directories, on a fresh data directory.
+            stubMounts("/home/node");
             stubFiles("/.dockerenv", `${oldDir}/document.db`);
             getDataDirs(dataDir);
-            mockFn.osPlatformMock.mockReturnValue("linux");
-            // A data directory that cannot be inspected counts as being on a volume.
+            // TRILIUM_DATA_DIR=/data with a volume there, as Kubernetes charts set it, and a read-only root.
+            stubMounts("/data", [ "/tmp", "tmpfs" ], "/etc/hosts");
+            stubFiles("/.dockerenv", "/home/node/trilium-data");
+            getDataDirs("/data");
+            // A second instance in toolbox, whose home directory is one bind mount.
+            stubMounts("/home/node");
+            stubFiles("/run/.containerenv", `${oldDir}/document.db`);
+            getDataDirs("/home/node/second-instance");
+            // A volume from the root's own filesystem, as Docker's vfs storage driver mounts it.
+            stubMounts(dataDir);
             stubFiles("/.dockerenv");
+            getDataDirs(dataDir);
+            // A data directory that is a symlink onto a volume.
+            mockFn.realpathSyncMock.mockImplementation((path: string) => path.replace(dataDir, "/data/trilium"));
+            stubMounts("/data");
+            getDataDirs(dataDir);
+
+            expect(console.warn).not.toHaveBeenCalled();
+            expect(console.error).not.toHaveBeenCalled();
+        });
+
+        it("starts quietly when the mounts cannot be told, on a fresh install, or outside a container", () => {
+            // No /proc/self/mountinfo, and the data directory on another device.
+            stubFiles("/.dockerenv", `${oldDir}/document.db`, `${dataDir}/document.db`);
+            stubDevices(dataDir);
+            getDataDirs(dataDir);
+            // Neither /proc/self/mountinfo nor the root can be inspected.
+            mockFn.statSyncMock.mockImplementation((path: string) => {
+                if (path === "/") {
+                    throw new Error("EACCES");
+                }
+                return { dev: 1 };
+            });
+            getDataDirs(dataDir);
+            // Nothing can be inspected.
             mockFn.statSyncMock.mockImplementation(() => {
                 throw new Error("EACCES");
             });
             getDataDirs(dataDir);
-            // Outside a container, with nothing on a volume.
+            // A mount table without the root, and paths that cannot be resolved.
+            mockFn.readFileSyncMock.mockReturnValue("");
+            mockFn.realpathSyncMock.mockImplementation(() => {
+                throw new Error("ENOENT");
+            });
+            getDataDirs(dataDir);
+            // A platform without an app data directory, which leaves only ~/trilium-data to check.
+            mockFn.osPlatformMock.mockReturnValue("aix");
+            stubMounts(dataDir);
+            getDataDirs(dataDir);
+            // Outside a container, with nothing on a volume and a document elsewhere.
+            mockFn.osPlatformMock.mockReturnValue("linux");
+            stubMounts();
             stubFiles(`${oldDir}/document.db`);
-            stubVolumes();
             getDataDirs("/srv/second-instance");
 
             expect(console.warn).not.toHaveBeenCalled();
