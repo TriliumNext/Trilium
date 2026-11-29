@@ -82,14 +82,16 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.108.0-rc.1" date="2026-11-21" type="development">
+    <release version="0.108.0" date="2026-11-29">
       <description>
-        <p>Links can now point at a heading or an anchor instead of a whole note, in text and Markdown notes as well as in PDF, EPUB, Word and OpenDocument files. The Outline tab lists the headings of those files too, with a filter and a way to copy a reference to any of them. Text notes also gain collapsible headings, aside blocks and a scrollbar that marks search results and colored text.</p>
+        <p>Trilium can now be written in by hand. Handwriting notes, in beta, take a pen on a tablet or a drawing tablet, on ruled, grid or dotted paper, and can hold photos and PDFs to write over. OneNote pages with ink, RNote and Xournal++ documents are imported as handwriting notes.</p>
+        <p>Tablets get a new layout, with the note tree docked beside the note, the desktop's tabs and the right sidebar.</p>
+        <p>Links can now point at a heading or an anchor instead of a whole note, in text and Markdown notes as well as in PDF, EPUB, Word and OpenDocument files. The Outline tab lists the headings of those files too, with a filter and a way to copy a reference to any of them. Text notes gain collapsible headings, aside blocks and a scrollbar that marks search results and colored text.</p>
         <p>Vim users can now bring their habits to text notes, with a Vim mode that understands paragraphs, lists, tables and embedded content. Trilium also starts noticeably faster, on desktop and on phones.</p>
-        <p>Android gets its first stable release, with the APK attached below. It syncs with a server of the same version and installs beside the nightly build, so moving from the nightly means syncing again or restoring a backup.</p>
-        <p>Also in this release: 32 improvements and 97 bug fixes.</p>
+        <p>Android gets its first stable release, with its APK on the GitHub release. It syncs with a server of the same version and installs beside the nightly build, so moving from the nightly means syncing again or restoring a backup.</p>
+        <p>Also in this release: 38 improvements and 130 bug fixes.</p>
       </description>
-      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.108.0-rc.1</url>
+      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.108.0</url>
     </release>
     <release version="0.107.0" date="2026-11-08">
       <description>
