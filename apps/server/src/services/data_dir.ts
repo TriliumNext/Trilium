@@ -52,6 +52,7 @@ export function getDataDirs(TRILIUM_DATA_DIR: string) {
         RESOURCES_DIR: process.env.TRILIUM_RESOURCES_DIR || pathJoin(TRILIUM_DATA_DIR, "resources")
     } as const;
 
+    checkForDocumentElsewhere(dataDirs);
     createDirIfNotExisting(dataDirs.TMP_DIR, TRILIUM_DATA_DIR);
     checkExistingEntries(dataDirs);
 
@@ -109,6 +110,48 @@ function checkExistingEntries(dataDirs: ReturnType<typeof getDataDirs>) {
             : [ "To fix this, give the user running Trilium full control of the data directory and everything in it." ]),
         ...containerHint()
     ].join("\n"));
+}
+
+/**
+ * Stops startup in a container when the data directory holds no document but another directory
+ * `getTriliumDataDir()` can pick does, which means the volume is mounted on the other path.
+ * Outside a container, `TRILIUM_DATA_DIR` naming a new directory is a deliberate setup.
+ */
+function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string }) {
+    if (!isInContainer() || fs.existsSync(dataDirs.DOCUMENT_PATH)) {
+        return;
+    }
+
+    const platformAppDataDir = getPlatformAppDataDir(os.platform(), process.env.APPDATA);
+    const candidates = [ pathJoin(os.homedir(), DIR_NAME) ];
+    if (platformAppDataDir) {
+        candidates.push(pathJoin(platformAppDataDir, DIR_NAME));
+    }
+    const otherDir = candidates.find((dir) => dir !== dataDirs.TRILIUM_DATA_DIR
+        && fs.existsSync(pathJoin(dir, "document.db")));
+    if (!otherDir) {
+        return;
+    }
+
+    const dataDir = dataDirs.TRILIUM_DATA_DIR;
+    stopStartup([
+        `Trilium cannot start because its data directory, ${dataDir}, holds no document, but ${otherDir} does.`,
+        "",
+        "Starting would create a new, empty document instead of opening that one. Docker images up to",
+        `v0.105 used ${otherDir} when a volume was mounted there; newer images use ${dataDir}.`,
+        "",
+        "To fix this, mount the volume at the data directory instead:",
+        `  -v /path/on/host:${dataDir}`,
+        "Or point Trilium at the directory the volume is mounted on:",
+        `  -e TRILIUM_DATA_DIR=${otherDir}`,
+        "",
+        `To start a new document anyway, move document.db out of ${otherDir}.`
+    ].join("\n"));
+}
+
+/** Whether Trilium runs in a Docker or Podman container, which create these files. */
+function isInContainer() {
+    return fs.existsSync("/.dockerenv") || fs.existsSync("/run/.containerenv");
 }
 
 export function getPlatformAppDataDir(platform: ReturnType<typeof os.platform>, ENV_APPDATA_DIR: string | undefined = process.env.APPDATA) {
