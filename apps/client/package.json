@@ -1,6 +1,6 @@
 {
   "name": "@triliumnext/client",
-  "version": "0.108.0-rc.1",
+  "version": "0.108.0",
   "description": "JQuery-based client for TriliumNext, used for both web and desktop (via Electron)",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -48,7 +48,7 @@
     "force-graph": "1.52.0",
     "fullcalendar": "7.1.5",
     "gridstack": "14.1.1",
-    "i18next": "27.2.4",
+    "i18next": "27.2.9",
     "jquery": "4.1.0",
     "jquery.fancytree": "2.38.5",
     "katex": "0.19.1",

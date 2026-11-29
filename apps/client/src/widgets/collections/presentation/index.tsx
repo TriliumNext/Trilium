@@ -45,14 +45,15 @@ const SlideEditor = lazy(() => import("./slide_editor"));
 const SlideCanvasEditor = lazy(() => import("./slide_canvas_editor"));
 
 export default function PresentationView({
-    note, noteIds, media, viewConfig, saveConfig, onReady, onProgressChanged, onOpenNote
+    note, noteIds, media, viewConfig, saveConfig, onReady, onProgressChanged, onOpenNote,
+    isReadOnly: forcedReadOnly
 }: ViewModeProps<PresentationConfig>) {
     const [ presentation, setPresentation ] = useState<PresentationModel>();
     const containerRef = useRef<HTMLDivElement>(null);
     const [ api, setApi ] = useState<RevealApi>();
     const stylesheets = usePresentationStylesheets(note, media);
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const [ editedNoteId, setEditedNoteId ] = useState<string>();
     const [ editorHost, setEditorHost ] = useState<HTMLElement | null>(null);
     const editedNote = editedNoteId ? froca.getNoteFromCache(editedNoteId) : undefined;

@@ -88,11 +88,11 @@ describe("an empty presentation", () => {
         vi.restoreAllMocks();
     });
 
-    async function renderEmpty(labels: Record<string, string> = {}) {
+    async function renderEmpty(labels: Record<string, string> = {}, isReadOnly?: boolean) {
         options.set("presentationSidebarVisible", "true");
         const note = buildNote({ title: "Deck", type: "book", "#viewType": "presentation", ...labels });
         const onReady = vi.fn();
-        const container = renderPresentation(note, onReady);
+        const container = renderPresentation(note, onReady, { isReadOnly });
         await vi.waitFor(() => expect(container.querySelector(".no-items")).not.toBeNull());
         return { note, container, onReady };
     }
@@ -142,6 +142,11 @@ describe("an empty presentation", () => {
     it("offers no way to create a slide in a read-only presentation", async () => {
         const { container } = await renderEmpty({ "#readOnly": "" });
         expect(container.querySelector(".no-items button")).toBeNull();
+
+        // A presentation shown read-only elsewhere, as in a note box of a handwriting note.
+        const { container: embedded } = await renderEmpty({}, true);
+        expect(embedded.querySelector(".no-items")).not.toBeNull();
+        expect(embedded.querySelector(".no-items button")).toBeNull();
     });
 });
 
@@ -399,8 +404,8 @@ function createReveal(noteIds: string[]) {
 
 function renderPresentation(
     note: FNote, onReady: () => void,
-    { parent = new Component(), noteIds = [], media = "screen" }: {
-        parent?: Component; noteIds?: string[]; media?: ViewModeMedia
+    { parent = new Component(), noteIds = [], media = "screen", isReadOnly }: {
+        parent?: Component; noteIds?: string[]; media?: ViewModeMedia; isReadOnly?: boolean
     } = {}
 ) {
     const noteContext = new NoteContext("ntx-presentation");
@@ -417,6 +422,7 @@ function renderPresentation(
                     saveConfig={() => {}}
                     media={media}
                     onReady={onReady}
+                    isReadOnly={isReadOnly}
                 />
             </NoteContextContext.Provider>
         </ParentComponent.Provider>

@@ -1,11 +1,38 @@
+import type { AnnotatePdfResponse } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 
+import appContext from "../../../components/app_context";
+import type FAttachment from "../../../entities/fattachment";
+import type FNote from "../../../entities/fnote";
+import froca from "../../../services/froca";
+import { t } from "../../../services/i18n";
 import server from "../../../services/server";
+import toast from "../../../services/toast";
+import ws from "../../../services/ws";
+import { type DragData, TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
+import { MAX_SHEETS } from "./ink_document";
+import { openPdf } from "./ink_pdf";
 import type InkSurface from "./ink_surface";
 
 /** The image files of a paste or a drop. */
 export function getImageFiles(data: DataTransfer | null | undefined) {
     return [ ...(data?.files ?? []) ].filter((file) => file.type.startsWith("image/"));
+}
+
+/** The IDs of the notes that a drag from the note tree carries, as JSON under the `text` type. */
+export function getDroppedNoteIds(data: DataTransfer | null | undefined) {
+    if (!data?.types.includes(TREE_CLIPBOARD_TYPE)) return [];
+    let dragged: unknown;
+    try {
+        dragged = JSON.parse(data.getData("text"));
+    } catch {
+        return [];
+    }
+    const noteIds: string[] = [];
+    for (const entry of Array.isArray(dragged) ? dragged as Partial<DragData>[] : []) {
+        if (typeof entry?.noteId === "string") noteIds.push(entry.noteId);
+    }
+    return noteIds;
 }
 
 /** Uploads `file` as an image attachment of the note and returns the URL that serves it. */
@@ -40,6 +67,36 @@ export async function uploadPdf(noteId: string, file: File) {
         console.error(`Could not upload a PDF to the handwriting note '${noteId}'`, e);
         return undefined;
     }
+}
+
+/**
+ * Opens the handwriting note that annotates `source`, a PDF note or a PDF attachment, which the
+ * server makes on the first call with a copy of the PDF under its pages. The sizes of the pages
+ * are read here, as the server has no PDF reader. The note is a child of the note that holds the
+ * PDF, with the `annotates` relation to it and, for an attachment, the `annotatedAttachment` label.
+ */
+export async function annotatePdf(source: FNote | FAttachment) {
+    const isAttachment = "attachmentId" in source;
+    const path = isAttachment ? `attachments/${source.attachmentId}` : `notes/${source.noteId}`;
+    const owner = isAttachment ? await froca.getNote(source.ownerId) : source;
+    const attachmentId = isAttachment ? source.attachmentId : null;
+
+    const children = await owner?.getChildNotes() ?? [];
+    let noteId = children.find((child) => child.isHandwriting()
+        && child.getRelationValue("annotates") === owner?.noteId
+        && child.getLabelValue("annotatedAttachment") === attachmentId)?.noteId;
+    if (!noteId) {
+        const pdf = await openPdf(`api/${path}/open`);
+        if (!pdf) {
+            toast.showError(t("handwriting.annotate_failed", { title: source.title }));
+            return;
+        }
+        const sheets = pdf.sizes.slice(0, MAX_SHEETS).map(({ width, height }) => [ width, height ]);
+        pdf.destroy();
+        ({ noteId } = await server.post<AnnotatePdfResponse>(`${path}/annotate-pdf`, { sheets }));
+        await ws.waitForMaxKnownEntityChangeId();
+    }
+    await appContext.tabManager.getActiveContext()?.setNote(noteId);
 }
 
 /** The pictures loaded in this session, by URL. The URL of an attachment always serves the same picture. */

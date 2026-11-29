@@ -1133,11 +1133,12 @@ function collectMindMapLinks(value: unknown, foundLinks: FoundLink[]) {
 }
 
 /**
- * Finds the notes that the text boxes of a handwriting note link to, from the HTML of each box.
- * The boxes are the `objects` whose `o` is `"text"`.
+ * Finds the notes that the text boxes of a handwriting note link to, from the HTML of each box,
+ * and the notes that its note boxes show. The boxes are the `objects` whose `o` is `"text"` and
+ * `"note"`.
  */
 function findHandwritingLinks(content: string, foundLinks: FoundLink[]) {
-    type SavedObject = { o?: unknown, html?: unknown } | null;
+    type SavedObject = { o?: unknown, html?: unknown, noteId?: unknown } | null;
     let saved: { objects?: unknown };
     try {
         saved = JSON.parse(content) ?? {};
@@ -1147,6 +1148,9 @@ function findHandwritingLinks(content: string, foundLinks: FoundLink[]) {
     const objects: SavedObject[] = Array.isArray(saved.objects) ? saved.objects : [];
     for (const object of objects) {
         if (object?.o === "text" && typeof object.html === "string") findInternalLinks(object.html, foundLinks);
+        if (object?.o === "note" && typeof object.noteId === "string") {
+            foundLinks.push({ name: "includeNoteLink", value: object.noteId });
+        }
     }
 }
 
@@ -1812,6 +1816,7 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         }
 
         newNote.setContent(content);
+        duplicateAttachments(origNote, newNote);
 
         for (const attribute of origNote.getOwnedAttributes()) {
             const attr = new BAttribute({
@@ -1861,6 +1866,21 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         branch: createDuplicatedBranch()
     };
 
+}
+
+/**
+ * Copies the attachments of `origNote` to `newNote`, apart from those scheduled for erasure. A
+ * canvas refers to its images by the title of the attachment, so its copies are found as they
+ * are. Content that names an attachment by its ID still names the original: for those,
+ * `checkImageAttachments()` finds the copy by its role and its blob, and rewrites the content.
+ */
+function duplicateAttachments(origNote: BNote, newNote: BNote) {
+    for (const attachment of origNote.getAttachments()) {
+        if (attachment.utcDateScheduledForErasureSince) continue;
+        const copy = attachment.copy();
+        copy.ownerId = newNote.noteId;
+        copy.setContent(attachment.getContent(), { forceSave: true });
+    }
 }
 
 function getNoteIdMapping(origNote: BNote) {

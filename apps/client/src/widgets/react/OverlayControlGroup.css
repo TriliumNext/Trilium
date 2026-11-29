@@ -77,6 +77,16 @@
             }
         }
 
+        &.tn-overlay-menu-button {
+            width: auto;
+            padding-inline: 8px 4px;
+
+            > .tn-overlay-menu-arrow {
+                font-size: calc(var(--overlay-button-icon-size, 16px) * .75);
+                opacity: .7;
+            }
+        }
+
         &.tn-overlay-text-button {
             height: var(--_overlay-height);
             min-width: 50px;

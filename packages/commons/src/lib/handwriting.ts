@@ -34,6 +34,11 @@ export interface SerializedStroke extends Partial<SerializedObject> {
     /** The pressure sensitivity from 0 to 100, left out for the default one. */
     k?: number;
     /**
+     * The `id` of the stroke that this one is a piece of. The pieces of a highlighter stroke that
+     * the eraser cut are saved as strokes of their own that share it, and read back as one stroke.
+     */
+    g?: string;
+    /**
      * Flat `x, y, pressure` triples: positions in tenths of a world unit and the pressure between
      * 0 and 255. Every triple after the first holds the difference from the previous one.
      */
