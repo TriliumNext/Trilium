@@ -25,6 +25,10 @@ class TestableProvider extends ElectronRequestProvider {
     public getClientPublic(opts: Parameters<TestableProvider["getClient"]>[0]) {
         return this.getClient(opts);
     }
+
+    public decodesContentEncodingPublic(client: Parameters<TestableProvider["decodesContentEncoding"]>[0]) {
+        return this.decodesContentEncoding(client);
+    }
 }
 
 describe("ElectronRequestProvider", () => {
@@ -47,6 +51,13 @@ describe("ElectronRequestProvider", () => {
         const client = await provider.getClientPublic({ method: "GET", url: "https://example.com" });
         expect(client).toBe(netSentinel);
         expect(whenReady).toHaveBeenCalledOnce();
+    });
+
+    it("leaves content decoding to electron.net, which decodes bodies itself, but not to Node http(s)", async () => {
+        const net = await provider.getClientPublic({ method: "GET", url: "https://example.com" });
+        const node = await provider.getClientPublic({ method: "GET", url: "https://example.com", proxy: "http://127.0.0.1:8888" });
+        expect(provider.decodesContentEncodingPublic(net)).toBe(true);
+        expect(provider.decodesContentEncodingPublic(node)).toBe(false);
     });
 
     it("falls through to Node http(s) when an explicit proxy is configured", async () => {

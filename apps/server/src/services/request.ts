@@ -3,6 +3,7 @@
 import { type CookieJar, type ExecOpts, type FetchApiOpts, type FetchedResource, type FetchResourceOpts, getLog, type RequestProvider, sync_options as syncOptions } from "@triliumnext/core";
 import { readCappedResponse } from "@triliumnext/core/src/services/request.js";
 import url from "url";
+import zlib from "zlib";
 
 import { createPinnedLookup, safeFetch, validateHostResolution, validateUrl } from "./safe_fetch.js";
 
@@ -71,6 +72,23 @@ async function getProxyAgent(opts: ClientOpts) {
     return new AgentClass(opts.proxy);
 }
 
+function decodeContentEncoding(body: Buffer, encoding: string | undefined): Buffer {
+    switch (encoding?.trim().toLowerCase()) {
+        case undefined:
+        case "":
+        case "identity":
+            return body;
+        case "br":
+            return zlib.brotliDecompressSync(body);
+        case "gzip":
+            return zlib.gunzipSync(body);
+        case "deflate":
+            return zlib.inflateSync(body);
+        default:
+            throw new Error(`Unsupported Content-Encoding '${encoding}'`);
+    }
+}
+
 export default class NodeRequestProvider implements RequestProvider {
 
     /**
@@ -86,6 +104,14 @@ export default class NodeRequestProvider implements RequestProvider {
         } else {
             throw new Error(`Unrecognized protocol '${protocol}'`);
         }
+    }
+
+    /**
+     * Whether `client` hands bodies over already decoded from their `Content-Encoding`. Node's
+     * `http` does not, so {@link exec} asks for brotli or gzip and decodes the body itself.
+     */
+    protected decodesContentEncoding(_client: Client): boolean {
+        return false;
     }
 
     async exec<T>(opts: ExecOpts): Promise<T> {
@@ -105,6 +131,7 @@ export default class NodeRequestProvider implements RequestProvider {
         const proxyAgent = await getProxyAgent(opts);
         const parsedTargetUrl = url.parse(opts.url);
         const resolvedClient = await client;
+        const clientDecodes = this.decodesContentEncoding(resolvedClient);
 
         return new Promise((resolve, reject) => {
             try {
@@ -115,6 +142,10 @@ export default class NodeRequestProvider implements RequestProvider {
                     pageIndex: paging.pageIndex,
                     requestId: paging.requestId
                 };
+
+                if (!clientDecodes) {
+                    headers["Accept-Encoding"] = "br, gzip";
+                }
 
                 if (opts.auth) {
                     headers["trilium-cred"] = Buffer.from(`dummy:${opts.auth.password}`).toString("base64");
@@ -158,14 +189,24 @@ export default class NodeRequestProvider implements RequestProvider {
                     response.on("data", (chunk: Buffer) => chunks.push(chunk));
 
                     response.on("end", () => {
+                        let body: Buffer;
+                        try {
+                            body = clientDecodes
+                                ? Buffer.concat(chunks)
+                                : decodeContentEncoding(Buffer.concat(chunks), response.headers["content-encoding"]);
+                        } catch (e: unknown) {
+                            reject(generateError(opts, e instanceof Error ? e.message : String(e)));
+                            return;
+                        }
+
                         if (opts.responseType === "bytes" && [200, 404].includes(response.statusCode)) {
-                            resolve((response.statusCode === 200 ? Buffer.concat(chunks) : null) as T);
+                            resolve((response.statusCode === 200 ? body : null) as T);
                             return;
                         }
 
                         // use Buffer instead of string concatenation to avoid implicit decoding for each chunk
                         // decode the entire data chunks explicitly as utf-8
-                        responseStr = Buffer.concat(chunks).toString("utf-8");
+                        responseStr = body.toString("utf-8");
 
                         if ([200, 201, 204].includes(response.statusCode)) {
                             try {

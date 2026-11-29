@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import { EventEmitter } from "node:events";
+import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = (e: any) => void;
@@ -263,6 +264,32 @@ describe("NodeRequestProvider.exec", () => {
 
         await expect(provider.exec(baseOpts())).rejects.toThrow(/failed/);
         expect(getLogMock.error).toHaveBeenCalled();
+    });
+
+    it("asks for brotli or gzip and decodes either, for JSON and for bytes", async () => {
+        const json = Buffer.from(JSON.stringify({ hello: "x".repeat(2000) }));
+        const binary = Buffer.from([ 0, 255, 1, 254 ]);
+        const answer = (encoding: string, body: Buffer) => {
+            state.onEnd = (req) => {
+                const res = makeResponse(200, "OK", { "content-encoding": encoding });
+                req.triggerResponse(res);
+                res.emitData(body);
+                res.emitEnd();
+            };
+        };
+
+        answer("br", zlib.brotliCompressSync(json));
+        expect(await provider.exec(baseOpts())).toEqual({ hello: "x".repeat(2000) });
+        expect((fakeHttp.request.mock.calls[0][0] as any).headers["Accept-Encoding"]).toBe("br, gzip");
+
+        answer("gzip", zlib.gzipSync(json));
+        expect(await provider.exec(baseOpts())).toEqual({ hello: "x".repeat(2000) });
+
+        answer("br", zlib.brotliCompressSync(binary));
+        expect([ ...await provider.exec<Uint8Array>(baseOpts({ responseType: "bytes" })) ]).toEqual([ ...binary ]);
+
+        answer("compress", json);
+        await expect(provider.exec(baseOpts())).rejects.toThrow(/Unsupported Content-Encoding 'compress'/);
     });
 
     it("resolves raw bytes for 200 and null for 404 in bytes mode, and still rejects other statuses", async () => {
