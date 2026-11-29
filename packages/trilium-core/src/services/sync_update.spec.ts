@@ -76,6 +76,20 @@ describe("sync_update service (real DB)", () => {
         expect(pullSpy).not.toHaveBeenCalled();
     });
 
+    it("reads the local entity change once for each pulled change", () => {
+        const noteId = createNote();
+        const sql = getSql();
+        const queries = [ vi.spyOn(sql, "getValue"), vi.spyOn(sql, "getRow"), vi.spyOn(sql, "getRowOrNull") ];
+
+        apply([{ entityChange: buildEC({ entityId: noteId, hash: "changed", changeId: "pulledChange" }), entity: rowWith(noteId, { title: "read-once" }) }]);
+
+        const entityChangeReads = queries
+            .flatMap((spy) => spy.mock.calls.map(([ query ]) => query))
+            .filter((query) => /FROM entity_changes/.test(query));
+        expect(entityChangeReads).toHaveLength(1);
+        expect(sql.getValue("SELECT title FROM notes WHERE noteId = ?", [ noteId ])).toBe("read-once");
+    });
+
     it("applies a newer remote note, signals a pull and emits ENTITY_CHANGE_SYNCED", () => {
         const pullSpy = vi.spyOn(ws, "syncPullInProgress");
         const emitSpy = vi.spyOn(events, "emit");

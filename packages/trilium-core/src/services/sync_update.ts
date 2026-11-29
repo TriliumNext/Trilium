@@ -30,9 +30,10 @@ function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string)
     };
 
     for (const { entityChange, entity } of entityChanges) {
-        const changeAppliedAlready = entityChange.changeId && !!getSql().getValue("SELECT 1 FROM entity_changes WHERE changeId = ?", [entityChange.changeId]);
+        const localEC = getSql().getRow<EntityChange | undefined>(/*sql*/`SELECT * FROM entity_changes WHERE entityName = ? AND entityId = ?`, [entityChange.entityName, entityChange.entityId]);
 
-        if (changeAppliedAlready) {
+        // A change ID belongs to one change of one entity, so an applied change is on that entity's row.
+        if (entityChange.changeId && localEC?.changeId === entityChange.changeId) {
             updateContext.alreadyUpdated++;
 
             continue;
@@ -45,13 +46,13 @@ function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string)
             atLeastOnePullApplied = true;
         }
 
-        updateEntity(entityChange, entity, instanceId, updateContext);
+        updateEntity(entityChange, entity, localEC, instanceId, updateContext);
     }
 
     logUpdateContext(updateContext);
 }
 
-function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, instanceId: string, updateContext: UpdateContext) {
+function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext) {
     if (!remoteEntityRow && remoteEC.entityName === "options") {
         return; // can be undefined for options with isSynced=false
     }
@@ -63,7 +64,7 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
 
     const updated = remoteEC.entityName === "note_reordering"
         ? updateNoteReordering(remoteEC, remoteEntityRow, instanceId)
-        : updateNormalEntity(remoteEC, remoteEntityRow, instanceId, updateContext);
+        : updateNormalEntity(remoteEC, remoteEntityRow, localEC, instanceId, updateContext);
 
     if (updated) {
         // An erase carries no row, so becca learns of it as a deletion.
@@ -81,14 +82,13 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
     }
 }
 
-function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, instanceId: string, updateContext: UpdateContext) {
+function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext) {
     // A change dated later than now was written while a clock ran ahead, so its real age is
     // unknown: an incoming one is stored as now, and a local one loses the conflict.
     const now = dateUtils.utcNowDateTime();
     const remoteEC = incomingEC.utcDateChanged && incomingEC.utcDateChanged > now
         ? { ...incomingEC, utcDateChanged: now }
         : incomingEC;
-    const localEC = getSql().getRow<EntityChange | undefined>(/*sql*/`SELECT * FROM entity_changes WHERE entityName = ? AND entityId = ?`, [remoteEC.entityName, remoteEC.entityId]);
     const localECIsFromTheFuture = !!localEC?.utcDateChanged && localEC.utcDateChanged > now;
     const localECIsOlderOrSameAsRemote = localEC && (localECIsFromTheFuture
         || (localEC.utcDateChanged && remoteEC.utcDateChanged && localEC.utcDateChanged <= remoteEC.utcDateChanged));
