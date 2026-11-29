@@ -33,6 +33,8 @@ export interface AddressDetails {
 export interface BuiltInChannelType {
     /** The `name` of the type's add button. */
     addButtonName: string;
+    /** The icon class of the type's add button, `bx` prefix included. */
+    addIcon: string;
     addLabelKey: string;
     /** The hint where this instance cannot run the type. */
     unavailableKey: string;
@@ -48,6 +50,7 @@ export interface BuiltInChannelType {
 const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
     [ "webhook", {
         addButtonName: "add-webhook",
+        addIcon: "bx bx-git-repo-forked bx-rotate-90",
         addLabelKey: "notification_channels.add_webhook",
         unavailableKey: "notification_channels.webhooks_need_sync_server",
         addressUnsetKey: "notification_channels.address_unset",
@@ -59,6 +62,7 @@ const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
     } ],
     [ "email", {
         addButtonName: "add-email",
+        addIcon: "bx bx-envelope",
         addLabelKey: "notification_channels.add_email",
         unavailableKey: "notification_channels.email_needs_sync_server",
         addressUnsetKey: "notification_channels.email_unset",

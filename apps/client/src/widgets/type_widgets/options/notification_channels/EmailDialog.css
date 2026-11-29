@@ -1,31 +1,20 @@
 :where(:root) {
-    --email-sample-border-color: var(--main-border-color);
-    --email-sample-background-color: var(--accented-background-color);
     --email-device-code-background-color: var(--accented-background-color);
 }
 
 .modal.email-dialog {
     .tn-card,
-    .modal-body > .admonition,
-    .modal-body > .email-check {
+    .modal-body > .admonition {
         margin-bottom: 1rem;
     }
 
-    .email-network {
-        display: flex;
-        flex-direction: column;
-        gap: .5em;
+    .tn-card-option > input:not([type="number"]) {
+        width: auto;
+        max-width: 100%;
     }
 
-    :is(
-        .email-password-again, .email-credential-notes, .email-oauth-registration,
-        .email-sign-in-again
-    ) .admonition {
+    :is(.email-password-again, .email-oauth-registration, .email-sign-in-again) .admonition {
         margin-bottom: 0;
-
-        p:last-child {
-            margin-bottom: 0;
-        }
     }
 
     .email-sign-in-state {
@@ -69,17 +58,6 @@
         font-family: var(--monospace-font-family);
         font-size: 1.5em;
         letter-spacing: .1em;
-    }
-
-    .email-sample-text {
-        margin: 0;
-        border: 1px solid var(--email-sample-border-color);
-        border-radius: 4px;
-        padding: .5em .75em;
-        background: var(--email-sample-background-color);
-        font-family: var(--monospace-font-family);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
     }
 
     .email-check-code,

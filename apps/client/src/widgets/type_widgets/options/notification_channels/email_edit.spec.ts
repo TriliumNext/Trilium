@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { makeEmailSettings, makeOAuthEmailSettings } from "../../../../test/notification_channels";
 import {
-    CUSTOM_PRESET, type EmailEdit, formatServer, getEmailChange, getInitialEdit, getPresetName,
-    getSecurities, isCheckNeeded, isReplacement, isSignInNeeded, isUnsetEdit, withMethod,
-    withOAuthServer, withPreset, withProvider, withRelay, withSecurity
+    CUSTOM_PRESET, type EmailEdit, formatServer, getDefaultAddress, getEmailChange,
+    getInitialEdit, getPresetName, getSecurities, isCheckNeeded, isReplacement, isSignInNeeded,
+    isUnsetEdit, withMethod, withOAuthServer, withPreset, withProvider, withRelay, withSecurity
 } from "./email_edit";
 
 const RELAYS = [ { host: "relay.lan", port: 25 }, { host: "::1", port: 2525 } ];
@@ -192,6 +192,45 @@ describe("a save", () => {
         expect(isSignInNeeded(oauth)).toBe(true);
         expect(isSignInNeeded({ server: oauth.server, signIn: { method: "none" } })).toBe(false);
         expect(isSignInNeeded({ message: { subjectLine: "Pager" } })).toBe(false);
+    });
+
+    it("takes the user name as the default address when it is an email address", () => {
+        const edit = { ...getInitialEdit(undefined), user: " alerts@example.com " };
+        expect(getDefaultAddress(edit)).toBe("alerts@example.com");
+        expect(getDefaultAddress({ ...edit, method: "oauth2" })).toBe("alerts@example.com");
+
+        // The server refuses these as addresses, and a relay has no user name.
+        for (const other of [
+            { user: "alerts" }, { user: "alerts@" }, { user: "alerts@example..com" },
+            { user: "älerts@example.com" }, { user: `${"a".repeat(243)}@example.com` },
+            { method: "none" as const }
+        ]) {
+            expect(getDefaultAddress({ ...edit, ...other }), JSON.stringify(other))
+                .toBeUndefined();
+        }
+    });
+
+    it("sends the default address for an empty sender address or recipient", () => {
+        const edit: EmailEdit = {
+            ...getInitialEdit(undefined),
+            host: "smtp.gmail.com", user: "alerts@example.com", password: "p"
+        };
+        expect(getEmailChange(edit, undefined, true)?.message).toMatchObject({
+            fromAddress: "alerts@example.com", to: "alerts@example.com"
+        });
+        expect(getEmailChange({ ...edit, to: " me@example.org " }, undefined, true)?.message)
+            .toMatchObject({ fromAddress: "alerts@example.com", to: "me@example.org" });
+
+        // Emptied fields that take the stored addresses change nothing.
+        const view = makeEmailSettings({
+            message: {
+                fromAddress: "alerts@example.com", fromName: "", to: "alerts@example.com",
+                subjectLine: "Trilium Notes"
+            }
+        });
+        const emptied = { ...getInitialEdit(view), fromAddress: "", to: "" };
+        expect(isReplacement(emptied, view)).toBe(false);
+        expect(getEmailChange(emptied, view, true)).toBeNull();
     });
 });
 

@@ -173,7 +173,7 @@ export default function NotificationChannelsCard() {
                 <ItemCreationRow buttons={addable.map(({ view, entry }) => ({
                     name: entry.addButtonName,
                     label: t(entry.addLabelKey),
-                    icon: "bx bx-plus",
+                    icon: entry.addIcon,
                     onClick: () => setOpenDialog({ kind: "built-in", type: view.type })
                 }))} />
             )}

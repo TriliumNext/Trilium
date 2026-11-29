@@ -5,7 +5,7 @@ Each channel has one recipient, and its own mail server, sign-in and sender. To 
 
 ## Setting up an email channel
 
-To add a channel, go to <a class="reference-link" href="../../UI%20Elements/Options.md">Options</a> → _Notifications_, find the _Channels_ card, and press <span class="tn-icon bx bx-plus"></span> _Add email channel..._. Enter a _Title_, then fill in the rest of the dialog as described below.
+To add a channel, go to <a class="reference-link" href="../../UI%20Elements/Options.md">Options</a> → _Notifications_, find the _Channels_ card, and press <span class="tn-icon bx bx-envelope"></span> _Add email channel..._. Enter a _Channel title_, then fill in the rest of the dialog as described below.
 
 If you use a sync server, open Trilium on the server in a browser and set up the channel there: only the server keeps the mail settings. A desktop app without a sync server sends email only while it runs. The standalone and mobile apps send email only through a sync server.
 
@@ -92,7 +92,7 @@ Fill in the _Mail server_ and _Sign-in_ cards as the tab of your email service s
 
 ### Saving and testing
 
-1.  Under _Message_, enter the _Sender address_ and the _Recipient_. Use the address of the account as the sender, or one of its aliases: most services refuse or replace any other.
+1.  Under _Message_, enter the _Sender address_ and the _Recipient_. If the _User name_ is an email address, an empty field uses it. Use the address of the account as the sender, or one of its aliases: most services refuse or replace any other.
 2.  Press _Save_. With a password or a relay, Trilium checks the mail server and shows the result, for example _Mail server check: The mail server accepted the sign-in._
 3.  With OAuth 2.0, press _Sign in..._ and sign in to the account. Trilium checks the sign-in with the mail server, then the dialog shows _Signed in_ with the time.
     *   **Desktop app:** the sign-in page opens in your browser.

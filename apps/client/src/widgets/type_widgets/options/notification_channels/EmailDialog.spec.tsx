@@ -151,19 +151,25 @@ describe("a new email channel", () => {
         expect(bodies(HOST_ROUTE)).toHaveLength(1);
         expect(bodies("GET notification-channels/n1/email")).toHaveLength(0);
         // The host allows the local network, so the dialog offers it before the channel exists.
-        expect(checkbox(dialog, "email-allow-private")).not.toBeNull();
+        expect(toggle(dialog, "email-allow-private")?.closest(".tn-card-section-nested"))
+            .toBeInstanceOf(HTMLElement);
         expect(button(dialog, "remove-email-settings")).toBeNull();
         expect(textBox(dialog, "email-password")?.required).toBe(true);
 
         await choose(select(dialog, "email-preset"), "gmail");
         expect(textBox(dialog, "email-host")?.value).toBe("smtp.gmail.com");
         expect(textBox(dialog, "email-port")?.value).toBe("465");
+        const fromAddress = () => textBox(dialog, "email-from-address");
+        expect([ fromAddress()?.placeholder, fromAddress()?.required ]).toEqual([ "", true ]);
         await fill(dialog, {
             "email-user": "alerts@example.com",
             "email-password": "abcd efgh ijkl mnop",
-            "email-from-address": "alerts@example.com",
             "email-to": "me@example.org"
         });
+        // The user name is an email address, which an empty sender address takes.
+        expect([ fromAddress()?.placeholder, fromAddress()?.required ])
+            .toEqual([ "alerts@example.com", false ]);
+        expect(textBox(dialog, "email-to")?.placeholder).toBe("alerts@example.com");
         await submit(dialog);
 
         expect(document.querySelectorAll(".credentials-modal")).toHaveLength(0);
@@ -187,12 +193,15 @@ describe("a new email channel", () => {
         } ]);
 
         // The save is done: the dialog checks the sign-in, with its save button off meanwhile.
-        expect(dialog.querySelector(".email-check")?.textContent)
+        // The check and its result are at the top of the dialog, in a sticky admonition.
+        const bar = () => dialog.querySelector(".modal-body")?.firstElementChild;
+        expect(bar()?.matches(".sticky-admonition")).toBe(true);
+        expect(bar()?.querySelector(".email-check")?.textContent)
             .toContain("notification_channels.email_checking");
         expect(button(dialog, "save-email")?.disabled).toBe(true);
         await act(async () => check.release());
         await settle();
-        const result = dialog.querySelector(".email-check");
+        const result = bar()?.querySelector(".email-check");
         expect(result?.textContent).toContain("notification_channels.email_check_ok");
         expect(result?.querySelector(".email-check-code")?.textContent).toBe("ok");
         expect(result?.querySelector(".email-check-status")).toBeNull();
@@ -230,18 +239,20 @@ describe("a new email channel", () => {
         const { dialog } = await openDialog(undefined);
         const preset = () => select(dialog, "email-preset");
         expect(optionsOf(preset())).toEqual([ "custom", "gmail", "microsoft365", "outlook" ]);
-        expect(optionsOf(select(dialog, "email-security"))).toEqual([ "tls", "starttls" ]);
+        expect(segmentsOf(dialog, "email-security")).toEqual([ "tls", "starttls" ]);
 
         await choose(preset(), "microsoft365");
         expect(serverFields(dialog)).toEqual([ "smtp.office365.com", "587" ]);
-        await choose(select(dialog, "email-security"), "tls");
+        expect(pressedSegment(dialog, "email-security")).toBe("starttls");
+        await press(dialog, "email-security", "tls");
         expect(serverFields(dialog)).toEqual([ "smtp.office365.com", "465" ]);
+        expect(pressedSegment(dialog, "email-security")).toBe("tls");
         await choose(preset(), "custom");
         expect(serverFields(dialog)).toEqual([ "", "465" ]);
 
         await type(textBox(dialog, "email-host"), "mail.example.com");
         await type(textBox(dialog, "email-port"), "2525");
-        await choose(select(dialog, "email-security"), "starttls");
+        await press(dialog, "email-security", "starttls");
         expect(serverFields(dialog)).toEqual([ "mail.example.com", "2525" ]);
     });
 
@@ -348,8 +359,8 @@ describe("an email channel on the forwarding instance", () => {
 
     it("checks the sign-in after a change of the local network", async () => {
         const { dialog } = await openDialog(makeEmailChannel());
-        await act(async () => checkbox(dialog, "email-allow-private")?.click());
-        await act(async () => checkbox(dialog, "email-allow-loopback")?.click());
+        await act(async () => toggle(dialog, "email-allow-private")?.click());
+        await act(async () => toggle(dialog, "email-allow-loopback")?.click());
         await submit(dialog);
 
         expect(sentRoutes()).toEqual([ PUT_EMAIL, CHECK_EMAIL ]);
@@ -441,26 +452,25 @@ describe("an email channel on the forwarding instance", () => {
     it("offers no sign-in only where the host names a relay, with a choice among them",
         async () => {
             const noRelay = await openDialog(makeEmailChannel());
-            expect(optionsOf(select(noRelay.dialog, "email-method")))
-                .toEqual([ "password", "oauth2" ]);
+            expect(segmentsOf(noRelay.dialog, "email-method")).toEqual([ "password", "oauth2" ]);
             document.body.innerHTML = "";
 
             backend.state.routes[GET_EMAIL] = makeEmailSettings({ relays: RELAYS });
             const { dialog } = await openDialog(makeEmailChannel());
-            expect(optionsOf(select(dialog, "email-method")))
-                .toEqual([ "password", "oauth2", "none" ]);
-            await choose(select(dialog, "email-method"), "none");
+            expect(segmentsOf(dialog, "email-method")).toEqual([ "password", "oauth2", "none" ]);
+            expect(pressedSegment(dialog, "email-method")).toBe("password");
+            await press(dialog, "email-method", "none");
+            expect(pressedSegment(dialog, "email-method")).toBe("none");
 
             expect(textBox(dialog, "email-host")).toBeNull();
             expect(textBox(dialog, "email-user")).toBeNull();
-            expect(checkbox(dialog, "email-allow-private")).toBeNull();
+            expect(toggle(dialog, "email-allow-private")).toBeNull();
             expect(dialog.querySelector(".email-credential-notes")).toBeNull();
             expect(optionsOf(select(dialog, "email-relay")))
                 .toEqual([ "relay.lan:25", "[::1]:2525" ]);
-            expect(optionsOf(select(dialog, "email-security")))
-                .toEqual([ "tls", "starttls", "none" ]);
+            expect(segmentsOf(dialog, "email-security")).toEqual([ "tls", "starttls", "none" ]);
             await choose(select(dialog, "email-relay"), "[::1]:2525");
-            await choose(select(dialog, "email-security"), "none");
+            await press(dialog, "email-security", "none");
             await submit(dialog);
 
             expect(bodies(PUT_EMAIL)).toEqual([ {
@@ -488,14 +498,14 @@ describe("an email channel on the forwarding instance", () => {
         expect(relay()?.required).toBe(true);
 
         // Back to a password: encryption, and the usual port of its security.
-        await choose(select(dialog, "email-method"), "password");
+        await press(dialog, "email-method", "password");
         expect(serverFields(dialog)).toEqual([ "old-relay.lan", "465" ]);
-        await choose(select(dialog, "email-method"), "none");
+        await press(dialog, "email-method", "none");
         await choose(relay(), "");
         expect(optionsOf(relay())).toEqual([ "relay.lan:25", "[::1]:2525" ]);
     });
 
-    it("says beside the password who else can read it", async () => {
+    it("says after the sign-in card who else can read the password", async () => {
         backend.state.routes[KEYRING_ROUTE] = keyringStatus("file");
         backend.state.routes[GET_EMAIL] = makeEmailSettings({
             runsBackendScripts: true, isAccepted: true
@@ -503,6 +513,8 @@ describe("an email channel on the forwarding instance", () => {
         Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
         const exposed = (await openDialog(makeEmailChannel())).dialog;
         const notes = exposed.querySelector(".email-credential-notes");
+        expect(notes?.closest(".tn-card")).toBeNull();
+        expect(notes?.previousElementSibling?.matches(".tn-card.email-sign-in")).toBe(true);
         expect(notes?.textContent).toContain("notification_channels.email_password_advice");
         expect(notes?.querySelector(".email-key-unprotected")).not.toBeNull();
         expect(notes?.querySelector(".email-backend-scripts")).not.toBeNull();
@@ -520,23 +532,6 @@ describe("an email channel on the forwarding instance", () => {
             expect(dialog.querySelector(".plain-http-secret-notice")).toBeNull();
             document.body.innerHTML = "";
         }
-    });
-
-    it("shows a sample of the mail with the subject line", async () => {
-        const { dialog } = await openDialog(makeEmailChannel());
-        const sample = () => JSON.parse(sampleText(dialog).replace(/^[^{]*/, ""));
-        expect(sampleText(dialog)).toMatch(/^notification_channels\.email_sample_text /);
-        expect(sample()).toMatchObject({
-            subject: "Trilium Notes - notification_channels.email_sample_title",
-            title: "notification_channels.email_sample_title",
-            description: "notification_channels.email_sample_description"
-        });
-        expect(sample().date).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/);
-
-        await type(textBox(dialog, "email-subject-line"), " Pager ");
-        expect(sample().subject).toBe("Pager - notification_channels.email_sample_title");
-        await type(textBox(dialog, "email-subject-line"), " ");
-        expect(sample().subject).toBe("Trilium Notes - notification_channels.email_sample_title");
     });
 
     it("shows the title alone while the keyring is locked, and saves only the title",
@@ -602,14 +597,14 @@ describe("an email channel with OAuth 2.0", () => {
             "GET notification-channels/n1/email/oauth": { status: "none" }
         };
         const { dialog, onClosed } = await openDialog(undefined);
-        await choose(select(dialog, "email-method"), "oauth2");
+        await press(dialog, "email-method", "oauth2");
 
         for (const name of [ "email-host", "email-port", "email-password" ]) {
             expect(textBox(dialog, name), name).toBeNull();
         }
         expect(select(dialog, "email-preset")).toBeNull();
-        expect(select(dialog, "email-security")).toBeNull();
-        expect(checkbox(dialog, "email-allow-private")).toBeNull();
+        expect(dialog.querySelector(".email-security")).toBeNull();
+        expect(toggle(dialog, "email-allow-private")).toBeNull();
         expect(optionsOf(select(dialog, "email-provider"))).toEqual([ "google", "microsoft" ]);
         expect(optionsOf(select(dialog, "email-oauth-server")))
             .toEqual([ "smtp.gmail.com:465", "smtp.gmail.com:587" ]);
@@ -890,7 +885,7 @@ describe("an email channel with OAuth 2.0", () => {
         expect(other.isConnected).toBe(true);
     });
 
-    it("says beside the sign-in what a Google token opens and who else can read it",
+    it("says after the sign-in card what a Google token opens and who else can read it",
         async () => {
             backend.state.routes[KEYRING_ROUTE] = keyringStatus("file");
             backend.state.routes[GET_EMAIL] = makeOAuthEmailSettings({}, {
@@ -899,6 +894,7 @@ describe("an email channel with OAuth 2.0", () => {
             Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
             const google = (await openDialog(makeEmailChannel())).dialog;
             const notes = google.querySelector(".email-credential-notes");
+            expect(notes?.previousElementSibling?.matches(".tn-card.email-sign-in")).toBe(true);
             expect([ ...notes?.querySelectorAll("p") ?? [] ].map(({ className }) => className))
                 .toEqual([
                     "email-oauth-google", "email-key-unprotected", "email-backend-scripts"
@@ -1175,21 +1171,48 @@ function select(container: HTMLElement, name: string) {
     return container.querySelector<HTMLSelectElement>(`select[id^="${name}-unique-"]`);
 }
 
-function checkbox(container: HTMLElement, name: string) {
-    return container.querySelector<HTMLInputElement>(`input[type="checkbox"][id^="${name}-"]`);
+function toggle(container: HTMLElement, name: string) {
+    return container.querySelector<HTMLInputElement>(
+        `input.switch-toggle[id^="${name}-unique-"]`);
 }
 
 function optionsOf(field: HTMLSelectElement | null) {
     return [ ...field?.options ?? [] ].map(({ value }) => value);
 }
 
+/** The values of a segmented choice, in their order. */
+function segmentsOf(container: HTMLElement, className: string) {
+    return segments(container, className).map(segmentValue);
+}
+
+/** The value of the pressed segment of a segmented choice. */
+function pressedSegment(container: HTMLElement, className: string) {
+    const pressed = segments(container, className)
+        .find((segment) => segment.getAttribute("aria-pressed") === "true");
+    return pressed && segmentValue(pressed);
+}
+
+async function press(container: HTMLElement, className: string, value: string) {
+    const segment = segments(container, className)
+        .find((candidate) => segmentValue(candidate) === value);
+    if (!segment) {
+        throw new Error(`No segment ${value}`);
+    }
+    await act(async () => segment.click());
+}
+
+function segments(container: HTMLElement, className: string) {
+    return [ ...container.querySelectorAll<HTMLButtonElement>(`.${className} button`) ];
+}
+
+/** The last part of the translation key that labels a segment, which is its value. */
+function segmentValue(segment: HTMLButtonElement) {
+    return segment.textContent?.trim().split(".").at(-1);
+}
+
 /** The host and the port of the mail server, as the fields show them. */
 function serverFields(container: HTMLElement) {
     return [ textBox(container, "email-host")?.value, textBox(container, "email-port")?.value ];
-}
-
-function sampleText(container: HTMLElement) {
-    return container.querySelector(".email-sample-text")?.textContent ?? "";
 }
 
 function notice(container: HTMLElement) {

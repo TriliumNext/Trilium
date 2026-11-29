@@ -4,15 +4,16 @@
  * The mail settings of an email channel as the dialog edits them: the fields of a view, the moves
  * between providers, securities and sign-in methods, and the change that a save sends. A new mail
  * server, account or recipient replaces the whole entry, so its password is typed again, and an
- * OAuth channel signs in again.
+ * OAuth channel signs in again. An empty sender address or recipient takes the user name when it
+ * is an email address.
  */
 import type {
     EmailMessageSettings, EmailNetwork, EmailOAuthProvider, EmailOAuthSignInView, EmailRelay,
     EmailSecurity, EmailServer, EmailSignInView, NotificationEmailPutRequest, NotificationEmailView
 } from "@triliumnext/commons";
 import {
-    EMAIL_DEFAULT_PORTS, EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_DEFAULT_TENANT, EMAIL_OAUTH_SERVERS,
-    EMAIL_SECURITIES
+    EMAIL_ADDRESS_MAX_LENGTH, EMAIL_DEFAULT_PORTS, EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_DEFAULT_TENANT,
+    EMAIL_OAUTH_SERVERS, EMAIL_SECURITIES
 } from "@triliumnext/commons/src/lib/notification_channel_email.js";
 
 /** The sign-in methods of the dialog. */
@@ -72,6 +73,12 @@ interface StoredSettings {
 
 const NO_LOCAL_NETWORK: EmailNetwork = { allowPrivate: false, allowLoopback: false };
 const NEW_SERVER: EmailServer = { host: "", port: EMAIL_DEFAULT_PORTS.tls, security: "tls" };
+/** The local part of a valid email address of the HTML standard. */
+const LOCAL_PART = "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+";
+/** A label of the domain of a valid email address of the HTML standard. */
+const DOMAIN_LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+/** A valid email address of the HTML standard with an ASCII domain, which the server takes. */
+const EMAIL_ADDRESS = new RegExp(`^${LOCAL_PART}@${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})*$`);
 
 /** The fields of a view: its settings, or those of a channel without settings. */
 export function getInitialEdit(view: NotificationEmailView | undefined): EmailEdit {
@@ -98,13 +105,19 @@ export function getInitialEdit(view: NotificationEmailView | undefined): EmailEd
     };
 }
 
+/** The user name of a sign-in when it is an email address, or `undefined`. */
+export function getDefaultAddress(edit: EmailEdit) {
+    const user = edit.user.trim();
+    return edit.method !== "none" && isEmailAddress(user) ? user : undefined;
+}
+
 /**
  * Whether a save replaces the whole entry: for a channel without settings, and for another mail
  * server, sign-in method, account or recipient.
  */
 export function isReplacement(edit: EmailEdit, view: NotificationEmailView | undefined) {
     const stored = getStored(view);
-    return !stored || isOtherDestination(edit, stored);
+    return !stored || isOtherDestination(withDefaultAddresses(edit), stored);
 }
 
 /** Whether no settings are stored and every field still has its initial value. */
@@ -120,10 +133,11 @@ export function isUnsetEdit(edit: EmailEdit, view: NotificationEmailView | undef
  * @param isNetworkAllowed whether the host lets an email channel reach the local network.
  */
 export function getEmailChange(
-    edit: EmailEdit,
+    fields: EmailEdit,
     view: NotificationEmailView | undefined,
     isNetworkAllowed: boolean
 ): EmailChange | null {
+    const edit = withDefaultAddresses(fields);
     const stored = getStored(view);
     if (!stored || isOtherDestination(edit, stored)) {
         return getReplacement(edit, isNetworkAllowed ? edit.network : NO_LOCAL_NETWORK);
@@ -243,6 +257,23 @@ export function withRelay(edit: EmailEdit, relays: EmailRelay[], choice: string)
 /** A host and a port as the dialog lists a relay, with an IPv6 address in brackets. */
 export function formatServer(host: string, port: number | string) {
     return host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
+}
+
+/** The fields with the default address in an empty sender address or recipient. */
+function withDefaultAddresses(edit: EmailEdit): EmailEdit {
+    const address = getDefaultAddress(edit);
+    if (!address) {
+        return edit;
+    }
+    return {
+        ...edit,
+        fromAddress: edit.fromAddress.trim() || address,
+        to: edit.to.trim() || address
+    };
+}
+
+function isEmailAddress(value: string) {
+    return value.length <= EMAIL_ADDRESS_MAX_LENGTH && EMAIL_ADDRESS.test(value);
 }
 
 function getStored(view: NotificationEmailView | undefined): StoredSettings | null {

@@ -6,12 +6,11 @@ import type {
     NotificationEmailOAuthState, NotificationEmailView, NotificationErrorCode
 } from "@triliumnext/commons";
 import {
-    EMAIL_CLIENT_ID_MAX_LENGTH, EMAIL_DEFAULT_SUBJECT_LINE, EMAIL_DEFAULT_TENANT,
-    EMAIL_LINE_MAX_LENGTH, EMAIL_OAUTH_PROVIDERS, EMAIL_OAUTH_SERVERS
+    EMAIL_CLIENT_ID_MAX_LENGTH, EMAIL_DEFAULT_TENANT, EMAIL_LINE_MAX_LENGTH,
+    EMAIL_OAUTH_PROVIDERS, EMAIL_OAUTH_SERVERS
 } from "@triliumnext/commons/src/lib/notification_channel_email.js";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import { dayjs } from "../../../../services/dayjs";
 import { t } from "../../../../services/i18n";
 import { getKeyringStatus } from "../../../../services/keyring";
 import {
@@ -23,22 +22,23 @@ import { markBidiControls } from "../../../../services/notification_display";
 import { openUrlExternally } from "../../../../services/open";
 import { isElectron } from "../../../../services/utils";
 import { formatDateTime } from "../../../../utils/formatters";
-import Admonition, { PlainHttpSecretNotice } from "../../../react/Admonition";
+import Admonition, { PlainHttpSecretNotice, StickyAdmonition } from "../../../react/Admonition";
 import Button from "../../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../../react/Card";
-import FormCheckbox from "../../../react/FormCheckbox";
 import FormSelect from "../../../react/FormSelect";
 import FormTextBox from "../../../react/FormTextBox";
+import FormToggle from "../../../react/FormToggle";
 import LoadingSpinner from "../../../react/LoadingSpinner";
 import Modal from "../../../react/Modal";
+import SegmentedChoice from "../../../react/SegmentedChoice";
 import { getOutcomeText, getRefusalCode, getRefusalText } from "./channel_messages";
 import type { BuiltInDialogProps } from "./channel_types";
 import { ChannelSettingsFields, getSettingsChange, useChannelSettings } from "./ChannelDialog";
 import {
     CUSTOM_PRESET, EMAIL_PRESETS, type EmailEdit, type EmailMethod, formatServer,
-    getEmailChange, getInitialEdit, getPresetName, getSecurities, isCheckNeeded, isReplacement,
-    isSignInNeeded, isUnsetEdit, withMethod, withOAuthServer, withPreset, withProvider, withRelay,
-    withSecurity
+    getDefaultAddress, getEmailChange, getInitialEdit, getPresetName, getSecurities,
+    isCheckNeeded, isReplacement, isSignInNeeded, isUnsetEdit, withMethod, withOAuthServer,
+    withPreset, withProvider, withRelay, withSecurity
 } from "./email_edit";
 
 type CheckState =
@@ -241,10 +241,10 @@ export default function EmailDialog({
                 />
             </>}
         >
+            {check && <CheckResult check={check} />}
             <Card className="email-general">
                 <OptionCardSection
                     name="email-title"
-                    stacked
                     label={t("notification_channels.channel_title")}
                 >
                     <FormTextBox required currentValue={title} onChange={setTitle} />
@@ -288,7 +288,6 @@ export default function EmailDialog({
             {channel?.state === "enabled" && loadError !== "keyring-locked" && (
                 <ChannelSettingsFields settings={settings} onChange={setSettings} />
             )}
-            {check && <CheckResult check={check} />}
             {notice && <Admonition type="caution">{notice}</Admonition>}
         </Modal>
     );
@@ -464,6 +463,7 @@ function MailSettingsFields(props: MailSettingsFieldsProps) {
         <ServerCard {...props} />
         {props.edit.method !== "none" && <PlainHttpSecretNotice />}
         <SignInCard {...props} isReplacing={isReplacing} />
+        {props.edit.method !== "none" && <CredentialNotes {...props} />}
         <MessageCard {...props} isReplacing={isReplacing} />
     </>;
 }
@@ -540,7 +540,6 @@ function ServerCard({
                 </OptionCardSection>
                 <OptionCardSection
                     name="email-host"
-                    stacked
                     label={t("notification_channels.email_host")}
                 >
                     <FormTextBox
@@ -566,20 +565,16 @@ function ServerCard({
             </>}
 
             {!isOAuth && (
-                <OptionCardSection
-                    name="email-security"
-                    label={t("notification_channels.email_security")}
-                >
-                    <FormSelect
-                        values={getSecurities(edit.method).map((security) => ({
+                <OptionCardSection label={t("notification_channels.email_security")}>
+                    <SegmentedChoice<EmailSecurity>
+                        className="email-security"
+                        options={getSecurities(edit.method).map((security) => ({
                             value: security,
                             label: t(`notification_channels.email_securities.${security}`)
                         }))}
-                        keyProperty="value"
-                        titleProperty="label"
                         currentValue={edit.security}
-                        onChange={(security) => onChange(
-                            withSecurity(edit, security as EmailSecurity))}
+                        onChange={(security) => onChange(withSecurity(edit, security))}
+                        collapseOnMobile
                     />
                 </OptionCardSection>
             )}
@@ -602,25 +597,32 @@ interface NetworkSectionProps {
 function NetworkSection({ network, onChange }: NetworkSectionProps) {
     return (
         <OptionCardSection
-            stacked
             label={t("notification_channels.network")}
             description={t("notification_channels.email_network_description")}
-        >
-            <div className="email-network">
-                <FormCheckbox
+            subSectionsVisible
+            subSections={[
+                <OptionCardSection
+                    key="private"
                     name="email-allow-private"
                     label={t("notification_channels.network_private")}
-                    currentValue={network.allowPrivate}
-                    onChange={(allowPrivate) => onChange({ ...network, allowPrivate })}
-                />
-                <FormCheckbox
+                >
+                    <FormToggle
+                        currentValue={network.allowPrivate}
+                        onChange={(allowPrivate) => onChange({ ...network, allowPrivate })}
+                    />
+                </OptionCardSection>,
+                <OptionCardSection
+                    key="loopback"
                     name="email-allow-loopback"
                     label={t("notification_channels.network_loopback")}
-                    currentValue={network.allowLoopback}
-                    onChange={(allowLoopback) => onChange({ ...network, allowLoopback })}
-                />
-            </div>
-        </OptionCardSection>
+                >
+                    <FormToggle
+                        currentValue={network.allowLoopback}
+                        onChange={(allowLoopback) => onChange({ ...network, allowLoopback })}
+                    />
+                </OptionCardSection>
+            ]}
+        />
     );
 }
 
@@ -637,14 +639,13 @@ function SignInCard(props: SignInCardProps) {
 
     return (
         <Card className="email-sign-in" heading={t("notification_channels.email_sign_in")}>
-            <OptionCardSection name="email-method" label={t("notification_channels.email_method")}>
-                <FormSelect
-                    values={getMethodChoices(isRelayOffered)}
-                    keyProperty="value"
-                    titleProperty="label"
+            <OptionCardSection label={t("notification_channels.email_method")}>
+                <SegmentedChoice<EmailMethod>
+                    className="email-method"
+                    options={getMethodChoices(isRelayOffered)}
                     currentValue={edit.method}
-                    onChange={(method) => onChange(
-                        withMethod(edit, method as EmailMethod, host.relays))}
+                    onChange={(method) => onChange(withMethod(edit, method, host.relays))}
+                    collapseOnMobile
                 />
             </OptionCardSection>
             {edit.method === "password" && <PasswordFields {...props} />}
@@ -655,14 +656,13 @@ function SignInCard(props: SignInCardProps) {
 
 /** The account of a password, with what the password should be. */
 function PasswordFields(props: SignInCardProps) {
-    const { view, host, edit, isRequired, isKeyUnprotected, isReplacing, onChange } = props;
+    const { view, edit, isRequired, isReplacing, onChange } = props;
     const signIn = view?.signIn;
     const isPasswordKept = !isReplacing && signIn?.method === "password" && signIn.hasPassword;
 
     return <>
         <OptionCardSection
             name="email-user"
-            stacked
             label={t("notification_channels.email_user")}
         >
             <FormTextBox
@@ -675,7 +675,6 @@ function PasswordFields(props: SignInCardProps) {
         </OptionCardSection>
         <OptionCardSection
             name="email-password"
-            stacked
             label={t("notification_channels.email_password")}
             description={isPasswordKept
                 ? t(view?.isAccepted
@@ -698,21 +697,6 @@ function PasswordFields(props: SignInCardProps) {
                 </Admonition>
             </CardSection>
         )}
-        <CardSection className="email-credential-notes">
-            <Admonition type="note">
-                <p>{t("notification_channels.email_password_advice")}</p>
-                {isKeyUnprotected && (
-                    <p className="email-key-unprotected">
-                        {t("notification_channels.email_key_unprotected")}
-                    </p>
-                )}
-                {host.runsBackendScripts && (
-                    <p className="email-backend-scripts">
-                        {t("notification_channels.email_backend_scripts")}
-                    </p>
-                )}
-            </Admonition>
-        </CardSection>
     </>;
 }
 
@@ -721,13 +705,10 @@ function PasswordFields(props: SignInCardProps) {
  * provider, and the state of the sign-in.
  */
 function OAuthFields(props: SignInCardProps) {
-    const {
-        view, host, edit, isRequired, isKeyUnprotected, isReplacing, isBusy, signIn, onChange
-    } = props;
+    const { view, edit, isRequired, isReplacing, isBusy, signIn, onChange } = props;
     const stored = view?.signIn?.method === "oauth2" ? view.signIn : undefined;
     const isSecretKept = !isReplacing && !!stored?.hasClientSecret;
     const canSignIn = !!stored && !isReplacing && !edit.clientSecret;
-    const notes = getOAuthNotes(edit.provider, isKeyUnprotected, host.runsBackendScripts);
 
     return <>
         <OptionCardSection
@@ -745,7 +726,6 @@ function OAuthFields(props: SignInCardProps) {
         </OptionCardSection>
         <OptionCardSection
             name="email-user"
-            stacked
             label={t("notification_channels.email_user")}
             description={t("notification_channels.email_oauth_user_description")}
         >
@@ -759,7 +739,6 @@ function OAuthFields(props: SignInCardProps) {
         </OptionCardSection>
         <OptionCardSection
             name="email-client-id"
-            stacked
             label={t("notification_channels.email_client_id")}
         >
             <FormTextBox
@@ -773,7 +752,6 @@ function OAuthFields(props: SignInCardProps) {
         </OptionCardSection>
         <OptionCardSection
             name="email-client-secret"
-            stacked
             label={t("notification_channels.email_client_secret")}
             description={isSecretKept
                 ? t("notification_channels.email_client_secret_set")
@@ -789,7 +767,6 @@ function OAuthFields(props: SignInCardProps) {
         {edit.provider === "microsoft" && (
             <OptionCardSection
                 name="email-tenant"
-                stacked
                 label={t("notification_channels.email_tenant")}
                 description={t("notification_channels.email_tenant_description")}
             >
@@ -827,15 +804,6 @@ function OAuthFields(props: SignInCardProps) {
                 <p className="email-sign-in-status">
                     {t("notification_channels.email_sign_in_save_first")}
                 </p>
-            </CardSection>
-        )}
-        {notes.length > 0 && (
-            <CardSection className="email-credential-notes">
-                <Admonition type="note">
-                    {notes.map(({ className, text }) => (
-                        <p key={className} className={className}>{text}</p>
-                    ))}
-                </Admonition>
             </CardSection>
         )}
     </>;
@@ -1008,8 +976,46 @@ function getSignInStatus(
         : t("notification_channels.not_signed_in");
 }
 
+/** The notes on the credentials of a sign-in, after the sign-in card. */
+function CredentialNotes({ host, edit, isKeyUnprotected }: MailSettingsFieldsProps) {
+    const notes = edit.method === "oauth2"
+        ? getOAuthNotes(edit.provider, isKeyUnprotected, host.runsBackendScripts)
+        : getPasswordNotes(isKeyUnprotected, host.runsBackendScripts);
+    if (notes.length === 0) {
+        return null;
+    }
+    return (
+        <Admonition type="note" className="email-credential-notes">
+            {notes.map(({ className, text }) => (
+                <p key={className} className={className}>{text}</p>
+            ))}
+        </Admonition>
+    );
+}
+
+/** The notes on a password: what to use, and who else can read it on this device. */
+function getPasswordNotes(isKeyUnprotected: boolean, runsBackendScripts: boolean) {
+    const notes = [ {
+        className: "email-password-advice",
+        text: t("notification_channels.email_password_advice")
+    } ];
+    if (isKeyUnprotected) {
+        notes.push({
+            className: "email-key-unprotected",
+            text: t("notification_channels.email_key_unprotected")
+        });
+    }
+    if (runsBackendScripts) {
+        notes.push({
+            className: "email-backend-scripts",
+            text: t("notification_channels.email_backend_scripts")
+        });
+    }
+    return notes;
+}
+
 /**
- * The notes beside a sign-in with OAuth 2.0: what a Google token opens, and who else can read the
+ * The notes on a sign-in with OAuth 2.0: what a Google token opens, and who else can read the
  * tokens on this device.
  */
 function getOAuthNotes(
@@ -1060,28 +1066,28 @@ interface MessageCardProps extends MailSettingsFieldsProps {
     isReplacing: boolean;
 }
 
-/** The sender, the recipient and the subject line, with a sample of a mail. */
+/** The sender, the recipient and the subject line. */
 function MessageCard({ view, edit, isRequired, isReplacing, onChange }: MessageCardProps) {
     const changedAt = isReplacing ? undefined : view?.changedAt;
+    const defaultAddress = getDefaultAddress(edit);
 
     return (
         <Card className="email-message" heading={t("notification_channels.email_message")}>
             <OptionCardSection
                 name="email-from-address"
-                stacked
                 label={t("notification_channels.email_from_address")}
             >
                 <FormTextBox
-                    required={isRequired}
+                    required={isRequired && !defaultAddress}
                     autocomplete="off"
                     spellcheck={false}
+                    placeholder={defaultAddress}
                     currentValue={edit.fromAddress}
                     onChange={(fromAddress) => onChange({ ...edit, fromAddress })}
                 />
             </OptionCardSection>
             <OptionCardSection
                 name="email-from-name"
-                stacked
                 label={t("notification_channels.email_from_name")}
                 description={t("notification_channels.email_from_name_description")}
             >
@@ -1093,7 +1099,6 @@ function MessageCard({ view, edit, isRequired, isReplacing, onChange }: MessageC
             </OptionCardSection>
             <OptionCardSection
                 name="email-to"
-                stacked
                 label={t("notification_channels.email_to")}
                 description={changedAt
                     ? t("notification_channels.email_to_changed", {
@@ -1102,16 +1107,16 @@ function MessageCard({ view, edit, isRequired, isReplacing, onChange }: MessageC
                     : undefined}
             >
                 <FormTextBox
-                    required={isRequired}
+                    required={isRequired && !defaultAddress}
                     autocomplete="off"
                     spellcheck={false}
+                    placeholder={defaultAddress}
                     currentValue={edit.to}
                     onChange={(to) => onChange({ ...edit, to })}
                 />
             </OptionCardSection>
             <OptionCardSection
                 name="email-subject-line"
-                stacked
                 label={t("notification_channels.email_subject_line")}
                 description={t("notification_channels.email_subject_line_description")}
             >
@@ -1122,28 +1127,28 @@ function MessageCard({ view, edit, isRequired, isReplacing, onChange }: MessageC
                     onChange={(subjectLine) => onChange({ ...edit, subjectLine })}
                 />
             </OptionCardSection>
-            <OptionCardSection
-                className="email-sample"
-                stacked
-                label={t("notification_channels.email_sample")}
-            >
-                <pre className="email-sample-text">{getSampleText(edit.subjectLine)}</pre>
-            </OptionCardSection>
         </Card>
     );
 }
 
-/** The outcome of the check after a save, with its code and the SMTP status of a failure. */
+/**
+ * The check after a save and its outcome, with its code and the SMTP status of a failure, at the
+ * top of the dialog.
+ */
 function CheckResult({ check }: { check: CheckState }) {
     if (check.status === "running") {
         return (
-            <p className="email-check">
+            <StickyAdmonition type="note" className="email-check">
                 <LoadingSpinner /> {t("notification_channels.email_checking")}
-            </p>
+            </StickyAdmonition>
         );
     }
     if (check.status === "refused") {
-        return <Admonition type="caution" className="email-check">{check.message}</Admonition>;
+        return (
+            <StickyAdmonition type="caution" className="email-check">
+                {check.message}
+            </StickyAdmonition>
+        );
     }
 
     const { method, answer: { code, smtpStatus } } = check;
@@ -1154,7 +1159,7 @@ function CheckResult({ check }: { check: CheckState }) {
             : "notification_channels.email_check_ok")
         : getOutcomeText(code);
     return (
-        <Admonition type={isOk ? "note" : "caution"} className="email-check">
+        <StickyAdmonition type={isOk ? "note" : "caution"} className="email-check">
             <span>{t("notification_channels.email_check_result", { outcome })}</span>
             <code className="email-check-code">{code}</code>
             {smtpStatus && (
@@ -1162,7 +1167,7 @@ function CheckResult({ check }: { check: CheckState }) {
                     {t("notification_channels.test_status_smtp", { status: smtpStatus })}
                 </code>
             )}
-        </Admonition>
+        </StickyAdmonition>
     );
 }
 
@@ -1178,18 +1183,6 @@ function getCheckRefusalMessage(code: NotificationErrorCode) {
     return code === "rate-limit"
         ? t("notification_channels.email_check_limit")
         : getEmailRefusalMessage(code);
-}
-
-/** A mail of a made-up notification, as the channel sends it. */
-function getSampleText(subjectLine: string) {
-    const title = t("notification_channels.email_sample_title");
-    const now = dayjs();
-    return t("notification_channels.email_sample_text", {
-        subject: `${subjectLine.trim() || EMAIL_DEFAULT_SUBJECT_LINE} - ${title}`,
-        title,
-        description: t("notification_channels.email_sample_description"),
-        date: `${now.format("YYYY-MM-DD HH:mm")} (UTC${now.format("Z")})`
-    });
 }
 
 function getPresetChoices() {
