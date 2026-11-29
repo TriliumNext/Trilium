@@ -150,8 +150,8 @@ describe("FetchRequestProvider.exec", () => {
 
         beforeEach(() => vi.useFakeTimers());
 
-        it("lets a body take longer than the idle timeout while data keeps arriving", async () => {
-            const body = streamingFetch();
+        it("lets a body take longer than the idle timeout while data keeps arriving, as bytes or as JSON", async () => {
+            let body = streamingFetch();
 
             const promise = provider.exec<Uint8Array>(opts);
             for (const byte of [ 1, 2, 3 ]) {
@@ -162,6 +162,17 @@ describe("FetchRequestProvider.exec", () => {
             body.close();
 
             expect([ ...await promise ]).toEqual([ 1, 2, 3 ]);
+
+            body = streamingFetch();
+            const json = provider.exec<{ ok: boolean }>({ ...opts, responseType: undefined });
+            for (const part of [ '{"ok"', ":true}" ]) {
+                await vi.advanceTimersByTimeAsync(900);
+                body.push([ ...new TextEncoder().encode(part) ]);
+            }
+            await vi.advanceTimersByTimeAsync(0);
+            body.close();
+
+            expect(await json).toEqual({ ok: true });
         });
 
         it("rejects with a RequestStallError once the body stops arriving", async () => {

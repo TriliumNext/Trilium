@@ -233,19 +233,24 @@ describe("sync_update service (real DB)", () => {
         expect(empty === "" || (empty && Buffer.from(empty as Uint8Array).length === 0)).toBeTruthy();
     });
 
-    it("keeps the content of a blob that a sync stub of it would replace", () => {
+    it("keeps the content of a blob that a sync stub of it would replace, but not one NULL content replaces", () => {
         const blobId = "su_blob_kept";
+        const nulledBlobId = "su_blob_nulled";
         cls.init(() => {
             const now = dateUtils.utcNowDateTime();
-            getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?)", [ blobId, now, now ]);
+            for (const id of [ blobId, nulledBlobId ]) {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?)", [ id, now, now ]);
+            }
         });
 
         apply([
             { entityChange: buildEC({ entityName: "blobs", entityId: blobId }), entity: blobRow(blobId, "") },
-            { entityChange: buildEC({ entityName: "blobs", entityId: blobId, changeId: "su_blob_kept_utf8" }), entity: blobRow(blobId, ""), contentEncoding: "utf8" }
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId, changeId: "su_blob_kept_utf8" }), entity: blobRow(blobId, ""), contentEncoding: "utf8" },
+            { entityChange: buildEC({ entityName: "blobs", entityId: nulledBlobId }), entity: blobRow(nulledBlobId, null) }
         ]);
 
         expect(String(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]))).toBe("full content");
+        expect(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ nulledBlobId ])).toBeNull();
     });
 
     it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {
@@ -461,7 +466,7 @@ function requeuedSince(id: number, entityName: string, entityId: string): boolea
     return !!getSql().getValue("SELECT 1 FROM entity_changes WHERE entityName = ? AND entityId = ? AND id > ?", [entityName, entityId, id]);
 }
 
-function blobRow(blobId: string, content: string): EntityRow {
+function blobRow(blobId: string, content: string | null): EntityRow {
     const now = dateUtils.utcNowDateTime();
     return { blobId, content, dateModified: now, utcDateModified: now } as unknown as EntityRow;
 }

@@ -334,6 +334,23 @@ describe("NodeRequestProvider.exec", () => {
         await expect(provider.exec(baseOpts())).rejects.toThrow(/Unsupported Content-Encoding 'compress'/);
     });
 
+    it("leaves the body to a client that decodes it itself, and asks for no encoding", async () => {
+        class DecodingProvider extends NodeRequestProvider {
+            protected override decodesContentEncoding() {
+                return true;
+            }
+        }
+        state.onEnd = (req) => {
+            const res = makeResponse(200, "OK", { "content-encoding": "br" });
+            req.triggerResponse(res);
+            res.emitData(Buffer.from('{"decoded":true}'));
+            res.emitEnd();
+        };
+
+        expect(await new DecodingProvider().exec(baseOpts())).toEqual({ decoded: true });
+        expect((fakeHttp.request.mock.calls[0][0] as any).headers).not.toHaveProperty("Accept-Encoding");
+    });
+
     it("decompresses the body on the thread pool as it arrives, and rejects a corrupt one", async () => {
         const json = Buffer.from(JSON.stringify({ hello: "x".repeat(20_000) }));
         const answer = (encoding: string, body: Buffer) => {

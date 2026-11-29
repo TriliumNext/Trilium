@@ -44,10 +44,10 @@ interface FakeConfig {
     onChanged?: (callIndex: number) => void;
     /** Sends and answers a `/api/sync/changed` call; without it, the call is sent and answered at once. */
     changedTransport?: (callIndex: number, onSent: () => void) => Promise<void>;
-    /** Raw content served by `/api/sync/blobs/:blobId`; a blob absent here answers 404. */
-    blobs?: Record<string, Uint8Array | Error>;
-    /** The answer of `/api/sync/blob-sizes`, or the error it fails with. */
-    blobSizes?: Record<string, number> | Error;
+    /** Raw content served by `/api/sync/blobs/:blobId`, or what it fails with; a blob absent here answers 404. */
+    blobs?: Record<string, Uint8Array | Error | string>;
+    /** The answer of `/api/sync/blob-sizes`, or what it fails with. */
+    blobSizes?: Record<string, number> | null | Error | string;
 }
 
 let config: FakeConfig = {};
@@ -71,10 +71,11 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
 
         if (url.includes("/api/sync/blobs/") && method === "GET") {
             const blob = config.blobs?.[url.split("/api/sync/blobs/")[1]];
-            return blob instanceof Error ? Promise.reject(blob) : reply(blob ?? null);
+            return blob instanceof Error || typeof blob === "string" ? Promise.reject(blob) : reply(blob ?? null);
         }
         if (url.includes("/api/sync/blob-sizes")) {
-            return config.blobSizes instanceof Error ? Promise.reject(config.blobSizes) : reply(config.blobSizes ?? {});
+            const sizes = config.blobSizes;
+            return sizes instanceof Error || typeof sizes === "string" ? Promise.reject(sizes) : reply(sizes === undefined ? {} : sizes);
         }
         if (url.includes("/api/login/sync")) {
             if (config.loginThrows) return Promise.reject(config.loginThrows);
@@ -616,8 +617,12 @@ describe("sync service", () => {
             expect(JSON.parse(sizeRequest?.body as string).blobIds).toEqual(expect.arrayContaining(servedIds));
         });
 
-        it("downloads them in stored order when the server cannot report sizes", async () => {
-            config.blobSizes = new RequestStatusError("Request to POST /api/sync/blob-sizes failed, error: 404 Not Found", 404);
+        it.each([
+            [ "fails", new RequestStatusError("Request to POST /api/sync/blob-sizes failed, error: 404 Not Found", 404) ],
+            [ "fails with a value that is not an Error", "offline" ],
+            [ "answers nothing", null ]
+        ])("downloads them in stored order when the size request %s", async (_, blobSizes) => {
+            config.blobSizes = blobSizes;
             config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 7 ]) ]));
 
             await expect(runSync()).resolves.toEqual({ success: true });
@@ -673,8 +678,11 @@ describe("sync service", () => {
             await vi.waitFor(() => expect(allIds.filter((blobId) => !blobRequests().some((r) => r.url.endsWith(`/${blobId}`)))).toEqual([]));
         });
 
-        it("stops the pass at a connection-level error and leaves the other stubs for the next run", async () => {
-            config.blobs = Object.fromEntries(stubIds.map((blobId) => [ blobId, new Error("Request to GET /api/sync/blobs failed, error: connect ECONNREFUSED") ]));
+        it.each([
+            [ "an error", new Error("Request to GET /api/sync/blobs failed, error: connect ECONNREFUSED") ],
+            [ "a value that is not an Error", "ECONNREFUSED" ]
+        ])("stops the pass at a connection-level failure with %s and leaves the other stubs for the next run", async (_, failure) => {
+            config.blobs = Object.fromEntries(stubIds.map((blobId) => [ blobId, failure ]));
 
             await expect(runSync()).resolves.toEqual({ success: true });
 
@@ -1300,6 +1308,21 @@ describe("sync service", () => {
 
             const reorder = syncService.getEntityChangeRecords([ec({ entityName: "note_reordering", entityId: "root" })]);
             expect(reorder[0]?.entity).toBeTypeOf("object");
+        });
+
+        it("sends the NULL content of a blob as it is, even past a size limit", () => {
+            cls.init(() => {
+                getSql().execute(
+                    "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('sync_null_blob', NULL, ?, ?)",
+                    [dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime()]
+                );
+            });
+            try {
+                const records = syncService.getEntityChangeRecords([ec({ entityName: "blobs", entityId: "sync_null_blob" })], undefined, 1);
+                expect(records[0]?.entity).toMatchObject({ blobId: "sync_null_blob", content: null });
+            } finally {
+                getSql().execute("DELETE FROM blobs WHERE blobId = 'sync_null_blob'");
+            }
         });
 
         it("does not stub oversized blob content when no size limit is passed (push path)", () => {

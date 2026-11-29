@@ -588,10 +588,10 @@ describe("Sync API (core)", () => {
             headers: { pageCount: String(pages.length), pageIndex: String(pageIndex), requestId },
             body: new Uint8Array(page)
         })));
-        const push = (blobId: string, uploadId = "up1") => api.put<{ message: string }>("/api/sync/update", {
+        const push = (blobId: string, uploadId: string | null = "up1") => api.put<{ message: string }>("/api/sync/update", {
             headers: { pageCount: "1", pageIndex: "0" },
             body: {
-                entities: [ { entityChange: { entityName: "blobs", entityId: blobId }, entity: { blobId, content: null }, contentEncoding: "uploaded", uploadId } ],
+                entities: [ { entityChange: { entityName: "blobs", entityId: blobId }, entity: { blobId, content: null }, contentEncoding: "uploaded", uploadId: uploadId ?? undefined } ],
                 instanceId: "UPLOADER"
             }
         });
@@ -617,7 +617,7 @@ describe("Sync API (core)", () => {
             const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
             await api.put(`/api/sync/blobs/halfBlob`, { headers: { pageCount: "2", pageIndex: "0", requestId: "up2" }, body: new Uint8Array([ 1 ]) });
 
-            for (const [ blobId, uploadId ] of [ [ "neverUploaded", "up1" ], [ "halfBlob", "up2" ] ]) {
+            for (const [ blobId, uploadId ] of [ [ "neverUploaded", "up1" ], [ "halfBlob", "up2" ], [ "unnamedUpload", null ] ] as const) {
                 const res = await push(blobId, uploadId);
                 expect(res.status).toBe(400);
                 expect(res.body.message).toContain(blobId);
