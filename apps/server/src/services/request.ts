@@ -1,7 +1,7 @@
 "use strict";
 
 import { type CookieJar, type ExecOpts, type FetchApiOpts, type FetchedResource, type FetchResourceOpts, getLog, type RequestProvider, sync_options as syncOptions } from "@triliumnext/core";
-import { readCappedResponse } from "@triliumnext/core/src/services/request.js";
+import { readCappedResponse, RequestStallError, RequestStatusError } from "@triliumnext/core/src/services/request.js";
 import url from "url";
 import zlib from "zlib";
 
@@ -37,6 +37,9 @@ type RequestEvent = "error" | "response" | "abort";
 interface NetRequest {
     on(event: RequestEvent, cb: (e: any) => void): void;
     end(payload?: string): void;
+    /** Electron's `ClientRequest` cancels with `abort()`; Node's prefers `destroy()`. */
+    abort?(): void;
+    destroy?(): void;
 }
 
 export interface Client {
@@ -70,6 +73,14 @@ async function getProxyAgent(opts: ClientOpts) {
     const AgentClass = HTTP === protocol ? (await import("http-proxy-agent")).HttpProxyAgent : (await import("https-proxy-agent")).HttpsProxyAgent;
 
     return new AgentClass(opts.proxy);
+}
+
+function cancelRequest(request: NetRequest) {
+    if (request.abort) {
+        request.abort();
+    } else {
+        request.destroy?.();
+    }
 }
 
 function decodeContentEncoding(body: Buffer, encoding: string | undefined): Buffer {
@@ -170,14 +181,34 @@ export default class NodeRequestProvider implements RequestProvider {
                     cache: "no-store"
                 });
 
-                request.on("error", (err) => reject(generateError(opts, err)));
+                // A response that stops arriving for `idleTimeout` is given up, however long it has taken.
+                let idleTimer: ReturnType<typeof setTimeout> | undefined;
+                const restartIdleTimer = () => {
+                    if (!opts.idleTimeout) {
+                        return;
+                    }
+                    clearTimeout(idleTimer);
+                    idleTimer = setTimeout(() => {
+                        cancelRequest(request);
+                        reject(new RequestStallError(generateError(opts, `no data for ${opts.idleTimeout}ms`).message));
+                    }, opts.idleTimeout);
+                };
+
+                request.on("error", (err) => {
+                    clearTimeout(idleTimer);
+                    reject(generateError(opts, err));
+                });
 
                 request.on("response", (response) => {
+                    restartIdleTimer();
                     // Once headers arrive, `electron.net` reports a mid-body failure by
                     // destroying the response stream rather than the request. An "error"
                     // event with no listener is rethrown by Node and crashes the Electron
                     // main process, so this listener is load-bearing, not defensive.
-                    response.on("error", (err: unknown) => reject(generateError(opts, String(err))));
+                    response.on("error", (err: unknown) => {
+                        clearTimeout(idleTimer);
+                        reject(generateError(opts, String(err)));
+                    });
 
                     if (opts.cookieJar && response.headers["set-cookie"]) {
                         absorbSetCookies(opts.cookieJar, response.headers["set-cookie"]);
@@ -186,9 +217,13 @@ export default class NodeRequestProvider implements RequestProvider {
                     let responseStr = "";
                     let chunks: Buffer[] = [];
 
-                    response.on("data", (chunk: Buffer) => chunks.push(chunk));
+                    response.on("data", (chunk: Buffer) => {
+                        chunks.push(chunk);
+                        restartIdleTimer();
+                    });
 
                     response.on("end", () => {
+                        clearTimeout(idleTimer);
                         let body: Buffer;
                         try {
                             body = clientDecodes
@@ -229,7 +264,8 @@ export default class NodeRequestProvider implements RequestProvider {
                                 errorMessage = responseStr.substr(0, Math.min(responseStr.length, 100));
                             }
 
-                            reject(generateError(opts, `${response.statusCode} ${response.statusMessage} ${errorMessage}`));
+                            const message = generateError(opts, `${response.statusCode} ${response.statusMessage} ${errorMessage}`).message;
+                            reject(new RequestStatusError(message, response.statusCode));
                         }
                     });
                 });
@@ -241,6 +277,7 @@ export default class NodeRequestProvider implements RequestProvider {
                 }
 
                 request.end(payload as string);
+                restartIdleTimer();
             } catch (e: any) {
                 reject(generateError(opts, e.message));
             }

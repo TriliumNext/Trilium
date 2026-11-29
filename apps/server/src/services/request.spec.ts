@@ -23,6 +23,9 @@ interface FakeRequest {
     triggerError(err: any): void;
     triggerAbort(err: any): void;
     triggerResponse(response: FakeResponse): void;
+    /** How often the provider aborted the request. */
+    aborted: number;
+    abort(): void;
 }
 
 /**
@@ -83,7 +86,11 @@ const { state, fakeHttp, fakeHttps, makeResponse, HttpProxyAgent, HttpsProxyAgen
                 },
                 triggerError: (err) => handlers["error"]?.(err),
                 triggerAbort: (err) => handlers["abort"]?.(err),
-                triggerResponse: (response) => handlers["response"]?.(response)
+                triggerResponse: (response) => handlers["response"]?.(response),
+                aborted: 0,
+                abort() {
+                    req.aborted++;
+                }
             };
             state.requests.push(req);
             return req;
@@ -312,6 +319,73 @@ describe("NodeRequestProvider.exec", () => {
 
         answer(500, "Internal Server Error", Buffer.from('{"message":"boom"}'));
         await expect(provider.exec(baseOpts({ responseType: "bytes" }))).rejects.toThrow(/500 Internal Server Error boom/);
+    });
+
+    it("rejects an unwanted status with a RequestStatusError that carries it", async () => {
+        state.onEnd = (req) => {
+            const res = makeResponse(502, "Bad Gateway");
+            req.triggerResponse(res);
+            res.emitData(Buffer.from('{"message":"upstream down"}'));
+            res.emitEnd();
+        };
+
+        await expect(provider.exec(baseOpts({ responseType: "bytes" }))).rejects.toMatchObject({
+            name: "RequestStatusError",
+            status: 502,
+            message: expect.stringMatching(/502 Bad Gateway upstream down/)
+        });
+    });
+
+    describe("idleTimeout", () => {
+        beforeEach(() => vi.useFakeTimers());
+        afterEach(() => vi.useRealTimers());
+
+        it("lets a body take longer than the idle timeout while data keeps arriving", async () => {
+            let res: FakeResponse | undefined;
+            state.onEnd = (req) => {
+                res = makeResponse(200, "OK");
+                req.triggerResponse(res);
+            };
+
+            const promise = provider.exec<Uint8Array>(baseOpts({ responseType: "bytes", idleTimeout: 1000 }));
+            await vi.advanceTimersByTimeAsync(0);
+            for (const byte of [ 1, 2, 3 ]) {
+                await vi.advanceTimersByTimeAsync(900);
+                res?.emitData(Buffer.from([ byte ]));
+            }
+            res?.emitEnd();
+
+            expect([ ...await promise ]).toEqual([ 1, 2, 3 ]);
+            expect(state.requests[0].aborted).toBe(0);
+        });
+
+        it("rejects with a RequestStallError and tears the request down once the body stops arriving", async () => {
+            let res: FakeResponse | undefined;
+            state.onEnd = (req) => {
+                res = makeResponse(200, "OK");
+                req.triggerResponse(res);
+            };
+
+            const promise = provider.exec(baseOpts({ responseType: "bytes", idleTimeout: 1000 }));
+            const rejection = expect(promise).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(500);
+            res?.emitData(Buffer.from([ 1 ]));
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+            expect(state.requests[0].aborted).toBe(1);
+        });
+
+        it("counts the wait for the response headers as a stall too", async () => {
+            state.onEnd = () => {};
+
+            const promise = provider.exec(baseOpts({ idleTimeout: 1000 }));
+            const rejection = expect(promise).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+            expect(state.requests[0].aborted).toBe(1);
+        });
     });
 
     it("rejects non-2xx responses using the JSON error message", async () => {

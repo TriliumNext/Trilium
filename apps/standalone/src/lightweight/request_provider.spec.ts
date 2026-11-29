@@ -1,5 +1,5 @@
 import type { ExecOpts } from "@triliumnext/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import FetchRequestProvider from "./request_provider.js";
 
@@ -98,6 +98,68 @@ describe("FetchRequestProvider.exec", () => {
         vi.restoreAllMocks();
         mockFetch({ status: 500, text: async () => JSON.stringify({ message: "boom" }) });
         await expect(provider.exec(opts)).rejects.toThrow("boom");
+    });
+
+    it("rejects an unwanted status with a RequestStatusError that carries it", async () => {
+        mockFetch({ status: 502, text: async () => JSON.stringify({ message: "upstream down" }) });
+        await expect(provider.exec({ method: "GET", url: `${location.origin}/x`, responseType: "bytes" } as ExecOpts))
+            .rejects.toMatchObject({ name: "RequestStatusError", status: 502, message: expect.stringContaining("upstream down") });
+    });
+
+    describe("idleTimeout", () => {
+        const opts = { method: "GET", url: `${location.origin}/x`, responseType: "bytes", idleTimeout: 1000 } as ExecOpts;
+
+        /** A fetch whose body the test feeds chunk by chunk, and which rejects once aborted, like the real one. */
+        function streamingFetch() {
+            let push: ((bytes: number[]) => void) | undefined;
+            let close: (() => void) | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    push = (bytes) => controller.enqueue(new Uint8Array(bytes));
+                    close = () => controller.close();
+                }
+            });
+            vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(stream, { status: 200 }));
+            return { push: (bytes: number[]) => push?.(bytes), close: () => close?.() };
+        }
+
+        beforeEach(() => vi.useFakeTimers());
+
+        it("lets a body take longer than the idle timeout while data keeps arriving", async () => {
+            const body = streamingFetch();
+
+            const promise = provider.exec<Uint8Array>(opts);
+            for (const byte of [ 1, 2, 3 ]) {
+                await vi.advanceTimersByTimeAsync(900);
+                body.push([ byte ]);
+            }
+            await vi.advanceTimersByTimeAsync(0);
+            body.close();
+
+            expect([ ...await promise ]).toEqual([ 1, 2, 3 ]);
+        });
+
+        it("rejects with a RequestStallError once the body stops arriving", async () => {
+            const body = streamingFetch();
+
+            const rejection = expect(provider.exec(opts)).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(500);
+            body.push([ 1 ]);
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+        });
+
+        it("counts the wait for the response headers as a stall too", async () => {
+            vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+            }));
+
+            const rejection = expect(provider.exec(opts)).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+        });
     });
 
     it("throws with the JSON error message for non-2xx responses", async () => {
