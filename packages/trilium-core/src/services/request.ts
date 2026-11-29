@@ -20,7 +20,8 @@ export interface ExecOpts {
         totpToken?: string;
     };
     timeout: number;
-    body?: string | {};
+    /** Sent as JSON, or, as a `Uint8Array`, as is with `Content-Type: application/octet-stream`. */
+    body?: string | Uint8Array | {};
     /**
      * `bytes` resolves to the response body as a `Uint8Array`, or to `null` for a 404, instead of
      * parsing it as JSON. Any other non-2xx status rejects, as it does for JSON.

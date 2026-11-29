@@ -17,7 +17,7 @@ export default class FetchRequestProvider implements RequestProvider {
         };
 
         const headers: Record<string, string> = {
-            "Content-Type": paging.pageCount === 1 ? "application/json" : "text/plain",
+            "Content-Type": opts.body instanceof Uint8Array ? "application/octet-stream" : paging.pageCount === 1 ? "application/json" : "text/plain",
             "pageCount": String(paging.pageCount),
             "pageIndex": String(paging.pageIndex),
             "requestId": paging.requestId
@@ -33,8 +33,10 @@ export default class FetchRequestProvider implements RequestProvider {
             headers["trilium-totp"] = opts.auth.totpToken;
         }
 
-        let body: string | undefined;
-        if (opts.body) {
+        let body: string | Uint8Array<ArrayBuffer> | undefined;
+        if (opts.body instanceof Uint8Array) {
+            body = opts.body as Uint8Array<ArrayBuffer>;
+        } else if (opts.body) {
             body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
         }
 

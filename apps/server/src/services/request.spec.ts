@@ -211,6 +211,20 @@ describe("NodeRequestProvider.exec", () => {
         await expect(result).resolves.toEqual({ ok: true });
     });
 
+    it("sends a byte body as is, as application/octet-stream, on any page", async () => {
+        state.onEnd = (req) => {
+            const res = makeResponse(204, "No Content");
+            req.triggerResponse(res);
+            res.emitEnd();
+        };
+
+        await provider.exec(baseOpts({ method: "PUT", body: new Uint8Array([ 1, 2, 255 ]), paging: { pageIndex: 1, pageCount: 3, requestId: "r1" } }));
+
+        const [ req ] = state.requests;
+        expect(req.opts.headers["Content-Type"]).toBe("application/octet-stream");
+        expect([ ...(req.endPayload as unknown as Uint8Array) ]).toEqual([ 1, 2, 255 ]);
+    });
+
     it("selects the https client based on the URL scheme", async () => {
         state.onEnd = (req) => {
             const res = makeResponse(204, "No Content");

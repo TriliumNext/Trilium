@@ -36,7 +36,7 @@ type RequestEvent = "error" | "response" | "abort" | "finish";
 
 interface NetRequest {
     on(event: RequestEvent, cb: (e: any) => void): void;
-    end(payload?: string): void;
+    end(payload?: string | Uint8Array): void;
     /** Electron's `ClientRequest` cancels with `abort()`; Node's prefers `destroy()`. */
     abort?(): void;
     destroy?(): void;
@@ -81,6 +81,14 @@ function cancelRequest(request: NetRequest) {
     } else {
         request.destroy?.();
     }
+}
+
+/** A byte body goes as is; text is JSON, unless it is one page of several. */
+function requestContentType(body: unknown, pageCount: number) {
+    if (body instanceof Uint8Array) {
+        return "application/octet-stream";
+    }
+    return pageCount === 1 ? "application/json" : "text/plain";
 }
 
 /** A decoder for the `Content-Encoding` of a response, or `null` for a body sent as is. */
@@ -149,7 +157,7 @@ export default class NodeRequestProvider implements RequestProvider {
             try {
                 const headers: Record<string, string | number> = {
                     Cookie: (opts.cookieJar && opts.cookieJar.header) || "",
-                    "Content-Type": paging.pageCount === 1 ? "application/json" : "text/plain",
+                    "Content-Type": requestContentType(opts.body, paging.pageCount),
                     pageCount: paging.pageCount,
                     pageIndex: paging.pageIndex,
                     requestId: paging.requestId
@@ -297,13 +305,15 @@ export default class NodeRequestProvider implements RequestProvider {
                     }
                 });
 
-                let payload;
+                let payload: string | Uint8Array | undefined;
 
-                if (opts.body) {
-                    payload = typeof opts.body === "object" ? JSON.stringify(opts.body) : opts.body;
+                if (opts.body instanceof Uint8Array) {
+                    payload = opts.body;
+                } else if (opts.body) {
+                    payload = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
                 }
 
-                request.end(payload as string);
+                request.end(payload);
                 restartIdleTimer();
             } catch (e: any) {
                 reject(generateError(opts, e.message));

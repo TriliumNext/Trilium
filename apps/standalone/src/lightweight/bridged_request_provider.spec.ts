@@ -61,6 +61,13 @@ describe("BridgedRequestProvider.exec", () => {
         await expect(promise).resolves.toEqual({ ok: true });
     });
 
+    it("refuses a byte body without posting a request", async () => {
+        const provider = new BridgedRequestProvider();
+        await expect(provider.exec({ method: "PUT", url: "http://x/api", proxy: null, timeout: 0, body: new Uint8Array([ 1 ]) }))
+            .rejects.toThrow(/Binary request bodies are not supported/);
+        expect(postSpy).not.toHaveBeenCalled();
+    });
+
     it("refuses a bytes response without posting a request", async () => {
         const provider = new BridgedRequestProvider();
         await expect(provider.exec({ method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes" } as ExecOpts))

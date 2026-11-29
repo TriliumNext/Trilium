@@ -55,6 +55,17 @@ describe("FetchRequestProvider.exec", () => {
         await expect(result).resolves.toEqual({ ok: true });
     });
 
+    it("sends a byte body as is, as application/octet-stream", async () => {
+        const spy = mockFetch({ status: 204, text: async () => "" });
+        const body = new Uint8Array([ 1, 2, 255 ]);
+
+        await provider.exec({ method: "PUT", url: `${location.origin}/api/x`, proxy: null, timeout: 0, body, paging: { pageIndex: 0, pageCount: 2, requestId: "r1" } });
+
+        const init = lastInit(spy);
+        expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/octet-stream");
+        expect(init.body).toBe(body);
+    });
+
     it("uses text/plain and paging headers for multi-page requests", async () => {
         const spy = mockFetch({ status: 200, text: async () => "" });
 
