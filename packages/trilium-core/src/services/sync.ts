@@ -61,6 +61,13 @@ export const MAX_SYNC_ROUNDS = 50;
 export const DEFERRED_BLOB_THRESHOLD = 32 * 1024;
 
 /**
+ * How many deferred blobs download at once. One at a time, a download spends a round trip waiting
+ * for each blob, about as long as an average blob takes to transfer at 100 Mbit/s; a few in flight
+ * keep the link busy, and browsers allow six connections per host.
+ */
+export const DEFERRED_BLOB_CONCURRENCY = 4;
+
+/**
  * The diverged sectors of the most recent unresolvable-divergence notification, so the same toast
  * isn't raised for the rest of the session: sync retries every minute and a divergence sync cannot
  * fix keeps failing every time. Cleared once a sync converges, so a divergence that returns later
@@ -459,8 +466,8 @@ const unavailableBlobIds = new Set<string>();
 let deferredBlobDownloadRunning = false;
 
 /**
- * Downloads, one at a time, the content of the blobs that pulls stubbed because of
- * `deferBlobsOver`, from `GET /api/sync/blobs/:blobId` as raw bytes.
+ * Downloads the content of the blobs that pulls stubbed because of `deferBlobsOver`, from
+ * `GET /api/sync/blobs/:blobId` as raw bytes, {@link DEFERRED_BLOB_CONCURRENCY} at a time.
  *
  * The stubs themselves are the work list (empty content under a `blobId` that is not
  * `EMPTY_BLOB_ID`), so an interrupted download resumes after a restart. A blob is never changed
@@ -490,28 +497,35 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
 
         log.info(`Downloading ${blobIds.length} deferred blob(s).`);
 
-        for (const blobId of blobIds) {
-            const timeout = syncOptions.getSyncTimeout();
-            const content = await timeLimit(request.exec<Uint8Array | null>({
-                method: "GET",
-                url: `${syncOptions.getSyncServerHost()}/api/sync/blobs/${encodeURIComponent(blobId)}`,
-                cookieJar: syncContext.cookieJar,
-                timeout,
-                proxy: proxyToggle ? syncOptions.getSyncProxy() : null,
-                responseType: "bytes"
-            }), timeout);
+        let nextIndex = 0;
+        let failure: unknown = null;
 
-            if (!content) {
-                unavailableBlobIds.add(blobId);
-                continue;
+        // Each worker takes the next blob once its previous one is written; after a failure, none
+        // takes another, and the ones in flight finish.
+        const worker = async () => {
+            while (failure === null && nextIndex < blobIds.length) {
+                const blobId = blobIds[nextIndex++];
+                try {
+                    const content = await downloadBlob(syncContext, blobId);
+                    if (!content) {
+                        unavailableBlobIds.add(blobId);
+                        continue;
+                    }
+
+                    getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]);
+                    downloadedCount++;
+                    downloadedBytes += content.byteLength;
+                } catch (e: unknown) {
+                    failure ??= e;
+                }
             }
+        };
+        await Promise.all(Array.from({ length: Math.min(DEFERRED_BLOB_CONCURRENCY, blobIds.length) }, worker));
 
-            getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]);
-            downloadedCount++;
-            downloadedBytes += content.byteLength;
+        if (failure !== null) {
+            const message = failure instanceof Error ? failure.message : String(failure);
+            log.info(`Stopped downloading deferred blobs, the rest follow after the next sync: ${message}`);
         }
-    } catch (e: unknown) {
-        log.info(`Stopped downloading deferred blobs, the rest follow after the next sync: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
         deferredBlobDownloadRunning = false;
 
@@ -519,6 +533,19 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
             log.info(`Downloaded ${downloadedCount} deferred blob(s) (~${Math.round(downloadedBytes / 1_048_576)} MB) in ${Date.now() - startTime}ms.`);
         }
     }
+}
+
+/** The stored content of a blob from `GET /api/sync/blobs/:blobId`, or `null` when the server has none. */
+function downloadBlob(syncContext: SyncContext, blobId: string) {
+    const timeout = syncOptions.getSyncTimeout();
+    return timeLimit(request.exec<Uint8Array | null>({
+        method: "GET",
+        url: `${syncOptions.getSyncServerHost()}/api/sync/blobs/${encodeURIComponent(blobId)}`,
+        cookieJar: syncContext.cookieJar,
+        timeout,
+        proxy: proxyToggle ? syncOptions.getSyncProxy() : null,
+        responseType: "bytes"
+    }), timeout);
 }
 
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number): Promise<ChangesResponse> {
