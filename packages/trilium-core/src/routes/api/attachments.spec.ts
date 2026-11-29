@@ -489,6 +489,16 @@ describe("Attachments API (core)", () => {
             const res = await api.post("/api/attachments/missingAttachment123/convert-to-note");
             expect(res.status).toBe(404);
         });
+
+        it("400s annotating an attachment that is not a PDF", async () => {
+            const { noteId } = await createTextNote(api, { title: "Annotate owner" });
+            const saved = await saveAttachment(noteId, { title: "Not a PDF" });
+
+            const res = await api.post(`/api/attachments/${saved.attachmentId}/annotate-pdf`, {
+                body: { sheets: [ [ 1, 1 ] ] }
+            });
+            expect(res.status).toBe(400);
+        });
     });
 
     describe("deleting", () => {

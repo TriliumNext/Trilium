@@ -1088,6 +1088,8 @@ function scheduleNotePicture(noteId: string, scene: PictureScene, files: BinaryF
 
 /** Saves the picture of the canvas note `noteId`, which previews and shared pages show. */
 async function saveNotePicture(noteId: string, scene: PictureScene, files: BinaryFiles) {
+    // A picture waits for a pause in saves, and the note can become a handwriting note meanwhile.
+    if (froca.getNoteFromCache(noteId)?.type !== "canvas") return;
     try {
         const picture = await exportDrawingPicture(scene, files, false);
         if (picture) {

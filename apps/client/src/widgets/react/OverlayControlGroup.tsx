@@ -167,13 +167,18 @@ interface OverlayControlDropdownProps extends Pick<DropdownProps, "children" | "
     icon: string;
     /** Opens a {@link DropdownPanel}, for a picker or a form, instead of a menu. */
     panel?: boolean;
+    /**
+     * Puts a small down chevron after the mark, as the dropdown badges do, for a mark that does not
+     * say by itself that the button opens a menu.
+     */
+    menuIndicator?: boolean;
 }
 
 /**
  * A button on such a group that opens a menu, or a panel with `panel`. The popup and the tooltip open
  * away from the edge that the group is pinned to, and the tooltip never flips to a side.
  */
-export function OverlayControlDropdown({ title, icon, panel, ...props }: OverlayControlDropdownProps) {
+export function OverlayControlDropdown({ title, icon, panel, menuIndicator, ...props }: OverlayControlDropdownProps) {
     const direction = useContext(TooltipDirection);
     const titleOptions = useMemo(
         () => ({ fallbackPlacements: direction && [ direction ], animation: false }),
@@ -184,7 +189,11 @@ export function OverlayControlDropdown({ title, icon, panel, ...props }: Overlay
         <Toggle
             {...props}
             className="tn-overlay-control-dropdown"
-            buttonClassName={clsx("tn-overlay-icon-button bx", icon)}
+            buttonClassName={menuIndicator ? "tn-overlay-icon-button tn-overlay-menu-button" : clsx("tn-overlay-icon-button bx", icon)}
+            text={menuIndicator && <>
+                <span className={clsx("bx", icon)} aria-hidden="true" />
+                <span className="bx bx-chevron-down tn-overlay-menu-arrow" aria-hidden="true" />
+            </>}
             buttonProps={{ "aria-label": title }}
             title={title}
             titlePosition={direction}

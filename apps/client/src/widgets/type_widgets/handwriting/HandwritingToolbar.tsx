@@ -65,12 +65,14 @@ interface HandwritingToolbarProps {
     onTechnicalInfoChange(shown: boolean): void;
     onInsertImage(): void;
     onInsertPdf(): void;
+    onInsertNote(): void;
 }
 
-/** The toolbar of a handwriting note: its tools, undo and redo, what can be inserted and the menu of its settings. */
+/** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf
+    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
+    onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
 
@@ -90,31 +92,12 @@ export default function HandwritingToolbar({
             </OverlayControlGroup>
 
             <OverlayControlGroup titlePosition="bottom">
-                <OverlayControlButton
-                    title={t("handwriting.undo")}
-                    icon="bx-undo"
-                    shortcut="CommandOrControl+Z"
-                    disabled={!state.canUndo}
-                    onClick={() => surfaceRef.current?.undo()}
-                />
-                <OverlayControlButton
-                    title={t("handwriting.redo")}
-                    icon="bx-redo"
-                    shortcut="CommandOrControl+Shift+Z"
-                    disabled={!state.canRedo}
-                    onClick={() => surfaceRef.current?.redo()}
-                />
-            </OverlayControlGroup>
-
-            <OverlayControlGroup titlePosition="bottom">
                 <InsertMenu
                     onInsertImage={onInsertImage}
                     onInsertPdf={onInsertPdf}
+                    onInsertNote={onInsertNote}
                 />
-            </OverlayControlGroup>
-
-            <OverlayControlGroup titlePosition="bottom">
-                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-horizontal-rounded">
+                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
                     <FormDropdownSubmenu icon="bx bx-file-blank" title={t("handwriting.layout")}>
                         {INK_LAYOUTS.map((layout) => (
                             <FormListItem
@@ -263,14 +246,19 @@ export function CustomPressureItem({ value, onChange }: CustomPressureItemProps)
 interface InsertMenuProps {
     onInsertImage(): void;
     onInsertPdf(): void;
+    onInsertNote(): void;
 }
 
-/** The button of the toolbar whose menu adds an image or a PDF to the note, each from a file. */
-export function InsertMenu({ onInsertImage, onInsertPdf }: InsertMenuProps) {
+/**
+ * The button of the toolbar whose menu adds to the note: an image or a PDF, each from a file, or
+ * a box that shows another note.
+ */
+export function InsertMenu({ onInsertImage, onInsertPdf, onInsertNote }: InsertMenuProps) {
     return (
-        <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus">
+        <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus" menuIndicator>
             <FormListItem icon="bx bx-image-add" onClick={onInsertImage}>{t("handwriting.insert_image")}</FormListItem>
             <FormListItem icon="bx bxs-file-pdf" onClick={onInsertPdf}>{t("handwriting.insert_pdf")}</FormListItem>
+            <FormListItem icon="bx bx-note" onClick={onInsertNote}>{t("handwriting.insert_note")}</FormListItem>
         </OverlayControlDropdown>
     );
 }

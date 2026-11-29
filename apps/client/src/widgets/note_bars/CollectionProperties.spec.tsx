@@ -57,6 +57,22 @@ describe("CollectionProperties", () => {
         expect(neither.querySelector(".left-container .view-control")).not.toBeNull();
     });
 
+    it("shows no bar where it would be empty: no controls of its own, and none of the view", () => {
+        const bar = (type: "book" | "search", controls: { viewTypeSwitcher: boolean; viewOptions: boolean }) => renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <CollectionControls.Provider value={controls}>
+                    <CollectionProperties note={buildNote({ title: "Collection", type })} />
+                </CollectionControls.Provider>
+            </ParentComponent.Provider>
+        ).querySelector(".collection-properties");
+        const neither = { viewTypeSwitcher: false, viewOptions: false };
+
+        expect(bar("book", neither)).toBeNull();
+        expect(bar("book", { viewTypeSwitcher: false, viewOptions: true })).not.toBeNull();
+        // A saved search keeps the button that opens its results.
+        expect(bar("search", neither)).not.toBeNull();
+    });
+
     it("focuses the view type switcher on its shortcut only for its own note context", async () => {
         const note = buildNote({ title: "Collection", type: "book" });
         const noteContext = new NoteContext("ntx-split-2");

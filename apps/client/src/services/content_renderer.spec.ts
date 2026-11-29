@@ -1,7 +1,7 @@
 import { attachmentIcon } from "@triliumnext/commons/src/lib/attachment_roles.js";
 import { CONTENT_RENDERER_GROUPS } from "@triliumnext/commons/src/lib/notes.js";
 import { h, render, VNode } from "preact";
-import { useLayoutEffect } from "preact/hooks";
+import { useContext, useLayoutEffect } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -113,7 +113,12 @@ const imageViewerComponent = vi.fn((_props: any): VNode<any> =>
     h("span", { class: "mock-image-viewer-marker" }));
 vi.mock("../widgets/react/ImageViewer", () => ({ default: imageViewerComponent }));
 
-const embeddedNoteListComponent = vi.fn((_props: any) => null);
+/** The `CollectionControls` that each render of the embedded note list read. */
+const collectionControls: unknown[] = [];
+const embeddedNoteListComponent = vi.fn((_props: any) => {
+    collectionControls.push(useContext(CollectionControls));
+    return null;
+});
 vi.mock("../widgets/collections/NoteList", () => ({ EmbeddedNoteList: embeddedNoteListComponent }));
 
 const iconPackPreviewComponent = vi.fn((_props: any) => null);
@@ -175,6 +180,7 @@ import Component from "../components/component.js";
 import type { SaveState } from "../components/note_context.js";
 import FAttachment from "../entities/fattachment.js";
 import { buildNote } from "../test/easy-froca.js";
+import { CollectionControls } from "../widgets/note_bars/CollectionProperties.js";
 import { useLegacyImperativeHandlers } from "../widgets/react/hooks/legacy.js";
 import EmbedHistories from "../widgets/type_widgets/text/embed_history.js";
 import {
@@ -1411,8 +1417,17 @@ describe("generic FNote fallback / webView", () => {
         expect(type).toBe("book");
         expect(loadSpy).not.toHaveBeenCalled();
         expect(embeddedNoteListComponent).toHaveBeenCalledOnce();
-        expect(embeddedNoteListComponent.mock.calls[0]?.[0]).toMatchObject({ note, media: "screen", showTextRepresentation: false });
+        expect(embeddedNoteListComponent.mock.calls[0]?.[0]).toMatchObject({
+            note, media: "screen", showTextRepresentation: false, isReadOnly: false
+        });
+        expect(collectionControls.at(-1)).toEqual({ viewTypeSwitcher: true, viewOptions: true });
         expect($renderedContent.find(".rendered-collection").length).toBe(1);
+
+        // A caller can ask for the collection read-only, without the controls that change it.
+        embeddedNoteListComponent.mockClear();
+        await getRenderedContent(note, { interactive: true, isCollectionReadOnly: true });
+        expect(embeddedNoteListComponent.mock.calls[0]?.[0]).toMatchObject({ note, isReadOnly: true });
+        expect(collectionControls.at(-1)).toEqual({ viewTypeSwitcher: false, viewOptions: false });
 
         loadSpy.mockRestore();
     });

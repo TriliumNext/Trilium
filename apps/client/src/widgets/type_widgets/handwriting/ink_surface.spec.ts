@@ -678,6 +678,33 @@ describe("ink surface input", () => {
         expect(strokes()).toHaveLength(0);
     });
 
+    it("keeps a highlighter stroke that it cuts one stroke, and saves each of its pieces", () => {
+        const objects = (): { id: string, g?: string }[] => JSON.parse(surface.serialize()).objects;
+        surface.tool = "highlighter";
+        pointer("pointerdown", "pen", 1, 100, 0);
+        for (let x = 0; x <= 200; x += 10) pointer("pointermove", "pen", 1, 100, x);
+        pointer("pointerup", "pen", 1, 100, 200);
+
+        surface.tool = "eraser";
+        surface.eraserMode = "partial";
+        pointer("pointerdown", "pen", 2, 100, 100);
+        pointer("pointerup", "pen", 2, 100, 100);
+        const [ { id } ] = objects();
+        expect(objects().map(({ g }) => g)).toEqual([ id, id ]);
+        expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(1);
+
+        // A copy is one stroke too, with an `id` of its own.
+        surface.selectAll();
+        surface.duplicateSelection();
+        const copies = objects().slice(2);
+        expect(copies.map(({ g }) => g)).toEqual([ copies[0].id, copies[0].id ]);
+        expect(copies[0].id).not.toBe(id);
+
+        surface.undo();
+        surface.undo();
+        expect(objects().map(({ g }) => g)).toEqual([ undefined ]);
+    });
+
     it("shows the eraser at a pen while it erases, as Windows hides the cursor of a pen on the screen", () => {
         surface.tool = "eraser";
         const ring = () => container.querySelector<HTMLElement>(".handwriting-eraser-ring");
@@ -739,7 +766,7 @@ describe("ink surface input", () => {
         const objects = (): Record<string, unknown>[] => JSON.parse(surface.serialize()).objects;
         /** The saved images, without what tells one object from another. */
         const images = () => objects().filter(({ o }) => o === "image").map(({ o, id, at, ...image }) => image);
-        const box = () => container.querySelector<HTMLElement>(".handwriting-image-box");
+        const box = () => container.querySelector<HTMLElement>(".handwriting-selection-box");
         const hasSelection = () => onStateChange.mock.lastCall?.[0].hasSelection;
 
         beforeEach(() => {
@@ -858,7 +885,7 @@ describe("ink surface input", () => {
             expect(measureTexts).toHaveBeenLastCalledWith([ below, onPage, above, beside ]);
         });
 
-        it("moves, resizes and deletes the selected image with the select tool, each in one step to undo", () => {
+        it("moves, resizes and deletes the selected image with the select tool, each in one step to undo", async () => {
             surface.addImage(URL, 1000, 500);
             surface.tool = "select";
             onChange.mockClear();
@@ -882,6 +909,19 @@ describe("ink surface input", () => {
             surface.redo();
             expect(images()[0]).toMatchObject({ x: 60, y: 100 });
 
+            // A drag that ends where it started changes nothing, and the tiles draw the image again.
+            onChange.mockClear();
+            pointer("pointerdown", "mouse", 5, 150, 100);
+            pointer("pointermove", "mouse", 5, 250, 200);
+            // The frame takes the image off the tiles, onto the picture that follows the pointer.
+            await nextFrame();
+            drawImages.length = 0;
+            pointer("pointermove", "mouse", 5, 150, 100);
+            pointer("pointerup", "mouse", 5, 150, 100);
+            expect(images()[0]).toMatchObject({ x: 60, y: 100 });
+            expect(onChange).not.toHaveBeenCalled();
+            expect(drawImages.length).toBeGreaterThan(0);
+
             // A press that does not move, or a drag that the pointer cancels, changes nothing.
             onChange.mockClear();
             pointer("pointerdown", "mouse", 3, 150, 100);
@@ -893,9 +933,9 @@ describe("ink surface input", () => {
             expect(onChange).not.toHaveBeenCalled();
 
             // A handle resizes it from the opposite corner, keeping its proportions.
-            dragHandle("se", 220, 110);
+            dragHandle("se", 220, 180);
             expect(images()).toEqual([ { url: URL, x: 60, y: 100, w: 160, h: 80 } ]);
-            dragHandle("nw", 20, 170);
+            dragHandle("nw", 20, 80);
             expect(images()).toEqual([ { url: URL, x: 20, y: 80, w: 200, h: 100 } ]);
             expect(box()?.style).toMatchObject({ left: "20px", top: "80px", width: "200px" });
 
@@ -909,11 +949,22 @@ describe("ink surface input", () => {
             expect(images()).toEqual([ { url: URL, x: 50, y: 90, w: 200, h: 100 } ]);
             expect(hasSelection()).toBe(true);
 
-            // Its button deletes the image, and a press on the button starts no drag.
-            const remove = bar?.querySelector("button");
+            // Its buttons duplicate and delete the image, and a press on a button starts no drag.
+            const duplicate = bar?.querySelector("button.bx-duplicate");
+            expect(duplicate).not.toBeNull();
+            // A pen on an iPad gets no `click`, so the press acts on `pointerup`; the keyboard still clicks.
+            duplicate?.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerId: 11 }));
+            duplicate?.dispatchEvent(new PointerEvent("pointerup", { ...press, pointerId: 11, buttons: 0 }));
+            expect(images()).toEqual([ { url: URL, x: 50, y: 90, w: 200, h: 100 }, { url: URL, x: 74, y: 114, w: 200, h: 100 } ]);
+            // Undoing takes the selected copy away, and the original is picked again with a tap.
+            surface.undo();
+            expect(hasSelection()).toBe(false);
+            pointer("pointerdown", "mouse", 13, 100, 150);
+            pointer("pointerup", "mouse", 13, 100, 150);
+            const remove = bar?.querySelector("button.bx-trash");
             expect(remove).not.toBeNull();
-            remove?.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerId: 11 }));
-            remove?.click();
+            remove?.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerId: 12 }));
+            (remove as HTMLElement | null)?.click();
             expect(images()).toEqual([]);
             expect(hasSelection()).toBe(false);
             expect(box()?.hidden).toBe(true);
@@ -921,7 +972,7 @@ describe("ink surface input", () => {
             expect(images()).toHaveLength(1);
         });
 
-        it("selects only with the select tool, and pans from outside the images", async () => {
+        it("selects only with the select tool, draws a lasso beside the objects, and pans with a finger", async () => {
             surface.addImage(URL, 1000, 500);
             surface.tool = "pen";
             expect(hasSelection()).toBe(false);
@@ -931,24 +982,202 @@ describe("ink surface input", () => {
             pointer("pointerup", "mouse", 1, 100, 50);
             expect(hasSelection()).toBe(true);
 
-            // A drag that starts beside the image pans, and lets go of the selection.
+            // A drag of the mouse that starts beside the image draws a lasso, and lets go of the selection.
+            const lassoPath = () => container.querySelector(".handwriting-lasso");
             pointer("pointerdown", "mouse", 2, 10, 10);
             pointer("pointermove", "mouse", 2, 40, 10);
+            expect(lassoPath()?.hasAttribute("hidden")).toBe(false);
+            expect(lassoPath()?.querySelector("path")?.getAttribute("d")).toBe("M10 10L10 40Z");
             pointer("pointerup", "mouse", 2, 40, 10);
             await nextFrame();
+            expect(lassoPath()?.hasAttribute("hidden")).toBe(true);
             expect(hasSelection()).toBe(false);
+            expect(surface.getView().y).toBe(0);
+
+            // A finger pans from beside the image, unless fingers draw.
+            pointer("pointerdown", "touch", 3, 10, 10);
+            pointer("pointermove", "touch", 3, 40, 10);
+            pointer("pointerup", "touch", 3, 40, 10);
+            await nextFrame();
+            expect(surface.getView().y).toBe(30);
+            surface.fingerDrawing = true;
+            pointer("pointerdown", "touch", 4, 10, 10);
+            pointer("pointermove", "touch", 4, 40, 10);
+            pointer("pointerup", "touch", 4, 40, 10);
+            await nextFrame();
             expect(surface.getView().y).toBe(30);
             expect(images()[0]).toMatchObject({ x: 40, y: 70 });
 
             // A read-only note pans from anywhere.
             surface.readOnly = true;
-            pointer("pointerdown", "mouse", 3, 150, 100);
-            pointer("pointermove", "mouse", 3, 160, 100);
-            pointer("pointerup", "mouse", 3, 160, 100);
+            pointer("pointerdown", "mouse", 5, 150, 100);
+            pointer("pointermove", "mouse", 5, 160, 100);
+            pointer("pointerup", "mouse", 5, 160, 100);
             await nextFrame();
             expect(hasSelection()).toBe(false);
             expect(surface.getView().y).toBe(40);
             expect(images()[0]).toMatchObject({ x: 40, y: 70 });
+        });
+
+        describe("selection", () => {
+            const strokes = () => parseInkDocument(surface.serialize()).strokes;
+            /** The first point of each saved stroke, in drawing order. */
+            const starts = () => strokes().map(({ points }) => [ points[0], points[1] ]);
+
+            function press(kind: string, pointerType: string, pointerId: number, x: number, y: number, shiftKey = false) {
+                container.dispatchEvent(new PointerEvent(kind, {
+                    pointerId, pointerType, clientX: x, clientY: y, button: 0,
+                    buttons: kind === "pointerup" ? 0 : 1, pressure: 0.5, bubbles: true, shiftKey
+                }));
+            }
+
+            /** Draws a stroke of the pen down from `x, y`, 40 pixels long. */
+            function drawStroke(pointerId: number, x: number, y: number) {
+                surface.tool = "pen";
+                press("pointerdown", "pen", pointerId, x, y);
+                press("pointermove", "pen", pointerId, x, y + 20);
+                press("pointermove", "pen", pointerId, x, y + 40);
+                press("pointerup", "pen", pointerId, x, y + 40);
+                surface.tool = "select";
+            }
+
+            /** Draws a lasso around the rectangle from `minX, minY` to `maxX, maxY`. */
+            function lasso(pointerType: string, pointerId: number, [ minX, minY, maxX, maxY ]: number[], shiftKey = false) {
+                press("pointerdown", pointerType, pointerId, minX, minY, shiftKey);
+                press("pointermove", pointerType, pointerId, maxX, minY, shiftKey);
+                press("pointermove", pointerType, pointerId, maxX, maxY, shiftKey);
+                press("pointermove", pointerType, pointerId, minX, maxY, shiftKey);
+                press("pointerup", pointerType, pointerId, minX, maxY, shiftKey);
+            }
+
+            it("selects what a lasso encloses, with a mouse or a pen, and adds to it with Shift", () => {
+                drawStroke(1, 50, 100);
+                drawStroke(2, 300, 100);
+                surface.addImage(URL, 100, 50);
+                surface.tool = "select";
+                surface.clearSelection();
+
+                // The lasso goes around the first stroke and half of the image, which it leaves out.
+                lasso("mouse", 3, [ 20, 80, 200, 170 ]);
+                expect(hasSelection()).toBe(true);
+                expect(box()?.style).toMatchObject({ left: "47px", top: "97px", width: "6px", height: "46px" });
+                expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
+                    selectionStyle: { tool: "pen", color: "auto", size: 3 }
+                }));
+
+                // The next lasso adds the second stroke and the image, which it encloses whole.
+                lasso("pen", 4, [ 140, 90, 330, 200 ], true);
+                expect(box()?.style).toMatchObject({ left: "47px", top: "97px", width: "256px", height: "78px" });
+
+                // A lasso around nothing lets go of the selection, unless Shift adds to it.
+                lasso("mouse", 5, [ 0, 250, 30, 290 ], true);
+                expect(hasSelection()).toBe(true);
+                lasso("mouse", 6, [ 0, 250, 30, 290 ]);
+                expect(hasSelection()).toBe(false);
+                expect(box()?.hidden).toBe(true);
+
+                // Ctrl+A selects all, and deleting removes the selection in one step to undo.
+                surface.selectAll();
+                surface.deleteSelection();
+                expect(strokes()).toEqual([]);
+                expect(images()).toEqual([]);
+                expect(hasSelection()).toBe(false);
+                surface.undo();
+                expect(strokes()).toHaveLength(2);
+                expect(images()).toHaveLength(1);
+            });
+
+            it("drags the selection and resizes it from a handle, each in one step to undo", async () => {
+                drawStroke(1, 50, 100);
+                drawStroke(2, 300, 100);
+                lasso("mouse", 3, [ 20, 80, 100, 170 ]);
+                const [ id ] = strokes().map((stroke) => stroke.id);
+                onChange.mockClear();
+
+                // While the drag lasts, a picture of the selection follows the pointer and the tiles leave it out.
+                fills.length = 0;
+                press("pointerdown", "mouse", 4, 50, 120);
+                press("pointermove", "mouse", 4, 80, 150);
+                await nextFrame();
+                // The stroke is drawn once, on the picture, and not on the tiles painted again under it.
+                expect(fills).toHaveLength(1);
+                const picture = () => container.querySelector<HTMLElement>(".handwriting-selection-picture");
+                expect(picture()?.style).toMatchObject({ left: "77px", top: "127px", width: "6px", height: "46px" });
+                expect(box()?.style).toMatchObject({ left: "77px", top: "127px" });
+                press("pointerup", "mouse", 4, 80, 150);
+                expect(picture()).toBeNull();
+                expect(starts()).toEqual([ [ 80, 130 ], [ 300, 100 ] ]);
+                expect(strokes()[0].id).toBe(id);
+                expect(onChange).toHaveBeenCalledOnce();
+
+                // Undoing puts the stroke back, and the selection follows it.
+                surface.undo();
+                expect(starts()).toEqual([ [ 50, 100 ], [ 300, 100 ] ]);
+                expect(box()?.style).toMatchObject({ left: "47px", top: "97px" });
+                surface.redo();
+                expect(starts()).toEqual([ [ 80, 130 ], [ 300, 100 ] ]);
+                surface.undo();
+
+                // A drag that the pointer cancels changes nothing.
+                onChange.mockClear();
+                press("pointerdown", "mouse", 5, 50, 120);
+                press("pointermove", "mouse", 5, 200, 200);
+                await nextFrame();
+                press("pointercancel", "mouse", 5, 200, 200);
+                expect(picture()).toBeNull();
+                expect(starts()).toEqual([ [ 50, 100 ], [ 300, 100 ] ]);
+                expect(onChange).not.toHaveBeenCalled();
+
+                // A handle doubles the stroke from the opposite corner, with its width.
+                dragHandle("se", 59, 189);
+                expect(starts()[0]).toEqual([ 53, 103 ]);
+                expect(strokes()[0].size).toBe(6);
+                expect(box()?.style).toMatchObject({ left: "47px", top: "97px", width: "12px", height: "92px" });
+            });
+
+            it("picks a stroke with a tap, takes it out with Shift, and duplicates, copies, pastes and restyles", () => {
+                drawStroke(1, 50, 100);
+                drawStroke(2, 300, 100);
+                const [ first, second ] = strokes().map((stroke) => stroke.id);
+                const selected = () => parseInkDocument(surface.copySelection() ?? "").strokes.map(({ id }) => id);
+
+                press("pointerdown", "mouse", 3, 52, 120);
+                press("pointerup", "mouse", 3, 52, 120);
+                expect(selected()).toEqual([ first ]);
+                press("pointerdown", "mouse", 4, 300, 130, true);
+                press("pointerup", "mouse", 4, 300, 130, true);
+                expect(selected()).toEqual([ first, second ]);
+                press("pointerdown", "mouse", 5, 50, 110, true);
+                press("pointerup", "mouse", 5, 50, 110, true);
+                expect(selected()).toEqual([ second ]);
+
+                // A duplicate lies beside its original, on top of the note, and is selected.
+                surface.duplicateSelection();
+                expect(starts()).toEqual([ [ 50, 100 ], [ 300, 100 ], [ 324, 124 ] ]);
+                const [ copy ] = selected();
+                expect([ first, second ]).not.toContain(copy);
+
+                // A copy pasted where its original still is lies beside it, and elsewhere in its place.
+                const content = surface.copySelection() ?? "";
+                expect(surface.paste(content, true)).toBe(true);
+                expect(starts()).toHaveLength(4);
+                expect(starts()[3]).toEqual([ 348, 148 ]);
+                surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [] });
+                surface.paste(content, true);
+                expect(starts()).toEqual([ [ 324, 124 ] ]);
+                expect(selected()).not.toEqual([ copy ]);
+                expect(surface.paste("{}", true)).toBe(false);
+
+                // The rail restyles the selected strokes in one step to undo.
+                surface.restyleSelection({ color: "#e64d4d", size: 6 });
+                expect(strokes()[0]).toMatchObject({ color: "#e64d4d", size: 6 });
+                expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
+                    selectionStyle: { tool: "pen", color: "#e64d4d", size: 6 }
+                }));
+                surface.undo();
+                expect(strokes()[0]).toMatchObject({ color: "auto", size: 3 });
+                expect(hasSelection()).toBe(true);
+            });
         });
 
         it("keeps a new image inside the page in view, and shows a page after the last image", () => {
@@ -1121,6 +1350,80 @@ describe("ink surface input", () => {
         const afterErase = onGesture.mock.calls.length;
         vi.advanceTimersByTime(2000);
         expect(onGesture).toHaveBeenCalledTimes(afterErase);
+    });
+
+    describe("boxes over the paper", () => {
+        /** A canvas that counts the strokes filled on it since it was last cleared. */
+        function makeOverlay() {
+            const canvas = document.createElement("canvas");
+            const drawn = { strokes: 0, clears: 0 };
+            const ctx = stubContext(canvas, [], [], [], []);
+            ctx.fill = () => void drawn.strokes++;
+            ctx.clearRect = () => {
+                drawn.strokes = 0;
+                drawn.clears++;
+            };
+            Object.defineProperty(canvas, "getContext", { value: () => ctx });
+            surface.boxHost.append(canvas);
+            return { canvas, drawn };
+        }
+        const strokes = () => parseInkDocument(surface.serialize()).strokes;
+
+        it("shows the ink that crosses a box on the canvas over it, as the ink and the zoom change", () => {
+            vi.useFakeTimers();
+            swipe("pen", 1, 100);
+            const { minX, minY, maxX, maxY } = strokes()[0].bounds;
+            const over = makeOverlay();
+            const aside = makeOverlay();
+            surface.setInkOverlay(over.canvas, { minX: minX - 10, minY: minY - 10, maxX: maxX + 190, maxY: maxY + 90 });
+            surface.setInkOverlay(aside.canvas, { minX: maxX + 500, minY, maxX: maxX + 600, maxY: minY + 50 });
+            expect([ over.drawn.strokes, aside.drawn.strokes ]).toEqual([ 1, 0 ]);
+            // As sharp as the paper around it: a pixel of the canvas for each one of the screen.
+            const { zoom } = surface.getView();
+            expect(over.canvas.width).toBe(Math.round((maxX - minX + 200) * zoom));
+            expect([ aside.canvas.width, aside.canvas.height ]).toEqual([ Math.round(100 * zoom), Math.round(50 * zoom) ]);
+
+            // A stroke across the box is drawn on its canvas with the one already there, and
+            // leaves the other canvas as it is.
+            const clears = aside.drawn.clears;
+            swipe("pen", 2, 110);
+            expect(over.drawn.strokes).toBe(2);
+            expect(aside.drawn.clears).toBe(clears);
+
+            // A canvas that was removed is drawn no more.
+            surface.removeInkOverlay(over.canvas);
+            swipe("pen", 3, 120);
+            expect(over.drawn.strokes).toBe(2);
+
+            // Once a zoom settles, the canvas is drawn again at the new scale.
+            const { width } = aside.canvas;
+            surface.zoomBy(2);
+            expect(aside.canvas.width).toBe(width);
+            vi.runAllTimers();
+            expect(aside.canvas.width).toBeGreaterThan(width);
+            expect(aside.canvas.width).toBe(Math.round(100 * surface.getView().zoom));
+        });
+
+        it("leaves the presses and the wheel inside a box to the box", () => {
+            const inBox = document.createElement("div");
+            surface.boxHost.append(inBox);
+            const view = surface.getView();
+            for (const [ kind, y ] of [ [ "pointerdown", 100 ], [ "pointermove", 140 ], [ "pointerup", 140 ] ] as const) {
+                inBox.dispatchEvent(new PointerEvent(kind, {
+                    pointerId: 1, pointerType: "pen", clientX: 50, clientY: y, button: 0, buttons: 1, pressure: 0.5, bubbles: true
+                }));
+            }
+            const wheel = new WheelEvent("wheel", { deltaY: 100, clientX: 50, clientY: 50, bubbles: true, cancelable: true });
+            inBox.dispatchEvent(wheel);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(strokes()).toHaveLength(0);
+            expect(wheel.defaultPrevented).toBe(false);
+            expect(surface.getView()).toEqual(view);
+
+            // The same press on the paper draws.
+            swipe("pen", 2, 100);
+            expect(strokes()).toHaveLength(1);
+        });
     });
 
     function swipe(type: string, pointerId: number, y: number, buttons = 1) {

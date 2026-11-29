@@ -15,20 +15,20 @@ Right click an existing note in the <a class="reference-link" href="../Basic%20
 *   To write, select the <span class="tn-icon bx bx-pen"></span> _Pen_ and draw on the page. A pen that senses pressure draws a thicker line the harder it is pressed. With a mouse or a finger, the thickness follows the speed of the stroke.
 *   To highlight, select the <span class="tn-icon bx bx-highlight"></span> _Highlighter_, which draws a wide, see-through line of even thickness.
 *   To erase, select the <span class="tn-icon bx bx-eraser"></span> _Eraser_ and drag across the ink. By default, the eraser removes every stroke it touches as a whole. While the eraser is selected, a rail on the side of the note offers the two ways to erase: to erase only the ink under the eraser, select <span class="tn-icon bx bx-cut"></span> _Erase parts of strokes_, and to go back, <span class="tn-icon bx bx-eraser"></span> _Erase whole strokes_. A stroke cut that way becomes separate strokes on either side, which keep the thickness they had. The setting applies to the device it is changed on. The eraser end of a pen (on pens that have one) erases whichever tool is selected, in the same way, and so does holding the button on the barrel of the pen.
-*   To undo or redo, press the <span class="tn-icon bx bx-undo"></span> and <span class="tn-icon bx bx-redo"></span> buttons. On a touch screen, a short tap with two fingers also undoes.
+*   To undo or redo, press the <span class="tn-icon bx bx-undo"></span> and <span class="tn-icon bx bx-redo"></span> buttons in the bottom-left corner. On a touch screen, a short tap with two fingers also undoes.
 
 ### Color and thickness
 
 While the pen or the highlighter is selected, a rail on the side of the note sets its color and thickness. Each of the two tools keeps its own.
 
 *   To change the thickness, select one of the three presets (_Fine_, _Medium_ or _Bold_), or adjust it in small steps with the <span class="tn-icon bx bx-plus"></span> and <span class="tn-icon bx bx-minus"></span> buttons. The button between them shows the current thickness and resets it when pressed.
-*   To change the color, select one of the five colors of the tool, or the last swatch (_Custom color..._) to pick any other.
+*   To change the color, select one of the swatches, the same colors that a note can be given (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Note Icons &amp; Colors</a>), or the last one (_Custom color..._) to pick any other. The highlighter starts out yellow.
 *   The first color of the pen, _Text color_, follows the theme: such ink is dark on a light theme and light on a dark one, so it stays readable when the theme changes.
 *   Any other color that would be hard to see is shown lighter in a dark theme (a dark blue becomes a light blue, keeping its hue), and darker in a light theme if it is nearly white. The note keeps the color as it was chosen.
 
 ### Pressure sensitivity
 
-How much pressing harder thickens the pen's line is set in the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar, under _Pressure sensitivity_. The sensitivity goes from 0, where every line keeps the same thickness however hard the pen is pressed, to 100, where a light touch draws a hairline and a firm one a line several times as thick. With a mouse or a finger, the setting changes how much the speed of the stroke changes the thickness instead.
+How much pressing harder thickens the pen's line is set in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar, under _Pressure sensitivity_. The sensitivity goes from 0, where every line keeps the same thickness however hard the pen is pressed, to 100, where a light touch draws a hairline and a firm one a line several times as thick. With a mouse or a finger, the setting changes how much the speed of the stroke changes the thickness instead.
 
 *   To pick a sensitivity, select one of the presets: _Off_ (0), _Low_ (30), _Normal_ (60, the default), _High_ (80) or _Maximum_ (100).
 *   To use a value between them, type it into the box of the _Custom_ row and press <kbd>Enter</kbd>, or step it by 5 with <kbd>Up</kbd> and <kbd>Down</kbd>.
@@ -45,7 +45,7 @@ The cursor is a ring as wide as the line that the tool draws.
     *   Three or more fingers on the screen at once count as a resting hand too, and neither scroll, zoom nor undo.
 *   With a mouse, scroll to move up and down, hold <kbd>Shift</kbd> while scrolling to move sideways, and hold <kbd>Ctrl</kbd> while scrolling to zoom. Dragging with the middle button also moves the page, as does a pen button that the tablet maps to it.
 *   To move the page with a pen or a mouse, select the <span class="tn-icon bx bx-move"></span> _Pan_ tool and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
-*   With the _Pages_ layout, the buttons in the bottom-left corner show which page is on screen and the number of pages. The <span class="tn-icon bx bx-chevron-up"></span> and <span class="tn-icon bx bx-chevron-down"></span> buttons, or <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, go to the top of the previous or next page without changing the zoom.
+*   With the _Pages_ layout, the buttons beside undo and redo show which page is on screen and the number of pages. The <span class="tn-icon bx bx-chevron-up"></span> and <span class="tn-icon bx bx-chevron-down"></span> buttons, or <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, go to the top of the previous or next page without changing the zoom.
 *   The buttons in the bottom-right corner zoom in and out, between 25% and 800%. Pressing the percentage goes back to 100%.
 *   To see the whole width of the page, press the <span class="tn-icon bx bx-target-lock"></span> _Zoom to fit_ button. On an infinite canvas, it fits the width of the ink instead. Either way, the part of the note on screen stays in view.
 *   To give the note the whole screen, press the <span class="tn-icon bx bx-fullscreen"></span> button. Press it again or <kbd>Esc</kbd> to go back.
@@ -54,7 +54,7 @@ A note opens at the place and zoom at which it was last left.
 
 ### Drawing with a finger
 
-To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and turn on _Finger drawing_. One finger then draws, and two fingers scroll and zoom. The option only appears on devices with a touch screen and applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
+To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_. One finger then draws, and two fingers scroll and zoom. The option only appears on devices with a touch screen and applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
 
 ## Shapes
 
@@ -76,6 +76,29 @@ A shape drawn by hand can be turned into a clean one. Draw the shape in a single
 > [!NOTE]
 > Writing a large letter such as "O" and resting the pen at its end turns it into an ellipse. Lift the pen without pausing to keep the letter as written.
 
+## Selecting
+
+The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and images to move, resize, copy, restyle or delete them together.
+
+*   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
+*   To select a single stroke or image, press it. Ink lies over images, so pressing ink on an image selects the ink.
+*   To add to the selection, hold <kbd>Shift</kbd> while drawing the loop or pressing a stroke or an image. Pressing a selected one with <kbd>Shift</kbd> held takes it out of the selection.
+*   To select everything, press <kbd>Ctrl</kbd>+<kbd>A</kbd>.
+*   To let go of the selection, press <kbd>Esc</kbd> or start a loop outside it.
+*   On a touch screen, a finger drags a stroke or an image but moves the page elsewhere, unless _Finger drawing_ is turned on, in which case it draws the loop.
+
+A box with handles at its corners and a bar above it surrounds the selection.
+
+*   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke or an image that is not selected yet can be pressed and dragged at once.
+*   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it.
+*   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
+*   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
+*   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from.
+*   While strokes are selected, the rail on the side of the note shows their color and thickness. Choosing a color or a thickness there, or pressing <kbd>[</kbd> and <kbd>]</kbd>, changes all the selected strokes. Selected highlighter strokes take the width that the highlighter draws at that thickness.
+*   Moving, resizing, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
+
+Text boxes are not part of a selection; they are moved and deleted on their own (see _Text boxes_ below).
+
 ## Images
 
 A picture, such as a photo of an exercise or a screenshot of a slide, can be placed on the paper and written over. Images always lie under the ink.
@@ -83,10 +106,8 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   To add an image, press the <span class="tn-icon bx bx-plus"></span> _Insert_ button of the toolbar, select _Image_ and choose one or more files. On a phone or a tablet, the file chooser also offers the camera.
 *   Alternatively, paste an image from the clipboard with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drag an image file onto the note.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
-*   To select an image later, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and press the image. With this tool, a drag that starts outside the images moves the page.
-*   To move the selected image, drag it, or drag the <span class="tn-icon bx bx-move"></span> bar above it. To resize it, drag one of the handles at its corners; the image keeps its proportions.
-*   To delete the selected image, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar above it.
-*   Adding, moving, resizing and deleting an image are undone and redone like ink.
+*   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
+*   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
 In a dark theme, images are shown with their colors inverted, as the paper is: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. A photo therefore looks like a negative in a dark theme.
@@ -106,6 +127,15 @@ Typed text goes in text boxes, which lie over the ink and the images.
 *   To delete a text box, press it and then the <span class="tn-icon bx bx-trash"></span> button of the bar above it.
 *   With the other tools, the pen writes through the text boxes.
 
+## Showing another note
+
+A handwriting note can show another note in a box on the paper, in the same way as a <a class="reference-link" href="Canvas.md">Canvas</a> shows an embedded note: a text note is shown with its formatting, and a collection or a web view can be used inside the box. A collection is shown read-only, without the buttons that switch its view and open its settings: to change it, open the note itself.
+
+*   To add a note, drag it from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> onto the paper. Several notes dragged together each get a box. Alternatively, press <span class="tn-icon bx bx-plus"></span> _Insert_ in the toolbar, select _Note..._ and look for the note, whose box appears in the middle of the view. Either way, the <span class="tn-icon bx bx-pointer"></span> _Select_ tool is picked, ready for the box to be moved into place.
+*   With the _Select_ tool, press a box to select it. Drag the <span class="tn-icon bx bx-move"></span> bar above it to move it, and its bottom right corner to resize it. The content of the box scrolls and takes clicks.
+*   To open the note in a new tab, press the <span class="tn-icon bx bx-link-external"></span> button of the bar. To remove the box, press the <span class="tn-icon bx bx-trash"></span> button; the note itself is not deleted.
+*   With the other tools, the pen writes through the box, and the ink shows over the note, so that the note can be annotated. The ink keeps its place on the paper: it does not follow the content of the box when that scrolls or when the note changes.
+
 ## Writing on a PDF
 
 A PDF, such as the slides of a lecture, can be the paper of a handwriting note, to write over its pages. A note can hold several PDFs, one after the other.
@@ -115,14 +145,25 @@ A PDF, such as the slides of a lecture, can be the paper of a handwriting note, 
 *   Ink is not held to the sheets. To write more than a page has room for, write beside it or below it.
 *   The note switches to the _Pages_ layout and shows a sheet for every page of the PDF. Once the last one has ink, A4 sheets follow.
 *   The pages of a new PDF are added after the last sheet in use: after the pages of the PDFs already in the note, and after any sheet that has ink or an image. Nothing above them moves, and the view goes to the first new page.
-*   To take a PDF away, open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, and the other PDFs stay on theirs.
+*   To take a PDF away, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, and the other PDFs stay on theirs.
 *   In a dark theme, the pages are shown with their colors inverted, as images are.
 
 The PDF is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note and is not changed: the ink is kept in the note, not written into the file. To read the PDF with its text, links and outline, open the attachment, or keep the PDF as a <a class="reference-link" href="File.md">File</a> note as well.
 
+### Annotating a PDF note or attachment
+
+A PDF that is already in Trilium can be annotated without adding it by hand:
+
+*   For a <a class="reference-link" href="File.md">File</a> note holding a PDF, open the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and select _Annotate by hand_.
+*   For a PDF attachment, open the menu of the attachment (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Attachments.md">Attachments</a>) and select _Annotate by hand_.
+
+This creates a handwriting note as a child of the note that holds the PDF, named after the PDF, with a page for each page of the PDF, and opens it. Selecting _Annotate by hand_ again opens the same note.
+
+The handwriting note keeps a copy of the PDF as its own attachment, so the ink stays on the pages it was written on if the original is later replaced or deleted. The copy takes no extra space while the original is unchanged. The original PDF is not modified: the annotations are in the handwriting note only.
+
 ## Configuration
 
-The layout and the paper are set from the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and are saved with the note.
+The layout and the paper are set from the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and are saved with the note.
 
 ### Layout
 
@@ -153,14 +194,32 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>V</kbd> | Select the select tool. |
 | <kbd>H</kbd> | Select the pan tool. |
 | <kbd>T</kbd> | Select the text tool. |
-| <kbd>[</kbd> and <kbd>]</kbd> | Make the line thinner or thicker. |
+| <kbd>[</kbd> and <kbd>]</kbd> | Make the line, or the selected strokes, thinner or thicker. |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo. |
-| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Add the image on the clipboard. |
-| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selected image. |
+| <kbd>Ctrl</kbd>+<kbd>A</kbd> | Select all the strokes and images. |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>X</kbd> | Copy or cut the selection. |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Paste the strokes and images, or add the image, on the clipboard. |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Duplicate the selection. |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection. |
 | <kbd>Space</kbd> (held) | Move the page by dragging with the pen or the mouse. |
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
-| <kbd>Esc</kbd> | Deselect the image, or leave fullscreen. |
+| <kbd>Esc</kbd> | Let go of the selection, or leave fullscreen. |
+
+## Converting a canvas note
+
+A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into a handwriting note: open the canvas, go to the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and select _Convert to handwriting note_. A revision of the canvas is saved first, so it can be restored from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Revisions.md">Note Revisions</a>.
+
+*   The strokes of the _Draw_ tool, the text and the images are kept at their position, on an infinite canvas with blank paper (or grid paper if the canvas showed its grid).
+*   Strokes keep their color, their thickness and the pressure of the pen. Black ink takes the _Text color_, and translucent ink becomes highlighter ink.
+*   Text becomes text boxes, with its color, its font size, its line breaks and its alignment. The font is that of text notes, so lines can be a little longer or shorter than on the canvas. Rotated text is laid out upright.
+*   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image is shown whole, with the part the canvas showed in its place.
+*   Rectangles, diamonds, ellipses, lines and arrows become images, one for each shape, drawn as on the canvas with their fill, their line style and their hand-drawn look. Like any image they can be selected, moved, resized and deleted, but not edited or erased in part.
+*   The shapes are taken from the preview that the canvas saves a few seconds after each change. Shapes are left out if the canvas has no preview yet, or was changed after its last one; in that case, restore the revision, wait a moment with the canvas open and convert again.
+*   Images, including the shapes, lie under the ink and text boxes over it, whatever their order on the canvas.
+*   Frames, embedded notes and web embeds are removed. A message says how many elements were left out.
+*   The attachments that only the canvas used are deleted: its library items, its preview and the images that the note no longer shows. Other attachments of the note are kept.
+*   A handwriting note cannot be converted back into a canvas. To get the canvas back, restore the revision.
 
 ## Importing from RNote
 
@@ -190,7 +249,7 @@ A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of 
 
 ## Technical information
 
-To see how smoothly a note draws (for example before reporting that writing or scrolling feels slow), open the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> menu of the toolbar and turn on _Technical information_. A panel in the corner of the note then shows, twice a second:
+To see how smoothly a note draws (for example before reporting that writing or scrolling feels slow), open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Technical information_. A panel in the corner of the note then shows, twice a second:
 
 *   The frames per second at which the page is drawn, and the time of the slowest frame. A screen at 60 Hz shows a frame every 16.7 ms, and one at 120 Hz every 8.3 ms.
 *   The time it takes to draw the stroke in progress, while one is drawn.
@@ -201,9 +260,9 @@ The panel stays on for every handwriting note until the application is reloaded.
 
 ## Limitations
 
-*   It is not possible to select, move or recolor ink that is already on the page.
+*   A selection cannot be rotated, and its strokes and images keep their place in the drawing order when they are moved.
 *   Where a highlighter stroke crosses itself, erasing a part of it can leave two pieces that overlap, which show darker where they do.
-*   A shape becomes ordinary ink once the pen is lifted, so it cannot be resized or moved afterwards.
+*   A shape becomes ordinary ink once the pen is lifted: it can be moved and resized with the _Select_ tool like any ink, but not reshaped.
 *   An arrow is recognized only when it is drawn in a single stroke, in the order described above.
 *   Handwriting is not converted to text, so [search](../Basic%20Concepts%20and%20Features/Navigation/Search.md) does not find what is written.
 *   Outside the note itself, only a picture of the first page is shown (see _Previews_ above), and a handwriting note [shared](../Advanced%20Usage/Sharing.md) on a page of its own is not displayed.
@@ -213,6 +272,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
 *   The pages of a PDF cannot be reordered, removed or rotated, and a note with its ink cannot be exported as a PDF yet.
 *   Adding, moving, editing and deleting a text box cannot be undone with the undo button, and the text boxes always lie over the ink.
+*   A box showing another note lies under all the ink, also the ink written before the box was added. Adding, moving, resizing and removing a box cannot be undone with the undo button, and the boxes are left out of the picture of the note (see _Previews_ above).
 *   Other kinds of content, such as shapes that stay editable, cannot be added. For those, use a <a class="reference-link" href="Canvas.md">Canvas</a> note.
 
 ## Under the hood

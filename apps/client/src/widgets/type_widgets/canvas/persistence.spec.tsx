@@ -381,6 +381,23 @@ describe("useCanvasPersistence saves", () => {
         expect(content).toContain(`<use href="#image-f1" class="trilium-drawing-bitmap"`);
     });
 
+    it("saves no picture of a note that is no longer a canvas", async () => {
+        const { note, elements } = buildNoteWithPicture(PICTURE_TIME, PICTURE_TIME);
+        await mount(note);
+        sceneElements = elements;
+        change();
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        change();
+        await waitFor(1500);
+        expect(puts).toHaveLength(1);
+
+        // The note is converted to a handwriting note while the picture waits.
+        note.type = "code";
+        await waitFor(5000);
+        expect(exportToSvg).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
+    });
+
     it("saves a pen stroke to 3 decimals", async () => {
         const { note, elements } = buildNoteWithPicture(PICTURE_TIME, PICTURE_TIME);
         await mount(note);

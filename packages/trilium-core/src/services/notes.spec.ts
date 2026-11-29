@@ -714,6 +714,21 @@ describe("notes service (real DB)", () => {
         });
     });
 
+    describe("handwriting note boxes", () => {
+        it("relates a handwriting note to the notes its note boxes show", () => {
+            const target = createNote("root", { title: "spec-ink-included" });
+            const sheet = (objects: unknown[]) => JSON.stringify({ version: 2, paper: "blank", layout: "infinite", objects });
+            const ink = createNote("root", { title: "spec-ink-boxes", type: "code", mime: HANDWRITING_MIME, content: sheet([]) });
+            const links = () => ink.note.getRelations().filter((r) => r.name === "includeNoteLink" && !r.isDeleted).map((r) => r.value);
+
+            const box = { o: "note", id: "n", noteId: target.note.noteId, x: 0, y: 0, w: 480, h: 320 };
+            getContext().init(() => saveLinks(ink.note, sheet([ box, { o: "note", id: "m" }, { o: "image", noteId: target.note.noteId } ])));
+            expect(links()).toEqual([ target.note.noteId ]);
+            getContext().init(() => saveLinks(ink.note, sheet([])));
+            expect(links()).toEqual([]);
+        });
+    });
+
     describe("handwriting images", () => {
         const sheet = (...urls: string[]) => {
             const pdfs = urls.filter((url) => url.endsWith("/open"));
@@ -952,6 +967,55 @@ describe("notes service (real DB)", () => {
             expect(dupNote.getRelationValue("selfRel")).toBe(dupNote.noteId);
             expect(dupNote.getRelationValue("childRel")).toBe(child.note.noteId);
             expect(dupNote.getContent()).toContain(child.note.noteId);
+        });
+
+        it("gives the duplicate attachments of its own, which its content refers to", async () => {
+            // A canvas refers to its images by the title of the attachment, not by its ID.
+            const scene = JSON.stringify({ elements: [ { type: "image", fileId: "file1" } ] });
+            const canvas = createNote("root", { title: "spec-dup-canvas", type: "canvas", content: scene }).note;
+            const saved = getContext().init(() => ({
+                image: canvas.saveAttachment({ role: "image", mime: "image/png", title: "file1", content: new Uint8Array([ 1, 2 ]) }),
+                library: canvas.saveAttachment({ role: "canvasLibraryItem", mime: "application/json", title: "item", content: "{}" })
+            }));
+
+            const canvasCopy = getContext().init(() => noteService.duplicateSubtree(canvas.noteId, "root")).note;
+            const copies = canvasCopy.getAttachments();
+            expect(copies.map(({ role, title }) => [ role, title ]).sort()).toEqual([
+                [ "canvasLibraryItem", "item" ], [ "image", "file1" ]
+            ]);
+            const copiedImage = copies.find(({ title }) => title === "file1");
+            expect(copiedImage?.attachmentId).not.toBe(saved.image.attachmentId);
+            expect([ ...(copiedImage?.getContent() as Uint8Array) ]).toEqual([ 1, 2 ]);
+            expect(canvasCopy.getContent()).toBe(scene);
+            expect(canvas.getAttachments()).toHaveLength(2);
+
+            // A text note refers to an attachment by its ID, in the URL of an image or in a link.
+            const text = createNote("root", { title: "spec-dup-text", content: "" }).note;
+            const { picture, file, unused } = getContext().init(() => ({
+                picture: text.saveAttachment({ role: "image", mime: "image/png", title: "a.png", content: new Uint8Array([ 3 ]) }),
+                file: text.saveAttachment({ role: "file", mime: "text/plain", title: "notes.txt", content: "kept" }),
+                unused: text.saveAttachment({ role: "image", mime: "image/png", title: "old.png", content: new Uint8Array([ 4 ]) })
+            }));
+            const html = (owner: BNote, pictureId?: string, fileId?: string) => (
+                `<img src="api/attachments/${pictureId}/image/a.png">`
+                + `<a href="#root/${owner.noteId}?viewMode=attachments&amp;attachmentId=${fileId}">notes</a>`
+            );
+            getContext().init(() => noteService.updateNoteData(text.noteId,
+                html(text, picture.attachmentId, file.attachmentId)));
+            expect(becca.getAttachment(unused.attachmentId ?? "")?.utcDateScheduledForErasureSince).toBeTruthy();
+
+            const textCopy = getContext().init(() => noteService.duplicateSubtree(text.noteId, "root")).note;
+            const copiedPicture = textCopy.getAttachmentsByRole("image").find(({ title }) => title === "a.png");
+            const [ copiedFile ] = textCopy.getAttachmentsByRole("file");
+            expect(copiedPicture?.attachmentId).toBeTruthy();
+            expect(copiedFile?.attachmentId).toBeTruthy();
+            expect(copiedPicture?.attachmentId).not.toBe(picture.attachmentId);
+            expect(copiedFile?.attachmentId).not.toBe(file.attachmentId);
+            await vi.waitFor(() => expect(textCopy.getContent())
+                .toBe(html(textCopy, copiedPicture?.attachmentId, copiedFile?.attachmentId)));
+            // The scan of the content found the copies and made no more of them, and an
+            // attachment on its way to erasure was not copied.
+            expect(textCopy.getAttachments().map(({ title }) => title).sort()).toEqual([ "a.png", "notes.txt" ]);
         });
 
         it("refuses to duplicate the root note", () => {

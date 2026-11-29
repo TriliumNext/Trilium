@@ -129,11 +129,11 @@ export const LOCALE_MAPPINGS: Record<DISPLAYABLE_LOCALE_IDS, (() => Promise<{ de
 };
 
 export default function CalendarView({
-    note, noteIds, onOpenNote, viewConfig, saveConfig
+    note, noteIds, onOpenNote, viewConfig, saveConfig, isReadOnly: forcedReadOnly
 }: ViewModeProps<CalendarViewData>) {
     const parentComponent = useContext(ParentComponent);
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const containerRef = useRef<HTMLDivElement>(null);
     const calendarRef = useRef<FullCalendar>(null);
     // The event the view's popovers stand for — a chip clicked, or a range just dragged out (see
