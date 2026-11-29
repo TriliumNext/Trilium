@@ -407,6 +407,43 @@ describe("importEnex", () => {
         }
     });
 
+    it("stops parsing when a save fails while the parser waits for the queue to drain", async () => {
+        const titles = Array.from({ length: 12 }, (_, index) => `Note ${index}`);
+        // One job at a time lets four notes queue before the parser waits for a save.
+        const executor = delayedExecutor(1, () => 5, new Set([ 0 ]));
+        initContentJobExecutor(executor);
+        try {
+            const parentNote = await createTarget("stopped enex target");
+
+            await expect(testImport("Stopped.enex", { buffer: enexOf(titles), parentNote }))
+                .rejects.toThrow("job 0 failed");
+            await new Promise((resolve) => setTimeout(resolve, 50));
+
+            const importedNote = parentNote.getChildNotes().find((n) => n.title === "Stopped");
+            expect(importedNote?.getChildNotes()).toEqual([]);
+            // The parser stops at the failure instead of queueing the remaining notes.
+            expect(executor.finished.length).toBeLessThan(titles.length);
+        } finally {
+            initContentJobExecutor();
+        }
+    });
+
+    it("fails the import when starting a content job throws while parsing", async () => {
+        initContentJobExecutor({
+            run: () => {
+                throw new Error("executor unavailable");
+            }
+        });
+        try {
+            const parentNote = await createTarget("throwing enex target");
+
+            await expect(testImport("Throwing.enex", { buffer: enexOf([ "Only" ]), parentNote }))
+                .rejects.toThrow("executor unavailable");
+        } finally {
+            initContentJobExecutor();
+        }
+    });
+
     it("looks for the end of a note spanning many chunks once", async () => {
         const body = "x".repeat(10 * 64 * 1024);
         const buffer = enexOf([ "Short", "Long", "Last" ]).replace("Body of Long", body);

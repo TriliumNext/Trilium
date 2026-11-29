@@ -759,6 +759,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         if (!preparedText && typeof content === "string") {
             // Every note entry passes through prepareEntry; this keeps a text note sanitized regardless.
             const input = getNoteTextInput(filePath, noteMeta, type, mime, content);
+            /* v8 ignore next -- prepareEntry() already prepared every entry for which getNoteTextInput() answers */
             preparedText = input ? prepareNoteText(input, contentEnv) : undefined;
         }
 
@@ -867,7 +868,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     // reads the mime to drop the extension of the types that record their format in the note's
     // own mime (video, audio, fonts), which single-file import already does.
     function getEntryTitle(filePath: string, noteMeta: NoteMeta | undefined, mime: string) {
-        return getNoteTitle(filePath, taskContext.data?.replaceUnderscoresWithSpaces || false, noteMeta ?? { mime }) || "";
+        return getNoteTitle(filePath, taskContext.data?.replaceUnderscoresWithSpaces || false, noteMeta ?? { mime });
     }
 
     /**

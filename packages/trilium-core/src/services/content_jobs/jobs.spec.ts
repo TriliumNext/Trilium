@@ -1,4 +1,7 @@
-import { DEFAULT_TASK_STATES, MULTICOLUMN_COLUMN_CLASS, MULTICOLUMN_LAYOUT_CLASS, type TaskStateDef } from "@triliumnext/commons";
+import {
+    DEFAULT_TASK_STATES, MULTICOLUMN_COLUMN_CLASS, MULTICOLUMN_LAYOUT_CLASS,
+    SANITIZER_DEFAULT_ALLOWED_TAGS, type TaskStateDef
+} from "@triliumnext/commons";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -13,7 +16,9 @@ import { prepareNoteText } from "../import/note_text.js";
 import { convertOfficeToHtml } from "../office_preview.js";
 import { sanitizeHtml } from "../sanitizer.js";
 import { getSql } from "../sql/index.js";
-import { type ContentJobEnv, setContentJobEnvProvider } from "./env.js";
+import {
+    type ContentJobEnv, getDefaultAllowedHtmlTags, getDefaultTaskStates, setContentJobEnvProvider
+} from "./env.js";
 import { initContentJobExecutor } from "./executor.js";
 import { type ContentJob, runContentJob } from "./jobs.js";
 
@@ -159,6 +164,13 @@ describe("content jobs", () => {
         } finally {
             Object.assign(becca, { notes, options });
         }
+    });
+
+    it("falls back to the built-in defaults where no provider reads the live settings", () => {
+        setContentJobEnvProvider(null);
+
+        expect(getDefaultAllowedHtmlTags()).toBe(SANITIZER_DEFAULT_ALLOWED_TAGS);
+        expect(getDefaultTaskStates()).toBe(DEFAULT_TASK_STATES);
     });
 
     it("imports nothing that reaches becca, SQL or the options", () => {

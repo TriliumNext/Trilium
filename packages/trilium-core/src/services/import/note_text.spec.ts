@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
+import markdownService from "./markdown.js";
 import { prepareNoteText, removeTriliumTags } from "./note_text.js";
 
 describe("prepareNoteText", () => {
+    it("only renders the Markdown of a note that is not text-like", () => {
+        const markdown = `<div class="content">\n\n# Title\n\nBody\n\n</div>`;
+        const prepared = prepareNoteText({
+            content: markdown,
+            title: "Title",
+            extractFrontmatter: false,
+            renderMarkdown: true,
+            isTextLike: false,
+            safeImport: false
+        });
+
+        expect(prepared.content).toBe(markdownService.renderToHtml(markdown, "Title"));
+    });
+
     const prepare = (content: string) => prepareNoteText({
         content,
         title: "Title",

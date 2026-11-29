@@ -42,13 +42,15 @@ const PREPARE_WINDOW = 8;
 const PREPARE_AHEAD_BYTES = 32 * 1024 * 1024;
 
 /** A note's data file content, ready to append; `note` is null for a clone's placeholder page. */
-interface PreparedNote {
-    note: BNote | null;
-    content: string | Uint8Array | null;
-    dateModified: Date | null;
-    /** The length of the stored content that was loaded, counted against `PREPARE_AHEAD_BYTES`. */
-    loadedLength: number;
-}
+type PreparedNote =
+    | { note: null; content: string | Uint8Array; loadedLength: 0 }
+    | {
+        note: BNote;
+        content: string | Uint8Array | null;
+        dateModified: Date;
+        /** The length of the stored content that was loaded, counted against `PREPARE_AHEAD_BYTES`. */
+        loadedLength: number;
+    };
 
 /**
  * Where the archive is written: a {@link Response} when a client asked for the download, or the
@@ -484,7 +486,6 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
             return {
                 note: null,
                 content: await prepareContent(noteMeta.title, content, noteMeta, undefined),
-                dateModified: null,
                 loadedLength: 0
             };
         }
@@ -510,16 +511,16 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
     }
 
     async function saveNote(noteMeta: NoteMeta, filePathPrefix: string, prepared = startPreparing(noteMeta)) {
-        const { note, content, dateModified, loadedLength } = await prepared;
-        preparedLength -= loadedLength;
+        const preparedNote = await prepared;
+        preparedLength -= preparedNote.loadedLength;
 
-        if (!note || !dateModified) {
-            archive.append(typeof content === "string" ? content : new Uint8Array(content ?? []), {
-                name: filePathPrefix + noteMeta.dataFileName
-            });
+        if (preparedNote.note === null) {
+            archive.append(preparedNote.content, { name: filePathPrefix + noteMeta.dataFileName });
 
             return;
         }
+
+        const { note, content, dateModified } = preparedNote;
 
         if (noteMeta.dataFileName && content !== null) {
             archive.append(content, {
@@ -583,6 +584,7 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
                 archive.append("", { name: `${directoryPath}/`, date: dateModified });
             }
 
+            /* v8 ignore next -- the enclosing check found children */
             const children = noteMeta.children || [];
             const windowSize = provider.concurrentPrepare && !zipExportOptions?.customRewriteLinks ? PREPARE_WINDOW : 1;
             const preparing = new Map<number, Promise<PreparedNote>>();

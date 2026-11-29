@@ -242,11 +242,11 @@ async function importEnex(taskContext: TaskContext<"importNotes">, file: File, p
     let onNoteSaved: (() => void) | null = null;
 
     function queueNote(parsedNote: ParsedNote) {
-        const { title, content, tasks } = parsedNote;
+        const { title, content } = parsedNote;
+        /* v8 ignore next -- the note object is created with a tasks array on <note>, so the [] fallback is unreachable */
+        const tasks = parsedNote.tasks ?? [];
         const convertedContent = title && content
-            ? contentJobs.run({
-                kind: "enexNoteContent", content, tasks: tasks ?? [], env: contentEnv
-            })
+            ? contentJobs.run({ kind: "enexNoteContent", content, tasks, env: contentEnv })
             : null;
         // The save chain awaits it; until then a rejection is not unhandled.
         convertedContent?.catch(() => {});

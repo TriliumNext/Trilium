@@ -1,4 +1,5 @@
 import { MULTICOLUMN_COLUMN_CLASS, MULTICOLUMN_LAYOUT_CLASS } from "@triliumnext/commons";
+import { EventEmitter } from "events";
 import { PassThrough } from "stream";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +9,7 @@ import type { ExportFormat } from "../../meta.js";
 import { shuffledExecutor } from "../../test/shuffled_executor.js";
 import cloningService from "../cloning.js";
 import { type ContentJobExecutor, initContentJobExecutor } from "../content_jobs/executor.js";
+import { runContentJob } from "../content_jobs/jobs.js";
 import { getContext } from "../context.js";
 import noteService from "../notes.js";
 import sql_init from "../sql_init.js";
@@ -121,6 +123,59 @@ describe("export with conversions that finish out of order", () => {
             process.off("unhandledRejection", onUnhandled);
         }
     });
+
+    it("stops preparing ahead once the loaded content reaches its limit", async () => {
+        const marker = "cpexLargeBody";
+        // Six of these reach the 32 MiB limit, so the seventh waits for the first to be written.
+        const body = `<p>${marker}${"a".repeat(5.5 * 1024 * 1024)}</p>`;
+        const parent = getContext().init(() => {
+            const { note } = noteService.createNewNote({
+                parentNoteId: "root", title: "cpex large parent", content: "<p>parent</p>", type: "text"
+            });
+            for (let index = 0; index < 7; index++) {
+                noteService.createNewNote({
+                    parentNoteId: note.noteId, title: `large ${index}`, content: body, type: "text"
+                });
+            }
+            return note;
+        });
+        let started = 0;
+        let startedWhenFirstFinished: number | undefined;
+        initContentJobExecutor({
+            async run(job) {
+                const isLarge = "html" in job && job.html.includes(marker);
+                started += isLarge ? 1 : 0;
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                if (isLarge) {
+                    startedWhenFirstFinished ??= started;
+                }
+                return runContentJob(job);
+            }
+        });
+
+        const destination = new PassThrough();
+        destination.resume();
+        const taskContext = new TaskContext("no-progress-reporting", "export", null);
+        await zip.exportToZip(taskContext, parent.getParentBranches()[0], "html", destination, false);
+
+        expect(startedWhenFirstFinished).toBe(6);
+        expect(started).toBe(7);
+    });
+
+    it("rejects a failed export to a destination that cannot be destroyed", async () => {
+        initContentJobExecutor({
+            run: () => Promise.reject(new Error("conversion failed"))
+        });
+        const written: unknown[] = [];
+        // A writable with no `destroy()`, as the archive's destination can be.
+        const destination = Object.assign(new EventEmitter(), {
+            write: (chunk: unknown) => written.push(chunk) > 0,
+            end: () => undefined
+        });
+
+        await expect(exportTo("html", destination)).rejects.toThrow("conversion failed");
+        expect("destroy" in destination).toBe(false);
+    });
 });
 
 /** File note IDs whose entries have been appended, filled by `exportEntries()`'s archive hook. */
@@ -188,7 +243,10 @@ async function exportEntries(format: ExportFormat, onAppend?: (name: string) => 
     return entries;
 }
 
-function exportTo(format: ExportFormat, destination: PassThrough) {
+function exportTo(
+    format: ExportFormat,
+    destination: PassThrough | { write(chunk: unknown): boolean; end(): unknown }
+) {
     const branch = becca.getNoteOrThrow(FIXTURE_ROOT_ID).getParentBranches()[0];
     const taskContext = new TaskContext("no-progress-reporting", "export", null);
     return zip.exportToZip(taskContext, branch, format, destination, false);
