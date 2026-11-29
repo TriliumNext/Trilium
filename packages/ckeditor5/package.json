@@ -9,8 +9,8 @@
     "test": "vitest"
   },
   "devDependencies": {
-    "@vitest/browser": "5.1.1",
-    "vitest": "5.1.1"
+    "@vitest/browser": "5.1.2",
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "@triliumnext/commons": "workspace:*",
