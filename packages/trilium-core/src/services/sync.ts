@@ -791,48 +791,114 @@ function replaceLongStrings(value: unknown, spliced: string[], placeholderPrefix
     return value;
 }
 
-function getEntityChangeRow(entityChange: EntityChange, maxBlobContentSize?: number) {
+function getEntityChangeRow(entityChange: EntityChange, rows: Map<string, EntityRow>, maxBlobContentSize?: number) {
     const { entityName, entityId } = entityChange;
 
     if (entityName === "note_reordering") {
         return getSql().getMap("SELECT branchId, notePosition FROM branches WHERE parentNoteId = ? AND isDeleted = 0", [entityId]);
     }
-    const primaryKey = entity_constructor.getEntityFromEntityName(entityName).primaryKeyName;
 
-    if (!primaryKey) {
-        throw new Error(`Unknown entity for entity change ${JSON.stringify(entityChange)}`);
-    }
-
-    const entityRow = getSql().getRow<EntityRow>(/*sql*/`SELECT * FROM ${entityName} WHERE ${primaryKey} = ?`, [entityId]);
+    const entityRow = rows.get(entityRowKey(entityName, entityId));
 
     if (!entityRow) {
         getLog().error(`Cannot find entity for entity change ${JSON.stringify(entityChange)}`);
         return null;
     }
 
-    if (entityName === "blobs" && entityRow.content !== null) {
-        if (typeof entityRow.content === "string") {
-            entityRow.content = binary_utils.encodeUtf8(entityRow.content);
+    if (entityName === "blobs") {
+        if (CONTENT_OMITTED in entityRow) {
+            delete entityRow[CONTENT_OMITTED];
+            entityRow.content = maxBlobContentSize
+                ? ""
+                : getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [entityId]);
         }
 
-        // A client that opted into a blob size limit (e.g. mobile, to bound peak memory) receives a
-        // stub for oversized blobs: the entity_change row — and crucially its hash — is sent
-        // unchanged, so the client's content-hash checks still pass, while the entity row carries an
-        // empty string (never null, which the consistency checker would "repair" and push back). The
-        // client stores an empty-content blob and shows an "open on server" placeholder. Measured on
-        // the raw (pre-base64) content, so the threshold matches the user-facing byte size.
-        if (maxBlobContentSize && entityRow.content && typeof entityRow.content !== "string" && entityRow.content.byteLength > maxBlobContentSize) {
-            entityRow.content = "";
-        }
+        if (entityRow.content !== null) {
+            if (typeof entityRow.content === "string") {
+                entityRow.content = binary_utils.encodeUtf8(entityRow.content);
+            }
 
-        if (entityRow.content) {
-            entityRow.content = binary_utils.encodeBase64(entityRow.content);
+            // A client that opted into a blob size limit (e.g. mobile, to bound peak memory) receives a
+            // stub for oversized blobs: the entity_change row — and crucially its hash — is sent
+            // unchanged, so the client's content-hash checks still pass, while the entity row carries an
+            // empty string (never null, which the consistency checker would "repair" and push back). The
+            // client stores an empty-content blob and shows an "open on server" placeholder. Measured on
+            // the raw (pre-base64) content, so the threshold matches the user-facing byte size.
+            if (maxBlobContentSize && entityRow.content && typeof entityRow.content !== "string" && entityRow.content.byteLength > maxBlobContentSize) {
+                entityRow.content = "";
+            }
+
+            if (entityRow.content) {
+                entityRow.content = binary_utils.encodeBase64(entityRow.content);
+            }
         }
     }
 
-
     return entityRow;
+}
 
+/** Marks a blob row read without its content, which `getEntityChangeRow()` stubs or reads on its own. */
+const CONTENT_OMITTED = "contentOmitted";
+
+const blobColumnsWithoutContent: string[] = [];
+
+/**
+ * Reads the rows of `entityChanges` with one query per table, keyed by {@link entityRowKey}.
+ *
+ * Binary blob content over `maxBlobContentSize`, or over {@link DEFERRED_BLOB_THRESHOLD} without a
+ * limit, is left out of the query, as `LENGTH()` reads its size without loading it: such a blob is
+ * stubbed, or its content is read alone once its record is reached, so a list of large blobs is never
+ * held in memory at once and the reading stops at the response size cap. Text content is always read,
+ * since only its encoded size compares with the limit.
+ */
+function loadEntityRows(entityChanges: EntityChange[], maxBlobContentSize?: number) {
+    const changesByTable = new Map<string, EntityChange[]>();
+    for (const entityChange of entityChanges) {
+        if (!entityChange.isErased && entityChange.entityName !== "note_reordering") {
+            changesByTable.set(entityChange.entityName, [ ...changesByTable.get(entityChange.entityName) ?? [], entityChange ]);
+        }
+    }
+
+    const rows = new Map<string, EntityRow>();
+    for (const [ entityName, changes ] of changesByTable) {
+        const primaryKey = entity_constructor.getEntityFromEntityName(entityName).primaryKeyName;
+
+        if (!primaryKey) {
+            throw new Error(`Unknown entity for entity change ${JSON.stringify(changes[0])}`);
+        }
+
+        const entityIds = JSON.stringify(changes.map(({ entityId }) => entityId));
+        let entityRows: Record<string, unknown>[];
+        if (entityName === "blobs") {
+            if (blobColumnsWithoutContent.length === 0) {
+                blobColumnsWithoutContent.push(...getSql().getColumn<string>("SELECT name FROM pragma_table_info('blobs') WHERE name <> 'content'"));
+            }
+            const limit = maxBlobContentSize ?? DEFERRED_BLOB_THRESHOLD;
+            entityRows = getSql().getRows(/*sql*/`
+                SELECT ${blobColumnsWithoutContent.join(", ")},
+                       CASE WHEN typeof(content) = 'blob' AND LENGTH(content) > ? THEN NULL ELSE content END AS content,
+                       typeof(content) = 'blob' AND LENGTH(content) > ? AS ${CONTENT_OMITTED}
+                FROM blobs
+                WHERE blobId IN (SELECT value FROM json_each(?))`, [ limit, limit, entityIds ]);
+            for (const row of entityRows) {
+                if (!row[CONTENT_OMITTED]) {
+                    delete row[CONTENT_OMITTED];
+                }
+            }
+        } else {
+            entityRows = getSql().getRows(/*sql*/`SELECT * FROM ${entityName} WHERE ${primaryKey} IN (SELECT value FROM json_each(?))`, [ entityIds ]);
+        }
+
+        for (const row of entityRows) {
+            rows.set(entityRowKey(entityName, String(row[primaryKey])), row as EntityRow);
+        }
+    }
+
+    return rows;
+}
+
+function entityRowKey(entityName: string, entityId: string) {
+    return `${entityName}/${entityId}`;
 }
 
 /**
@@ -847,6 +913,7 @@ function getEntityChangeRow(entityChange: EntityChange, maxBlobContentSize?: num
 export const MAX_PULL_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes = MAX_PULL_RESPONSE_BYTES, maxBlobContentSize?: number) {
+    const rows = loadEntityRows(entityChanges, maxBlobContentSize);
     const records: EntityChangeRecord[] = [];
     let length = 0;
 
@@ -857,7 +924,7 @@ function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes 
             continue;
         }
 
-        const entity = getEntityChangeRow(entityChange, maxBlobContentSize);
+        const entity = getEntityChangeRow(entityChange, rows, maxBlobContentSize);
         if (!entity) {
             continue;
         }

@@ -968,6 +968,64 @@ describe("sync service", () => {
             expect(record?.entityChange.hash).toBe("remote"); // the ec hash is left untouched
         });
 
+        it("reads the rows of each table in one query and keeps the order of the changes", () => {
+            const noteIds = getSql().getColumn<string>("SELECT noteId FROM notes WHERE isDeleted = 0 ORDER BY noteId LIMIT 3");
+            const branchIds = getSql().getColumn<string>("SELECT branchId FROM branches WHERE isDeleted = 0 ORDER BY branchId LIMIT 2");
+            expect(noteIds).toHaveLength(3);
+            expect(branchIds).toHaveLength(2);
+            const changes = [
+                ec({ entityName: "notes", entityId: noteIds[2] }),
+                ec({ entityName: "branches", entityId: branchIds[0] }),
+                ec({ entityName: "notes", entityId: noteIds[0] }),
+                ec({ entityName: "branches", entityId: branchIds[1] }),
+                ec({ entityName: "notes", entityId: noteIds[1] })
+            ];
+            const getRow = vi.spyOn(getSql(), "getRow");
+            const getRows = vi.spyOn(getSql(), "getRows");
+
+            const records = syncService.getEntityChangeRecords(changes);
+
+            expect(records.map(({ entityChange, entity }) => {
+                const row = entity as Record<string, unknown> | undefined;
+                return [ entityChange.entityId, row?.[entityChange.entityName === "notes" ? "noteId" : "branchId"] ];
+            })).toEqual(changes.map(({ entityId }) => [ entityId, entityId ]));
+            expect(getRow).not.toHaveBeenCalled();
+            expect(getRows).toHaveBeenCalledTimes(2);
+        });
+
+        it("stubs a binary blob over the limit without reading its content, and sends it in full without a limit", () => {
+            cls.init(() => {
+                getSql().execute(
+                    "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('sync_binary_blob', zeroblob(500), ?, ?)",
+                    [dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime()]
+                );
+            });
+            const change = ec({ entityName: "blobs", entityId: "sync_binary_blob" });
+            // Checked as each read returns: the record is built by changing the row read.
+            let contentRead = false;
+            const sql = getSql();
+            for (const method of [ "getRow", "getRows", "getValue" ] as const) {
+                const read = sql[method].bind(sql) as (...args: unknown[]) => unknown;
+                vi.spyOn(sql, method).mockImplementation(((...args: unknown[]) => {
+                    const value = read(...args);
+                    for (const item of Array.isArray(value) ? value : [ value ]) {
+                        const content = item instanceof Uint8Array ? item : (item as { content?: unknown } | undefined)?.content;
+                        contentRead ||= content instanceof Uint8Array && content.byteLength === 500;
+                    }
+                    return value;
+                }) as never);
+            }
+            const readContent = () => contentRead;
+
+            const [ stubbed ] = syncService.getEntityChangeRecords([ change ], undefined, 100);
+            expect(stubbed?.entity?.content).toBe("");
+            expect(readContent()).toBe(false);
+
+            const [ full ] = syncService.getEntityChangeRecords([ change ]);
+            expect(full?.entity?.content).toBe(encodeBase64(new Uint8Array(500)));
+            expect(readContent()).toBe(true);
+        });
+
         it("throws when an entity type has no primary key", () => {
             vi.spyOn(entityConstructor, "getEntityFromEntityName").mockReturnValue({ primaryKeyName: "" } as ReturnType<typeof entityConstructor.getEntityFromEntityName>);
             expect(() => syncService.getEntityChangeRecords([ec({ entityName: "notes", entityId: "root" })])).toThrow(/Unknown entity/);
