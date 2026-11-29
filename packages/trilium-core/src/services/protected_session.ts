@@ -3,6 +3,8 @@
 import dataEncryptionService from "./encryption/data_encryption";
 
 let dataKey: Uint8Array | null = null;
+/** Incremented by every lock, so that an unlock started before one can tell. */
+let lockGeneration = 0;
 
 function setDataKey(decryptedDataKey: Uint8Array) {
     dataKey = Uint8Array.from(decryptedDataKey);
@@ -14,6 +16,15 @@ export function getDataKey() {
 
 export function resetDataKey() {
     dataKey = null;
+    lockGeneration++;
+}
+
+/**
+ * Identifies the locks so far. An unlock reads it before deriving the key and installs the key
+ * only if it is unchanged, so a lock during the derivation is not undone.
+ */
+export function getLockGeneration() {
+    return lockGeneration;
 }
 
 export function isProtectedSessionAvailable() {
@@ -61,6 +72,7 @@ export function getLastProtectedSessionOperationDate() {
 export default {
     setDataKey,
     resetDataKey,
+    getLockGeneration,
     isProtectedSessionAvailable,
     encrypt,
     decrypt,
