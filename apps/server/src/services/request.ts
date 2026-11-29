@@ -75,40 +75,6 @@ async function getProxyAgent(opts: ClientOpts) {
     return new AgentClass(opts.proxy);
 }
 
-function cancelRequest(request: NetRequest) {
-    if (request.abort) {
-        request.abort();
-    } else {
-        request.destroy?.();
-    }
-}
-
-/** A byte body goes as is; text is JSON, unless it is one page of several. */
-function requestContentType(body: unknown, pageCount: number) {
-    if (body instanceof Uint8Array) {
-        return "application/octet-stream";
-    }
-    return pageCount === 1 ? "application/json" : "text/plain";
-}
-
-/** A decoder for the `Content-Encoding` of a response, or `null` for a body sent as is. */
-function createContentDecoder(encoding: string | undefined): zlib.BrotliDecompress | zlib.Gunzip | zlib.Inflate | null {
-    switch (encoding?.trim().toLowerCase()) {
-        case undefined:
-        case "":
-        case "identity":
-            return null;
-        case "br":
-            return zlib.createBrotliDecompress();
-        case "gzip":
-            return zlib.createGunzip();
-        case "deflate":
-            return zlib.createInflate();
-        default:
-            throw new Error(`Unsupported Content-Encoding '${encoding}'`);
-    }
-}
-
 export default class NodeRequestProvider implements RequestProvider {
 
     /**
@@ -469,4 +435,38 @@ export function absorbSetCookies(cookieJar: CookieJar, setCookieValues: string |
     }
 
     cookieJar.header = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
+function cancelRequest(request: NetRequest) {
+    if (request.abort) {
+        request.abort();
+    } else {
+        request.destroy?.();
+    }
+}
+
+/** A byte body goes as is; text is JSON, unless it is one page of several. */
+function requestContentType(body: unknown, pageCount: number) {
+    if (body instanceof Uint8Array) {
+        return "application/octet-stream";
+    }
+    return pageCount === 1 ? "application/json" : "text/plain";
+}
+
+/** A decoder for the `Content-Encoding` of a response, or `null` for a body sent as is. */
+function createContentDecoder(encoding: string | undefined): zlib.BrotliDecompress | zlib.Gunzip | zlib.Inflate | null {
+    switch (encoding?.trim().toLowerCase()) {
+        case undefined:
+        case "":
+        case "identity":
+            return null;
+        case "br":
+            return zlib.createBrotliDecompress();
+        case "gzip":
+            return zlib.createGunzip();
+        case "deflate":
+            return zlib.createInflate();
+        default:
+            throw new Error(`Unsupported Content-Encoding '${encoding}'`);
+    }
 }

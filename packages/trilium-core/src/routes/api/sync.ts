@@ -264,8 +264,7 @@ function getBlob(req: Request<{ blobId: string }>, res: Response) {
 /**
  * Whether HTTP compression is worth its CPU on a blob, judged by the note, attachment or revision
  * that owns it. Encrypted content does not compress, and a blob without an owner is left alone.
- * PNG is the one type excluded: brotli saves about 2 % on it, while PDF, MP4 and JPEG, usually
- * thought of as already compressed, shrink by 14 % to 29 %.
+ * PNG is the one type excluded, as its own compression leaves brotli almost nothing to save.
  */
 function isWorthCompressing(blobId: string) {
     const owner = getSql().getRow<{ mime: string; isProtected: number } | undefined>(`

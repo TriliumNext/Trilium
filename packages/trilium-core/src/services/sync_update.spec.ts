@@ -305,15 +305,19 @@ describe("sync_update service (real DB)", () => {
 
     it("stores blob content that already arrives as bytes, and decodes blobs above the pool ceiling", () => {
         const hugeBase64 = "A".repeat(44_739_244);
+        // Three bytes per character would overflow the pool by one.
+        const hugeText = "a".repeat(11_184_811);
         apply([
             { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_bytes" }), entity: { ...blobRow("su_blob_bytes", ""), content: Uint8Array.of(1, 2, 3) } as unknown as EntityRow },
-            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge" }), entity: blobRow("su_blob_huge", hugeBase64) }
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge" }), entity: blobRow("su_blob_huge", hugeBase64) },
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge_text" }), entity: blobRow("su_blob_huge_text", hugeText), contentEncoding: "utf8" }
         ]);
 
         const bytes = getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_bytes" ]);
         expect(Array.from(bytes)).toEqual([ 1, 2, 3 ]);
         expect(getSql().getValue("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ "su_blob_huge" ])).toBe(33_554_433);
-        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId = 'su_blob_huge'"));
+        expect(getSql().getValue("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ "su_blob_huge_text" ])).toBe(11_184_811);
+        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId IN ('su_blob_huge', 'su_blob_huge_text')"));
     }, 60_000);
 
     it("ignores option changes that have no entity row", () => {

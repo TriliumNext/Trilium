@@ -564,6 +564,7 @@ describe("Sync API (core)", () => {
                 expect(res.body).toEqual({ sizeBinary: 300, sizeText: 40 });
 
                 expect((await api.post("/api/sync/blob-sizes", { body: { blobIds: "nope" } })).status).toBe(400);
+                expect((await api.post("/api/sync/blob-sizes")).status).toBe(400);
             } finally {
                 sql.execute("DELETE FROM blobs WHERE blobId IN ('sizeBinary', 'sizeText', 'sizeStub')");
             }
@@ -612,17 +613,31 @@ describe("Sync API (core)", () => {
             expect(update).not.toHaveBeenCalled();
         });
 
-        it("drops uploaded content that no push names within 20 minutes", async () => {
+        it("drops uploaded content that no push names within 20 minutes, and keeps newer content", async () => {
             const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
             let now = Date.now();
             vi.spyOn(Date, "now").mockImplementation(() => now);
             await upload("staleBlob", [ [ 9 ] ]);
 
             now += 21 * 60 * 1000;
+            await upload("freshBlob", [ [ 8 ] ]);
             cleanUpPartialRequests();
 
             expect((await push("staleBlob")).status).toBe(400);
             expect(update).not.toHaveBeenCalled();
+            expect((await push("freshBlob")).status).toBe(204);
+        });
+
+        it("refuses a page that does not follow the previous page of the same upload", async () => {
+            const page = (pageIndex: number, requestId: string) => api.put<{ message: string }>("/api/sync/blobs/gapBlob", {
+                headers: { pageCount: "3", pageIndex: String(pageIndex), requestId }, body: new Uint8Array([ pageIndex ])
+            });
+
+            expect((await page(1, "gap1")).status).toBe(400);
+            expect((await page(0, "gap1")).status).toBe(204);
+            expect((await page(2, "gap1")).status).toBe(400);
+            expect((await page(1, "gap2")).status).toBe(400);
+            expect((await page(1, "gap1")).status).toBe(204);
         });
 
         it("refuses a page that is not raw bytes", async () => {

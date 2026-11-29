@@ -448,6 +448,18 @@ describe("NodeRequestProvider.exec", () => {
             await rejection;
             expect(state.requests[0].aborted).toBe(1);
         });
+
+        it("destroys a stalled request that has no abort(), as Node's ClientRequest prefers", async () => {
+            const destroy = vi.fn();
+            state.onEnd = (req) => Object.assign(req, { abort: undefined, destroy });
+
+            const promise = provider.exec(baseOpts({ idleTimeout: 1000 }));
+            const rejection = expect(promise).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+            expect(destroy).toHaveBeenCalledOnce();
+        });
     });
 
     it("rejects non-2xx responses using the JSON error message", async () => {

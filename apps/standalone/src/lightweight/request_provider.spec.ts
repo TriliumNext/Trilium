@@ -175,6 +175,12 @@ describe("FetchRequestProvider.exec", () => {
             await rejection;
         });
 
+        it("reads a response that exposes no body stream whole", async () => {
+            mockFetch({ status: 200, arrayBuffer: async () => new Uint8Array([ 9, 8 ]).buffer });
+
+            expect([ ...await provider.exec<Uint8Array>(opts) ]).toEqual([ 9, 8 ]);
+        });
+
         it("counts the wait for the response headers as a stall too", async () => {
             vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => new Promise((_resolve, reject) => {
                 init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
