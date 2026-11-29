@@ -44,7 +44,7 @@ Both instances run from source (`apps/server/src/main.ts`) with `NODE_ENV=develo
 
 ## Output
 
-The output directory defaults to a new `trilium-sync-trace-<timestamp>` directory in the system temporary directory. It contains:
+The output directory defaults to a new `trilium-sync-trace-<timestamp>` directory in the system temporary directory. `--out` replaces a directory only when an earlier trace wrote it, as its `.sync-trace` marker file shows; it refuses any other directory that is not empty, and one that holds the `--from-db` database. It contains:
 
 | File | Contents |
 | --- | --- |

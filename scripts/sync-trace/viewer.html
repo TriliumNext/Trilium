@@ -231,12 +231,12 @@ const STEPS = {
     "pull": {
         label: "Pull", color: "--step-pull",
         title: "Pull remote changes",
-        desc: "pullChanges() asks for the changes after lastEntityChangeId. The server returns up to ~8 MB of them (MAX_PULL_RESPONSE_BYTES) and the count still outstanding. The client accumulates chunks up to its batch budget, prefetches the next chunk, and applies the batch in one transaction through sync_update.updateEntities()."
+        desc: "pullChanges() asks for the changes after lastEntityChangeId. The server returns up to ~8 MB of them (MAX_PULL_RESPONSE_BYTES) and the count still outstanding. The client applies each response in its own transaction through sync_update.updateEntities(), once the request for the next one has been sent, so the server prepares that one meanwhile."
     },
     "blob": {
         label: "Blob", color: "--step-pull",
         title: "Download a deferred blob",
-        desc: "Pulls stub blobs larger than DEFERRED_BLOB_THRESHOLD (deferBlobsOver). After a run converges, downloadDeferredBlobs() fetches their content one at a time as raw bytes and writes it into the stub row, without an entity change."
+        desc: "Pulls stub blobs larger than DEFERRED_BLOB_THRESHOLD (deferBlobsOver). After a run converges, downloadDeferredBlobs() fetches their content as raw bytes, DEFERRED_BLOB_CONCURRENCY (4) at a time and smallest first, and writes it into the stub row, without an entity change."
     },
     "finished": {
         label: "Finished", color: "--step-finished",

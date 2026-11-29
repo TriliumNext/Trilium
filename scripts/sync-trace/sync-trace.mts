@@ -13,7 +13,7 @@
  *                            [--cpu-prof]
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import http, { type IncomingHttpHeaders } from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -125,6 +125,8 @@ const ports = { proxy: portBase, server: portBase + 1, client: portBase + 2 };
 const idleMs = Number(args.idle);
 const timeoutMs = Number(args.timeout ?? (fromDb ? 3600 : 300)) * 1000;
 const maxString = Number(args["max-string"]);
+/** Marks a directory as the output of a trace, which a later trace into it may replace. */
+const OUT_DIR_MARKER = ".sync-trace";
 const outDir = path.resolve(args.out ?? path.join(tmpdir(), `trilium-sync-trace-${new Date().toISOString().replace(/[:.]/g, "-")}`));
 
 const startTime = performance.now();
@@ -154,10 +156,7 @@ async function main() {
         }
     }
 
-    if (existsSync(outDir)) {
-        rmSync(outDir, { recursive: true });
-    }
-    mkdirSync(outDir, { recursive: true, mode: 0o700 });
+    prepareOutDir();
 
     const serverUrl = `http://${HOST}:${ports.server}`;
     const clientUrl = `http://${HOST}:${ports.client}`;
@@ -245,6 +244,24 @@ async function main() {
     console.log(`  dump:   ${path.join(outDir, "trace.json")}`);
     console.log(`  logs:   ${path.join(outDir, "server.log")}, ${path.join(outDir, "client.log")}`);
     process.exit(outcome === "converged" ? 0 : 1);
+}
+
+/**
+ * Empties `outDir` for this trace. Only a directory a previous trace created, as its marker file shows,
+ * is emptied; any other one must be empty, and none may hold the `--from-db` database.
+ */
+function prepareOutDir() {
+    if (fromDb && !path.relative(outDir, fromDb).startsWith("..")) {
+        fail(`The output directory ${outDir} holds the database to trace. Pick another one with --out.`);
+    }
+    if (existsSync(outDir) && readdirSync(outDir).length > 0) {
+        if (!existsSync(path.join(outDir, OUT_DIR_MARKER))) {
+            fail(`The output directory ${outDir} is not empty and does not hold a previous trace. Pick another one with --out.`);
+        }
+        rmSync(outDir, { recursive: true });
+    }
+    mkdirSync(outDir, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(outDir, OUT_DIR_MARKER), "");
 }
 
 /**
