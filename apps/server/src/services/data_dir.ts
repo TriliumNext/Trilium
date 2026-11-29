@@ -52,7 +52,7 @@ export function getDataDirs(TRILIUM_DATA_DIR: string) {
         RESOURCES_DIR: process.env.TRILIUM_RESOURCES_DIR || pathJoin(TRILIUM_DATA_DIR, "resources")
     } as const;
 
-    checkForDocumentElsewhere(dataDirs);
+    checkContainerDataDir(dataDirs);
     createDirIfNotExisting(dataDirs.TMP_DIR, TRILIUM_DATA_DIR);
     checkExistingEntries(dataDirs);
 
@@ -113,38 +113,35 @@ function checkExistingEntries(dataDirs: ReturnType<typeof getDataDirs>) {
 }
 
 /**
- * Guards a container whose volume is mounted on another path `getTriliumDataDir()` can pick. When
- * the data directory holds no document, startup stops instead of creating an empty one. When both
- * hold one and the data directory is on the container's own filesystem, its document is deleted
- * with the container, so the logs say so. Outside a container, `TRILIUM_DATA_DIR` naming a new
- * directory is a deliberate setup.
+ * Guards the data directory of a container. When it holds no document but another directory
+ * `getTriliumDataDir()` can pick does, the volume is mounted on that path, and startup stops
+ * instead of creating an empty document. When it is on the container's own filesystem, its
+ * document is deleted with the container, so the logs say so at every start. Outside a container,
+ * `TRILIUM_DATA_DIR` naming a new directory is a deliberate setup.
  */
-function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string }) {
+function checkContainerDataDir(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string }) {
     if (!isInContainer()) {
         return;
     }
 
     const platformAppDataDir = getPlatformAppDataDir(os.platform(), process.env.APPDATA);
-    const candidates = [ pathJoin(os.homedir(), DIR_NAME) ];
-    if (platformAppDataDir) {
-        candidates.push(pathJoin(platformAppDataDir, DIR_NAME));
-    }
     const dataDir = dataDirs.TRILIUM_DATA_DIR;
-    const otherDir = candidates.find((dir) => dir !== dataDir && fs.existsSync(pathJoin(dir, "document.db")));
-    if (!otherDir) {
-        return;
+    const otherDirs = [ pathJoin(os.homedir(), DIR_NAME) ];
+    if (platformAppDataDir) {
+        otherDirs.push(pathJoin(platformAppDataDir, DIR_NAME));
     }
+    const documentDir = otherDirs.find((dir) => dir !== dataDir && fs.existsSync(pathJoin(dir, "document.db")));
 
-    if (!fs.existsSync(dataDirs.DOCUMENT_PATH)) {
+    if (documentDir && !fs.existsSync(dataDirs.DOCUMENT_PATH)) {
         stopStartup(banner("TRILIUM DID NOT START: YOUR VOLUME IS MOUNTED ON THE OLD PATH", [
-            `The data directory, ${dataDir}, holds no document, but ${otherDir} does.`,
+            `The data directory, ${dataDir}, holds no document, but ${documentDir} does.`,
             "Starting would create a new, empty document instead of opening your notes.",
             "",
-            `Docker images up to v0.105 used ${otherDir} when a volume was mounted there;`,
+            `Docker images up to v0.105 used ${documentDir} when a volume was mounted there;`,
             `newer images use ${dataDir}. To fix this, mount the volume at the data directory:`,
             `  -v /path/on/host:${dataDir}`,
             "Or point Trilium at the directory the volume is mounted on:",
-            `  -e TRILIUM_DATA_DIR=${otherDir}`,
+            `  -e TRILIUM_DATA_DIR=${documentDir}`,
             "",
             "If you used v0.106 to v0.108 with this mount, the notes you wrote with them were stored",
             "inside that container, not on the volume. If the old container still exists",
@@ -152,26 +149,38 @@ function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMEN
             "  docker stop <old container>",
             `  docker cp <old container>:${dataDir} ./trilium-data-recent`,
             "",
-            `To start a new document anyway, stop Trilium and move every file in ${otherDir}`,
+            `To start a new document anyway, stop Trilium and move every file in ${documentDir}`,
             "elsewhere together: document.db-wal can hold changes that document.db does not have yet."
         ]));
     }
 
-    if (!isOnVolume(dataDir)) {
-        console.warn(banner("WARNING: YOUR NOTES ARE NOT ON YOUR VOLUME AND WILL BE LOST", [
-            `Trilium opens the document in ${dataDir}, which is not on a mounted volume, so it is`,
-            "stored inside this container and is deleted when the container is recreated, for",
-            "example by pulling a new image.",
-            "",
-            `Your volume is mounted at ${otherDir}, which holds an older document that Trilium`,
-            "does not use. Before recreating the container, stop it (do not remove it) and copy",
-            "the whole data directory out, so document.db and document.db-wal are copied together:",
-            "  docker stop <this container>",
-            `  docker cp <this container>:${dataDir} ./trilium-data-recent`,
-            "",
-            `Then mount the volume at ${dataDir} instead of ${otherDir}.`
-        ]));
+    if (isOnVolume(dataDir)) {
+        return;
     }
+
+    const mountedDir = documentDir
+        ?? otherDirs.find((dir) => dir !== dataDir && fs.existsSync(dir) && isOnVolume(dir));
+    const cause = documentDir
+        ? [ `Your volume is mounted at ${documentDir}, which holds an older document that Trilium does not use.` ]
+        : mountedDir
+            ? [ `Your volume is mounted at ${mountedDir}, which Trilium does not use.` ]
+            : [ "No volume is mounted for it." ];
+    console.warn(banner("WARNING: YOUR NOTES ARE NOT ON A VOLUME AND WILL BE LOST", [
+        `Trilium keeps its document in ${dataDir}, which is not on a mounted volume, so it is`,
+        "stored inside this container and is deleted when the container is recreated, for",
+        "example by pulling a new image.",
+        "",
+        ...cause,
+        "If you have notes to keep, stop the container (do not remove it) and copy the whole data",
+        "directory out first, so document.db and document.db-wal are copied together:",
+        "  docker stop <this container>",
+        `  docker cp <this container>:${dataDir} ./trilium-data-recent`,
+        "",
+        mountedDir
+            ? `Then mount the volume at ${dataDir} instead of ${mountedDir}.`
+            : `Then mount a volume at ${dataDir}:`,
+        ...(mountedDir ? [] : [ `  -v /path/on/host:${dataDir}` ])
+    ]));
 }
 
 /**
@@ -193,9 +202,12 @@ function banner(title: string, lines: string[]) {
     return [ rule, `!!! ${title}`, rule, "", ...lines, "", rule ].join("\n");
 }
 
-/** Whether Trilium runs in a Docker or Podman container, which create these files. */
+/**
+ * Whether Trilium runs in a container: Docker and Podman create these files, and Kubernetes,
+ * whose containerd runtime creates neither, sets `KUBERNETES_SERVICE_HOST` in every pod.
+ */
 function isInContainer() {
-    return fs.existsSync("/.dockerenv") || fs.existsSync("/run/.containerenv");
+    return fs.existsSync("/.dockerenv") || fs.existsSync("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
 }
 
 export function getPlatformAppDataDir(platform: ReturnType<typeof os.platform>, ENV_APPDATA_DIR: string | undefined = process.env.APPDATA) {
