@@ -8,11 +8,12 @@ import type FNote from "../../entities/fnote";
 import content_renderer from "../../services/content_renderer";
 import froca from "../../services/froca";
 import type LoadResults from "../../services/load_results";
+import note_create from "../../services/note_create";
 import search from "../../services/search";
 import { buildNote, buildNotes } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
-import { BookmarkList, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
+import { BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
 
 const treeContextMenu = vi.hoisted(() => ({ loaded: false }));
 vi.mock("../../menus/tree_context_menu", async (importOriginal) => {
@@ -281,6 +282,26 @@ describe("ForwardToNoteButton", () => {
 
         button?.click();
         expect(triggerCommand).toHaveBeenCalledWith("setActiveScreen", { screen: "detail" });
+    });
+});
+
+describe("CurrentNoteActions", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("adds a protected child to a protected note, and an unprotected one elsewhere", () => {
+        const createNote = vi.spyOn(note_create, "createNote").mockResolvedValue({ note: null, branch: undefined });
+        const locked = buildNote({ title: "Locked" });
+        locked.isProtected = true;
+        const plain = buildNote({ title: "Plain" });
+        for (const note of [ locked, plain ]) {
+            const notePath = `root/${note.noteId}`;
+            const add = renderInto(<CurrentNoteActions notePath={notePath} onMoreActions={() => {}} />)
+                .querySelector<HTMLButtonElement>("button.bx-plus");
+            expect(add).toBeInstanceOf(HTMLButtonElement);
+            add?.click();
+            expect(createNote).toHaveBeenLastCalledWith(notePath, { isProtected: note.isProtected });
+        }
+        expect(createNote).toHaveBeenCalledTimes(2);
     });
 });
 
