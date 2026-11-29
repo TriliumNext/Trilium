@@ -10,6 +10,7 @@
  * Usage: pnpm dev:sync-trace [--from-db <document.db>] [--out <dir>] [--port-base <port>]
  *                            [--idle <ms>] [--timeout <s>] [--max-string <chars>]
  *                            [--throttle <bandwidth>,<rtt>] [--compress gzip|br|zstd[:<level>]]
+ *                            [--cpu-prof]
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
@@ -113,7 +114,8 @@ const { values: args } = parseArgs({
         timeout: { type: "string" },
         "max-string": { type: "string", default: "2000" },
         throttle: { type: "string" },
-        compress: { type: "string" }
+        compress: { type: "string" },
+        "cpu-prof": { type: "boolean" }
     }
 });
 
@@ -309,7 +311,10 @@ async function setPassword(serverUrl: string) {
 }
 
 function startInstance(source: LogLine["source"], port: number, dataDir: string, env: Record<string, string> = {}) {
-    const child = spawn(process.execPath, [ "--import", "tsx", "./src/main.ts" ], {
+    const profileArgs = args["cpu-prof"]
+        ? [ "--cpu-prof", "--cpu-prof-dir", path.join(outDir, "profiles", source) ]
+        : [];
+    const child = spawn(process.execPath, [ ...profileArgs, "--import", "tsx", "./src/main.ts" ], {
         cwd: SERVER_DIR,
         env: {
             ...process.env,
