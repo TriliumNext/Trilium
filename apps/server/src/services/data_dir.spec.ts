@@ -596,6 +596,15 @@ describe("data_dir.ts unit tests", () => {
             expect(withDocumentPath).toContain("  -e TRILIUM_DOCUMENT_PATH=/srv/trilium-data/document.db");
         });
 
+        it("prefers a document on another mount to one on the same mount", () => {
+            // A volume at /home/node holds ~/trilium-data, and another volume at the old path holds notes.
+            stubMounts("/home/node", oldDir);
+            stubFiles("/.dockerenv", `${dataDir}/document.db`, `${oldDir}/document.db`);
+
+            const message = exitMessage(() => getDataDirs("/home/node/second-instance"));
+            expect(message).toContain(`There is no document at /home/node/second-instance/document.db, but ${oldDir} holds one`);
+        });
+
         it("in Kubernetes, which creates no marker file – exits the same way", () => {
             stubMounts(oldDir);
             stubFiles(`${oldDir}/document.db`);
@@ -632,18 +641,28 @@ describe("data_dir.ts unit tests", () => {
             expect(console.error).not.toHaveBeenCalled();
         });
 
-        it("w/ the document on tmpfs – warns that it is lost when the container stops, and to copy before that", () => {
+        it("w/ the document on tmpfs – warns that it is lost when the container stops, and to back it up before that", () => {
             stubMounts([ dataDir, "tmpfs" ]);
             stubFiles("/.dockerenv", `${dataDir}/document.db`);
             getDataDirs(dataDir);
             // A tmpfs mounted over a volume at the same point hides it.
             stubMounts(dataDir, [ dataDir, "tmpfs" ]);
             getDataDirs(dataDir);
+            // A tmpfs above the data directory.
+            stubMounts([ "/home/node", "tmpfs" ]);
+            getDataDirs(dataDir);
 
-            expect(warnings()).toHaveLength(2);
+            expect(warnings()).toHaveLength(3);
+            expect(warnings()[2]).toContain(`Trilium keeps its document in ${dataDir}, which is on /home/node, a tmpfs mount:`);
             const [ message ] = warnings();
-            expect(message).toContain(`which is on ${dataDir}, a tmpfs\nmount: its files are kept in memory only`);
-            expect(message).toContain(`copy that whole directory out before the container stops:\n  docker cp <this container>:${dataDir}`);
+            expect(message).toContain("a tmpfs mount:\nits files are kept in memory only");
+            expect(message).toContain(`Trilium keeps its document in ${dataDir}, which is a tmpfs mount:`);
+            expect(message).toContain("docker cp cannot read a tmpfs mount, so make a backup in Trilium\n"
+                + "(Options > Backup > Backup now)");
+            expect(message).toContain(`  docker exec <this container> tar -C ${dataDir}/backup -cf - . > trilium-backup.tar`);
+            expect(message).toContain(`Then mount a volume at ${dataDir}, with that backup in it as document.db:\n`
+                + `  -v /path/on/host:${dataDir}`);
+            expect(message).not.toContain("docker cp <this container>");
             expect(message).not.toContain("docker stop");
             expect(message).not.toContain("No volume is mounted");
         });

@@ -119,7 +119,7 @@ function checkExistingEntries(dataDirs: ReturnType<typeof getDataDirs>) {
  * filesystem or on tmpfs, it is deleted with the container, so the logs say so at every start.
  * Outside a container, `TRILIUM_DATA_DIR` naming a new directory is a deliberate setup.
  */
-function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string }) {
+function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string; BACKUP_DIR: string }) {
     if (!isInContainer()) {
         return;
     }
@@ -131,7 +131,7 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
     const appDataDir = getPlatformAppDataDir(os.platform(), process.env.APPDATA);
     const oldPathDir = appDataDir ? pathJoin(appDataDir, DIR_NAME) : undefined;
     const defaultDirs = [ pathJoin(os.homedir(), DIR_NAME), ...(oldPathDir ? [ oldPathDir ] : []) ];
-    const other = findOtherDocument(documentDir, defaultDirs, mounts);
+    const other = findOtherDocument(documentDir, documentMount, defaultDirs, mounts);
 
     const onAnotherMount = documentMount && other?.mount && documentMount.id !== other.mount.id;
     if (other && onAnotherMount && !fs.existsSync(documentPath)) {
@@ -185,8 +185,9 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
     const inMemory = documentMount.kind === "memory";
     console.warn(banner("WARNING: YOUR NOTES ARE NOT ON A VOLUME AND WILL BE LOST", [
         ...(inMemory ? [
-            `Trilium keeps its document in ${documentDir}, which is on ${documentMount.id}, a tmpfs`,
-            "mount: its files are kept in memory only and are lost when the container stops."
+            `Trilium keeps its document in ${documentDir}, which ${documentMount.id === documentDir
+                ? "is" : `is on ${documentMount.id},`} a tmpfs mount:`,
+            "its files are kept in memory only and are lost when the container stops."
         ] : [
             `Trilium keeps its document in ${documentDir}, which is not on a volume, so it is`,
             "stored inside this container and is deleted when the container is recreated, for",
@@ -195,17 +196,22 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
         "",
         ...describeUnusedVolume(usedVolumeDir, unusedVolumeDir, inMemory),
         ...(inMemory ? [
-            "If you have notes to keep, copy that whole directory out before the container stops:"
+            "If you have notes to keep, save them before the container stops, which clears that",
+            "directory. docker cp cannot read a tmpfs mount, so make a backup in Trilium",
+            "(Options > Backup > Backup now), which writes one consistent file, and copy it out:",
+            `  docker exec <this container> tar -C ${dataDirs.BACKUP_DIR} -cf - . > trilium-backup.tar`,
+            "",
+            `Then mount a volume at ${documentDir}, with that backup in it as document.db:`
         ] : [
             "If you have notes to keep, stop the container (do not remove it) and copy that whole",
             "directory out first, so document.db and document.db-wal are copied together:",
-            "  docker stop <this container>"
+            "  docker stop <this container>",
+            `  docker cp <this container>:${documentDir} ./trilium-data-recent`,
+            "",
+            unusedVolumeDir
+                ? `Then mount that volume at ${documentDir} instead:`
+                : `Then mount a volume at ${documentDir}:`
         ]),
-        `  docker cp <this container>:${documentDir} ./trilium-data-recent`,
-        "",
-        unusedVolumeDir
-            ? `Then mount that volume at ${documentDir} instead:`
-            : `Then mount a volume at ${documentDir}:`,
         `  -v /path/on/host:${documentDir}`
     ]));
 }
@@ -224,16 +230,20 @@ function describeUnusedVolume(
 }
 
 /**
- * Returns the first directory other than `documentDir` that holds a document: a default data
- * directory, or one at or directly under a mount point, which is where a volume holds one.
+ * Returns a directory other than `documentDir` that holds a document: a default data directory,
+ * or one at or directly under a mount point, which is where a volume holds one. One on another
+ * mount than `documentMount` comes first, since a document on the same mount cannot be a volume
+ * mounted on the wrong path.
  */
-function findOtherDocument(documentDir: string, defaultDirs: string[], mounts: MountTable) {
+function findOtherDocument(
+    documentDir: string, documentMount: Mount | undefined, defaultDirs: string[], mounts: MountTable
+) {
     const mountDirs = mounts.points.flatMap((point) => [ point, pathJoin(point, DIR_NAME) ]);
-    const dir = [ ...defaultDirs, ...mountDirs ]
+    const found = [ ...defaultDirs, ...mountDirs ]
         .map(realPath)
-        .find((candidate) => candidate !== documentDir
-            && fs.existsSync(pathJoin(candidate, "document.db")));
-    return dir ? { dir, mount: mounts.find(dir) } : undefined;
+        .filter((dir) => dir !== documentDir && fs.existsSync(pathJoin(dir, "document.db")))
+        .map((dir) => ({ dir, mount: mounts.find(dir) }));
+    return found.find(({ mount }) => mount?.id !== documentMount?.id) ?? found.at(0);
 }
 
 interface Mount {
