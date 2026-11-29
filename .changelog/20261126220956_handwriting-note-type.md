@@ -1,6 +1,6 @@
 ---
 type: highlight
-title: Handwriting notes
+title: Handwriting notes (beta)
 ---
 
 The new [Handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting) note type is made for writing by hand with a pen, on a tablet or a drawing tablet. It stays responsive in notes holding a great deal of ink. It is in beta.
