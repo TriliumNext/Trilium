@@ -99,6 +99,11 @@ describe("utilityProcessSpawner", () => {
             throw "not an Error";
         });
         expect(() => handle.postMessage({ id: 3 })).toThrow("not an Error");
+        const channelError = new Error("channel gone");
+        child.postMessage.mockImplementationOnce(() => {
+            throw channelError;
+        });
+        expect(() => handle.postMessage({ id: 3 })).toThrow(channelError);
 
         handle.unref();
         handle.kill();
@@ -109,6 +114,6 @@ describe("utilityProcessSpawner", () => {
         expect(exits).toEqual([ [ 9 ] ]);
         expect(handle.connected).toBe(false);
         expect(() => handle.postMessage({ id: 4 })).toThrow("exited");
-        expect(child.postMessage).toHaveBeenCalledTimes(2);
+        expect(child.postMessage).toHaveBeenCalledTimes(3);
     });
 });

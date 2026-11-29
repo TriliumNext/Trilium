@@ -82,13 +82,5 @@ async function convertOfficeToHtmlJob(job: ContentJobOf<"officeToHtml">): Promis
             tocPass = outcome;
         }
     });
-    return { html, tocPass: toCloneableTocPass(tocPass) };
-}
-
-/** A failed pass carries whatever was thrown, which has to survive `structuredClone`. */
-function toCloneableTocPass(tocPass: TocPassOutcome | undefined): TocPassOutcome | undefined {
-    if (tocPass?.status !== "failed" || tocPass.error instanceof Error) {
-        return tocPass;
-    }
-    return { status: "failed", error: new Error(String(tocPass.error)) };
+    return { html, tocPass };
 }
