@@ -9,6 +9,7 @@
  *
  * Usage: pnpm dev:sync-trace [--from-db <document.db>] [--out <dir>] [--port-base <port>]
  *                            [--idle <ms>] [--timeout <s>] [--max-string <chars>]
+ *                            [--throttle <bandwidth>,<rtt>] [--compress gzip|br|zstd[:<level>]]
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
@@ -29,6 +30,8 @@ const HOST = "127.0.0.1";
 const EMBEDDED_STRING_LIMIT = 400;
 /** Unsynced options cleared in a `--from-db` snapshot, so that it neither syncs upstream nor asks for a second factor. */
 const CLEARED_OPTIONS = [ "syncServerHost", "syncProxy", "mfaMethod" ];
+/** The size of the pieces a throttled link carries, which lets concurrent responses interleave. */
+const LINK_CHUNK_SIZE = 256 * 1024;
 
 interface TraceBody {
     bytes: number;
@@ -56,7 +59,16 @@ interface Exchange {
         headers: IncomingHttpHeaders;
         wireBytes: number;
     };
+    /** Set when `--compress` sent the response compressed; `wireBytes` is then the compressed size. */
+    compression?: { encoding: string; compressMs: number; decompressMs: number };
     error?: string;
+}
+
+interface Compressor {
+    encoding: "gzip" | "br" | "zstd";
+    level: number;
+    compress(body: Buffer): Buffer;
+    decompress(body: Buffer): Buffer;
 }
 
 interface Throttle {
@@ -85,6 +97,8 @@ interface TraceMeta {
     maxString: number;
     /** The link the proxy simulated, or `null` for loopback speed. */
     throttle: Throttle | null;
+    /** The encoding and level `--compress` emulated for JSON responses, such as `zstd:3`, or `null`. */
+    compress: string | null;
     server: { url: string; dataDir: string };
     client: { url: string; dataDir: string };
     proxyUrl: string;
@@ -98,7 +112,8 @@ const { values: args } = parseArgs({
         idle: { type: "string", default: "8000" },
         timeout: { type: "string" },
         "max-string": { type: "string", default: "2000" },
-        throttle: { type: "string" }
+        throttle: { type: "string" },
+        compress: { type: "string" }
     }
 });
 
@@ -123,6 +138,7 @@ let setupStartMs = 0;
 /** When each direction of the throttled link is free again, in `performance.now()` time. */
 const linkFreeAt = { up: 0, down: 0 };
 const throttle = args.throttle ? parseThrottle(args.throttle) : null;
+const compressor = args.compress ? parseCompress(args.compress) : null;
 
 await main();
 
@@ -211,6 +227,7 @@ async function main() {
         source: fromDb ?? "demo",
         maxString,
         throttle,
+        compress: compressor ? `${compressor.encoding}:${compressor.level}` : null,
         server: { url: serverUrl, dataDir: dataDirs.server },
         client: { url: clientUrl, dataDir: dataDirs.client },
         proxyUrl
@@ -434,15 +451,29 @@ function startProxy(listenPort: number, targetPort: number) {
                     upstreamRes.on("data", (chunk: Buffer) => responseChunks.push(chunk));
                     upstreamRes.on("end", async () => {
                         const wire = Buffer.concat(responseChunks);
+                        const compressed = compressForWire(wire, upstreamRes.headers);
                         await sleep((throttle?.rttMs ?? 0) / 2);
                         res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
-                        await sendPaced(res, wire);
+                        if (compressed) {
+                            // The compressed bytes cross the link; the client receives the original body.
+                            await reserveLinkInChunks(compressed.body.length);
+                            const decompressStart = performance.now();
+                            compressor?.decompress(compressed.body);
+                            exchange.compression = {
+                                encoding: compressed.encoding,
+                                compressMs: compressed.compressMs,
+                                decompressMs: Math.round(performance.now() - decompressStart)
+                            };
+                            res.end(wire);
+                        } else {
+                            await sendPaced(res, wire);
+                        }
                         finish();
                         // Decoded only once sent: decoding an 8 MB pull response would otherwise count as transfer time.
                         exchange.response = {
                             status: upstreamRes.statusCode ?? 0,
                             headers: upstreamRes.headers,
-                            wireBytes: wire.length,
+                            wireBytes: compressed?.body.length ?? wire.length,
                             ...decodeBody(decompress(wire, upstreamRes.headers["content-encoding"]), upstreamRes.headers)
                         };
                     });
@@ -492,13 +523,59 @@ function reserveLink(direction: keyof typeof linkFreeAt, bytes: number) {
 
 /** Writes `body` in chunks paced by the downlink, so that a large response interleaves with others. */
 async function sendPaced(res: http.ServerResponse, body: Buffer) {
-    const chunkSize = 256 * 1024;
-    for (let offset = 0; offset < body.length; offset += chunkSize) {
-        const chunk = body.subarray(offset, offset + chunkSize);
+    for (let offset = 0; offset < body.length; offset += LINK_CHUNK_SIZE) {
+        const chunk = body.subarray(offset, offset + LINK_CHUNK_SIZE);
         await reserveLink("down", chunk.length);
         res.write(chunk);
     }
     res.end();
+}
+
+/** Waits for `bytes` to cross the downlink in the same chunks {@link sendPaced} uses, writing nothing. */
+async function reserveLinkInChunks(bytes: number) {
+    for (let offset = 0; offset < bytes; offset += LINK_CHUNK_SIZE) {
+        await reserveLink("down", Math.min(LINK_CHUNK_SIZE, bytes - offset));
+    }
+}
+
+/** Parses `--compress <encoding>[:<level>]`, such as `zstd:3`. */
+function parseCompress(spec: string): Compressor {
+    const match = /^(gzip|br|zstd)(?::(\d+))?$/.exec(spec.trim());
+    if (!match) {
+        fail(`Invalid --compress "${spec}"; expected gzip, br or zstd, optionally with a level, such as zstd:3.`);
+    }
+    const encoding = match[1] as Compressor["encoding"];
+    const level = match[2] !== undefined ? Number(match[2]) : { gzip: 6, br: 4, zstd: 3 }[encoding];
+    const { constants } = zlib;
+    switch (encoding) {
+        case "gzip":
+            return { encoding, level, compress: (b) => zlib.gzipSync(b, { level }), decompress: (b) => zlib.gunzipSync(b) };
+        case "br":
+            return {
+                encoding, level,
+                compress: (b) => zlib.brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: level } }),
+                decompress: (b) => zlib.brotliDecompressSync(b)
+            };
+        case "zstd":
+            return {
+                encoding, level,
+                compress: (b) => zlib.zstdCompressSync(b, { params: { [constants.ZSTD_c_compressionLevel]: level } }),
+                decompress: (b) => zlib.zstdDecompressSync(b)
+            };
+    }
+}
+
+/**
+ * Compresses a response the way the server's `compression` middleware would pick it: JSON only, at
+ * least 1 KB, and not already encoded. Blobs (`application/octet-stream`) stay as they are.
+ */
+function compressForWire(body: Buffer, headers: IncomingHttpHeaders) {
+    if (!compressor || headers["content-encoding"] || !headers["content-type"]?.startsWith("application/json") || body.length < 1024) {
+        return null;
+    }
+    const start = performance.now();
+    const compressed = compressor.compress(body);
+    return { encoding: `${compressor.encoding}:${compressor.level}`, body: compressed, compressMs: Math.round(performance.now() - start) };
 }
 
 /** Joins the pages `syncRequest()` splits a large body into, keyed by its `requestId` header. */

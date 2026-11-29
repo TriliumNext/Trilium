@@ -4,7 +4,7 @@
 ```
 pnpm dev:sync-trace [--from-db <document.db>] [--out <dir>] [--port-base <port>]
                     [--idle <ms>] [--timeout <s>] [--max-string <chars>]
-                    [--throttle <bandwidth>,<rtt>]
+                    [--throttle <bandwidth>,<rtt>] [--compress gzip|br|zstd[:<level>]]
 ```
 
 ## Simulating a network
@@ -15,6 +15,8 @@ Over loopback, a request costs about 1 ms and bandwidth is practically unlimited
 *   request and response bodies are paced by one link per direction, shared by every request in flight, so concurrent requests split the bandwidth as on a real connection instead of each getting all of it.
 
 The recorded timings include the simulated transfer, and the viewer shows the link in its header.
+
+`--compress gzip`, `br` or `zstd`, optionally with a level (`zstd:3`; the defaults are gzip 6, brotli 4 and zstd 3), measures an encoding without changing the client or the server. The proxy compresses every JSON response of at least 1 KB, which is what the server's `compression` middleware would pick, sends the compressed bytes through the throttled link, decompresses them, and hands the client the original body. Blobs (`application/octet-stream`) pass uncompressed. A response's time then includes compressing, transferring the compressed size and decompressing; a real client decompresses while the body still arrives, so this slightly overstates it. Each compressed exchange records its encoding and both times, and `wireBytes` holds the compressed size.
 
 ## Tracing an existing database
 

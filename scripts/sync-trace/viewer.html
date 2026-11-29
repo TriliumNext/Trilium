@@ -393,6 +393,7 @@ function renderHeader() {
         `<span>Trilium <b>${esc(meta.version)}</b>, sync protocol <b>v${meta.syncVersion ?? "?"}</b></span>`,
         `<span>document <b>${esc(meta.source ?? "demo")}</b></span>`,
         `<span>link <b>${meta.throttle ? `${meta.throttle.bitsPerSecond / 1e6} Mbit/s, ${meta.throttle.rttMs} ms RTT` : "loopback"}</b></span>`,
+        `<span>JSON compression <b>${esc(meta.compress ?? "none")}</b></span>`,
         `<span>recorded <b>${esc(new Date(meta.startedAt).toLocaleString())}</b></span>`,
         `<span><b>${exchanges.length}</b> requests</span>`,
         `<span>↑ <b>${fmtBytes(up)}</b> ↓ <b>${fmtBytes(down)}</b></span>`,
