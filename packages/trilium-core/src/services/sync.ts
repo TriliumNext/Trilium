@@ -68,6 +68,12 @@ export const DEFERRED_BLOB_THRESHOLD = 32 * 1024;
 export const DEFERRED_BLOB_CONCURRENCY = 4;
 
 /**
+ * A pass of deferred blob downloads stops after this many fail in a row, as a server that answers
+ * every blob with an error would otherwise be asked for each of them.
+ */
+export const DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES = 4 * DEFERRED_BLOB_CONCURRENCY;
+
+/**
  * The diverged sectors of the most recent unresolvable-divergence notification, so the same toast
  * isn't raised for the rest of the session: sync retries every minute and a divergence sync cannot
  * fix keeps failing every time. Cleared once a sync converges, so a divergence that returns later
@@ -438,7 +444,7 @@ let deferredBlobDownloadRunning = false;
  *
  * The smallest blobs go first, so most of the content arrives early. A blob whose download fails or
  * stalls is skipped and stays a stub for the next pass; any other error means the sync server is out
- * of reach, and ends the pass.
+ * of reach, and ends the pass, as do {@link DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES} failures in a row.
  */
 async function downloadDeferredBlobs(syncContext: SyncContext) {
     if (deferredBlobDownloadRunning || getMaxBlobContentSize() > 0) {
@@ -466,11 +472,12 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
         let nextIndex = 0;
         let connectionError: unknown = null;
         const failures: string[] = [];
+        let failuresInARow = 0;
 
         // Each worker takes the next blob once its previous one is written. After a connection
-        // error none takes another, and the ones in flight finish.
+        // error, or too many failures in a row, none takes another, and the ones in flight finish.
         const worker = async () => {
-            while (connectionError === null && nextIndex < blobIds.length) {
+            while (connectionError === null && failuresInARow < DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES && nextIndex < blobIds.length) {
                 const blobId = blobIds[nextIndex++];
                 try {
                     const content = await downloadBlob(syncContext, blobId);
@@ -480,11 +487,13 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
                     }
 
                     getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]);
+                    failuresInARow = 0;
                     downloadedCount++;
                     downloadedBytes += content.byteLength;
                 } catch (e: unknown) {
                     if (isFailureOfThisBlob(e)) {
                         failures.push(`${blobId} (${e.message})`);
+                        failuresInARow++;
                     } else {
                         connectionError ??= e;
                     }
@@ -495,6 +504,9 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
 
         if (failures.length > 0) {
             log.info(`Could not download ${failures.length} deferred blob(s), they follow after the next sync: ${failures.slice(0, 5).join(", ")}${failures.length > 5 ? ", …" : ""}`);
+        }
+        if (failuresInARow >= DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES) {
+            log.info(`Stopped downloading deferred blobs after ${failuresInARow} failures in a row, the rest follow after the next sync.`);
         }
         if (connectionError !== null) {
             const message = connectionError instanceof Error ? connectionError.message : String(connectionError);

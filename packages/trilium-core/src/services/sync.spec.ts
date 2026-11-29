@@ -16,7 +16,7 @@ import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, Re
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
-import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, serializeSyncRequestBody } from "./sync.js";
+import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, serializeSyncRequestBody } from "./sync.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { encodeBase64 } from "./utils/binary.js";
@@ -608,6 +608,29 @@ describe("sync service", () => {
 
             await vi.waitFor(() => expect(failing.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
                 .toEqual(failing.map(() => [ 4 ])));
+        });
+
+        it("stops the pass once downloads keep failing in a row, but not while some succeed", async () => {
+            const manyIds = Array.from({ length: 3 * DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES }, (_, index) => `deferredMany${index}`);
+            for (const blobId of manyIds) {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')", [ blobId ]);
+            }
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId LIKE 'deferredMany%'"); });
+            const badGateway = (blobId: string) => new RequestStatusError(`Request to GET /api/sync/blobs/${blobId} failed, error: 502 Bad Gateway`, 502);
+            const allIds = [ ...servedIds, ...manyIds ];
+
+            // A server answering 502 to every blob.
+            config.blobs = Object.fromEntries(allIds.map((blobId) => [ blobId, badGateway(blobId) ]));
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await vi.waitFor(() => expect(blobRequests().length).toBeGreaterThanOrEqual(DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(blobRequests().length).toBeLessThan(DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES + DEFERRED_BLOB_CONCURRENCY);
+
+            // A failure in every other download never adds up to a run, so every blob is tried.
+            requestLog.length = 0;
+            config.blobs = Object.fromEntries(allIds.map((blobId, index) => [ blobId, index % 2 === 0 ? badGateway(blobId) : new Uint8Array([ 1 ]) ]));
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await vi.waitFor(() => expect(allIds.filter((blobId) => !blobRequests().some((r) => r.url.endsWith(`/${blobId}`)))).toEqual([]));
         });
 
         it("stops the pass at a connection-level error and leaves the other stubs for the next run", async () => {
