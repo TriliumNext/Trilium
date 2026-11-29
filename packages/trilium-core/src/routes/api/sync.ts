@@ -249,6 +249,9 @@ function getBlob(req: Request<{ blobId: string }>, res: Response) {
     }
 
     res.set("Content-Type", "application/octet-stream");
+    // A blobId is the hash of its content, so it serves as the ETag and Express skips hashing the body.
+    // Weak, as the compression middleware sends the same one for every encoding.
+    res.set("ETag", `W/"${req.params.blobId}"`);
     if (!isWorthCompressing(req.params.blobId)) {
         // `no-transform` keeps the server's compression middleware off this response.
         res.set("Cache-Control", "no-transform");

@@ -472,6 +472,8 @@ describe("Sync API (core)", () => {
                 const bin = await api.get<unknown>("/api/sync/blobs/rawblobbin");
                 expect(bin.status).toBe(200);
                 expect([ ...(bin.body as Uint8Array) ]).toEqual([ ...binary ]);
+                // A blobId is the hash of its content, so it is the ETag.
+                expect(bin.headers["ETag"]).toBe("W/\"rawblobbin\"");
 
                 expect((await api.get("/api/sync/blobs/rawblobstub")).status).toBe(404);
                 expect((await api.get("/api/sync/blobs/rawblobmissing")).status).toBe(404);
