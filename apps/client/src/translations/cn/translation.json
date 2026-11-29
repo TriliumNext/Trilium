@@ -308,7 +308,8 @@
     "extracting": "已提取 {{progress}} / {{total}} 项内容",
     "processing": "已处理 {{progress}} / {{total}} 条笔记",
     "throttled": "服务正在对请求进行速率限制；导入操作正在等待访问恢复……",
-    "throttled-with-total": "已导入 {{progress}} 条笔记，共 {{total}} 条——服务正在对请求进行速率限制，等待访问恢复……"
+    "throttled-with-total": "已导入 {{progress}} 条笔记，共 {{total}} 条——服务正在对请求进行速率限制，等待访问恢复……",
+    "drawingImportedAsHandwriting": "将 RNote 和 Xournal++ 绘图导入为手写笔记，而非文件"
   },
   "include_note": {
     "dialog_title": "包含笔记",
@@ -827,7 +828,8 @@
     "convert_confirm": "你确定要将附件 '{{title}}' 转换为单独的笔记吗？",
     "convert_success": "附件 '{{title}}' 已转换为笔记。",
     "enter_new_name": "请输入附件的新名称",
-    "rename_attachment_title": "重命名附件"
+    "rename_attachment_title": "重命名附件",
+    "annotate_pdf": "手写批注"
   },
   "calendar": {
     "mon": "一",
@@ -1012,7 +1014,13 @@
     "search_in_note_short": "查找",
     "note_attachments_short": "附件",
     "note_settings": "笔记设置",
-    "convert_block_references_changed": "指向本笔记各块的引用中，已失效的有 {{lost}} 个，另有 {{moved}} 个改指向了别的块。转换前保存的版本仍保留笔记原来的样子。"
+    "convert_block_references_changed": "指向本笔记各块的引用中，已失效的有 {{lost}} 个，另有 {{moved}} 个改指向了别的块。转换前保存的版本仍保留笔记原来的样子。",
+    "convert_to_handwriting": "转换为手写笔记…",
+    "annotate_pdf": "手写批注",
+    "convert_to_handwriting_warning": "画布中的手绘笔画、文本和图片会连同它们的颜色和大小一并保留。形状、线条和箭头会变成图片，可以移动，但无法再编辑。其余所有元素都会被移除，文本和图片也会失去旋转角度。\n\n转换前会先保存当前笔记的一个版本，以便你恢复画布。是否继续？",
+    "convert_to_handwriting_successful": "笔记已转换为手写笔记。",
+    "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
+    "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。"
   },
   "onclick_button": {
     "no_click_handler": "按钮组件'{{componentId}}'没有定义点击处理程序"
@@ -2038,7 +2046,8 @@
     "note-types": "笔记类型",
     "built-in-templates": "内置模板",
     "more": "更多",
-    "widget-preset-sample": "来自小组件的问候"
+    "widget-preset-sample": "来自小组件的问候",
+    "handwriting": "手写"
   },
   "protect_note": {
     "toggle-on": "保护笔记"
@@ -5432,5 +5441,79 @@
   },
   "scroll_rail": {
     "show_highlights": "高亮"
+  },
+  "handwriting": {
+    "pen": "笔",
+    "highlighter": "荧光笔",
+    "eraser": "橡皮擦",
+    "eraser_stroke": "整笔擦除",
+    "eraser_partial": "局部擦除",
+    "finger_drawing": "手指绘制",
+    "pressure_sensitivity": "压感",
+    "pressure_off": "关闭",
+    "pressure_low": "低",
+    "pressure_normal": "正常",
+    "pressure_high": "高",
+    "pressure_maximum": "最大",
+    "pressure_custom": "自定义",
+    "undo": "撤销",
+    "redo": "重做",
+    "zoom_to_fit": "适应窗口",
+    "layout": "布局",
+    "layout_pages": "分页",
+    "layout_infinite": "无限画布",
+    "paper": "纸张",
+    "paper_ruled": "横线",
+    "paper_grid": "网格",
+    "paper_dots": "点阵",
+    "paper_blank": "空白",
+    "thicker": "更粗",
+    "thinner": "更细",
+    "reset_thickness": "重置粗细",
+    "size_fine": "细",
+    "size_medium": "中",
+    "size_bold": "粗",
+    "color_text": "文字颜色",
+    "color_red": "红色",
+    "color_blue": "蓝色",
+    "color_green": "绿色",
+    "color_purple": "紫色",
+    "color_yellow": "黄色",
+    "color_pink": "粉色",
+    "color_cyan": "青色",
+    "color_orange": "橙色",
+    "color_light_green": "浅绿",
+    "color_aquamarine": "碧绿",
+    "color_light_blue": "浅蓝",
+    "color_custom": "自定义颜色…",
+    "page_counter": "{{current}} / {{total}}",
+    "pan": "平移",
+    "select": "选择",
+    "insert": "插入",
+    "insert_image": "图片…",
+    "duplicate_selection": "创建副本",
+    "delete_selection": "删除",
+    "insert_pdf": "PDF…",
+    "insert_note": "笔记…",
+    "insert_note_title": "在纸面上显示一篇笔记",
+    "insert_note_self": "手写笔记无法显示它自己。",
+    "remove_pdf": "移除 PDF",
+    "pdf_number": "PDF {{number}}",
+    "pdf_failed": "无法添加 PDF「{{name}}」。",
+    "annotate_failed": "无法打开 PDF「{{title}}」进行批注。",
+    "image_failed": "无法添加图片「{{name}}」。",
+    "text": "文本",
+    "text_box_empty": "双击即可输入",
+    "delete_text_box": "移除文本框",
+    "open_note_box": "在新标签页中打开笔记",
+    "delete_note_box": "移除笔记",
+    "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
+    "technical_info": "技术信息",
+    "technical_info_fps": "每秒 {{fps}} 帧",
+    "technical_info_slowest_frame": "最慢一帧：{{time}} 毫秒",
+    "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
+    "technical_info_strokes": "笔画数：{{count}}",
+    "technical_info_tiles": "图块数：{{count}}",
+    "technical_info_surface": "绘图面：{{width}}×{{height}}，倍率 {{ratio}}×"
   }
 }
