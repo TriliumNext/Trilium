@@ -114,6 +114,11 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 return false;
             }
 
+            if (isStubOfLocalBlob(remoteEC, remoteEntityRow)) {
+                getLog().info(`Keeping the content of blob '${remoteEC.entityId}', which a synced change would have emptied.`);
+                return false;
+            }
+
             preProcessContent(remoteEC, remoteEntityRow, contentEncoding);
 
             getSql().replace(remoteEC.entityName, remoteEntityRow);
@@ -146,6 +151,25 @@ function getColumns(entityName: string): Set<string> {
         columnsByTable.set(entityName, columns);
     }
     return columns;
+}
+
+/**
+ * Whether a synced blob is a sync stub of a blob this instance holds with content. A `blobId` other
+ * than `EMPTY_BLOB_ID` never names empty content, so the stub came from a peer that has not
+ * downloaded the blob, and must not replace it.
+ */
+function isStubOfLocalBlob(remoteEC: EntityChange, remoteEntityRow: EntityRow) {
+    if (remoteEC.entityName !== "blobs") {
+        return false;
+    }
+
+    const content: unknown = remoteEntityRow.content;
+    const length = typeof content === "string" ? content.length : content instanceof Uint8Array ? content.byteLength : null;
+    if (length !== 0 || !blobService.isSyncStub(remoteEC.entityId, length)) {
+        return false;
+    }
+
+    return (getSql().getValue<number>("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ remoteEC.entityId ]) ?? 0) > 0;
 }
 
 const BLOB_OWNING_ENTITIES = new Set(["notes", "attachments", "revisions"]);

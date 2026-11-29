@@ -233,6 +233,21 @@ describe("sync_update service (real DB)", () => {
         expect(empty === "" || (empty && Buffer.from(empty as Uint8Array).length === 0)).toBeTruthy();
     });
 
+    it("keeps the content of a blob that a sync stub of it would replace", () => {
+        const blobId = "su_blob_kept";
+        cls.init(() => {
+            const now = dateUtils.utcNowDateTime();
+            getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?)", [ blobId, now, now ]);
+        });
+
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId }), entity: blobRow(blobId, "") },
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId, changeId: "su_blob_kept_utf8" }), entity: blobRow(blobId, ""), contentEncoding: "utf8" }
+        ]);
+
+        expect(String(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]))).toBe("full content");
+    });
+
     it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {
         const text = "\uFEFF<p>héllo</p>";
         apply([

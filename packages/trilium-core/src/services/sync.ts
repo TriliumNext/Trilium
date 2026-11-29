@@ -618,8 +618,10 @@ async function pushChanges(syncContext: SyncContext) {
             break;
         }
 
+        const stubIds = getSyncStubIds(entityChanges);
         const filteredEntityChanges = entityChanges.filter((entityChange) => {
-            if (entityChange.instanceId === syncContext.instanceId) {
+            // A sync stub's empty content would replace the copy the sync server holds in full.
+            if (entityChange.instanceId === syncContext.instanceId || (entityChange.entityName === "blobs" && stubIds.has(entityChange.entityId))) {
                 // this may set lastSyncedPush beyond what's actually sent (because of size limit)
                 // so this is applied to the database only if there's no actual update
                 lastSyncedPush = entityChange.id;
@@ -698,6 +700,18 @@ async function uploadBlobContents(syncContext: SyncContext, records: EntityChang
 
 async function syncFinished(syncContext: SyncContext) {
     await syncRequest(syncContext, "POST", "/api/sync/finished");
+}
+
+/** The blobs among `entityChanges` that are sync stubs: empty content under a `blobId` that is not `EMPTY_BLOB_ID`. */
+function getSyncStubIds(entityChanges: EntityChange[]) {
+    const blobIds = entityChanges.filter((ec) => ec.entityName === "blobs" && !ec.isErased).map((ec) => ec.entityId);
+    if (blobIds.length === 0) {
+        return new Set<string>();
+    }
+
+    return new Set(getSql().getColumn<string>(
+        "SELECT blobId FROM blobs WHERE LENGTH(content) = 0 AND blobId != ? AND blobId IN (SELECT value FROM json_each(?))",
+        [ EMPTY_BLOB_ID, JSON.stringify(blobIds) ]));
 }
 
 /**
