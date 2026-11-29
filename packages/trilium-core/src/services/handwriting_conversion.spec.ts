@@ -1,6 +1,7 @@
 import { decodePoints, HANDWRITING_MIME, type SerializedStroke } from "@triliumnext/commons";
 import { describe, expect, it, vi } from "vitest";
 
+import type BAttachment from "../becca/entities/battachment.js";
 import { getContext } from "./context.js";
 import { convertCanvasToHandwriting, convertNoteToHandwriting } from "./handwriting_conversion.js";
 import noteService from "./notes.js";
@@ -151,6 +152,43 @@ describe("convertCanvasToHandwriting", () => {
         expect(objects[1]).toMatchObject({ x: -90, y: 20, w: 200, h: 50 });
     });
 
+    it("falls back on missing styles and leaves out the elements it cannot read", () => {
+        const image = (props: Record<string, unknown>) => ({
+            type: "image", x: 10, y: 20, width: 100, height: 50, opacity: 100, isDeleted: false, fileId: "abc", ...props
+        });
+        const text = (props: Record<string, unknown>) => ({
+            type: "text", x: 100, y: 200, width: 1, strokeColor: "#1e1e1e", fontSize: 20, text: "Hi", ...props
+        });
+        const urls = new Map([ [ "abc", "api/attachments/att1/image/abc" ] ]);
+        const { content, skippedElements } = convertCanvasToHandwriting(scene([
+            freedraw({ pressures: undefined, opacity: undefined }),
+            freedraw({ opacity: 40, simulatePressure: false, pressures: [ 0.2, 0.8, 0.5 ] }),
+            freedraw({ opacity: 40 }),
+            freedraw({ points: [ 5 ] }),
+            image({ crop: { x: 0, y: 0, width: 0, height: 0, naturalWidth: 400, naturalHeight: 100 } }),
+            image({ fileId: 1 }),
+            image({ opacity: 0 }),
+            image({ x: "10" }),
+            image({ width: 0 }),
+            text({ fontSize: 0, textAlign: "right" }),
+            text({ x: null })
+        ]), urls);
+        const [ uncropped, plain, pressed, simulated, right ] = JSON.parse(content).objects as Record<string, unknown>[];
+
+        // The stroke that cannot be read, four images and a text.
+        expect(skippedElements).toBe(6);
+        expect(uncropped).toMatchObject({ o: "image", x: 10, y: 20, w: 100, h: 50 });
+        // A stroke without an opacity is opaque, and one without pressures has an even pressure.
+        expect(plain).toMatchObject({ id: "s1", s: 1 });
+        expect(plain.t).toBeUndefined();
+        // A highlighter drawn with pressure is as wide as the stroke at its hardest press.
+        expect([ pressed.t, simulated.t ]).toEqual([ "h", "h" ]);
+        expect(pressed.w).toBeGreaterThan(simulated.w as number);
+        // A text without a font size takes that of the text tool, and right-aligned text widens to its left.
+        expect(right).toMatchObject({ o: "text", s: 20, html: `<p style="text-align:right;">Hi</p>` });
+        expect(right.x).toBeLessThan(92);
+    });
+
     describe("shapes", () => {
         const rectangle = {
             type: "rectangle", x: 100, y: 200, width: 50, height: 30, angle: 0, strokeWidth: 2, isDeleted: false
@@ -172,7 +210,7 @@ describe("convertCanvasToHandwriting", () => {
             + `class="trilium-drawing-picture"><style>svg > g { filter: invert(1); }</style><defs><style>@font-face {}`
             + `</style><symbol id="image-a"><image href="data:x"/></symbol></defs>${body}</svg>`;
 
-        function convertShapes(body?: string, scene = elements) {
+        function convertShapes(body?: string, scene: unknown[] = elements) {
             const saved: string[] = [];
             const { content, skippedElements } = convertCanvasToHandwriting(JSON.stringify({ elements: scene }), new Map(), {
                 picture: picture(body),
@@ -204,13 +242,36 @@ describe("convertCanvasToHandwriting", () => {
             // The box of 50 by 30 turns about its middle, (125, 215), into one of 30 by 50.
             expect(images).toMatchObject([ { x: 82, y: 162, w: 86, h: 106 } ]);
 
-            // A node too few, a shape that moved since, and markup that does not close.
-            for (const body of [ nodes.slice(0, 2).join(""), [ group(105, 260, ""), nodes[1], nodes[2] ].join(""), `${nodes.join("")}<g>` ]) {
+            // A node too few, shapes that moved since, markup that does not open or close, and a
+            // node that is not moved.
+            for (const body of [
+                nodes.slice(0, 2).join(""),
+                [ group(105, 260, ""), nodes[1], nodes[2] ].join(""),
+                [ nodes[0], nodes[1], group(305, 460, "") ].join(""),
+                [ nodes[0], nodes[1], group(360, 405, "") ].join(""),
+                `${nodes.join("")}<g>`,
+                `</g>${nodes.join("")}`,
+                [ nodes[0], `<g><path d="M1 1"/></g>`, nodes[2] ].join("")
+            ]) {
                 const stale = convertShapes(body);
                 expect(stale.images).toEqual([]);
                 expect(stale.saved).toEqual([]);
                 expect(stale.skippedElements).toBe(2);
             }
+            // An element without a place, among nodes that match the others.
+            expect(convertShapes(nodes.slice(0, 2).join(""), [ rectangle, { type: "text" } ]).images).toEqual([]);
+        });
+
+        it("leaves out the shapes it cannot measure, and keeps one without a stroke width", () => {
+            const shapes = [
+                { ...rectangle, strokeWidth: undefined },
+                { type: "rectangle", x: 0, y: 0, height: 10, isDeleted: false },
+                { type: "line", x: 0, y: 0, points: "x", isDeleted: false }
+            ];
+            const body = [ group(105, 205, ""), group(5, 5, ""), group(5, 5, "") ].join("");
+            const { images, skippedElements } = convertShapes(body, shapes);
+            expect(images).toMatchObject([ { x: 76, y: 176, w: 98, h: 78 } ]);
+            expect(skippedElements).toBe(2);
         });
     });
 
@@ -279,16 +340,21 @@ describe("convertNoteToHandwriting (real DB)", () => {
         const image = (fileId: string) => ({ type: "image", x: 0, y: 0, width: 10, height: 10, fileId, isDeleted: false });
         const file = (dataURL: string) => ({ mimeType: "image/png", dataURL });
         const note = createNote("canvas", JSON.stringify({
-            elements: [ image("inline"), image("broken"), { ...image("deleted"), isDeleted: true } ],
+            elements: [
+                null, image("inline"), image("broken"), image("remote"), image("numeric"), image("empty"),
+                { ...image("deleted"), isDeleted: true }
+            ],
             files: {
                 inline: file("data:image/png;base64,AQID"),
                 broken: file("data:image/png;base64,not base64"),
+                remote: file("https://example.com/a.png"),
+                numeric: { mimeType: "image/png", dataURL: 5 },
                 deleted: file("data:image/png;base64,AQID"),
                 unused: file("data:image/png;base64,AQID")
             }
         }));
 
-        expect(getContext().init(() => convertNoteToHandwriting(note))).toEqual({ skippedElements: 1 });
+        expect(getContext().init(() => convertNoteToHandwriting(note))).toEqual({ skippedElements: 4 });
 
         const [ attachment ] = note.getAttachments();
         expect(note.getAttachments()).toHaveLength(1);
@@ -299,15 +365,25 @@ describe("convertNoteToHandwriting (real DB)", () => {
         ]);
         // The revision of the canvas has the image in its scene, and no attachment for it.
         expect(note.getRevisions().at(-1)?.getAttachments()).toEqual([]);
+
+        // A scene without files, and an image whose attachment was not saved.
+        const withoutFiles = createNote("canvas", JSON.stringify({ elements: [ image("inline") ] }));
+        expect(getContext().init(() => convertNoteToHandwriting(withoutFiles))).toEqual({ skippedElements: 1 });
+        const unsaved = createNote("canvas", JSON.stringify({
+            elements: [ image("inline") ], files: { inline: file("data:image/png;base64,AQID") }
+        }));
+        vi.spyOn(unsaved, "saveAttachment").mockReturnValueOnce({ attachmentId: undefined } as unknown as BAttachment);
+        expect(getContext().init(() => convertNoteToHandwriting(unsaved))).toEqual({ skippedElements: 1 });
     });
 
     it("saves the shapes of an up-to-date picture as images, and none of an older one", () => {
         const rectangle = { type: "rectangle", x: 0, y: 0, width: 10, height: 10, strokeWidth: 1, isDeleted: false };
         const svg = `<svg xmlns="http://www.w3.org/2000/svg"><defs></defs><g transform="translate(5 5)"><path d="M0 0"/></g></svg>`;
-        function convertWithPicture(isOutdated: boolean) {
+        function convertWithPicture(isOutdated: boolean, content: string | Uint8Array = svg) {
             const note = createNote("canvas", scene([ rectangle ]));
+            const mime = typeof content === "string" ? "image/svg+xml" : "image/png";
             const picture = getContext().init(() => note.saveAttachment({
-                role: "image", mime: "image/svg+xml", title: "canvas-export.svg", content: svg
+                role: "image", mime, title: "canvas-export.svg", content
             }));
             if (isOutdated) {
                 getSql().execute("UPDATE attachments SET utcDateModified = ? WHERE attachmentId = ?",
@@ -332,6 +408,7 @@ describe("convertNoteToHandwriting (real DB)", () => {
         const outdated = convertWithPicture(true);
         expect(outdated.response).toEqual({ skippedElements: 1 });
         expect(outdated.note.getAttachments()).toEqual([]);
+        expect(convertWithPicture(false, new Uint8Array([ 1 ])).response).toEqual({ skippedElements: 1 });
     });
 
     it("rejects a note of another type and unavailable content", () => {
@@ -340,5 +417,9 @@ describe("convertNoteToHandwriting (real DB)", () => {
         const unavailable = createNote("canvas", scene([]));
         vi.spyOn(unavailable, "isContentAvailable").mockReturnValue(false);
         expect(() => convertNoteToHandwriting(unavailable)).toThrow("not available");
+
+        const binary = createNote("canvas", scene([]));
+        vi.spyOn(binary, "getContent").mockReturnValue(new Uint8Array([ 1 ]));
+        expect(() => convertNoteToHandwriting(binary)).toThrow("textual content");
     });
 });

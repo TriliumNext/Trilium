@@ -62,6 +62,17 @@ describe("annotatePdf (real DB)", () => {
         const [ copy ] = annotation?.getAttachments() ?? [];
         expect(copy.attachmentId).not.toBe(first.attachmentId);
         expect(copy.title).toBe("a.pdf");
+
+        // Without a protected session, the annotation of a protected note is not protected.
+        const third = getContext().init(() =>
+            owner.saveAttachment({ role: "file", mime: "application/pdf", title: "c.pdf", content: PDF }));
+        owner.isProtected = true;
+        try {
+            const c = getContext().init(() => annotatePdf(third, SHEETS));
+            expect(owner.getChildNotes().find((child) => child.noteId === c.noteId)?.isProtected).toBe(false);
+        } finally {
+            owner.isProtected = false;
+        }
     });
 
     it("rejects what is not a PDF, unavailable content and pages it cannot lay out", () => {
@@ -74,7 +85,7 @@ describe("annotatePdf (real DB)", () => {
         expect(() => annotatePdf(image, SHEETS)).toThrow("not a PDF");
 
         const pdf = createPdfNote("Bad.pdf");
-        for (const sheets of [ undefined, [], [ [ 794 ] ], [ [ 794, -1 ] ], [ [ 794, "1123" ] ], "pages" ]) {
+        for (const sheets of [ undefined, [], [ 794 ], [ [ 794 ] ], [ [ 794, -1 ] ], [ [ 794, "1123" ] ], "pages" ]) {
             expect(() => annotatePdf(pdf, sheets)).toThrow("pages");
         }
         vi.spyOn(pdf, "isContentAvailable").mockReturnValue(false);

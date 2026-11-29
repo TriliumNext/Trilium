@@ -371,25 +371,24 @@ function cutShapePictures(picture: string, elements: unknown[]): Map<JsonRecord,
     const nodes = readPictureNodes(picture);
     if (!nodes || nodes.length !== shown.length) return undefined;
 
-    let offset: { x: number, y: number } | undefined;
-    for (const [ index, { x, y } ] of nodes.entries()) {
-        const element = shown[index];
-        if (!isFiniteNumber(element.x) || !isFiniteNumber(element.y)) return undefined;
-        offset ??= { x: x - element.x, y: y - element.y };
-        if (Math.abs(x - element.x - offset.x) > POSITION_TOLERANCE) return undefined;
-        if (Math.abs(y - element.y - offset.y) > POSITION_TOLERANCE) return undefined;
-    }
-
     const pictures = new Map<JsonRecord, ShapePicture>();
-    for (const [ index, element ] of shown.entries()) {
-        const box = SHAPE_TYPES.has(String(element.type)) ? getShapeBox(element) : undefined;
-        if (!box || !offset) continue;
+    let offset: { x: number, y: number } | undefined;
+    for (const [ index, { markup, x, y } ] of nodes.entries()) {
+        const element = shown[index];
+        const { x: elementX, y: elementY } = element;
+        if (!isFiniteNumber(elementX) || !isFiniteNumber(elementY)) return undefined;
+        offset ??= { x: x - elementX, y: y - elementY };
+        if (Math.abs(x - elementX - offset.x) > POSITION_TOLERANCE) return undefined;
+        if (Math.abs(y - elementY - offset.y) > POSITION_TOLERANCE) return undefined;
+
+        const box = SHAPE_TYPES.has(String(element.type)) ? getShapeBox(element, elementX, elementY) : undefined;
+        if (!box) continue;
         const [ left, top ] = [ round(box.x + offset.x), round(box.y + offset.y) ];
         const [ width, height ] = [ round(box.width), round(box.height) ];
         pictures.set(element, {
             ...box,
             svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${width} ${height}" `
-                + `width="${width}" height="${height}">${nodes[index].markup}</svg>`
+                + `width="${width}" height="${height}">${markup}</svg>`
         });
     }
     return pictures;
@@ -445,13 +444,12 @@ function readPictureNodes(picture: string) {
 }
 
 /**
- * Returns the rectangle that a shape covers on the canvas with its `SHAPE_MARGIN`, or `undefined`
- * for one that cannot be read. A line or an arrow covers its points, and a turned shape the box
+ * Returns the rectangle that a shape at `x`, `y` covers on the canvas with its `SHAPE_MARGIN`, or
+ * `undefined` for one that cannot be read. A line or an arrow covers its points, and a turned shape the box
  * around its turned corners.
  */
-function getShapeBox(element: JsonRecord) {
-    const { x, y, width, height, angle, strokeWidth, type } = element;
-    if (!isFiniteNumber(x) || !isFiniteNumber(y)) return undefined;
+function getShapeBox(element: JsonRecord, x: number, y: number) {
+    const { width, height, angle, strokeWidth, type } = element;
     let corners: number[][];
     if (type === "line" || type === "arrow") {
         const positions = getPositions({ x, y, points: element.points });
