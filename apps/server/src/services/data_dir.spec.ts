@@ -660,8 +660,10 @@ describe("data_dir.ts unit tests", () => {
             expect(message).toContain("docker cp cannot read a tmpfs mount, so make a backup in Trilium\n"
                 + "(Options > Backup > Backup now)");
             expect(message).toContain(`  docker exec <this container> tar -C ${dataDir}/backup -cf - . > trilium-backup.tar`);
-            expect(message).toContain(`Then mount a volume at ${dataDir}, with that backup in it as document.db:\n`
-                + `  -v /path/on/host:${dataDir}`);
+            expect(message).toContain(`Then mount an empty volume at ${dataDir}:\n  -v /path/on/host:${dataDir}\n`
+                + "and on Trilium's setup screen, choose Restore from backup and pick the file unpacked\n"
+                + "from trilium-backup.tar, a .db or a .tnbackup file");
+            expect(message).not.toContain("as document.db");
             expect(message).not.toContain("docker cp <this container>");
             expect(message).not.toContain("docker stop");
             expect(message).not.toContain("No volume is mounted");

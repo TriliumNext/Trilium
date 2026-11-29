@@ -201,7 +201,10 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
             "(Options > Backup > Backup now), which writes one consistent file, and copy it out:",
             `  docker exec <this container> tar -C ${dataDirs.BACKUP_DIR} -cf - . > trilium-backup.tar`,
             "",
-            `Then mount a volume at ${documentDir}, with that backup in it as document.db:`
+            `Then mount an empty volume at ${documentDir}:`,
+            `  -v /path/on/host:${documentDir}`,
+            "and on Trilium's setup screen, choose Restore from backup and pick the file unpacked",
+            "from trilium-backup.tar, a .db or a .tnbackup file (with compression or encryption on)."
         ] : [
             "If you have notes to keep, stop the container (do not remove it) and copy that whole",
             "directory out first, so document.db and document.db-wal are copied together:",
@@ -210,9 +213,9 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
             "",
             unusedVolumeDir
                 ? `Then mount that volume at ${documentDir} instead:`
-                : `Then mount a volume at ${documentDir}:`
-        ]),
-        `  -v /path/on/host:${documentDir}`
+                : `Then mount a volume at ${documentDir}:`,
+            `  -v /path/on/host:${documentDir}`
+        ])
     ]));
 }
 
