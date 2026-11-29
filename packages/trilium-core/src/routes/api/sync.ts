@@ -67,6 +67,15 @@ function checkSync() {
     };
 }
 
+/**
+ * Starts downloading the content of a blob that a pull left out, for a note opened before the
+ * background download reached it. While its `status` is `downloading`, the outcome arrives as a
+ * `blob-download` message.
+ */
+function downloadBlobNow(req: Request) {
+    return { status: syncService.downloadBlobNow(String(req.params.blobId)) };
+}
+
 function syncNow() {
     getLog().info("Received request to trigger sync now.");
 
@@ -428,6 +437,7 @@ export default {
     testSync,
     checkSync,
     syncNow,
+    downloadBlobNow,
     fillEntityChanges,
     forceFullSync,
     getChanged,

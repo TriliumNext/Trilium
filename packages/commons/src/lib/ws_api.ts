@@ -25,6 +25,12 @@ export interface EntityRow {
     blobId?: string;
 }
 
+/**
+ * The answer of `POST /api/sync/download-blob/:blobId`: the download started, the blob has its
+ * content already, or there is no sync server to download it from.
+ */
+export type BlobDownloadStatus = "downloading" | "downloaded" | "unavailable";
+
 export interface EntityChangeRecord {
     entityChange: EntityChange;
     entity?: EntityRow;
@@ -199,6 +205,15 @@ export type WebSocketMessage = AllTaskDefinitions | {
     sectors: string[];
 } | {
     type: "consistency-checks-failed"
+} | {
+    /**
+     * The content of a blob that a pull left out as a stub has been downloaded from the sync server
+     * (`downloaded`), or a download asked for with `POST /api/sync/download-blob/:blobId` found no
+     * content there (`unavailable`) or did not complete (`failed`).
+     */
+    type: "blob-download";
+    blobId: string;
+    outcome: "downloaded" | "unavailable" | "failed";
 } | {
     /**
      * An error that escaped every other handler and reached the process-level safety net — typically a

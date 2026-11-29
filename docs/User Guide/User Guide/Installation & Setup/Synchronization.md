@@ -41,7 +41,9 @@ This method is used when you already have a sync server and want to configure a 
 
 ![screenshot of the sync page](Synchronization_sync-in-progress.png)
 
-Once the notes are synchronized, you will be automatically redirected to the Trilium application. Large images and files (over 32 KB) keep downloading in the background while you work. Until one has arrived, its note offers to open it on the sync server instead.
+Once the notes are synchronized, you will be automatically redirected to the Trilium application. Large images and files (over 32 KB) keep downloading in the background while you work. Opening a note whose content has not arrived yet downloads that content right away, and the note shows it as soon as it is there. If the download fails, the note offers to try again or to open it on the sync server instead.
+
+The mobile app does not download content over its size limit in the background, so opening such a note downloads it the same way.
 
 ### Desktop-to-desktop sync
 

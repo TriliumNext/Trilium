@@ -1678,8 +1678,11 @@
     "enter_workspace": "Enter workspace {{title}}"
   },
   "blob_stub": {
-    "not_synced": "This note's content is too large to sync to this device. You can open it on the sync server instead.",
-    "open_on_server": "Open on server"
+    "not_synced": "This note's content has not reached this device, and the sync server could not provide it. You can open it on the sync server instead.",
+    "open_on_server": "Open on server",
+    "downloading": "Downloading this note's content from the sync server...",
+    "download_failed": "This note's content could not be downloaded from the sync server. You can try again, or open it on the sync server instead.",
+    "try_again": "Try again"
   },
   "file": {
     "file_preview_not_available": "File preview is not available for this file format.",

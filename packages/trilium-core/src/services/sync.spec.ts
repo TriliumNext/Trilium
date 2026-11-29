@@ -16,7 +16,7 @@ import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, Re
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
-import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_RETRY_DELAY, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, forgetVerifiedState, serializeSyncRequestBody } from "./sync.js";
+import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_RETRY_DELAY, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, forgetVerifiedState, resetBlobSyncSessionForTests, serializeSyncRequestBody } from "./sync.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { encodeBase64 } from "./utils/binary.js";
@@ -682,6 +682,107 @@ describe("sync service", () => {
             await new Promise((resolve) => setTimeout(resolve, 20));
             expect(blobRequests().length).toBeLessThanOrEqual(DEFERRED_BLOB_CONCURRENCY);
             expect(stubIds.map(storedContent)).toEqual(stubIds.map(() => ""));
+        });
+
+        describe("downloading one now", () => {
+            const blobMessages = (send: ReturnType<typeof vi.spyOn>) => send.mock.calls
+                .map(([ message ]) => message as { type: string; blobId?: string; outcome?: string })
+                .filter((message) => message.type === "blob-download");
+
+            it("downloads a stub at once, also on a device with a blob size limit, and tells the clients", async () => {
+                cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+                const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+                config.blobs = { deferredA: new Uint8Array([ 4, 2 ]) };
+
+                expect(syncService.downloadBlobNow("deferredA")).toBe("downloading");
+
+                await vi.waitFor(() => expect([ ...storedContent("deferredA") as Uint8Array ]).toEqual([ 4, 2 ]));
+                expect(blobMessages(send)).toEqual([ { type: "blob-download", blobId: "deferredA", outcome: "downloaded" } ]);
+                expect(blobRequests().map((r) => r.url.split("/").pop())).toEqual([ "deferredA" ]);
+            });
+
+            it("starts nothing for a blob with content, or without a sync server", () => {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('nowFull', 'x', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')");
+                onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId = 'nowFull'"); });
+
+                expect(syncService.downloadBlobNow("nowFull")).toBe("downloaded");
+                expect(syncService.downloadBlobNow("nowMissing")).toBe("downloaded");
+                vi.spyOn(syncOptions, "isSyncSetup").mockReturnValue(false);
+                expect(syncService.downloadBlobNow("deferredA")).toBe("unavailable");
+                expect(blobRequests()).toHaveLength(0);
+            });
+
+            it("tells the clients when the server has no content for it, or the download fails", async () => {
+                const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+                config.blobs = { deferredB: new RequestStatusError("Request to GET /api/sync/blobs/deferredB failed, error: 500", 500) };
+
+                syncService.downloadBlobNow("deferredGone");
+                syncService.downloadBlobNow("deferredB");
+
+                await vi.waitFor(() => expect(blobMessages(send)).toHaveLength(2));
+                expect(blobMessages(send)).toEqual(expect.arrayContaining([
+                    { type: "blob-download", blobId: "deferredGone", outcome: "unavailable" },
+                    { type: "blob-download", blobId: "deferredB", outcome: "failed" }
+                ]));
+            });
+
+            it("logs in for the first download in a process that has not synced yet", async () => {
+                cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+                resetBlobSyncSessionForTests();
+                config.blobs = { deferredD: new Uint8Array([ 8 ]) };
+
+                syncService.downloadBlobNow("deferredD");
+
+                await vi.waitFor(() => expect([ ...storedContent("deferredD") as Uint8Array ]).toEqual([ 8 ]));
+                expect(requestLog.map((r) => r.url.split("/api/")[1])).toEqual([ "login/sync", "sync/blobs/deferredD" ]);
+            });
+
+            it("logs in again once the sync session has expired", async () => {
+                // A blob size limit keeps the background pass from downloading the stubs too.
+                cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+                await expect(runSync()).resolves.toEqual({ success: true });
+                let answers = 0;
+                const exec = fakeRequest.exec;
+                vi.spyOn(fakeRequest, "exec").mockImplementation(async <T,>(opts: ExecOpts) => {
+                    if (opts.url.endsWith("/api/sync/blobs/deferredC") && answers++ === 0) {
+                        requestLog.push({ method: opts.method, url: opts.url, proxy: opts.proxy, timeout: opts.timeout });
+                        throw new RequestStatusError("Request to GET /api/sync/blobs/deferredC failed, error: 401", 401);
+                    }
+                    return exec<T>(opts);
+                });
+                config.blobs = { deferredC: new Uint8Array([ 3 ]) };
+                requestLog.length = 0;
+
+                syncService.downloadBlobNow("deferredC");
+
+                await vi.waitFor(() => expect([ ...storedContent("deferredC") as Uint8Array ]).toEqual([ 3 ]));
+                expect(requestLog.map((r) => r.url.split("/api/")[1])).toEqual([ "sync/blobs/deferredC", "login/sync", "sync/blobs/deferredC" ]);
+            });
+
+            it("shares a download with the background pass, which announces each blob it fills", async () => {
+                const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+                config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 9 ]) ]));
+                const exec = fakeRequest.exec;
+                // The pass starts downloading once the sizes arrive: deferredE is filled by then, and
+                // deferredA is still downloading.
+                const delays: Record<string, number> = { "blob-sizes": 20, deferredA: 50 };
+                vi.spyOn(fakeRequest, "exec").mockImplementation(async <T,>(opts: ExecOpts) => {
+                    const last = opts.url.split("/").pop() ?? "";
+                    if (opts.url.includes("/api/sync/blob") || last in delays) {
+                        await new Promise((resolve) => setTimeout(resolve, delays[last] ?? 5));
+                    }
+                    return exec<T>(opts);
+                });
+
+                await expect(runSync()).resolves.toEqual({ success: true });
+                syncService.downloadBlobNow("deferredA");
+                syncService.downloadBlobNow("deferredE");
+
+                await vi.waitFor(() => expect(servedIds.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                    .toEqual(servedIds.map(() => [ 9 ])));
+                expect(blobRequests().filter((r) => r.url.endsWith("/deferredA") || r.url.endsWith("/deferredE"))).toHaveLength(2);
+                expect(blobMessages(send).map((message) => message.blobId).sort()).toEqual([ ...servedIds ].sort());
+            });
         });
 
         it("leaves them alone on a device with a blob size limit, whose stubs stay stubs", async () => {

@@ -1,5 +1,6 @@
 import type { ExecOpts, FetchApiOpts, FetchedResource, FetchResourceOpts, RequestProvider } from "@triliumnext/core";
-import { validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { RequestStatusError, validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { decodeBase64 } from "@triliumnext/core/src/services/utils/binary.js";
 
 /**
  * A RequestProvider that delegates HTTP requests to the main thread via postMessage.
@@ -37,11 +38,6 @@ export default class BridgedRequestProvider implements RequestProvider {
         if (opts.body instanceof Uint8Array) {
             throw new Error(`Binary request bodies are not supported over the native request bridge (${opts.method} ${opts.url}).`);
         }
-        if (opts.responseType === "bytes") {
-            // Deferred blobs exist to avoid base64, which the bridge would reintroduce. Its only user,
-            // the mobile app, keeps a blob size limit and therefore never asks for them.
-            throw new Error(`Binary responses are not supported over the native request bridge (${opts.method} ${opts.url}).`);
-        }
 
         const paging = opts.paging || {
             pageCount: 1,
@@ -72,13 +68,16 @@ export default class BridgedRequestProvider implements RequestProvider {
             body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
         }
 
+        const isBytes = opts.responseType === "bytes";
+        // The bridge reports no progress, so an idle timeout can only bound the whole request.
+        const timeout = opts.timeout || opts.idleTimeout;
         const id = String(this.nextId++);
         const msg = await new Promise<any>((resolve, reject) => {
-            const timeoutId = opts.timeout
+            const timeoutId = timeout
                 ? setTimeout(() => {
                     this.pending.delete(id);
-                    reject(new Error(`${opts.method} ${opts.url} failed, error: timeout after ${opts.timeout}ms`));
-                }, opts.timeout)
+                    reject(new Error(`${opts.method} ${opts.url} failed, error: timeout after ${timeout}ms`));
+                }, timeout)
                 : undefined;
 
             // Wrap resolve/reject to clear timeout
@@ -102,7 +101,8 @@ export default class BridgedRequestProvider implements RequestProvider {
                     method: opts.method,
                     url: opts.url,
                     headers,
-                    body
+                    body,
+                    ...(isBytes && { responseType: "arraybuffer" })
                 }
             });
             opts.onSent?.();
@@ -111,6 +111,17 @@ export default class BridgedRequestProvider implements RequestProvider {
         // Capture cookies from the response for the sync cookie jar
         if (opts.cookieJar && msg.headers?.["set-cookie"]) {
             opts.cookieJar.header = msg.headers["set-cookie"];
+        }
+
+        if (isBytes) {
+            if (msg.status === 404) {
+                return null as T;
+            }
+            if (msg.status < 200 || msg.status >= 300) {
+                throw new RequestStatusError(`Request to ${opts.method} ${opts.url} failed, error: ${msg.status}`, msg.status);
+            }
+            // The native side sends a binary body as base64, as for `getImage()`.
+            return decodeBase64(msg.body ?? "") as T;
         }
 
         if ([200, 201, 204].includes(msg.status)) {

@@ -19,7 +19,7 @@ import syncUpdateService from "./sync_update.js";
 import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
 import getInstanceId from "./instance_id.js";
-import request, { CookieJar, ExecOpts } from "./request.js";
+import request, { CookieJar, ExecOpts, type RequestStatusError } from "./request.js";
 import entity_constructor from "../../src/becca/entity_constructor.js";
 import becca_loader from "../becca/becca_loader.js";
 import * as binary_utils from "./utils/binary.js";
@@ -203,6 +203,7 @@ async function sync() {
         });
 
         if (result.success && lastSyncContext) {
+            blobSyncContext = lastSyncContext;
             // Outside the mutex: a download can take minutes, and local changes keep syncing meanwhile.
             void downloadDeferredBlobs(lastSyncContext);
         }
@@ -459,6 +460,101 @@ async function pullChangeBatches(syncContext: SyncContext) {
 /** When the sync server last answered 404 for a deferred blob, by `blobId`. */
 const unavailableBlobs = new Map<string, number>();
 let deferredBlobDownloadRunning = false;
+/** The deferred blobs being downloaded, by `blobId`, whether by the background pass or by {@link downloadBlobNow}. */
+const blobDownloads = new Map<string, Promise<number | null>>();
+/** The session of the last converged sync, which {@link downloadBlobNow} reuses. */
+let blobSyncContext: SyncContext | null = null;
+
+/**
+ * Starts downloading the content of the stubbed blob `blobId` from the sync server, ahead of the
+ * background pass, and also on a device with a blob size limit, whose stubs no pass fills. Every
+ * client hears the outcome as a `blob-download` message. Starts nothing for a blob that has its
+ * content already (`downloaded`), or when sync is not set up (`unavailable`).
+ */
+function downloadBlobNow(blobId: string): "downloading" | "downloaded" | "unavailable" {
+    if (!isBlobStub(blobId)) {
+        return "downloaded";
+    }
+    if (!syncOptions.isSyncSetup()) {
+        return "unavailable";
+    }
+
+    void (async () => {
+        let outcome: "unavailable" | "failed" | null = null;
+        try {
+            if (await downloadBlobInSession(blobId) === null) {
+                outcome = "unavailable";
+            }
+        } catch (e: unknown) {
+            getLog().info(`Could not download blob ${blobId}: ${String(e)}`);
+            outcome = "failed";
+        }
+        if (outcome) {
+            ws.sendMessageToAllClients({ type: "blob-download", blobId, outcome });
+        }
+    })();
+    return "downloading";
+}
+
+/** Test-only: forgets the session that {@link downloadBlobNow} reuses, as in a process that has not synced yet. */
+export function resetBlobSyncSessionForTests() {
+    blobSyncContext = null;
+}
+
+/** Downloads a stub with the session of the last sync, or a new one when there is none or it expired. */
+async function downloadBlobInSession(blobId: string) {
+    if (!blobSyncContext) {
+        blobSyncContext = await doLogin();
+    }
+    try {
+        return await downloadDeferredBlob(blobSyncContext, blobId);
+    } catch (e: unknown) {
+        if (!(e instanceof Error && e.name === "RequestStatusError" && (e as RequestStatusError).status === 401)) {
+            throw e;
+        }
+        blobSyncContext = await doLogin();
+        return await downloadDeferredBlob(blobSyncContext, blobId);
+    }
+}
+
+/**
+ * Downloads the content of the stub `blobId` and writes it, or waits for the download of it already
+ * in flight. Resolves to the number of bytes written, `0` when the blob was no longer a stub, or
+ * `null` when the sync server has no content for it. Every client hears of the content as a
+ * `blob-download` message, so a note showing the stub's placeholder can show the content instead.
+ */
+function downloadDeferredBlob(syncContext: SyncContext, blobId: string) {
+    const inFlight = blobDownloads.get(blobId);
+    if (inFlight) {
+        return inFlight;
+    }
+
+    const download = (async () => {
+        if (!isBlobStub(blobId)) {
+            return 0;
+        }
+
+        const content = await downloadBlob(syncContext, blobId);
+        if (!content) {
+            unavailableBlobs.set(blobId, Date.now());
+            return null;
+        }
+
+        unavailableBlobs.delete(blobId);
+        await whenDatabaseFree(() => getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]));
+        ws.sendMessageToAllClients({ type: "blob-download", blobId, outcome: "downloaded" });
+        return content.byteLength;
+    })().finally(() => blobDownloads.delete(blobId));
+
+    blobDownloads.set(blobId, download);
+    return download;
+}
+
+/** Whether `blobId` is a stub, a blob whose content a pull left out. */
+function isBlobStub(blobId: string) {
+    return blobId !== EMPTY_BLOB_ID
+        && getSql().getValue<number>("SELECT COUNT(*) FROM blobs WHERE blobId = ? AND LENGTH(content) = 0", [ blobId ]) > 0;
+}
 
 /**
  * Downloads the content of the blobs that pulls stubbed because of `deferBlobsOver`, from
@@ -509,17 +605,16 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
             while (connectionError === null && failuresInARow < DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES && nextIndex < blobIds.length) {
                 const blobId = blobIds[nextIndex++];
                 try {
-                    const content = await downloadBlob(syncContext, blobId);
-                    if (!content) {
-                        unavailableBlobs.set(blobId, Date.now());
+                    const bytes = await downloadDeferredBlob(syncContext, blobId);
+                    if (bytes === null) {
                         continue;
                     }
 
-                    unavailableBlobs.delete(blobId);
-                    await whenDatabaseFree(() => getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]));
                     failuresInARow = 0;
-                    downloadedCount++;
-                    downloadedBytes += content.byteLength;
+                    if (bytes > 0) {
+                        downloadedCount++;
+                        downloadedBytes += bytes;
+                    }
                 } catch (e: unknown) {
                     if (isFailureOfThisBlob(e)) {
                         failures.push(`${blobId} (${e.message})`);
@@ -1177,5 +1272,6 @@ export default {
     getTotalPullCount,
     getLastSyncError,
     getMaxEntityChangeId,
-    startSyncTimer
+    startSyncTimer,
+    downloadBlobNow
 };

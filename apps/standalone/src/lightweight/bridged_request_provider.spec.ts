@@ -68,11 +68,35 @@ describe("BridgedRequestProvider.exec", () => {
         expect(postSpy).not.toHaveBeenCalled();
     });
 
-    it("refuses a bytes response without posting a request", async () => {
+    it("asks for a bytes response as binary and decodes it, with null for a 404 and the status of any other error", async () => {
         const provider = new BridgedRequestProvider();
-        await expect(provider.exec({ method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes" } as ExecOpts))
-            .rejects.toThrow(/not supported over the native request bridge/);
-        expect(postSpy).not.toHaveBeenCalled();
+        const opts = { method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes", proxy: null, timeout: 0 } as ExecOpts;
+
+        const bytes = provider.exec<Uint8Array>(opts);
+        expect(lastPosted().request.responseType).toBe("arraybuffer");
+        respond({ status: 200, body: btoa(String.fromCharCode(0, 255, 7)) });
+        expect([ ...await bytes ]).toEqual([ 0, 255, 7 ]);
+
+        const missing = provider.exec(opts);
+        respond({ status: 404, body: "" });
+        await expect(missing).resolves.toBeNull();
+
+        const failing = provider.exec(opts);
+        respond({ status: 502 });
+        await expect(failing).rejects.toMatchObject({ name: "RequestStatusError", status: 502 });
+
+        const empty = provider.exec<Uint8Array>(opts);
+        respond({ status: 200 });
+        expect([ ...await empty ]).toEqual([]);
+    });
+
+    it("bounds a request with only an idle timeout by that timeout, as it reports no progress", async () => {
+        vi.useFakeTimers();
+        const provider = new BridgedRequestProvider();
+        const promise = provider.exec({ method: "GET", url: "http://x", timeout: 0, idleTimeout: 100 } as ExecOpts);
+        const rejection = expect(promise).rejects.toThrow("timeout after 100ms");
+        vi.advanceTimersByTime(100);
+        await rejection;
     });
 
     it("returns null for an empty 204 body", async () => {

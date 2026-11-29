@@ -548,6 +548,18 @@ describe("Sync API (core)", () => {
         });
     });
 
+    describe("downloadBlobNow (POST /api/sync/download-blob/:blobId)", () => {
+        it("answers whether the download of the blob started", async () => {
+            const download = vi.spyOn(syncService, "downloadBlobNow").mockReturnValue("downloading");
+
+            const res = await api.post<{ status: string }>("/api/sync/download-blob/someBlob");
+
+            expect(res.status).toBe(200);
+            expect(res.body).toEqual({ status: "downloading" });
+            expect(download).toHaveBeenCalledWith("someBlob");
+        });
+    });
+
     describe("getBlobSizes (POST /api/sync/blob-sizes)", () => {
         it("returns the stored size of each blob asked for, leaving out missing and empty ones", async () => {
             const sql = getSql();
