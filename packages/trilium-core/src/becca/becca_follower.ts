@@ -142,7 +142,8 @@ class ChangeTracker {
         }
 
         for (const note of this.parentsToSort) {
-            if (becca.notes[note.noteId] !== note) {
+            // A load adds the branches of a virtual note in definition order, not by position.
+            if (becca.notes[note.noteId] !== note || note.isVirtual) {
                 continue;
             }
 

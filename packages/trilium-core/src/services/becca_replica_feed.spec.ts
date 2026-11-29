@@ -5,6 +5,7 @@ import becca_loader from "../becca/becca_loader.js";
 import { type BeccaReplicaSink, type EntityChangeRef, setBeccaReplicaSink } from "./becca_replica_feed.js";
 import * as cls from "./context.js";
 import eventService from "./events.js";
+import { getLog } from "./log.js";
 import { initMessaging } from "./messaging/index.js";
 import noteService from "./notes.js";
 import protectedSession from "./protected_session.js";
@@ -133,6 +134,33 @@ describe("becca replica feed", () => {
         expect(sink.calls).toEqual([ [ "protectedSession", dataKey ], [ "protectedSession", null ] ]);
     });
 
+    it("passes no key on when the protected session is entered without one", () => {
+        protectedSession.resetDataKey();
+        eventService.emit(eventService.ENTER_PROTECTED_SESSION);
+
+        expect(sink.calls).toEqual([ [ "protectedSession", null ] ]);
+    });
+
+    it("logs what a sink throws, with or without a stack", () => {
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+        const stackless = new Error("no stack here");
+        stackless.stack = undefined;
+        const thrown: unknown[] = [ "plain failure", stackless ];
+        sink.onProtectedSession = () => {
+            throw thrown.shift();
+        };
+
+        eventService.emit(eventService.LEAVE_PROTECTED_SESSION);
+        eventService.emit(eventService.LEAVE_PROTECTED_SESSION);
+
+        const sinkErrors = logError.mock.calls.filter(([ message ]) =>
+            String(message).startsWith("Becca replica sink failed"));
+        expect(sinkErrors).toEqual([
+            [ "Becca replica sink failed: plain failure" ],
+            [ "Becca replica sink failed: no stack here" ]
+        ]);
+    });
+
     it("keeps feeding after a sink throws, and stops once the sink is removed", () => {
         sink.onReload = () => {
             throw new Error("sink broke");
@@ -142,6 +170,7 @@ describe("becca replica feed", () => {
         setBeccaReplicaSink(null);
         cls.init(() => getSql().transactional(() => createNote()));
         cls.init(() => becca_loader.load());
+        eventService.emit(eventService.ENTER_PROTECTED_SESSION);
         expect(sink.calls).toEqual([]);
     });
 });

@@ -525,6 +525,110 @@ describe("becca follower", () => {
         expectMatchesLoad();
     });
 
+    it("follows a change to the root branch, whose parent is not a note", () => {
+        const writer = new RemoteWriter(mulberry32(41), dataKey);
+        const rootBranchId = getSql().getValue<string>("SELECT branchId FROM branches WHERE noteId = 'root'");
+        const isExpanded = getSql().getValue<number>("SELECT isExpanded FROM branches WHERE branchId = ?", [ rootBranchId ]);
+
+        writer.update("branches", "branchId", rootBranchId, { isExpanded: 1 - isExpanded });
+        writer.commit();
+        expect(becca.branches[rootBranchId].isExpanded).toBe(!isExpanded);
+        expectMatchesLoad();
+
+        writer.update("branches", "branchId", rootBranchId, { isExpanded });
+        writer.commit();
+        expectMatchesLoad();
+    });
+
+    it("orders the parents of a clone whose branches both sit at position 0", () => {
+        const writer = new RemoteWriter(mulberry32(43), dataKey);
+        const parents = [ writer.nextId("flN"), writer.nextId("flN") ];
+        const clone = writer.nextId("flN");
+        for (const parent of parents) {
+            writer.insertNote(parent, writer.title("parent"));
+            writer.insertBranch(writer.nextId("flB"), parent, ROOT);
+        }
+        writer.insertNote(clone, writer.title("clone"));
+        for (const parent of parents) {
+            const branchId = writer.nextId("flB");
+            writer.run(`INSERT INTO branches (branchId, noteId, parentNoteId, notePosition, prefix, isExpanded, isDeleted, utcDateModified)
+                        VALUES (?, ?, ?, 0, NULL, 0, 0, ?)`, [ branchId, clone, parent, writer.now() ]);
+            writer.change("branches", branchId);
+        }
+        writer.commit();
+
+        expect(becca.notes[clone].parents.map((parent) => parent.noteId).sort()).toEqual([ ...parents ].sort());
+        expectMatchesLoad();
+    });
+
+    it("applies a deletion whose branch and attribute changes arrive in a later commit", () => {
+        const writer = new RemoteWriter(mulberry32(47), dataKey);
+        const deleted = writer.nextId("flN");
+        const deletedBranch = writer.nextId("flB");
+        const kept = writer.nextId("flN");
+        writer.insertNote(deleted, writer.title("deleted"));
+        writer.insertBranch(deletedBranch, deleted, ROOT);
+        const archivedLabel = writer.insertAttribute(deleted, "label", "archived", "", false);
+        writer.insertNote(kept, writer.title("kept"));
+        writer.insertBranch(writer.nextId("flB"), kept, ROOT);
+        const removedLabel = writer.insertAttribute(kept, "label", "fLabel1", "v1", false);
+        const changedLabel = writer.insertAttribute(kept, "label", "fLabel2", "v2", false);
+        writer.commit();
+
+        // The note's row goes first; its branch and label follow in the next commit.
+        writer.run("UPDATE notes SET isDeleted = 1, utcDateModified = ? WHERE noteId = ?", [ writer.now(), deleted ]);
+        writer.change("notes", deleted);
+        writer.run("UPDATE branches SET isDeleted = 1, utcDateModified = ? WHERE branchId = ?", [ writer.now(), deletedBranch ]);
+        writer.change("branches", deletedBranch, { defer: true });
+        writer.run("UPDATE attributes SET isDeleted = 1, utcDateModified = ? WHERE attributeId = ?", [ writer.now(), archivedLabel ]);
+        writer.change("attributes", archivedLabel, { defer: true });
+
+        // A label already deleted in the database still sits in becca while another one changes.
+        writer.run("UPDATE attributes SET isDeleted = 1, utcDateModified = ? WHERE attributeId = ?", [ writer.now(), removedLabel ]);
+        writer.change("attributes", removedLabel, { defer: true });
+        writer.update("attributes", "attributeId", changedLabel, { value: "v3" });
+
+        writer.commit();
+        expect(becca.notes[deleted]).toBeUndefined();
+        expect(becca.notes[kept].ownedAttributes.map((attribute) => attribute.attributeId))
+            .toEqual([ changedLabel, removedLabel ]);
+
+        writer.commit();
+        expect(becca.branches[deletedBranch]).toBeUndefined();
+        expect(becca.attributes[archivedLabel]).toBeUndefined();
+        expectMatchesLoad();
+    });
+
+    it("follows created, renamed, deleted and erased ETAPI tokens", () => {
+        const writer = new RemoteWriter(mulberry32(53), dataKey);
+        const insertToken = (etapiTokenId: string) => {
+            const now = writer.now();
+            writer.run(`INSERT INTO etapi_tokens (etapiTokenId, name, tokenHash, utcDateCreated, utcDateModified, isDeleted)
+                        VALUES (?, ?, ?, ?, ?, 0)`, [ etapiTokenId, "follower token", "hash", now, now ]);
+            writer.change("etapi_tokens", etapiTokenId);
+        };
+        const renamed = writer.nextId("flE");
+        const erased = writer.nextId("flE");
+
+        insertToken(renamed);
+        insertToken(erased);
+        writer.commit();
+        expect(becca.etapiTokens[renamed]?.name).toBe("follower token");
+
+        writer.update("etapi_tokens", "etapiTokenId", renamed, { name: "renamed token" });
+        writer.commit();
+        expect(becca.etapiTokens[renamed]?.name).toBe("renamed token");
+        expectMatchesLoad();
+
+        writer.update("etapi_tokens", "etapiTokenId", renamed, { isDeleted: 1 });
+        writer.run("DELETE FROM etapi_tokens WHERE etapiTokenId = ?", [ erased ]);
+        writer.change("etapi_tokens", erased, { isErased: true });
+        writer.commit();
+        expect(becca.etapiTokens[renamed]).toBeUndefined();
+        expect(becca.etapiTokens[erased]).toBeUndefined();
+        expectMatchesLoad();
+    });
+
     it("leaves becca alone before it is loaded and for an empty batch", () => {
         const before = Object.keys(becca.notes).length;
         applyEntityChanges([]);
