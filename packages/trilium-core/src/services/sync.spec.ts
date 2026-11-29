@@ -842,7 +842,10 @@ describe("sync service", () => {
             expect(requestLog.indexOf(uploads()[1])).toBeLessThan(requestLog.findIndex((r) => r.url.includes("/api/sync/update")));
 
             const records = pushedRecords();
-            expect(records.find((r) => r.entityChange.entityId === bigId)).toMatchObject({ entity: { content: null }, contentEncoding: "uploaded" });
+            expect(records.find((r) => r.entityChange.entityId === bigId)).toMatchObject({
+                entity: { content: null }, contentEncoding: "uploaded", uploadId: uploads()[0]?.paging?.requestId
+            });
+            expect(new Set(uploads().map((r) => r.paging?.requestId)).size).toBe(1);
             expect(records.find((r) => r.entityChange.entityId === smallId)?.entity?.content).toBe(encodeBase64("small"));
 
             // Text content, as a text note's is stored, goes as its UTF-8 bytes.

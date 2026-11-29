@@ -40,6 +40,8 @@ export interface EntityChangeRecord {
      * through `PUT /api/sync/blobs/:blobId`, to a server that announces `blobUploads`.
      */
     contentEncoding?: "utf8" | "uploaded";
+    /** The `requestId` of the upload that holds the content of an `uploaded` blob. */
+    uploadId?: string;
 }
 
 type TaskDataDefinitions = {

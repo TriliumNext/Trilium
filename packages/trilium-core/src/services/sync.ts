@@ -764,12 +764,14 @@ async function pushChanges(syncContext: SyncContext) {
 
 /**
  * Sends the content of each blob in `records` that `getEntityChangeRecords()` left out for upload to
- * `PUT /api/sync/blobs/:blobId`, as raw bytes in pages of {@link PAGE_SIZE}, as a reverse proxy can
- * limit the size of a request. The sync server holds it until the push that names the blob arrives.
+ * `PUT /api/sync/blobs/:blobId`, as raw bytes in pages of {@link PAGE_SIZE}, as a reverse proxy
+ * can limit the size of a request, and sets each record's `uploadId` to its upload. The sync server
+ * holds the content until the push that names the upload arrives.
  */
 async function uploadBlobContents(syncContext: SyncContext, records: EntityChangeRecord[]) {
-    for (const { entityChange, contentEncoding } of records) {
-        if (contentEncoding !== "uploaded") {
+    for (const record of records) {
+        const { entityChange } = record;
+        if (record.contentEncoding !== "uploaded") {
             continue;
         }
 
@@ -777,6 +779,7 @@ async function uploadBlobContents(syncContext: SyncContext, records: EntityChang
         const bytes = typeof content === "string" ? binary_utils.encodeUtf8(content) : content;
         const pageCount = Math.max(1, Math.ceil(bytes.byteLength / PAGE_SIZE));
         const requestId = randomString(10);
+        record.uploadId = requestId;
         const timeout = syncOptions.getSyncTimeout();
 
         for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {

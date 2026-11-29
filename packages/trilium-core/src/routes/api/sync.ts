@@ -293,8 +293,14 @@ const partialRequests: Record<
     }
 > = {};
 
-/** Blob content uploaded ahead of the push that names the blob, by `blobId`. */
-const uploadedBlobs: Record<string, { requestId: string; lastPageAt: number; pages: Uint8Array[]; content?: Uint8Array }> = {};
+/**
+ * Blob content uploaded ahead of the push that names it, by the `requestId` of the upload. Two
+ * devices can upload the same blob at once, so the `blobId` alone does not identify an upload.
+ */
+const uploadedBlobs: Record<
+    string,
+    { blobId: string; lastPageAt: number; pages: Uint8Array[]; content?: Uint8Array }
+> = {};
 
 /**
  * Takes one page of the raw content of a blob that a client pushes next, and holds the content
@@ -311,11 +317,11 @@ function uploadBlob(req: Request<{ blobId: string }>) {
     }
 
     if (pageIndex === 0) {
-        uploadedBlobs[blobId] = { requestId, lastPageAt: Date.now(), pages: [] };
+        uploadedBlobs[requestId] = { blobId, lastPageAt: Date.now(), pages: [] };
     }
 
-    const upload = uploadedBlobs[blobId];
-    if (upload?.requestId !== requestId || upload.pages.length !== pageIndex) {
+    const upload = uploadedBlobs[requestId];
+    if (upload?.blobId !== blobId || upload.pages.length !== pageIndex) {
         throw new ValidationError(`Upload ${requestId} of blob ${blobId} has no page before page ${pageIndex + 1}.`);
     }
 
@@ -372,25 +378,26 @@ function update(req: Request) {
 
     const { entities, instanceId } = body as { entities: EntityChangeRecord[]; instanceId: string };
 
-    const uploadedIds: string[] = [];
+    const usedUploadIds: string[] = [];
     for (const record of entities) {
         if (record.contentEncoding !== "uploaded") {
             continue;
         }
         const { entityId } = record.entityChange;
-        const content = uploadedBlobs[entityId]?.content;
-        if (!content || !record.entity) {
+        const upload = record.uploadId ? uploadedBlobs[record.uploadId] : undefined;
+        if (!record.uploadId || upload?.blobId !== entityId || !upload.content || !record.entity) {
             throw new ValidationError(`The content of blob ${entityId} was not uploaded.`);
         }
-        record.entity.content = content;
+        record.entity.content = upload.content;
         delete record.contentEncoding;
-        uploadedIds.push(entityId);
+        usedUploadIds.push(record.uploadId);
+        delete record.uploadId;
     }
 
     getSql().transactional(() => syncUpdateService.updateEntities(entities, instanceId));
 
-    for (const blobId of uploadedIds) {
-        delete uploadedBlobs[blobId];
+    for (const uploadId of usedUploadIds) {
+        delete uploadedBlobs[uploadId];
     }
 }
 
@@ -404,11 +411,12 @@ export function cleanUpPartialRequests() {
         }
     }
 
-    for (const blobId in uploadedBlobs) {
-        if (Date.now() - uploadedBlobs[blobId].lastPageAt > 20 * 60 * 1000) {
+    for (const uploadId in uploadedBlobs) {
+        if (Date.now() - uploadedBlobs[uploadId].lastPageAt > 20 * 60 * 1000) {
+            const { blobId } = uploadedBlobs[uploadId];
             getLog().info(`Dropping the uploaded content of blob ${blobId}, which no push named`);
 
-            delete uploadedBlobs[blobId];
+            delete uploadedBlobs[uploadId];
         }
     }
 }

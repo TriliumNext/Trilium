@@ -588,10 +588,10 @@ describe("Sync API (core)", () => {
             headers: { pageCount: String(pages.length), pageIndex: String(pageIndex), requestId },
             body: new Uint8Array(page)
         })));
-        const push = (blobId: string) => api.put<{ message: string }>("/api/sync/update", {
+        const push = (blobId: string, uploadId = "up1") => api.put<{ message: string }>("/api/sync/update", {
             headers: { pageCount: "1", pageIndex: "0" },
             body: {
-                entities: [ { entityChange: { entityName: "blobs", entityId: blobId }, entity: { blobId, content: null }, contentEncoding: "uploaded" } ],
+                entities: [ { entityChange: { entityName: "blobs", entityId: blobId }, entity: { blobId, content: null }, contentEncoding: "uploaded", uploadId } ],
                 instanceId: "UPLOADER"
             }
         });
@@ -617,8 +617,8 @@ describe("Sync API (core)", () => {
             const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
             await api.put(`/api/sync/blobs/halfBlob`, { headers: { pageCount: "2", pageIndex: "0", requestId: "up2" }, body: new Uint8Array([ 1 ]) });
 
-            for (const blobId of [ "neverUploaded", "halfBlob" ]) {
-                const res = await push(blobId);
+            for (const [ blobId, uploadId ] of [ [ "neverUploaded", "up1" ], [ "halfBlob", "up2" ] ]) {
+                const res = await push(blobId, uploadId);
                 expect(res.status).toBe(400);
                 expect(res.body.message).toContain(blobId);
             }
@@ -629,15 +629,33 @@ describe("Sync API (core)", () => {
             const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
             let now = Date.now();
             vi.spyOn(Date, "now").mockImplementation(() => now);
-            await upload("staleBlob", [ [ 9 ] ]);
+            await upload("staleBlob", [ [ 9 ] ], "stale");
 
             now += 21 * 60 * 1000;
-            await upload("freshBlob", [ [ 8 ] ]);
+            await upload("freshBlob", [ [ 8 ] ], "fresh");
             cleanUpPartialRequests();
 
-            expect((await push("staleBlob")).status).toBe(400);
+            expect((await push("staleBlob", "stale")).status).toBe(400);
             expect(update).not.toHaveBeenCalled();
-            expect((await push("freshBlob")).status).toBe(204);
+            expect((await push("freshBlob", "fresh")).status).toBe(204);
+        });
+
+        it("keeps two uploads of the same blob apart, each used by the push that names it", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+            const page = (requestId: string, pageIndex: number) => api.put("/api/sync/blobs/sameBlob", {
+                headers: { pageCount: "2", pageIndex: String(pageIndex), requestId }, body: new Uint8Array([ pageIndex ])
+            });
+
+            for (const [ requestId, pageIndex ] of [ [ "devA", 0 ], [ "devB", 0 ], [ "devA", 1 ], [ "devB", 1 ] ] as const) {
+                expect((await page(requestId, pageIndex)).status).toBe(204);
+            }
+            expect((await push("sameBlob", "devA")).status).toBe(204);
+            expect((await push("sameBlob", "devB")).status).toBe(204);
+            expect(update).toHaveBeenCalledTimes(2);
+
+            // An upload serves only the blob it was made for.
+            await upload("otherBlob", [ [ 7 ] ], "devC");
+            expect((await push("sameBlob", "devC")).status).toBe(400);
         });
 
         it("refuses a page that does not follow the previous page of the same upload", async () => {
