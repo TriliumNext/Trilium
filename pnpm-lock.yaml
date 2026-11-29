@@ -85,7 +85,7 @@ overrides:
 
 patchedDependencies:
   '@excalidraw/excalidraw@0.18.1': ab1f9211ffc9c7f65505b0f4f17f9a7879f35a67c4a87efcd98c54e41743618a
-  appdmg@0.6.6: 6c875d6ba70a4a7a257ac6208147d0af4344aa7c9fbdbd046a313bbdfca94a6e
+  appdmg@0.6.6: 13d2cdb0979d2e0376ff42306dd1628e50b33c3c7dce86173efea22c9bb31e42
   exceljs@4.4.0: 608c2aabb16393f2cc7f10e1e34a3b8b0f1b346e11be78dea365a09e40bb165f
   react-zoom-pan-pinch@4.4.0: 92041c2c4096c02a3541d0c0536ca4d4c54d11c88318d5e1c2fc24f5535060e9
 
@@ -17344,7 +17344,7 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 4.0.7
 
-  appdmg@0.6.6(patch_hash=6c875d6ba70a4a7a257ac6208147d0af4344aa7c9fbdbd046a313bbdfca94a6e):
+  appdmg@0.6.6(patch_hash=13d2cdb0979d2e0376ff42306dd1628e50b33c3c7dce86173efea22c9bb31e42):
     dependencies:
       async: 1.5.2
       ds-store: 0.1.6
@@ -18859,7 +18859,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       minimist: 1.2.8
     optionalDependencies:
-      appdmg: 0.6.6(patch_hash=6c875d6ba70a4a7a257ac6208147d0af4344aa7c9fbdbd046a313bbdfca94a6e)
+      appdmg: 0.6.6(patch_hash=13d2cdb0979d2e0376ff42306dd1628e50b33c3c7dce86173efea22c9bb31e42)
     transitivePeerDependencies:
       - supports-color
     optional: true
