@@ -2,7 +2,9 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { type ChannelHost, createParentChannel, serveJobs } from "./worker_channel.js";
+import {
+    type ChannelHost, createParentChannel, onParentMessage, postToParent, serveJobs
+} from "./worker_channel.js";
 
 /** A stand-in for `process` in a forked child: messages through `send` and the `message` event. */
 function forkedHost(env: NodeJS.ProcessEnv = {}) {
@@ -72,7 +74,60 @@ describe("createParentChannel", () => {
     });
 });
 
+describe("onParentMessage and postToParent", () => {
+    it("talk through this process's own channel, created once", () => {
+        const listeners: [ string, unknown ][] = [];
+        const on = vi.spyOn(process, "on").mockImplementation(((event: string, listener: unknown) => {
+            listeners.push([ event, listener ]);
+            return process;
+        }) as typeof process.on);
+        const originalSend = process.send;
+        const send = vi.fn(() => true);
+        process.send = send;
+
+        try {
+            const listener = () => {};
+            onParentMessage(listener);
+            onParentMessage(() => {});
+            postToParent({ id: 3 });
+
+            expect(listeners.filter(([ event ]) => event === "message")).toHaveLength(2);
+            expect(listeners.filter(([ event ]) => event === "disconnect")).toHaveLength(1);
+            expect(listeners[0]).toEqual([ "message", listener ]);
+            expect(send).toHaveBeenCalledWith({ id: 3 });
+        } finally {
+            process.send = originalSend;
+            on.mockRestore();
+        }
+    });
+});
+
 describe("serveJobs", () => {
+    it("describes a rejection that is not an Error, or an Error without a stack", async () => {
+        const { host, emitter } = forkedHost();
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+        try {
+            serveJobs<string, string>({ name: "test worker" }, async (request) => {
+                if (request === "string") {
+                    throw "plain failure";
+                }
+                const error = new Error("no stack");
+                error.stack = undefined;
+                throw error;
+            }, host);
+
+            emitter.emit("message", { id: 1, request: "string" });
+            emitter.emit("message", { id: 2, request: "stackless" });
+            await new Promise((resolve) => setImmediate(resolve));
+
+            expect(host.send).toHaveBeenCalledWith({ id: 1, error: "plain failure", logs: [] });
+            expect(host.send).toHaveBeenCalledWith({ id: 2, error: "no stack", logs: [] });
+        } finally {
+            log.mockRestore();
+        }
+    });
+
     it("announces itself, then answers each job with its result or its error", async () => {
         const { host, emitter } = forkedHost();
         const log = vi.spyOn(console, "log").mockImplementation(() => {});

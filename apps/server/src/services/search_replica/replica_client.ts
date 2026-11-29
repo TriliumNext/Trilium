@@ -296,6 +296,8 @@ export function createReplicaSearchExecutor(options: ReplicaSearchOptions = {}):
     }
 
     function disable(reason: string) {
+        /* v8 ignore else -- every caller runs before the state is disabled: once it is, `worker` is
+           null, so replies and failures are dropped, and `start()` returns early */
         if (state !== "disabled") {
             log(`searching in this process because ${reason}.`);
         }

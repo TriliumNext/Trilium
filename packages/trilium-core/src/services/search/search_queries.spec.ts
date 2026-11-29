@@ -199,6 +199,10 @@ describe("search queries", () => {
         const unhoisted = runSearchQuery("quickSearch", { hoistedNoteId: "root", searchString: TOKEN });
         expect(hoisted.searchResultNoteIds).toContain(hoistedChildId);
         expect(unhoisted.searchResultNoteIds.length).toBeGreaterThan(hoisted.searchResultNoteIds.length);
+
+        // A missing hoisted note searches the whole tree.
+        const blank = runSearchQuery("quickSearch", { hoistedNoteId: "", searchString: TOKEN });
+        expect(blank.searchResultNoteIds).toEqual(unhoisted.searchResultNoteIds);
     });
 
     it("returns plain related-note records carrying the note path", () => {

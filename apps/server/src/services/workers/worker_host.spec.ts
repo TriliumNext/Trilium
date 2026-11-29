@@ -141,4 +141,31 @@ describe("spawnerPending", () => {
         setWorkerSpawner(null);
         expect(spawnerPending()).toBeNull();
     });
+
+    it("keeps waiting on a newer spawner when a replaced one becomes ready", async () => {
+        const { setWorkerSpawner, spawnerPending } = await import("./worker_host.js");
+        const spawner = () => {
+            throw new Error("not called");
+        };
+        let markFirstReady = () => {};
+        let markSecondReady = () => {};
+
+        setWorkerSpawner(spawner, new Promise<void>((resolve) => {
+            markFirstReady = resolve;
+        }));
+        const first = spawnerPending();
+        setWorkerSpawner(spawner, new Promise<void>((resolve) => {
+            markSecondReady = resolve;
+        }));
+        const second = spawnerPending();
+
+        markFirstReady();
+        await first;
+        expect(spawnerPending()).toBe(second);
+
+        markSecondReady();
+        await second;
+        expect(spawnerPending()).toBeNull();
+        setWorkerSpawner(null);
+    });
 });

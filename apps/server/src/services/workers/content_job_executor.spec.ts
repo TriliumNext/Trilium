@@ -264,6 +264,30 @@ describe("createPooledContentJobExecutor", () => {
         expect(h.logs.some((line) => line.includes("running it in this process"))).toBe(false);
     });
 
+    it("fails a retried job that outlives the reply timeout, naming a crash that is not an Error", async () => {
+        const executor = await createExecutor();
+        const { result, worker } = await sendToWorker(executor, largeJob);
+        const settled = result.then(() => "resolved", (error: unknown) => error);
+
+        worker.emit("error", "segfault");
+        await flush();
+        expect(h.logs.some((line) => line.includes("failed on a sanitizeHtml job (segfault)")))
+            .toBe(true);
+
+        const retry = workers[1];
+
+        expect(retry).toBeDefined();
+        retry.announce();
+        await flush();
+        vi.advanceTimersByTime(5 * 60 * 1000);
+
+        const error = await settled;
+
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).name).toBe("WorkerReplyTimeoutError");
+        expect(h.logs.some((line) => line.includes("the retried"))).toBe(false);
+    });
+
     it("fails a job that outlives the reply timeout rather than redoing it here", async () => {
         const executor = await createExecutor();
         const { result, worker } = await sendToWorker(executor, largeJob);

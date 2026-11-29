@@ -8,6 +8,7 @@ import {
 } from "@triliumnext/core";
 import { HttpError, ValidationError } from "@triliumnext/core/src/errors.js";
 import { CoreApiTester } from "@triliumnext/core/src/test/api_tester.js";
+import { getPlatform } from "@triliumnext/core/src/services/platform.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setWorkerSpawner, type WorkerHandle, type WorkerSpawnOptions } from "../workers/worker_host.js";
@@ -17,9 +18,17 @@ import {
 } from "./replica_client.js";
 import type { ReplicaReply, ReplicaRequest } from "./replica_protocol.js";
 
-const h = vi.hoisted(() => ({ searchWorker: true }));
+const h = vi.hoisted(() => ({ searchWorker: true, noEntry: false }));
 
 vi.mock("../config.js", () => ({ default: { General: { get searchWorker() { return h.searchWorker; } } } }));
+vi.mock("../workers/worker_host.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../workers/worker_host.js")>();
+    return {
+        ...original,
+        resolveWorkerEntry: (...args: Parameters<typeof original.resolveWorkerEntry>) =>
+            (h.noEntry ? null : original.resolveWorkerEntry(...args))
+    };
+});
 
 type Listener = (...args: never[]) => void;
 
@@ -94,6 +103,7 @@ beforeEach(() => {
     spawns = [];
     logs = [];
     h.searchWorker = true;
+    h.noEntry = false;
     setWorkerSpawner((_file, options) => {
         const replica = new FakeReplica(100 + replicas.length);
         replicas.push(replica);
@@ -334,6 +344,87 @@ describe("replica search executor", () => {
         expect(started({ filesystemOf: () => "NFS" }).state).toBe("disabled");
         expect(replicas).toHaveLength(0);
         expect(logs.some((line) => line.includes("the database is on NFS"))).toBe(true);
+    });
+
+    it("starts once, and reads the memory and the database path where the options give none", () => {
+        const executor = started();
+        executor.start();
+        expect(replicas).toHaveLength(1);
+
+        vi.spyOn(process, "constrainedMemory").mockReturnValue(1024 ** 3);
+        expect(started({ totalMemoryBytes: undefined }).state).toBe("disabled");
+        expect(logs.at(-1)).toContain("less than 2 GiB of memory");
+
+        const platform = getPlatform();
+        vi.spyOn(platform, "getDatabasePath").mockReturnValue("/platform/document.db");
+        started({ documentPath: undefined });
+        const bootOptions = JSON.parse(spawns.at(-1)?.env.TRILIUM_SEARCH_REPLICA_OPTIONS ?? "{}");
+        expect(bootOptions.documentPath).toBe("/platform/document.db");
+
+        const getDatabasePath = platform.getDatabasePath;
+        Object.assign(platform, { getDatabasePath: undefined });
+        try {
+            expect(started({ documentPath: undefined }).state).toBe("disabled");
+            expect(logs.at(-1)).toContain("the database has no file path");
+        } finally {
+            Object.assign(platform, { getDatabasePath });
+        }
+    });
+
+    it("does not start without an entry point, or when the replica cannot be spawned", () => {
+        h.noEntry = true;
+        expect(started().state).toBe("disabled");
+        expect(logs.at(-1)).toContain("no replica entry point was found");
+        h.noEntry = false;
+
+        setWorkerSpawner(() => {
+            throw new Error("fork failed\nat spawn");
+        });
+        expect(started().state).toBe("disabled");
+        expect(logs.at(-1)).toContain("it could not be started (fork failed)");
+
+        setWorkerSpawner(() => {
+            throw "EAGAIN";
+        });
+        started();
+        expect(logs.at(-1)).toContain("it could not be started (EAGAIN)");
+    });
+
+    it("reports an exit without a code or a signal, and ignores an answer to no pending query", () => {
+        const executor = started();
+        replicas[0].ready();
+        replicas[0].reply({ type: "result", id: 999, result: [ "stray" ] });
+        expect(executor.state).toBe("ready");
+
+        replicas[0].emit("exit", null);
+        expect(logs.some((line) => line.includes("exited with code unknown"))).toBe(true);
+    });
+
+    it("gives up on a replica that cannot be sent the reload it missed while booting", () => {
+        const executor = started();
+        executor.onReload();
+        replicas[0].postError = new Error("channel closed");
+        replicas[0].ready();
+
+        expect(replicas[0].killed).toBe(true);
+        expect(replicas).toHaveLength(2);
+        expect(replicas[0].sent).toEqual([]);
+        expect(executor.state).toBe("booting");
+    });
+
+    it("searches in this process once the database path is gone, and stops feeding the replica", async () => {
+        const platform = getPlatform();
+        const getDatabasePath = vi.spyOn(platform, "getDatabasePath").mockReturnValue("/data/document.db");
+        const executor = started({ documentPath: undefined });
+        replicas[0].ready();
+
+        getDatabasePath.mockReturnValue(null as never);
+        replicas[0].emit("exit", 1);
+        expect(replicas).toHaveLength(1);
+
+        executor.onCommit([ { entityName: "notes", entityId: "n1", isErased: false } ]);
+        await expect(executor.run("search", { ...ROOT, searchString: "a" })).resolves.toBe(IN_PROCESS);
+        expect(replicas[0].sent).toEqual([]);
     });
 
     it("sizes the heap at a quarter of the memory, up to 4 GiB, and passes the boot options", () => {

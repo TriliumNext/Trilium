@@ -310,6 +310,55 @@ describe("createProcessPool", () => {
         expect(worker.killed).toBe(true);
     });
 
+    it("fails a job on a worker error, logging the first line of what was raised", async () => {
+        const pool = await createPool();
+        const result = pool.run("job");
+
+        await flush();
+
+        const [ worker ] = workers;
+
+        worker.announce();
+        await flush();
+        worker.emit("error", "spawn EAGAIN\nat fork()");
+        await expect(result).rejects.toBe("spawn EAGAIN\nat fork()");
+        expect(h.logs).toContain("Test Pool: worker 4000 errored: spawn EAGAIN");
+        expect(worker.killed).toBe(true);
+    });
+
+    it("traces answers, ignores a reply to another job, and reads a bare reply as null", async () => {
+        process.env.TEST_POOL_TRACE = "1";
+
+        try {
+            const pool = await createPool({ traceEnv: "TEST_POOL_TRACE" });
+            let settled = false;
+            const result = pool.run("job").finally(() => {
+                settled = true;
+            });
+
+            await flush();
+
+            const [ worker ] = workers;
+
+            worker.announce();
+            await flush();
+            worker.emit("message", { id: 999, result: "stale" });
+            await flush();
+            expect(settled).toBe(false);
+
+            worker.emit("message", { id: worker.sent[0].id });
+            await expect(result).resolves.toBeNull();
+            expect(h.logs.some((line) => line.startsWith("Test Pool: worker 4000 answered job #1")))
+                .toBe(true);
+
+            // A utility process reports neither a code nor a signal when it is killed.
+            worker.emit("exit", null);
+            expect(h.logs).toContain("Test Pool: worker 4000 exited unexpectedly with code unknown while idle");
+        } finally {
+            delete process.env.TEST_POOL_TRACE;
+        }
+    });
+
     it("gives up on a worker that does not announce within the boot timeout", async () => {
         const pool = await createPool();
         const result = pool.run("job");
