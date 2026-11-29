@@ -520,7 +520,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "转换为 Markdown 之前",
-    "revision_before_text": "转换为文本笔记之前"
+    "revision_before_text": "转换为文本笔记之前",
+    "revision_before_handwriting": "转换为手写笔记之前"
   },
   "anytype_import": {
     "protobuf-export-unsupported": "这看起来是 Anytype 的“Protobuf”导出格式，Trilium 无法导入。请使用“Any-Block”格式并选择“JSON”重新导出你的 Anytype 空间，然后再导入该文件。",
@@ -620,5 +621,8 @@
   "revisions": {
     "draft_description": "未保存的改动",
     "fragment_description": "某段摘录的未保存改动"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}}（批注）"
   }
 }
