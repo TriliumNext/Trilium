@@ -317,7 +317,7 @@
     "throttled": "서비스가 요청 속도를 제한하고 있습니다. 접근이 재개될 때까지 가져오기를 대기합니다…",
     "throttled-with-total": "총 {{total}}개 중 {{progress}}개 노트를 가져왔습니다. 서비스가 요청 속도를 제한하고 있어 접근이 재개될 때까지 대기합니다…",
     "successful": "가져오기가 성공적으로 완료되었습니다.",
-    "drawingImportedAsHandwriting": "RNote 그림을 파일 대신 손글씨 노트로 가져오기"
+    "drawingImportedAsHandwriting": "RNote 및 Xournal++ 그림을 파일 대신 손글씨 노트로 가져오기"
   },
   "file_upload": {
     "drop_or_browse_single": "여기로 파일을 드래그 앤 드롭하거나 찾아보기를 클릭하세요",
@@ -1073,7 +1073,8 @@
     "convert_confirm": "\"{{title}}\" 첨부 파일을 별도 노트로 변환하시겠습니까?",
     "convert_success": "\"{{title}}\" 첨부 파일을 노트로 변환했습니다.",
     "enter_new_name": "새 첨부 파일의 이름을 입력하세요",
-    "rename_attachment_title": "첨부 파일 이름 변경"
+    "rename_attachment_title": "첨부 파일 이름 변경",
+    "annotate_pdf": "손글씨로 주석 달기"
   },
   "calendar": {
     "mon": "월",
@@ -1267,7 +1268,11 @@
     "search_in_note_short": "찾기",
     "note_attachments_short": "첨부 파일",
     "note_settings": "노트 설정",
-    "convert_block_references_changed": "더 이상 작동하지 않는 이 노트의 블록 참조: {{lost}}개 손실, {{moved}}개는 다른 블록을 가리킵니다. 변환 전에 저장된 수정 이력에는 이전 노트 상태가 보존되어 있습니다."
+    "convert_block_references_changed": "더 이상 작동하지 않는 이 노트의 블록 참조: {{lost}}개 손실, {{moved}}개는 다른 블록을 가리킵니다. 변환 전에 저장된 수정 이력에는 이전 노트 상태가 보존되어 있습니다.",
+    "convert_to_handwriting": "손글씨 노트로 변환...",
+    "annotate_pdf": "손글씨로 주석 달기",
+    "convert_to_handwriting_warning": "캔버스의 자유형 획, 텍스트 및 이미지는 그대로 유지되며, 색상과 크기도 유지됩니다. 도형, 선 및 화살표는 이미지로 변환되며, 이동할 수 있지만 더 이상 편집할 수 없습니다. 나머지 모든 요소는 제거되며, 텍스트와 이미지의 회전 상태는 초기화됩니다.\n\n캔버스를 복원할 수 있도록 현재 노트의 수정 이력이 미리 저장됩니다. 계속하시겠습니까?",
+    "convert_to_handwriting_successful": "노트가 손글씨 노트로 변환되었습니다."
   },
   "onclick_button": {
     "no_click_handler": "버튼 위젯 '{{componentId}}'에는 정의된 클릭 핸들러가 없습니다"
@@ -5489,6 +5494,24 @@
     "text": "텍스트",
     "text_box_empty": "두 번 클릭하여 입력",
     "delete_text_box": "텍스트 상자 제거",
-    "newer_version": "이 노트는 더 최신 버전의 Trilium에서 저장되었습니다. 편집하려면 이 기기의 Trilium을 업데이트하세요."
+    "newer_version": "이 노트는 더 최신 버전의 Trilium에서 저장되었습니다. 편집하려면 이 기기의 Trilium을 업데이트하세요.",
+    "color_light_green": "연한 녹색",
+    "color_aquamarine": "아쿠아마린",
+    "color_light_blue": "연한 파란색",
+    "duplicate_selection": "복제",
+    "delete_selection": "삭제",
+    "insert_note": "노트...",
+    "insert_note_title": "용지에 노트 표시",
+    "insert_note_self": "손글씨 노트는 자기 자신을 표시할 수 없습니다.",
+    "annotate_failed": "주석을 달기 위해 PDF \"{{title}}\" 파일을 열 수 없습니다.",
+    "open_note_box": "새 탭에서 노트 열기",
+    "delete_note_box": "노트 제거",
+    "technical_info": "기술 정보",
+    "technical_info_fps": "초당 {{fps}} 프레임",
+    "technical_info_slowest_frame": "가장 느린 프레임: {{time}} ms",
+    "technical_info_stroke": "획 그리기: {{time}} ms",
+    "technical_info_strokes": "획: {{count}}",
+    "technical_info_tiles": "타일: {{count}}",
+    "technical_info_surface": "표면: {{width}}×{{height}} 크기 및 {{ratio}}× 배율"
   }
 }
