@@ -1,0 +1,31 @@
+# Tracing a sync
+`pnpm dev:sync-trace` records a complete initial sync between two local server instances and writes every request and response to a file, together with a page that lays them out as a sequence.
+
+```
+pnpm dev:sync-trace [--out <dir>] [--port-base <port>] [--idle <ms>] [--timeout <s>]
+```
+
+## What it does
+
+1.  Starts instance A (the sync server) in a new data directory, creates a new document with the demo content through `/api/setup/new-document`, and sets its password.
+2.  Starts a recording HTTP proxy in front of A.
+3.  Starts instance B (the sync client) in another empty data directory and calls `/api/setup/sync-from-server` on it with the proxy as the sync server. From there on, B runs its own setup and sync code unchanged: it fetches the seed, then runs rounds of login, push, pull, push, finished and hash check until the content hashes match.
+4.  Waits until B reports an initialized database and the proxy has seen no traffic for `--idle` milliseconds (8 s by default). The wait is long enough to also record the run that B's sync timer starts 5 s after setup.
+5.  Stops both instances and writes the output directory.
+
+Both instances run from source (`apps/server/src/main.ts`) with `NODE_ENV=development`. The ports are `--port-base` (37850 by default) for the proxy and the next two for A and B. Vite's HMR server takes each instance's port + 10.
+
+## Output
+
+The output directory defaults to a new `trilium-sync-trace-<timestamp>` directory in the system temporary directory. It contains:
+
+| File | Contents |
+| --- | --- |
+| `index.html` | The viewer, with the trace embedded. Strings longer than 400 characters (blob content, mostly) are shortened in this copy. |
+| `trace.json` | The full trace: every exchange with its headers and parsed bodies, and every log line of both instances with the time it was printed. |
+| `server.log`, `client.log` | The raw output of A and B. |
+| `server-data/`, `client-data/` | The data directories of both instances, which can be compared afterwards or started again with `TRILIUM_DATA_DIR`. |
+
+The viewer groups the requests into rounds, one per `login()`. It shows the client's log lines between the requests, so that the work done between two requests (applying a pull batch, computing content hashes) is visible. Selecting a request shows what that step does in `sync.ts`, the query, the headers and the bodies. A pull or push request also shows a table of its entity changes, and a hash check shows the server's hash for each sector. **Open trace.json…** loads a full trace, or one from another recording.
+
+A request body larger than 1 MB is sent in pages (`pageCount`, `pageIndex` and `requestId` headers). The trace keeps every page and stores the joined body on the last one.
