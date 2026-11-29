@@ -82,6 +82,11 @@ export class NotificationStore implements NotificationApi {
         [ "read", new Map() ]
     ]);
     private flushTimer: ReturnType<typeof setTimeout> | null = null;
+    /**
+     * The seen and read marks that the view shows before their entity changes are in, by
+     * `notificationId`. `mergePage()` applies them to every page, which can predate them.
+     */
+    private readonly shownMarks = new Map<string, NotificationMarkState>();
     private readonly waiters = new Map<string, Set<(notification: TriliumNotification) => void>>();
     private transientById = new Map<string, TransientNotification>();
     /** The counter of the last transient message applied, `null` until a list is taken. */
@@ -310,18 +315,27 @@ export class NotificationStore implements NotificationApi {
         }
 
         let isFailed = false;
+        const stored: [ string, NotificationMarkState ][] = [];
         for (const [ state, queued ] of this.queuedStates) {
-            const refs = [ ...queued.values() ];
+            const marks = [ ...queued ];
             queued.clear();
-            for (let start = 0; start < refs.length; start += NOTIFICATION_PAGE_SIZE) {
-                const page = refs.slice(start, start + NOTIFICATION_PAGE_SIZE);
+            for (let start = 0; start < marks.length; start += NOTIFICATION_PAGE_SIZE) {
+                const page = marks.slice(start, start + NOTIFICATION_PAGE_SIZE);
+                const sent = page.map(([ notificationId ]): [ string, NotificationMarkState ] =>
+                    [ notificationId, state ]);
                 try {
-                    await server.postWithSilentErrors("notifications/state", { refs: page, state });
+                    await server.postWithSilentErrors("notifications/state",
+                        { refs: page.map(([ , ref ]) => ref), state });
+                    stored.push(...sent);
                 } catch (e) {
                     reportFailure("state", e);
                     isFailed = true;
+                    this.releaseMarks(sent);
                 }
             }
+        }
+        if (stored.length > 0) {
+            void ws.waitForMaxKnownEntityChangeId().then(() => this.releaseMarks(stored));
         }
         // The view shows the marks before the backend stores them, so a failure loads it again.
         if (isFailed) {
@@ -344,7 +358,7 @@ export class NotificationStore implements NotificationApi {
                     return;
                 }
 
-                mergePage(load, page);
+                mergePage(load, page, this.shownMarks);
                 if (!after) {
                     this.takeTransients(page);
                 }
@@ -382,6 +396,7 @@ export class NotificationStore implements NotificationApi {
             // The view shows the mark at once, and its entity change confirms it later.
             this.view.applyMark(notification.notificationId, state);
             this.load?.next.applyMark(notification.notificationId, state);
+            this.shownMarks.set(notification.notificationId, state);
             this.queuedStates.get(state)?.set(notification.notificationId, toRef(notification));
             if (state === "read") {
                 this.queuedStates.get("seen")?.delete(notification.notificationId);
@@ -392,6 +407,15 @@ export class NotificationStore implements NotificationApi {
         if (isQueued) {
             this.publish();
             this.flushTimer ??= setTimeout(() => void this.flushStates(), STATE_FLUSH_DELAY_MS);
+        }
+    }
+
+    /** Lets go of marks that the backend stored or refused, unless a later mark replaced them. */
+    private releaseMarks(marks: [ string, NotificationMarkState ][]) {
+        for (const [ notificationId, state ] of marks) {
+            if (this.shownMarks.get(notificationId) === state) {
+                this.shownMarks.delete(notificationId);
+            }
         }
     }
 
@@ -829,11 +853,15 @@ interface ActiveLoad {
 }
 
 /**
- * Adds a page to the view that a load builds. A change that arrived since the load started and is
- * newer than the page is applied to the page's notifications first, so a page that arrives late
- * brings nothing back that a change took away.
+ * Adds a page to the view that a load builds. The changes that arrived since the load started and
+ * are newer than the page apply to its notifications first, then the marks that the view shows
+ * before their changes are in, so a page that arrives late undoes neither.
  */
-function mergePage(load: ActiveLoad, page: NotificationListResponse) {
+function mergePage(
+    load: ActiveLoad,
+    page: NotificationListResponse,
+    shownMarks: ReadonlyMap<string, NotificationMarkState>
+) {
     const pageView = new NotificationView();
     for (const notification of page.notifications) {
         pageView.put(notification);
@@ -842,6 +870,9 @@ function mergePage(load: ActiveLoad, page: NotificationListResponse) {
         if ((change.id ?? Infinity) > page.changeId) {
             pageView.applyChange(change);
         }
+    }
+    for (const [ notificationId, state ] of shownMarks) {
+        pageView.applyMark(notificationId, state);
     }
     for (const notification of pageView.toArray()) {
         load.next.put(notification);

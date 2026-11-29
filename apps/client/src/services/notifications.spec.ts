@@ -435,6 +435,47 @@ describe("NotificationStore", () => {
             "A notification request failed: state, invalid-input.");
     });
 
+    it("keeps the marks it showed over a late page until their changes are in", async () => {
+        vi.useFakeTimers();
+        const before = makeNotification("before", 2);
+        const during = makeNotification("during", 1);
+        servePages([ before, during ], 1);
+        const store = new NotificationStore();
+        await store.whenLoaded();
+        const states = () => store.notifications.value.map(({ state }) => state);
+
+        // One mark comes just before a load and one during it, both after its page was made.
+        store.markSeen([ before ]);
+        const pages = servePages([ before, during ], 1, true);
+        const loading = store.reload();
+        store.markRead([ during ]);
+        pages.release();
+        await loading;
+        expect(states()).toEqual([ "seen", "read" ]);
+
+        // While their changes come in, the marks stay, and so does one raised since.
+        let confirm = () => {};
+        ws.waitForMaxKnownEntityChangeId.mockImplementationOnce(() => new Promise<void>(
+            (resolve) => {
+                confirm = resolve;
+            }));
+        await store.flushStates();
+        store.markRead(store.notifications.value);
+        servePages([ before, during ], 1);
+        await store.reload();
+        expect(states()).toEqual([ "read", "read" ]);
+
+        confirm();
+        await settle();
+        await store.reload();
+        expect(states()).toEqual([ "read", "pending" ]);
+
+        await store.flushStates();
+        await settle();
+        await store.reload();
+        expect(states()).toEqual([ "pending", "pending" ]);
+    });
+
     it("clears every standard notification and loads the view again", async () => {
         const standard = makeNotification("standard", 2);
         const persistent = makeNotification("persistent", 1, { type: "persistent" });

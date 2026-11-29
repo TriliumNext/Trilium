@@ -571,6 +571,33 @@ describe("protected notes and the delivery record", () => {
         expect(notices.shown.has("trilium:forwarding:record")).toBe(false);
         expect(sends).toHaveLength(1);
     });
+
+    it("reads a record that it lost while running again every minute, then goes on", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "public" });
+        port.isWriteFailing = true;
+        port.isReadFailing = true;
+        // The write of the public text fails, then the read before the retry's write.
+        raise({ id: "sensitive", title: "Public", protectedTitle: "Secret" });
+        await vi.advanceTimersByTimeAsync(6 * MINUTE + SECOND);
+        expect(sends).toHaveLength(0);
+        expect(notices.shown.has("trilium:forwarding:record")).toBe(true);
+        expect(getStatus(CHANNEL)?.lastErrorCode).toBe("record");
+
+        const reads = vi.spyOn(port, "read");
+        notifyAddressChanged(CHANNEL);
+        raise({ id: "while-lost" });
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(reads).not.toHaveBeenCalled();
+
+        port.isWriteFailing = false;
+        port.isReadFailing = false;
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(reads).toHaveBeenCalled();
+        expect(notices.shown.has("trilium:forwarding:record")).toBe(false);
+        expect(sends).toHaveLength(2);
+        expect(deliveries().map(({ status }) => status)).toEqual([ "sent", "sent" ]);
+    });
 });
 
 describe("the pause after a restore, a move or a rollback", () => {

@@ -278,6 +278,8 @@ export default class NotificationForwarder {
     private settleWaitSinceMs: number | null = null;
     private isStarted = false;
     private isSubscribed = false;
+    /** Whether `openRecord()` reads the record or waits to read it again. */
+    private isOpening = false;
     private dueTimer: ReturnType<typeof setTimeout> | null = null;
     private recordTimer: ReturnType<typeof setTimeout> | null = null;
     private checkTimer: ReturnType<typeof setTimeout> | null = null;
@@ -348,6 +350,7 @@ export default class NotificationForwarder {
         this.highestCursor = 0;
         this.settleWaitSinceMs = null;
         this.isMarkDue = false;
+        this.isOpening = false;
     }
 
     /** The causes of the pause, of the record and of this process. */
@@ -856,12 +859,16 @@ export default class NotificationForwarder {
         this.scheduleChecks();
     }
 
-    /** Reads the record, retrying every minute while it cannot be read, and opens forwarding. */
+    /**
+     * Reads the record, retrying every minute while it cannot be read, and opens forwarding: at
+     * start, and again once `processDue()` finds the record unreadable.
+     */
     private async openRecord() {
         if (!this.isStarted) {
             return;
         }
 
+        this.isOpening = true;
         if (!await this.record.load()) {
             this.runTimed("notice", () => {
                 this.raiseNotice(getInstanceNoticeId("record"),
@@ -873,12 +880,15 @@ export default class NotificationForwarder {
                     }
                 }
             });
+            // Cancels the retry of the pending switchings, which the open writes once it succeeds.
+            clearTimeout(this.recordTimer ?? undefined);
             this.recordTimer = setTimeout(() => {
                 this.recordTimer = null;
                 void this.openRecord();
             }, RECORD_RETRY_MS);
             return;
         }
+        this.isOpening = false;
         this.runTimed("notice", () => this.dismissNotice(getInstanceNoticeId("record")));
 
         const state = this.record.getState();
@@ -1075,15 +1085,24 @@ export default class NotificationForwarder {
         return Math.max(this.getDueAt(delivery), budgetMs ?? 0);
     }
 
-    /** Ends the deliveries past their deadline and starts what is due, at most one per channel. */
+    /**
+     * Ends the deliveries past their deadline and starts what is due, at most one per channel. A
+     * record that can no longer be read is opened again, as at start.
+     */
     private processDue() {
         this.dueTimer = null;
         if (!this.isStarted) {
             return;
         }
 
+        if (!this.record.getState()) {
+            if (!this.isOpening) {
+                void this.openRecord();
+            }
+            return;
+        }
         const nowMs = Date.now();
-        if (this.isPaused() || !this.record.getState()) {
+        if (this.isPaused()) {
             return;
         }
         const quietMs = nowMs - this.getLastSyncedBatchTime();
