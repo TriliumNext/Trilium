@@ -83,18 +83,19 @@ function cancelRequest(request: NetRequest) {
     }
 }
 
-function decodeContentEncoding(body: Buffer, encoding: string | undefined): Buffer {
+/** A decoder for the `Content-Encoding` of a response, or `null` for a body sent as is. */
+function createContentDecoder(encoding: string | undefined): zlib.BrotliDecompress | zlib.Gunzip | zlib.Inflate | null {
     switch (encoding?.trim().toLowerCase()) {
         case undefined:
         case "":
         case "identity":
-            return body;
+            return null;
         case "br":
-            return zlib.brotliDecompressSync(body);
+            return zlib.createBrotliDecompress();
         case "gzip":
-            return zlib.gunzipSync(body);
+            return zlib.createGunzip();
         case "deflate":
-            return zlib.inflateSync(body);
+            return zlib.createInflate();
         default:
             throw new Error(`Unsupported Content-Encoding '${encoding}'`);
     }
@@ -216,25 +217,49 @@ export default class NodeRequestProvider implements RequestProvider {
                         absorbSetCookies(opts.cookieJar, response.headers["set-cookie"]);
                     }
 
-                    let responseStr = "";
-                    let chunks: Buffer[] = [];
+                    // A compressed body is decoded on the thread pool while it arrives.
+                    let decoder: ReturnType<typeof createContentDecoder>;
+                    try {
+                        decoder = clientDecodes ? null : createContentDecoder(response.headers["content-encoding"]);
+                    } catch (e: unknown) {
+                        clearTimeout(idleTimer);
+                        cancelRequest(request);
+                        reject(generateError(opts, e instanceof Error ? e.message : String(e)));
+                        return;
+                    }
+
+                    const chunks: Buffer[] = [];
 
                     response.on("data", (chunk: Buffer) => {
-                        chunks.push(chunk);
                         restartIdleTimer();
+                        if (decoder) {
+                            decoder.write(chunk);
+                        } else {
+                            chunks.push(chunk);
+                        }
                     });
 
                     response.on("end", () => {
                         clearTimeout(idleTimer);
-                        let body: Buffer;
-                        try {
-                            body = clientDecodes
-                                ? Buffer.concat(chunks)
-                                : decodeContentEncoding(Buffer.concat(chunks), response.headers["content-encoding"]);
-                        } catch (e: unknown) {
-                            reject(generateError(opts, e instanceof Error ? e.message : String(e)));
-                            return;
+                        if (decoder) {
+                            decoder.end();
+                        } else {
+                            settle(Buffer.concat(chunks));
                         }
+                    });
+
+                    if (decoder) {
+                        decoder.on("data", (chunk: Buffer) => chunks.push(chunk));
+                        decoder.on("end", () => settle(Buffer.concat(chunks)));
+                        decoder.on("error", (err) => {
+                            clearTimeout(idleTimer);
+                            cancelRequest(request);
+                            reject(generateError(opts, err.message));
+                        });
+                    }
+
+                    function settle(body: Buffer) {
+                        let responseStr = "";
 
                         if (opts.responseType === "bytes" && [200, 404].includes(response.statusCode)) {
                             resolve((response.statusCode === 200 ? body : null) as T);
@@ -269,7 +294,7 @@ export default class NodeRequestProvider implements RequestProvider {
                             const message = generateError(opts, `${response.statusCode} ${response.statusMessage} ${errorMessage}`).message;
                             reject(new RequestStatusError(message, response.statusCode));
                         }
-                    });
+                    }
                 });
 
                 let payload;

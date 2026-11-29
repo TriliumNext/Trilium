@@ -320,6 +320,33 @@ describe("NodeRequestProvider.exec", () => {
         await expect(provider.exec(baseOpts())).rejects.toThrow(/Unsupported Content-Encoding 'compress'/);
     });
 
+    it("decompresses the body on the thread pool as it arrives, and rejects a corrupt one", async () => {
+        const json = Buffer.from(JSON.stringify({ hello: "x".repeat(20_000) }));
+        const answer = (encoding: string, body: Buffer) => {
+            state.onEnd = (req) => {
+                const res = makeResponse(200, "OK", { "content-encoding": encoding });
+                req.triggerResponse(res);
+                const third = Math.ceil(body.length / 3);
+                for (let start = 0; start < body.length; start += third) {
+                    res.emitData(body.subarray(start, start + third));
+                }
+                res.emitEnd();
+            };
+        };
+        const syncDecoders = [ vi.spyOn(zlib, "brotliDecompressSync"), vi.spyOn(zlib, "gunzipSync"), vi.spyOn(zlib, "inflateSync") ];
+
+        for (const [ encoding, body ] of [ [ "br", zlib.brotliCompressSync(json) ], [ "gzip", zlib.gzipSync(json) ], [ "deflate", zlib.deflateSync(json) ] ] as const) {
+            answer(encoding, body);
+            expect(await provider.exec(baseOpts())).toEqual({ hello: "x".repeat(20_000) });
+        }
+        for (const decoder of syncDecoders) {
+            expect(decoder).not.toHaveBeenCalled();
+        }
+
+        answer("br", Buffer.from("not brotli"));
+        await expect(provider.exec(baseOpts())).rejects.toThrow(/^Request to GET http:\/\/sync\.example\.com:8080\/api\/sync failed/);
+    });
+
     it("resolves raw bytes for 200 and null for 404 in bytes mode, and still rejects other statuses", async () => {
         const answer = (status: number, message: string, body: Buffer) => {
             state.onEnd = (req) => {
