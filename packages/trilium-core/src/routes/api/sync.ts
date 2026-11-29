@@ -113,6 +113,8 @@ function getChanged(req: Request) {
     const stubLimits = [ readPositiveInt(req.query.maxBlobContentSize), readPositiveInt(req.query.deferBlobsOver) ]
         .filter((limit) => limit !== undefined);
     const maxBlobContentSize = stubLimits.length > 0 ? Math.min(...stubLimits) : undefined;
+    // A client that asks for `contentAsText` takes blob content that is valid UTF-8 as text.
+    const contentAsText = req.query.contentAsText === "1";
 
     const sql = getSql();
     const entityChangeRecords: EntityChangeRecord[] = [];
@@ -154,7 +156,7 @@ function getChanged(req: Request) {
             continue;
         }
 
-        const records = syncService.getEntityChangeRecords(foreignEntityChanges, MAX_PULL_RESPONSE_BYTES - estimatedResponseBytes, maxBlobContentSize);
+        const records = syncService.getEntityChangeRecords(foreignEntityChanges, MAX_PULL_RESPONSE_BYTES - estimatedResponseBytes, maxBlobContentSize, contentAsText);
 
         for (const record of records) {
             estimatedResponseBytes += estimateEntityChangeRecordSize(record);

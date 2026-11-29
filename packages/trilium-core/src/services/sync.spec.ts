@@ -458,6 +458,7 @@ describe("sync service", () => {
         expect(changedUrls.length).toBeGreaterThan(0);
         expect(changedUrls.every((u) => u.includes("maxBlobContentSize=1048576"))).toBe(true);
         expect(changedUrls.some((u) => u.includes("deferBlobsOver"))).toBe(false);
+        expect(changedUrls.every((u) => u.includes("contentAsText=1"))).toBe(true);
 
         cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
     });
@@ -475,6 +476,7 @@ describe("sync service", () => {
         expect(changedUrls.length).toBeGreaterThan(0);
         expect(changedUrls.some((u) => u.includes("maxBlobContentSize"))).toBe(false);
         expect(changedUrls.every((u) => u.includes(`deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`))).toBe(true);
+        expect(changedUrls.every((u) => u.includes("contentAsText=1"))).toBe(true);
     });
 
     describe("deferred blobs", () => {
@@ -1058,6 +1060,36 @@ describe("sync service", () => {
                 expect([ ...sizesRead ].sort()).toEqual([ 500, 501 ]);
                 vi.restoreAllMocks();
             }
+        });
+
+        it("sends content that is valid UTF-8 as text when asked to, and other content as base64", () => {
+            const text = "<p class=\"x\">héllo \\ wörld</p>";
+            const withBom = new Uint8Array([ 0xef, 0xbb, 0xbf, 0x61 ]);
+            const invalid = new Uint8Array([ 0x61, 0xff, 0xfe ]);
+            cls.init(() => {
+                const insert = "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, ?, ?)";
+                for (const [ blobId, content ] of [ [ "sync_txt_text", text ], [ "sync_txt_bytes", new TextEncoder().encode(text) ], [ "sync_txt_bom", withBom ], [ "sync_txt_invalid", invalid ] ] as const) {
+                    getSql().execute(insert, [ blobId, content, dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime() ]);
+                }
+            });
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId LIKE 'sync_txt_%'"); });
+            const changes = [ "sync_txt_text", "sync_txt_bytes", "sync_txt_bom", "sync_txt_invalid" ].map((entityId) => ec({ entityName: "blobs", entityId }));
+
+            const asText = syncService.getEntityChangeRecords(changes, undefined, undefined, true);
+            expect(asText.map(({ entity, contentEncoding }) => [ entity?.content, contentEncoding ])).toEqual([
+                [ text, "utf8" ],
+                [ text, "utf8" ],
+                [ "\uFEFFa", "utf8" ],
+                [ encodeBase64(invalid), undefined ]
+            ]);
+
+            const asBase64 = syncService.getEntityChangeRecords(changes);
+            expect(asBase64.map(({ entity, contentEncoding }) => [ entity?.content, contentEncoding ])).toEqual([
+                [ encodeBase64(text), undefined ],
+                [ encodeBase64(text), undefined ],
+                [ encodeBase64(withBom), undefined ],
+                [ encodeBase64(invalid), undefined ]
+            ]);
         });
 
         it("throws for a change of an unknown entity only once the change is reached", () => {

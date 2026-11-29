@@ -1,6 +1,7 @@
 import { getCrypto } from "../encryption/crypto.js";
 
 const utf8Decoder = new TextDecoder("utf-8");
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const utf8Encoder = new TextEncoder();
 
 export function concat2(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -57,6 +58,23 @@ export function decodeUtf8(stringOrBuffer: string | Uint8Array) {
 
 export function encodeUtf8(string: string | Uint8Array) {
     return utf8Encoder.encode(unwrapStringOrBuffer(string));
+}
+
+/** Encodes `text` as UTF-8 into `target`, which must hold `3 * text.length` bytes, and returns the byte count. */
+export function encodeUtf8Into(text: string, target: Uint8Array): number {
+    return utf8Encoder.encodeInto(text, target).written;
+}
+
+/**
+ * Decodes `bytes` as UTF-8, or returns `null` when they are not valid UTF-8. A byte order mark
+ * stays in the text, so encoding the text again gives back the same bytes.
+ */
+export function decodeStrictUtf8(bytes: Uint8Array): string | null {
+    try {
+        return strictUtf8Decoder.decode(bytes);
+    } catch {
+        return null;
+    }
 }
 
 /**

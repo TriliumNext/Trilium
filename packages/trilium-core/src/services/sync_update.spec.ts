@@ -233,6 +233,19 @@ describe("sync_update service (real DB)", () => {
         expect(empty === "" || (empty && Buffer.from(empty as Uint8Array).length === 0)).toBeTruthy();
     });
 
+    it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {
+        const text = "\uFEFF<p>héllo</p>";
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_text" }), entity: blobRow("su_blob_text", text), contentEncoding: "utf8" },
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_text_empty" }), entity: blobRow("su_blob_text_empty", ""), contentEncoding: "utf8" }
+        ]);
+
+        const stored = getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_text" ]);
+        expect([ ...(stored ?? []) ]).toEqual([ ...new TextEncoder().encode(text) ]);
+        const empty = getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_text_empty" ]);
+        expect(empty === "" || (empty instanceof Uint8Array && empty.length === 0)).toBe(true);
+    });
+
     it("stores distinct content for sequential blobs of different sizes (decode pool reuse must not cross-contaminate)", () => {
         // The decode pool reuses one scratch buffer across blobs on platforms with an in-place
         // decoder. A longer blob followed by a shorter one exercises the case where stale bytes

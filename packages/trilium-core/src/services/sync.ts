@@ -553,7 +553,8 @@ function isFailureOfThisBlob(e: unknown): e is Error {
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number, onSent?: () => void): Promise<ChangesResponse> {
     const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
     const changesUri = `/api/sync/changed?instanceId=${getInstanceId()}&lastEntityChangeId=${cursor}&logMarkerId=${logMarkerId}`
-        + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : `&deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`);
+        + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : `&deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`)
+        + "&contentAsText=1";
 
     const resp = await syncRequest<ChangesResponse>(syncContext, "GET", changesUri, undefined, onSent);
     if (!resp) {
@@ -872,19 +873,32 @@ function loadEntityRows(entityChanges: EntityChange[]) {
     return rows;
 }
 
-/** Fills in the base64 content of the given blob rows, keyed by `blobId`, with one query. */
-function readBlobContents(blobRows: Map<string, EntityRow>) {
-    if (blobRows.size === 0) {
+/**
+ * Fills in the content of the given blob records, keyed by `blobId`, with one query: as base64, or,
+ * with `contentAsText`, as text when it is valid UTF-8, which leaves it legible to compression.
+ */
+function readBlobContents(blobRecords: Map<string, EntityChangeRecord>, contentAsText: boolean) {
+    if (blobRecords.size === 0) {
         return;
     }
 
     const contents = getSql().getRows<{ blobId: string; content: string | Uint8Array }>(
-        "SELECT blobId, content FROM blobs WHERE blobId IN (SELECT value FROM json_each(?))", [ JSON.stringify([ ...blobRows.keys() ]) ]);
+        "SELECT blobId, content FROM blobs WHERE blobId IN (SELECT value FROM json_each(?))", [ JSON.stringify([ ...blobRecords.keys() ]) ]);
     for (const { blobId, content } of contents) {
-        const row = blobRows.get(blobId);
-        if (row) {
+        const record = blobRecords.get(blobId);
+        if (!record?.entity) {
+            continue;
+        }
+
+        const text = contentAsText
+            ? (typeof content === "string" ? content : binary_utils.decodeStrictUtf8(content))
+            : null;
+        if (text !== null) {
+            record.entity.content = text;
+            record.contentEncoding = "utf8";
+        } else {
             // A string content is a text note's, sent as its UTF-8 bytes like any other.
-            row.content = binary_utils.encodeBase64(typeof content === "string" ? binary_utils.encodeUtf8(content) : content);
+            record.entity.content = binary_utils.encodeBase64(typeof content === "string" ? binary_utils.encodeUtf8(content) : content);
         }
     }
 }
@@ -903,10 +917,10 @@ function entityRowKey(entityName: string, entityId: string) {
  */
 export const MAX_PULL_RESPONSE_BYTES = 8 * 1024 * 1024;
 
-function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes = MAX_PULL_RESPONSE_BYTES, maxBlobContentSize?: number) {
+function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes = MAX_PULL_RESPONSE_BYTES, maxBlobContentSize?: number, contentAsText = false) {
     const rows = loadEntityRows(entityChanges);
     const records: EntityChangeRecord[] = [];
-    const blobsToRead = new Map<string, EntityRow>();
+    const blobsToRead = new Map<string, EntityChangeRecord>();
     let length = 0;
 
     for (const entityChange of entityChanges) {
@@ -935,7 +949,7 @@ function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes 
             if (maxBlobContentSize && contentBytes > maxBlobContentSize) {
                 entity.content = "";
             } else {
-                blobsToRead.set(entityChange.entityId, entity);
+                blobsToRead.set(entityChange.entityId, record);
                 recordBytes += Math.ceil(contentBytes / 3) * 4;
             }
         }
@@ -949,7 +963,7 @@ function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes 
         }
     }
 
-    readBlobContents(blobsToRead);
+    readBlobContents(blobsToRead, contentAsText);
 
     return records;
 }

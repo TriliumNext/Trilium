@@ -1,4 +1,4 @@
-import type { EntityChange } from "@triliumnext/commons";
+import type { EntityChange, EntityChangeRecord } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import consistencyChecksService from "../../services/consistency_checks";
@@ -10,6 +10,7 @@ import sqlInit from "../../services/sql_init";
 import syncService from "../../services/sync";
 import syncOptions from "../../services/sync_options";
 import syncUpdateService from "../../services/sync_update";
+import { encodeBase64 } from "../../services/utils/binary";
 import ws from "../../services/ws";
 import { CoreApiTester } from "../../test/api_tester";
 import { cleanUpPartialRequests } from "./sync";
@@ -391,6 +392,34 @@ describe("Sync API (core)", () => {
 
             sql.execute("DELETE FROM entity_changes WHERE id = ?", [maxId + 1]);
             sql.execute("DELETE FROM blobs WHERE blobId = 'routeblob1'");
+        });
+
+        it("sends blob content as text only to a client that asks for it", async () => {
+            const sql = getSql();
+            const maxId = sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
+            sql.execute(
+                "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('routetextblob', '<p>héllo</p>', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')"
+            );
+            sql.execute(
+                `INSERT INTO entity_changes (id, entityName, entityId, hash, isErased, changeId, componentId, instanceId, isSynced, utcDateChanged)
+                 VALUES (?, 'blobs', 'routetextblob', 'texthash', 0, 'textchg', 'cmp', 'OTHER', 1, '2020-01-01T00:00:00.000Z')`,
+                [maxId + 1]
+            );
+
+            try {
+                type Resp = { entityChanges: EntityChangeRecord[] };
+                const pull = async (query: Record<string, string>) => (await api.get<Resp>("/api/sync/changed", {
+                    query: { instanceId: "CLIENTX", lastEntityChangeId: String(maxId), ...query }
+                })).body.entityChanges.find((r) => r.entityChange.entityId === "routetextblob");
+
+                expect(await pull({ contentAsText: "1" })).toMatchObject({ entity: { content: "<p>héllo</p>" }, contentEncoding: "utf8" });
+                const base64 = await pull({});
+                expect(base64?.entity?.content).toBe(encodeBase64("<p>héllo</p>"));
+                expect(base64?.contentEncoding).toBeUndefined();
+            } finally {
+                sql.execute("DELETE FROM entity_changes WHERE id = ?", [maxId + 1]);
+                sql.execute("DELETE FROM blobs WHERE blobId = 'routetextblob'");
+            }
         });
 
         it("defers blobs larger than deferBlobsOver, combined with maxBlobContentSize by the smaller limit", async () => {

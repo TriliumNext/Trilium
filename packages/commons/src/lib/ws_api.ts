@@ -28,6 +28,11 @@ export interface EntityRow {
 export interface EntityChangeRecord {
     entityChange: EntityChange;
     entity?: EntityRow;
+    /**
+     * `utf8` when a blob's `content` is its UTF-8 bytes as text rather than base64, sent only to a
+     * client that asks for it with `contentAsText`.
+     */
+    contentEncoding?: "utf8";
 }
 
 type TaskDataDefinitions = {
