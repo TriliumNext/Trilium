@@ -1,5 +1,5 @@
 import type { EntityChange, EntityChangeRecord } from "@triliumnext/commons";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import entityConstructor from "../becca/entity_constructor.js";
@@ -505,6 +505,33 @@ describe("sync service", () => {
 
     // The server edited the note and dropped the client's blob in `deleteBlobIfNotUsed()`. The
     // client's later row wins the pull, so the push must carry the blob that row points at.
+    it("never pushes a sync stub, whose empty content would replace the sync server's copy", async () => {
+        const stubId = "pushStubBlob";
+        const fullId = "pushFullBlob";
+        cls.init(() => {
+            const sql = getSql();
+            const now = dateUtils.utcNowDateTime();
+            options.setOption("lastSyncedPush", String(syncService.getMaxEntityChangeId()));
+            for (const [ blobId, content ] of [ [ stubId, "" ], [ fullId, "full" ] ]) {
+                sql.execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, ?, ?)", [ blobId, content, now, now ]);
+            }
+            // As `addEntityChangesForSector()` re-queues them, the stub last.
+            for (const blobId of [ fullId, stubId ]) {
+                entityChangesService.putEntityChange({ entityName: "blobs", entityId: blobId, hash: blobId, isErased: false, utcDateChanged: now, isSynced: true } as EntityChange);
+            }
+        });
+        onTestFinished(() => {
+            getSql().execute("DELETE FROM blobs WHERE blobId IN (?, ?)", [ stubId, fullId ]);
+            getSql().execute("DELETE FROM entity_changes WHERE entityName = 'blobs' AND entityId IN (?, ?)", [ stubId, fullId ]);
+        });
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(pushedEntityIds()).toContain(fullId);
+        expect(pushedEntityIds()).not.toContain(stubId);
+        expect(Number(options.getOption("lastSyncedPush"))).toBe(Number(syncService.getMaxEntityChangeId()));
+    });
+
     it("pushes the blob of a local note that wins against an older server edit", async () => {
         const { noteId, clientBlobId } = cls.init(() => {
             const { note } = notes.createNewNote({ parentNoteId: "root", title: "local-wins", content: "<p>client text</p>", type: "text" });

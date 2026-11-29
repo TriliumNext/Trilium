@@ -219,6 +219,20 @@ describe("sync_update service (real DB)", () => {
         expect(empty === "" || (empty && Buffer.from(empty as Uint8Array).length === 0)).toBeTruthy();
     });
 
+    it("keeps the content of a blob that a sync stub of it would replace", () => {
+        const blobId = "su_blob_kept";
+        cls.init(() => {
+            const now = dateUtils.utcNowDateTime();
+            getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?)", [ blobId, now, now ]);
+        });
+
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId }), entity: blobRow(blobId, "") }
+        ]);
+
+        expect(String(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]))).toBe("full content");
+    });
+
     it("stores distinct content for sequential blobs of different sizes (decode pool reuse must not cross-contaminate)", () => {
         // The decode pool reuses one scratch buffer across blobs on platforms with an in-place
         // decoder. A longer blob followed by a shorter one exercises the case where stale bytes
