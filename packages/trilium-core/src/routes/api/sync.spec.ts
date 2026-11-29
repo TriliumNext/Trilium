@@ -517,6 +517,28 @@ describe("Sync API (core)", () => {
         });
     });
 
+    describe("getBlobSizes (POST /api/sync/blob-sizes)", () => {
+        it("returns the stored size of each blob asked for, leaving out missing and empty ones", async () => {
+            const sql = getSql();
+            const insert = "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')";
+            sql.execute(insert, [ "sizeBinary", new Uint8Array(300) ]);
+            sql.execute(insert, [ "sizeText", "x".repeat(40) ]);
+            sql.execute(insert, [ "sizeStub", "" ]);
+
+            try {
+                const res = await api.post<Record<string, number>>("/api/sync/blob-sizes", {
+                    body: { blobIds: [ "sizeBinary", "sizeText", "sizeStub", "sizeMissing" ] }
+                });
+                expect(res.status).toBe(200);
+                expect(res.body).toEqual({ sizeBinary: 300, sizeText: 40 });
+
+                expect((await api.post("/api/sync/blob-sizes", { body: { blobIds: "nope" } })).status).toBe(400);
+            } finally {
+                sql.execute("DELETE FROM blobs WHERE blobId IN ('sizeBinary', 'sizeText', 'sizeStub')");
+            }
+        });
+    });
+
     describe("update (PUT /api/sync/update)", () => {
         it("applies a single-page push", async () => {
             const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});

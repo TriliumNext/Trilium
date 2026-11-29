@@ -12,7 +12,7 @@ import notes from "./notes.js";
 import options from "./options.js";
 import { getPlatform } from "./platform.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
-import { type ExecOpts, initRequest, type RequestProvider } from "./request.js";
+import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, RequestStatusError } from "./request.js";
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
@@ -42,12 +42,14 @@ interface FakeConfig {
     onChanged?: (callIndex: number) => void;
     /** Raw content served by `/api/sync/blobs/:blobId`; a blob absent here answers 404. */
     blobs?: Record<string, Uint8Array | Error>;
+    /** The answer of `/api/sync/blob-sizes`, or the error it fails with. */
+    blobSizes?: Record<string, number> | Error;
 }
 
 let config: FakeConfig = {};
 let changedIdx = 0;
 let checkIdx = 0;
-const requestLog: Array<{ method: string; url: string; body?: ExecOpts["body"]; responseType?: ExecOpts["responseType"] }> = [];
+const requestLog: Array<Pick<ExecOpts, "method" | "url" | "body" | "responseType" | "timeout" | "idleTimeout">> = [];
 
 /** The entity IDs actually sent to the sync server, across every push of the run. */
 const pushedEntityIds = () => requestLog
@@ -58,13 +60,17 @@ const pushedEntityIds = () => requestLog
 
 const fakeRequest: RequestProvider = fakeRequestProvider({
     exec: (<T,>(opts: ExecOpts): Promise<T> => {
-        requestLog.push({ method: opts.method, url: opts.url, body: opts.body, responseType: opts.responseType });
+        const { method, url: requestUrl, body, responseType, timeout, idleTimeout } = opts;
+        requestLog.push({ method, url: requestUrl, body, responseType, timeout, idleTimeout });
         const url = opts.url;
         const reply = (value: unknown) => Promise.resolve(value as T);
 
         if (url.includes("/api/sync/blobs/")) {
             const blob = config.blobs?.[url.split("/api/sync/blobs/")[1]];
             return blob instanceof Error ? Promise.reject(blob) : reply(blob ?? null);
+        }
+        if (url.includes("/api/sync/blob-sizes")) {
+            return config.blobSizes instanceof Error ? Promise.reject(config.blobSizes) : reply(config.blobSizes ?? {});
         }
         if (url.includes("/api/login/sync")) {
             if (config.loginThrows) return Promise.reject(config.loginThrows);
@@ -505,14 +511,71 @@ describe("sync service", () => {
             expect(maxInFlight).toBe(DEFERRED_BLOB_CONCURRENCY);
         });
 
-        it("starts no new download after a failed one and leaves the other stubs for the next run", async () => {
-            config.blobs = Object.fromEntries(stubIds.map((blobId) => [ blobId, new Error("500 Internal Server Error") ]));
+        it("limits a download by its progress, with the sync timeout, rather than by its total time", async () => {
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 1 ]) ]));
 
             await expect(runSync()).resolves.toEqual({ success: true });
 
-            await vi.waitFor(() => expect(blobRequests()).toHaveLength(DEFERRED_BLOB_CONCURRENCY));
+            await vi.waitFor(() => expect(blobRequests().length).toBeGreaterThan(0));
+            expect(blobRequests().every((r) => r.idleTimeout === 2000 && r.timeout === 0)).toBe(true);
+        });
+
+        it("downloads the smallest blobs first, by the sizes the server reports", async () => {
+            config.blobSizes = { deferredA: 500, deferredB: 100, deferredC: 400, deferredD: 200, deferredE: 300 };
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 1 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests().filter((r) => servedIds.some((id) => r.url.endsWith(id)))).toHaveLength(5));
+            const order = blobRequests().map((r) => r.url.split("/").pop()).filter((id) => id !== "deferredGone");
+            expect(order).toEqual([ "deferredB", "deferredD", "deferredE", "deferredC", "deferredA" ]);
+            const sizeRequest = requestLog.find((r) => r.url.endsWith("/api/sync/blob-sizes"));
+            expect(sizeRequest?.method).toBe("POST");
+            expect(JSON.parse(sizeRequest?.body as string).blobIds).toEqual(expect.arrayContaining(servedIds));
+        });
+
+        it("downloads them in stored order when the server cannot report sizes", async () => {
+            config.blobSizes = new RequestStatusError("Request to POST /api/sync/blob-sizes failed, error: 404 Not Found", 404);
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 7 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(servedIds.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                .toEqual(servedIds.map(() => [ 7 ])));
+        });
+
+        it("moves past blobs that fail or stall, and retries them in the next pass", async () => {
+            const failing = [ "deferredA", "deferredB", "deferredC", "deferredD" ];
+            const status = (blobId: string) => new RequestStatusError(`Request to GET /api/sync/blobs/${blobId} failed, error: 500 Internal Server Error`, 500);
+            const stall = (blobId: string) => new RequestStallError(`Request to GET /api/sync/blobs/${blobId} failed, error: no data for 2000ms`);
+            // Every download of the first wave fails, so none of them can let the last blob through.
+            config.blobSizes = { deferredA: 1, deferredB: 2, deferredC: 3, deferredD: 4, deferredE: 5 };
+            config.blobs = {
+                deferredA: status("deferredA"), deferredB: stall("deferredB"),
+                deferredC: status("deferredC"), deferredD: stall("deferredD"),
+                deferredE: new Uint8Array([ 3 ])
+            };
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect([ ...storedContent("deferredE") as Uint8Array ]).toEqual([ 3 ]));
+            expect(failing.map(storedContent)).toEqual([ "", "", "", "" ]);
+
+            config.blobs = Object.fromEntries(failing.map((blobId) => [ blobId, new Uint8Array([ 4 ]) ]));
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(failing.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                .toEqual(failing.map(() => [ 4 ])));
+        });
+
+        it("stops the pass at a connection-level error and leaves the other stubs for the next run", async () => {
+            config.blobs = Object.fromEntries(stubIds.map((blobId) => [ blobId, new Error("Request to GET /api/sync/blobs failed, error: connect ECONNREFUSED") ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests().length).toBeGreaterThan(0));
             await new Promise((resolve) => setTimeout(resolve, 20));
-            expect(blobRequests()).toHaveLength(DEFERRED_BLOB_CONCURRENCY);
+            expect(blobRequests().length).toBeLessThanOrEqual(DEFERRED_BLOB_CONCURRENCY);
             expect(stubIds.map(storedContent)).toEqual(stubIds.map(() => ""));
         });
 

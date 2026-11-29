@@ -211,6 +211,31 @@ function readPositiveInt(value: unknown) {
 }
 
 /**
+ * Answers the stored size of each blob in `blobIds`, so a client can download its deferred blobs
+ * smallest first. A blob that is missing or holds no content is left out. `LENGTH()` reads a blob's
+ * size without loading its content; for text it counts characters, which is close enough to order by.
+ */
+function getBlobSizes(req: Request) {
+    const { blobIds } = req.body ?? {};
+    if (!Array.isArray(blobIds) || !blobIds.every((blobId) => typeof blobId === "string")) {
+        throw new ValidationError("Expected 'blobIds' to be a list of blob IDs.");
+    }
+
+    const sizes: Record<string, number> = {};
+    for (let offset = 0; offset < blobIds.length; offset += 500) {
+        const batch = blobIds.slice(offset, offset + 500);
+        const rows = getSql().getRows<{ blobId: string; size: number }>(
+            `SELECT blobId, LENGTH(content) AS size FROM blobs WHERE blobId IN (${batch.map(() => "?").join(",")}) AND LENGTH(content) > 0`,
+            batch
+        );
+        for (const { blobId, size } of rows) {
+            sizes[blobId] = size;
+        }
+    }
+    return sizes;
+}
+
+/**
  * Serves the stored content of a blob as raw bytes, for blobs a pull deferred. Protected content
  * goes out encrypted, as stored. A blob that is missing or holds no content answers 404: content
  * that is genuinely empty has the fixed `EMPTY_BLOB_ID` and is never requested.
@@ -335,6 +360,7 @@ export default {
     forceFullSync,
     getChanged,
     getBlob,
+    getBlobSizes,
     update,
     getStats,
     syncFinished,

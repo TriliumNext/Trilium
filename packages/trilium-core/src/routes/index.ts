@@ -253,6 +253,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     route(GET, "/api/sync/check", [checkApiAuth], syncApiRoute.checkSync, apiResultHandler);
     route(GET, "/api/sync/changed", [checkApiAuth], syncApiRoute.getChanged, apiResultHandler);
     route(GET, "/api/sync/blobs/:blobId", [checkApiAuth], syncApiRoute.getBlob);
+    route(PST, "/api/sync/blob-sizes", [checkApiAuth], syncApiRoute.getBlobSizes, apiResultHandler);
     route(PUT, "/api/sync/update", [checkApiAuth], syncApiRoute.update, apiResultHandler);
     route(PST, "/api/sync/finished", [checkApiAuth], syncApiRoute.syncFinished, apiResultHandler);
     route(PST, "/api/sync/check-entity-changes", [checkApiAuth], syncApiRoute.checkEntityChanges, apiResultHandler);

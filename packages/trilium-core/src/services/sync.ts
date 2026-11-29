@@ -474,6 +474,10 @@ let deferredBlobDownloadRunning = false;
  * under the same `blobId`, so the content is written without an entity change, and only into a row
  * that is still a stub. A device with a blob size limit never asks for deferral, and its stubs
  * stay stubs.
+ *
+ * The smallest blobs go first, so most of the content arrives early. A blob whose download fails or
+ * stalls is skipped and stays a stub for the next pass; any other error means the sync server is out
+ * of reach, and ends the pass.
  */
 async function downloadDeferredBlobs(syncContext: SyncContext) {
     if (deferredBlobDownloadRunning || getMaxBlobContentSize() > 0) {
@@ -487,23 +491,25 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
     let downloadedBytes = 0;
 
     try {
-        const blobIds = getSql()
+        const stubIds = getSql()
             .getColumn<string>("SELECT blobId FROM blobs WHERE LENGTH(content) = 0 AND blobId != ?", [ EMPTY_BLOB_ID ])
             .filter((blobId) => !unavailableBlobIds.has(blobId));
 
-        if (blobIds.length === 0) {
+        if (stubIds.length === 0) {
             return;
         }
 
-        log.info(`Downloading ${blobIds.length} deferred blob(s).`);
+        log.info(`Downloading ${stubIds.length} deferred blob(s).`);
 
+        const blobIds = await orderBySize(syncContext, stubIds);
         let nextIndex = 0;
-        let failure: unknown = null;
+        let connectionError: unknown = null;
+        const failures: string[] = [];
 
-        // Each worker takes the next blob once its previous one is written; after a failure, none
-        // takes another, and the ones in flight finish.
+        // Each worker takes the next blob once its previous one is written. After a connection
+        // error none takes another, and the ones in flight finish.
         const worker = async () => {
-            while (failure === null && nextIndex < blobIds.length) {
+            while (connectionError === null && nextIndex < blobIds.length) {
                 const blobId = blobIds[nextIndex++];
                 try {
                     const content = await downloadBlob(syncContext, blobId);
@@ -516,14 +522,21 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
                     downloadedCount++;
                     downloadedBytes += content.byteLength;
                 } catch (e: unknown) {
-                    failure ??= e;
+                    if (isFailureOfThisBlob(e)) {
+                        failures.push(`${blobId} (${e.message})`);
+                    } else {
+                        connectionError ??= e;
+                    }
                 }
             }
         };
         await Promise.all(Array.from({ length: Math.min(DEFERRED_BLOB_CONCURRENCY, blobIds.length) }, worker));
 
-        if (failure !== null) {
-            const message = failure instanceof Error ? failure.message : String(failure);
+        if (failures.length > 0) {
+            log.info(`Could not download ${failures.length} deferred blob(s), they follow after the next sync: ${failures.slice(0, 5).join(", ")}${failures.length > 5 ? ", …" : ""}`);
+        }
+        if (connectionError !== null) {
+            const message = connectionError instanceof Error ? connectionError.message : String(connectionError);
             log.info(`Stopped downloading deferred blobs, the rest follow after the next sync: ${message}`);
         }
     } finally {
@@ -535,17 +548,45 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
     }
 }
 
-/** The stored content of a blob from `GET /api/sync/blobs/:blobId`, or `null` when the server has none. */
+/**
+ * Sorts `blobIds` by the sizes `POST /api/sync/blob-sizes` reports, smallest first, blobs of unknown
+ * size last. Without an answer, the order stays as it is.
+ */
+async function orderBySize(syncContext: SyncContext, blobIds: string[]) {
+    try {
+        const sizes = await syncRequest<Record<string, number>>(syncContext, "POST", "/api/sync/blob-sizes", { blobIds }) ?? {};
+        const sizeOf = (blobId: string) => sizes[blobId] ?? Number.MAX_SAFE_INTEGER;
+        return [ ...blobIds ].sort((a, b) => sizeOf(a) - sizeOf(b));
+    } catch (e: unknown) {
+        getLog().info(`Downloading deferred blobs in stored order, their sizes are not available: ${e instanceof Error ? e.message : String(e)}`);
+        return blobIds;
+    }
+}
+
+/**
+ * The stored content of a blob from `GET /api/sync/blobs/:blobId`, or `null` when the server has none.
+ * The sync timeout limits how long the response may stop arriving rather than how long it may take,
+ * so a large blob on a slow but working link can finish.
+ */
 function downloadBlob(syncContext: SyncContext, blobId: string) {
-    const timeout = syncOptions.getSyncTimeout();
-    return timeLimit(request.exec<Uint8Array | null>({
+    return request.exec<Uint8Array | null>({
         method: "GET",
         url: `${syncOptions.getSyncServerHost()}/api/sync/blobs/${encodeURIComponent(blobId)}`,
         cookieJar: syncContext.cookieJar,
-        timeout,
+        timeout: 0,
+        idleTimeout: syncOptions.getSyncTimeout(),
         proxy: proxyToggle ? syncOptions.getSyncProxy() : null,
         responseType: "bytes"
-    }), timeout);
+    });
+}
+
+/**
+ * Whether a download failed because of that blob alone: the server answered with an error, or the
+ * response stopped arriving. Anything else, such as a refused or reset connection, reaches every
+ * blob alike. Checked by name, so an error class loaded twice still counts.
+ */
+function isFailureOfThisBlob(e: unknown): e is Error {
+    return e instanceof Error && (e.name === "RequestStatusError" || e.name === "RequestStallError");
 }
 
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number): Promise<ChangesResponse> {
