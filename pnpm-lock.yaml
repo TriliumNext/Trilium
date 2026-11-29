@@ -760,8 +760,8 @@ importers:
         specifier: 9.1.0
         version: 9.1.0(supports-color@7.2.0)
       i18next-fs-backend:
-        specifier: 2.7.0
-        version: 2.7.0
+        specifier: 2.7.3
+        version: 2.7.3
       image-type:
         specifier: 6.1.0
         version: 6.1.0(supports-color@7.2.0)
@@ -7923,8 +7923,8 @@ packages:
     resolution: {integrity: sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==}
     engines: {node: '>= 20'}
 
-  i18next-fs-backend@2.7.0:
-    resolution: {integrity: sha512-CUfthmimGMcpLujpZXrVl3aF2Ra/cdYhoA0Ep+PckOk0N8jhwGGDNsrB2WM5CR4i66nYQPJoWR8YzsUrohuqKw==}
+  i18next-fs-backend@2.7.3:
+    resolution: {integrity: sha512-VEiKwfe4CYKh2LCOtdEWAIS63Z2Gyus22HDHzuiRzeTqArewBXNOJrX5G8WOZxm9qE1BNj0ejiqPirQoST8DtQ==}
 
   i18next-http-backend@4.1.0:
     resolution: {integrity: sha512-OY3KA8s6WUfUCviw+6VA79148bYaws+FEOZD6MNeZ8Tw1ocfu1j1Qp3ROYNMikzNv1gyTBgzHbWMP/rfZDSp1g==}
@@ -20163,7 +20163,7 @@ snapshots:
       - kerberos
       - supports-color
 
-  i18next-fs-backend@2.7.0: {}
+  i18next-fs-backend@2.7.3: {}
 
   i18next-http-backend@4.1.0: {}
 
