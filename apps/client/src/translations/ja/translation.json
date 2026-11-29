@@ -5509,6 +5509,11 @@
     "color_light_blue": "ライトブルー",
     "duplicate_selection": "複製",
     "delete_selection": "削除",
-    "insert_note": "ノート..."
+    "insert_note": "ノート...",
+    "insert_note_title": "用紙上にノートを表示",
+    "insert_note_self": "手書きノート自身を表示することはできません。",
+    "annotate_failed": "PDF \"{{title}}\" を注釈用として開くことができませんでした。",
+    "open_note_box": "新しいタブでノートを開く",
+    "delete_note_box": "ノートを削除"
   }
 }
