@@ -15,9 +15,12 @@ import type {
     NotificationChannelTestResponse, NotificationDeliveryClaimRequest,
     NotificationDeliveryClaimResponse, NotificationDeliveryResultRequest,
     NotificationEmailCheckResponse, NotificationEmailDeleteRequest, NotificationEmailHostView,
-    NotificationEmailOAuthState, NotificationEmailPutRequest, NotificationEmailView,
-    NotificationForwardingResumeRequest, WebSocketMessage
+    NotificationEmailOAuthStartRequest, NotificationEmailOAuthState, NotificationEmailPutRequest,
+    NotificationEmailView, NotificationForwardingResumeRequest, WebSocketMessage
 } from "@triliumnext/commons";
+import {
+    EMAIL_OAUTH_CALLBACK_PATH
+} from "@triliumnext/commons/src/lib/notification_channel_email.js";
 import {
     NOTIFICATION_DELIVERY_DEADLINE_MS
 } from "@triliumnext/commons/src/lib/notification_channels.js";
@@ -212,10 +215,19 @@ export async function getEmailSignIn(channelId: string) {
         undefined, undefined, SILENT_REFUSALS));
 }
 
-/** Starts a sign-in with the stored OAuth settings, by the flow that the backend runs here. */
+/**
+ * Starts a sign-in with the stored OAuth settings, by the flow that the backend runs here, with
+ * the path of the page for a sign-in by redirect.
+ */
 export async function startEmailSignIn(channelId: string) {
+    const body: NotificationEmailOAuthStartRequest = { path: getPagePath() };
     return await request(() => server.postWithSilentErrors<NotificationEmailOAuthState>(
-        oauthUrl(channelId)));
+        oauthUrl(channelId), body));
+}
+
+/** The address that a sign-in by redirect returns to, which the user registers at the provider. */
+export function getEmailRedirectAddress() {
+    return `${location.origin}${getPagePath()}${EMAIL_OAUTH_CALLBACK_PATH}`;
 }
 
 /** Cancels the sign-in in progress of an email channel. */
@@ -325,6 +337,11 @@ function emailUrl(channelId: string) {
 
 function oauthUrl(channelId: string) {
     return `${emailUrl(channelId)}/oauth`;
+}
+
+/** The path that serves the page: `""` at the root of the host, `/trilium` below one. */
+function getPagePath() {
+    return new URL(".", location.href).pathname.replace(/\/$/, "");
 }
 
 /** Logs a failure by a fixed text and its code: nothing of a delivery reaches the log. */

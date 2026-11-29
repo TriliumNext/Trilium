@@ -99,6 +99,10 @@ const CANCEL_SIGN_IN = `DELETE ${EMAIL_ROUTE}/oauth/pending`;
 const SIGN_OUT = `DELETE ${EMAIL_ROUTE}/oauth`;
 const SIGNED_IN_AT = "2026-11-29 10:00:00.000Z";
 const BROWSER_SIGN_IN = { status: "pending", flow: "loopback", isChecking: false };
+const AUTHORIZATION_URL = "https://accounts.google.com/o/oauth2/v2/auth?state=s1";
+const REDIRECT_SIGN_IN = {
+    status: "pending", flow: "redirect", isChecking: false, authorizationUrl: AUTHORIZATION_URL
+};
 /** An OAuth channel at Google that is not signed in. */
 const SIGNED_OUT = makeOAuthEmailSettings({ isSignedIn: false, signedInAt: undefined },
     { isAccepted: false });
@@ -637,7 +641,7 @@ describe("an email channel with OAuth 2.0", () => {
 
             await act(async () => button(dialog, "start-email-sign-in")?.click());
             await settle();
-            expect(bodies(START_SIGN_IN)).toEqual([ undefined ]);
+            expect(bodies(START_SIGN_IN)).toEqual([ { path: "" } ]);
             expect(signInState(dialog)).toContain("notification_channels.email_sign_in_browser");
             expect(button(dialog, "start-email-sign-in")).toBeNull();
             expect(button(dialog, "cancel-email-sign-in")).not.toBeNull();
@@ -707,6 +711,66 @@ describe("an email channel with OAuth 2.0", () => {
         expect(dialog.querySelector("a.email-device-address")).toBeNull();
         expect(dialog.querySelector(".email-device-address")?.textContent)
             .toBe("javascript:alert(1)");
+    });
+
+    it("signs in by redirect on a server under a path: names the address to register, opens "
+        + "the provider in a new tab, and follows the sign-in to its end", async () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        const page = location.href;
+        setPageUrl("https://notes.example.com/trilium/#root/abc");
+        try {
+            backend.state.routes[GET_EMAIL] = answersInTurn(SIGNED_OUT, makeOAuthEmailSettings());
+            backend.state.routes[GET_SIGN_IN] = answersInTurn(
+                { status: "none" },
+                REDIRECT_SIGN_IN,
+                { status: "signed-in", signedInAt: "2026-11-29 11:00:00.000Z" });
+            backend.state.routes[START_SIGN_IN] = REDIRECT_SIGN_IN;
+            const { dialog, onChanged } = await openDialog(makeEmailChannel());
+            expect(dialog.querySelector(".email-oauth-registration")?.textContent).toBe(
+                "notification_channels.email_oauth_register_redirect {\"address\":\"https://"
+                + "notes.example.com/trilium/api/notification-channels/oauth/callback\"}");
+
+            await act(async () => button(dialog, "start-email-sign-in")?.click());
+            await settle();
+            expect(bodies(START_SIGN_IN)).toEqual([ { path: "/trilium" } ]);
+            expect(open).toHaveBeenCalledWith(AUTHORIZATION_URL, "_blank", "noopener,noreferrer");
+            expect(signInState(dialog)).toContain("notification_channels.email_sign_in_redirect");
+            const link = dialog.querySelector<HTMLAnchorElement>("a.email-redirect-link");
+            expect(link?.href).toBe(AUTHORIZATION_URL);
+            expect(link?.target).toBe("_blank");
+            expect(link?.rel).toBe("noopener noreferrer");
+            expect(link?.textContent).toBe("notification_channels.email_sign_in_open_page");
+            expect(button(dialog, "cancel-email-sign-in")).not.toBeNull();
+
+            await nextPoll();
+            expect(dialog.querySelector("a.email-redirect-link")).not.toBeNull();
+            await nextPoll();
+            expect(onChanged).toHaveBeenCalledTimes(1);
+            expect(signInState(dialog)).toContain("notification_channels.email_signed_in");
+            expect(open).toHaveBeenCalledTimes(1);
+        } finally {
+            setPageUrl(page);
+        }
+    });
+
+    it("opens no provider's page that is not https, or for a start that failed", async () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        const unsafe = { ...REDIRECT_SIGN_IN, authorizationUrl: "javascript:alert(1)" };
+        backend.state.routes[GET_EMAIL] = SIGNED_OUT;
+        backend.state.routes[GET_SIGN_IN] = { status: "none" };
+        backend.state.routes[START_SIGN_IN] = answersInTurn(
+            { status: "failed", failure: "network" }, unsafe);
+        const { dialog } = await openDialog(makeEmailChannel());
+        await act(async () => button(dialog, "start-email-sign-in")?.click());
+        await settle();
+        expect(dialog.querySelector(".email-sign-in-failure")?.textContent)
+            .toBe("notification_channels.email_sign_in_failures.network");
+
+        await act(async () => button(dialog, "start-email-sign-in")?.click());
+        await settle();
+        expect(signInState(dialog)).toContain("notification_channels.email_sign_in_redirect");
+        expect(dialog.querySelector(".email-redirect-link")).toBeNull();
+        expect(open).not.toHaveBeenCalled();
     });
 
     it("signs out, cancels a sign-in, and explains a refused request", async () => {
@@ -802,8 +866,10 @@ describe("an email channel with OAuth 2.0", () => {
             expect(notes?.textContent)
                 .toContain("notification_channels.email_oauth_key_unprotected");
             expect(google.querySelector(".plain-http-secret-notice")).not.toBeNull();
-            // On a server, the dialog names no address to register for Google.
-            expect(google.querySelector(".email-oauth-registration")).toBeNull();
+            // On a server, Google redirects to the callback of the server.
+            expect(google.querySelector(".email-oauth-registration")?.textContent).toBe(
+                "notification_channels.email_oauth_register_redirect {\"address\":"
+                + `"${location.origin}/api/notification-channels/oauth/callback"}`);
             document.body.innerHTML = "";
 
             (window as { electronApi?: unknown }).electronApi = {};
@@ -957,6 +1023,11 @@ async function close({ dialog, container, onClosed }: Awaited<ReturnType<typeof 
     await settle();
     expect(onClosed).toHaveBeenCalled();
     act(() => render(null, container));
+}
+
+/** Moves the page to another address, as a server under a path of its host serves it. */
+function setPageUrl(url: string) {
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(url);
 }
 
 /** Lets the requests and the renders in progress end, also under fake timers. */

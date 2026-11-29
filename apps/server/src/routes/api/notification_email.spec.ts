@@ -13,8 +13,19 @@ import fs from "fs";
 import supertest from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { oauthBody, storeTokens } from "../../../spec/support/email_oauth.js";
-import { SPEC_MAIL_CA } from "../../../spec/support/smtp_certificates.js";
+import {
+    deferred,
+    OAUTH_USER,
+    oauthBody,
+    providerHosts,
+    storeTokens,
+    tokenAnswer
+} from "../../../spec/support/email_oauth.js";
+import {
+    PROVIDER_CERTIFICATE,
+    SPEC_MAIL_CA,
+    SPEC_PROVIDER_CA
+} from "../../../spec/support/smtp_certificates.js";
 import { ScriptedSmtpServer } from "../../../spec/support/smtp_server.js";
 
 // The keyring and the files of the app live in a folder of their own.
@@ -81,10 +92,13 @@ import { registerEmailChannelType } from "../../services/notifications/email/ind
 import { resetSignIns } from "../../services/notifications/email/oauth_sign_in.js";
 import { setSpecOptions } from "../../services/notifications/email/smtp_client.js";
 import { registerLoopbackFlow } from "../../services/oauth/loopback.js";
+import notificationEmailRoute from "./notification_email.js";
 
 const USER = "alerts@example.com";
 const PASSWORD = "app-password-secret";
 const HOST_PATH = "/api/notification-channels/email-host";
+const ORIGIN = "https://notes.example.com";
+const CALLBACK_PATH = "/api/notification-channels/oauth/callback";
 
 let app: Application;
 let agent: ReturnType<typeof supertest.agent>;
@@ -574,6 +588,199 @@ describe("the settings routes of an email channel", () => {
                 { timeout: 10_000 });
                 expect(safeFetch).not.toHaveBeenCalled();
             });
+
+        it("start a sign-in by redirect for Google at the path of the page, and refuse one "
+            + "without an origin or with a path outside the grammar", async () => {
+            const channelId = await addOAuthChannelThroughRoute("google");
+            const started = await redirectStart(channelId, "/trilium").expect(200);
+            expect(started.body).toMatchObject({
+                status: "pending", flow: "redirect", isChecking: false
+            });
+            expect(redirectUriOf(started.body)).toBe(`${ORIGIN}/trilium${CALLBACK_PATH}`);
+            const root = await oauthRequest("post", channelId)
+                .set("Origin", "http://localhost:8080").send({}).expect(200);
+            expect(redirectUriOf(root.body)).toBe(`http://localhost:8080${CALLBACK_PATH}`);
+            const longest = `/${"p".repeat(199)}`;
+            const deep = await redirectStart(channelId, longest).expect(200);
+            expect(redirectUriOf(deep.body)).toBe(`${ORIGIN}${longest}${CALLBACK_PATH}`);
+
+            for (const request of [
+                oauthRequest("post", channelId).send({ path: "/trilium" }),
+                oauthRequest("post", channelId).set("Origin", "null").send({ path: "" }),
+                redirectStart(channelId, `${longest}p`),
+                redirectStart(channelId, "/trilium/../admin"),
+                redirectStart(channelId, "/trilium/")
+            ]) {
+                const answer = await request;
+                expect({ status: answer.status, body: answer.body })
+                    .toEqual({ status: 400, body: { code: "invalid-input" } });
+            }
+            expect(safeFetch).not.toHaveBeenCalled();
+        });
+
+        it("complete a sign-in by redirect after a 303 with no-store, and send a test with it",
+            async () => {
+                useProviderServer();
+                const created = await agent.post("/api/notification-channels")
+                    .set("x-csrf-token", csrfToken).send({ type: "email", title: "Mail" })
+                    .expect(200);
+                const { channelId } = created.body.channel;
+                await change("put", channelId, {
+                    ...oauthBody({ provider: "google" }), expected: await versionOf(channelId)
+                }).expect(200);
+                const { state: signInState } = await startRedirect(channelId);
+                const exchange = deferred<Response>();
+                safeFetch.mockReturnValue(exchange.promise);
+
+                expectRedirect(await callback({ state: signInState, code: "code-1" }));
+                // The answer came before the token request ended.
+                await vi.waitFor(() => expect(safeFetch).toHaveBeenCalledTimes(1));
+                expect(await state(channelId)).toMatchObject({ status: "pending" });
+                exchange.resolve(tokenAnswer());
+                await waitForSignIn(channelId);
+
+                const done = await agent.get("/api/notification-channels/oauth/done")
+                    .expect(200);
+                expect(done.headers["content-type"]).toMatch(/^text\/html/);
+                expect(done.text).toContain("You can close this tab.");
+
+                await enableChannel(channelId);
+                const test = await agent.post(`/api/notification-channels/${channelId}/test`)
+                    .set("x-csrf-token", csrfToken).expect(200);
+                expect(test.body).toEqual({ code: "sent" });
+                expect(smtp.sessions.at(-1)?.authentications).toEqual(
+                    [ { mechanism: "XOAUTH2", user: OAUTH_USER, secret: "access-2" } ]);
+            });
+
+        it("answer every callback with the same redirect, and change nothing for an unknown, a "
+            + "foreign or a used state, without a session, or after a change", async () => {
+            const channelId = await addOAuthChannelThroughRoute("google");
+            const first = await startRedirect(channelId);
+            const other = supertest.agent(app);
+            await other.post("/login").send({ password: "demo1234" }).expect(302);
+            for (const request of [
+                agent.get(callbackPath({ state: "f".repeat(32), code: "code-1" })),
+                other.get(callbackPath({ state: first.state, code: "code-1" })),
+                supertest(app).get(callbackPath({ state: first.state, code: "code-1" })),
+                agent.get(`${CALLBACK_PATH}?state=${first.state}&state=${first.state}&code=c`),
+                agent.get(CALLBACK_PATH)
+            ]) {
+                expectRedirect(await request.redirects(0));
+            }
+            expect(safeFetch).not.toHaveBeenCalled();
+            expect(await state(channelId)).toMatchObject({ status: "pending", flow: "redirect" });
+
+            expectRedirect(await callback({ state: first.state, error: "access_denied" }));
+            await vi.waitFor(async () => expect(await state(channelId))
+                .toEqual({ status: "failed", failure: "declined" }));
+
+            // A state is used once, also while its exchange runs.
+            const second = await startRedirect(channelId);
+            const exchange = deferred<Response>();
+            safeFetch.mockReturnValue(exchange.promise);
+            expectRedirect(await callback({ state: second.state, code: "code-1" }));
+            await vi.waitFor(() => expect(safeFetch).toHaveBeenCalledTimes(1));
+            expectRedirect(await callback({ state: second.state, code: "code-2" }));
+            exchange.resolve(tokenAnswer({ error: "invalid_grant" }, 400));
+            await vi.waitFor(async () => expect(await state(channelId))
+                .toEqual({ status: "failed", failure: "exchange" }));
+            expect(safeFetch).toHaveBeenCalledTimes(1);
+
+            const third = await startRedirect(channelId);
+            await change("put", channelId, { message: { subjectLine: "Alerts" },
+                expected: await versionOf(channelId) }).expect(200);
+            expectRedirect(await callback({ state: third.state, code: "code-3" }));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(safeFetch).toHaveBeenCalledTimes(1);
+            expect(await state(channelId)).toEqual({ status: "none" });
+        });
+
+        it("bind a sign-in by redirect to every request while authentication is off",
+            async () => {
+                useProviderServer();
+                const channelId = await addOAuthChannelThroughRoute("google");
+                safeFetch.mockResolvedValue(tokenAnswer());
+                config.General.noAuthentication = true;
+                refreshAuth();
+                try {
+                    const browser = supertest.agent(app);
+                    const token = (await browser.get("/bootstrap").expect(200)).body.csrfToken;
+                    const started = await browser.post(`${pathOf(channelId)}/oauth`)
+                        .set("x-csrf-token", token).set("Origin", ORIGIN).send({ path: "" })
+                        .expect(200);
+                    const signInState = new URL(started.body.authorizationUrl)
+                        .searchParams.get("state") ?? "";
+                    expectRedirect(await supertest(app).get(callbackPath(
+                        { state: signInState, code: "code-1" })).redirects(0));
+                    await waitForSignIn(channelId);
+                } finally {
+                    config.General.noAuthentication = false;
+                    refreshAuth();
+                }
+            });
+
+        it("write no line of the log that holds the code or the state of a callback",
+            async () => {
+                const lines = spyOnLogEntries();
+                useProviderServer();
+                const channelId = await addOAuthChannelThroughRoute("google");
+                const signedIn = await startRedirect(channelId);
+                safeFetch.mockResolvedValue(tokenAnswer());
+                expectRedirect(await callback({ state: signedIn.state, code: "code-succeeds" }));
+                await waitForSignIn(channelId);
+
+                const refused = await startRedirect(channelId);
+                safeFetch.mockResolvedValue(tokenAnswer(
+                    { error: "invalid_grant", error_description: "Bad code-refused" }, 400));
+                expectRedirect(await callback({ state: refused.state, code: "code-refused" }));
+                await vi.waitFor(async () => expect(await state(channelId))
+                    .toMatchObject({ status: "failed" }));
+
+                const unknown = "e".repeat(32);
+                expectRedirect(await callback({ state: unknown, code: "code-unknown" }));
+                const anonymous = await startRedirect(channelId);
+                expectRedirect(await supertest(app).get(callbackPath(
+                    { state: anonymous.state, code: "code-anonymous" })).redirects(0));
+                const aborted = agent.get(callbackPath(
+                    { state: anonymous.state, code: "code-aborted" }));
+                aborted.end(() => undefined);
+                aborted.abort();
+                await new Promise((resolve) => setTimeout(resolve, 100));
+
+                const text = lines();
+                // The request lines of the starts are there.
+                expect(text).toContain(`POST ${pathOf(channelId)}/oauth`);
+                for (const value of [
+                    signedIn.state, refused.state, unknown, anonymous.state, "code-succeeds",
+                    "code-refused", "code-unknown", "code-anonymous", "code-aborted"
+                ]) {
+                    expect(text).not.toContain(value);
+                }
+            });
+
+        it("catch every failure of the callback, before and after its answer", async () => {
+            const lines = spyOnLogEntries();
+            const channelId = await addOAuthChannelThroughRoute("google");
+            const { state: signInState } = await startRedirect(channelId);
+            safeFetch.mockResolvedValue(tokenAnswer());
+            const allowTry = vi.spyOn(getEmailLimits(), "allowTry").mockImplementation(() => {
+                throw new Error(`Failed at ${signInState}`);
+            });
+            expectRedirect(await callback({ state: signInState, code: "code-1" }));
+            await vi.waitFor(() => expect(allowTry).toHaveBeenCalledTimes(1));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+
+            // A request whose query cannot be read gets its answer first.
+            const res = { status: vi.fn(() => res), set: vi.fn(() => res), end: vi.fn() };
+            const req = { get query(): never {
+                throw new Error(`Failed at ${signInState}`);
+            } };
+            expect(() => notificationEmailRoute.completeEmailOAuth(req as never, res as never))
+                .not.toThrow();
+            expect(res.status).toHaveBeenCalledWith(303);
+            expect(res.end).toHaveBeenCalledTimes(1);
+            expect(lines()).not.toContain(signInState);
+        });
     });
 });
 
@@ -597,6 +804,83 @@ async function addOAuthChannelThroughRoute(provider: "google" | "microsoft" = "m
         ...oauthBody({ provider }), expected: await versionOf(channelId)
     }).expect(200);
     return channelId;
+}
+
+/** A start of a sign-in by redirect from a page under `path` of `ORIGIN`. */
+function redirectStart(channelId: string, path: string) {
+    return oauthRequest("post", channelId).set("Origin", ORIGIN).send({ path });
+}
+
+/** Starts a sign-in by redirect at the root of `ORIGIN`, and returns its `state`. */
+async function startRedirect(channelId: string) {
+    const started = await redirectStart(channelId, "").expect(200);
+    return { state: new URL(started.body.authorizationUrl).searchParams.get("state") ?? "" };
+}
+
+/** Waits for a sign-in, whose check with the mail server can be the first TLS session of a run. */
+async function waitForSignIn(channelId: string) {
+    await vi.waitFor(async () => expect(await state(channelId))
+        .toMatchObject({ status: "signed-in" }), { timeout: 10_000 });
+}
+
+function redirectUriOf(signIn: { authorizationUrl: string }) {
+    return new URL(signIn.authorizationUrl).searchParams.get("redirect_uri");
+}
+
+function callbackPath(query: Record<string, string>) {
+    return `${CALLBACK_PATH}?${new URLSearchParams(query).toString()}`;
+}
+
+/** The provider's redirect to the callback, in the session of `agent`. */
+function callback(query: Record<string, string>) {
+    return agent.get(callbackPath(query)).redirects(0);
+}
+
+/** The answer of every callback: a redirect to the page of fixed text, kept by no cache. */
+function expectRedirect(answer: supertest.Response) {
+    expect({ status: answer.status, text: answer.text }).toEqual({ status: 303, text: "" });
+    expect(answer.headers).toMatchObject({
+        "location": "done", "cache-control": "no-store", "referrer-policy": "no-referrer"
+    });
+}
+
+/** The scripted server, as the mail servers of the providers, which takes `access-2`. */
+function useProviderServer() {
+    smtp.reset({
+        isImplicitTls: true, certificate: PROVIDER_CERTIFICATE,
+        accounts: { [OAUTH_USER]: "access-2" }
+    });
+    setSpecOptions({
+        ca: [ SPEC_PROVIDER_CA ], socketTimeoutMs: 2000, greetingTimeoutMs: 2000,
+        hosts: providerHosts(smtp.port)
+    });
+}
+
+async function enableChannel(channelId: string) {
+    const { revision } = (await agent.get(`/api/notification-channels/${channelId}/review`)
+        .expect(200)).body;
+    await agent.post(`/api/notification-channels/${channelId}/enable`)
+        .set("x-csrf-token", csrfToken)
+        .send({ revision, graceTime: 0, protectedNotes: "none" })
+        .expect(200);
+}
+
+/**
+ * Collects what the log writes and the console is given, as one text. `request()` runs, so the
+ * request lines that it writes are collected.
+ */
+function spyOnLogEntries() {
+    const lines: string[] = [];
+    const collect = (...args: unknown[]) => {
+        lines.push(args.map((arg) => (arg instanceof Error ? arg.stack : String(arg))).join(" "));
+    };
+    for (const method of [ "info", "warn", "error" ] as const) {
+        vi.spyOn(getLog(), method).mockImplementation(collect);
+    }
+    for (const method of [ "log", "info", "warn", "error" ] as const) {
+        vi.spyOn(console, method).mockImplementation(collect);
+    }
+    return () => lines.join("\n");
 }
 
 /** An answer of Microsoft's device endpoint, with a message that no route answers. */

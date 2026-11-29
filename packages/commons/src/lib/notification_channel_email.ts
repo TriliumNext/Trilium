@@ -196,9 +196,23 @@ export type EmailSignInFailure = typeof EMAIL_SIGN_IN_FAILURES[number];
 
 /**
  * How a sign-in reaches the provider: a redirect to a listener of the desktop app on this
- * machine, or a code that the user enters at the provider.
+ * machine, a code that the user enters at the provider, or a redirect to the server's callback.
  */
-export type EmailSignInFlow = "loopback" | "device";
+export type EmailSignInFlow = "loopback" | "device" | "redirect";
+
+/** The path of the callback of a sign-in by redirect, below the path that serves the page. */
+export const EMAIL_OAUTH_CALLBACK_PATH = "/api/notification-channels/oauth/callback";
+/** The length of the path that serves the page, in a redirect address. */
+export const EMAIL_REDIRECT_PATH_MAX_LENGTH = 200;
+
+/**
+ * `POST /api/notification-channels/:channelId/email/oauth`. The redirect address of a sign-in by
+ * redirect is the request's `Origin`, then `path`, then {@link EMAIL_OAUTH_CALLBACK_PATH}.
+ */
+export interface NotificationEmailOAuthStartRequest {
+    /** The path that serves the page: `""` at the root of the host, `/trilium` below one. */
+    path?: string;
+}
 
 /** A device code as the dialog shows it: only what passed the checks of the backend. */
 export interface EmailDeviceCode {
@@ -223,6 +237,8 @@ export type NotificationEmailOAuthState =
         isChecking: boolean;
         /** For the device flow. */
         device?: EmailDeviceCode;
+        /** For the redirect flow: the provider's page, which the dialog opens in a new tab. */
+        authorizationUrl?: string;
     }
     | { status: "signed-in"; signedInAt: string }
     | {

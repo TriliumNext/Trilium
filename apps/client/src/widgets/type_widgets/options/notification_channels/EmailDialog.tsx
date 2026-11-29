@@ -16,9 +16,11 @@ import { t } from "../../../../services/i18n";
 import { getKeyringStatus } from "../../../../services/keyring";
 import {
     cancelEmailSignIn, changeSettings, checkEmail, createChannel, deleteEmail, editChannel,
-    getEmail, getEmailHost, getEmailSignIn, putEmail, signOutEmail, startEmailSignIn
+    getEmail, getEmailHost, getEmailRedirectAddress, getEmailSignIn, putEmail, signOutEmail,
+    startEmailSignIn
 } from "../../../../services/notification_channels";
 import { markBidiControls } from "../../../../services/notification_display";
+import { openUrlExternally } from "../../../../services/open";
 import { isElectron } from "../../../../services/utils";
 import { formatDateTime } from "../../../../utils/formatters";
 import Admonition, { PlainHttpSecretNotice } from "../../../react/Admonition";
@@ -188,7 +190,13 @@ export default function EmailDialog({
         return {
             state: signIn.state,
             onStart: () => void runSignInRequest(async () => {
-                signIn.show(await startEmailSignIn(id));
+                const started = await startEmailSignIn(id);
+                signIn.show(started);
+                // A sign-in by redirect continues at the provider, in a new tab.
+                const url = started.status === "pending" ? started.authorizationUrl : undefined;
+                if (url?.startsWith("https://")) {
+                    openUrlExternally(url);
+                }
             }),
             onCancel: () => void runSignInRequest(async () => {
                 signIn.show(await cancelEmailSignIn(id));
@@ -705,7 +713,6 @@ function OAuthFields(props: SignInCardProps) {
     const stored = view?.signIn?.method === "oauth2" ? view.signIn : undefined;
     const isSecretKept = !isReplacing && !!stored?.hasClientSecret;
     const canSignIn = !!stored && !isReplacing && !edit.clientSecret;
-    const registration = getRegistrationText(edit.provider, isElectron());
     const notes = getOAuthNotes(edit.provider, isKeyUnprotected, host.runsBackendScripts);
 
     return <>
@@ -782,11 +789,9 @@ function OAuthFields(props: SignInCardProps) {
                 />
             </OptionCardSection>
         )}
-        {registration && (
-            <CardSection className="email-oauth-registration">
-                <Admonition type="note">{registration}</Admonition>
-            </CardSection>
-        )}
+        <CardSection className="email-oauth-registration">
+            <Admonition type="note">{getRegistrationText(edit.provider, isElectron())}</Admonition>
+        </CardSection>
         {isReplacing && view?.isSet && (
             <CardSection className="email-sign-in-again">
                 <Admonition type="note">
@@ -898,10 +903,34 @@ function PendingSignIn({ state }: { state: PendingState }) {
     if (state.device) {
         return <DeviceCode device={state.device} />;
     }
+    if (state.authorizationUrl) {
+        return <RedirectSignIn authorizationUrl={state.authorizationUrl} />;
+    }
     return (
         <p className="email-sign-in-status">
             <LoadingSpinner /> {t("notification_channels.email_sign_in_browser")}
         </p>
+    );
+}
+
+/** A sign-in at the provider in a new tab, with a link for a browser that blocked the tab. */
+function RedirectSignIn({ authorizationUrl }: { authorizationUrl: string }) {
+    return (
+        <div className="email-redirect">
+            <p className="email-sign-in-status">
+                <LoadingSpinner /> {t("notification_channels.email_sign_in_redirect")}
+            </p>
+            {authorizationUrl.startsWith("https://") && (
+                <a
+                    className="tn-link external email-redirect-link"
+                    href={authorizationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    {t("notification_channels.email_sign_in_open_page")}
+                </a>
+            )}
+        </div>
     );
 }
 
@@ -997,12 +1026,16 @@ function getOAuthNotes(
 }
 
 /**
- * What to register at the provider for the sign-in that this device runs: the loopback address of
- * the desktop app, or the public client flows of the device code. `null` where nothing is needed.
+ * What to register at the provider for the sign-in that this device runs: the client of the
+ * desktop app, the loopback address, the callback of a server, or the public client flows of the
+ * device code.
  */
 function getRegistrationText(provider: EmailOAuthProvider, isDesktop: boolean) {
     if (provider === "google") {
-        return isDesktop ? t("notification_channels.email_oauth_google_desktop") : null;
+        return isDesktop
+            ? t("notification_channels.email_oauth_google_desktop")
+            : t("notification_channels.email_oauth_register_redirect",
+                { address: getEmailRedirectAddress() });
     }
     return isDesktop
         ? t("notification_channels.email_oauth_register_loopback", { address: LOOPBACK_ADDRESS })

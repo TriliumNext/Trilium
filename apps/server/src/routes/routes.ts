@@ -140,6 +140,11 @@ function register(app: express.Application) {
         notificationEmailRoute.cancelEmailOAuth);
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth",
         notificationEmailRoute.signOutEmail);
+    // A navigation of the browser, which checks its session itself and writes its own answer.
+    asyncRoute(GET, "/api/notification-channels/oauth/callback", [],
+        notificationEmailRoute.completeEmailOAuth);
+    asyncRoute(GET, "/api/notification-channels/oauth/done", [],
+        notificationEmailRoute.showEmailOAuthDone);
 
     // The keyring, and the secrets of backend scripts. A confirmation can check the password.
     asyncApiRoute(GET, "/api/keyring/status", keyringRoute.getStatus);

@@ -7,12 +7,17 @@
  * and sends nothing. `.../oauth` reads, starts, cancels and ends a sign-in with OAuth 2.0. A
  * channel that does not exist or is not an email channel is `not-found`.
  * `GET /api/notification-channels/email-host` returns what the host allows every email channel.
+ * `GET /api/notification-channels/oauth/callback` completes a sign-in by redirect.
  */
-import { getKeyring } from "@triliumnext/core";
+import { getKeyring, utils } from "@triliumnext/core";
 import { getDefinition } from "@triliumnext/core/src/services/notifications/channels/records.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
+import type { Request, Response } from "express";
+import { t } from "i18next";
 
+import config from "../../services/config.js";
 import { isInternalElectronRequest } from "../../services/electron_request.js";
+import { isInteractiveSession } from "../../services/login_session.js";
 import { withKeyringCodes } from "../../services/notifications/channel_secrets.js";
 import {
     ChangeRefusal,
@@ -95,18 +100,72 @@ function getEmailOAuth(req: ChannelRequest) {
 }
 
 /**
- * Starts a sign-in with the stored OAuth settings, without a body: the loopback flow for the
- * window of the desktop app, the device flow of Microsoft elsewhere.
+ * `{ path? }`: starts a sign-in with the stored OAuth settings: the loopback flow for the window
+ * of the desktop app, and elsewhere the device flow of Microsoft or a redirect of Google to the
+ * callback, at the request's `Origin` and the path of the page.
  */
 function startEmailOAuth(req: ChannelRequest) {
     return answer(req, async () => {
         const { channelId } = req.params;
-        checkEmptyBody(req.body);
-        checkChannel(channelId);
-        const { startSignIn } = await import(
+        const { parseStartPath, startSignIn } = await import(
             "../../services/notifications/email/oauth_sign_in.js");
-        return await startSignIn(channelId, isInternalElectronRequest(req));
+        const path = parseStartPath(req.body);
+        checkChannel(channelId);
+        return await startSignIn(channelId, isInternalElectronRequest(req),
+            { origin: req.get("Origin"), path, session: getSessionBinding(req) });
     });
+}
+
+/**
+ * The provider's redirect of a sign-in. Answers at once with a redirect to a page of fixed text,
+ * then completes the sign-in. Writes its own answer and catches every error, so that nothing of
+ * its address reaches the log.
+ */
+function completeEmailOAuth(req: Request, res: Response) {
+    try {
+        res.status(303).set({
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            Location: "done"
+        }).end();
+        const { state, code, error } = req.query;
+        const callback = {
+            state: toText(state), code: toText(code), error: toText(error),
+            session: getSessionBinding(req)
+        };
+        import("../../services/notifications/email/oauth_sign_in.js")
+            .then(({ completeRedirect }) => completeRedirect(callback))
+            .catch(() => undefined);
+    } catch {
+        // Nothing of the request is logged.
+    }
+}
+
+/** The page that the callback leads to: a fixed text, which holds nothing of the request. */
+function showEmailOAuthDone(_req: Request, res: Response) {
+    const title = utils.escapeHtml(t("notifications.email-sign-in-page-title"));
+    const text = utils.escapeHtml(t("notifications.email-sign-in-page"));
+    res.status(200).set("Cache-Control", "no-store").type("html").send(
+        `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head>`
+        + `<body style="font-family: sans-serif; padding: 2rem; text-align: center;">`
+        + `<p>${text}</p>`
+        + `<script>setTimeout(() => window.close(), 1500);</script></body></html>`);
+}
+
+/**
+ * The session that a sign-in by redirect is bound to: the logged-in session of the request, one
+ * for every request while authentication is off, or `null`.
+ */
+function getSessionBinding(req: Request): string | null {
+    if (isInteractiveSession(req.session)) {
+        return `session:${req.sessionID}`;
+    }
+    return config.General.noAuthentication === true ? "no-authentication" : null;
+}
+
+/** A parameter of the query that is one text. */
+function toText(value: unknown) {
+    return typeof value === "string" ? value : undefined;
 }
 
 /** Cancels a pending sign-in. */
@@ -228,5 +287,7 @@ export default {
     getEmailOAuth,
     startEmailOAuth,
     cancelEmailOAuth,
-    signOutEmail
+    signOutEmail,
+    completeEmailOAuth,
+    showEmailOAuthDone
 };

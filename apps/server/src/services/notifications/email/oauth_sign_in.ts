@@ -3,17 +3,20 @@
  *
  * The sign-ins of the email channels with OAuth 2.0. A sign-in in progress lives in memory: one
  * per channel, five in the process, ten minutes, or as long as a device code lasts up to fifteen.
- * It runs the loopback flow of the desktop app or the device flow of Microsoft, checks the new
- * token with the mail server, and writes the tokens while it is still current: the pending
- * sign-in of its channel, in the same installation of the keyring, for the same
- * `settingsRevision`. A change of the settings, a sign-out, a new sign-in, a restore and a reset
- * cancel it, and a restart forgets it. A check that has begun runs to its end.
+ * It runs the loopback flow of the desktop app, the device flow of Microsoft, or the redirect to
+ * the server's callback for Google, checks the new token with the mail server, and writes the
+ * tokens while it is still current: the pending sign-in of its channel, in the same installation
+ * of the keyring, for the same `settingsRevision`. A change of the settings, a sign-out, a new
+ * sign-in, a restore and a reset cancel it, and a restart forgets it. A check that has begun runs
+ * to its end.
  */
-import type {
-    EmailDeviceCode,
-    EmailSignInFailure,
-    EmailSignInFlow,
-    NotificationEmailOAuthState
+import {
+    EMAIL_OAUTH_CALLBACK_PATH,
+    EMAIL_REDIRECT_PATH_MAX_LENGTH,
+    type EmailDeviceCode,
+    type EmailSignInFailure,
+    type EmailSignInFlow,
+    type NotificationEmailOAuthState
 } from "@triliumnext/commons";
 import {
     date_utils as dateUtils,
@@ -75,6 +78,8 @@ const DEVICE_HOSTS = [
 ];
 /** The address shown where the provider's one is not on its list. */
 const DEVICE_URI = "https://microsoft.com/devicelogin";
+/** Segments of the path that serves the page, in a redirect address. */
+const PAGE_PATH = /^(?:\/[A-Za-z0-9._~-]+)*$/;
 
 interface SignIn {
     id: string;
@@ -89,6 +94,33 @@ interface SignIn {
     timer: ReturnType<typeof setTimeout>;
     isChecking: boolean;
     device?: EmailDeviceCode;
+    redirect?: Redirect;
+}
+
+/** A sign-in by redirect: what its callback must bring, and what its code is exchanged with. */
+interface Redirect {
+    /** `null` once a callback used it. */
+    state: string | null;
+    session: string;
+    verifier: string;
+    redirectUri: string;
+    authorizationUrl: string;
+}
+
+/** Where a sign-in by redirect starts: the request's `Origin`, the page's path, the session. */
+export interface RedirectStart {
+    origin: unknown;
+    path: string;
+    /** The session of the request, `null` without one. */
+    session: string | null;
+}
+
+/** What the provider's redirect brings to the callback, and the session of its request. */
+export interface RedirectCallback {
+    state?: string;
+    code?: string;
+    error?: string;
+    session: string | null;
 }
 
 /** The tokens of an answer, checked. */
@@ -111,7 +143,8 @@ export function getSignInState(channelId: string): NotificationEmailOAuthState {
             status: "pending",
             flow: pending.flow,
             isChecking: pending.isChecking,
-            ...(pending.device ? { device: pending.device } : {})
+            ...(pending.device ? { device: pending.device } : {}),
+            ...(pending.redirect ? { authorizationUrl: pending.redirect.authorizationUrl } : {})
         };
     }
     const failed = failures.get(channelId);
@@ -129,16 +162,20 @@ export function getSignInState(channelId: string): NotificationEmailOAuthState {
 
 /**
  * Starts a sign-in of a channel with its stored OAuth settings, in place of the one in progress:
- * the loopback flow in the window of the desktop app, and the device flow of Microsoft elsewhere.
+ * the loopback flow in the window of the desktop app, and elsewhere the device flow of Microsoft
+ * or the redirect of Google to the server's callback.
  *
  * @param isDesktopWindow whether the request comes from the desktop's own window.
+ * @param redirect where a sign-in by redirect starts.
  * @throws NotificationError `not-found` without an entry; `invalid-input` for an entry without
- *         OAuth, one whose mail server is not its provider's, or one without a flow here;
- *         `rate-limit` past the starts or the sign-ins in progress; the code of the keyring.
+ *         OAuth, one whose mail server is not its provider's, or a redirect without a session or
+ *         an `http` or `https` origin; `rate-limit` past the starts or the sign-ins in progress;
+ *         the code of the keyring.
  */
 export async function startSignIn(
     channelId: string,
-    isDesktopWindow: boolean
+    isDesktopWindow: boolean,
+    redirect: RedirectStart | null = null
 ): Promise<NotificationEmailOAuthState> {
     subscribe();
     const entry = getEmailEntry(channelId);
@@ -149,9 +186,13 @@ export async function startSignIn(
         throw new NotificationError("not-found");
     }
     const { signIn } = entry;
+    if (signIn.method !== "oauth2" || !isAllowedCombination(toDestinationSettings(entry), [])) {
+        throw new NotificationError("invalid-input");
+    }
     const loopback = isDesktopWindow ? getLoopbackFlow() : null;
-    if (signIn.method !== "oauth2" || !isAllowedCombination(toDestinationSettings(entry), [])
-        || (!loopback && signIn.provider !== "microsoft")) {
+    const flow = loopback ? "loopback" : signIn.provider === "microsoft" ? "device" : "redirect";
+    const pendingRedirect = flow === "redirect" ? createRedirect(signIn, redirect) : undefined;
+    if (pendingRedirect === null) {
         throw new NotificationError("invalid-input");
     }
     takeStart(channelId);
@@ -163,19 +204,90 @@ export async function startSignIn(
         channelId,
         installation: getKeyring().getStatus().installation,
         settingsRevision: entry.settingsRevision,
-        flow: loopback ? "loopback" : "device",
+        flow,
         abort: new AbortController(),
         deadlineMs: Date.now() + SIGN_IN_TIMEOUT_MS,
         timer: setTimeout(() => fail(pending, "expired"), SIGN_IN_TIMEOUT_MS),
-        isChecking: false
+        isChecking: false,
+        redirect: pendingRedirect
     };
     signIns.set(channelId, pending);
     if (loopback) {
         void runLoopback(pending, signIn, loopback);
-    } else {
+    } else if (flow === "device") {
         await startDevice(pending, signIn);
     }
     return getSignInState(channelId);
+}
+
+/**
+ * The path of the page that `{ path? }`, the body of a start, names: `""` without one.
+ *
+ * @throws NotificationError `invalid-input` for another field, or a path outside the grammar:
+ *         segments of letters, digits, `.`, `_`, `~` and `-`, none of them `.` or `..`, and 200
+ *         characters at most.
+ */
+export function parseStartPath(body: unknown): string {
+    if (body === undefined) {
+        return "";
+    }
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        throw new NotificationError("invalid-input");
+    }
+    const { path = "", ...rest } = body as Record<string, unknown>;
+    if (Object.keys(rest).length > 0 || typeof path !== "string"
+        || path.length > EMAIL_REDIRECT_PATH_MAX_LENGTH || !PAGE_PATH.test(path)
+        || path.split("/").some((segment) => segment === "." || segment === "..")) {
+        throw new NotificationError("invalid-input");
+    }
+    return path;
+}
+
+/**
+ * The redirect address of a sign-in that a request of `origin` starts from a page under `path`,
+ * or `null` for an origin that is not an `http` or `https` one.
+ */
+export function getRedirectUri(origin: unknown, path: string): string | null {
+    if (typeof origin !== "string") {
+        return null;
+    }
+    let url: URL;
+    try {
+        url = new URL(origin);
+    } catch {
+        return null;
+    }
+    const isOrigin = (url.protocol === "https:" || url.protocol === "http:")
+        && url.origin === origin;
+    return isOrigin ? `${origin}${path}${EMAIL_OAUTH_CALLBACK_PATH}` : null;
+}
+
+/**
+ * Completes a sign-in by redirect: takes the sign-in by its `state`, once and for the session
+ * that started it, and exchanges the code. A callback of another session, of a used `state` or of
+ * no sign-in in progress changes nothing.
+ */
+export async function completeRedirect({ state, code, error, session }: RedirectCallback) {
+    const taken = state && session ? takeRedirect(state, session) : undefined;
+    if (!taken || !checkCurrent(taken.pending)) {
+        return;
+    }
+    const { pending, redirect } = taken;
+    if (error !== undefined || code === undefined) {
+        fail(pending, error === "access_denied" ? "declined" : "exchange");
+        return;
+    }
+    const { signIn } = getEmailEntry(pending.channelId) as EmailEntry;
+    let answer: TokenResponse;
+    try {
+        answer = await oauth.exchangeCodeForToken(getProviderConfig(signIn as EmailOAuthSignIn),
+            { code, verifier: redirect.verifier, redirectUri: redirect.redirectUri },
+            getTokenRequestOptions(pending.abort.signal));
+    } catch (e) {
+        fail(pending, toFailure(e));
+        return;
+    }
+    await complete(pending, answer);
 }
 
 /** Cancels the sign-in in progress of a channel. Its check, if begun, runs to its end. */
@@ -258,6 +370,37 @@ function takeStart(channelId: string) {
         throw new NotificationError("rate-limit");
     }
     starts.push({ at: now, channelId });
+}
+
+/**
+ * A sign-in by redirect, with its `state`, its PKCE verifier and the provider's page, or `null`
+ * for a start without a session or a valid origin.
+ */
+function createRedirect(signIn: EmailOAuthSignIn, start: RedirectStart | null): Redirect | null {
+    if (!start?.session) {
+        return null;
+    }
+    const redirectUri = getRedirectUri(start.origin, start.path);
+    if (!redirectUri) {
+        return null;
+    }
+    const state = oauth.generateState();
+    const { verifier, challenge } = oauth.generatePkce();
+    const authorizationUrl = oauth.buildAuthorizationUrl(getProviderConfig(signIn),
+        { redirectUri, state, challenge });
+    return { state, session: start.session, verifier, redirectUri, authorizationUrl };
+}
+
+/** Takes the sign-in of a `state` for the session that started it, and uses up the `state`. */
+function takeRedirect(state: string, session: string) {
+    for (const pending of signIns.values()) {
+        const { redirect } = pending;
+        if (redirect?.state === state && redirect.session === session) {
+            redirect.state = null;
+            return { pending, redirect };
+        }
+    }
+    return undefined;
 }
 
 async function runLoopback(pending: SignIn, signIn: EmailOAuthSignIn, loopback: LoopbackFlow) {

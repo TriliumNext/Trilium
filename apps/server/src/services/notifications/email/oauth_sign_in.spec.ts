@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+
+import type { NotificationEmailOAuthState } from "@triliumnext/commons";
 import {
     becca, cls, events as eventService, getSql, options as optionService
 } from "@triliumnext/core";
@@ -49,7 +52,11 @@ import {
 import {
     cancelSignIn,
     clearSignInFailure,
+    completeRedirect,
+    getRedirectUri,
     getSignInState,
+    parseStartPath,
+    type RedirectStart,
     resetSignIns,
     signOut,
     startSignIn
@@ -68,6 +75,10 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DEVICE_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
 const TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const SESSION = "session:a";
+/** A sign-in by redirect from a page at the root of a server, in the session `SESSION`. */
+const REDIRECT: RedirectStart = { origin: "https://notes.example.com", path: "", session: SESSION };
 
 /** A keyring whose reads of the entries a spec can hold back, which holds the queue of items. */
 class GatedKeyring extends MemoryKeyring {
@@ -169,16 +180,25 @@ describe("the start of a sign-in", () => {
             expect(smtp.sessions).toHaveLength(0);
         });
 
-    it("offers Google the loopback flow alone, and Microsoft the device flow elsewhere",
-        async () => {
-            await addOAuthChannel("mailA");
-            await expect(startSignIn("mailA", false))
-                .rejects.toMatchObject({ code: "invalid-input" });
-            registerLoopbackFlow(null);
-            await expect(startSignIn("mailA", true))
-                .rejects.toMatchObject({ code: "invalid-input" });
-            expect(safeFetch).not.toHaveBeenCalled();
-        });
+    it("offers Google the loopback flow in the desktop window and a redirect elsewhere, and "
+        + "Microsoft the device flow outside the window", async () => {
+        await addOAuthChannel("mailA");
+        loopback.mockReturnValue(new Promise(() => undefined));
+        expect(await startSignIn("mailA", true, REDIRECT))
+            .toMatchObject({ status: "pending", flow: "loopback" });
+        // A window without the loopback flow, as on a server, and no redirect to start.
+        registerLoopbackFlow(null);
+        await expect(startSignIn("mailA", true))
+            .rejects.toMatchObject({ code: "invalid-input" });
+        expect(await startSignIn("mailA", true, REDIRECT))
+            .toMatchObject({ status: "pending", flow: "redirect" });
+
+        await addOAuthChannel("mailB", { provider: "microsoft" });
+        safeFetch.mockImplementation(async () => deviceAnswer());
+        expect(await startSignIn("mailB", false, REDIRECT))
+            .toMatchObject({ status: "pending", flow: "device" });
+        expect(getSignInState("mailB")).not.toHaveProperty("authorizationUrl");
+    });
 
     it("answers the code of the keyring while the settings or the counts are not read",
         async () => {
@@ -311,6 +331,207 @@ describe("the loopback flow", () => {
         await waitForState("mailA", "failed");
         expect(getSignInState("mailA")).toEqual({ status: "failed", failure });
         expect(smtp.sessions).toHaveLength(0);
+    });
+});
+
+describe("the redirect flow", () => {
+    it("takes the path of a page in its grammar alone", () => {
+        const longest = `/${"p".repeat(199)}`;
+        expect(parseStartPath(undefined)).toBe("");
+        expect(parseStartPath({})).toBe("");
+        expect(parseStartPath({ path: "/trilium/notes.v2_a~b-c" }))
+            .toBe("/trilium/notes.v2_a~b-c");
+        expect(parseStartPath({ path: "/..a" })).toBe("/..a");
+        expect(parseStartPath({ path: longest })).toBe(longest);
+        for (const body of [
+            null, [], "/trilium", { path: 1 }, { path: "/" }, { path: "/trilium/" },
+            { path: "trilium" }, { path: "/a/./b" }, { path: "/a/.." }, { path: "/my%20notes" },
+            { path: "/a b" }, { path: `${longest}p` }, { path: "", other: true }
+        ]) {
+            expect(codeOf(() => parseStartPath(body)), JSON.stringify(body))
+                .toBe("invalid-input");
+        }
+    });
+
+    it("takes an http or https origin alone for the redirect address", () => {
+        expect(getRedirectUri("https://notes.example.com", "/trilium")).toBe(
+            "https://notes.example.com/trilium/api/notification-channels/oauth/callback");
+        expect(getRedirectUri("http://[::1]:8080", ""))
+            .toBe("http://[::1]:8080/api/notification-channels/oauth/callback");
+        for (const origin of [
+            undefined, [ "https://a.example" ], "", "null", "not an origin", "ftp://a.example",
+            "trilium-app://app", "https://a.example/", "https://a.example/path",
+            "https://user@a.example", "HTTPS://A.EXAMPLE", "https://a.example:443"
+        ]) {
+            expect(getRedirectUri(origin, ""), String(origin)).toBeNull();
+        }
+    });
+
+    it("starts at the provider's page with PKCE and a state, and asks the provider nothing",
+        async () => {
+            await addOAuthChannel("mailA", { clientSecret: "secret-1" });
+            const started = await startSignIn("mailA", false, { ...REDIRECT, path: "/trilium" });
+            expect(started)
+                .toMatchObject({ status: "pending", flow: "redirect", isChecking: false });
+            expect(getSignInState("mailA")).toEqual(started);
+
+            const url = new URL(authorizationUrlOf(started));
+            expect(`${url.origin}${url.pathname}`)
+                .toBe("https://accounts.google.com/o/oauth2/v2/auth");
+            expect(Object.fromEntries(url.searchParams)).toMatchObject({
+                client_id: "client-1",
+                response_type: "code",
+                redirect_uri:
+                    "https://notes.example.com/trilium/api/notification-channels/oauth/callback",
+                scope: "https://mail.google.com/",
+                access_type: "offline",
+                prompt: "consent",
+                login_hint: OAUTH_USER,
+                code_challenge_method: "S256"
+            });
+            expect(url.searchParams.get("state")).toMatch(/^[0-9a-f]{32}$/);
+            expect(url.searchParams.get("code_challenge")).toMatch(/^[\w-]{43}$/);
+            expect(url.href).not.toContain("secret-1");
+            expect(safeFetch).not.toHaveBeenCalled();
+            expect(loopback).not.toHaveBeenCalled();
+        });
+
+    it("refuses a start without a session or a valid origin, and counts no start", async () => {
+        await addOAuthChannel("mailA");
+        for (const redirect of [
+            null,
+            { ...REDIRECT, session: null },
+            { ...REDIRECT, origin: undefined },
+            { ...REDIRECT, origin: "null" }
+        ]) {
+            await expect(startSignIn("mailA", false, redirect))
+                .rejects.toMatchObject({ code: "invalid-input" });
+        }
+        expect(getSignInState("mailA")).toEqual({ status: "none" });
+        for (let index = 0; index < 5; index++) {
+            await startSignIn("mailA", false, REDIRECT);
+        }
+        await expect(startSignIn("mailA", false, REDIRECT))
+            .rejects.toMatchObject({ code: "rate-limit" });
+    });
+
+    it("exchanges the code of its callback, checks the token and keeps the tokens", async () => {
+        await addOAuthChannel("mailA", { clientSecret: "secret-1" });
+        smtp.reset({ ...googleScript(), accounts: { [OAUTH_USER]: "access-2" } });
+        safeFetch.mockResolvedValue(tokenAnswer());
+        const { state, url } = await startRedirect("mailA");
+        await completeRedirect({ state, code: "code-1", session: SESSION });
+        expect(getSignInState("mailA")).toMatchObject({ status: "signed-in" });
+
+        expect(safeFetch).toHaveBeenCalledTimes(1);
+        const [ tokenUrl, init ] = safeFetch.mock.calls[0];
+        expect(tokenUrl).toBe(GOOGLE_TOKEN_URL);
+        const form = new URLSearchParams(String(init?.body));
+        expect(Object.fromEntries(form)).toMatchObject({
+            grant_type: "authorization_code",
+            code: "code-1",
+            client_id: "client-1",
+            client_secret: "secret-1",
+            redirect_uri: url.searchParams.get("redirect_uri")
+        });
+        const verifier = form.get("code_verifier") ?? "";
+        expect(createHash("sha256").update(verifier).digest("base64url"))
+            .toBe(url.searchParams.get("code_challenge"));
+        expect(smtp.sessions[0].authentications).toEqual(
+            [ { mechanism: "XOAUTH2", user: OAUTH_USER, secret: "access-2" } ]);
+        expect(getStoredTokens("mailA")).toMatchObject({
+            accessToken: "access-2", refreshToken: "refresh-2"
+        });
+    });
+
+    it("changes nothing for an unknown or foreign state or without a session, and takes a "
+        + "state once", async () => {
+        await addOAuthChannel("mailA");
+        smtp.reset({ ...googleScript(), accounts: { [OAUTH_USER]: "access-2" } });
+        safeFetch.mockImplementation(async () => tokenAnswer());
+        const { state } = await startRedirect("mailA");
+        for (const callback of [
+            { state: "f".repeat(32), code: "code-1", session: SESSION },
+            { state, code: "code-1", session: "session:b" },
+            { state, code: "code-1", session: null },
+            { code: "code-1", session: SESSION },
+            { state: "", code: "code-1", session: SESSION }
+        ]) {
+            await completeRedirect(callback);
+        }
+        expect(safeFetch).not.toHaveBeenCalled();
+        expect(getSignInState("mailA")).toMatchObject({ status: "pending", flow: "redirect" });
+
+        const exchange = deferred<Response>();
+        safeFetch.mockReturnValue(exchange.promise);
+        const first = completeRedirect({ state, code: "code-1", session: SESSION });
+        const second = completeRedirect({ state, code: "code-2", session: SESSION });
+        exchange.resolve(tokenAnswer());
+        await Promise.all([ first, second ]);
+        expect(safeFetch).toHaveBeenCalledTimes(1);
+        expect(getSignInState("mailA")).toMatchObject({ status: "signed-in" });
+    });
+
+    it.each([
+        [ { error: "access_denied" }, "declined" ],
+        [ { error: "access_denied", code: "code-1" }, "declined" ],
+        [ { error: "server_error" }, "exchange" ],
+        [ {}, "exchange" ]
+    ])("fails a callback with %j as %s, with no token request", async (fields, failure) => {
+        await addOAuthChannel("mailA");
+        const { state } = await startRedirect("mailA");
+        await completeRedirect({ state, session: SESSION, ...fields });
+        expect(getSignInState("mailA")).toEqual({ status: "failed", failure });
+        expect(safeFetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [ "a refused code", async () => tokenAnswer({ error: "invalid_grant" }, 400), "exchange" ],
+        [ "no answer", async () => {
+            throw new Error("ECONNRESET");
+        }, "network" ],
+        [ "no refresh token", async () => tokenAnswer({ refresh_token: undefined }),
+            "no-refresh-token" ]
+    ])("fails an exchange with %s, and stores nothing", async (_case, answer, failure) => {
+        await addOAuthChannel("mailA");
+        safeFetch.mockImplementation(answer);
+        const { state } = await startRedirect("mailA");
+        await completeRedirect({ state, code: "code-1", session: SESSION });
+        expect(getSignInState("mailA")).toEqual({ status: "failed", failure });
+        expect(getStoredTokens("mailA")).toBeUndefined();
+        expect(smtp.sessions).toHaveLength(0);
+    });
+
+    it.each([
+        [ "a change of the settings", (channelId: string) => putEmailEntry(channelId, {
+            message: { subjectLine: "Alerts" }
+        }) ],
+        [ "a sign-out", (channelId: string) => signOut(channelId) ],
+        [ "a reset of the keyring",
+            async () => keyring.reset(keyring.getStatus().installation) ],
+        [ "a new installation", async () => eventService.emit(
+            eventService.KEYRING_INSTALLATION_CHANGED, {}) ]
+    ])("drops a callback of a sign-in that %s overtook", async (_cause, overtake) => {
+        await addOAuthChannel("mailA");
+        const { state } = await startRedirect("mailA");
+        await overtake("mailA");
+        await completeRedirect({ state, code: "code-1", session: SESSION });
+        expect(safeFetch).not.toHaveBeenCalled();
+        expect(getSignInState("mailA")).toEqual({ status: "none" });
+        expect(getStoredTokens("mailA")).toBeUndefined();
+    });
+
+    it("ends with no failure when its sign-in is cancelled during the exchange", async () => {
+        await addOAuthChannel("mailA");
+        safeFetch.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }));
+        const { state } = await startRedirect("mailA");
+        const completing = completeRedirect({ state, code: "code-1", session: SESSION });
+        await vi.waitFor(() => expect(safeFetch).toHaveBeenCalledTimes(1));
+        cancelSignIn("mailA");
+        await completing;
+        expect(getSignInState("mailA")).toEqual({ status: "none" });
     });
 });
 
@@ -772,6 +993,29 @@ function deviceAnswer(fields: Record<string, unknown> = {}) {
         message: "Sign in with this code at a page of the provider.",
         ...fields
     }));
+}
+
+/** Starts a sign-in by redirect, and returns its `state` and the provider's page. */
+async function startRedirect(channelId: string) {
+    const url = new URL(authorizationUrlOf(await startSignIn(channelId, false, REDIRECT)));
+    return { state: url.searchParams.get("state") ?? "", url };
+}
+
+function authorizationUrlOf(state: NotificationEmailOAuthState) {
+    if (state.status !== "pending" || !state.authorizationUrl) {
+        throw new Error("No sign-in by redirect is in progress.");
+    }
+    return state.authorizationUrl;
+}
+
+/** The code of the refusal that `run` throws. */
+function codeOf(run: () => unknown) {
+    try {
+        run();
+    } catch (e) {
+        return e instanceof NotificationError ? e.code : String(e);
+    }
+    return null;
 }
 
 async function waitForState(channelId: string, status: string, timeout = 3000) {

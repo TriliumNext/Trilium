@@ -659,6 +659,8 @@
     "channel-type-email": "Email",
     "email-body": "You have a new notification in Trilium:\n\nTitle: {{title}}\nDescription: {{description}}\nDate: {{date}}",
     "email-body-without-description": "You have a new notification in Trilium:\n\nTitle: {{title}}\nDate: {{date}}",
+    "email-sign-in-page-title": "Trilium sign-in",
+    "email-sign-in-page": "Return to Trilium to see whether the sign-in worked. You can close this tab.",
     "payload-title-general": "Notification",
     "payload-title-reminder": "Reminder",
     "payload-title-softwareUpdate": "Software update",
