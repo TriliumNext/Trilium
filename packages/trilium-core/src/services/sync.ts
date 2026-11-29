@@ -9,6 +9,7 @@ import dateUtils from "./utils/date.js";
 import entityChangesService from "./entity_changes.js";
 import { getLog } from "./log.js";
 import optionService from "./options.js";
+import { whenDatabaseFree } from "./platform.js";
 import setupService from "./setup.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
@@ -72,6 +73,13 @@ export const DEFERRED_BLOB_CONCURRENCY = 4;
  * every blob with an error would otherwise be asked for each of them.
  */
 export const DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES = 4 * DEFERRED_BLOB_CONCURRENCY;
+
+/**
+ * How long, in milliseconds, a deferred blob the sync server answered 404 for is left out of the
+ * downloads. A server that is a desktop still downloading its own deferred blobs fills the blob later,
+ * without an entity change that would tell this client.
+ */
+export const DEFERRED_BLOB_RETRY_DELAY = 10 * 60 * 1000;
 
 /**
  * The diverged sectors of the most recent unresolvable-divergence notification, so the same toast
@@ -448,8 +456,8 @@ async function pullChangeBatches(syncContext: SyncContext) {
     log.info("Finished pull");
 }
 
-/** Deferred blobs the sync server answered 404 for, which this process does not ask for again. */
-const unavailableBlobIds = new Set<string>();
+/** When the sync server last answered 404 for a deferred blob, by `blobId`. */
+const unavailableBlobs = new Map<string, number>();
 let deferredBlobDownloadRunning = false;
 
 /**
@@ -463,8 +471,9 @@ let deferredBlobDownloadRunning = false;
  * stay stubs.
  *
  * The smallest blobs go first, so most of the content arrives early. A blob whose download fails or
- * stalls is skipped and stays a stub for the next pass; any other error means the sync server is out
- * of reach, and ends the pass, as do {@link DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES} failures in a row.
+ * stalls is skipped and stays a stub for the next pass, and one the server does not have is asked for
+ * again after {@link DEFERRED_BLOB_RETRY_DELAY}; any other error means the sync server is out of
+ * reach, and ends the pass, as do {@link DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES} failures in a row.
  */
 async function downloadDeferredBlobs(syncContext: SyncContext) {
     if (deferredBlobDownloadRunning || getMaxBlobContentSize() > 0) {
@@ -480,7 +489,7 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
     try {
         const stubIds = getSql()
             .getColumn<string>("SELECT blobId FROM blobs WHERE LENGTH(content) = 0 AND blobId != ?", [ EMPTY_BLOB_ID ])
-            .filter((blobId) => !unavailableBlobIds.has(blobId));
+            .filter((blobId) => Date.now() - (unavailableBlobs.get(blobId) ?? 0) > DEFERRED_BLOB_RETRY_DELAY);
 
         if (stubIds.length === 0) {
             return;
@@ -502,11 +511,12 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
                 try {
                     const content = await downloadBlob(syncContext, blobId);
                     if (!content) {
-                        unavailableBlobIds.add(blobId);
+                        unavailableBlobs.set(blobId, Date.now());
                         continue;
                     }
 
-                    getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]);
+                    unavailableBlobs.delete(blobId);
+                    await whenDatabaseFree(() => getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]));
                     failuresInARow = 0;
                     downloadedCount++;
                     downloadedBytes += content.byteLength;
@@ -667,7 +677,7 @@ async function uploadBlobContents(syncContext: SyncContext, records: EntityChang
         }
 
         const content = getSql().getValue<string | Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ entityChange.entityId ]);
-        const bytes = typeof content === "string" ? binary_utils.encodeUtf8(content) : content ?? new Uint8Array();
+        const bytes = typeof content === "string" ? binary_utils.encodeUtf8(content) : content;
         const pageCount = Math.max(1, Math.ceil(bytes.byteLength / PAGE_SIZE));
         const requestId = randomString(10);
         const timeout = syncOptions.getSyncTimeout();
@@ -966,28 +976,24 @@ function loadEntityRows(entityChanges: EntityChange[]) {
  * Fills in the content of the given blob records, keyed by `blobId`, with one query: as base64, or,
  * with `contentAsText`, as text when it is valid UTF-8, which leaves it legible to compression.
  */
-function readBlobContents(blobRecords: Map<string, EntityChangeRecord>, contentAsText: boolean) {
+function readBlobContents(blobRecords: Map<string, { record: EntityChangeRecord; entity: EntityRow }>, contentAsText: boolean) {
     if (blobRecords.size === 0) {
         return;
     }
 
-    const contents = getSql().getRows<{ blobId: string; content: string | Uint8Array }>(
+    const contents = getSql().getMap<string, string | Uint8Array>(
         "SELECT blobId, content FROM blobs WHERE blobId IN (SELECT value FROM json_each(?))", [ JSON.stringify([ ...blobRecords.keys() ]) ]);
-    for (const { blobId, content } of contents) {
-        const record = blobRecords.get(blobId);
-        if (!record?.entity) {
-            continue;
-        }
-
+    for (const [ blobId, { record, entity } ] of blobRecords) {
+        const content = contents[blobId];
         const text = contentAsText
             ? (typeof content === "string" ? content : binary_utils.decodeStrictUtf8(content))
             : null;
         if (text !== null) {
-            record.entity.content = text;
+            entity.content = text;
             record.contentEncoding = "utf8";
         } else {
             // A string content is a text note's, sent as its UTF-8 bytes like any other.
-            record.entity.content = binary_utils.encodeBase64(typeof content === "string" ? binary_utils.encodeUtf8(content) : content);
+            entity.content = binary_utils.encodeBase64(typeof content === "string" ? binary_utils.encodeUtf8(content) : content);
         }
     }
 }
@@ -1009,7 +1015,7 @@ export const MAX_PULL_RESPONSE_BYTES = 8 * 1024 * 1024;
 function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes = MAX_PULL_RESPONSE_BYTES, maxBlobContentSize?: number, contentAsText = false, uploadBlobsOver?: number) {
     const rows = loadEntityRows(entityChanges);
     const records: EntityChangeRecord[] = [];
-    const blobsToRead = new Map<string, EntityChangeRecord>();
+    const blobsToRead = new Map<string, { record: EntityChangeRecord; entity: EntityRow }>();
     let length = 0;
 
     for (const entityChange of entityChanges) {
@@ -1042,7 +1048,7 @@ function getEntityChangeRecords(entityChanges: EntityChange[], maxResponseBytes 
                 record.contentEncoding = "uploaded";
                 recordBytes += contentBytes;
             } else {
-                blobsToRead.set(entityChange.entityId, record);
+                blobsToRead.set(entityChange.entityId, { record, entity });
                 recordBytes += Math.ceil(contentBytes / 3) * 4;
             }
         }
