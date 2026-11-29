@@ -72,6 +72,8 @@ export interface ChannelSendRequest {
 export interface ChannelDelivery extends NotificationChannelDelivery {
     /** The generation of the channel that the attempt started in (`getChannelGeneration()`). */
     generation: number;
+    /** Whether the attempt is a test send, which has no delivery in the ledger. */
+    isTest?: boolean;
     /**
      * For a type that reports its handoff: checks again that the notification may go out and
      * counts the attempt, in one synchronous step. Does nothing for another type. Call it from

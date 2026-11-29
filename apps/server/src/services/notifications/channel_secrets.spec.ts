@@ -26,7 +26,8 @@ import {
     registerItemType,
     reloadItems,
     SECRETS_OWNER,
-    startItemReloads
+    startItemReloads,
+    updateItem
 } from "./channel_secrets.js";
 
 const MINUTE = 60 * 1000;
@@ -150,6 +151,73 @@ describe("a change of an item", () => {
             });
             expect(getItem("channelSpec")).toMatchObject({ type: "spec", entry: { text: "mine" } });
         });
+});
+
+describe("a change and a rewrite of an item", () => {
+    it("passes a change the revision that its write raises, also after a removal", async () => {
+        addRecord("channelRevision");
+        const revisions: number[] = [];
+        await changeItem("channelRevision", "spec", versionOf(0), (_, revision) => {
+            revisions.push(revision);
+            return { v: 1, text: "one" };
+        });
+        await changeItem("channelRevision", "spec", versionOf(1), (_, revision) => {
+            revisions.push(revision);
+            return null;
+        });
+        await changeItem("channelRevision", "spec", versionOf(2), (current, revision) => {
+            expect(current).toBeNull();
+            revisions.push(revision);
+            return { v: 1, text: "two" };
+        });
+        expect(revisions).toEqual([ 0, 1, 2 ]);
+    });
+
+    it("rewrites an item without a version, guarded by what it read, and wakes no listener",
+        async () => {
+            addRecord("channelRewrite");
+            await changeItem("channelRewrite", "spec", versionOf(0), () => ({ v: 1, text: "one" }));
+            changed = [];
+            const set = vi.spyOn(keyring, "set");
+            const { installation } = keyring.getStatus();
+            expect(await updateItem("channelRewrite", "spec", (current, read) => {
+                expect(current).toEqual({ type: "spec", entry: { text: "one" }, revision: 1 });
+                expect(read).toBe(installation);
+                return { v: 1, text: "two" };
+            })).toBe(true);
+            expect(set.mock.calls[0][3]).toEqual({ revision: 1, installation });
+            expect(getItem("channelRewrite")).toEqual(
+                { type: "spec", entry: { text: "two" }, revision: 2 });
+            expect(changed).toEqual([]);
+            expect(await updateItem("channelRewrite", "spec", () => null)).toBe(false);
+
+            set.mockRejectedValueOnce(new KeyringError("stale"));
+            await expect(updateItem("channelRewrite", "spec", () => ({ v: 1, text: "three" })))
+                .rejects.toMatchObject({ code: "stale-revision" });
+            expect(getItem("channelRewrite")).toMatchObject({ entry: { text: "two" } });
+        });
+
+    it("rewrites nothing for a channel that is gone or of another type, nor while the copy is "
+        + "unknown", async () => {
+        const update = vi.fn(() => ({ v: 1, text: "x" }));
+        addRecord("channelOther", "other");
+        expect(await updateItem("channelMissing", "spec", update)).toBe(false);
+        expect(await updateItem("channelOther", "spec", update)).toBe(false);
+
+        addRecord("channelEmpty");
+        expect(await updateItem("channelEmpty", "spec", update)).toBe(false);
+        await keyring.set(SECRETS_OWNER, "channelEmpty", JSON.stringify({ v: 1, type: "other" }));
+        await loadItems();
+        expect(await updateItem("channelEmpty", "spec", update)).toBe(false);
+        deleteRecord("channelEmpty");
+        expect(await updateItem("channelEmpty", "other", update)).toBe(false);
+
+        addRecord("channelUnknown");
+        await changeItem("channelUnknown", "spec", versionOf(0), () => ({ v: 1, text: "one" }));
+        clearItems();
+        expect(await updateItem("channelUnknown", "spec", update)).toBe(false);
+        expect(update).not.toHaveBeenCalled();
+    });
 });
 
 describe("the copy in memory", () => {

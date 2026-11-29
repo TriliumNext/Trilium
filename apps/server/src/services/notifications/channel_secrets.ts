@@ -173,7 +173,8 @@ export function readItem(channelId: string, type: string): Promise<ItemState> {
  * installation that the change read. Settles after the write, with the copy in memory and the
  * listeners of address changes notified.
  *
- * @param change receives the item as the keyring holds it, or `null`.
+ * @param change receives the item as the keyring holds it, or `null`, and the revision of the
+ *        item, which the write raises by one.
  * @throws NotificationError `not-found` for a channel that does not exist or is of another type,
  *         and for a removal where no item is set; `stale-revision` for another version; the code
  *         of the keyring's refusal.
@@ -182,7 +183,7 @@ export async function changeItem(
     channelId: string,
     type: string,
     expected: string,
-    change: (current: ChannelItem | null) => Record<string, unknown> | null,
+    change: (current: ChannelItem | null, revision: number) => Record<string, unknown> | null,
     addressChange: AddressChange = { isReplaced: false }
 ): Promise<ChannelItem | null> {
     const { written, notified } = await enqueue(async () => {
@@ -194,7 +195,7 @@ export async function changeItem(
         if (expected !== version) {
             throw new NotificationError("stale-revision");
         }
-        const value = change(current);
+        const value = change(current, revision);
         if (!value && !current) {
             throw new NotificationError("not-found");
         }
@@ -216,6 +217,41 @@ export async function changeItem(
     notifyChannels([ ...notified ].filter((id) => id !== channelId));
     notifyChannels([ channelId ], addressChange);
     return written;
+}
+
+/**
+ * Writes the item of a channel again without a version and without notifying anyone, for a state
+ * that an attempt records, such as accepted credentials. The write is guarded by the revision and
+ * the installation that it read in the queue.
+ *
+ * @param update receives the item and the installation of the keyring, and returns the new value,
+ *        or `null` to write nothing.
+ * @returns whether the item was written; `false` for a channel that is gone or of another type,
+ *          and while the items in memory are not those of the current installation.
+ * @throws NotificationError with the code of the keyring's refusal.
+ */
+export function updateItem(
+    channelId: string,
+    type: string,
+    update: (current: ChannelItem, installation: string) => Record<string, unknown> | null
+): Promise<boolean> {
+    return enqueue(async () => {
+        const definition = getDefinition(channelId);
+        if (!isReadable() || !definition || definition.isDeleted || definition.type !== type) {
+            return false;
+        }
+        const keyring = getKeyring();
+        const installation = keyring.getStatus().installation;
+        const { item, revision } = await readState(channelId, type);
+        const value = item?.type === type ? update(item, installation) : null;
+        if (!value) {
+            return false;
+        }
+        await withKeyringCodes(() => keyring.set(SECRETS_OWNER, channelId,
+            JSON.stringify({ ...value, type }), { revision, installation }));
+        copy.items.set(channelId, toItem({ ...value, type }, revision + 1));
+        return true;
+    });
 }
 
 /**

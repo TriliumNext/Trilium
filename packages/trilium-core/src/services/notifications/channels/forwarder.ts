@@ -676,6 +676,7 @@ export default class NotificationForwarder {
             attempt: 1,
             signal: controller.signal,
             generation: getChannelGeneration(channelId),
+            isTest: true,
             startHandoff: () => {
                 if (!channel.type?.reportsHandoff) {
                     return;

@@ -18,24 +18,16 @@ export interface AddressChange {
 export type AddressListener = (channelId: string, change: AddressChange) => void;
 
 /**
- * The webhook where no host registers it: in standalone and on mobile the page's `fetch` cannot
- * keep to its policy, so the type is listed and not available.
+ * The Node-only types where no host registers them: in standalone and on mobile the page cannot
+ * keep to their policy, so they are listed and not available.
  */
-const UNAVAILABLE_WEBHOOK: NotificationChannelType = {
-    type: "webhook",
-    title: "Webhook",
-    icon: "bx bx-link-external",
-    isAvailable: () => false,
-    checkConfig: () => {
-        throw new NotificationError("type-unavailable");
-    },
-    getAddressState: () => null,
-    send: () => Promise.reject(new ChannelSendError("policy"))
-};
+const PLACEHOLDERS: NotificationChannelType[] = [
+    createUnavailableType("webhook", "Webhook", "bx bx-link-external"),
+    createUnavailableType("email", "Email", "bx bx-envelope")
+];
 
-const types = new Map<string, NotificationChannelType>([
-    [ UNAVAILABLE_WEBHOOK.type, UNAVAILABLE_WEBHOOK ]
-]);
+const types = new Map<string, NotificationChannelType>(
+    PLACEHOLDERS.map((placeholder) => [ placeholder.type, placeholder ]));
 const loaders: ChannelTypeLoader[] = [];
 const addressListeners = new Set<AddressListener>();
 /** The generation of each channel, in this process. */
@@ -102,11 +94,35 @@ export function onAddressChanged(listener: AddressListener) {
     return () => addressListeners.delete(listener);
 }
 
-/** Forgets every type, loader and generation but the unavailable webhook, for specs. */
+/** Forgets every type, loader and generation but the placeholders, for specs. */
 export function clearChannelTypes() {
     types.clear();
-    types.set(UNAVAILABLE_WEBHOOK.type, UNAVAILABLE_WEBHOOK);
+    for (const placeholder of PLACEHOLDERS) {
+        types.set(placeholder.type, placeholder);
+    }
     loaders.length = 0;
     loading = null;
     generations.clear();
+}
+
+/**
+ * A type that is listed and not available: creating or enabling a channel of it is refused as
+ * `type-unavailable`, and its deliveries fail with `policy`.
+ */
+export function createUnavailableType(
+    type: string,
+    title: string,
+    icon: string
+): NotificationChannelType {
+    return {
+        type,
+        title,
+        icon,
+        isAvailable: () => false,
+        checkConfig: () => {
+            throw new NotificationError("type-unavailable");
+        },
+        getAddressState: () => null,
+        send: () => Promise.reject(new ChannelSendError("policy"))
+    };
 }

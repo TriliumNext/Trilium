@@ -28,6 +28,7 @@ import llmChatRoute from "./api/llm_chat.js";
 import loginApiRoute from "./api/login.js";
 import mediaProxyRoute from "./api/media_proxy.js";
 import metricsRoute from "./api/metrics.js";
+import notificationEmailRoute from "./api/notification_email.js";
 import notificationSecretsRoute from "./api/notification_secrets.js";
 import ocrRoute from "./api/ocr.js";
 import onenoteImportRoute from "./api/onenote_import.js";
@@ -120,6 +121,15 @@ function register(app: express.Application) {
         notificationSecretsRoute.putSecret);
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/secret",
         notificationSecretsRoute.deleteSecret);
+    // The mail settings of an email channel, in the keyring, and a sign-in that sends nothing.
+    asyncApiRoute(GET, "/api/notification-channels/:channelId/email",
+        notificationEmailRoute.getEmail);
+    asyncApiRoute(PUT, "/api/notification-channels/:channelId/email",
+        notificationEmailRoute.putEmail);
+    asyncApiRoute(DEL, "/api/notification-channels/:channelId/email",
+        notificationEmailRoute.deleteEmail);
+    asyncApiRoute(PST, "/api/notification-channels/:channelId/email/check",
+        notificationEmailRoute.checkEmail);
 
     // The keyring, and the secrets of backend scripts. A confirmation can check the password.
     asyncApiRoute(GET, "/api/keyring/status", keyringRoute.getStatus);

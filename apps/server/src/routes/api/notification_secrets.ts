@@ -22,7 +22,7 @@ import {
     parseSecretPut
 } from "../../services/notifications/notification_secrets.js";
 
-type ChannelRequest = Request<{ channelId: string }>;
+export type ChannelRequest = Request<{ channelId: string }>;
 
 /** The status of each refusal. Every other code is a malformed request, with status 400. */
 const STATUS_OF_CODE: Partial<Record<NotificationErrorCode, number>> = {
@@ -33,6 +33,7 @@ const STATUS_OF_CODE: Partial<Record<NotificationErrorCode, number>> = {
     "address-required": 409,
     "keyring-locked": 409,
     "keyring-unavailable": 409,
+    "rate-limit": 409,
     "internal": 500
 };
 
@@ -67,8 +68,9 @@ function deleteSecret(req: ChannelRequest) {
 /**
  * Runs a handler on the forwarding instance, on an opened database, for a valid channel ID. An
  * error that is not a refusal is logged by its stack frames alone and answered as `internal`.
+ * The routes of every built-in type that keeps its settings in the keyring answer through it.
  */
-async function answer<T>(
+export async function answer<T>(
     req: ChannelRequest,
     run: () => Promise<T>
 ): Promise<T | [ number, NotificationErrorBody ]> {

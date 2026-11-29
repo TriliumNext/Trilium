@@ -42,6 +42,7 @@
     "i18next": "27.2.4",
     "ipaddr.js": "^2.4.0",
     "js-yaml": "5.5.0",
+    "nodemailer": "10.6.1",
     "unpdf": "2.2.1"
   },
   "devDependencies": {

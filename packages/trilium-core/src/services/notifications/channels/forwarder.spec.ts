@@ -320,6 +320,7 @@ describe("forwarding", () => {
             key, title: "Pager", category: "general", attentionLevel: "high",
             raisedAt: notification.raisedAt
         }, 1 ] ]);
+        expect(sends[0]?.delivery.isTest).toBeUndefined();
 
         await vi.advanceTimersByTimeAsync(HOUR);
         expect(sends).toHaveLength(1);
@@ -1166,6 +1167,9 @@ describe("the handoff of an attempt", () => {
     it("answers the status of a failed test send", async () => {
         await forwarder.start();
         await enable();
+        // A test send tells its type that it is one, for the limits that a type keeps of tests.
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "sent" });
+        expect(sends.at(-1)?.delivery.isTest).toBe(true);
         sendImpl = () => Promise.reject(new ChannelSendError("http", { httpStatus: 500 }));
         expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "http", httpStatus: 500 });
         sendImpl = () => Promise.reject(new ChannelSendError("smtp", { smtpStatus: "554 5.7.1" }));

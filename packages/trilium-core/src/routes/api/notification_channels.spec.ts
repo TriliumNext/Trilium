@@ -17,7 +17,7 @@ import {
     getActivation, getRecords, writeDefinition
 } from "../../services/notifications/channels/records";
 import {
-    clearChannelTypes, registerChannelType
+    clearChannelTypes, getChannelType, registerChannelType
 } from "../../services/notifications/channels/registry";
 import {
     type ChannelAddressState,
@@ -264,9 +264,15 @@ describe("the channel routes", () => {
     });
 
     it("creates, edits and deletes a built-in channel; five test sends a minute", async () => {
-        const unavailable = await api.post<NotificationErrorBody>("/api/notification-channels",
-            { body: { type: "webhook", title: "Hook" } });
-        expect(unavailable.body.code).toBe("type-unavailable");
+        // The Node-only types are listed where no host registers them, and refuse everything.
+        for (const type of [ "webhook", "email" ]) {
+            const unavailable = await api.post<NotificationErrorBody>(
+                "/api/notification-channels", { body: { type, title: "Hook" } });
+            expect(unavailable.body.code).toBe("type-unavailable");
+        }
+        const placeholder = getChannelType("email");
+        expect(placeholder?.getAddressState("anyChannel")).toBeNull();
+        await expect(placeholder?.send({} as never)).rejects.toMatchObject({ code: "policy" });
 
         const created = await api.post<{ channel: NotificationChannelView }>(
             "/api/notification-channels", { body: { type: "spechook", title: "Pager" } });
@@ -293,6 +299,8 @@ describe("the channel routes", () => {
             .not.toContain(channelId);
         expect((await list()).types).toContainEqual(
             { type: "webhook", title: "Webhook", icon: "bx bx-link-external", isAvailable: false });
+        expect((await list()).types).toContainEqual(
+            { type: "email", title: "Email", icon: "bx bx-envelope", isAvailable: false });
     });
 
     it("says on the forwarding instance whether its keyring is locked", async () => {
