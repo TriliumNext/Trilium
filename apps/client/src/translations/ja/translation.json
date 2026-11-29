@@ -667,7 +667,13 @@
     "search_in_note_short": "検索",
     "note_attachments_short": "添付ファイル",
     "note_settings": "ノート設定",
-    "convert_block_references_changed": "このノートのブロックへの無効になった参照: 消失 {{lost}} 件、別のブロックを参照 {{moved}} 件。変換前に保存された変更履歴には、元の状態のノートが保持されています。"
+    "convert_block_references_changed": "このノートのブロックへの無効になった参照: 消失 {{lost}} 件、別のブロックを参照 {{moved}} 件。変換前に保存された変更履歴には、元の状態のノートが保持されています。",
+    "convert_to_handwriting": "手書きノートに変換...",
+    "annotate_pdf": "手書きで注釈を追加",
+    "convert_to_handwriting_warning": "キャンバス上のフリーハンドのストローク、テキスト、画像は、色やサイズを維持したまま保持されます。図形、線、矢印は画像に変換されるため、移動は可能ですが編集はできなくなります。その他の要素はすべて削除され、テキストや画像の回転はリセットされます。\n\n変換前のノートの状態が変更履歴として保存されるため、後からキャンバスを元の状態に戻すことができます。続行しますか？",
+    "convert_to_handwriting_successful": "ノートが手書きノートに変換されました。",
+    "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
+    "convert_to_handwriting_skipped_other": "手書きノートでは保持できない要素が {{count}} 個あったため、これらは除外されました。変換前に保存された変更履歴には、キャンバスの元の状態が保持されています。"
   },
   "command_palette": {
     "export_note_title": "ノートをエクスポート",
@@ -955,7 +961,8 @@
     "upload_failed": "新しい添付ファイルの変更のアップロードに失敗しました。",
     "convert_confirm": "添付ファイル「{{title}}」を別のノートに変換してもよろしいですか？",
     "convert_success": "添付ファイル「{{title}}」がノートに変換されました。",
-    "rename_attachment_title": "添付ファイルの名前を変更"
+    "rename_attachment_title": "添付ファイルの名前を変更",
+    "annotate_pdf": "手書きで注釈を追加"
   },
   "etapi": {
     "created": "作成日時",
@@ -5496,6 +5503,12 @@
     "technical_info_stroke": "ストローク描画: {{time}} ms",
     "technical_info_strokes": "ストローク数: {{count}}",
     "technical_info_tiles": "タイル数: {{count}}",
-    "technical_info_surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
+    "technical_info_surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）",
+    "color_light_green": "ライトグリーン",
+    "color_aquamarine": "アクアマリン",
+    "color_light_blue": "ライトブルー",
+    "duplicate_selection": "複製",
+    "delete_selection": "削除",
+    "insert_note": "ノート..."
   }
 }
