@@ -4,6 +4,7 @@ import Database from "better-sqlite3";
 import { existsSync } from "fs";
 import dataDir from "../services/data_dir.js";
 import sql_init from "../services/sql_init.js";
+import { getNativeBinding } from "../services/sqlite_binding.js";
 
 let dbConnection!: Database.Database;
 let dbConnectionReady = false;
@@ -35,7 +36,7 @@ void sql_init.dbReady.then(() => {
 
     dbConnection = new Database(dbPath, {
         readonly: true,
-        nativeBinding: process.env.BETTERSQLITE3_NATIVE_PATH || undefined
+        nativeBinding: getNativeBinding()
     });
     dbConnectionReady = true;
 
