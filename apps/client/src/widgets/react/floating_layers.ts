@@ -1,3 +1,8 @@
+import { createContext } from "preact";
+
+/** Identifies the quick-edit dialog that owns a body-portaled popover. */
+export const QuickEditPopoverOwner = createContext<"primary" | "nested" | undefined>(undefined);
+
 /**
  * The app's floating layers: popup roots that render into `document.body` rather than inside
  * whatever raised them — resize gutters, Bootstrap dropdowns, tooltips, modals and their backdrop,

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import App from "../support/app";
 
@@ -12,19 +12,8 @@ test("Calendar event popover opens above the quick-edit popup", async ({ page, c
     const app = new App(page, context);
     await app.goto();
 
-    const suffix = Date.now().toString(36);
-    const title = `Fair ${suffix}`;
-    const startDate = await page.evaluate(() => {
-        const now = new Date();
-        const month = String(now.getMonth() + 1).padStart(2, "0");
-        return `${now.getFullYear()}-${month}-15`;
-    });
-    const { calendarId, eventId } = await createCalendar(
-        page, `Calendar ${suffix}`, title, startDate);
-
-    await page.evaluate((noteId) => {
-        (window as any).glob.appContext.triggerCommand("openInPopup", { noteIdOrPath: noteId });
-    }, calendarId);
+    const { calendarId, eventId } = await createCurrentCalendar(page);
+    await openQuickEdit(page, calendarId);
 
     const dialog = page.locator(".modal.popup-editor-dialog.show");
     await expect(dialog).toBeVisible();
@@ -35,9 +24,79 @@ test("Calendar event popover opens above the quick-edit popup", async ({ page, c
     const popover = page.locator(".calendar-event-popover");
     await expect(popover).toBeVisible();
 
-    const hit = await elementAtPopoverCenter(page, popover, dialog);
+    const hit = await elementAtPopoverCenter(popover, dialog);
     expect(hit.inPopover, `elementFromPoint(${hit.x}, ${hit.y}) hit ${hit.desc}`).toBe(true);
 });
+
+test("An existing event card stays below Quick edit opened from its menu", async ({ page, context }) => {
+    test.setTimeout(60_000);
+    const app = new App(page, context);
+    await app.goto();
+    const { calendarId, eventId } = await createCurrentCalendar(page);
+    const card = await openEventCard(page, calendarId, eventId);
+
+    await card.locator(".tn-embedded-note-more button").click();
+    await page.getByText("Quick edit", { exact: true }).click();
+
+    const dialog = page.locator(".popup-editor-dialog.show");
+    await expect(dialog).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/\bpopup-editor-open\b/);
+    await expectCardBelowDialog(card, dialog);
+});
+
+test("A stacked Quick edit raises only its own calendar event card", async ({ page, context }) => {
+    test.setTimeout(60_000);
+    const app = new App(page, context);
+    await app.goto();
+    const { calendarId, eventId } = await createCurrentCalendar(page);
+    const card = await openEventCard(page, calendarId, eventId);
+    await page.evaluate(() => {
+        (window as any).glob.appContext.triggerCommand("showOptions", { section: "_optionsAppearance" });
+    });
+    await expect(page.locator(".options-dialog.show")).toBeVisible();
+    await openQuickEdit(page, calendarId);
+
+    const dialog = page.locator(".popup-editor-dialog.show");
+    await expect(dialog).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/\bpopup-editor-stacked\b/);
+    await expectCardBelowDialog(card, dialog);
+
+    await dialog.locator(`[data-event-note-id="${eventId}"]`).click();
+    const popupCard = page.locator(".calendar-event-popover").last();
+    await expect(page.locator(".calendar-event-popover")).toHaveCount(2);
+    await expect(popupCard).toBeVisible();
+    const hit = await elementAtPopoverCenter(popupCard, dialog);
+    expect(hit.inPopover, `elementFromPoint(${hit.x}, ${hit.y}) hit ${hit.desc}`).toBe(true);
+});
+
+async function openEventCard(page: Page, calendarId: string, eventId: string) {
+    await page.evaluate(noteId => { location.hash = `#root/${noteId}`; }, calendarId);
+    await page.locator(`[data-event-note-id="${eventId}"]`).click();
+    const card = page.locator(".calendar-event-popover").first();
+    await expect(card).toBeVisible();
+    return card;
+}
+
+async function openQuickEdit(page: Page, noteId: string) {
+    await page.evaluate((noteId) => {
+        (window as any).glob.appContext.triggerCommand("openInPopup", { noteIdOrPath: noteId });
+    }, noteId);
+}
+
+async function expectCardBelowDialog(card: Locator, dialog: Locator) {
+    const dialogLayer = await dialog.evaluate(el => Number(getComputedStyle(el).zIndex));
+    await expect.poll(() => card.evaluate(el => Number(getComputedStyle(el).zIndex))).toBeLessThan(dialogLayer);
+}
+
+async function createCurrentCalendar(page: Page) {
+    const suffix = Date.now().toString(36);
+    const startDate = await page.evaluate(() => {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        return `${now.getFullYear()}-${month}-15`;
+    });
+    return createCalendar(page, `Calendar ${suffix}`, `Fair ${suffix}`, startDate);
+}
 
 async function createCalendar(
     page: Page, calendarTitle: string, eventTitle: string, startDate: string
@@ -94,9 +153,8 @@ async function createCalendar(
  * point inside both. A miss is the dialog (or its backdrop) painted over the card.
  */
 async function elementAtPopoverCenter(
-    page: Page,
-    popover: ReturnType<Page["locator"]>,
-    dialog: ReturnType<Page["locator"]>
+    popover: Locator,
+    dialog: Locator
 ) {
     const popBox = await popover.boundingBox();
     const dialogBox = await dialog.boundingBox();
@@ -123,11 +181,11 @@ async function elementAtPopoverCenter(
         }
     }
 
-    return page.evaluate(({ x, y }) => {
+    return popover.evaluate((card, { x, y }) => {
         const el = document.elementFromPoint(x, y);
         const desc = el
             ? `${el.tagName}.${String(el.className).slice(0, 120)}`
             : "null";
-        return { x, y, inPopover: !!el?.closest(".tn-popover"), desc };
+        return { x, y, inPopover: card.contains(el), desc };
     }, { x, y });
 }

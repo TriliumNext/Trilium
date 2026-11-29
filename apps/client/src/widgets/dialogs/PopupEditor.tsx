@@ -22,6 +22,7 @@ import NoteDetail from "../NoteDetail";
 import PromotedAttributes from "../PromotedAttributes";
 import ActionButton from "../react/ActionButton";
 import { DropdownPanel, type DropdownHandle } from "../react/Dropdown";
+import { QuickEditPopoverOwner } from "../react/floating_layers";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useBacklinkCount, useNoteLabel } from "../react/hooks/note";
 import { useDetachedNoteContext, useNoteContext } from "../react/hooks/note_context";
@@ -65,6 +66,7 @@ export default function PopupEditor({ ntxId = POPUP_EDITOR_NTX_ID, openCommand =
     const [ noteContext, setNoteContext ] = useState(() => new NoteContext(ntxId));
     const modalRef = useRef<HTMLDivElement>(null);
     const isMobile = utils.isMobile();
+    const isNested = openCommand === "openInNestedPopup";
     useDetachedNoteContext(noteContext);
 
     useTriliumEvent(openCommand, async ({
@@ -278,7 +280,7 @@ export default function PopupEditor({ ntxId = POPUP_EDITOR_NTX_ID, openCommand =
                             setShown(false);
                         }
                     }]}
-                    className="popup-editor-dialog"
+                    className={isNested ? "popup-editor-dialog popup-editor-dialog-nested" : "popup-editor-dialog"}
                     size="lg"
                     show={shown}
                     onShown={focusOpenedNote}
@@ -287,22 +289,24 @@ export default function PopupEditor({ ntxId = POPUP_EDITOR_NTX_ID, openCommand =
                     noFocus // automatic focus breaks block popup
                     stackable
                 >
-                    <div className={`popup-editor-scroll${isMobile ? " scroll-edge-fade" : ""}`}>
-                        {!isMobile && (
-                            <WithLazyModule load={loadScrollRail}>
-                                {({ default: ScrollRail }) => <ScrollRail />}
-                            </WithLazyModule>
-                        )}
-                        <PromotedAttributes />
+                    <QuickEditPopoverOwner.Provider value={isNested ? "nested" : "primary"}>
+                        <div className={`popup-editor-scroll${isMobile ? " scroll-edge-fade" : ""}`}>
+                            {!isMobile && (
+                                <WithLazyModule load={loadScrollRail}>
+                                    {({ default: ScrollRail }) => <ScrollRail />}
+                                </WithLazyModule>
+                            )}
+                            <PromotedAttributes />
 
-                        {!isMobile && <FormattingToolbar />}
+                            {!isMobile && <FormattingToolbar />}
 
-                        <NoteDetail />
-                        <NoteList media="screen" displayOnlyCollections />
-                    </div>
-                    {switchable && <NoteTypeSwitcher note={noteContext.note} />}
-                    {isMobile && <MobileEditorToolbar />}
-                    {findBar}
+                            <NoteDetail />
+                            <NoteList media="screen" displayOnlyCollections />
+                        </div>
+                        {switchable && <NoteTypeSwitcher note={noteContext.note} />}
+                        {isMobile && <MobileEditorToolbar />}
+                        {findBar}
+                    </QuickEditPopoverOwner.Provider>
                 </Modal>
             </DialogWrapper>
         </NoteContextContext.Provider>
