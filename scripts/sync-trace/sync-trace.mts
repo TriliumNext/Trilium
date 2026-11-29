@@ -59,6 +59,11 @@ interface Exchange {
     error?: string;
 }
 
+interface Throttle {
+    bitsPerSecond: number;
+    rttMs: number;
+}
+
 interface LogLine {
     t: number;
     source: "server" | "client";
@@ -78,6 +83,8 @@ interface TraceMeta {
     source: string;
     /** Strings longer than this were shortened when recorded; 0 when nothing was. */
     maxString: number;
+    /** The link the proxy simulated, or `null` for loopback speed. */
+    throttle: Throttle | null;
     server: { url: string; dataDir: string };
     client: { url: string; dataDir: string };
     proxyUrl: string;
@@ -90,7 +97,8 @@ const { values: args } = parseArgs({
         "port-base": { type: "string", default: "37850" },
         idle: { type: "string", default: "8000" },
         timeout: { type: "string" },
-        "max-string": { type: "string", default: "2000" }
+        "max-string": { type: "string", default: "2000" },
+        throttle: { type: "string" }
     }
 });
 
@@ -112,6 +120,9 @@ let inFlight = 0;
 let lastActivity = 0;
 let stopping = false;
 let setupStartMs = 0;
+/** When each direction of the throttled link is free again, in `performance.now()` time. */
+const linkFreeAt = { up: 0, down: 0 };
+const throttle = args.throttle ? parseThrottle(args.throttle) : null;
 
 await main();
 
@@ -199,6 +210,7 @@ async function main() {
         outcomeDetail,
         source: fromDb ?? "demo",
         maxString,
+        throttle,
         server: { url: serverUrl, dataDir: dataDirs.server },
         client: { url: clientUrl, dataDir: dataDirs.client },
         proxyUrl
@@ -410,40 +422,83 @@ function startProxy(listenPort: number, targetPort: number) {
                 inFlight--;
             };
 
-            const upstream = http.request({
-                host: HOST,
-                port: targetPort,
-                method: req.method,
-                path: req.url,
-                headers: { ...req.headers, host: `${HOST}:${targetPort}` }
-            }, (upstreamRes) => {
-                const responseChunks: Buffer[] = [];
-                upstreamRes.on("data", (chunk: Buffer) => responseChunks.push(chunk));
-                upstreamRes.on("end", () => {
-                    const wire = Buffer.concat(responseChunks);
-                    finish();
-                    // Answer first: decoding an 8 MB pull response would otherwise count as transfer time.
-                    res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
-                    res.end(wire);
-                    exchange.response = {
-                        status: upstreamRes.statusCode ?? 0,
-                        headers: upstreamRes.headers,
-                        wireBytes: wire.length,
-                        ...decodeBody(decompress(wire, upstreamRes.headers["content-encoding"]), upstreamRes.headers)
-                    };
+            const forward = () => {
+                const upstream = http.request({
+                    host: HOST,
+                    port: targetPort,
+                    method: req.method,
+                    path: req.url,
+                    headers: { ...req.headers, host: `${HOST}:${targetPort}` }
+                }, (upstreamRes) => {
+                    const responseChunks: Buffer[] = [];
+                    upstreamRes.on("data", (chunk: Buffer) => responseChunks.push(chunk));
+                    upstreamRes.on("end", async () => {
+                        const wire = Buffer.concat(responseChunks);
+                        await sleep((throttle?.rttMs ?? 0) / 2);
+                        res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
+                        await sendPaced(res, wire);
+                        finish();
+                        // Decoded only once sent: decoding an 8 MB pull response would otherwise count as transfer time.
+                        exchange.response = {
+                            status: upstreamRes.statusCode ?? 0,
+                            headers: upstreamRes.headers,
+                            wireBytes: wire.length,
+                            ...decodeBody(decompress(wire, upstreamRes.headers["content-encoding"]), upstreamRes.headers)
+                        };
+                    });
                 });
-            });
-            upstream.on("error", (err) => {
-                exchange.error = err.message;
-                finish();
-                res.writeHead(502);
-                res.end(`Proxy error: ${err.message}`);
-            });
-            upstream.end(requestBody);
+                upstream.on("error", (err) => {
+                    exchange.error = err.message;
+                    finish();
+                    res.writeHead(502);
+                    res.end(`Proxy error: ${err.message}`);
+                });
+                upstream.end(requestBody);
+            };
+
+            if (throttle) {
+                void Promise.all([ sleep(throttle.rttMs / 2), reserveLink("up", requestBody.length) ]).then(forward);
+            } else {
+                forward();
+            }
         });
     });
 
     return new Promise<void>((resolve) => server.listen(listenPort, HOST, resolve));
+}
+
+/** Parses `--throttle <bandwidth>,<rtt>`, such as `100mbit,50ms`. */
+function parseThrottle(spec: string): Throttle {
+    const match = /^(\d+(?:\.\d+)?)(kbit|mbit|gbit),(\d+(?:\.\d+)?)ms$/i.exec(spec.trim());
+    if (!match) {
+        fail(`Invalid --throttle "${spec}"; expected a bandwidth and a round-trip time, such as 100mbit,50ms.`);
+    }
+    const unit = { kbit: 1e3, mbit: 1e6, gbit: 1e9 }[match[2].toLowerCase() as "kbit" | "mbit" | "gbit"];
+    return { bitsPerSecond: Number(match[1]) * unit, rttMs: Number(match[3]) };
+}
+
+/**
+ * Waits until `bytes` have crossed one direction of the throttled link. The link is shared: every
+ * transfer queues behind what was reserved before it, so concurrent requests split the bandwidth.
+ */
+function reserveLink(direction: keyof typeof linkFreeAt, bytes: number) {
+    if (!throttle) {
+        return Promise.resolve();
+    }
+    const start = Math.max(performance.now(), linkFreeAt[direction]);
+    linkFreeAt[direction] = start + (bytes * 8 * 1000) / throttle.bitsPerSecond;
+    return sleep(linkFreeAt[direction] - performance.now());
+}
+
+/** Writes `body` in chunks paced by the downlink, so that a large response interleaves with others. */
+async function sendPaced(res: http.ServerResponse, body: Buffer) {
+    const chunkSize = 256 * 1024;
+    for (let offset = 0; offset < body.length; offset += chunkSize) {
+        const chunk = body.subarray(offset, offset + chunkSize);
+        await reserveLink("down", chunk.length);
+        res.write(chunk);
+    }
+    res.end();
 }
 
 /** Joins the pages `syncRequest()` splits a large body into, keyed by its `requestId` header. */
@@ -557,7 +612,7 @@ function isPortFree(port: number) {
 }
 
 function sleep(ms: number) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 }
 
 function fail(message: string): never {

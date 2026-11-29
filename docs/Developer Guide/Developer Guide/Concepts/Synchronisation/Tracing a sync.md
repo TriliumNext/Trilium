@@ -4,7 +4,17 @@
 ```
 pnpm dev:sync-trace [--from-db <document.db>] [--out <dir>] [--port-base <port>]
                     [--idle <ms>] [--timeout <s>] [--max-string <chars>]
+                    [--throttle <bandwidth>,<rtt>]
 ```
+
+## Simulating a network
+
+Over loopback, a request costs about 1 ms and bandwidth is practically unlimited, which hides what latency and transfer cost a real client. `--throttle 100mbit,50ms` makes the proxy behave like a link of that bandwidth (`kbit`, `mbit` or `gbit`) and round-trip time:
+
+*   half the round trip is added before a request reaches the server, and the other half before its response starts;
+*   request and response bodies are paced by one link per direction, shared by every request in flight, so concurrent requests split the bandwidth as on a real connection instead of each getting all of it.
+
+The recorded timings include the simulated transfer, and the viewer shows the link in its header.
 
 ## Tracing an existing database
 
