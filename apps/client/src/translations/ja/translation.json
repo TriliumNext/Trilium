@@ -508,7 +508,7 @@
     "processing": "{{total}} 件中 {{progress}} 件のノートを処理しました",
     "throttled": "サービス側でリクエストのレート制限がかかっており、インポート処理はアクセスが再開されるのを待機中です…",
     "throttled-with-total": "{{total}} 件中 {{progress}} 件のノートをインポートしました — サービスによるリクエスト制限がかかっているため、アクセスが再開されるのを待機中です…",
-    "drawingImportedAsHandwriting": "RNote の描画をファイルではなく、手書きノートとしてインポート"
+    "drawingImportedAsHandwriting": "RNote や Xournal++ の描画をファイルではなく、手書きノートとしてインポート"
   },
   "password_not_set": {
     "title": "パスワードが設定されていない",
@@ -5490,6 +5490,13 @@
     "text": "テキスト",
     "text_box_empty": "ダブルクリックして入力",
     "delete_text_box": "テキストボックスを削除",
-    "newer_version": "このノートは新しいバージョンの Trilium で保存されています。編集するには、このデバイスの Trilium を更新してください。"
+    "newer_version": "このノートは新しいバージョンの Trilium で保存されています。編集するには、このデバイスの Trilium を更新してください。",
+    "technical_info": "技術情報",
+    "technical_info_fps": "{{fps}} FPS（フレーム / 秒）",
+    "technical_info_slowest_frame": "最も遅いフレーム: {{time}} ms",
+    "technical_info_stroke": "ストローク描画: {{time}} ms",
+    "technical_info_strokes": "ストローク数: {{count}}",
+    "technical_info_tiles": "タイル数: {{count}}",
+    "technical_info_surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
   }
 }
