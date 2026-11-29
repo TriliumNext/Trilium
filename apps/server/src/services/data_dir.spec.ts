@@ -530,16 +530,15 @@ describe("data_dir.ts unit tests", () => {
             expect(message).not.toContain("move document.db");
         });
 
-        it("in a container with both documents – warns when the data directory is not a mount point", () => {
+        it("in a container with both documents – warns only when the data directory is on the container's own filesystem", () => {
             stubFiles("/.dockerenv", legacyDocument, "/home/node/trilium-data/document.db");
             const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-            const stubDevices = (dataDirDevice: number) => {
-                mockFn.statSyncMock.mockImplementation((path: string) => ({
-                    dev: path === "/home/node/trilium-data" ? dataDirDevice : 1
-                }));
+            // Device 1 is the container's root filesystem; a path listed here sits on a volume.
+            const stubVolumes = (...onVolume: string[]) => {
+                mockFn.statSyncMock.mockImplementation((path: string) => ({ dev: onVolume.includes(path) ? 2 : 1 }));
             };
 
-            stubDevices(1);
+            stubVolumes();
             expect(getDataDirs("/home/node/trilium-data").DOCUMENT_PATH).toBe("/home/node/trilium-data/document.db");
             expect(warn).toHaveBeenCalledTimes(1);
             const message = String(warn.mock.calls[0][0]);
@@ -550,7 +549,11 @@ describe("data_dir.ts unit tests", () => {
                 + "instead of /home/node/.local/share/trilium-data.");
 
             warn.mockClear();
-            stubDevices(2);
+            // A volume mounted at the data directory itself.
+            stubVolumes("/home/node/trilium-data");
+            getDataDirs("/home/node/trilium-data");
+            // A volume mounted at /home/node, which holds both data directories.
+            stubVolumes("/home/node", "/home/node/trilium-data");
             getDataDirs("/home/node/trilium-data");
             expect(warn).not.toHaveBeenCalled();
             expect(console.error).not.toHaveBeenCalled();

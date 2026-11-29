@@ -115,8 +115,8 @@ function checkExistingEntries(dataDirs: ReturnType<typeof getDataDirs>) {
 /**
  * Guards a container whose volume is mounted on another path `getTriliumDataDir()` can pick. When
  * the data directory holds no document, startup stops instead of creating an empty one. When both
- * hold one and the data directory is not a mount point, its document lives in the container and
- * is deleted with it, so the logs say so. Outside a container, `TRILIUM_DATA_DIR` naming a new
+ * hold one and the data directory is on the container's own filesystem, its document is deleted
+ * with the container, so the logs say so. Outside a container, `TRILIUM_DATA_DIR` naming a new
  * directory is a deliberate setup.
  */
 function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string }) {
@@ -157,9 +157,9 @@ function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMEN
         ]));
     }
 
-    if (!isMountPoint(dataDir)) {
+    if (!isOnVolume(dataDir)) {
         console.warn(banner("WARNING: YOUR NOTES ARE NOT ON YOUR VOLUME AND WILL BE LOST", [
-            `Trilium opens the document in ${dataDir}, which is not a mounted volume, so it is`,
+            `Trilium opens the document in ${dataDir}, which is not on a mounted volume, so it is`,
             "stored inside this container and is deleted when the container is recreated, for",
             "example by pulling a new image.",
             "",
@@ -174,10 +174,14 @@ function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMEN
     }
 }
 
-/** Whether `dir` is a mount point, which a Docker volume or bind mount is and the container's own files are not. */
-function isMountPoint(dir: string) {
+/**
+ * Whether `dir` is on a mounted volume, at any of its ancestors, rather than on the container's
+ * root filesystem. Directories are compared because overlayfs can report the device of its
+ * underlying layer for a regular file.
+ */
+function isOnVolume(dir: string) {
     try {
-        return fs.statSync(dir).dev !== fs.statSync(dirname(dir)).dev;
+        return fs.statSync(dir).dev !== fs.statSync("/").dev;
     } catch {
         return true;
     }
