@@ -479,6 +479,42 @@ describe("Sync API (core)", () => {
                 sql.execute("DELETE FROM blobs WHERE blobId IN ('rawblobtext', 'rawblobbin', 'rawblobstub')");
             }
         });
+
+        it("forbids compressing a PNG blob, or one whose owner is protected or unknown", async () => {
+            const sql = getSql();
+            const date = "2020-01-01 00:00:00.000Z";
+            const blobIds = [ "cmpTextNote", "cmpPdfNote", "cmpPngAttachment", "cmpJpegRevision", "cmpProtectedText", "cmpOrphan" ];
+            for (const blobId of blobIds) {
+                sql.execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'content', ?, ?)", [ blobId, date, date ]);
+            }
+            const insertNote = (noteId: string, blobId: string, mime: string, isProtected: number) => sql.execute(
+                `INSERT INTO notes (noteId, title, isProtected, type, mime, blobId, isDeleted, dateCreated, dateModified, utcDateCreated, utcDateModified)
+                 VALUES (?, 'n', ?, 'text', ?, ?, 0, ?, ?, ?, ?)`, [ noteId, isProtected, mime, blobId, date, date, date, date ]);
+            insertNote("cmpNote1", "cmpTextNote", "text/html", 0);
+            insertNote("cmpNote2", "cmpProtectedText", "text/html", 1);
+            insertNote("cmpNote3", "cmpPdfNote", "application/pdf", 0);
+            sql.execute(
+                `INSERT INTO attachments (attachmentId, ownerId, role, mime, title, blobId, dateModified, utcDateModified, isDeleted)
+                 VALUES ('cmpAttachment1', 'cmpNote1', 'image', 'image/png', 'a.png', 'cmpPngAttachment', ?, ?, 0)`, [ date, date ]);
+            sql.execute(
+                `INSERT INTO revisions (revisionId, noteId, type, mime, title, blobId, utcDateLastEdited, utcDateCreated, utcDateModified, dateLastEdited, dateCreated)
+                 VALUES ('cmpRevision1', 'cmpNote1', 'image', 'image/jpeg', 'r', 'cmpJpegRevision', ?, ?, ?, ?, ?)`, [ date, date, date, date, date ]);
+
+            try {
+                const cacheControl = async (blobId: string) => (await api.get(`/api/sync/blobs/${blobId}`)).headers["Cache-Control"];
+                expect(await cacheControl("cmpTextNote")).toBeUndefined();
+                expect(await cacheControl("cmpPdfNote")).toBeUndefined();
+                expect(await cacheControl("cmpJpegRevision")).toBeUndefined();
+                expect(await cacheControl("cmpPngAttachment")).toBe("no-transform");
+                expect(await cacheControl("cmpProtectedText")).toBe("no-transform");
+                expect(await cacheControl("cmpOrphan")).toBe("no-transform");
+            } finally {
+                sql.execute("DELETE FROM notes WHERE noteId IN ('cmpNote1', 'cmpNote2', 'cmpNote3')");
+                sql.execute("DELETE FROM attachments WHERE attachmentId = 'cmpAttachment1'");
+                sql.execute("DELETE FROM revisions WHERE revisionId = 'cmpRevision1'");
+                sql.execute(`DELETE FROM blobs WHERE blobId IN (${blobIds.map(() => "?").join(",")})`, blobIds);
+            }
+        });
     });
 
     describe("update (PUT /api/sync/update)", () => {
