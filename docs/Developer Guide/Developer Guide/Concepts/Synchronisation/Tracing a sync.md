@@ -2,8 +2,20 @@
 `pnpm dev:sync-trace` records a complete initial sync between two local server instances and writes every request and response to a file, together with a page that lays them out as a sequence.
 
 ```
-pnpm dev:sync-trace [--out <dir>] [--port-base <port>] [--idle <ms>] [--timeout <s>]
+pnpm dev:sync-trace [--from-db <document.db>] [--out <dir>] [--port-base <port>]
+                    [--idle <ms>] [--timeout <s>] [--max-string <chars>]
 ```
+
+## Tracing an existing database
+
+`--from-db <path>` makes instance A serve a snapshot of an existing database instead of the demo document. The original file is only read, through SQLite's backup API, so it can stay open in a running Trilium. In the snapshot, the tool:
+
+*   clears `syncServerHost`, `syncProxy` and `mfaMethod`, which are not synced, so that A never syncs with the database's own sync server and does not ask for a second factor;
+*   replaces the password, through `/api/password/reset` and `/set-password` during one boot with authentication off, then restarts A with authentication on. Protected notes stay encrypted with a key nothing can decrypt anymore, which sync does not need.
+
+Both instances listen on `127.0.0.1` only and skip backups. The output directory holds two full copies of the database and the trace in plain text, so it is created readable by its owner only.
+
+Strings longer than `--max-string` characters (2,000 by default; `0` keeps everything) are shortened when they are recorded, so that blob content is neither held in memory nor written to `trace.json`. The trace still records the full size of every request and response.
 
 ## What it does
 

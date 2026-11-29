@@ -383,6 +383,7 @@ function renderHeader() {
         `<span class="outcome ${meta.outcome}">${esc(meta.outcome)}</span>`,
         meta.outcomeDetail ? `<span>${esc(meta.outcomeDetail)}</span>` : "",
         `<span>Trilium <b>${esc(meta.version)}</b>, sync protocol <b>v${meta.syncVersion ?? "?"}</b></span>`,
+        `<span>document <b>${esc(meta.source ?? "demo")}</b></span>`,
         `<span>recorded <b>${esc(new Date(meta.startedAt).toLocaleString())}</b></span>`,
         `<span><b>${exchanges.length}</b> requests</span>`,
         `<span>↑ <b>${fmtBytes(up)}</b> ↓ <b>${fmtBytes(down)}</b></span>`,

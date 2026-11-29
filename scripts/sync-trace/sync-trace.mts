@@ -2,19 +2,21 @@
  * Records a full initial sync between two throwaway Trilium server instances and writes the
  * exchanged messages as `trace.json` plus a self-contained `index.html` viewer.
  *
- * Instance A is created with the demo document and acts as the sync server. Instance B goes through
- * the "sync from server" setup path and reaches A only through a recording HTTP proxy, so the trace
- * holds every request of the setup and of each sync round, byte for byte, alongside the log lines
- * of both processes.
+ * Instance A acts as the sync server: it holds either a new document with the demo content or, with
+ * `--from-db`, a snapshot of an existing database. Instance B goes through the "sync from server"
+ * setup path and reaches A only through a recording HTTP proxy, so the trace holds every request of
+ * the setup and of each sync round, alongside the log lines of both processes.
  *
- * Usage: pnpm dev:sync-trace [--out <dir>] [--port-base <port>] [--idle <ms>] [--timeout <s>]
+ * Usage: pnpm dev:sync-trace [--from-db <document.db>] [--out <dir>] [--port-base <port>]
+ *                            [--idle <ms>] [--timeout <s>] [--max-string <chars>]
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
 import http, { type IncomingHttpHeaders } from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { backup, DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import zlib from "node:zlib";
 
@@ -22,8 +24,11 @@ const ROOT_DIR = path.join(import.meta.dirname, "../..");
 const SERVER_DIR = path.join(ROOT_DIR, "apps/server");
 const VIEWER_TEMPLATE = path.join(import.meta.dirname, "viewer.html");
 const PASSWORD = "sync-trace";
+const HOST = "127.0.0.1";
 /** Strings longer than this are shortened in the copy of the trace embedded in `index.html`. */
 const EMBEDDED_STRING_LIMIT = 400;
+/** Unsynced options cleared in a `--from-db` snapshot, so that it neither syncs upstream nor asks for a second factor. */
+const CLEARED_OPTIONS = [ "syncServerHost", "syncProxy", "mfaMethod" ];
 
 interface TraceBody {
     bytes: number;
@@ -60,37 +65,41 @@ interface LogLine {
     line: string;
 }
 
-interface Trace {
-    meta: {
-        version: string;
-        syncVersion: number | null;
-        startedAt: string;
-        durationMs: number;
-        /** When the client was asked to set up sync; log lines before it are instance startup. */
-        setupStartMs: number;
-        outcome: "converged" | "timeout" | "failed";
-        outcomeDetail?: string;
-        server: { url: string; dataDir: string };
-        client: { url: string; dataDir: string };
-        proxyUrl: string;
-    };
-    exchanges: Exchange[];
-    logs: LogLine[];
+interface TraceMeta {
+    version: string;
+    syncVersion: number | null;
+    startedAt: string;
+    durationMs: number;
+    /** When the client was asked to set up sync; log lines before it are instance startup. */
+    setupStartMs: number;
+    outcome: "converged" | "timeout" | "failed";
+    outcomeDetail?: string;
+    /** `demo`, or the path of the database the server was snapshotted from. */
+    source: string;
+    /** Strings longer than this were shortened when recorded; 0 when nothing was. */
+    maxString: number;
+    server: { url: string; dataDir: string };
+    client: { url: string; dataDir: string };
+    proxyUrl: string;
 }
 
 const { values: args } = parseArgs({
     options: {
+        "from-db": { type: "string" },
         out: { type: "string" },
         "port-base": { type: "string", default: "37850" },
         idle: { type: "string", default: "8000" },
-        timeout: { type: "string", default: "300" }
+        timeout: { type: "string" },
+        "max-string": { type: "string", default: "2000" }
     }
 });
 
+const fromDb = args["from-db"] ? path.resolve(args["from-db"]) : null;
 const portBase = Number(args["port-base"]);
 const ports = { proxy: portBase, server: portBase + 1, client: portBase + 2 };
 const idleMs = Number(args.idle);
-const timeoutMs = Number(args.timeout) * 1000;
+const timeoutMs = Number(args.timeout ?? (fromDb ? 3600 : 300)) * 1000;
+const maxString = Number(args["max-string"]);
 const outDir = path.resolve(args.out ?? path.join(tmpdir(), `trilium-sync-trace-${new Date().toISOString().replace(/[:.]/g, "-")}`));
 
 const startTime = performance.now();
@@ -98,7 +107,7 @@ const now = () => Math.round((performance.now() - startTime) * 10) / 10;
 const exchanges: Exchange[] = [];
 const logs: LogLine[] = [];
 const pagedBodies = new Map<string, string[]>();
-const children: ChildProcess[] = [];
+const children = new Set<ChildProcess>();
 let inFlight = 0;
 let lastActivity = 0;
 let stopping = false;
@@ -107,7 +116,10 @@ let setupStartMs = 0;
 await main();
 
 async function main() {
-    for (const port of [ports.proxy, ports.server, ports.client, ports.server + 10, ports.client + 10]) {
+    if (fromDb && !existsSync(fromDb)) {
+        fail(`No database at ${fromDb}.`);
+    }
+    for (const port of [ ports.proxy, ports.server, ports.client, ports.server + 10, ports.client + 10 ]) {
         if (!(await isPortFree(port))) {
             fail(`Port ${port} is in use. Pick another range with --port-base.`);
         }
@@ -116,27 +128,30 @@ async function main() {
     if (existsSync(outDir)) {
         rmSync(outDir, { recursive: true });
     }
-    mkdirSync(outDir, { recursive: true });
+    mkdirSync(outDir, { recursive: true, mode: 0o700 });
 
-    const serverUrl = `http://127.0.0.1:${ports.server}`;
-    const clientUrl = `http://127.0.0.1:${ports.client}`;
-    const proxyUrl = `http://127.0.0.1:${ports.proxy}`;
+    const serverUrl = `http://${HOST}:${ports.server}`;
+    const clientUrl = `http://${HOST}:${ports.client}`;
+    const proxyUrl = `http://${HOST}:${ports.proxy}`;
     const dataDirs = { server: path.join(outDir, "server-data"), client: path.join(outDir, "client-data") };
 
     process.on("exit", stopChildren);
     process.on("SIGINT", () => process.exit(130));
 
-    let outcome: Trace["meta"]["outcome"] = "converged";
+    let outcome: TraceMeta["outcome"] = "converged";
     let outcomeDetail: string | undefined;
     let syncVersion: number | null = null;
 
     try {
-        console.log(`Starting the sync server (demo document) on ${serverUrl}…`);
-        startInstance("server", ports.server, dataDirs.server);
-        await waitForStatus(serverUrl);
-        await httpRequest(serverUrl, "POST", "/api/setup/new-document", JSON.stringify({}), { "content-type": "application/json" });
-        await httpRequest(serverUrl, "POST", "/set-password",
-            `password1=${PASSWORD}&password2=${PASSWORD}`, { "content-type": "application/x-www-form-urlencoded" });
+        if (fromDb) {
+            await prepareSnapshot(fromDb, dataDirs.server, serverUrl);
+        } else {
+            console.log(`Starting the sync server (demo document) on ${serverUrl}…`);
+            startInstance("server", ports.server, dataDirs.server);
+            await waitForStatus(serverUrl);
+            await httpRequest(serverUrl, "POST", "/api/setup/new-document", JSON.stringify({}), { "content-type": "application/json" });
+            await setPassword(serverUrl);
+        }
 
         await startProxy(ports.proxy, ports.server);
 
@@ -174,27 +189,25 @@ async function main() {
         outcomeDetail = syncFailure.line;
     }
 
-    const trace: Trace = {
-        meta: {
-            version: JSON.parse(readFileSync(path.join(ROOT_DIR, "package.json"), "utf-8")).version,
-            syncVersion,
-            startedAt: new Date(Date.now() - now()).toISOString(),
-            durationMs: now(),
-            setupStartMs,
-            outcome,
-            outcomeDetail,
-            server: { url: serverUrl, dataDir: dataDirs.server },
-            client: { url: clientUrl, dataDir: dataDirs.client },
-            proxyUrl
-        },
-        exchanges,
-        logs
+    const meta: TraceMeta = {
+        version: JSON.parse(readFileSync(path.join(ROOT_DIR, "package.json"), "utf-8")).version,
+        syncVersion,
+        startedAt: new Date(Date.now() - now()).toISOString(),
+        durationMs: now(),
+        setupStartMs,
+        outcome,
+        outcomeDetail,
+        source: fromDb ?? "demo",
+        maxString,
+        server: { url: serverUrl, dataDir: dataDirs.server },
+        client: { url: clientUrl, dataDir: dataDirs.client },
+        proxyUrl
     };
 
-    writeFileSync(path.join(outDir, "trace.json"), JSON.stringify(trace, null, 1));
-    const embedded = JSON.stringify({ ...trace, exchanges: trimStrings(exchanges) }).replace(/</g, "\\u003c");
-    const viewer = readFileSync(VIEWER_TEMPLATE, "utf-8").replace("/*TRACE_DATA*/null", () => embedded);
-    writeFileSync(path.join(outDir, "index.html"), viewer);
+    writeTrace(path.join(outDir, "trace.json"), meta, (ex) => JSON.stringify(ex));
+    const [ viewerHead, viewerTail ] = readFileSync(VIEWER_TEMPLATE, "utf-8").split("/*TRACE_DATA*/null");
+    writeTrace(path.join(outDir, "index.html"), meta, (ex) => JSON.stringify(trimStrings(ex, EMBEDDED_STRING_LIMIT)).replace(/</g, "\\u003c"),
+        { head: viewerHead, tail: viewerTail });
 
     console.log(`\n${outcome.toUpperCase()}: ${exchanges.length} requests in ${(now() / 1000).toFixed(1)}s`);
     console.log(`  viewer: ${path.join(outDir, "index.html")}`);
@@ -203,7 +216,70 @@ async function main() {
     process.exit(outcome === "converged" ? 0 : 1);
 }
 
-function startInstance(source: LogLine["source"], port: number, dataDir: string) {
+/**
+ * Copies `source` into the server's data directory, clears the copy's sync server and second factor,
+ * and gives it the tool's password, then leaves the server running on the copy.
+ *
+ * The password is replaced through Trilium's own reset and set-password routes, because its options
+ * are synced and a direct write would leave their entity changes stale. That needs one boot with
+ * authentication off; the server is then restarted with it on, so the recorded sync runs against the
+ * usual checks.
+ */
+async function prepareSnapshot(source: string, dataDir: string, serverUrl: string) {
+    mkdirSync(dataDir, { recursive: true });
+    const copyPath = path.join(dataDir, "document.db");
+
+    console.log(`Snapshotting ${source}…`);
+    const original = new DatabaseSync(source, { readOnly: true });
+    try {
+        await backup(original, copyPath);
+    } finally {
+        original.close();
+    }
+
+    const copy = new DatabaseSync(copyPath);
+    try {
+        const clear = copy.prepare("UPDATE options SET value = '' WHERE name = ? AND isSynced = 0");
+        for (const name of CLEARED_OPTIONS) {
+            clear.run(name);
+        }
+        const left = copy.prepare(`SELECT name FROM options WHERE name IN (${CLEARED_OPTIONS.map(() => "?").join(",")}) AND value != ''`).all(...CLEARED_OPTIONS);
+        if (left.length > 0) {
+            throw new Error(`Could not clear ${left.map((row) => row.name).join(", ")} in the snapshot; refusing to start it.`);
+        }
+    } finally {
+        copy.close();
+    }
+
+    console.log(`Replacing the snapshot's password on ${serverUrl}…`);
+    const unlocked = startInstance("server", ports.server, dataDir, { TRILIUM_GENERAL_NOAUTHENTICATION: "true" });
+    await waitForStatus(serverUrl);
+    const bootstrap = await httpRequest(serverUrl, "GET", "/bootstrap");
+    const cookie = cookieHeader(bootstrap.headers["set-cookie"]);
+    const { csrfToken } = JSON.parse(bootstrap.body);
+    const reset = await httpRequest(serverUrl, "POST",
+        "/api/password/reset?really=yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes", "",
+        { cookie, "x-csrf-token": csrfToken });
+    if (reset.status >= 300) {
+        throw new Error(`Password reset failed with ${reset.status}: ${reset.body}`);
+    }
+    await setPassword(serverUrl);
+    await stopInstance(unlocked);
+
+    console.log(`Starting the sync server (snapshot) on ${serverUrl}…`);
+    startInstance("server", ports.server, dataDir);
+    await waitForStatus(serverUrl);
+}
+
+async function setPassword(serverUrl: string) {
+    const res = await httpRequest(serverUrl, "POST", "/set-password",
+        `password1=${PASSWORD}&password2=${PASSWORD}`, { "content-type": "application/x-www-form-urlencoded" });
+    if (res.status !== 302) {
+        throw new Error(`Setting the password failed with ${res.status}: ${res.body}`);
+    }
+}
+
+function startInstance(source: LogLine["source"], port: number, dataDir: string, env: Record<string, string> = {}) {
     const child = spawn(process.execPath, [ "--import", "tsx", "./src/main.ts" ], {
         cwd: SERVER_DIR,
         env: {
@@ -212,13 +288,16 @@ function startInstance(source: LogLine["source"], port: number, dataDir: string)
             TRILIUM_ENV: "dev",
             TRILIUM_RESOURCE_DIR: "src",
             TRILIUM_DATA_DIR: dataDir,
-            TRILIUM_PORT: String(port)
+            TRILIUM_PORT: String(port),
+            TRILIUM_NETWORK_HOST: HOST,
+            TRILIUM_GENERAL_NOBACKUP: "true",
+            ...env
         },
         stdio: [ "ignore", "pipe", "pipe" ]
     });
-    children.push(child);
+    children.add(child);
 
-    const logFile = createWriteStream(path.join(outDir, `${source}.log`));
+    const logFile = createWriteStream(path.join(outDir, `${source}.log`), { flags: "a" });
     let pending = "";
     const onData = (chunk: Buffer) => {
         logFile.write(chunk);
@@ -235,9 +314,19 @@ function startInstance(source: LogLine["source"], port: number, dataDir: string)
     child.stderr?.on("data", onData);
     child.on("exit", (code, signal) => {
         logFile.end();
-        if (!stopping) {
+        if (children.delete(child) && !stopping) {
             fail(`The ${source} instance exited early (code ${code}, signal ${signal}). See ${path.join(outDir, `${source}.log`)}.`);
         }
+    });
+    return child;
+}
+
+function stopInstance(child: ChildProcess) {
+    children.delete(child);
+    return new Promise<void>((resolve) => {
+        child.once("exit", () => resolve());
+        child.kill("SIGTERM");
+        setTimeout(() => child.kill("SIGKILL"), 10_000).unref();
     });
 }
 
@@ -252,7 +341,7 @@ function stopChildren() {
 }
 
 async function waitForStatus(baseUrl: string): Promise<{ isInitialized: boolean; syncVersion: number }> {
-    const deadline = Date.now() + 60_000;
+    const deadline = Date.now() + 180_000;
     while (Date.now() < deadline) {
         try {
             const res = await httpRequest(baseUrl, "GET", "/api/setup/status");
@@ -264,7 +353,7 @@ async function waitForStatus(baseUrl: string): Promise<{ isInitialized: boolean;
         }
         await sleep(250);
     }
-    throw new Error(`${baseUrl} did not come up within 60 s.`);
+    throw new Error(`${baseUrl} did not come up within 180 s.`);
 }
 
 /**
@@ -275,11 +364,15 @@ async function waitForStatus(baseUrl: string): Promise<{ isInitialized: boolean;
 async function waitForConvergence(clientUrl: string): Promise<"converged" | "timeout"> {
     const deadline = Date.now() + timeoutMs;
     let initialized = false;
+    let lastReport = 0;
     while (Date.now() < deadline) {
         if (!initialized) {
             initialized = (await waitForStatus(clientUrl)).isInitialized;
             if (initialized) {
                 console.log(`Client initialized after ${(now() / 1000).toFixed(1)}s; waiting for ${idleMs} ms of silence…`);
+            } else if (Date.now() - lastReport > 10_000) {
+                lastReport = Date.now();
+                console.log(`  ${exchanges.length} requests so far, ${(now() / 1000).toFixed(0)}s`);
             }
         } else if (inFlight === 0 && now() - lastActivity >= idleMs) {
             return "converged";
@@ -318,25 +411,26 @@ function startProxy(listenPort: number, targetPort: number) {
             };
 
             const upstream = http.request({
-                host: "127.0.0.1",
+                host: HOST,
                 port: targetPort,
                 method: req.method,
                 path: req.url,
-                headers: { ...req.headers, host: `127.0.0.1:${targetPort}` }
+                headers: { ...req.headers, host: `${HOST}:${targetPort}` }
             }, (upstreamRes) => {
                 const responseChunks: Buffer[] = [];
                 upstreamRes.on("data", (chunk: Buffer) => responseChunks.push(chunk));
                 upstreamRes.on("end", () => {
                     const wire = Buffer.concat(responseChunks);
+                    finish();
+                    // Answer first: decoding an 8 MB pull response would otherwise count as transfer time.
+                    res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
+                    res.end(wire);
                     exchange.response = {
                         status: upstreamRes.statusCode ?? 0,
                         headers: upstreamRes.headers,
                         wireBytes: wire.length,
                         ...decodeBody(decompress(wire, upstreamRes.headers["content-encoding"]), upstreamRes.headers)
                     };
-                    finish();
-                    res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
-                    res.end(wire);
                 });
             });
             upstream.on("error", (err) => {
@@ -349,7 +443,7 @@ function startProxy(listenPort: number, targetPort: number) {
         });
     });
 
-    return new Promise<void>((resolve) => server.listen(listenPort, "127.0.0.1", resolve));
+    return new Promise<void>((resolve) => server.listen(listenPort, HOST, resolve));
 }
 
 /** Joins the pages `syncRequest()` splits a large body into, keyed by its `requestId` header. */
@@ -368,11 +462,13 @@ function recordPaging(exchange: Exchange, body: Buffer) {
 
     if (pageIndex === pageCount - 1) {
         const joined = pages.join("");
+        let assembled: unknown;
         try {
-            exchange.request.assembled = JSON.parse(joined);
+            assembled = JSON.parse(joined);
         } catch {
-            exchange.request.assembled = joined;
+            assembled = joined;
         }
+        exchange.request.assembled = maxString ? trimStrings(assembled, maxString) : assembled;
         pagedBodies.delete(requestId);
     }
 }
@@ -383,11 +479,13 @@ function decodeBody(body: Buffer, headers: IncomingHttpHeaders): TraceBody {
         return { bytes: 0, contentType, data: null };
     }
     const text = body.toString("utf-8");
+    let data: unknown;
     try {
-        return { bytes: body.length, contentType, data: JSON.parse(text) };
+        data = JSON.parse(text);
     } catch {
-        return { bytes: body.length, contentType, data: text };
+        data = text;
     }
+    return { bytes: body.length, contentType, data: maxString ? trimStrings(data, maxString) : data };
 }
 
 function decompress(body: Buffer, encoding: string | undefined) {
@@ -399,28 +497,51 @@ function decompress(body: Buffer, encoding: string | undefined) {
     }
 }
 
-/** Copies `value`, replacing long strings with a marker the viewer shows as a preview. */
-function trimStrings(value: unknown): unknown {
+/** Copies `value`, replacing strings longer than `limit` with a marker the viewer shows as a preview. */
+function trimStrings(value: unknown, limit: number): unknown {
     if (typeof value === "string") {
-        return value.length > EMBEDDED_STRING_LIMIT
-            ? { __truncated: value.length, preview: value.slice(0, EMBEDDED_STRING_LIMIT) }
-            : value;
+        return value.length > limit ? { __truncated: value.length, preview: value.slice(0, limit) } : value;
     }
     if (Array.isArray(value)) {
-        return value.map(trimStrings);
+        return value.map((item) => trimStrings(item, limit));
     }
     if (value && typeof value === "object") {
-        return Object.fromEntries(Object.entries(value).map(([ key, child ]) => [ key, trimStrings(child) ]));
+        if ("__truncated" in value && "preview" in value && typeof value.preview === "string") {
+            return { __truncated: value.__truncated, preview: value.preview.slice(0, limit) };
+        }
+        return Object.fromEntries(Object.entries(value).map(([ key, child ]) => [ key, trimStrings(child, limit) ]));
     }
     return value;
 }
 
+/**
+ * Writes the trace one exchange at a time: a trace of a large database is too long for a single
+ * `JSON.stringify()` result.
+ */
+function writeTrace(file: string, meta: TraceMeta, serialize: (ex: Exchange) => string, wrap = { head: "", tail: "" }) {
+    const fd = openSync(file, "w", 0o600);
+    try {
+        writeSync(fd, `${wrap.head}{"meta":${JSON.stringify(meta)},"exchanges":[\n`);
+        for (const [ index, ex ] of exchanges.entries()) {
+            writeSync(fd, `${index > 0 ? ",\n" : ""}${serialize(ex)}`);
+        }
+        const logJson = wrap.head ? JSON.stringify(logs).replace(/</g, "\\u003c") : JSON.stringify(logs);
+        writeSync(fd, `\n],"logs":${logJson}}${wrap.tail}`);
+    } finally {
+        closeSync(fd);
+    }
+}
+
+function cookieHeader(setCookie: string[] | undefined) {
+    return (setCookie ?? []).map((cookie) => cookie.split(";")[0]).join("; ");
+}
+
 function httpRequest(baseUrl: string, method: string, requestPath: string, body?: string, headers: Record<string, string> = {}) {
-    return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
         const req = http.request(`${baseUrl}${requestPath}`, { method, headers }, (res) => {
             const chunks: Buffer[] = [];
             res.on("data", (chunk: Buffer) => chunks.push(chunk));
-            res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf-8") }));
+            res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString("utf-8") }));
         });
         req.on("error", reject);
         req.end(body);
@@ -431,7 +552,7 @@ function isPortFree(port: number) {
     return new Promise<boolean>((resolve) => {
         const probe = net.createServer();
         probe.once("error", () => resolve(false));
-        probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+        probe.listen(port, HOST, () => probe.close(() => resolve(true)));
     });
 }
 
