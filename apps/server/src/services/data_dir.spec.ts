@@ -585,6 +585,17 @@ describe("data_dir.ts unit tests", () => {
             stubFiles("/.dockerenv");
             stubVolumes(dataDir);
             getDataDirs(dataDir);
+            // A platform without an app data directory, which leaves only ~/trilium-data to check.
+            mockFn.osPlatformMock.mockReturnValue("aix");
+            stubFiles("/.dockerenv", `${oldDir}/document.db`);
+            getDataDirs(dataDir);
+            mockFn.osPlatformMock.mockReturnValue("linux");
+            // A data directory that cannot be inspected counts as being on a volume.
+            stubFiles("/.dockerenv");
+            mockFn.statSyncMock.mockImplementation(() => {
+                throw new Error("EACCES");
+            });
+            getDataDirs(dataDir);
             // Outside a container, with nothing on a volume.
             stubFiles(`${oldDir}/document.db`);
             stubVolumes();
