@@ -50,6 +50,17 @@ describe("BridgedRequestProvider.exec", () => {
         await expect(promise).resolves.toEqual({ ok: true });
     });
 
+    it("reports the request as sent once it is posted, before the response arrives", async () => {
+        const provider = new BridgedRequestProvider();
+        const onSent = vi.fn<() => void>();
+        const promise = provider.exec<{ ok: boolean }>({ method: "GET", url: "http://x/api", proxy: null, timeout: 0, onSent });
+
+        expect(onSent).toHaveBeenCalledTimes(1);
+        expect(onSent.mock.invocationCallOrder[0]).toBeGreaterThan(postSpy.mock.invocationCallOrder[0]);
+        respond({ status: 200, body: JSON.stringify({ ok: true }), headers: {} });
+        await expect(promise).resolves.toEqual({ ok: true });
+    });
+
     it("refuses a bytes response without posting a request", async () => {
         const provider = new BridgedRequestProvider();
         await expect(provider.exec({ method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes" } as ExecOpts))

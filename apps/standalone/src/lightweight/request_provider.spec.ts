@@ -41,6 +41,20 @@ describe("FetchRequestProvider.exec", () => {
         expect(init.credentials).toBe("include");
     });
 
+    it("reports the request as sent once fetch() has it, before the response arrives", async () => {
+        let respond = (_response: FakeResponse) => {};
+        const spy = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+            new Promise((resolve) => { respond = resolve as typeof respond; }));
+        const onSent = vi.fn<() => void>();
+
+        const result = provider.exec<{ ok: boolean }>({ method: "GET", url: `${location.origin}/api/x`, proxy: null, timeout: 0, onSent });
+
+        expect(onSent).toHaveBeenCalledTimes(1);
+        expect(onSent.mock.invocationCallOrder[0]).toBeGreaterThan(spy.mock.invocationCallOrder[0]);
+        respond({ status: 200, text: async () => JSON.stringify({ ok: true }) });
+        await expect(result).resolves.toEqual({ ok: true });
+    });
+
     it("uses text/plain and paging headers for multi-page requests", async () => {
         const spy = mockFetch({ status: 200, text: async () => "" });
 

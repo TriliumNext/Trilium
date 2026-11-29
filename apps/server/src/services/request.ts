@@ -32,7 +32,7 @@ export interface ClientOpts {
     cache?: "default" | "no-store";
 }
 
-type RequestEvent = "error" | "response" | "abort";
+type RequestEvent = "error" | "response" | "abort" | "finish";
 
 interface NetRequest {
     on(event: RequestEvent, cb: (e: any) => void): void;
@@ -193,6 +193,8 @@ export default class NodeRequestProvider implements RequestProvider {
                         reject(new RequestStallError(generateError(opts, `no data for ${opts.idleTimeout}ms`).message));
                     }, opts.idleTimeout);
                 };
+
+                request.on("finish", () => opts.onSent?.());
 
                 request.on("error", (err) => {
                     clearTimeout(idleTimer);

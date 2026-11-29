@@ -102,6 +102,7 @@ export default class BridgedRequestProvider implements RequestProvider {
                     body
                 }
             });
+            opts.onSent?.();
         });
 
         // Capture cookies from the response for the sync cookie jar

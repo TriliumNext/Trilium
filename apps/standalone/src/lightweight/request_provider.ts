@@ -64,13 +64,15 @@ export default class FetchRequestProvider implements RequestProvider {
 
         try {
             restartIdleTimer();
-            const response = await fetch(opts.url, {
+            const pendingResponse = fetch(opts.url, {
                 method: opts.method,
                 headers,
                 body,
                 signal: controller.signal,
                 credentials: "include"
             });
+            opts.onSent?.();
+            const response = await pendingResponse;
             headersReceived = { status: response.status, afterMs: Date.now() - startTime };
             restartIdleTimer();
 

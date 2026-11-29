@@ -40,6 +40,8 @@ interface FakeConfig {
     check?: CheckResponse[];
     onCheck?: (callIndex: number) => void;
     onChanged?: (callIndex: number) => void;
+    /** Sends and answers a `/api/sync/changed` call; without it, the call is sent and answered at once. */
+    changedTransport?: (callIndex: number, onSent: () => void) => Promise<void>;
     /** Raw content served by `/api/sync/blobs/:blobId`; a blob absent here answers 404. */
     blobs?: Record<string, Uint8Array | Error>;
     /** The answer of `/api/sync/blob-sizes`, or the error it fails with. */
@@ -80,7 +82,13 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
         if (url.includes("/api/sync/changed")) {
             config.onChanged?.(changedIdx);
             const seq = config.changed ?? [{ entityChanges: [], lastEntityChangeId: 0, outstandingPullCount: 0 }];
-            return reply(seq[Math.min(changedIdx++, seq.length - 1)]);
+            const callIndex = changedIdx++;
+            const answer = seq[Math.min(callIndex, seq.length - 1)];
+            if (config.changedTransport) {
+                return config.changedTransport(callIndex, () => opts.onSent?.()).then(() => answer as T);
+            }
+            opts.onSent?.();
+            return reply(answer);
         }
         if (url.includes("/api/sync/check-entity-changes")) return reply({});
         if (url.includes("/api/sync/queue-sector")) return reply({});
@@ -142,60 +150,29 @@ describe("sync service", () => {
         expect(urls.some((u) => u.includes("/api/sync/check"))).toBe(true);
     });
 
-    it("prefetches the next chunk before applying the current batch (download/apply pipelining)", async () => {
-        const events: string[] = [];
-        // The first chunk's estimated size (content length) exceeds the batch budget, so the
-        // batch closes after one chunk and the next chunk must be prefetched before the apply.
-        const bigChange = { entityChange: { entityName: "notes", entityId: "pf1" }, entity: { content: "x".repeat(33 * 1024 * 1024) } };
-        const smallChange = { entityChange: { entityName: "notes", entityId: "pf2" }, entity: { content: "y" } };
-        config.changed = [
-            { entityChanges: [bigChange], lastEntityChangeId: 1, outstandingPullCount: 1 },
-            { entityChanges: [smallChange], lastEntityChangeId: 2, outstandingPullCount: 0 },
-            { entityChanges: [], lastEntityChangeId: 2, outstandingPullCount: 0 }
-        ];
-        config.onChanged = (i) => events.push(`fetch:${i}`);
-        vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {
-            events.push("apply");
-        });
-
-        await expect(runSync()).resolves.toEqual({ success: true });
-
-        // The request for chunk 1 is fired before batch 0 (the big chunk) is applied, so the
-        // download overlaps the SQL work; both batches are still applied, in order.
-        expect(events.indexOf("fetch:1")).toBeGreaterThan(events.indexOf("fetch:0"));
-        expect(events.indexOf("apply")).toBeGreaterThan(events.indexOf("fetch:1"));
-        expect(events.filter((e) => e === "apply")).toHaveLength(2);
-        expect(events.indexOf("fetch:2")).toBeGreaterThan(events.indexOf("apply"));
-    });
-
-    it("sizes pull batches for desktop, the standalone build and a mobile blob size limit", async () => {
-        const content = "x".repeat(6 * 1024 * 1024);
+    it("applies each pulled chunk in its own transaction once the next one is requested", async () => {
         const platform = getPlatform();
         const wasStandalone = platform.isStandalone;
         const realGetOptionOrNull = options.getOptionOrNull.bind(options);
 
-        /** Pulls four 6 MB chunks and returns how many chunks each applied batch held. */
-        async function pullBatchSizes(isStandalone: boolean, maxBlobContentSize: string) {
+        /** Pulls three chunks and returns the requests and applies in order, with the cursor stored at each apply. */
+        async function pull(isStandalone: boolean, maxBlobContentSize: string) {
             Object.assign(platform, { isStandalone });
             vi.spyOn(options, "getOptionOrNull").mockImplementation((name) =>
                 name === "syncMaxBlobContentSize" ? maxBlobContentSize : realGetOptionOrNull(name));
+            cls.init(() => options.setOption("lastSyncedPull", "0"));
             changedIdx = 0;
-            config.changed = [ 0, 1, 2, 3 ].map((i) => ({
-                entityChanges: [ { entityChange: { entityName: "notes", entityId: `batch${i}` }, entity: { content } } ],
+            config.changed = [ 0, 1, 2 ].map((i) => ({
+                entityChanges: [ { entityChange: { entityName: "notes", entityId: `chunk${i}` }, entity: { content: "x" } } ],
                 lastEntityChangeId: i + 1,
-                outstandingPullCount: 3 - i
+                outstandingPullCount: 2 - i
             }));
-            config.changed.push({ entityChanges: [], lastEntityChangeId: 4, outstandingPullCount: 0 });
-            const sizes: number[] = [];
-            let lastWasApply = false;
-            config.onChanged = () => { lastWasApply = false; };
-            vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {
-                if (lastWasApply) {
-                    sizes[sizes.length - 1]++;
-                } else {
-                    sizes.push(1);
-                }
-                lastWasApply = true;
+            config.changed.push({ entityChanges: [], lastEntityChangeId: 3, outstandingPullCount: 0 });
+            const events: string[] = [];
+            config.onChanged = (i) => events.push(`fetch:${i}`);
+            vi.spyOn(syncUpdateService, "updateEntities").mockImplementation((changes) => {
+                const { entityId } = (changes[0] as EntityChangeRecord).entityChange;
+                events.push(`apply:${entityId}@${options.getOption("lastSyncedPull")}`);
             });
 
             try {
@@ -203,12 +180,48 @@ describe("sync service", () => {
             } finally {
                 Object.assign(platform, { isStandalone: wasStandalone });
             }
-            return sizes;
+            return events.slice(0, 7);
         }
 
-        expect(await pullBatchSizes(false, "0")).toEqual([ 4 ]);
-        expect(await pullBatchSizes(true, "0")).toEqual([ 3, 1 ]);
-        expect(await pullBatchSizes(true, "1048576")).toEqual([ 1, 1, 1, 1 ]);
+        // Each chunk is requested before the one before it is applied, so the server prepares it
+        // during the apply, and the cursor of every applied chunk is committed before the next apply.
+        const expected = [ "fetch:0", "fetch:1", "apply:chunk0@0", "fetch:2", "apply:chunk1@1", "fetch:3", "apply:chunk2@2" ];
+        expect(await pull(false, "0")).toEqual(expected);
+        expect(await pull(true, "0")).toEqual(expected);
+        expect(await pull(true, "1048576")).toEqual(expected);
+    });
+
+    it("applies a pulled chunk once the next request is sent, before it is answered", async () => {
+        config.changed = [ 0, 1 ].map((i) => ({
+            entityChanges: [ { entityChange: { entityName: "notes", entityId: `chunk${i}` }, entity: { content: "x" } } ],
+            lastEntityChangeId: i + 1,
+            outstandingPullCount: 1 - i
+        }));
+        config.changed.push({ entityChanges: [], lastEntityChangeId: 2, outstandingPullCount: 0 });
+        const events: string[] = [];
+        let markChunk0Applied = () => {};
+        const chunk0Applied = new Promise<void>((resolve) => { markChunk0Applied = resolve; });
+        config.changedTransport = async (callIndex, onSent) => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            events.push(`sent:${callIndex}`);
+            onSent();
+            if (callIndex === 1) {
+                // A pull that waits for this answer before applying chunk 0 gets it after 200 ms.
+                await Promise.race([ chunk0Applied, new Promise((resolve) => setTimeout(resolve, 200)) ]);
+            }
+            events.push(`answer:${callIndex}`);
+        };
+        vi.spyOn(syncUpdateService, "updateEntities").mockImplementation((changes) => {
+            const { entityId } = (changes[0] as EntityChangeRecord).entityChange;
+            events.push(`apply:${entityId}`);
+            if (entityId === "chunk0") {
+                markChunk0Applied();
+            }
+        });
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(events.slice(0, 5)).toEqual([ "sent:0", "answer:0", "sent:1", "apply:chunk0", "answer:1" ]);
     });
 
     it("broadcasts pull progress after each applied batch", async () => {

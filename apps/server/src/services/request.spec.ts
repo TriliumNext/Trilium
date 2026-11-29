@@ -23,6 +23,7 @@ interface FakeRequest {
     triggerError(err: any): void;
     triggerAbort(err: any): void;
     triggerResponse(response: FakeResponse): void;
+    triggerFinish(): void;
     /** How often the provider aborted the request. */
     aborted: number;
     abort(): void;
@@ -87,6 +88,7 @@ const { state, fakeHttp, fakeHttps, makeResponse, HttpProxyAgent, HttpsProxyAgen
                 triggerError: (err) => handlers["error"]?.(err),
                 triggerAbort: (err) => handlers["abort"]?.(err),
                 triggerResponse: (response) => handlers["response"]?.(response),
+                triggerFinish: () => handlers["finish"]?.(undefined),
                 aborted: 0,
                 abort() {
                     req.aborted++;
@@ -188,6 +190,25 @@ describe("NodeRequestProvider.exec", () => {
         expect(sent.port).toBe("8080");
         expect(sent.headers["Content-Type"]).toBe("application/json");
         expect(sent.cache).toBe("no-store");
+    });
+
+    it("reports the request as sent once it has been written, not when it is ended", async () => {
+        const onSent = vi.fn();
+        let ended = 0;
+        state.onEnd = () => { ended++; };
+        const result = provider.exec<{ ok: boolean }>(baseOpts({ onSent }));
+        await vi.waitFor(() => expect(ended).toBe(1));
+        const [ req ] = state.requests;
+        expect(onSent).not.toHaveBeenCalled();
+
+        req.triggerFinish();
+        expect(onSent).toHaveBeenCalledTimes(1);
+
+        const res = makeResponse(200, "OK");
+        req.triggerResponse(res);
+        res.emitData(Buffer.from('{"ok":true}'));
+        res.emitEnd();
+        await expect(result).resolves.toEqual({ ok: true });
     });
 
     it("selects the https client based on the URL scheme", async () => {

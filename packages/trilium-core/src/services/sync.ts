@@ -15,7 +15,7 @@ import sqlInit from "./sql_init.js";
 import syncMutexService from "./sync_mutex.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
-import { isStandalone, randomString, timeLimit } from "./utils/index.js";
+import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
 import getInstanceId from "./instance_id.js";
 import request, { CookieJar, ExecOpts } from "./request.js";
@@ -333,105 +333,70 @@ async function pullChanges(syncContext: SyncContext) {
 
 async function pullChangeBatches(syncContext: SyncContext) {
     const log = getLog();
-    const maxBatchBytes = getMaxPullBatchBytes();
     const maxBlobContentSize = getMaxBlobContentSize();
 
-    // Download/apply pipeline: the request for the next batch's first chunk is fired just before
-    // the current batch is applied, so the network transfer overlaps the (synchronous) SQL work —
-    // the two are roughly equal halves of initial-sync wall time, so overlapping them nearly
-    // halves it. Only the first chunk of a batch can be prefetched: every subsequent chunk's URL
-    // depends on the cursor returned by the response before it.
-    let prefetchedChunk: Promise<ChangesResponse> | null = null;
+    // Each response is applied in its own transaction once the request for the next one is sent, so
+    // the server prepares and sends it while this side runs the synchronous SQL. The request can't
+    // go out any earlier: its cursor comes from the response before it.
+    let nextChunk: Promise<ChangesResponse> | null = null;
 
     while (true) {
-        // Fetch phase: pull consecutive chunks (each needs its own HTTP round-trip) until we've
-        // accumulated ~maxBatchBytes worth of content, then apply them all in a single transaction.
-        // The commit itself carries a large fixed per-transaction overhead, so committing once per
-        // pulled chunk dominates initial-sync time; batching amortizes it across many chunks. The
-        // batch is bounded by bytes (not chunk count) to keep peak memory in check, since a single
-        // chunk may already carry a large blob.
-        const batch: ChangesResponse[] = [];
-        let batchBytes = 0;
-        let cursor = getLastSyncedPull();
-        let noMoreChanges = false;
         const fetchStart = Date.now();
+        const resp = await (nextChunk ?? fetchChangesChunk(syncContext, getLastSyncedPull(), maxBlobContentSize));
+        nextChunk = null;
 
-        do {
-            const resp = await (prefetchedChunk ?? fetchChangesChunk(syncContext, cursor, maxBlobContentSize));
-            prefetchedChunk = null;
+        outstandingPullCount = resp.outstandingPullCount;
 
-            outstandingPullCount = resp.outstandingPullCount;
+        // The server can skip past changes owned by this instance and return none, so the cursor
+        // is persisted even for an empty response, and the skipped range isn't requested again.
+        const cursor = resp.lastEntityChangeId;
+        const changeCount = resp.entityChanges.length;
 
-            // Advance the cursor to whatever the server has processed — even when it returns no entity
-            // changes, since it may have skipped past changes owned by this instance. Capturing it here
-            // (before the empty-response break) lets the apply phase persist the advance, so we don't
-            // re-request the skipped range on every subsequent sync.
-            cursor = resp.lastEntityChangeId;
+        const hasPendingChanges = changeCount > 0 || outstandingPullCount > 0;
+        if (hasPendingChanges && optionService.getOptionOrNull("syncIncomplete") !== "true") {
+            optionService.setOption("syncIncomplete", "true");
 
-            const hasPendingChanges = resp.entityChanges.length > 0 || outstandingPullCount > 0;
-            if (hasPendingChanges && optionService.getOptionOrNull("syncIncomplete") !== "true") {
-                optionService.setOption("syncIncomplete", "true");
+            getLog().info("Marking sync as incomplete — consistency checks will be deferred until sync converges.");
+        }
 
-                getLog().info("Marking sync as incomplete — consistency checks will be deferred until sync converges.");
-            }
+        if (totalPullCount === null) {
+            // Keep the denominator as the *grand* total so the setup progress bar doesn't reset
+            // to 0% after a restart mid initial-sync. Already-pulled changes persist in the local
+            // entity_changes table, so adding them to the remaining count reconstructs the
+            // original total — a resumed sync would otherwise only see the leftover work and
+            // rescale from zero.
+            //
+            // This only matters while the initial sync is in progress; the DB isn't marked
+            // initialized until the first sync converges (syncFinished). On an established
+            // database this COUNT would otherwise scan the full entity_changes table on every
+            // routine sync and inflate the total with every change ever pulled, so skip it there
+            // and count only this session's work.
+            const alreadyPulled = sqlInit.isDbInitialized()
+                ? 0
+                : getSql().getValue<number>("SELECT COUNT(1) FROM entity_changes WHERE isSynced = 1");
+            totalPullCount = alreadyPulled + changeCount + outstandingPullCount;
+        }
 
-            if (totalPullCount === null) {
-                // Keep the denominator as the *grand* total so the setup progress bar doesn't reset
-                // to 0% after a restart mid initial-sync. Already-pulled changes persist in the local
-                // entity_changes table, so adding them to the remaining count reconstructs the
-                // original total — a resumed sync would otherwise only see the leftover work and
-                // rescale from zero.
-                //
-                // This only matters while the initial sync is in progress; the DB isn't marked
-                // initialized until the first sync converges (syncFinished). On an established
-                // database this COUNT would otherwise scan the full entity_changes table on every
-                // routine sync and inflate the total with every change ever pulled, so skip it there
-                // and count only this session's work.
-                const alreadyPulled = sqlInit.isDbInitialized()
-                    ? 0
-                    : getSql().getValue<number>("SELECT COUNT(1) FROM entity_changes WHERE isSynced = 1");
-                totalPullCount = alreadyPulled + resp.entityChanges.length + outstandingPullCount;
-            }
-
-            if (resp.entityChanges.length === 0) {
-                noMoreChanges = true;
-                break;
-            }
-
-            batch.push(resp);
-            batchBytes += estimatePullResponseBytes(resp);
-        } while (batchBytes < maxBatchBytes);
-
-        // Nothing to apply and the cursor didn't move → fully caught up. If the cursor DID advance (the
-        // server skipped this instance's own changes and returned nothing), fall through so the apply
-        // phase persists the advance.
-        if (batch.length === 0 && getLastSyncedPull() === cursor) {
+        if (changeCount === 0 && getLastSyncedPull() === cursor) {
             break;
         }
 
-        if (!noMoreChanges) {
-            prefetchedChunk = fetchChangesChunk(syncContext, cursor, maxBlobContentSize);
-            // If the apply phase throws, the in-flight prefetch is abandoned — pre-attach a
-            // handler so a late network failure doesn't surface as an unhandled rejection.
-            prefetchedChunk.catch(() => {});
+        if (changeCount > 0) {
+            let markSent = () => {};
+            const sent = new Promise<void>((resolve) => { markSent = resolve; });
+            nextChunk = fetchChangesChunk(syncContext, cursor, maxBlobContentSize, markSent);
+            // If the apply throws, the request in flight is abandoned; the handler keeps a late
+            // network failure from surfacing as an unhandled rejection.
+            nextChunk.catch(() => {});
+            // On Node, the request is created and written only once the event loop runs again.
+            await Promise.race([ sent, nextChunk.then(() => {}, () => {}) ]);
         }
 
-        // Apply phase: all fetched chunks in a single transaction.
         const applyStart = Date.now();
-        let batchChanges = 0;
 
         getSql().transactional(() => {
-            for (const resp of batch) {
-                if (syncContext.instanceId) {
-                    syncUpdateService.updateEntities(resp.entityChanges, syncContext.instanceId);
-                }
-
-                batchChanges += resp.entityChanges.length;
-
-                // Drop the applied chunk's rows (and their multi-MB content strings) right away
-                // instead of keeping the whole batch alive until the loop ends — on the WASM build
-                // the renderer is memory-capped and peak size is what kills it.
-                resp.entityChanges = [];
+            if (syncContext.instanceId) {
+                syncUpdateService.updateEntities(resp.entityChanges, syncContext.instanceId);
             }
 
             if (getLastSyncedPull() !== cursor) {
@@ -439,23 +404,19 @@ async function pullChangeBatches(syncContext: SyncContext) {
             }
         });
 
-        if (batch.length > 0) {
-            /* v8 ignore next -- the first response of a pull sets totalPullCount to at least its own length */
-            if (totalPullCount) {
-                ws.syncPullInProgress({
-                    pulled: Math.max(0, totalPullCount - outstandingPullCount),
-                    total: totalPullCount
-                });
-            }
-
-            log.info(
-                `Sync: pulled ${batch.length} chunk(s) (${batchChanges} changes, ~${Math.round(batchBytes / 1_048_576)} MB) in ${applyStart - fetchStart}ms and applied them in ${Date.now() - applyStart}ms, ${outstandingPullCount} outstanding pulls`
-            );
-        }
-
-        if (noMoreChanges) {
+        if (changeCount === 0) {
             break;
         }
+
+        /* v8 ignore next -- the first response of a pull sets totalPullCount to at least its own length */
+        if (totalPullCount) {
+            ws.syncPullInProgress({
+                pulled: Math.max(0, totalPullCount - outstandingPullCount),
+                total: totalPullCount
+            });
+        }
+
+        log.info(`Sync: pulled ${changeCount} changes in ${applyStart - fetchStart}ms and applied them in ${Date.now() - applyStart}ms, ${outstandingPullCount} outstanding pulls`);
     }
 
     log.info("Finished pull");
@@ -589,54 +550,17 @@ function isFailureOfThisBlob(e: unknown): e is Error {
     return e instanceof Error && (e.name === "RequestStatusError" || e.name === "RequestStallError");
 }
 
-async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number): Promise<ChangesResponse> {
+async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number, onSent?: () => void): Promise<ChangesResponse> {
     const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
     const changesUri = `/api/sync/changed?instanceId=${getInstanceId()}&lastEntityChangeId=${cursor}&logMarkerId=${logMarkerId}`
         + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : `&deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`);
 
-    const resp = await syncRequest<ChangesResponse>(syncContext, "GET", changesUri);
+    const resp = await syncRequest<ChangesResponse>(syncContext, "GET", changesUri, undefined, onSent);
     if (!resp) {
         throw new Error("Request failed.");
     }
 
     return resp;
-}
-
-/**
- * Maximum accumulated content size (in bytes) to buffer across pulled chunks before applying them
- * in a single transaction during {@link pullChanges}. Larger batches mean fewer commits (each of
- * which carries a large fixed overhead) at the cost of higher peak memory while the batch is held
- * in memory. The standalone build holds that batch in a browser worker, whose renderer heap is far
- * smaller than a Node process's, so it uses a smaller budget than native desktop/server builds.
- */
-function getMaxPullBatchBytes() {
-    if (!isStandalone()) {
-        return 32 * 1024 * 1024; // desktop
-    }
-
-    // Mobile (Capacitor) is the only client that opts into a blob size limit, i.e. the
-    // memory-constrained case. Pull roughly one server response per apply instead of stacking
-    // several, to keep the peak the mobile heap holds at once well below the OOM ceiling.
-    return getMaxBlobContentSize() > 0 ? 4 * 1024 * 1024 : 16 * 1024 * 1024;
-}
-
-/** Rough in-memory size of a pulled changes response, dominated by (base64-encoded) blob content. */
-function estimatePullResponseBytes(resp: ChangesResponse) {
-    let bytes = 0;
-
-    for (const { entity } of resp.entityChanges) {
-        const content = entity?.content;
-
-        if (typeof content === "string") {
-            bytes += content.length;
-        } else if (content) {
-            bytes += content.length; // Uint8Array
-        }
-
-        bytes += 128; // rough per-record metadata overhead
-    }
-
-    return bytes;
 }
 
 async function pushChanges(syncContext: SyncContext) {
@@ -772,7 +696,7 @@ interface SyncContext {
     cookieJar: CookieJar;
 }
 
-async function syncRequest<T extends {}>(syncContext: SyncContext, method: string, requestPath: string, _body?: {}) {
+async function syncRequest<T extends {}>(syncContext: SyncContext, method: string, requestPath: string, _body?: {}, onSent?: () => void) {
     const body = serializeSyncRequestBody(_body);
 
     const timeout = syncOptions.getSyncTimeout();
@@ -794,7 +718,8 @@ async function syncRequest<T extends {}>(syncContext: SyncContext, method: strin
                 requestId
             },
             body: body.substr(pageIndex * PAGE_SIZE, Math.min(PAGE_SIZE, body.length - pageIndex * PAGE_SIZE)),
-            proxy: proxyToggle ? syncOptions.getSyncProxy() : null
+            proxy: proxyToggle ? syncOptions.getSyncProxy() : null,
+            onSent: pageIndex === pageCount - 1 ? onSent : undefined
         };
 
         response = (await timeLimit(request.exec(opts), timeout)) as T;

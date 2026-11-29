@@ -32,6 +32,11 @@ export interface ExecOpts {
      * long as it keeps arriving. Supported by the Node and fetch providers.
      */
     idleTimeout?: number;
+    /**
+     * Called once the request has left this thread, so that work blocking the thread no longer
+     * delays it: when Node or Electron has written it, or once `fetch()` or the native bridge has it.
+     */
+    onSent?: () => void;
 }
 
 /** A request the server answered with a status other than the ones the caller accepts. */
