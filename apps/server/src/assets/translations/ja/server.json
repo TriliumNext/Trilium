@@ -534,7 +534,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "マークダウンへの変換前",
-    "revision_before_text": "テキストノートへの変換前"
+    "revision_before_text": "テキストノートへの変換前",
+    "revision_before_handwriting": "手書きノートへの変換前"
   },
   "backup": {
     "custom_directory_unwritable": "データベースのバックアップに失敗しました: {{- location}} への書き込みができませんでした。代わりにデフォルトの場所にバックアップします。",
@@ -620,5 +621,8 @@
   "revisions": {
     "draft_description": "未保存の変更",
     "fragment_description": "抜粋に対する未保存の変更"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}}（注釈）"
   }
 }
