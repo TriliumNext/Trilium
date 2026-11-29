@@ -5875,7 +5875,7 @@
     "email_tenant": "Tenant",
     "email_tenant_description": "Optional. Leave it empty for personal and work accounts, or enter the ID or the domain of one organization.",
     "email_oauth_google_desktop": "Use an OAuth client of the type Desktop app.",
-    "email_oauth_register_redirect": "Use an OAuth client of the type Web application, with {{address}} as an authorized redirect URI. Google takes this address only over HTTPS with a public domain name. Otherwise, use an app password.",
+    "email_oauth_register_redirect": "Use an OAuth client of the type Web application, with {{address}} as an authorized redirect URI. Google takes this address only over HTTPS with a public domain name, or at localhost. Otherwise, use an app password.",
     "email_oauth_register_loopback": "Register {{address}} as a redirect address of the app, for mobile and desktop applications.",
     "email_oauth_public_client": "Turn on Allow public client flows for the app: this device signs in with a code.",
     "email_oauth_sign_in_again": "A new mail server, account or recipient needs a new sign-in.",

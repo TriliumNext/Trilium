@@ -1,5 +1,5 @@
 # Keyring
-The keyring stores the passwords and access tokens of your webhooks and backend scripts. Each server and each desktop app has its own keyring. Its secrets never sync to other devices.
+The keyring stores the passwords and access tokens of your email channels, webhooks and backend scripts. Each server and each desktop app has its own keyring. Its secrets never sync to other devices.
 
 To see the keyring, go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Advanced_. The _Keyring_ card shows its state and how many secrets it holds. The _Secrets of scripts_ card lists the scripts that use secrets; see <a class="reference-link" href="../Scripting/Secrets%20in%20scripts.md">Secrets in scripts</a>.
 
@@ -107,7 +107,7 @@ If you can't read the console of the server, start it with `TRILIUM_KEYRING_CONF
 
 ## When the keyring is locked
 
-A locked keyring can't be used. Webhooks and scripts that need a secret stop working, and Trilium shows a notification.
+A locked keyring can't be used. Email channels, webhooks and scripts that need a secret stop working, and Trilium shows a notification. The notifications of the channels wait until the keyring is unlocked.
 
 The _Keyring_ card says why it is locked, for example a missing password or a missing `keyring.json`. Fix the cause and restart Trilium. If the key or its password is lost for good, reset the keyring.
 
@@ -117,8 +117,9 @@ A reset removes every secret, every approval and the key of this device. Use it 
 
 1.  In the _Keyring_ card, press _Reset..._ and confirm.
 2.  For each webhook, enter its URL, headers and secret values again. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a>.
-3.  Set the secrets of your scripts again. See <a class="reference-link" href="../Scripting/Secrets%20in%20scripts.md">Secrets in scripts</a>.
-4.  Review and approve each script again on this device.
+3.  For each email channel, enter its mail settings again, and sign in again for OAuth 2.0. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels/Email%20channels.md">Email channels</a>.
+4.  Set the secrets of your scripts again. See <a class="reference-link" href="../Scripting/Secrets%20in%20scripts.md">Secrets in scripts</a>.
+5.  Review and approve each script again on this device.
 
 ## Backups and moving to another computer
 
@@ -138,4 +139,5 @@ If the old computer can no longer open the key, reset the keyring on the new com
 ## See also
 
 *   <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a>
+*   <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels/Email%20channels.md">Email channels</a>
 *   <a class="reference-link" href="../Scripting/Secrets%20in%20scripts.md">Secrets in scripts</a>

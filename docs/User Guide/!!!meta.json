@@ -4746,7 +4746,46 @@
                                     ],
                                     "format": "markdown",
                                     "dataFileName": "Notification channels.md",
-                                    "attachments": []
+                                    "attachments": [],
+                                    "dirFileName": "Notification channels",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "gzVTUaahZ8bL",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "gh7bpGYxajRS",
+                                                "Q2MCMjHbxohz",
+                                                "hEKnvzPYgJsx",
+                                                "gzVTUaahZ8bL"
+                                            ],
+                                            "title": "Email channels",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "email",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-envelope",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Email channels.md",
+                                            "attachments": []
+                                        }
+                                    ]
                                 }
                             ]
                         },

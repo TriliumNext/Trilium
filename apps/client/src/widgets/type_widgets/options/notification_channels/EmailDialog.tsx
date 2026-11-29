@@ -220,6 +220,7 @@ export default function EmailDialog({
                 ? t("notification_channels.edit_title", { title: markBidiControls(channel.title) })
                 : t("notification_channels.add_email_title")}
             show={isShown}
+            helpPageId="gzVTUaahZ8bL"
             onHidden={onClosed}
             onSubmit={() => void save()}
             footer={<>

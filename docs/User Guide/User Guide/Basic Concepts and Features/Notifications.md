@@ -56,7 +56,7 @@ _Notification categories_ lets you turn off whole groups of notifications: _Gene
 
 ### Channels
 
-Channels forward important notifications outside Trilium, for example to your phone. See <a class="reference-link" href="Notifications/Notification%20channels.md">Notification channels</a>.
+Channels forward important notifications outside Trilium, for example by email or to your phone. See <a class="reference-link" href="Notifications/Notification%20channels.md">Notification channels</a>.
 
 ## Protected notes
 

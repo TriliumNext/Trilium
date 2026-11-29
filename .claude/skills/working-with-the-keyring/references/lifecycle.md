@@ -37,7 +37,8 @@ and `installation`.
   `unreadable`, and `get()` answers `null` for them.
 - The installation is a random ID that changes at every replacement of the database and every
   reset. Writes guarded with `{ installation }`, copies tagged with it and pending tickets all
-  notice the change.
+  notice the change. A consumer that keeps a copy in memory reads again on `DB_INITIALIZED`,
+  which a replaced database raises, and on `KEYRING_INSTALLATION_CHANGED`, which a reset raises.
 
 ## A restore
 
@@ -55,15 +56,18 @@ and `installation`.
 
 `reset(installation)` runs only from `carryOut()` of a confirmed ticket. It removes every item,
 every entry of device state and the key, and starts a new installation; the next write creates a
-new key. A crash during a reset leaves a keyring that is locked or empty, never one that still
-opens with the old key.
+new key. The database stays open, so no `DB_INITIALIZED` follows: the store raises
+`KEYRING_INSTALLATION_CHANGED` instead, and the notification channels read their items again on
+it, so that every channel has no entry at once. A crash during a reset leaves a keyring that is
+locked or empty, never one that still opens with the old key.
 
 ## An erasure
 
 `forgetErasedNotes()` runs after an erasure, local or from sync (`erase.ts`, `sync_update.ts`).
 For each note that is no longer stored, it removes the items of `script:<noteId>` and
 `page:<noteId>` and the note's approval. It starts after the erasure's transaction, so a note
-whose erasure rolled back keeps them. Built-in owners remove their own items
+whose erasure rolled back keeps them. Built-in owners remove their own items, as the
+notification channels do through `forget()` of their types
 ([built-in features](built-in-features.md)).
 
 ## Copies of the database

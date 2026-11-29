@@ -42,14 +42,16 @@ vi.mock("../../../../services/toast", () => ({
     default: { showError: vi.fn(), showMessage: vi.fn() }
 }));
 // Renders on `document.body` for `portal`, and calls `onHidden` once hidden, as the real one does.
+// The help button names its page in `data-help-page`.
 vi.mock("../../../react/Modal", async () => {
     const { createPortal } = await import("preact");
     const { useEffect, useRef } = await import("preact/hooks");
     return {
-        default: ({ className, show, portal, footer, onSubmit, onHidden, children }: {
+        default: ({ className, show, portal, helpPageId, footer, onSubmit, onHidden, children }: {
             className?: string;
             show?: boolean;
             portal?: boolean;
+            helpPageId?: string;
             footer?: preact.ComponentChildren;
             onSubmit?: () => void;
             onHidden?: () => void;
@@ -69,6 +71,9 @@ vi.mock("../../../react/Modal", async () => {
             }
             const dialog = (
                 <div className={`modal ${className ?? ""}`}>
+                    {helpPageId && (
+                        <button type="button" className="help-button" data-help-page={helpPageId} />
+                    )}
                     <form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
                         <div className="modal-body">{children}</div>
                         <div className="modal-footer">{footer}</div>
@@ -238,6 +243,13 @@ describe("a new email channel", () => {
         await type(textBox(dialog, "email-port"), "2525");
         await choose(select(dialog, "email-security"), "starttls");
         expect(serverFields(dialog)).toEqual([ "mail.example.com", "2525" ]);
+    });
+
+    it("opens the User Guide page of email channels from its help button", async () => {
+        const { dialog } = await openDialog(undefined);
+        const help = dialog.querySelector<HTMLElement>(".help-button");
+        expect(help).not.toBeNull();
+        expect(help?.dataset.helpPage).toBe("gzVTUaahZ8bL");
     });
 });
 
