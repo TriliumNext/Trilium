@@ -39,6 +39,8 @@ interface FakeConfig {
     changed?: ChangesResponse[];
     check?: CheckResponse[];
     onCheck?: (callIndex: number) => void;
+    /** Sends and answers a `/api/sync/check` call; without it, the call is sent and answered at once. */
+    checkTransport?: (onSent: () => void) => Promise<void>;
     onChanged?: (callIndex: number) => void;
     /** Sends and answers a `/api/sync/changed` call; without it, the call is sent and answered at once. */
     changedTransport?: (callIndex: number, onSent: () => void) => Promise<void>;
@@ -95,7 +97,12 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
         if (url.includes("/api/sync/check")) {
             config.onCheck?.(checkIdx);
             const seq = config.check ?? [{ maxEntityChangeId: 0, entityHashes: {} }];
-            return reply(seq[Math.min(checkIdx++, seq.length - 1)]);
+            const answer = seq[Math.min(checkIdx++, seq.length - 1)];
+            if (config.checkTransport) {
+                return config.checkTransport(() => opts.onSent?.()).then(() => answer as T);
+            }
+            opts.onSent?.();
+            return reply(answer);
         }
         // /api/sync/update, /api/sync/finished, /api/setup/*
         return reply({});
@@ -120,6 +127,7 @@ describe("sync service", () => {
         // Default: content hashes converge so the do/while loop terminates. Tests
         // that want a divergence override this.
         vi.spyOn(contentHashService, "checkContentHashes").mockReturnValue([]);
+        vi.spyOn(contentHashService, "getEntityHashes").mockReturnValue({});
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -222,6 +230,25 @@ describe("sync service", () => {
         await expect(runSync()).resolves.toEqual({ success: true });
 
         expect(events.slice(0, 5)).toEqual([ "sent:0", "answer:0", "sent:1", "apply:chunk0", "answer:1" ]);
+    });
+
+    it("computes the local content hashes while the sync server computes its own", async () => {
+        const events: string[] = [];
+        config.checkTransport = async (onSent) => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            events.push("sent");
+            onSent();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            events.push("answered");
+        };
+        vi.spyOn(contentHashService, "getEntityHashes").mockImplementation(() => {
+            events.push("local hashes");
+            return {};
+        });
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(events.slice(0, 3)).toEqual([ "sent", "local hashes", "answered" ]);
     });
 
     it("broadcasts pull progress after each applied batch", async () => {

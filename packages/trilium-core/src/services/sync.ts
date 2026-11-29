@@ -633,7 +633,16 @@ async function syncFinished(syncContext: SyncContext) {
  * are still being repaired). `continueSync` reports whether another round can achieve anything.
  */
 async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<string, number>): Promise<{ continueSync: boolean; unresolvable: FailedCheck[] }> {
-    const resp = await syncRequest<CheckResponse>(syncContext, "GET", "/api/sync/check");
+    let markSent = () => {};
+    const sent = new Promise<void>((resolve) => { markSent = resolve; });
+    const pendingResp = syncRequest<CheckResponse>(syncContext, "GET", "/api/sync/check", undefined, markSent);
+    pendingResp.catch(() => {});
+    // The local hashes are computed while the sync server computes its own, and
+    // `checkContentHashes()` finds them cached.
+    await Promise.race([ sent, pendingResp.then(() => {}, () => {}) ]);
+    contentHashService.getEntityHashes();
+
+    const resp = await pendingResp;
     if (!resp) {
         throw new Error("Got no response.");
     }
