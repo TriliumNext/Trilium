@@ -5481,7 +5481,6 @@
     "select": "選択",
     "insert": "挿入",
     "insert_image": "画像...",
-    "delete_image": "画像を削除",
     "insert_pdf": "PDF...",
     "remove_pdf": "PDFを削除",
     "pdf_number": "PDF {{number}}",

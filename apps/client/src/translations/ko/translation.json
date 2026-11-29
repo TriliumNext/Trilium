@@ -5481,7 +5481,6 @@
     "select": "선택",
     "insert": "삽입",
     "insert_image": "이미지...",
-    "delete_image": "이미지 삭제",
     "insert_pdf": "PDF...",
     "remove_pdf": "PDF 제거",
     "pdf_number": "PDF {{number}}",
