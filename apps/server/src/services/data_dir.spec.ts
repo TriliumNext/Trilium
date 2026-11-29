@@ -515,19 +515,45 @@ describe("data_dir.ts unit tests", () => {
             resetAllMocks();
         });
 
-        it("in a container – names both directories and the mount that fixes it, and exits", () => {
+        it("in a container – names both directories, the mount that fixes it and the notes at risk, and exits", () => {
             stubFiles("/.dockerenv", legacyDocument);
 
             const message = runUntilExit(() => getDataDirs("/home/node/trilium-data"));
-            expect(message).toContain("Trilium cannot start because its data directory, /home/node/trilium-data, "
-                + "holds no document, but /home/node/.local/share/trilium-data does.");
+            expect(message).toContain("!!! TRILIUM DID NOT START: YOUR VOLUME IS MOUNTED ON THE OLD PATH");
+            expect(message).toContain("The data directory, /home/node/trilium-data, holds no document, "
+                + "but /home/node/.local/share/trilium-data does.");
             expect(message).toContain("  -v /path/on/host:/home/node/trilium-data");
             expect(message).toContain("  -e TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data");
+            expect(message).toContain("  docker cp <old container>:/home/node/trilium-data ./trilium-data-recent");
         });
 
-        it("starts when the data directory has a document, the other one has none, or there is no container", () => {
-            stubFiles("/run/.containerenv", legacyDocument, "/home/node/trilium-data/document.db");
+        it("in a container with both documents – warns when the data directory is not a mount point", () => {
+            stubFiles("/.dockerenv", legacyDocument, "/home/node/trilium-data/document.db");
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const stubDevices = (dataDirDevice: number) => {
+                mockFn.statSyncMock.mockImplementation((path: string) => ({
+                    dev: path === "/home/node/trilium-data" ? dataDirDevice : 1
+                }));
+            };
+
+            stubDevices(1);
             expect(getDataDirs("/home/node/trilium-data").DOCUMENT_PATH).toBe("/home/node/trilium-data/document.db");
+            expect(warn).toHaveBeenCalledTimes(1);
+            const message = String(warn.mock.calls[0][0]);
+            expect(message).toContain("!!! WARNING: YOUR NOTES ARE NOT ON YOUR VOLUME AND WILL BE LOST");
+            expect(message).toContain("  docker cp <this container>:/home/node/trilium-data ./trilium-data-recent");
+            expect(message).toContain("Then mount the volume at /home/node/trilium-data "
+                + "instead of /home/node/.local/share/trilium-data.");
+
+            warn.mockClear();
+            stubDevices(2);
+            getDataDirs("/home/node/trilium-data");
+            expect(warn).not.toHaveBeenCalled();
+            expect(console.error).not.toHaveBeenCalled();
+        });
+
+        it("starts quietly on a fresh install or outside a container", () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
             stubFiles("/.dockerenv");
             getDataDirs("/home/node/trilium-data");
@@ -535,6 +561,7 @@ describe("data_dir.ts unit tests", () => {
             stubFiles(legacyDocument);
             getDataDirs("/srv/second-instance");
 
+            expect(warn).not.toHaveBeenCalled();
             expect(console.error).not.toHaveBeenCalled();
         });
     });

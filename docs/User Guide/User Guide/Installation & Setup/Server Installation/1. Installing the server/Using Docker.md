@@ -24,8 +24,10 @@ Optionally, edit the `docker-compose.yml` file to configure the container settin
 
 To keep the data somewhere else, edit the `volumes` entry in `docker-compose.yml` and change the host path before the colon (for example `- /srv/trilium-data:/home/node/trilium-data`). Leave the path after the colon unchanged.
 
-> [!NOTE]
+> [!WARNING]
 > Images up to v0.105 also found a volume mounted at `/home/node/.local/share/trilium-data`. Newer images use only `/home/node/trilium-data`, so when they find a document at the old path and none at the new one, Trilium stops at startup and names both paths instead of creating a new, empty document. Change the path after the colon to `/home/node/trilium-data`, or set `TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data`.
+> 
+> Images v0.106 to v0.108 did not stop in that case: they stored new notes inside the container, where recreating it deletes them. If you used one of them with the old path, copy those notes out before pulling a new image, with `docker cp <container>:/home/node/trilium-data ./trilium-data-recent`. A container in that state prints a warning about it at every start.
 
 ### Start the container:
 
