@@ -1,6 +1,6 @@
 ---
 name: working-with-notifications
-description: Use when code or a script raises, changes, reads or dismisses notifications of the bell, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook as the reference). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
+description: Use when code or a script raises, changes, reads or dismisses notifications of the bell, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
 ---
 
 # Working with notifications
@@ -33,7 +33,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
 | producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` or `client`. It decides the budgets, the reserved names and the built-in handlers. |
 | transient | A progress card of one backend. Never stored, never synced. |
-| channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type such as `webhook`. |
+| channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 
 ## Pick the surface
 
@@ -70,8 +70,9 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
   channel script and its `~configWidget`: what qualifies, the payload, retries, budgets, duplicates,
   what stops a channel. Two complete examples.
 - [references/built-in-channel-types.md](references/built-in-channel-types.md): the
-  `NotificationChannelType` contract, registration per runtime, addresses and secrets, the client
-  dialog, with the webhook as the reference.
+  `NotificationChannelType` contract, registration per runtime, addresses and secrets, the
+  handoff, deferred and permanent failures, generations and notices, the client dialog, with the
+  webhook and the email channel as the references.
 - [references/errors-and-limits.md](references/errors-and-limits.md): every error code with its
   HTTP status and cause, the delivery codes and skip reasons, every limit and where it is defined.
 - [references/testing.md](references/testing.md): the fixtures of the core, forwarder and client
@@ -135,7 +136,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `packages/trilium-core/src/services/notifications/channels/` | channel types and registry, script channels, payload, body template, forwarder |
 | `packages/trilium-core/src/routes/api/notifications.ts` | the notification routes, `STATUS_OF_CODE` |
 | `packages/trilium-core/src/routes/api/notification_channels.ts` | the channel routes |
-| `apps/server/src/services/notifications/` | the webhook type, its credentials in the keyring, the delivery record file |
+| `apps/server/src/services/notifications/` | the webhook and email types (`email/`), their entries in the keyring (`channel_secrets.ts`), the delivery record file |
 | `apps/client/src/services/notifications.ts` | the client store, `NotificationRequestError` |
 | `apps/client/src/services/notification_display.ts` | text, icon, shown actions, `runNotificationAction()` (lazy) |
 | `apps/client/src/services/notification_channels.ts` | the frontend channel runner and the card's requests (lazy) |

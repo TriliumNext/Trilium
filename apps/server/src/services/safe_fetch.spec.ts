@@ -49,7 +49,8 @@ vi.mock("undici", () => ({
 import { ValidationError } from "@triliumnext/core";
 
 import {
-    type LocalRanges, safeFetch, SafeFetchRefusal, validateHostResolution, validateUrl
+    isPublicAddress, type LocalRanges, resolveDestination, safeFetch, SafeFetchRefusal,
+    validateHostResolution, validateUrl
 } from "./safe_fetch.js";
 
 describe("validateUrl", () => {
@@ -226,6 +227,74 @@ describe("validateHostResolution, for a destination the operator configured", ()
 
         const error: Error = await validateHostResolution("169.254.169.254", true).then(() => new Error("resolved"), e => e);
         expect(error.message).not.toContain("private/internal");
+    });
+});
+
+describe("resolveDestination, under the policy of a caller", () => {
+    const PUBLIC_ONLY = { localRanges: { allowPrivate: false, allowLoopback: false } };
+    const LOOPBACK = { localRanges: { allowPrivate: false, allowLoopback: true } };
+    const PRIVATE = { localRanges: { allowPrivate: true, allowLoopback: false } };
+
+    it("takes public addresses and the local ranges that the policy allows, each alone",
+        async () => {
+            await expect(resolveDestination("8.8.8.8", PUBLIC_ONLY))
+                .resolves.toEqual([ { address: "8.8.8.8", family: 4 } ]);
+            for (const address of [ "127.0.0.1", "::1", "10.0.0.1", "fd12::1", "100.64.0.1" ]) {
+                await expect(resolveDestination(address, PUBLIC_ONLY), address)
+                    .rejects.toBeInstanceOf(SafeFetchRefusal);
+            }
+            await expect(resolveDestination("127.0.0.1", LOOPBACK))
+                .resolves.toEqual([ { address: "127.0.0.1", family: 4 } ]);
+            await expect(resolveDestination("10.0.0.1", LOOPBACK))
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+            await expect(resolveDestination("[fd12::1]", PRIVATE))
+                .resolves.toEqual([ { address: "fd12::1", family: 6 } ]);
+            await expect(resolveDestination("::1", PRIVATE))
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+        });
+
+    it("resolves a name once for all its addresses, and refuses one with a local address",
+        async () => {
+            const lookup = vi.spyOn(dns.promises, "lookup")
+                .mockResolvedValueOnce([
+                    { address: "93.184.216.34", family: 4 },
+                    { address: "192.168.1.20", family: 4 }
+                ] as unknown as dns.LookupAddress)
+                .mockResolvedValueOnce([
+                    { address: "93.184.216.34", family: 4 },
+                    { address: "2606:2800:220:1::1", family: 6 }
+                ] as unknown as dns.LookupAddress);
+
+            await expect(resolveDestination("mixed.example.com", PUBLIC_ONLY))
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+            await expect(resolveDestination("mail.example.com", PUBLIC_ONLY)).resolves.toEqual([
+                { address: "93.184.216.34", family: 4 },
+                { address: "2606:2800:220:1::1", family: 6 }
+            ]);
+            expect(lookup.mock.calls).toEqual([
+                [ "mixed.example.com", { all: true } ], [ "mail.example.com", { all: true } ]
+            ]);
+        });
+
+    it("refuses link-local and metadata addresses under every policy", async () => {
+        const everyRange = { localRanges: { allowPrivate: true, allowLoopback: true } };
+        const addresses = [ "169.254.169.254", "fe80::1", "100.100.100.200", "fd00:ec2::254" ];
+        for (const address of addresses) {
+            await expect(resolveDestination(address, everyRange), address)
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+        }
+    });
+
+    it("tells a public address from one of a local range", () => {
+        for (const address of [ "8.8.8.8", "::ffff:8.8.8.8", "2606:4700:4700::1111" ]) {
+            expect(isPublicAddress({ address, family: address.includes(":") ? 6 : 4 }), address)
+                .toBe(true);
+        }
+        for (const address of [ "10.0.0.1", "127.0.0.1", "::ffff:10.0.0.1", "fd12::1",
+            "100.64.0.1", "::1" ]) {
+            expect(isPublicAddress({ address, family: address.includes(":") ? 6 : 4 }), address)
+                .toBe(false);
+        }
     });
 });
 

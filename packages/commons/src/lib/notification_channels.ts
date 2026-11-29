@@ -70,10 +70,14 @@ export const NOTIFICATION_TEMPLATE_FIELDS = [
 ] as const;
 export type NotificationTemplateField = typeof NOTIFICATION_TEMPLATE_FIELDS[number];
 
-/** Why an attempt failed. No exception message is ever recorded, only one of these. */
+/**
+ * Why an attempt failed. No exception message is ever recorded, only one of these. `auth` is a
+ * refused sign-in, `tls` a connection without verified TLS, `smtp` an error status of a mail
+ * server, and `limit` a limit of the channel or of the instance, which defers the attempt.
+ */
 export const NOTIFICATION_DELIVERY_ERROR_CODES = [
     "timeout", "refused-destination", "redirect", "http", "network", "script-error", "policy",
-    "record", "secret"
+    "record", "secret", "auth", "tls", "smtp", "limit"
 ] as const;
 export type NotificationDeliveryErrorCode = typeof NOTIFICATION_DELIVERY_ERROR_CODES[number];
 
@@ -87,7 +91,7 @@ export const NOTIFICATION_DELIVERY_SKIP_REASONS = [
     "disabled",
     /** What the channel runs changed since the delivery was written. */
     "changed",
-    /** The webhook was given another address. */
+    /** The channel was given another address. */
     "address",
     /** The webhook's body template is not the one that its credentials were entered for. */
     "template",
@@ -120,8 +124,10 @@ export interface NotificationChannelStatus {
     lastCompletedAt?: string;
     durationMs?: number;
     lastErrorCode?: NotificationDeliveryErrorCode;
-    /** The HTTP status of the last `http` failure. */
+    /** The HTTP status of the last failure, for an `http` failure. */
     lastHttpStatus?: number;
+    /** The SMTP status of the last failure, with the enhanced status if sent: `535 5.7.8`. */
+    lastSmtpStatus?: string;
     /** Since when a send has run that has not settled, for a script that ignores its signal. */
     runningSince?: string;
     counts: NotificationDeliveryCounts;
@@ -164,6 +170,11 @@ export interface NotificationForwardingState {
     /** The name of the delivery record, for the user to find it. */
     recordName: string;
     runsBackendScripts: boolean;
+    /**
+     * On the forwarding instance: whether its keyring is locked. The addresses of the built-in
+     * channels are unknown while it is, and their deliveries wait.
+     */
+    isKeyringLocked: boolean;
 }
 
 /** A built-in kind of channel, as the settings page offers it. */
@@ -310,6 +321,10 @@ export interface NotificationChannelTestResponse {
     code: "sent" | NotificationDeliveryErrorCode | NotificationDeliverySkipReason;
     /** The message of a script's error, rendered as text. */
     diagnostic?: string;
+    /** The HTTP status of a failure, for an `http` failure. */
+    httpStatus?: number;
+    /** The SMTP status of a failure, with the enhanced status if sent: `535 5.7.8`. */
+    smtpStatus?: string;
 }
 
 /** `POST /api/notification-channels/resume`: ends the pause of forwarding. */
@@ -354,8 +369,12 @@ export interface NotificationWebhookNetwork {
 /** `GET /api/notification-channels/:channelId/secret`: names of what is set, never a value. */
 export interface NotificationChannelSecretView {
     isSet: boolean;
-    /** The version that a change names. */
-    version: number;
+    /**
+     * The version that a change passes as `expected`: an opaque text of the keyring's
+     * installation and the revision of the item, so that a view read before a restore or a reset
+     * is stale after it.
+     */
+    version: string;
     /** The name that the user gave the address, all that a page shows of it. */
     label?: string;
     /** The names of the headers that are set. */
@@ -391,12 +410,12 @@ export interface NotificationChannelSecretPutRequest {
      */
     template?: string;
     /** The version that the page read. Another one is refused with 409. */
-    expected: number;
+    expected: string;
 }
 
 /** `DELETE /api/notification-channels/:channelId/secret`. */
 export interface NotificationChannelSecretDeleteRequest {
-    expected: number;
+    expected: string;
 }
 
 /** The most labels that an enabling writes, and the size of each value. */

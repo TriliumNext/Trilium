@@ -26,7 +26,11 @@ export function getRefusalCode(error: unknown): NotificationErrorCode {
 
 /** The sentence for a failed request of the card. */
 export function getRefusalMessage(error: unknown) {
-    const code = getRefusalCode(error);
+    return getRefusalText(getRefusalCode(error));
+}
+
+/** The sentence for a refusal of a channel route, by its code. */
+export function getRefusalText(code: NotificationErrorCode) {
     return EXPLAINED_REFUSALS.includes(code)
         ? t(`notification_channels.refusals.${code}`)
         : t("notification_channels.refusals.internal");

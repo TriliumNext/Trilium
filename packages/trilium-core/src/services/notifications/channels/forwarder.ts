@@ -14,6 +14,7 @@ import {
     type NotificationChannelPayload,
     type NotificationChannelsOff,
     type NotificationChannelStatus,
+    type NotificationChannelTestResponse,
     type NotificationDeliveryClaimResponse,
     type NotificationDeliveryErrorCode,
     type NotificationDeliverySkipReason,
@@ -54,6 +55,7 @@ import {
     isChannelHeld
 } from "./catalog.js";
 import {
+    type DeliveryEntry,
     DeliveryRecord,
     endChannel,
     getEntry,
@@ -71,15 +73,22 @@ import {
     getActivation,
     getHeldSettings,
     getHighestSequence,
+    getLiveActivationId,
     getRecords,
     getStatus,
     isRevoked,
     writeDefinition,
     writeStatus
 } from "./records.js";
-import { getChannelType, loadChannelTypes, onAddressChanged } from "./registry.js";
+import {
+    type AddressChange,
+    getChannelGeneration,
+    getChannelType,
+    loadChannelTypes,
+    onAddressChanged
+} from "./registry.js";
 import { getBackendBundle, getFrontendBundle } from "./script_channels.js";
-import { ChannelSendError } from "./types.js";
+import { type ChannelDelivery, ChannelHandoffRefusal, ChannelSendError } from "./types.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -89,7 +98,17 @@ const HOUR = 60 * MINUTE;
 export const ATTEMPT_TIMEOUT_MS = 30 * SECOND;
 /** The waits before the second, third and fourth attempt. */
 const RETRY_DELAYS_MS = [ MINUTE, 5 * MINUTE, 30 * MINUTE ];
+/** The attempts of a backend delivery at most: the first and its three retries. */
+const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
 const RETRY_AFTER_MAX_MS = HOUR;
+/** The shortest hold of a channel after a deferred attempt. */
+const DEFERRED_HOLD_MIN_MS = MINUTE;
+/** The hold of a channel whose address is unknown, which a read of the address ends sooner. */
+const UNKNOWN_ADDRESS_HOLD_MS = 5 * MINUTE;
+/** A run of failed tries of a channel raises the notice `failing` after this time. */
+const FAILING_AFTER_MS = HOUR;
+/** The failures that raise the notice `failing` at once. */
+const FAILING_CODES: ReadonlySet<NotificationDeliveryErrorCode> = new Set([ "auth", "tls" ]);
 /** The instance has settled once no synced batch was applied for this time. */
 const SETTLE_MS = 10 * SECOND;
 /** Deliveries wait for the instance to settle at most this long. */
@@ -113,11 +132,14 @@ const SETTINGS_LINK = "#root/_hidden/_options/_optionsNotifications";
 /** The longest wait of the timer of due deliveries. */
 const DUE_TIMER_MAX_MS = HOUR;
 
-/** Why a delivery ends before its attempt, or `null` to go on. */
-type DeliveryEnd =
-    | { status: "skipped"; reason: NotificationDeliverySkipReason }
-    | { status: "failed"; reason: NotificationDeliveryErrorCode }
-    | { status: "expired" };
+/** Why a delivery ends before its attempt. `sent` is an end that the record already holds. */
+type DeliveryEnd = ChannelEnd | { status: "sent"; isPublic: boolean } | { status: "expired" };
+
+/** The outcome of the checks of a delivery: go on, end it, or wait for its address. */
+type DeliveryCheck = CheckedAttempt | { end: DeliveryEnd } | { wait: true };
+
+/** The code of the answer of a test send. */
+type TestCode = NotificationChannelTestResponse["code"];
 
 /** What a test send runs, once its checks passed. */
 interface CheckedTest {
@@ -171,6 +193,14 @@ interface ChannelRun {
     durationMs?: number;
     lastErrorCode?: NotificationDeliveryErrorCode;
     lastHttpStatus?: number;
+    lastSmtpStatus?: string;
+}
+
+/** The failed tries of a channel since its last sent delivery, for the notice `failing`. */
+interface FailureRun {
+    sinceMs: number;
+    /** Whether a failure raises the notice at once, as `auth` and `tls` do. */
+    isAtOnce: boolean;
 }
 
 /**
@@ -233,12 +263,23 @@ export default class NotificationForwarder {
     private readonly rates = new Map<string, number[]>();
     private readonly waitingForBudget = new Map<string, number>();
     private readonly raisedNotices = new Set<string>();
+    /** The current start: `stop()` ends it, and an attempt of an ended one writes nothing. */
+    private lifetime = 0;
+    /** The signals of the attempts and test sends in progress, which `stop()` aborts. */
+    private readonly controllers = new Set<AbortController>();
+    private readonly failures = new Map<string, FailureRun>();
+    /** The timers that raise `failing` at the hour of a run of failures. */
+    private readonly failingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    /** The deleted channels whose `forget()` ran in this lifetime. */
+    private readonly forgotten = new Set<string>();
     /** The highest sync cursor that paused forwarding, which a confirmation covers. */
     private highestCursor = 0;
     /** When due deliveries began to wait for the instance to settle. */
     private settleWaitSinceMs: number | null = null;
     private isStarted = false;
     private isSubscribed = false;
+    /** Whether `openRecord()` reads the record or waits to read it again. */
+    private isOpening = false;
     private dueTimer: ReturnType<typeof setTimeout> | null = null;
     private recordTimer: ReturnType<typeof setTimeout> | null = null;
     private checkTimer: ReturnType<typeof setTimeout> | null = null;
@@ -263,20 +304,35 @@ export default class NotificationForwarder {
         }
 
         this.isStarted = true;
+        this.lifetime++;
         this.subscribe();
         await loadChannelTypes();
         await this.openRecord();
     }
 
-    /** Stops the timers and the listeners. Deliveries and the record stay as they are. */
+    /**
+     * Stops the timers and the listeners, and ends the lifetime of the start: the attempts in
+     * progress are aborted, and write nothing when they end. Deliveries and the record stay as
+     * the last write left them, as after a crash.
+     */
     stop() {
         this.isStarted = false;
-        for (const timer of [ this.dueTimer, this.recordTimer, this.checkTimer ]) {
+        this.lifetime++;
+        for (const controller of this.controllers) {
+            controller.abort();
+        }
+        this.controllers.clear();
+        for (const timer of [
+            this.dueTimer, this.recordTimer, this.checkTimer, ...this.failingTimers.values()
+        ]) {
             if (timer !== null) {
                 clearTimeout(timer);
             }
         }
         this.dueTimer = this.recordTimer = this.checkTimer = null;
+        this.failingTimers.clear();
+        this.failures.clear();
+        this.forgotten.clear();
         this.unsubscribeAddresses?.();
         this.unsubscribeAddresses = null;
         this.pauseCauses.clear();
@@ -294,6 +350,7 @@ export default class NotificationForwarder {
         this.highestCursor = 0;
         this.settleWaitSinceMs = null;
         this.isMarkDue = false;
+        this.isOpening = false;
     }
 
     /** The causes of the pause, of the record and of this process. */
@@ -378,11 +435,14 @@ export default class NotificationForwarder {
             const found = cls.init(() => this.findMissingDeliveries(nowMs));
             const waiting = ledger.getOpenDeliveries().map(({ deliveryKey }) => deliveryKey);
             const owed = [ ...waiting, ...found.map(({ deliveryKey }) => deliveryKey) ];
+            // What the user skips ends as skipped, and what went out before stays sent.
+            const ends = new Map<string, DeliveryEnd>();
             if (!sendDue) {
                 for (const deliveryKey of owed) {
                     const entry = getEntry(draft, deliveryKey, nowMs);
                     entry.endedAtMs ??= nowMs;
                     entry.endedAs ??= "skipped";
+                    ends.set(deliveryKey, getRecordedEnd(entry));
                 }
             }
             if (confirmed.includes("move")) {
@@ -397,13 +457,13 @@ export default class NotificationForwarder {
             const causes = (draft.pause?.causes ?? [])
                 .filter((cause) => !confirmed.includes(cause));
             draft.pause = causes.length > 0 && draft.pause ? { ...draft.pause, causes } : null;
-            return { owed, found };
+            return { ends, found };
         });
         if (!result.isWritten || !result.value) {
             throw new NotificationError("internal");
         }
 
-        const { owed, found } = result.value;
+        const { ends, found } = result.value;
         for (const cause of confirmed) {
             if (!this.record.getState()?.pause?.causes.includes(cause)) {
                 this.pauseCauses.delete(cause);
@@ -413,10 +473,8 @@ export default class NotificationForwarder {
             for (const delivery of found) {
                 ledger.insertDelivery(delivery, nowMs);
             }
-            if (!sendDue) {
-                for (const deliveryKey of owed) {
-                    ledger.finishDelivery(deliveryKey, "skipped", "resume", nowMs);
-                }
+            for (const [ deliveryKey, end ] of ends) {
+                finishWithEnd(deliveryKey, end, nowMs);
             }
         }));
         if (!this.isPaused()) {
@@ -587,11 +645,13 @@ export default class NotificationForwarder {
     }
 
     /**
-     * Sends a made-up notification through a backend channel, under the checks of a delivery.
+     * Sends a made-up notification through a backend channel, under the checks of a delivery. A
+     * type that reports its handoff gets one that counts nothing: it runs the checks of the test
+     * again and requires the address that the test began with.
      *
-     * @returns the code of the outcome, and for a script's error its message.
+     * @returns the code of the outcome, the statuses of a failure, and a script's message.
      */
-    async sendTest(channelId: string): Promise<{ code: string; diagnostic?: string }> {
+    async sendTest(channelId: string): Promise<NotificationChannelTestResponse> {
         this.checkRate(`test:${channelId}`, TEST_SENDS_PER_MINUTE, MINUTE);
         const nowMs = Date.now();
         const checked = this.runTimed("test", () => this.checkTest(channelId));
@@ -599,6 +659,9 @@ export default class NotificationForwarder {
             return { code: checked?.end ?? "disabled" };
         }
 
+        const { channel } = checked;
+        const lifetime = this.lifetime;
+        const configurationId = getConfigurationIdOf(channel);
         const payload: NotificationChannelPayload = {
             key: `test-${randomString(16)}`,
             title: t("notifications.payload-title-general"),
@@ -607,21 +670,37 @@ export default class NotificationForwarder {
             raisedAt: formatUtcDateTime(nowMs)
         };
         const controller = new AbortController();
+        this.controllers.add(controller);
         const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
-        try {
-            const delivery = { key: payload.key, attempt: 1, signal: controller.signal };
-            await this.startSend(checked.channel, checked.template, payload, delivery,
-                checked.channelSettings);
-            return { code: "sent" };
-        } catch (e) {
-            const code = toErrorCode(e, checked.channel, controller.signal);
-            if (code !== "script-error") {
-                return { code };
+        // `undefined` until the handoff, then `null` or the code of the check that refused it.
+        let refusal: TestCode | null | undefined;
+        const delivery: ChannelDelivery = {
+            key: payload.key,
+            attempt: 1,
+            signal: controller.signal,
+            generation: getChannelGeneration(channelId),
+            isTest: true,
+            startHandoff: () => {
+                if (!channel.type?.reportsHandoff) {
+                    return;
+                }
+                if (refusal === undefined) {
+                    refusal = this.checkTestHandoff(channelId, configurationId, lifetime);
+                }
+                if (refusal !== null) {
+                    throw new ChannelHandoffRefusal();
+                }
             }
-            const message = e instanceof Error ? e.message : String(e);
-            return { code, diagnostic: message.substring(0, 1000) };
+        };
+        try {
+            await this.startSend(channel, checked.template, payload, delivery,
+                checked.channelSettings);
+            return { code: refusal ?? "sent" };
+        } catch (e) {
+            return refusal ? { code: refusal } : toTestFailure(e, channel, controller.signal);
         } finally {
             clearTimeout(timer);
+            this.controllers.delete(controller);
         }
     }
 
@@ -645,7 +724,7 @@ export default class NotificationForwarder {
             return refused;
         }
         const first = this.runTimed("claim", () => this.checkDelivery(delivery, nowMs));
-        if (!first || "end" in first) {
+        if (!first || !isChecked(first)) {
             this.endIfDecided(delivery, first);
             return refused;
         }
@@ -725,6 +804,8 @@ export default class NotificationForwarder {
     }
 
     private subscribe() {
+        this.unsubscribeAddresses ??= onAddressChanged((channelId, change) =>
+            this.runTimed("address", () => this.onAddressChanged(channelId, change)));
         if (this.isSubscribed) {
             return;
         }
@@ -748,8 +829,24 @@ export default class NotificationForwarder {
             ({ entityName }) => this.onEntityChange(entityName));
         events.subscribe(events.ENTITY_DELETE_SYNCED, ({ entityName }) =>
             this.onEntityChange(entityName));
-        this.unsubscribeAddresses = onAddressChanged((channelId) =>
-            this.runTimed("address", () => this.reconcileAddress(channelId)));
+    }
+
+    /**
+     * The address of a channel changed or was read again: its hold and its run of failures end,
+     * its record follows the address, and what is due starts at once. A replaced destination of
+     * an enabled built-in channel raises the notice `replaced`.
+     */
+    private onAddressChanged(channelId: string, { isReplaced }: AddressChange) {
+        this.heldUntil.delete(channelId);
+        this.endFailures(channelId);
+        this.reconcileAddress(channelId);
+        const channel = getChannel(channelId);
+        if (isReplaced && channel?.kind === "built-in" && getLiveActivationId(channelId) !== null
+            && isForwardingInstance()) {
+            this.raiseReplacedNotice(channel);
+        }
+        this.scheduleChecks();
+        this.armDueTimer();
     }
 
     private onEntityChange(entityName: string) {
@@ -762,12 +859,16 @@ export default class NotificationForwarder {
         this.scheduleChecks();
     }
 
-    /** Reads the record, retrying every minute while it cannot be read, and opens forwarding. */
+    /**
+     * Reads the record, retrying every minute while it cannot be read, and opens forwarding: at
+     * start, and again once `processDue()` finds the record unreadable.
+     */
     private async openRecord() {
         if (!this.isStarted) {
             return;
         }
 
+        this.isOpening = true;
         if (!await this.record.load()) {
             this.runTimed("notice", () => {
                 this.raiseNotice(getInstanceNoticeId("record"),
@@ -779,12 +880,15 @@ export default class NotificationForwarder {
                     }
                 }
             });
+            // Cancels the retry of the pending switchings, which the open writes once it succeeds.
+            clearTimeout(this.recordTimer ?? undefined);
             this.recordTimer = setTimeout(() => {
                 this.recordTimer = null;
                 void this.openRecord();
             }, RECORD_RETRY_MS);
             return;
         }
+        this.isOpening = false;
         this.runTimed("notice", () => this.dismissNotice(getInstanceNoticeId("record")));
 
         const state = this.record.getState();
@@ -950,7 +1054,10 @@ export default class NotificationForwarder {
                 + NOTIFICATION_DELIVERY_DEADLINE_MS;
             const isHeld = this.running.has(delivery.channelId)
                 || this.unrecordedEnds.has(delivery.deliveryKey);
-            const dueMs = isHeld ? null : this.getNextTime(delivery);
+            const isRecordedEnd = this.record.getState()?.entries
+                .get(delivery.deliveryKey)?.endedAtMs !== undefined;
+            // An end in the record is due at once.
+            const dueMs = isRecordedEnd ? nowMs : isHeld ? null : this.getNextTime(delivery);
             nextMs = Math.min(nextMs, deadlineMs, dueMs ?? deadlineMs);
         }
         const aheadMs = this.runTimed("due", () => store.getEarliestTimeAhead(nowMs));
@@ -978,15 +1085,24 @@ export default class NotificationForwarder {
         return Math.max(this.getDueAt(delivery), budgetMs ?? 0);
     }
 
-    /** Ends the deliveries past their deadline and starts what is due, at most one per channel. */
+    /**
+     * Ends the deliveries past their deadline and starts what is due, at most one per channel. A
+     * record that can no longer be read is opened again, as at start.
+     */
     private processDue() {
         this.dueTimer = null;
         if (!this.isStarted) {
             return;
         }
 
+        if (!this.record.getState()) {
+            if (!this.isOpening) {
+                void this.openRecord();
+            }
+            return;
+        }
         const nowMs = Date.now();
-        if (this.isPaused() || !this.record.getState()) {
+        if (this.isPaused()) {
             return;
         }
         const quietMs = nowMs - this.getLastSyncedBatchTime();
@@ -1006,11 +1122,18 @@ export default class NotificationForwarder {
             ledger.purgeFinished(nowMs);
             const due = new Map<string, Delivery[]>();
             for (const delivery of ledger.getOpenDeliveries()) {
-                if (!isWithinDeadline(delivery.notificationId, nowMs)) {
+                const isHeld = this.running.has(delivery.channelId)
+                    || this.unrecordedEnds.has(delivery.deliveryKey);
+                const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
+                if (entry?.endedAtMs !== undefined) {
+                    this.endIfDecided(delivery, { end: getRecordedEnd(entry) });
+                } else if (!isHeld && delivery.status === "waiting"
+                    && delivery.attempts >= MAX_ATTEMPTS) {
+                    // Only a last attempt that the process lost leaves a delivery waiting so.
+                    this.endIfDecided(delivery, { end: { status: "failed", reason: "timeout" } });
+                } else if (!isWithinDeadline(delivery.notificationId, nowMs)) {
                     ledger.finishDelivery(delivery.deliveryKey, "expired", null, nowMs);
-                } else if ((this.getNextTime(delivery) ?? Infinity) <= nowMs
-                    && !this.running.has(delivery.channelId)
-                    && !this.unrecordedEnds.has(delivery.deliveryKey)) {
+                } else if ((this.getNextTime(delivery) ?? Infinity) <= nowMs && !isHeld) {
                     due.set(delivery.channelId, [ ...due.get(delivery.channelId) ?? [], delivery ]);
                 }
             }
@@ -1110,7 +1233,7 @@ export default class NotificationForwarder {
      */
     private announce(delivery: Delivery, nowMs: number) {
         const checked = this.checkDelivery(delivery, nowMs);
-        if ("end" in checked) {
+        if (!isChecked(checked)) {
             this.endIfDecided(delivery, checked);
             return;
         }
@@ -1188,7 +1311,7 @@ export default class NotificationForwarder {
             return { granted: false };
         }
         const checked = this.checkDelivery(delivery, nowMs);
-        if ("end" in checked || (checked.isSensitive && !isPublic)) {
+        if (!isChecked(checked) || (checked.isSensitive && !isPublic)) {
             this.endIfDecided(delivery, checked);
             return { granted: false };
         }
@@ -1219,103 +1342,235 @@ export default class NotificationForwarder {
     /**
      * One attempt of a backend delivery. A public payload reaches the record before it is handed
      * over, the checks run again after each write in the step that starts the send, and the channel
-     * takes no other attempt until the send settles.
+     * takes no other attempt until the send settles. An attempt of an ended lifetime writes
+     * nothing, and one of an older generation of its channel touches its delivery alone.
      */
     private async attempt(delivery: Delivery) {
         const { channelId, deliveryKey } = delivery;
         const startedAtMs = Date.now();
-        const run: ChannelRun = { lastInvokedAtMs: startedAtMs };
-        this.running.set(channelId, { deliveryKey, startedAtMs, run });
-        const attempt = delivery.attempts + 1;
         const controller = new AbortController();
+        const state: AttemptState = {
+            delivery,
+            attempt: delivery.attempts + 1,
+            run: { lastInvokedAtMs: startedAtMs },
+            startedAtMs,
+            signal: controller.signal,
+            lifetime: this.lifetime,
+            generation: getChannelGeneration(channelId),
+            isCounted: false,
+            isRefused: false
+        };
+        this.running.set(channelId, { deliveryKey, startedAtMs, run: state.run });
+        this.controllers.add(controller);
         let timer: ReturnType<typeof setTimeout> | null = null;
         try {
-            let started: StartedSend | null = null;
-            for (let pass = 0; pass < 2 && !started; pass++) {
-                const step = this.runTimed("attempt", () => this.startAttempt(delivery, attempt,
-                    controller.signal));
-                if (!step || "done" in step) {
-                    return;
-                }
-                if ("needsPublic" in step) {
-                    const written = await this.record.run((draft) => {
-                        getEntry(draft, deliveryKey, Date.now()).publicAtMs ??= Date.now();
-                    });
-                    if (!written.isWritten) {
-                        this.runTimed("attempt",
-                            () => this.failAttempt(delivery, attempt, "record", run));
-                        return;
-                    }
-                    continue;
-                }
-                started = step;
-            }
-            if (!started) {
+            const send = await this.prepareAttempt(state);
+            if (!send) {
                 return;
             }
 
             timer = setTimeout(() => {
                 controller.abort();
-                run.lastErrorCode = "timeout";
-                this.runTimed("status", () => this.writeChannelStatus(channelId, run));
-            }, ATTEMPT_TIMEOUT_MS);
-            try {
-                await started.promise;
-            } catch (e) {
-                const code = toErrorCode(e, started.channel, controller.signal);
-                if (e instanceof ChannelSendError) {
-                    run.lastHttpStatus = e.details.httpStatus;
-                    if (e.details.retryAfterMs !== undefined) {
-                        this.heldUntil.set(channelId,
-                            Date.now() + Math.min(e.details.retryAfterMs, RETRY_AFTER_MAX_MS));
-                    }
+                if (this.isCurrent(state)) {
+                    state.run.lastErrorCode = "timeout";
+                    this.runTimed("status", () => this.writeChannelStatus(channelId, state.run));
                 }
-                this.runTimed("attempt", () => this.failAttempt(delivery, attempt, code, run));
+            }, ATTEMPT_TIMEOUT_MS);
+            const outcome = await send.promise.then(
+                () => ({ isSent: true, error: undefined }),
+                (error: unknown) => ({ isSent: false, error }));
+            // A refused handoff is the outcome of the attempt, however the send then settled.
+            if (!this.isAlive(state) || state.isRefused) {
                 return;
             }
-
-            run.lastErrorCode = undefined;
-            const isPublic = started.isPublic;
-            await this.recordSent({ ...delivery, isPublicOnly: isPublic }, run);
+            if (outcome.isSent) {
+                await this.recordSent(state, send.isPublic);
+            } else {
+                this.runTimed("attempt",
+                    () => this.endFailedAttempt(state, send.channel, outcome.error));
+            }
         } finally {
             if (timer !== null) {
                 clearTimeout(timer);
             }
-            this.running.delete(channelId);
-            this.armDueTimer();
+            this.controllers.delete(controller);
+            if (this.isAlive(state)) {
+                this.running.delete(channelId);
+                this.armDueTimer();
+            }
         }
+    }
+
+    /**
+     * Starts the send of an attempt, once the public text reached the record where the payload
+     * must carry it alone.
+     *
+     * @returns the send, or `null` when the attempt ends before one.
+     */
+    private async prepareAttempt(state: AttemptState): Promise<StartedSend | null> {
+        for (let pass = 0; pass < 2; pass++) {
+            const step = this.runTimed("attempt", () => this.startAttempt(state));
+            if (!step || "done" in step) {
+                return null;
+            }
+            if (!("needsPublic" in step)) {
+                return step;
+            }
+            const { deliveryKey } = state.delivery;
+            const written = await this.record.run((draft) => {
+                getEntry(draft, deliveryKey, Date.now()).publicAtMs ??= Date.now();
+            }, [], () => this.isAlive(state));
+            if (!this.isAlive(state)) {
+                return null;
+            }
+            if (!written.isWritten) {
+                this.runTimed("attempt", () => this.failAttempt(state, "record"));
+                return null;
+            }
+        }
+        return null;
     }
 
     /**
      * The synchronous step that starts a send: the checks, the payload and the call. Asks for the
      * public fact to be written first when the payload must carry the public text alone and the
-     * record does not hold that yet.
+     * record does not hold that yet. The attempt is counted here, unless its type reports its
+     * handoff.
      */
-    private startAttempt(delivery: Delivery, attempt: number, signal: AbortSignal):
-        | { done: true }
-        | { needsPublic: true }
-        | { promise: Promise<unknown>; channel: Channel; isPublic: boolean } {
+    private startAttempt(state: AttemptState): { done: true } | { needsPublic: true } | StartedSend {
+        const { delivery } = state;
         const nowMs = Date.now();
         if (this.isPaused() || !this.record.getState()) {
             return { done: true };
         }
         const checked = this.checkDelivery(delivery, nowMs);
-        if ("end" in checked) {
+        if (!isChecked(checked)) {
             this.endIfDecided(delivery, checked);
             return { done: true };
         }
 
         const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
-        if (checked.isSensitive && entry?.publicAtMs === undefined) {
+        const isPublic = entry?.publicAtMs !== undefined;
+        if (checked.isSensitive && !isPublic) {
             return { needsPublic: true };
         }
 
         const { payload } = buildPayload(checked.notification, delivery.deliveryKey,
-            store.getViewContext(nowMs), entry?.publicAtMs !== undefined);
-        ledger.recordAttempt(delivery.deliveryKey, attempt, null, null);
-        const promise = this.startSend(checked.channel, checked.template, payload,
-            { key: delivery.deliveryKey, attempt, signal }, checked.channelSettings);
-        return { promise, channel: checked.channel, isPublic: entry?.publicAtMs !== undefined };
+            store.getViewContext(nowMs), isPublic);
+        const reportsHandoff = !!checked.channel.type?.reportsHandoff;
+        if (!reportsHandoff) {
+            this.countAttempt(state);
+        }
+        const promise = this.startSend(checked.channel, checked.template, payload, {
+            key: delivery.deliveryKey,
+            attempt: state.attempt,
+            signal: state.signal,
+            generation: state.generation,
+            startHandoff: () => {
+                if (reportsHandoff) {
+                    this.takeHandoff(state, isPublic);
+                }
+            }
+        }, checked.channelSettings);
+        return { promise, channel: checked.channel, isPublic };
+    }
+
+    /**
+     * The handoff of a type that reports it, in one synchronous step: the checks of the start
+     * run again, and the attempt is counted with the time that a retry gets. A refused handoff
+     * counts nothing: the delivery ends, waits or is due again by the check that refused it.
+     *
+     * @throws ChannelHandoffRefusal
+     */
+    private takeHandoff(state: AttemptState, isPublic: boolean) {
+        if (state.isCounted) {
+            return;
+        }
+        if (!state.isRefused && this.isAlive(state)) {
+            const isPassed = this.runTimed("handoff", () => this.passHandoff(state, isPublic));
+            if (isPassed) {
+                return;
+            }
+            if (isPassed === undefined) {
+                // The count could not be written.
+                this.holdChannel(state.delivery.channelId, DEFERRED_HOLD_MIN_MS);
+            }
+        }
+        state.isRefused = true;
+        throw new ChannelHandoffRefusal();
+    }
+
+    /** The checks of a handoff, then the count of its attempt. Returns whether it counted. */
+    private passHandoff(state: AttemptState, isPublic: boolean) {
+        const { delivery } = state;
+        if (this.isPaused() || !this.record.getState()) {
+            return false;
+        }
+        const checked = this.checkDelivery(delivery, Date.now());
+        if (!isChecked(checked)) {
+            this.endIfDecided(delivery, checked);
+            return false;
+        }
+        // Changed settings, or a notification that needs its public text now: due again at once.
+        if (getChannelGeneration(delivery.channelId) !== state.generation
+            || (checked.isSensitive && !isPublic)) {
+            return false;
+        }
+        this.countAttempt(state);
+        return true;
+    }
+
+    /** Counts an attempt before it can reach the receiver, with the time that a retry gets. */
+    private countAttempt(state: AttemptState) {
+        const delayMs = RETRY_DELAYS_MS[state.attempt - 1];
+        ledger.recordAttempt(state.delivery.deliveryKey, state.attempt,
+            delayMs === undefined ? null : Date.now() + delayMs, null);
+        state.isCounted = true;
+    }
+
+    /**
+     * Ends an attempt whose send failed. A deferred one that was not counted writes nothing to
+     * its delivery and holds its channel; any other counts. Only an attempt of the current
+     * generation holds its channel and changes its notices and last error.
+     */
+    private endFailedAttempt(state: AttemptState, channel: Channel, error: unknown) {
+        const { channelId } = state.delivery;
+        const code = toErrorCode(error, channel, state.signal);
+        const details = error instanceof ChannelSendError ? error.details : {};
+        const isCurrent = this.isCurrent(state);
+        if (details.isDeferred && !state.isCounted) {
+            if (isCurrent) {
+                completeRun(state, code, details);
+                this.holdChannel(channelId,
+                    Math.max(details.retryAfterMs ?? 0, DEFERRED_HOLD_MIN_MS));
+                this.writeChannelStatus(channelId, state.run);
+                this.noteTry(channelId, code);
+            }
+            return;
+        }
+
+        this.failAttempt(state, code, details);
+        if (isCurrent) {
+            if (details.retryAfterMs !== undefined) {
+                this.holdChannel(channelId, details.retryAfterMs);
+            }
+            this.noteTry(channelId, code);
+        }
+    }
+
+    /** Holds the attempts of a channel for a time, an hour at most. */
+    private holdChannel(channelId: string, durationMs: number) {
+        this.heldUntil.set(channelId, Date.now() + Math.min(durationMs, RETRY_AFTER_MAX_MS));
+    }
+
+    private isAlive(state: AttemptState) {
+        return this.lifetime === state.lifetime;
+    }
+
+    /** Whether the attempt's lifetime is current, and its channel in the generation it began in. */
+    private isCurrent(state: AttemptState) {
+        return this.isAlive(state)
+            && getChannelGeneration(state.delivery.channelId) === state.generation;
     }
 
     /** Starts the send of a channel: a built-in type's, or the bundle of a backend script. */
@@ -1323,7 +1578,7 @@ export default class NotificationForwarder {
         channel: Channel,
         template: string | undefined,
         payload: NotificationChannelPayload,
-        delivery: { key: string; attempt: number; signal: AbortSignal },
+        delivery: ChannelDelivery,
         channelSettings: Record<string, string>
     ): Promise<unknown> {
         if (channel.type) {
@@ -1335,10 +1590,11 @@ export default class NotificationForwarder {
             return Promise.reject(new ChannelSendError("policy"));
         }
         const bundle = getBackendBundle(current.collected);
+        const { key, attempt, signal } = delivery;
         try {
             const result: unknown = cls.init(() => runBundle(bundle, {
                 notification: payload,
-                delivery,
+                delivery: { key, attempt, signal },
                 channelSettings
             }));
             return Promise.resolve(result).catch((e: unknown) => {
@@ -1350,29 +1606,25 @@ export default class NotificationForwarder {
     }
 
     /**
-     * The checks before every attempt and every grant. A delivery ends when its generation is
-     * erased or past its deadline, when the record holds it as ended, when its channel no longer
-     * has the recorded activation, revision, address and template or the record does not hold
-     * that activation as live, when the policy of the runtime does not let the channel run, when a
-     * mark came before its first attempt, and when it is sensitive and the channel sends nothing
-     * about protected notes.
+     * The checks before every attempt and every grant. A delivery whose end the record has ends
+     * with that end, before any other rule. A delivery ends when its generation is
+     * erased or past its deadline, when its channel no longer has the recorded activation,
+     * revision, address and template or the record does not hold that activation as live, when
+     * the policy of the runtime does not let the channel run, when a mark came before its first
+     * attempt, and when it is sensitive and the channel sends nothing about protected notes. It
+     * waits while the address of its channel is unknown.
      */
-    private checkDelivery(
-        delivery: Delivery,
-        nowMs: number
-    ): CheckedAttempt | { end: DeliveryEnd } {
+    private checkDelivery(delivery: Delivery, nowMs: number): DeliveryCheck {
+        const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
+        if (entry?.endedAtMs !== undefined) {
+            return { end: getRecordedEnd(entry) };
+        }
         const notification = store.getNotification(delivery.notificationId);
         if (!notification || !isShownRow(notification, store.getViewContext(nowMs))) {
             return { end: { status: "skipped", reason: "erased" } };
         }
         if (!isWithinDeadline(delivery.notificationId, nowMs)) {
             return { end: { status: "expired" } };
-        }
-        const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
-        if (entry?.endedAtMs !== undefined) {
-            return { end: entry.endedAs === "skipped"
-                ? { status: "skipped", reason: "resume" }
-                : { status: "skipped", reason: "disabled" } };
         }
 
         const channel = getChannel(delivery.channelId);
@@ -1383,7 +1635,7 @@ export default class NotificationForwarder {
             return { end: { status: "skipped", reason: "disabled" } };
         }
         const check = this.checkChannel(channel, activation, delivery);
-        if ("end" in check) {
+        if ("end" in check || "wait" in check) {
             return check;
         }
 
@@ -1410,13 +1662,13 @@ export default class NotificationForwarder {
     /**
      * The checks of a channel's revision, address, template and policy. A delivery of a backend
      * channel runs only on the forwarding instance, and a test send (`delivery` is `null`)
-     * anywhere.
+     * anywhere. While the address of a built-in channel is unknown, its deliveries wait.
      */
     private checkChannel(
         channel: Channel,
         activation: ActivationRecord,
         delivery: { revision: string; configurationId: string | null } | null
-    ): { template: string | undefined } | { end: DeliveryEnd } {
+    ): { template: string | undefined } | { end: ChannelEnd } | { wait: true } {
         const isForwardedElsewhere = delivery !== null && channel.runsOn === "backend"
             && !isForwardingInstance();
         if (getChannelsOff() || isForwardedElsewhere) {
@@ -1436,6 +1688,9 @@ export default class NotificationForwarder {
                 return { end: { status: "failed", reason: "policy" } };
             }
             const address = type.getAddressState(channel.channelId);
+            if (address === "unknown") {
+                return { wait: true };
+            }
             const configurationId = delivery?.configurationId
                 ?? channel.definition?.configurationId ?? null;
             if (!address || address.configurationId !== configurationId) {
@@ -1454,8 +1709,11 @@ export default class NotificationForwarder {
         return { template: undefined };
     }
 
-    /** The checks of a test send, which has no delivery of the ledger. */
-    private checkTest(channelId: string): CheckedTest | { end: string } {
+    /**
+     * The checks of a test send, which has no delivery of the ledger. While the address is
+     * unknown, a test ends as `secret`.
+     */
+    private checkTest(channelId: string): CheckedTest | { end: TestCode } {
         const channel = getChannel(channelId);
         const activation = channel ? getActivation(channelId) : null;
         if (!channel || !activation || activation.activationId === null
@@ -1466,8 +1724,11 @@ export default class NotificationForwarder {
             return { end: "policy" };
         }
         const check = this.checkChannel(channel, activation, null);
+        if ("wait" in check) {
+            return { end: "secret" };
+        }
         if ("end" in check) {
-            return { end: check.end.status === "expired" ? "expired" : check.end.reason };
+            return { end: check.end.reason };
         }
         return {
             channel,
@@ -1476,64 +1737,100 @@ export default class NotificationForwarder {
         };
     }
 
-    private endIfDecided(
-        delivery: Delivery,
-        checked: CheckedAttempt | { end: DeliveryEnd } | undefined
-    ) {
-        if (!checked || !("end" in checked)) {
+    /**
+     * The checks of the handoff of a test: those of its start, and the address that it began
+     * with.
+     *
+     * @returns the code that refuses the handoff, or `null` to go on.
+     */
+    private checkTestHandoff(
+        channelId: string,
+        configurationId: string | null,
+        lifetime: number
+    ): TestCode | null {
+        if (this.lifetime !== lifetime) {
+            return "timeout";
+        }
+        const checked = this.runTimed("test", () => this.checkTest(channelId));
+        if (!checked) {
+            return "disabled";
+        }
+        if ("end" in checked) {
+            return checked.end;
+        }
+        return getConfigurationIdOf(checked.channel) === configurationId ? null : "address";
+    }
+
+    /**
+     * Ends a delivery whose checks decided its end, or holds its channel while its address is
+     * unknown, until a read of the address.
+     */
+    private endIfDecided(delivery: Delivery, checked: DeliveryCheck | undefined) {
+        if (!checked || isChecked(checked)) {
             return;
         }
-        const { end } = checked;
-        const nowMs = Date.now();
-        if (end.status === "expired") {
-            ledger.finishDelivery(delivery.deliveryKey, "expired", null, nowMs);
-        } else {
-            ledger.finishDelivery(delivery.deliveryKey, end.status, end.reason, nowMs);
+        if ("wait" in checked) {
+            this.holdChannel(delivery.channelId, UNKNOWN_ADDRESS_HOLD_MS);
+            return;
         }
+        finishWithEnd(delivery.deliveryKey, checked.end, Date.now());
         if (getChannel(delivery.channelId)?.runsOn === "backend") {
             this.writeChannelStatus(delivery.channelId);
         }
     }
 
-    /** Counts a failed attempt: a retry waits 1, 5 or 30 minutes; the fourth failure ends it. */
+    /**
+     * Counts a failed attempt: a retry waits 1, 5 or 30 minutes; the fourth failure, a permanent
+     * one and `policy` end the delivery. The status takes the run in the current generation only.
+     */
     private failAttempt(
-        delivery: Delivery,
-        attempt: number,
+        state: AttemptState,
         code: NotificationDeliveryErrorCode,
-        run: ChannelRun
+        details: ChannelSendError["details"] = {}
     ) {
+        const { delivery, attempt, run } = state;
         const nowMs = Date.now();
-        run.lastCompletedAtMs = nowMs;
-        run.durationMs = nowMs - (run.lastInvokedAtMs ?? nowMs);
-        run.lastErrorCode = code;
-        const delayMs = code === "policy" ? undefined : RETRY_DELAYS_MS[attempt - 1];
+        completeRun(state, code, details);
+        const isFinal = code === "policy" || !!details.isPermanent;
+        const delayMs = isFinal ? undefined : RETRY_DELAYS_MS[attempt - 1];
         if (delayMs === undefined || !isWithinDeadline(delivery.notificationId, nowMs + delayMs)) {
             ledger.recordAttempt(delivery.deliveryKey, attempt, null, code);
             ledger.finishDelivery(delivery.deliveryKey, "failed", code, nowMs);
         } else {
             ledger.recordAttempt(delivery.deliveryKey, attempt, nowMs + delayMs, code);
         }
-        this.writeChannelStatus(delivery.channelId, run);
+        state.isCounted = true;
+        this.writeChannelStatus(delivery.channelId, this.isCurrent(state) ? run : undefined);
     }
 
     /**
      * Ends a sent delivery: the record first, then the ledger. When the record is not written, this
-     * process keeps the end in memory and sends the delivery no more.
+     * process keeps the end in memory and sends the delivery no more. A step of an ended lifetime
+     * writes nothing, but a write that began before the stop finishes.
      */
-    private async recordSent(delivery: Delivery, run: ChannelRun) {
+    private async recordSent(state: AttemptState, isPublic: boolean) {
+        const delivery = { ...state.delivery, isPublicOnly: isPublic };
+        completeRun(state, undefined);
         const nowMs = Date.now();
-        run.lastCompletedAtMs = nowMs;
-        run.durationMs = nowMs - (run.lastInvokedAtMs ?? nowMs);
         const result = await this.record.run((draft) => {
             const entry = getEntry(draft, delivery.deliveryKey, nowMs);
             entry.endedAtMs ??= nowMs;
             entry.endedAs ??= "sent";
-        });
+        }, [], () => this.isAlive(state));
+        if (!this.isAlive(state)) {
+            return;
+        }
         if (!result.isWritten) {
             this.unrecordedEnds.set(delivery.deliveryKey, delivery);
             return;
         }
-        this.runTimed("sent", () => this.finishSent(delivery, run));
+        const isCurrent = this.isCurrent(state);
+        this.runTimed("sent", () => {
+            this.finishSent(delivery, isCurrent ? state.run : undefined);
+            if (isCurrent) {
+                this.noteTry(delivery.channelId, null);
+            }
+        });
     }
 
     private finishSent(delivery: Delivery, run?: ChannelRun) {
@@ -1548,12 +1845,16 @@ export default class NotificationForwarder {
 
     /** Writes the ends that the record does not hold yet, before the channel's next attempt. */
     private async recordUnrecordedEnds() {
+        const lifetime = this.lifetime;
         for (const delivery of [ ...this.unrecordedEnds.values() ]) {
             const result = await this.record.run((draft) => {
                 const entry = getEntry(draft, delivery.deliveryKey, Date.now());
                 entry.endedAtMs ??= Date.now();
                 entry.endedAs ??= "sent";
-            });
+            }, [], () => this.lifetime === lifetime);
+            if (this.lifetime !== lifetime) {
+                return;
+            }
             if (result.isWritten) {
                 this.runTimed("sent", () => this.finishSent(delivery));
             }
@@ -1572,6 +1873,7 @@ export default class NotificationForwarder {
         const last = this.runs.get(channelId) ?? {};
         const activationId = getActivation(channelId)?.activationId ?? null;
         const recordState = this.record.getState();
+        const stored = getStatus(channelId);
         const status: NotificationChannelStatus = {
             counts: {
                 ...ledger.countDeliveries(channelId),
@@ -1597,16 +1899,22 @@ export default class NotificationForwarder {
         if (last.lastHttpStatus !== undefined) {
             status.lastHttpStatus = last.lastHttpStatus;
         }
+        if (last.lastSmtpStatus !== undefined) {
+            status.lastSmtpStatus = last.lastSmtpStatus;
+        }
         const runningSince = this.getRunningSince(channelId);
         if (runningSince !== null) {
             status.runningSince = formatUtcDateTime(runningSince);
         }
         const address = getChannel(channelId)?.type?.getAddressState(channelId);
-        if (address) {
-            status.addressChangedAt = address.changedAt;
+        // While the address is unknown, the status keeps the time that it last showed.
+        const addressChangedAt = address === "unknown"
+            ? stored?.addressChangedAt
+            : address?.changedAt;
+        if (addressChangedAt !== undefined) {
+            status.addressChangedAt = addressChangedAt;
         }
 
-        const stored = getStatus(channelId);
         if (JSON.stringify(stored) !== JSON.stringify(status)) {
             getSql().transactional(() => writeStatus(channelId, status));
         }
@@ -1615,6 +1923,7 @@ export default class NotificationForwarder {
     /**
      * Brings the `channel` record of a built-in channel into line with the address that this
      * instance holds: its configuration ID follows the host's file. The forwarding instance only.
+     * A record stays as it is while the address is unknown.
      */
     private reconcileAddress(channelId: string) {
         const channel = getChannel(channelId);
@@ -1622,6 +1931,9 @@ export default class NotificationForwarder {
             return;
         }
         const address = channel.type.getAddressState(channelId);
+        if (address === "unknown") {
+            return;
+        }
         const configurationId = address?.configurationId;
         if (channel.definition.configurationId === configurationId) {
             return;
@@ -1637,6 +1949,7 @@ export default class NotificationForwarder {
     }
 
     private afterSwitch(channelId: string) {
+        this.endFailures(channelId);
         this.runTimed("switch", () => {
             this.writeRecordSequence(channelId);
             this.scan();
@@ -1647,7 +1960,8 @@ export default class NotificationForwarder {
 
     /**
      * Runs the checks of every channel a moment after a change, and after a change of a channel
-     * record writes the record, which then holds the new high-water mark.
+     * record writes the record, which then holds the new high-water mark. The types of deleted
+     * channels forget them, on every instance.
      */
     private scheduleChecks() {
         if (!this.isStarted || this.checkTimer !== null) {
@@ -1656,11 +1970,23 @@ export default class NotificationForwarder {
         this.checkTimer = setTimeout(() => {
             this.checkTimer = null;
             this.runTimed("checks", () => this.checkChannels());
+            this.runTimed("forget", () => this.forgetDeletedChannels());
             if (this.isMarkDue) {
                 this.isMarkDue = false;
                 void this.record.run(() => undefined);
             }
         }, CHECK_DELAY_MS);
+    }
+
+    /** Calls `forget()` of the type of each deleted built-in channel, once a lifetime. */
+    private forgetDeletedChannels() {
+        for (const { channelId, content } of getRecords("channel")) {
+            if (!content.isDeleted || this.forgotten.has(channelId)) {
+                continue;
+            }
+            this.forgotten.add(channelId);
+            getChannelType(content.type)?.forget?.(channelId);
+        }
     }
 
     /**
@@ -1686,8 +2012,9 @@ export default class NotificationForwarder {
 
     /**
      * Raises or dismisses the notice of each channel that stops: one changed since it was enabled,
-     * one whose activation the record does not hold, and a backend one that cannot run with backend
-     * scripting off. The forwarding instance only.
+     * one whose activation the record does not hold, a backend one that cannot run with backend
+     * scripting off, and a built-in one without an address. Raises the notice of one that fails.
+     * The forwarding instance only.
      */
     private checkChannels() {
         if (!isForwardingInstance() || getChannelsOff()) {
@@ -1700,7 +2027,7 @@ export default class NotificationForwarder {
             const activationId = activation?.activationId ?? null;
             const isLive = activation !== null && activationId !== null && !isRevoked(activationId);
             if (!isLive || !activation) {
-                for (const cause of [ "changed", "record", "scripting" ] as const) {
+                for (const cause of STOPPED_CAUSES) {
                     this.dismissNotice(getChannelNoticeId(channelId, cause));
                 }
                 continue;
@@ -1716,7 +2043,76 @@ export default class NotificationForwarder {
             }
             this.toggleNotice(channel, "scripting",
                 channel.kind === "script" && channel.runsOn === "backend" && !isScriptingEnabled());
+            this.checkAddressNotice(channel);
+            this.refreshFailing(channelId, false);
             this.dismissNotice(getChannelNoticeId(channelId, "disabled"));
+        }
+    }
+
+    /**
+     * The notice of an enabled built-in channel whose type runs here and that has no address
+     * here. It stays as it is while the address is unknown: a locked keyring has its own.
+     */
+    private checkAddressNotice(channel: Channel) {
+        const { type } = channel;
+        if (channel.kind !== "built-in" || !type?.isAvailable()) {
+            this.dismissNotice(getChannelNoticeId(channel.channelId, "address"));
+            return;
+        }
+        const address = type.getAddressState(channel.channelId);
+        if (address !== "unknown") {
+            this.toggleNotice(channel, "address", address === null);
+        }
+    }
+
+    /**
+     * Notes how a try of a channel ended, for the notice `failing`: a sent delivery ends the run
+     * of failures, and a failure starts one or adds to it.
+     */
+    private noteTry(channelId: string, code: NotificationDeliveryErrorCode | null) {
+        if (code === null) {
+            this.endFailures(channelId);
+            return;
+        }
+        const run = this.failures.get(channelId) ?? { sinceMs: Date.now(), isAtOnce: false };
+        run.isAtOnce ||= FAILING_CODES.has(code);
+        this.failures.set(channelId, run);
+        if (!run.isAtOnce && !this.failingTimers.has(channelId)) {
+            const delayMs = Math.max(0, run.sinceMs + FAILING_AFTER_MS - Date.now());
+            this.failingTimers.set(channelId, setTimeout(() => {
+                this.failingTimers.delete(channelId);
+                this.runTimed("notice", () => this.refreshFailing(channelId, false));
+            }, delayMs));
+        }
+        this.refreshFailing(channelId, false);
+    }
+
+    /** Ends the run of failures of a channel, and the notice `failing` unless its type has one. */
+    private endFailures(channelId: string) {
+        this.failures.delete(channelId);
+        const timer = this.failingTimers.get(channelId);
+        if (timer !== undefined) {
+            clearTimeout(timer);
+            this.failingTimers.delete(channelId);
+        }
+        this.refreshFailing(channelId, true);
+    }
+
+    /**
+     * Raises the notice `failing` of an enabled channel that fails: an `auth` or `tls` failure, a
+     * problem that its type reports, or failed tries for an hour. With `isEnded`, dismisses it
+     * otherwise. The forwarding instance only.
+     */
+    private refreshFailing(channelId: string, isEnded: boolean) {
+        const run = this.failures.get(channelId);
+        const isLong = !!run && Date.now() - run.sinceMs >= FAILING_AFTER_MS;
+        const problem = getChannel(channelId)?.type?.getProblem?.(channelId) ?? null;
+        const isFailing = !!run?.isAtOnce || isLong || problem !== null;
+        const isEnabled = getLiveActivationId(channelId) !== null;
+        if (isFailing && isEnabled && isForwardingInstance() && !getChannelsOff()) {
+            this.raiseChannelNotice(channelId, "failing");
+        } else if (isEnded || !isEnabled) {
+            this.dismissNotice(getChannelNoticeId(channelId, "failing"));
         }
     }
 
@@ -1731,9 +2127,30 @@ export default class NotificationForwarder {
     private raiseChannelNotice(channelId: string, cause: ChannelNoticeCause) {
         const channel = getChannel(channelId);
         const link = channel?.kind === "script" ? `#root/${channelId}` : SETTINGS_LINK;
-        this.raiseNotice(getChannelNoticeId(channelId, cause),
-            t("notifications.channel-stopped-title"),
+        const title = cause === "failing"
+            ? t("notifications.channel-failing-title")
+            : t("notifications.channel-stopped-title");
+        this.raiseNotice(getChannelNoticeId(channelId, cause), title,
             t(`notifications.channel-${cause}-description`), link);
+    }
+
+    /**
+     * Raises the notice that the destination of a channel was replaced, with the channel's title:
+     * once for each replacement, while no earlier one is shown, and once an hour at most.
+     */
+    private raiseReplacedNotice(channel: Channel) {
+        const id = getChannelNoticeId(channel.channelId, "replaced");
+        const newestMs = this.notices.getNewestTime(id);
+        if (this.notices.isShown(id)
+            || (newestMs !== null && Date.now() - newestMs < NOTICE_INTERVAL_MS)) {
+            return;
+        }
+        this.notices.raise({
+            id,
+            title: t("notifications.channel-replaced-title"),
+            description: t("notifications.channel-replaced-description", { title: channel.title }),
+            link: SETTINGS_LINK
+        });
     }
 
     /**
@@ -1812,6 +2229,24 @@ interface StartedSend {
     isPublic: boolean;
 }
 
+/** One attempt of a backend delivery, as its steps share it. */
+interface AttemptState {
+    delivery: Delivery;
+    /** 1 for the first attempt. */
+    attempt: number;
+    run: ChannelRun;
+    startedAtMs: number;
+    signal: AbortSignal;
+    /** The lifetime of the start that the attempt began in. */
+    lifetime: number;
+    /** The generation of the channel that the attempt began in. */
+    generation: number;
+    /** Whether the ledger counts the attempt: from its start, its handoff or its failure. */
+    isCounted: boolean;
+    /** Whether the handoff was refused, which decided the outcome of the attempt. */
+    isRefused: boolean;
+}
+
 /** A channel that runs on this instance, with its live activation and grace time. */
 interface ActiveChannel {
     channel: Channel;
@@ -1819,7 +2254,16 @@ interface ActiveChannel {
     graceTime: number;
 }
 
-type ChannelNoticeCause = "disabled" | "changed" | "record" | "scripting";
+/** Why a channel cannot take an attempt. */
+type ChannelEnd =
+    | { status: "skipped"; reason: NotificationDeliverySkipReason }
+    | { status: "failed"; reason: NotificationDeliveryErrorCode };
+
+type ChannelNoticeCause =
+    "disabled" | "changed" | "record" | "scripting" | "address" | "failing" | "replaced";
+
+/** The notices that end with the enabling of a channel. */
+const STOPPED_CAUSES = [ "changed", "record", "scripting", "address", "failing" ] as const;
 
 /** The entities whose change can change a channel's bundle, records or address. */
 const CHECKED_ENTITIES = new Set([
@@ -1977,6 +2421,74 @@ function toErrorCode(
         return e.code;
     }
     return channel.kind === "script" ? "script-error" : "network";
+}
+
+/** Whether the checks of a delivery let it go on. */
+function isChecked(check: DeliveryCheck): check is CheckedAttempt {
+    return !("end" in check) && !("wait" in check);
+}
+
+/** The end that the record holds of a delivery: sent, or skipped when forwarding resumed. */
+function getRecordedEnd(entry: DeliveryEntry): DeliveryEnd {
+    return entry.endedAs === "skipped"
+        ? { status: "skipped", reason: "resume" }
+        : { status: "sent", isPublic: entry.publicAtMs !== undefined };
+}
+
+/** Ends a delivery in the ledger. */
+function finishWithEnd(deliveryKey: string, end: DeliveryEnd, nowMs: number) {
+    if (end.status === "expired") {
+        ledger.finishDelivery(deliveryKey, "expired", null, nowMs);
+    } else if (end.status === "sent") {
+        if (end.isPublic) {
+            ledger.markPublicOnly(deliveryKey);
+        }
+        ledger.finishDelivery(deliveryKey, "sent", null, nowMs);
+    } else {
+        ledger.finishDelivery(deliveryKey, end.status, end.reason, nowMs);
+    }
+}
+
+/** Ends the run of an attempt: with the code and the statuses of a failure, or as sent. */
+function completeRun(
+    { run, startedAtMs }: AttemptState,
+    code: NotificationDeliveryErrorCode | undefined,
+    details: ChannelSendError["details"] = {}
+) {
+    const nowMs = Date.now();
+    run.lastCompletedAtMs = nowMs;
+    run.durationMs = nowMs - startedAtMs;
+    run.lastErrorCode = code;
+    run.lastHttpStatus = details.httpStatus;
+    run.lastSmtpStatus = details.smtpStatus;
+}
+
+/** The answer of a failed test send: its code, the statuses of the failure, a script's message. */
+function toTestFailure(
+    error: unknown,
+    channel: Channel,
+    signal: AbortSignal
+): NotificationChannelTestResponse {
+    const answer: NotificationChannelTestResponse = { code: toErrorCode(error, channel, signal) };
+    if (error instanceof ChannelSendError) {
+        if (error.details.httpStatus !== undefined) {
+            answer.httpStatus = error.details.httpStatus;
+        }
+        if (error.details.smtpStatus !== undefined) {
+            answer.smtpStatus = error.details.smtpStatus;
+        }
+    }
+    if (answer.code === "script-error") {
+        const message = error instanceof Error ? error.message : String(error);
+        answer.diagnostic = message.substring(0, 1000);
+    }
+    return answer;
+}
+
+/** The configuration ID of a built-in channel's address, `null` without one or for a script. */
+function getConfigurationIdOf(channel: Channel) {
+    const address = channel.type?.getAddressState(channel.channelId);
+    return address && address !== "unknown" ? address.configurationId : null;
 }
 
 function getChannelNoticeId(channelId: string, cause: ChannelNoticeCause) {

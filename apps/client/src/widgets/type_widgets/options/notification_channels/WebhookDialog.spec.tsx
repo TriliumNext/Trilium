@@ -117,7 +117,7 @@ describe("a webhook on the forwarding instance", () => {
             headers: {},
             values: {},
             template,
-            expected: 3
+            expected: "installation1:3"
         } ]);
     });
 
@@ -130,7 +130,7 @@ describe("a webhook on the forwarding instance", () => {
         await submit(dialog);
         expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1", PUT_SECRET ]);
         expect(bodies("PATCH notification-channels/w1")).toEqual([ { title: "Pager" } ]);
-        expect(bodies(PUT_SECRET)).toEqual([ { label: "Phone", expected: 3 } ]);
+        expect(bodies(PUT_SECRET)).toEqual([ { label: "Phone", expected: "installation1:3" } ]);
     });
 
     it("saves an address without a password set, and explains a locked keyring", async () => {
@@ -158,7 +158,7 @@ describe("a webhook on the forwarding instance", () => {
 
         expect(credentialsBoxes()).toHaveLength(0);
         expect(sentRoutes()).toEqual([ `DELETE ${SECRET_ROUTE}` ]);
-        expect(bodies(`DELETE ${SECRET_ROUTE}`)).toEqual([ { expected: 3 } ]);
+        expect(bodies(`DELETE ${SECRET_ROUTE}`)).toEqual([ { expected: "installation1:3" } ]);
     });
 
     it("says beside the secrets that a page without HTTPS sends them in clear text", async () => {
@@ -193,7 +193,7 @@ describe("a webhook on the forwarding instance", () => {
             headers: { "X-Priority": "high" },
             values: {},
             template: "",
-            expected: 3
+            expected: "installation1:3"
         } ]);
     });
 
@@ -213,7 +213,9 @@ describe("a webhook on the forwarding instance", () => {
         expect(entryNames(dialog, "webhook-headers")).toEqual([]);
 
         await submit(dialog);
-        expect(bodies(PUT_SECRET)).toEqual([ { headers: { Authorization: null }, expected: 3 } ]);
+        expect(bodies(PUT_SECRET)).toEqual([
+            { headers: { Authorization: null }, expected: "installation1:3" }
+        ]);
     });
 
     it("starts from a known receiver's template, and names the values it lacks", async () => {
@@ -231,7 +233,7 @@ describe("a webhook on the forwarding instance", () => {
             ...backend.state.routes,
             "POST notification-channels": { channel: makeWebhook({ channelId: "n1" }) },
             "GET notification-channels/n1/secret": makeSecret({
-                isSet: false, version: 0, headers: [], values: []
+                isSet: false, version: "installation1:0", headers: [], values: []
             })
         };
         const dialog = await openDialog(undefined);
@@ -252,7 +254,7 @@ describe("a webhook on the forwarding instance", () => {
             headers: {},
             values: {},
             template: "",
-            expected: 0
+            expected: "installation1:0"
         } ]);
     });
 });

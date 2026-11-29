@@ -10,20 +10,31 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import becca from "../../becca/becca";
 import { getContext } from "../../services/context";
+import { createUnavailableKeyring, initKeyring } from "../../services/keyring/keyring";
 import noteService from "../../services/notes";
-import { getActivation, getRecords } from "../../services/notifications/channels/records";
+import { hashTemplate } from "../../services/notifications/channels/body_template";
 import {
-    clearChannelTypes, registerChannelType
+    getActivation, getRecords, writeDefinition
+} from "../../services/notifications/channels/records";
+import {
+    clearChannelTypes, getChannelType, registerChannelType
 } from "../../services/notifications/channels/registry";
-import type { NotificationChannelType } from "../../services/notifications/channels/types";
+import {
+    type ChannelAddressState,
+    ChannelSendError,
+    type NotificationChannelType
+} from "../../services/notifications/channels/types";
 import { getNotificationForwarder } from "../../services/notifications/index";
 import { CHANNEL_RECORD_MAX_BYTES } from "../../services/notifications/model";
+import optionService from "../../services/options";
 import { getPlatform } from "../../services/platform";
 import { getSql } from "../../services/sql/index";
 import { CoreApiTester } from "../../test/api_tester";
+import { MemoryKeyring } from "../../test/memory_keyring";
 
 const TABLES = [ "notification_channel_records", "notification_deliveries" ];
 const SETTINGS = { graceTime: 120, protectedNotes: "none" };
+const AT = "2026-11-27 10:00:00.000Z";
 
 const SPEC_TYPE: NotificationChannelType = {
     type: "spechook",
@@ -253,9 +264,15 @@ describe("the channel routes", () => {
     });
 
     it("creates, edits and deletes a built-in channel; five test sends a minute", async () => {
-        const unavailable = await api.post<NotificationErrorBody>("/api/notification-channels",
-            { body: { type: "webhook", title: "Hook" } });
-        expect(unavailable.body.code).toBe("type-unavailable");
+        // The Node-only types are listed where no host registers them, and refuse everything.
+        for (const type of [ "webhook", "email" ]) {
+            const unavailable = await api.post<NotificationErrorBody>(
+                "/api/notification-channels", { body: { type, title: "Hook" } });
+            expect(unavailable.body.code).toBe("type-unavailable");
+        }
+        const placeholder = getChannelType("email");
+        expect(placeholder?.getAddressState("anyChannel")).toBeNull();
+        await expect(placeholder?.send({} as never)).rejects.toMatchObject({ code: "policy" });
 
         const created = await api.post<{ channel: NotificationChannelView }>(
             "/api/notification-channels", { body: { type: "spechook", title: "Pager" } });
@@ -282,6 +299,56 @@ describe("the channel routes", () => {
             .not.toContain(channelId);
         expect((await list()).types).toContainEqual(
             { type: "webhook", title: "Webhook", icon: "bx bx-link-external", isAvailable: false });
+        expect((await list()).types).toContainEqual(
+            { type: "email", title: "Email", icon: "bx bx-envelope", isAvailable: false });
+    });
+
+    it("says on the forwarding instance whether its keyring is locked", async () => {
+        const keyring = new MemoryKeyring();
+        await keyring.setDocument("documentA");
+        initKeyring(keyring);
+        try {
+            expect((await list()).forwarding.isKeyringLocked).toBe(false);
+            keyring.lock("password-missing");
+            expect((await list()).forwarding.isKeyringLocked).toBe(true);
+            // An instance that does not forward keeps no address of its own.
+            getContext().init(() =>
+                optionService.setOption("syncServerHost", "https://sync.invalid"));
+            expect((await list()).forwarding.isKeyringLocked).toBe(false);
+        } finally {
+            getContext().init(() => optionService.setOption("syncServerHost", ""));
+            initKeyring(createUnavailableKeyring());
+        }
+    });
+
+    it("answers the status of a failed test send, and binds no unknown address", async () => {
+        let address: ChannelAddressState | "unknown" = {
+            configurationId: "conf1", templateHash: hashTemplate(undefined), changedAt: AT
+        };
+        registerChannelType({
+            ...SPEC_TYPE,
+            type: "spechttp",
+            getAddressState: () => address,
+            send: () => Promise.reject(new ChannelSendError("http", { httpStatus: 502 }))
+        });
+        getContext().init(() => writeDefinition("specHttpChannel", {
+            v: 1, type: "spechttp", title: "Receiver", config: {}, configurationId: "conf1"
+        }));
+        const { revision } = await review("specHttpChannel");
+        await api.post("/api/notification-channels/specHttpChannel/enable",
+            { body: { revision, ...SETTINGS } });
+        const view = async () => (await list()).channels
+            .find(({ channelId }) => channelId === "specHttpChannel");
+
+        expect((await api.post("/api/notification-channels/specHttpChannel/test")).body)
+            .toEqual({ code: "http", httpStatus: 502 });
+        expect((await view())?.isTemplateBound).toBe(true);
+
+        address = "unknown";
+        expect((await api.post("/api/notification-channels/specHttpChannel/test")).body)
+            .toEqual({ code: "secret" });
+        expect(await view()).toMatchObject({ isAddressSet: true });
+        expect((await view())?.isTemplateBound).toBeUndefined();
     });
 
     it("checks the bodies of claims and results", async () => {

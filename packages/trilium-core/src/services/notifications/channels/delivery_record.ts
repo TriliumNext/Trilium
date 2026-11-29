@@ -136,15 +136,24 @@ export class DeliveryRecord {
      * drops the old entries and writes the copy. A switching passed here stays pending until a
      * write carries it.
      *
+     * @param condition checked in the queue before the step: when it fails, the step does not run
+     *        and nothing is written.
      * @returns whether the record was written, and what the step returned. Nothing is written
      *          while the record cannot be read.
      */
-    run<T>(step: (draft: RecordState) => T, switchings: Switching[] = []): Promise<StepResult<T>> {
+    run<T>(
+        step: (draft: RecordState) => T,
+        switchings: Switching[] = [],
+        condition?: () => boolean
+    ): Promise<StepResult<T>> {
         for (const switching of switchings) {
             this.pending.set(switching.channelId, switching);
         }
 
         return this.enqueue(async () => {
+            if (condition && !condition()) {
+                return { isWritten: false, value: undefined };
+            }
             if (this.needsRead && !await this.read()) {
                 return { isWritten: false, value: undefined };
             }

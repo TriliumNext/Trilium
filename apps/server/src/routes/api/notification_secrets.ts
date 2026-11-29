@@ -3,7 +3,8 @@
  *
  * The secret route of a webhook channel, served on the forwarding instance only: `GET` returns
  * the names of what is set, and `PUT` and `DELETE` change the channel's item of the keyring, with
- * the signed-in session alone. The body of a refusal is its code alone.
+ * the signed-in session alone. A channel that does not exist or is not a webhook is `not-found`.
+ * The body of a refusal is its code alone.
  */
 import type { NotificationErrorBody, NotificationErrorCode } from "@triliumnext/commons";
 import { getLog, sql_init as sqlInit, utils } from "@triliumnext/core";
@@ -21,7 +22,7 @@ import {
     parseSecretPut
 } from "../../services/notifications/notification_secrets.js";
 
-type ChannelRequest = Request<{ channelId: string }>;
+export type ChannelRequest = Request<{ channelId: string }>;
 
 /** The status of each refusal. Every other code is a malformed request, with status 400. */
 const STATUS_OF_CODE: Partial<Record<NotificationErrorCode, number>> = {
@@ -32,6 +33,7 @@ const STATUS_OF_CODE: Partial<Record<NotificationErrorCode, number>> = {
     "address-required": 409,
     "keyring-locked": 409,
     "keyring-unavailable": 409,
+    "rate-limit": 409,
     "internal": 500
 };
 
@@ -40,12 +42,16 @@ function getSecret(req: ChannelRequest) {
     return answer(req, () => getSecretView(req.params.channelId));
 }
 
-/** `{ url?, headers?, network?, signingSecret?, values?, label?, template?, expected }`. */
+/**
+ * `{ url?, headers?, network?, signingSecret?, values?, label?, template?, expected }`. A new URL
+ * replaces the destination, which the bell then reports for an enabled channel.
+ */
 function putSecret(req: ChannelRequest) {
     return answer(req, async () => {
         const { expected, change } = parseSecretPut(req.body);
         await changeSecretEntry(req.params.channelId, expected,
-            (current) => applySecretPut(current, change));
+            (current) => applySecretPut(current, change),
+            { isReplaced: change.url !== undefined });
         return await getSecretView(req.params.channelId);
     });
 }
@@ -60,19 +66,32 @@ function deleteSecret(req: ChannelRequest) {
 }
 
 /**
- * Runs a handler on the forwarding instance, on an opened database, for a valid channel ID. An
- * error that is not a refusal is logged by its stack frames alone and answered as `internal`.
+ * Runs a handler of a channel's settings on the forwarding instance, as
+ * {@link answerOnForwardingInstance} does, for a valid channel ID. The routes of every built-in
+ * type that keeps its settings in the keyring use it.
  */
-async function answer<T>(
+export function answer<T>(
     req: ChannelRequest,
+    run: () => Promise<T>
+): Promise<T | [ number, NotificationErrorBody ]> {
+    return answerOnForwardingInstance(() => {
+        if (!utils.isValidEntityId(req.params.channelId)) {
+            throw new NotificationError("invalid-input");
+        }
+        return run();
+    });
+}
+
+/**
+ * Runs a handler on the forwarding instance, on an opened database. An error that is not a
+ * refusal is logged by its stack frames alone and answered as `internal`.
+ */
+export async function answerOnForwardingInstance<T>(
     run: () => Promise<T>
 ): Promise<T | [ number, NotificationErrorBody ]> {
     const refusal = getRefusal();
     if (refusal) {
         return refuse(refusal);
-    }
-    if (!utils.isValidEntityId(req.params.channelId)) {
-        return refuse("invalid-input");
     }
 
     try {

@@ -25,7 +25,9 @@ const requestBlacklist = [
     "/api/recent-notes",
     "/api/backend-log",
     // Docker probes this every 30 seconds, and the container runtime captures the echo too.
-    "/api/health-check"
+    "/api/health-check",
+    // Its query holds the code and the `state` of a sign-in.
+    "/api/notification-channels/oauth/callback"
 ];
 
 export default class ServerLogService extends FileBasedLogService {

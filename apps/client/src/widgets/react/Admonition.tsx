@@ -34,6 +34,20 @@ export function PlainHttpSecretNotice() {
     </Admonition>;
 }
 
+/**
+ * An {@link Admonition} at the top of a scrolling modal body, for a message that must stay in view,
+ * such as the outcome of a save. It covers the padding of the body and stays at its top while the
+ * body scrolls. Render it as the first child of the body.
+ */
+export function StickyAdmonition(props: AdmonitionProps) {
+    // The wrapper paints the modal background under the translucent fill of the admonition.
+    return (
+        <div className="sticky-admonition">
+            <Admonition {...props} />
+        </div>
+    );
+}
+
 interface ExtendedAdmonitionProps extends AdmonitionProps {
     /** Boxicons class for the icon, e.g. `bx bx-error-circle`. */
     icon: string;

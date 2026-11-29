@@ -399,6 +399,16 @@
       "failed-resources-item_other": "{{- pageLink}}: {{count}} resources could not be downloaded"
     }
   },
+  "oauth_loopback": {
+    "page-title": "Trilium sign-in",
+    "signed-in": "Signed in. You can close this window and return to Trilium.",
+    "declined": "The sign-in was declined. You can close this window and return to Trilium.",
+    "failed": "The sign-in could not be completed. You can close this window and try again in Trilium.",
+    "declined-error": "The sign-in was declined.",
+    "failed-error": "The sign-in could not be completed.",
+    "expired-error": "The sign-in was not completed within ten minutes. Please try again.",
+    "cancelled-error": "The sign-in was canceled."
+  },
   "notion_import": {
     "root-title": "Notion import",
     "markdown-export-unsupported": "This looks like a Notion \"Markdown & CSV\" export, which Trilium cannot import. Please re-export your Notion workspace using the \"HTML\" export format and import that instead.",
@@ -646,6 +656,11 @@
     "wrong-codes-description_one": "{{count}} wrong code was entered after the right password. If it wasn't you, change the password.",
     "wrong-codes-description_other": "{{count}} wrong codes in a row were entered after the right password, so codes now wait before they are checked. If it wasn't you, change the password.",
     "channel-type-webhook": "Webhook",
+    "channel-type-email": "Email",
+    "email-body": "You have a new notification in Trilium:\n\nTitle: {{title}}\nDescription: {{description}}\nDate: {{date}}",
+    "email-body-without-description": "You have a new notification in Trilium:\n\nTitle: {{title}}\nDate: {{date}}",
+    "email-sign-in-page-title": "Trilium sign-in",
+    "email-sign-in-page": "Return to Trilium to see whether the sign-in worked. You can close this tab.",
     "payload-title-general": "Notification",
     "payload-title-reminder": "Reminder",
     "payload-title-softwareUpdate": "Software update",
@@ -657,7 +672,12 @@
     "forwarding-paused-title": "Forwarding of notifications paused",
     "forwarding-paused-description": "The database was restored, moved or rolled back, so nothing is forwarded until you confirm in the notification settings.",
     "forwarding-record-title": "Forwarding of notifications stopped",
-    "forwarding-record-description": "The delivery record cannot be read, so nothing is forwarded until it can. The notification settings name the file."
+    "forwarding-record-description": "The delivery record cannot be read, so nothing is forwarded until it can. The notification settings name the file.",
+    "channel-address-description": "The channel is enabled, but this device has no address for it, so it forwards nothing. Enter one in the notification settings.",
+    "channel-failing-title": "A notification channel is failing",
+    "channel-failing-description": "Notifications are not getting through the channel: a sign-in was refused, a secure connection failed, or every try failed for an hour. The notification settings show the last error.",
+    "channel-replaced-title": "A notification channel has a new destination",
+    "channel-replaced-description": "The channel \"{{- title}}\" now forwards notifications to a new destination. If you did not change it, check the channel in the notification settings."
   },
   "keyring": {
     "locked-title": "Stored secrets cannot be used",

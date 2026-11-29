@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
     createEmptyState,
@@ -9,6 +9,7 @@ import {
     MemoryRecordPort,
     parseState,
     RECORD_CHANNEL_LIMIT,
+    type RecordState,
     seeSequence,
     serializeState,
     takeRevocation,
@@ -199,6 +200,29 @@ describe("the queue of the delivery record", () => {
         ]).then(([ , second ]) => expect(second.value).toBe(1));
         expect(order).toEqual([ "first", "second" ]);
     });
+
+    it("checks the condition of a step in the queue, and runs and writes nothing without it",
+        async () => {
+            const port = new MemoryRecordPort();
+            const record = new DeliveryRecord(port, () => 0);
+            await record.load();
+            let isAllowed = true;
+            const step = vi.fn((draft: RecordState) => {
+                getEntry(draft, "k", Date.now()).endedAtMs = 1;
+            });
+
+            // The condition turns false after the step was queued, before it runs.
+            const refused = record.run(step, [], () => isAllowed);
+            isAllowed = false;
+            expect(await refused).toEqual({ isWritten: false, value: undefined });
+            expect(step).not.toHaveBeenCalled();
+            expect(port.text).toBeNull();
+
+            isAllowed = true;
+            expect(await record.run(step, [], () => isAllowed))
+                .toEqual({ isWritten: true, value: undefined });
+            expect(record.getState()?.entries.get("k")?.endedAtMs).toBe(1);
+        });
 
     it("drops the entries first written 48 hours ago or earlier at every write", async () => {
         const port = new FailingPort();

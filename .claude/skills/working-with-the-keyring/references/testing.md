@@ -30,7 +30,8 @@ afterEach(() => {
   installation and withdraws the device state, as a restore does.
 - `getStatus().store` is `memory`.
 - A feature that keeps a copy in memory reads it again after the store is installed, as
-  `notification_secrets.spec.ts` calls `loadNotificationSecrets()` in its `beforeEach`.
+  `notification_secrets.spec.ts` calls `clearItems()` and `loadItems()` of `channel_secrets.ts`
+  in its `beforeEach`.
 
 ## Script runs
 

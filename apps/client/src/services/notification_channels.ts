@@ -14,8 +14,13 @@ import type {
     NotificationChannelSettingsRequest, NotificationChannelSwitchResponse,
     NotificationChannelTestResponse, NotificationDeliveryClaimRequest,
     NotificationDeliveryClaimResponse, NotificationDeliveryResultRequest,
-    NotificationForwardingResumeRequest, WebSocketMessage
+    NotificationEmailCheckResponse, NotificationEmailDeleteRequest, NotificationEmailHostView,
+    NotificationEmailOAuthStartRequest, NotificationEmailOAuthState, NotificationEmailPutRequest,
+    NotificationEmailView, NotificationForwardingResumeRequest, WebSocketMessage
 } from "@triliumnext/commons";
+import {
+    EMAIL_OAUTH_CALLBACK_PATH
+} from "@triliumnext/commons/src/lib/notification_channel_email.js";
 import {
     NOTIFICATION_DELIVERY_DEADLINE_MS
 } from "@triliumnext/commons/src/lib/notification_channels.js";
@@ -175,6 +180,68 @@ export async function deleteSecret(
         SILENT_REFUSALS));
 }
 
+/** What the host allows every email channel, readable before a channel exists. */
+export async function getEmailHost() {
+    return await request(() => server.get<NotificationEmailHostView>(
+        `${CHANNELS_URL}/email-host`, undefined, undefined, SILENT_REFUSALS));
+}
+
+/** The mail settings without any secret. A locked keyring is a refusal that the caller shows. */
+export async function getEmail(channelId: string) {
+    return await request(() => server.get<NotificationEmailView>(emailUrl(channelId),
+        undefined, undefined, SILENT_REFUSALS));
+}
+
+/** Changes the mail settings, and returns them as they are after the change. */
+export async function putEmail(channelId: string, body: NotificationEmailPutRequest) {
+    return await request(() => server.put<NotificationEmailView>(emailUrl(channelId), body,
+        undefined, SILENT_REFUSALS));
+}
+
+export async function deleteEmail(channelId: string, body: NotificationEmailDeleteRequest) {
+    return await request(() => server.remove<NotificationEmailView>(emailUrl(channelId),
+        undefined, body, SILENT_REFUSALS));
+}
+
+/** Signs in to the mail server with the stored settings, and sends nothing. */
+export async function checkEmail(channelId: string) {
+    return await request(() => server.postWithSilentErrors<NotificationEmailCheckResponse>(
+        `${emailUrl(channelId)}/check`));
+}
+
+/** The sign-in of an email channel with OAuth 2.0: none, pending, signed in or failed. */
+export async function getEmailSignIn(channelId: string) {
+    return await request(() => server.get<NotificationEmailOAuthState>(oauthUrl(channelId),
+        undefined, undefined, SILENT_REFUSALS));
+}
+
+/**
+ * Starts a sign-in with the stored OAuth settings, by the flow that the backend runs here, with
+ * the path of the page for a sign-in by redirect.
+ */
+export async function startEmailSignIn(channelId: string) {
+    const body: NotificationEmailOAuthStartRequest = { path: getPagePath() };
+    return await request(() => server.postWithSilentErrors<NotificationEmailOAuthState>(
+        oauthUrl(channelId), body));
+}
+
+/** The address that a sign-in by redirect returns to, which the user registers at the provider. */
+export function getEmailRedirectAddress() {
+    return `${location.origin}${getPagePath()}${EMAIL_OAUTH_CALLBACK_PATH}`;
+}
+
+/** Cancels the sign-in in progress of an email channel. */
+export async function cancelEmailSignIn(channelId: string) {
+    return await request(() => server.remove<NotificationEmailOAuthState>(
+        `${oauthUrl(channelId)}/pending`, undefined, undefined, SILENT_REFUSALS));
+}
+
+/** Signs out: drops the tokens, and returns the mail settings as they are after it. */
+export async function signOutEmail(channelId: string) {
+    return await request(() => server.remove<NotificationEmailView>(oauthUrl(channelId),
+        undefined, undefined, SILENT_REFUSALS));
+}
+
 let profileIdPromise: Promise<string> | undefined;
 
 /**
@@ -262,6 +329,19 @@ async function request<T>(send: () => Promise<T>): Promise<T> {
 
 function channelUrl(channelId: string) {
     return `${CHANNELS_URL}/${encodeURIComponent(channelId)}`;
+}
+
+function emailUrl(channelId: string) {
+    return `${channelUrl(channelId)}/email`;
+}
+
+function oauthUrl(channelId: string) {
+    return `${emailUrl(channelId)}/oauth`;
+}
+
+/** The path that serves the page: `""` at the root of the host, `/trilium` below one. */
+function getPagePath() {
+    return new URL(".", location.href).pathname.replace(/\/$/, "");
 }
 
 /** Logs a failure by a fixed text and its code: nothing of a delivery reaches the log. */

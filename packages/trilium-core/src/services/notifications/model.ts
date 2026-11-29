@@ -71,6 +71,8 @@ const TOKEN = /^[A-Za-z0-9_.:-]{1,100}$/;
 const ICON = /^[A-Za-z0-9 _-]{1,100}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const UTC_DATE_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** An SMTP reply code, and the enhanced status code of RFC 3463 where one was sent. */
+const SMTP_STATUS = /^[2-5]\d\d( [245]\.\d{1,3}\.\d{1,3})?$/;
 const LINE_TEXT = /^[^\u{0}-\u{1F}\u{7F}-\u{9F}]*$/u;
 /** Text with line feeds, and no other control character. */
 const TEXT = /^[^\u{0}-\u{9}\u{B}-\u{1F}\u{7F}-\u{9F}]*$/u;
@@ -1030,7 +1032,15 @@ function parseStatus(value: unknown): NotificationChannelStatus {
     if (Number.isInteger(status.lastHttpStatus)) {
         parsed.lastHttpStatus = status.lastHttpStatus as number;
     }
+    if (isSmtpStatus(status.lastSmtpStatus)) {
+        parsed.lastSmtpStatus = status.lastSmtpStatus;
+    }
     return parsed;
+}
+
+/** Whether a value is an SMTP reply code, with its enhanced status code if any: `535 5.7.8`. */
+export function isSmtpStatus(value: unknown): value is string {
+    return typeof value === "string" && SMTP_STATUS.test(value);
 }
 
 /** Whether a value is a sequence of a channel switching: a whole number from zero below 2^53. */

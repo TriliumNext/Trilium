@@ -24,8 +24,11 @@ input or row text. The list is `NOTIFICATION_ERROR_CODES` in
 | `transient-limit` | 409 | the backend holds 20 transient notifications, or the producer 10 | end the ones that are done |
 | `not-owner` | 409 | a wrong token for a transient notification, or none in a `PUT` to an ID that exists (a `DELETE` without one is `invalid-input`) | use the token of its creation |
 | `not-initialized` | 409 | the database has not opened yet | raise after startup |
-| `rate-limit` | 409 | 10 enablings or 10 settings changes of a channel in an hour, or 5 test sends in a minute | wait |
-| `not-forwarding` | 409 | a webhook address entered on an instance that does not forward | enter it on the sync server |
+| `rate-limit` | 409 | 10 enablings or 10 settings changes of a channel in an hour, or 5 test sends in a minute; for an email channel also the changes of its mail settings, its checks and its sign-in starts (see _Limits_) | wait |
+| `not-forwarding` | 409 | a webhook address or the mail settings of an email channel entered on an instance that does not forward | enter them on the sync server |
+| `address-required` | 409 | a new destination without its credentials: a webhook template without a new URL, an email channel's recipient or account without `server` | send the whole entry again |
+| `keyring-locked` | 409 | the keyring of the forwarding instance is locked | unlock it (working-with-the-keyring skill) |
+| `keyring-unavailable` | 409 | the runtime has no keyring: standalone, mobile | set the channel up on the server |
 | `password-not-set` | 409 | unused: no route raises it, since the secret route needs the signed-in session alone | none |
 | `type-unavailable` | 409 | the type of channel does not run on this runtime | use the server or the desktop app |
 | `safe-mode` | 409 | the server runs in safe mode | restart without it |
@@ -61,8 +64,16 @@ Why an attempt failed (`NOTIFICATION_DELIVERY_ERROR_CODES`):
 | `network` | the request failed, or a built-in type threw something other than `ChannelSendError` |
 | `refused-destination` | the network policy refused the address |
 | `redirect` | the receiver answered with a redirect, which is not followed |
-| `secret` | a credential that the request needs is not set |
+| `secret` | a credential that the request needs is not set, or a test send found the address unknown |
 | `record` | the delivery record could not be written |
+| `auth` | the mail server refused the sign-in, or the channel is not signed in; the SMTP status of a refusal is shown |
+| `tls` | no verified TLS connection: STARTTLS refused, a failed handshake, a certificate that is not valid for the host |
+| `smtp` | the mail server answered a command with an error status, shown on the card; a 5xx status for the sender, the recipient or the message ends the delivery at once |
+| `limit` | a limit of the channel or of the instance holds the attempt back; deferred |
+
+A type marks a failure **permanent** (`isPermanent`: the delivery ends as failed without retries)
+or **deferred** (`isDeferred`: the attempt ended before its handoff, wrote nothing to its delivery,
+and holds the channel instead), as [built-in-channel-types.md](built-in-channel-types.md) says.
 
 Why a delivery ended without a send (`NOTIFICATION_DELIVERY_SKIP_REASONS`):
 
@@ -79,7 +90,8 @@ Why a delivery ended without a send (`NOTIFICATION_DELIVERY_SKIP_REASONS`):
 | `resume` | the user chose to skip what was due when forwarding resumed |
 
 A test send answers with status 200 and `{ code }`: `sent`, one of the error codes or one of the
-skip reasons. Only an unknown channel (`not-found`) and `rate-limit` come back as refusals.
+skip reasons, with `httpStatus` for an `http` failure and `smtpStatus` for an `auth` or `smtp` one.
+Only an unknown channel (`not-found`) and `rate-limit` come back as refusals.
 
 ## Limits
 
@@ -116,6 +128,24 @@ skip reasons. Only an unknown channel (`not-found`) and `rate-limit` come back a
 | channel title | 200 characters | `TITLE_MAX_LENGTH` in `notification_channels.ts` |
 | webhook body template | 16 KiB | `WEBHOOK_TEMPLATE_MAX_BYTES` |
 | webhook headers, secret values | 10 each, up to 4 KiB | `WEBHOOK_MAX_HEADERS`, `WEBHOOK_MAX_VALUES`, `WEBHOOK_SECRET_MAX_BYTES` |
+| hold after a deferred failure | 1 minute at least | `DEFERRED_HOLD_MIN_MS` in `forwarder.ts` |
+| hold while an address is unknown | 5 minutes, or until the next read of the items | `UNKNOWN_ADDRESS_HOLD_MS` |
+| `failing` notice after failed tries | 1 hour | `FAILING_AFTER_MS` |
 | custom sound | 1 MiB | `NOTIFICATION_SOUND_MAX_BYTES` |
 
-Every budget and rate lives in memory, so a restart resets it.
+The email type adds limits of its own, per channel and per instance, in
+`apps/server/src/services/notifications/email/email_limits.ts`:
+
+| Limit | Value | Constant |
+| --- | --- | --- |
+| mails, tests included | 100 a day per channel, 300 per instance | `MAILS_PER_CHANNEL`, `MAILS_PER_DAY` |
+| stop of sign-ins after a refusal, per account | 15 minutes, 1 hour, then 6 hours; 3 tries after changes in 6 hours; forgotten 12 hours after the last refusal; 200 at most | `STOP_STEPS_MS`, `CHANGE_TRIES`, `STOP_FORGET_MS`, `MAX_STOPS` |
+| refused sign-ins of credentials that no server accepted | 10 an hour per instance | `REFUSALS_PER_HOUR` |
+| changes of the mail settings | 10 an hour per channel, 30 an hour and 100 a day per instance | `CHANGES_PER_CHANNEL`, `CHANGES_PER_HOUR`, `CHANGES_PER_DAY` |
+| SMTP conversations, connections | 3 at once, 30 a minute | `CONVERSATIONS`, `CONNECTIONS_PER_MINUTE` |
+| checks, tests | 3 checks in 5 minutes per channel and 10 per instance; 10 tests a minute per instance | `CHECKS_PER_CHANNEL`, `CHECKS_PER_INSTANCE`, `TESTS_PER_MINUTE` |
+
+Every budget and rate of the notification system lives in memory, so a restart resets it. The
+email type's counts of an hour and longer are an item of the keyring (owner
+`trilium:notification-limits`, name `email`), each written before what it allows, so a restart
+keeps them.

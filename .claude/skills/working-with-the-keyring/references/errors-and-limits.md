@@ -40,16 +40,17 @@
 The client reads the code with `getKeyringErrorCode()` (`failed` for a refusal without one), and
 `keyring_messages.ts` turns it into a sentence of `keyring.refusals`.
 
-## Codes of the webhook's secret route
+## Codes of the channels' routes
 
-The webhook's route answers codes of the notifications. `withKeyringCodes()` turns `stale` into
-`stale-revision`, `locked` into `keyring-locked`, `unavailable` into `keyring-unavailable`, keeps
-`too-large` and `invalid-input`, and turns any other code into `internal`.
+The routes of the webhook and of the email channel answer codes of the notifications.
+`withKeyringCodes()` turns `stale` into `stale-revision`, `locked` into `keyring-locked`,
+`unavailable` into `keyring-unavailable`, keeps `too-large` and `invalid-input`, and turns any
+other code into `internal`.
 
 | Code | Status |
 | --- | --- |
 | `not-found` | 404 |
-| `stale-revision`, `not-initialized`, `not-forwarding`, `address-required`, `keyring-locked`, `keyring-unavailable` | 409 |
+| `stale-revision`, `not-initialized`, `not-forwarding`, `address-required`, `keyring-locked`, `keyring-unavailable`, `rate-limit` | 409 |
 | `internal` | 500 |
 | any other | 400 |
 

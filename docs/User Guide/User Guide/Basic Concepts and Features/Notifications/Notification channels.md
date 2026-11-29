@@ -1,12 +1,16 @@
 # Notification channels
-A notification channel forwards important notifications outside Trilium, for example to a push service that shows them on your phone.
+A notification channel forwards important notifications outside Trilium, for example by email, or to a push service that shows them on your phone.
+
+## Setting up an email channel
+
+An email channel sends each notification as a plain text email, through the mail server of your email account. See <a class="reference-link" href="Notification%20channels/Email%20channels.md">Email channels</a>.
 
 ## Setting up a webhook
 
 A webhook sends each notification to a web address. Many push services accept them, for example ntfy and Pushover.
 
 1.  Go to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Notifications_ and find the _Channels_ card. If you use a sync server, open Trilium on the server in a browser and set up the webhook there: only the server keeps the address of a webhook.
-2.  Press <span class="tn-icon bx bx-plus"></span> _Add webhook..._ and enter a _Title_.
+2.  Press <span class="tn-icon bx bx-git-repo-forked bx-rotate-90"></span> _Add webhook..._ and enter a _Title_.
 3.  Under _Body template_, press _ntfy_, _Pushover_ or _Generic JSON_ to start from a template, or leave it empty to send the notification as JSON. See _Writing a body template_ below.
 4.  Under _Address_, enter the _URL_ of the service. Put access tokens and other credentials in _Headers_ or _Secret values_, never in the template: the template syncs to all your devices, while the address and its credentials stay in the <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a> of the device where you enter them.
 5.  Press _Save_.
@@ -24,12 +28,19 @@ A webhook sends each notification to a web address. Many push services accept th
 
 The _Channels_ card shows each channel with its state and how many notifications it sent, skipped or failed to send.
 
-*   To check that a webhook or a backend script channel works, press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_.
-*   To change the settings of a channel, or the template and the address of a webhook, press <span class="tn-icon bx bx-edit"></span> _Edit_. When you replace the URL or change the body template of a webhook, enter the URL and its credentials again, and send a test. This keeps a new template from sending your credentials somewhere else.
+*   To check that an email channel, a webhook or a backend script channel works, press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_.
+*   To change the settings of a channel, the mail settings of an email channel, or the template and the address of a webhook, press <span class="tn-icon bx bx-edit"></span> _Edit_. When you replace the URL or change the body template of a webhook, enter the URL and its credentials again, and send a test. This keeps a new template from sending your credentials somewhere else.
 *   To stop a channel, turn off its switch.
-*   To delete a webhook, press <span class="tn-icon bx bx-trash"></span> _Delete_. To remove a script channel, delete its note or its `#notificationChannel` label.
+*   To delete an email channel or a webhook, press <span class="tn-icon bx bx-trash"></span> _Delete_. To remove a script channel, delete its note or its `#notificationChannel` label.
 
-If a channel stops forwarding on its own, for example because its script changed, Trilium raises a notification about it.
+Trilium raises a notification when a channel needs your attention:
+
+*   The channel stopped forwarding on its own, for example because its script changed.
+*   An enabled email channel or webhook has no address on the device that forwards, for example after a reset of the keyring.
+*   The channel keeps failing: a sign-in is refused, a secure connection fails, or every try fails for an hour.
+*   The destination of an enabled email channel or webhook was replaced. If you didn't make the change, check the channel.
+
+While the <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a> of the device that forwards is locked, email channels and webhooks send nothing, and the _Channels_ card says so. Their notifications wait until the keyring is unlocked.
 
 If a webhook says that its body template changed, for example after an edit on another device, it sends nothing. Press _Enter credentials..._ and enter the URL and its credentials again.
 
@@ -37,9 +48,9 @@ If a webhook says that its body template changed, for example after an edit on a
 
 After the database is restored from a backup, moved, or rolled back, Trilium pauses forwarding, so that it doesn't send old notifications again. Regular forwarding waits for your choice in the last step below, but test sends still work. To resume:
 
-1.  Check your webhooks. A restore brings back the addresses that the backup held, and a move to another computer leaves them behind unless the keyring moves too (see <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a>). If a webhook shows _No address is set._, press <span class="tn-icon bx bx-edit"></span> _Edit_ and enter its URL and credentials again.
+1.  Check your email channels and webhooks. A restore brings back the addresses and the mail settings that the backup held, and a move to another computer leaves them behind unless the keyring moves too (see <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a>). If a webhook shows _No address is set._, or an email channel _No mail settings are set._, press <span class="tn-icon bx bx-edit"></span> _Edit_ and enter them again.
 2.  If a channel shows _Enable again..._, press it, review the channel and enable it again. Until then, the channel forwards nothing, even if a test succeeds. Press _Disable_ instead if you no longer need it.
-3.  Press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_ to check each webhook.
+3.  Press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_ to check each email channel and webhook.
 4.  In the _Channels_ card, press _Send what is due_ to forward the notifications that waited, or _Skip what is due_ to drop them.
 
 ## Using a script as a channel
@@ -84,3 +95,5 @@ This template sends to ntfy. The topic is a secret value called `topic`, and the
 ## Sending to your local network
 
 By default, a webhook only sends to public addresses, over HTTPS. To send to a service on your own network, such as an ntfy server on a NAS, turn on _Private networks_ under _Local network_. _This machine (loopback)_ allows a service on the same computer as Trilium. Plain HTTP works only for these local addresses.
+
+To keep every channel off the local network, set `allowLocalNetworkWebhooks=false` in the `[Notifications]` section of `config.ini`, or set the `TRILIUM_NOTIFICATIONS_ALLOW_LOCAL_NETWORK_WEBHOOKS` environment variable to `false`. Despite its name, it covers webhooks, email channels and `api.secrets.fetch()` in scripts (see <a class="reference-link" href="../../Scripting/Secrets%20in%20scripts.md">Secrets in scripts</a>). The _Local network_ options then don't show. A relay named for email without a sign-in stays reachable: see <a class="reference-link" href="Notification%20channels/Email%20channels.md">Email channels</a>.

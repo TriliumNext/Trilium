@@ -19,10 +19,12 @@ import crypto from "crypto";
 import { t } from "i18next";
 
 import { safeFetch, SafeFetchRefusal, type SafeFetchPolicy } from "../safe_fetch.js";
+import { forgetItem } from "./channel_secrets.js";
 import {
     getSecretEntry,
     isNetworkAllowed,
-    type NotificationSecretEntry
+    type NotificationSecretEntry,
+    WEBHOOK_TYPE
 } from "./notification_secrets.js";
 
 /** The longest wait that a receiver can ask for with `Retry-After`. */
@@ -39,13 +41,19 @@ export const webhookChannelType: NotificationChannelType = {
     checkConfig,
     getAddressState(channelId) {
         const entry = getSecretEntry(channelId);
+        if (entry === "unknown") {
+            return entry;
+        }
         return entry && {
             configurationId: entry.configurationId,
             templateHash: entry.templateHash,
             changedAt: entry.changedAt
         };
     },
-    send
+    send,
+    forget(channelId) {
+        void forgetItem(channelId, WEBHOOK_TYPE);
+    }
 };
 
 /**
@@ -79,7 +87,7 @@ function checkConfig(value: unknown): NotificationChannelConfig {
  */
 async function send({ channelId, template, payload, delivery }: ChannelSendRequest) {
     const entry = getSecretEntry(channelId);
-    if (!entry) {
+    if (!entry || entry === "unknown") {
         throw new ChannelSendError("secret");
     }
     const body = fillTemplate(template, payload, entry.values);

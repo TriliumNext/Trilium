@@ -271,5 +271,9 @@
   },
   "editorfeatures": {
     "scroll_rail_highlights_description": "Show coloured marks on the scrollbar so you can see where text is highlighted in the note."
+  },
+  "notification_channels": {
+    "email_tenant_description": "Optional. Leave it empty for personal and work accounts, or enter the ID or the domain of one organisation.",
+    "email_oauth_register_redirect": "Use an OAuth client of the type Web application, with {{address}} as an authorised redirect URI. Google takes this address only over HTTPS with a public domain name, or at localhost. Otherwise, use an app password."
   }
 }

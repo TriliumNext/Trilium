@@ -2,8 +2,8 @@ import "./ChannelsCard.css";
 
 import type {
     EntityChange, NotificationChannelListResponse, NotificationChannelState,
-    NotificationChannelTestResponse, NotificationChannelView, NotificationForwardingState,
-    WebSocketMessage
+    NotificationChannelStatus, NotificationChannelTestResponse, NotificationChannelTypeView,
+    NotificationChannelView, NotificationForwardingState, WebSocketMessage
 } from "@triliumnext/commons";
 import type { ComponentChildren, JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import dialog from "../../../../services/dialog";
 import { t } from "../../../../services/i18n";
 import {
-    deleteChannel, disableChannel, getSecret, listChannels, resumeForwarding, sendTestNotification
+    deleteChannel, disableChannel, listChannels, resumeForwarding, sendTestNotification
 } from "../../../../services/notification_channels";
 import { markBidiControls } from "../../../../services/notification_display";
 import toast from "../../../../services/toast";
@@ -26,10 +26,11 @@ import { Card, CardSection, ItemCreationRow, OptionCardSection } from "../../../
 import FormToggle from "../../../react/FormToggle";
 import HelpButton from "../../../react/HelpButton";
 import Icon from "../../../react/Icon";
+import { PageLink } from "../../../react/LinkButton";
 import NoItems from "../../../react/NoItems";
 import { getOutcomeText, getRefusalMessage } from "./channel_messages";
+import { type AddressDetails, getBuiltInChannelType } from "./channel_types";
 import ChannelDialog from "./ChannelDialog";
-import WebhookDialog from "./WebhookDialog";
 
 /** How long the card waits after a change that concerns channels before it loads the list. */
 const RELOAD_DELAY_MS = 500;
@@ -40,23 +41,28 @@ const STATE_ICONS: Record<NotificationChannelState, string> = {
     enabled: "bx bx-check",
     changed: "bx bx-error"
 };
+/** The page of the advanced options, with the keyring's cards. */
+const ADVANCED_OPTIONS_LINK = "#root/_hidden/_options/_optionsAdvanced";
 
 type OpenDialog =
     | { kind: "channel"; channelId: string }
-    | { kind: "webhook"; channelId?: string };
+    | { kind: "built-in"; type: string; channelId?: string };
 
 type TestResults = Record<string, NotificationChannelTestResponse>;
 
 /** The channels that forward notifications, and the state of forwarding on this instance. */
 export default function NotificationChannelsCard() {
     const { list, isFailed, reload } = useChannelList();
-    const addressTimes = useAddressTimes(list);
+    const addressDetails = useAddressDetails(list);
     const [ openDialog, setOpenDialog ] = useState<OpenDialog>();
     const [ testResults, setTestResults ] = useState<TestResults>({});
     const isForwarding = !!list?.forwarding.isForwardingInstance;
-    const webhookType = list?.types.find(({ type }) => type === "webhook");
+    const { addable, unavailable } = getCreatableTypes(list?.types ?? []);
     const dialogChannel = openDialog?.channelId
         ? list?.channels.find(({ channelId }) => channelId === openDialog.channelId)
+        : undefined;
+    const TypeDialog = openDialog?.kind === "built-in"
+        ? getBuiltInChannelType(openDialog.type)?.Dialog
         : undefined;
 
     /** Runs a request of the card, shows why it failed, and loads the list again. */
@@ -105,10 +111,11 @@ export default function NotificationChannelsCard() {
         }
     }
 
-    function edit({ channelId, kind }: NotificationChannelView) {
+    /** Opens the dialog of a channel. A built-in type that the card lacks has no dialog. */
+    function edit({ channelId, kind, type = "" }: NotificationChannelView) {
         setOpenDialog(kind === "script"
             ? { kind: "channel", channelId }
-            : { kind: "webhook", channelId });
+            : { kind: "built-in", type, channelId });
     }
 
     return (
@@ -140,8 +147,9 @@ export default function NotificationChannelsCard() {
                     channel={channel}
                     isForwarding={isForwarding}
                     addressChangedAt={isForwarding
-                        ? addressTimes[channel.channelId]
+                        ? addressDetails[channel.channelId]?.changedAt
                         : channel.status?.addressChangedAt}
+                    isSignedOut={isForwarding && !!addressDetails[channel.channelId]?.isSignedOut}
                     testResult={testResults[channel.channelId]}
                     onToggle={(isOn) => toggle(channel, isOn)}
                     onReview={() => review(channel)}
@@ -161,16 +169,17 @@ export default function NotificationChannelsCard() {
                 </CardSection>
             )}
 
-            {webhookType && (webhookType.isAvailable ? (
-                <ItemCreationRow buttons={[ {
-                    name: "add-webhook",
-                    label: t("notification_channels.add_webhook"),
-                    icon: "bx bx-plus",
-                    onClick: () => setOpenDialog({ kind: "webhook" })
-                } ]} />
-            ) : (
-                <CardSection className="notification-webhooks-unavailable">
-                    {t("notification_channels.webhooks_need_sync_server")}
+            {addable.length > 0 && (
+                <ItemCreationRow buttons={addable.map(({ view, entry }) => ({
+                    name: entry.addButtonName,
+                    label: t(entry.addLabelKey),
+                    icon: entry.addIcon,
+                    onClick: () => setOpenDialog({ kind: "built-in", type: view.type })
+                }))} />
+            )}
+            {unavailable.map(({ view, entry }) => (
+                <CardSection key={view.type} className="notification-type-unavailable">
+                    {t(entry.unavailableKey)}
                 </CardSection>
             ))}
 
@@ -182,9 +191,10 @@ export default function NotificationChannelsCard() {
                     onClosed={() => setOpenDialog(undefined)}
                 />
             )}
-            {list && openDialog?.kind === "webhook" && (dialogChannel || !openDialog.channelId) && (
-                <WebhookDialog
-                    key={openDialog.channelId ?? ""}
+            {list && openDialog?.kind === "built-in" && TypeDialog
+                && (dialogChannel || !openDialog.channelId) && (
+                <TypeDialog
+                    key={openDialog.channelId ?? openDialog.type}
                     channel={dialogChannel}
                     forwarding={list.forwarding}
                     onChanged={() => void reload()}
@@ -203,6 +213,7 @@ interface ForwardingSectionsProps {
 /** Which instance forwards, and why this one does not forward. */
 function ForwardingSections({ forwarding, onResume }: ForwardingSectionsProps) {
     const { off, pause, isRecordReadable, recordName } = forwarding;
+    const isKeyringLocked = forwarding.isForwardingInstance && forwarding.isKeyringLocked;
 
     return <>
         <CardSection className="notification-forwarding">
@@ -223,6 +234,17 @@ function ForwardingSections({ forwarding, onResume }: ForwardingSectionsProps) {
             <CardSection className="notification-forwarding-record">
                 <Admonition type="caution">
                     {t("notification_channels.record_unreadable", { name: recordName })}
+                </Admonition>
+            </CardSection>
+        )}
+        {isKeyringLocked && (
+            <CardSection className="notification-forwarding-keyring">
+                <Admonition type="caution">
+                    {t("notification_channels.keyring_locked")}{" "}
+                    <PageLink
+                        href={ADVANCED_OPTIONS_LINK}
+                        text={t("notification_channels.keyring_locked_link")}
+                    />
                 </Admonition>
             </CardSection>
         )}
@@ -261,8 +283,10 @@ function ForwardingSections({ forwarding, onResume }: ForwardingSectionsProps) {
 interface ChannelRowProps {
     channel: NotificationChannelView;
     isForwarding: boolean;
-    /** When the webhook's address last changed. */
+    /** When the address of a built-in channel last changed. */
     addressChangedAt?: string;
+    /** Whether the channel uses OAuth 2.0 and is not signed in, refused tokens included. */
+    isSignedOut: boolean;
     testResult?: NotificationChannelTestResponse;
     onToggle(isOn: boolean): void;
     /** Opens the review of the channel, to enable it again. */
@@ -275,9 +299,11 @@ interface ChannelRowProps {
 
 /** A channel: its title and state, its status, and what can be done with it. */
 function ChannelRow(props: ChannelRowProps) {
-    const { channel, isForwarding, addressChangedAt, onToggle, onEdit, onDelete, onTest } = props;
+    const { channel, isForwarding, onToggle, onEdit, onDelete, onTest } = props;
     const { state, kind, runsOn } = channel;
     const notices = getNotices(props);
+    // A built-in channel of a type that this version lacks can only be switched or deleted.
+    const isKnownKind = kind === "script" || getBuiltInChannelType(channel.type) !== null;
 
     return (
         <OptionCardSection
@@ -296,19 +322,19 @@ function ChannelRow(props: ChannelRowProps) {
                     />
                 </span>
             }
-            description={getStatusLines(channel, isForwarding, addressChangedAt).join("\n")}
+            description={getStatusLines(props).join("\n")}
             subSections={notices}
             subSectionsVisible={notices.length > 0}
         >
             <span className="tn-card-option-actions">
-                {state === "enabled" && runsOn === "backend" && (
+                {isKnownKind && state === "enabled" && runsOn === "backend" && (
                     <ActionButton
                         icon="bx bx-paper-plane"
                         text={t("notification_channels.send_test")}
                         onClick={onTest}
                     />
                 )}
-                {(kind === "built-in" || state === "enabled") && (
+                {isKnownKind && (kind === "built-in" || state === "enabled") && (
                     <ActionButton
                         icon="bx bx-edit"
                         text={t("notification_channels.edit")}
@@ -389,14 +415,20 @@ function ChannelNotice({ text, children }: { text: string; children: ComponentCh
     );
 }
 
-/** The outcome of a test send, with the message of a script's error as text. */
+/**
+ * The outcome of a test send, with the HTTP or SMTP status of a failure and the message of a
+ * script's error as text.
+ */
 function TestResult({ result }: { result: NotificationChannelTestResponse }) {
+    const status = getTestStatus(result);
+
     return (
         <CardSection className="notification-channel-test-result">
             <span>
                 {t("notification_channels.test_result", { outcome: getOutcomeText(result.code) })}
             </span>
             <code className="notification-channel-test-code">{result.code}</code>
+            {status && <code className="notification-channel-test-status">{status}</code>}
             {result.diagnostic && (
                 <pre className="notification-channel-diagnostic">{result.diagnostic}</pre>
             )}
@@ -464,11 +496,11 @@ function useReloadOnChannelChanges(
 }
 
 /**
- * On the forwarding instance: when the address of each webhook last changed, as the secret route
- * reads it from the keyring.
+ * On the forwarding instance: what each built-in channel keeps of its address, as its type reads
+ * it from the keyring. A read that fails gives nothing.
  */
-function useAddressTimes(list: NotificationChannelListResponse | undefined) {
-    const [ times, setTimes ] = useState<Record<string, string>>({});
+function useAddressDetails(list: NotificationChannelListResponse | undefined) {
+    const [ details, setDetails ] = useState<Record<string, AddressDetails>>({});
 
     useEffect(() => {
         if (!list?.forwarding.isForwardingInstance) {
@@ -476,18 +508,21 @@ function useAddressTimes(list: NotificationChannelListResponse | undefined) {
         }
 
         let isCancelled = false;
-        const webhooks = list.channels.filter(({ kind, isAddressSet }) =>
-            kind === "built-in" && isAddressSet);
-        void Promise.all(webhooks.map(async ({ channelId }) => {
+        const withAddress = list.channels.flatMap(({ channelId, kind, type, isAddressSet }) => {
+            const builtInType = kind === "built-in" && isAddressSet
+                ? getBuiltInChannelType(type)
+                : null;
+            return builtInType ? [ { channelId, builtInType } ] : [];
+        });
+        void Promise.all(withAddress.map(async ({ channelId, builtInType }) => {
             try {
-                return [ channelId, (await getSecret(channelId)).changedAt ] as const;
+                return [ channelId, await builtInType.readAddressDetails(channelId) ] as const;
             } catch {
-                return [ channelId, undefined ] as const;
+                return [ channelId, {} ] as const;
             }
         })).then((entries) => {
             if (!isCancelled) {
-                setTimes(Object.fromEntries(entries.filter(
-                    (entry): entry is readonly [ string, string ] => !!entry[1])));
+                setDetails(Object.fromEntries(entries));
             }
         });
         return () => {
@@ -495,7 +530,7 @@ function useAddressTimes(list: NotificationChannelListResponse | undefined) {
         };
     }, [ list ]);
 
-    return times;
+    return details;
 }
 
 function concernsChannels(change: EntityChange, channelIds: Set<string>) {
@@ -513,11 +548,7 @@ function concernsChannels(change: EntityChange, channelIds: Set<string>) {
 }
 
 /** The status lines of a channel's row, below its title. */
-function getStatusLines(
-    channel: NotificationChannelView,
-    isForwarding: boolean,
-    addressChangedAt: string | undefined
-) {
+function getStatusLines({ channel, isForwarding, addressChangedAt, isSignedOut }: ChannelRowProps) {
     const { kind, runsOn, state, recordHold, status } = channel;
     const lines = [ runsOn === "backend"
         ? t("notification_channels.status_runs_on_backend")
@@ -537,14 +568,20 @@ function getStatusLines(
         lines.push(t("notification_channels.status_backend_scripting_off"));
     }
     if (kind === "built-in") {
-        if (!channel.isAddressSet) {
+        const builtInType = getBuiltInChannelType(channel.type);
+        if (!builtInType) {
+            lines.push(t("notification_channels.type_unknown"));
+        } else if (!channel.isAddressSet) {
             lines.push(isForwarding
-                ? t("notification_channels.address_unset")
-                : t("notification_channels.address_unset_elsewhere"));
+                ? t(builtInType.addressUnsetKey)
+                : t(builtInType.addressUnsetElsewhereKey));
         } else if (addressChangedAt) {
             lines.push(t("notification_channels.address_changed", {
                 time: formatDateTime(addressChangedAt)
             }));
+        }
+        if (isSignedOut) {
+            lines.push(t("notification_channels.not_signed_in"));
         }
     }
 
@@ -562,12 +599,9 @@ function getStatusLines(
             }));
         }
     }
-    if (runsOn === "backend" && status?.lastErrorCode) {
-        lines.push(status.lastErrorCode === "http" && status.lastHttpStatus
-            ? t("notification_channels.last_error_http", { status: status.lastHttpStatus })
-            : t("notification_channels.last_error", {
-                error: getOutcomeText(status.lastErrorCode)
-            }));
+    const errorLine = runsOn === "backend" && status ? getLastErrorLine(status) : null;
+    if (errorLine) {
+        lines.push(errorLine);
     }
     if (runsOn === "backend" && status?.runningSince) {
         lines.push(t("notification_channels.running_since", {
@@ -575,4 +609,45 @@ function getStatusLines(
         }));
     }
     return lines;
+}
+
+/** The line of the last error, with the status that the receiver or mail server answered. */
+function getLastErrorLine(status: NotificationChannelStatus) {
+    const { lastErrorCode, lastHttpStatus, lastSmtpStatus } = status;
+    if (!lastErrorCode) {
+        return null;
+    }
+    if (lastErrorCode === "http" && lastHttpStatus) {
+        return t("notification_channels.last_error_http", { status: lastHttpStatus });
+    }
+    if (lastErrorCode === "auth" && lastSmtpStatus) {
+        return t("notification_channels.last_error_auth", { status: lastSmtpStatus });
+    }
+    if (lastErrorCode === "smtp" && lastSmtpStatus) {
+        return t("notification_channels.last_error_smtp", { status: lastSmtpStatus });
+    }
+    return t("notification_channels.last_error", { error: getOutcomeText(lastErrorCode) });
+}
+
+/** The HTTP or SMTP status of a failed test send, or `null` without one. */
+function getTestStatus({ httpStatus, smtpStatus }: NotificationChannelTestResponse) {
+    if (httpStatus !== undefined) {
+        return t("notification_channels.test_status_http", { status: httpStatus });
+    }
+    if (smtpStatus !== undefined) {
+        return t("notification_channels.test_status_smtp", { status: smtpStatus });
+    }
+    return null;
+}
+
+/** The types of the list that the card knows, split by whether this instance can run them. */
+function getCreatableTypes(types: NotificationChannelTypeView[]) {
+    const known = types.flatMap((view) => {
+        const entry = getBuiltInChannelType(view.type);
+        return entry ? [ { view, entry } ] : [];
+    });
+    return {
+        addable: known.filter(({ view }) => view.isAvailable),
+        unavailable: known.filter(({ view }) => !view.isAvailable)
+    };
 }

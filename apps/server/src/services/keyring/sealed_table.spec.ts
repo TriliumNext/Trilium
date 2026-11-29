@@ -1,4 +1,4 @@
-import { getLog, getSql } from "@triliumnext/core";
+import { events, getLog, getSql } from "@triliumnext/core";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -725,6 +725,9 @@ describe("a reset", () => {
         await keyring.set("trilium:spec", "token", "value");
         await keyring.setDeviceState("approval.one", "digest");
         const before = keyring.getStatus().installation;
+        const raised: string[] = [];
+        events.subscribe(events.KEYRING_INSTALLATION_CHANGED,
+            () => raised.push(keyring.getStatus().installation));
         vi.spyOn(getSql(), "execute").mockImplementationOnce(() => {
             throw Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
         });
@@ -732,6 +735,8 @@ describe("a reset", () => {
         await expectCode(keyring.reset(before), "failed");
         const { installation } = keyring.getStatus();
         expect(installation).not.toBe(before);
+        // The installation changed, so the event is raised.
+        expect(raised).toEqual([ installation ]);
         expect(keyring.getStatus()).toMatchObject({ state: "locked", reason: "key-missing" });
         expect(await keyring.getDeviceState("approval.one")).toBeNull();
         await expectCode(keyring.set("trilium:spec", "token", "after"), "locked");

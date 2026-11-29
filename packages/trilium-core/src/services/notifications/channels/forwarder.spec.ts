@@ -1,6 +1,7 @@
 import type {
     EntityChangeRecord,
     NotificationChannelConfig,
+    NotificationChannelPayload,
     NotificationChannelSettings,
     WebSocketMessage
 } from "@triliumnext/commons";
@@ -10,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import becca from "../../../becca/becca.js";
 import config from "../../config.js";
 import * as cls from "../../context.js";
+import { getLog } from "../../log.js";
 import noteService from "../../notes.js";
 import optionService from "../../options.js";
 import { getPlatform } from "../../platform.js";
@@ -19,7 +21,8 @@ import { getNotificationService } from "../index.js";
 import {
     formatUtcDateTime,
     getActivationRecordId,
-    type ActivationRecord
+    type ActivationRecord,
+    type ChannelDefinition
 } from "../model.js";
 import type { NotificationProducer } from "../service.js";
 import * as store from "../store.js";
@@ -28,6 +31,7 @@ import { getBuiltInRevision, getChannel, getCurrentRevision } from "./catalog.js
 import {
     createEmptyState,
     DeliveryRecord,
+    getEntry,
     MemoryRecordPort,
     parseState,
     serializeState
@@ -37,9 +41,15 @@ import { buildPayload, getDeliveryKey } from "./payload.js";
 import {
     getActivation, getDefinition, getStatus, writeActivation, writeDefinition
 } from "./records.js";
-import { clearChannelTypes, registerChannelType } from "./registry.js";
+import {
+    clearChannelTypes,
+    getChannelGeneration,
+    notifyAddressChanged,
+    registerChannelType
+} from "./registry.js";
 import {
     type ChannelAddressState,
+    ChannelHandoffRefusal,
     type ChannelSendRequest,
     ChannelSendError,
     type NotificationChannelType
@@ -89,11 +99,14 @@ class SpecPort extends MemoryRecordPort {
 let port: SpecPort;
 let forwarder: NotificationForwarder;
 let messages: WebSocketMessage[];
-let notices: { raised: ChannelNotice[]; shown: Set<string> };
+let notices: { raised: ChannelNotice[]; shown: Set<string>; newest: Map<string, number> };
 let clients: number;
 let sends: ChannelSendRequest[];
 let sendImpl: (request: ChannelSendRequest) => Promise<void>;
-let address: ChannelAddressState | null;
+let handoffImpl: (request: ChannelSendRequest) => Promise<void>;
+/** The channels whose handoff passed, in order. */
+let handed: string[];
+let address: ChannelAddressState | null | "unknown";
 /** When the instance applied its last batch of sync. */
 let lastBatchTime: () => number;
 
@@ -110,6 +123,27 @@ const SPEC_TYPE: NotificationChannelType = {
     }
 };
 
+/** A type whose attempts count from their handoff, as the email type's do. */
+const HANDOFF_TYPE: NotificationChannelType = {
+    type: "spechandoff",
+    title: "Spec handoff",
+    icon: "bx bx-test-tube",
+    reportsHandoff: true,
+    isAvailable: () => true,
+    checkConfig: (value) => value as NotificationChannelConfig,
+    getAddressState: () => address,
+    send: async (request) => {
+        sends.push(request);
+        return handoffImpl(request);
+    }
+};
+
+/** Takes the handoff, then sends. */
+async function handOff(request: ChannelSendRequest) {
+    request.delivery.startHandoff();
+    handed.push(request.channelId);
+}
+
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     cls.init(() => getSql().transactional(() => {
@@ -125,12 +159,15 @@ beforeEach(() => {
     becca.notificationChannelRecords = {};
     clearChannelTypes();
     registerChannelType(SPEC_TYPE);
+    registerChannelType(HANDOFF_TYPE);
     port = new SpecPort();
     messages = [];
-    notices = { raised: [], shown: new Set() };
+    notices = { raised: [], shown: new Set(), newest: new Map() };
     clients = 1;
     sends = [];
+    handed = [];
     sendImpl = async () => undefined;
+    handoffImpl = handOff;
     address = { configurationId: "conf1", templateHash: hashTemplate(undefined), changedAt: AT };
     lastBatchTime = () => 0;
     forwarder = makeForwarder();
@@ -141,6 +178,8 @@ afterEach(() => {
     getNotificationService().stop();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    SPEC_TYPE.forget = undefined;
+    SPEC_TYPE.getProblem = undefined;
 });
 
 function makeForwarder() {
@@ -157,7 +196,7 @@ function makeForwarder() {
             },
             dismiss: (id) => notices.shown.delete(id),
             isShown: (id) => notices.shown.has(id),
-            getNewestTime: () => null
+            getNewestTime: (id) => notices.newest.get(id) ?? null
         },
         getLastSyncedBatchTime: () => lastBatchTime()
     });
@@ -172,10 +211,11 @@ async function restart() {
 
 async function enable(
     channelId = CHANNEL,
-    settings: NotificationChannelSettings = { graceTime: 60, protectedNotes: "none" }
+    settings: NotificationChannelSettings = { graceTime: 60, protectedNotes: "none" },
+    type = "spechook"
 ) {
     cls.init(() => writeDefinition(channelId, {
-        v: 1, type: "spechook", title: "Pager", config: {}, configurationId: "conf1"
+        v: 1, type, title: "Pager", config: {}, configurationId: "conf1"
     }));
     return forwarder.switchOn(channelId, (activationId, sequence) => {
         const definition = getDefinition(channelId);
@@ -221,6 +261,50 @@ function recordState() {
     return parseState(port.text ?? serializeState(createEmptyState()));
 }
 
+/** The row of the ledger of a notification's delivery to a channel. */
+function ledgerRow(notification: { id: string; raisedAt: string }, channelId = CHANNEL) {
+    return getSql().getRow<{
+        status: string; reason: string | null; attempts: number; nextAttemptAt: string | null;
+        isPublicOnly: number;
+    }>(/*sql*/`SELECT status, reason, attempts, nextAttemptAt, isPublicOnly
+        FROM notification_deliveries WHERE deliveryKey = ?`,
+    [ getDeliveryKey(notification.id, notification.raisedAt, channelId) ]);
+}
+
+/** A promise that the spec settles, and the functions that settle it. */
+function gate() {
+    let open: () => void = () => undefined;
+    let fail: (error: unknown) => void = () => undefined;
+    const promise = new Promise<void>((resolve, reject) => {
+        open = resolve;
+        fail = reject;
+    });
+    return { promise, open, fail };
+}
+
+function markRead(notification: { id: string; raisedAt: string }) {
+    cls.init(() => getNotificationService().setState(
+        [ { id: notification.id, raisedAt: notification.raisedAt } ], "read"));
+}
+
+/** Writes the end of a delivery into the record, as a send or a resume did before. */
+async function recordEnd(
+    notification: { id: string; raisedAt: string },
+    endedAs: "sent" | "skipped",
+    isPublic = false,
+    channelId = CHANNEL
+) {
+    const key = getDeliveryKey(notification.id, notification.raisedAt, channelId);
+    await forwarder.record.run((draft) => {
+        const entry = getEntry(draft, key, Date.now());
+        entry.endedAtMs = Date.now();
+        entry.endedAs = endedAs;
+        if (isPublic) {
+            entry.publicAtMs = Date.now();
+        }
+    });
+}
+
 describe("forwarding", () => {
     it("forwards a high notification once after its grace time, under its key", async () => {
         await forwarder.start();
@@ -236,6 +320,7 @@ describe("forwarding", () => {
             key, title: "Pager", category: "general", attentionLevel: "high",
             raisedAt: notification.raisedAt
         }, 1 ] ]);
+        expect(sends[0]?.delivery.isTest).toBeUndefined();
 
         await vi.advanceTimersByTimeAsync(HOUR);
         expect(sends).toHaveLength(1);
@@ -386,12 +471,12 @@ describe("forwarding", () => {
             v: 1, type: "spechook", title: "Pager", config: { template: "{}" },
             configurationId: "conf1"
         }));
-        const realAddress = address;
+        const realAddress = addressOf("conf1");
         SPEC_TYPE.getAddressState = (channelId) => {
             if (channelId === "specAddress") {
-                return realAddress ? { ...realAddress, configurationId: "conf2" } : null;
+                return { ...realAddress, configurationId: "conf2" };
             }
-            return channelId === "specTemplate" && realAddress
+            return channelId === "specTemplate"
                 ? { ...realAddress, templateHash: hashTemplate("{\"x\":1}") }
                 : realAddress;
         };
@@ -485,6 +570,33 @@ describe("protected notes and the delivery record", () => {
         await vi.advanceTimersByTimeAsync(2 * MINUTE);
         expect(notices.shown.has("trilium:forwarding:record")).toBe(false);
         expect(sends).toHaveLength(1);
+    });
+
+    it("reads a record that it lost while running again every minute, then goes on", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "public" });
+        port.isWriteFailing = true;
+        port.isReadFailing = true;
+        // The write of the public text fails, then the read before the retry's write.
+        raise({ id: "sensitive", title: "Public", protectedTitle: "Secret" });
+        await vi.advanceTimersByTimeAsync(6 * MINUTE + SECOND);
+        expect(sends).toHaveLength(0);
+        expect(notices.shown.has("trilium:forwarding:record")).toBe(true);
+        expect(getStatus(CHANNEL)?.lastErrorCode).toBe("record");
+
+        const reads = vi.spyOn(port, "read");
+        notifyAddressChanged(CHANNEL);
+        raise({ id: "while-lost" });
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(reads).not.toHaveBeenCalled();
+
+        port.isWriteFailing = false;
+        port.isReadFailing = false;
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(reads).toHaveBeenCalled();
+        expect(notices.shown.has("trilium:forwarding:record")).toBe(false);
+        expect(sends).toHaveLength(2);
+        expect(deliveries().map(({ status }) => status)).toEqual([ "sent", "sent" ]);
     });
 });
 
@@ -769,6 +881,1095 @@ describe("budgets, frontend channels and notices", () => {
             expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "sent" });
         });
 });
+
+describe("failures that end or defer a delivery", () => {
+    it("ends a delivery at a failure that no retry mends, with its SMTP status", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        sendImpl = () => Promise.reject(new ChannelSendError("smtp",
+            { smtpStatus: "550 5.1.1", isPermanent: true }));
+        const notification = raise({ id: "permanent" });
+
+        await vi.advanceTimersByTimeAsync(2 * HOUR);
+        expect(sends).toHaveLength(1);
+        expect(ledgerRow(notification))
+            .toMatchObject({ status: "failed", reason: "smtp", attempts: 1 });
+        expect(getStatus(CHANNEL))
+            .toMatchObject({ lastErrorCode: "smtp", lastSmtpStatus: "550 5.1.1" });
+        expect(getStatus(CHANNEL)?.lastHttpStatus).toBeUndefined();
+    });
+
+    it("holds the channel after a deferred attempt, which writes nothing to its delivery",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" }, "spechandoff");
+            handoffImpl = () => Promise.reject(new ChannelSendError("network",
+                { isDeferred: true, retryAfterMs: 5 * MINUTE }));
+            const notification = raise({ id: "deferred" });
+
+            await vi.advanceTimersByTimeAsync(61 * SECOND);
+            expect(sends).toHaveLength(1);
+            expect(ledgerRow(notification))
+                .toMatchObject({ status: "waiting", attempts: 0, nextAttemptAt: null });
+            expect(getStatus(CHANNEL)?.lastErrorCode).toBe("network");
+            await vi.advanceTimersByTimeAsync(4 * MINUTE);
+            expect(sends).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(sends).toHaveLength(2);
+
+            // No attempt is counted, so a mark still skips the delivery.
+            markRead(notification);
+            await vi.advanceTimersByTimeAsync(6 * MINUTE);
+            expect(sends).toHaveLength(2);
+            expect(ledgerRow(notification)).toMatchObject({ status: "skipped", reason: "marked" });
+        });
+
+    it("keeps the count and the time of a retry that defers, and ends it at its deadline",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            let calls = 0;
+            handoffImpl = async (request) => {
+                calls++;
+                if (calls === 1) {
+                    await handOff(request);
+                    throw new ChannelSendError("network");
+                }
+                throw new ChannelSendError("limit",
+                    { isDeferred: true, retryAfterMs: calls === 2 ? undefined : HOUR });
+            };
+            const notification = raise({ id: "retry-deferred" });
+
+            await vi.advanceTimersByTimeAsync(SECOND);
+            const counted = ledgerRow(notification);
+            expect(counted).toMatchObject({ status: "waiting", attempts: 1, reason: "network" });
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(calls).toBe(2);
+            expect(ledgerRow(notification)).toEqual(counted);
+            // A minute at least, though the type asked for no wait.
+            await vi.advanceTimersByTimeAsync(MINUTE - 2 * SECOND);
+            expect(calls).toBe(2);
+            await vi.advanceTimersByTimeAsync(3 * SECOND);
+            expect(calls).toBe(3);
+
+            await vi.advanceTimersByTimeAsync(24 * HOUR);
+            expect(ledgerRow(notification)).toMatchObject({ status: "expired", attempts: 1 });
+        });
+
+    it("counts a deferred failure of a type that counts its attempts at the start", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        sendImpl = () => Promise.reject(new ChannelSendError("network", { isDeferred: true }));
+        const notification = raise({ id: "counted-deferral" });
+
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ attempts: 1, reason: "network" });
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(sends).toHaveLength(2);
+    });
+});
+
+describe("the handoff of an attempt", () => {
+    it("counts an attempt at its handoff, with the time that a retry gets", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const connecting = gate();
+        const sending = gate();
+        handoffImpl = async (request) => {
+            await connecting.promise;
+            await handOff(request);
+            await sending.promise;
+        };
+        const notification = raise({ id: "counted" });
+
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(1);
+        expect(ledgerRow(notification)).toMatchObject({ attempts: 0, nextAttemptAt: null });
+        connecting.open();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(handed).toEqual([ CHANNEL ]);
+        expect(ledgerRow(notification)).toMatchObject({
+            attempts: 1, nextAttemptAt: formatUtcDateTime(Date.now() + MINUTE)
+        });
+        sending.open();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+    });
+
+    it("refuses the handoff after a mark, a new address or a disabling, sending nothing",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" }, "spechandoff");
+            const connections: (() => void)[] = [];
+            const refusals: unknown[] = [];
+            handoffImpl = async (request) => {
+                await new Promise<void>((resolve) => connections.push(resolve));
+                try {
+                    await handOff(request);
+                } catch (e) {
+                    refusals.push(e);
+                    // The first resolves after the refusal, which is still its outcome.
+                    if (refusals.length > 1) {
+                        throw e;
+                    }
+                }
+            };
+
+            const read = raise({ id: "read" });
+            await vi.advanceTimersByTimeAsync(61 * SECOND);
+            markRead(read);
+            connections.shift()?.();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ledgerRow(read))
+                .toMatchObject({ status: "skipped", reason: "marked", attempts: 0 });
+
+            const moved = raise({ id: "moved" });
+            await vi.advanceTimersByTimeAsync(61 * SECOND);
+            address = addressOf("conf2");
+            connections.shift()?.();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ledgerRow(moved))
+                .toMatchObject({ status: "skipped", reason: "address", attempts: 0 });
+            address = addressOf("conf1");
+
+            const disabled = raise({ id: "disabled" });
+            await vi.advanceTimersByTimeAsync(61 * SECOND);
+            await disable();
+            connections.shift()?.();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ledgerRow(disabled))
+                .toMatchObject({ status: "skipped", reason: "disabled", attempts: 0 });
+
+            expect(sends).toHaveLength(3);
+            expect(handed).toEqual([]);
+            expect(refusals.map((e) => e instanceof ChannelHandoffRefusal))
+                .toEqual([ true, true, true ]);
+        });
+
+    it("waits uncounted at a pause for a rollback before the handoff, and sends after it",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            const connecting = gate();
+            handoffImpl = async (request) => {
+                await connecting.promise;
+                await handOff(request);
+            };
+            const notification = raise({ id: "rolled-back" });
+
+            await vi.advanceTimersByTimeAsync(SECOND);
+            forwarder.onSyncLogin(getEntityChangeMark() + 100);
+            connecting.open();
+            await vi.advanceTimersByTimeAsync(10 * MINUTE);
+            expect(handed).toEqual([]);
+            expect(sends).toHaveLength(1);
+            expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 0 });
+
+            await forwarder.resume(true);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(handed).toEqual([ CHANNEL ]);
+            expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+        });
+
+    it("records an attempt past its handoff when a pause begins, and starts no other",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            const sending = gate();
+            handoffImpl = async (request) => {
+                await handOff(request);
+                await sending.promise;
+            };
+            const first = raise({ id: "first" });
+            const second = raise({ id: "second" });
+
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(handed).toEqual([ CHANNEL ]);
+            forwarder.onSyncLogin(getEntityChangeMark() + 100);
+            sending.open();
+            await vi.advanceTimersByTimeAsync(10 * MINUTE);
+            expect(ledgerRow(first)).toMatchObject({ status: "sent", attempts: 1 });
+            expect(ledgerRow(second)).toMatchObject({ status: "waiting", attempts: 0 });
+            expect(sends).toHaveLength(1);
+
+            await forwarder.resume(true);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(second)).toMatchObject({ status: "sent", attempts: 1 });
+        });
+
+    it("sends the public text alone when the notification became sensitive before the handoff",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "public" }, "spechandoff");
+            const connections: (() => void)[] = [];
+            const handedPayloads: NotificationChannelPayload[] = [];
+            handoffImpl = async (request) => {
+                await new Promise<void>((resolve) => connections.push(resolve));
+                await handOff(request);
+                handedPayloads.push(request.payload);
+            };
+            const notification = raise({ id: "turning", title: "Bank", description: "Balance" });
+
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sends.map(({ payload }) => payload.title)).toEqual([ "Bank" ]);
+            cls.init(() => getNotificationService().update("turning", { sensitive: true },
+                BUILT_IN));
+            connections.shift()?.();
+            // The refusal makes the delivery due again at once, with the public text alone.
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sends).toHaveLength(2);
+            connections.shift()?.();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(handedPayloads).toEqual([ {
+                key: getDeliveryKey(notification.id, notification.raisedAt, CHANNEL),
+                title: t("notifications.payload-title-general"),
+                category: "general",
+                attentionLevel: "high",
+                raisedAt: notification.raisedAt
+            } ]);
+            expect(ledgerRow(notification))
+                .toMatchObject({ status: "sent", isPublicOnly: 1, attempts: 1 });
+        });
+
+    it("refuses the handoff in a newer generation of the channel, and tries again at once",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            const connections: (() => void)[] = [];
+            handoffImpl = async (request) => {
+                await new Promise<void>((resolve) => connections.push(resolve));
+                await handOff(request);
+            };
+            const notification = raise({ id: "regenerated" });
+
+            await vi.advanceTimersByTimeAsync(SECOND);
+            notifyAddressChanged(CHANNEL);
+            connections.shift()?.();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sends.map(({ delivery }) => delivery.generation)).toEqual([ 0, 1 ]);
+            expect(getChannelGeneration(CHANNEL)).toBe(1);
+            expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 0 });
+            connections.shift()?.();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(handed).toEqual([ CHANNEL ]);
+            expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+        });
+
+    it("answers the check that refused the handoff of a test send, never sent", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const connections: (() => void)[] = [];
+        handoffImpl = async (request) => {
+            await new Promise<void>((resolve) => connections.push(resolve));
+            try {
+                await handOff(request);
+            } catch {
+                // A type that resolves after the refusal, which is still the answer.
+            }
+        };
+
+        const disabled = forwarder.sendTest(CHANNEL);
+        await vi.advanceTimersByTimeAsync(0);
+        await disable();
+        connections.shift()?.();
+        expect(await disabled).toEqual({ code: "disabled" });
+
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const moved = forwarder.sendTest(CHANNEL);
+        await vi.advanceTimersByTimeAsync(0);
+        // A new recipient, which the record follows: the test began with the old one.
+        address = addressOf("conf2");
+        notifyAddressChanged(CHANNEL);
+        connections.shift()?.();
+        expect(await moved).toEqual({ code: "address" });
+
+        const sent = forwarder.sendTest(CHANNEL);
+        await vi.advanceTimersByTimeAsync(0);
+        connections.shift()?.();
+        expect(await sent).toEqual({ code: "sent" });
+        expect(handed).toEqual([ CHANNEL ]);
+        expect(deliveries()).toEqual([]);
+    });
+
+    it("answers the status of a failed test send", async () => {
+        await forwarder.start();
+        await enable();
+        // A test send tells its type that it is one, for the limits that a type keeps of tests.
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "sent" });
+        expect(sends.at(-1)?.delivery.isTest).toBe(true);
+        sendImpl = () => Promise.reject(new ChannelSendError("http", { httpStatus: 500 }));
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "http", httpStatus: 500 });
+        sendImpl = () => Promise.reject(new ChannelSendError("smtp", { smtpStatus: "554 5.7.1" }));
+        expect(await forwarder.sendTest(CHANNEL))
+            .toEqual({ code: "smtp", smtpStatus: "554 5.7.1" });
+        // A failure that is no code of a channel shows nothing of its message.
+        sendImpl = () => Promise.reject(new Error("the text of the receiver"));
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "network" });
+    });
+});
+
+describe("the end that the record holds", () => {
+    it("ends a delivery as the record holds it, before its deadline and its notification",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 600, protectedNotes: "none" });
+            const sent = raise({ id: "sent" });
+            const sentPublic = raise({ id: "sent-public" });
+            const skipped = raise({ id: "skipped" });
+            const erased = raise({ id: "erased" });
+            await recordEnd(sent, "sent");
+            await recordEnd(sentPublic, "sent", true);
+            await recordEnd(skipped, "skipped");
+            await recordEnd(erased, "sent");
+            cls.init(() => getNotificationService().dismissById(erased.id));
+
+            await vi.advanceTimersByTimeAsync(11 * MINUTE);
+            expect(sends).toEqual([]);
+            expect(ledgerRow(sent)).toMatchObject({ status: "sent", isPublicOnly: 0 });
+            expect(ledgerRow(sentPublic)).toMatchObject({ status: "sent", isPublicOnly: 1 });
+            expect(ledgerRow(skipped)).toMatchObject({ status: "skipped", reason: "resume" });
+            expect(ledgerRow(erased)).toMatchObject({ status: "sent" });
+            expect(getStatus(CHANNEL)?.counts)
+                .toMatchObject({ sent: 3, sentPublic: 1, skipped: 1 });
+        });
+
+    it("ends as sent what the record holds as sent at a resume, sending or skipping",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 600, protectedNotes: "none" });
+            const sentSkip = raise({ id: "sent-skip" });
+            const due = raise({ id: "due" });
+            await recordEnd(sentSkip, "sent", true);
+            await forwarder.pauseFor("restore");
+            await forwarder.resume(false);
+            expect(ledgerRow(sentSkip)).toMatchObject({ status: "sent", isPublicOnly: 1 });
+            expect(ledgerRow(due)).toMatchObject({ status: "skipped", reason: "resume" });
+
+            const sentSend = raise({ id: "sent-send" });
+            await recordEnd(sentSend, "sent");
+            await forwarder.pauseFor("restore");
+            await forwarder.resume(true);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(sentSend)).toMatchObject({ status: "sent" });
+            expect(sends).toEqual([]);
+        });
+});
+
+describe("an attempt that the process lost", () => {
+    it("skips by a mark a first attempt lost before its handoff", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" }, "spechandoff");
+        handoffImpl = () => new Promise(() => undefined);
+        const notification = raise({ id: "lost-early" });
+        await vi.advanceTimersByTimeAsync(61 * SECOND);
+        expect(sends).toHaveLength(1);
+
+        await restart();
+        handoffImpl = handOff;
+        markRead(notification);
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(sends).toHaveLength(1);
+        expect(ledgerRow(notification))
+            .toMatchObject({ status: "skipped", reason: "marked", attempts: 0 });
+    });
+
+    it("retries after a minute an attempt lost after its handoff", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        handoffImpl = async (request) => {
+            await handOff(request);
+            await new Promise(() => undefined);
+        };
+        const notification = raise({ id: "lost-late" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 1 });
+
+        await restart();
+        handoffImpl = handOff;
+        await vi.advanceTimersByTimeAsync(58 * SECOND);
+        expect(sends).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(sends.map(({ delivery }) => delivery.attempt)).toEqual([ 1, 2 ]);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 2 });
+    });
+
+    it("ends one lost at its last attempt as failed, or as sent where the record holds that",
+        async () => {
+            await forwarder.start();
+            await enable("specLost", { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            await enable("specSent", { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            handoffImpl = async (request) => {
+                await handOff(request);
+                if (request.delivery.attempt < 4) {
+                    throw new ChannelSendError("network");
+                }
+                await new Promise(() => undefined);
+            };
+            const notification = raise({ id: "lost-last" });
+            await vi.advanceTimersByTimeAsync(37 * MINUTE);
+            expect(sends).toHaveLength(8);
+            expect(ledgerRow(notification, "specLost"))
+                .toMatchObject({ status: "waiting", attempts: 4, nextAttemptAt: null });
+
+            // A crash, then the record has the end of one delivery, and a day passes.
+            forwarder.stop();
+            const state = recordState();
+            const entry = getEntry(state,
+                getDeliveryKey(notification.id, notification.raisedAt, "specSent"), Date.now());
+            entry.endedAtMs = Date.now();
+            entry.endedAs = "sent";
+            port.text = serializeState(state);
+            vi.setSystemTime(Date.now() + 24 * HOUR);
+            forwarder = makeForwarder();
+            await forwarder.start();
+            await vi.advanceTimersByTimeAsync(SECOND);
+
+            expect(sends).toHaveLength(8);
+            expect(ledgerRow(notification, "specLost"))
+                .toMatchObject({ status: "failed", reason: "timeout", attempts: 4 });
+            expect(ledgerRow(notification, "specSent")).toMatchObject({ status: "sent" });
+        });
+});
+
+describe("the lifetime of a start", () => {
+    it("gives no handoff to an attempt of a lifetime that a stop ended", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const connecting = gate();
+        const refusals: unknown[] = [];
+        handoffImpl = async (request) => {
+            await connecting.promise;
+            try {
+                await handOff(request);
+            } catch (e) {
+                refusals.push(e);
+                throw e;
+            }
+        };
+        const notification = raise({ id: "stopped-early" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(1);
+
+        forwarder.stop();
+        await forwarder.start();
+        connecting.open();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(2);
+        expect(refusals.map((e) => e instanceof ChannelHandoffRefusal)).toEqual([ true ]);
+        expect(handed).toEqual([ CHANNEL ]);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+    });
+
+    it("writes nothing of a late completion from before a stop, after the next start",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            const completions: ReturnType<typeof gate>[] = [];
+            handoffImpl = async (request) => {
+                await handOff(request);
+                const completion = gate();
+                completions.push(completion);
+                await completion.promise;
+            };
+            const notification = raise({ id: "late" });
+            const key = getDeliveryKey(notification.id, notification.raisedAt, CHANNEL);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            forwarder.stop();
+            await forwarder.start();
+            // The retry of the new start runs when the old attempt ends.
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(completions).toHaveLength(2);
+            const status = getStatus(CHANNEL);
+
+            completions[0].open();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 2 });
+            expect(recordState().entries.get(key)?.endedAtMs).toBeUndefined();
+            expect(getStatus(CHANNEL)).toEqual(status);
+            expect(forwarder.getRunningSince(CHANNEL)).not.toBeNull();
+
+            completions[1].open();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 2 });
+        });
+
+    it("lets a step of an old attempt that waits in the record's queue change nothing",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            port.isWriteHeld = true;
+            const blocker = forwarder.record.run(() => undefined);
+            const notification = raise({ id: "queued" });
+            const key = getDeliveryKey(notification.id, notification.raisedAt, CHANNEL);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(handed).toEqual([ CHANNEL ]);
+            expect(port.heldWrites).toHaveLength(1);
+
+            forwarder.stop();
+            const starting = forwarder.start();
+            port.isWriteHeld = false;
+            port.heldWrites[0]();
+            await blocker;
+            await starting;
+            expect(recordState().entries.get(key)?.endedAtMs).toBeUndefined();
+            expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 1 });
+
+            // The mail can have gone out, so it goes out again: at least once.
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(handed).toEqual([ CHANNEL, CHANNEL ]);
+            expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 2 });
+        });
+
+    it("finishes a write of a sent end that began before the stop, which the start reads",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            port.isWriteHeld = true;
+            const notification = raise({ id: "written" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(port.heldWrites).toHaveLength(1);
+
+            forwarder.stop();
+            const starting = forwarder.start();
+            port.isWriteHeld = false;
+            port.heldWrites[0]();
+            await starting;
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(handed).toEqual([ CHANNEL ]);
+            expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+        });
+});
+
+describe("the generation of a channel and its hold", () => {
+    it("keeps a late failure of an older generation to its delivery", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const completion = gate();
+        sendImpl = () => completion.promise;
+        const notification = raise({ id: "old-generation" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+
+        // The user mends the settings while the attempt runs.
+        notifyAddressChanged(CHANNEL);
+        completion.fail(new ChannelSendError("auth",
+            { smtpStatus: "535 5.7.8", retryAfterMs: HOUR }));
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification))
+            .toMatchObject({ status: "waiting", attempts: 1, reason: "auth" });
+        expect(getStatus(CHANNEL)?.lastErrorCode).toBeUndefined();
+        expect(notices.shown.has(`trilium:channel:${CHANNEL}:failing`)).toBe(false);
+
+        sendImpl = async () => undefined;
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 2 });
+    });
+
+    it("tries again at once a deferred attempt of an older generation", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const completion = gate();
+        handoffImpl = async (request) => {
+            if (sends.length === 1) {
+                await completion.promise;
+            }
+            await handOff(request);
+        };
+        const notification = raise({ id: "old-deferral" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+
+        notifyAddressChanged(CHANNEL);
+        completion.fail(new ChannelSendError("network",
+            { isDeferred: true, retryAfterMs: HOUR }));
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(2);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+    });
+
+    it("ends a hold at a change of the settings, and keeps the time of a retry", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        handoffImpl = () => Promise.reject(new ChannelSendError("auth",
+            { isDeferred: true, retryAfterMs: HOUR }));
+        const held = raise({ id: "held" });
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(sends).toHaveLength(1);
+
+        handoffImpl = handOff;
+        notifyAddressChanged(CHANNEL);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(held)).toMatchObject({ status: "sent", attempts: 1 });
+
+        // A delivery whose own retry lies ahead keeps its time.
+        handoffImpl = async (request) => {
+            await handOff(request);
+            throw new ChannelSendError("network");
+        };
+        const retried = raise({ id: "retried" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(3);
+        notifyAddressChanged(CHANNEL);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(3);
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(sends).toHaveLength(4);
+        expect(ledgerRow(retried)).toMatchObject({ attempts: 2 });
+    });
+
+    it("makes deliveries wait while the address is unknown, and keeps the channel's record",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            address = "unknown";
+            const notification = raise({ id: "locked" });
+            await vi.advanceTimersByTimeAsync(HOUR);
+            await restart();
+            await vi.advanceTimersByTimeAsync(HOUR);
+
+            expect(sends).toHaveLength(0);
+            expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 0 });
+            expect(getDefinition(CHANNEL)?.configurationId).toBe("conf1");
+            expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "secret" });
+
+            // A read of the address ends the wait at once.
+            address = addressOf("conf1");
+            notifyAddressChanged(CHANNEL);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+        });
+});
+
+describe("the notices of address, failure and replacement", () => {
+    it("says when an enabled built-in channel has no address here", async () => {
+        await forwarder.start();
+        const noticeId = `trilium:channel:${CHANNEL}:address`;
+        address = null;
+        await enable();
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(notices.shown.has(noticeId)).toBe(true);
+        expect(notices.raised.find(({ id }) => id === noticeId)).toMatchObject({
+            title: t("notifications.channel-stopped-title"),
+            description: t("notifications.channel-address-description")
+        });
+
+        // While the address is unknown, the notice stays as it is.
+        address = "unknown";
+        notifyAddressChanged(CHANNEL);
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(notices.shown.has(noticeId)).toBe(true);
+
+        address = addressOf("conf1");
+        notifyAddressChanged(CHANNEL);
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(notices.shown.has(noticeId)).toBe(false);
+
+        address = null;
+        await disable();
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(notices.shown.has(noticeId)).toBe(false);
+    });
+
+    it("says at once that a channel fails to sign in, until a delivery is sent", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const noticeId = `trilium:channel:${CHANNEL}:failing`;
+        sendImpl = () => Promise.reject(new ChannelSendError("auth", { smtpStatus: "535 5.7.8" }));
+        raise({ id: "refused" });
+
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(notices.raised.find(({ id }) => id === noticeId)).toMatchObject({
+            title: t("notifications.channel-failing-title"),
+            description: t("notifications.channel-failing-description")
+        });
+        expect(getStatus(CHANNEL))
+            .toMatchObject({ lastErrorCode: "auth", lastSmtpStatus: "535 5.7.8" });
+
+        sendImpl = async () => undefined;
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(notices.shown.has(noticeId)).toBe(false);
+        expect(getStatus(CHANNEL)?.lastSmtpStatus).toBeUndefined();
+        expect(getStatus(CHANNEL)?.lastErrorCode).toBeUndefined();
+    });
+
+    it("says that a channel fails after an hour of failed tries, without a further try",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            const noticeId = `trilium:channel:${CHANNEL}:failing`;
+            sendImpl = () => Promise.reject(new ChannelSendError("network"));
+            raise({ id: "unreachable" });
+
+            await vi.advanceTimersByTimeAsync(59 * MINUTE);
+            expect(sends).toHaveLength(4);
+            expect(notices.shown.has(noticeId)).toBe(false);
+            await vi.advanceTimersByTimeAsync(2 * MINUTE);
+            expect(sends).toHaveLength(4);
+            expect(notices.shown.has(noticeId)).toBe(true);
+
+            // A change of the settings ends it.
+            notifyAddressChanged(CHANNEL);
+            expect(notices.shown.has(noticeId)).toBe(false);
+        });
+
+    it("says that a channel fails when its type knows that it cannot sign in", async () => {
+        SPEC_TYPE.getProblem = () => "auth";
+        await forwarder.start();
+        await enable();
+        const noticeId = `trilium:channel:${CHANNEL}:failing`;
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(notices.shown.has(noticeId)).toBe(true);
+
+        SPEC_TYPE.getProblem = () => null;
+        notifyAddressChanged(CHANNEL);
+        expect(notices.shown.has(noticeId)).toBe(false);
+    });
+
+    it("says that the destination of an enabled built-in channel was replaced", async () => {
+        await forwarder.start();
+        await enable();
+        cls.init(() => writeDefinition("specIdle", {
+            v: 1, type: "spechook", title: "Idle", config: {}, configurationId: "conf1"
+        }));
+
+        notifyAddressChanged(CHANNEL);
+        notifyAddressChanged("specIdle", { isReplaced: true });
+        expect(notices.raised).toEqual([]);
+
+        notifyAddressChanged(CHANNEL, { isReplaced: true });
+        notifyAddressChanged(CHANNEL, { isReplaced: true });
+        expect(notices.raised).toEqual([ {
+            id: `trilium:channel:${CHANNEL}:replaced`,
+            title: t("notifications.channel-replaced-title"),
+            description: t("notifications.channel-replaced-description", { title: "Pager" }),
+            link: "#root/_hidden/_options/_optionsNotifications"
+        } ]);
+    });
+
+    it("tells the type of a deleted channel to forget it once a start, also through sync",
+        async () => {
+            const forget = vi.fn();
+            SPEC_TYPE.forget = forget;
+            await forwarder.start();
+            await enable();
+            cls.init(() => writeDefinition(CHANNEL, {
+                v: 1, type: "spechook", title: "Pager", config: {}, isDeleted: true
+            }));
+            await vi.advanceTimersByTimeAsync(2 * SECOND);
+            expect(forget.mock.calls).toEqual([ [ CHANNEL ] ]);
+
+            await pushDefinition("specSynced", {
+                v: 1, type: "spechook", title: "Synced", config: {}, isDeleted: true
+            });
+            await vi.advanceTimersByTimeAsync(2 * SECOND);
+            expect(forget.mock.calls).toEqual([ [ CHANNEL ], [ "specSynced" ] ]);
+
+            await restart();
+            await vi.advanceTimersByTimeAsync(2 * SECOND);
+            expect(forget).toHaveBeenCalledTimes(4);
+        });
+});
+
+describe("the edges of a handoff", () => {
+    it("takes no handoff of a type that counts its attempts at the start", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        sendImpl = async (request) => {
+            request.delivery.startHandoff();
+        };
+        const notification = raise({ id: "start-counted" });
+
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "sent" });
+    });
+
+    it("runs the checks of a handoff once, however often the type asks for it", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" }, "spechandoff");
+        const notification = raise({ id: "twice" });
+        handoffImpl = async (request) => {
+            await handOff(request);
+            // A mark after the first handoff skips nothing: the attempt was counted.
+            markRead(notification);
+            await handOff(request);
+        };
+        await vi.advanceTimersByTimeAsync(61 * SECOND);
+        expect(handed).toEqual([ CHANNEL, CHANNEL ]);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+
+        handoffImpl = async (request) => {
+            await handOff(request);
+            await disable();
+            await handOff(request);
+        };
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "sent" });
+    });
+
+    it("answers the refusal of a test's handoff when the type rejects with it", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const connecting = gate();
+        handoffImpl = async (request) => {
+            await connecting.promise;
+            await handOff(request);
+        };
+
+        const test = forwarder.sendTest(CHANNEL);
+        await vi.advanceTimersByTimeAsync(0);
+        await disable();
+        connecting.open();
+        expect(await test).toEqual({ code: "disabled" });
+        expect(handed).toEqual([]);
+    });
+
+    it("answers timeout for a test whose handoff comes after a stop, disabled for a broken one",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            const stopping = gate();
+            handoffImpl = async (request) => {
+                await stopping.promise;
+                await handOff(request);
+            };
+            const stopped = forwarder.sendTest(CHANNEL);
+            await vi.advanceTimersByTimeAsync(0);
+            forwarder.stop();
+            stopping.open();
+            expect(await stopped).toEqual({ code: "timeout" });
+
+            await forwarder.start();
+            const breaking = gate();
+            handoffImpl = async (request) => {
+                await breaking.promise;
+                await handOff(request);
+            };
+            const broken = forwarder.sendTest(CHANNEL);
+            await vi.advanceTimersByTimeAsync(0);
+            const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+            vi.spyOn(HANDOFF_TYPE, "isAvailable").mockImplementation(() => {
+                throw new Error("broken");
+            });
+            breaking.open();
+            expect(await broken).toEqual({ code: "disabled" });
+            expect(logError)
+                .toHaveBeenCalledWith("Notification channel task test failed: internal.");
+            expect(handed).toEqual([]);
+        });
+
+    it("holds the channel a minute when the count of a handoff cannot be written", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+        const sql = getSql();
+        const execute = sql.execute.bind(sql);
+        let isFailing = true;
+        vi.spyOn(sql, "execute").mockImplementation((query, params) => {
+            if (isFailing && String(query).includes("SET attempts")) {
+                isFailing = false;
+                throw new Error("disk I/O error");
+            }
+            return execute(query, params);
+        });
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+        const notification = raise({ id: "uncounted" });
+
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(handed).toEqual([]);
+        expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 0 });
+        expect(logError)
+            .toHaveBeenCalledWith("Notification channel task handoff failed: internal.");
+        await vi.advanceTimersByTimeAsync(MINUTE - 2 * SECOND);
+        expect(sends).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(2 * SECOND);
+        expect(handed).toEqual([ CHANNEL ]);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
+    });
+
+    it("ends a delivery whose deadline passed while its connection was made as expired",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" }, "spechandoff");
+            const connecting = gate();
+            handoffImpl = async (request) => {
+                await connecting.promise;
+                await handOff(request);
+            };
+            const notification = raise({ id: "at-deadline" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sends).toHaveLength(1);
+
+            vi.setSystemTime(Date.now() + 23 * HOUR);
+            connecting.open();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ledgerRow(notification)).toMatchObject({ status: "expired", attempts: 0 });
+            expect(handed).toEqual([]);
+        });
+
+    it("sends nothing of an attempt that a stop overtook while its public text was written",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "public" }, "spechandoff");
+            port.isWriteHeld = true;
+            raise({ id: "public-held", title: "Public", protectedTitle: "Secret" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(port.heldWrites).toHaveLength(1);
+
+            forwarder.stop();
+            port.isWriteHeld = false;
+            port.heldWrites[0]();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sends).toEqual([]);
+        });
+
+    it("gives a backend script the key, the attempt and the signal alone", async () => {
+        const isScriptingEnabled = config.Security.backendScriptingEnabled;
+        config.Security.backendScriptingEnabled = true;
+        try {
+            await forwarder.start();
+            const noteId = cls.init(() => {
+                const { note } = noteService.createNewNote({
+                    parentNoteId: "root",
+                    title: "Spec channel",
+                    type: "code",
+                    mime: "application/javascript;env=backend",
+                    content: "throw new Error(JSON.stringify(Object.keys(api.delivery)));"
+                });
+                note.setLabel("notificationChannel");
+                return note.noteId;
+            });
+            await enableScript(noteId);
+            expect(await forwarder.sendTest(noteId)).toEqual({
+                code: "script-error",
+                diagnostic: expect.stringMatching(/ failed with: \["key","attempt","signal"\]$/)
+            });
+        } finally {
+            config.Security.backendScriptingEnabled = isScriptingEnabled;
+        }
+    });
+
+    it("refuses the claim of a delivery that the record holds as ended, and takes its end",
+        async () => {
+            await forwarder.start();
+            const noteId = createFrontendChannel();
+            await enableScript(noteId);
+            const notification = raise({ id: "claimed-late" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+            expect(ledgerRow(notification, noteId)).toMatchObject({ status: "announced" });
+
+            await recordEnd(notification, "sent", false, noteId);
+            expect(await forwarder.claim(deliveryKey, "profileA")).toEqual({ granted: false });
+            expect(ledgerRow(notification, noteId)).toMatchObject({ status: "sent" });
+        });
+});
+
+describe("late results and the status of a channel", () => {
+    it("records a late success of an older generation without changing the channel's status",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            sendImpl = () => Promise.reject(new ChannelSendError("smtp",
+                { smtpStatus: "550 5.1.1", isPermanent: true }));
+            raise({ id: "refused-for-good" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(getStatus(CHANNEL)?.lastErrorCode).toBe("smtp");
+
+            const completion = gate();
+            sendImpl = () => completion.promise;
+            const late = raise({ id: "late-success" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            notifyAddressChanged(CHANNEL);
+            completion.open();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(late)).toMatchObject({ status: "sent" });
+            expect(getStatus(CHANNEL)).toMatchObject({
+                lastErrorCode: "smtp", lastSmtpStatus: "550 5.1.1",
+                counts: { sent: 1, failed: 1 }
+            });
+        });
+
+    it("writes nothing of an unrecorded end whose write a stop overtook", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        sendImpl = async () => {
+            port.isWriteFailing = true;
+        };
+        const notification = raise({ id: "unrecorded" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "waiting" });
+
+        port.isWriteFailing = false;
+        port.isWriteHeld = true;
+        await vi.advanceTimersByTimeAsync(HOUR);
+        expect(port.heldWrites).toHaveLength(1);
+        forwarder.stop();
+        port.isWriteHeld = false;
+        port.heldWrites[0]();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "waiting" });
+
+        // The next start reads the end that the write left in the record.
+        forwarder = makeForwarder();
+        await forwarder.start();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent" });
+        expect(sends).toHaveLength(1);
+    });
+
+    it("keeps the time of the address in the status while the address is unknown", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        raise({ id: "addressed" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(getStatus(CHANNEL)?.addressChangedAt).toBe(AT);
+
+        address = "unknown";
+        await disable();
+        expect(getStatus(CHANNEL))
+            .toMatchObject({ addressChangedAt: AT, recordHoldsActivation: false });
+    });
+
+    it("says that a destination was replaced once an hour at most", async () => {
+        await forwarder.start();
+        await enable();
+        const noticeId = `trilium:channel:${CHANNEL}:replaced`;
+        notifyAddressChanged(CHANNEL, { isReplaced: true });
+        expect(notices.shown.has(noticeId)).toBe(true);
+
+        // The user dismissed it, and the next replacement comes within the hour.
+        notices.shown.delete(noticeId);
+        notices.newest.set(noticeId, Date.now());
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        notifyAddressChanged(CHANNEL, { isReplaced: true });
+        expect(notices.shown.has(noticeId)).toBe(false);
+        await vi.advanceTimersByTimeAsync(HOUR);
+        notifyAddressChanged(CHANNEL, { isReplaced: true });
+        expect(notices.raised.filter(({ id }) => id === noticeId)).toHaveLength(2);
+    });
+});
+
+/** The address state of the spec types, by its configuration ID. */
+function addressOf(configurationId: string): ChannelAddressState {
+    return { configurationId, templateHash: hashTemplate(undefined), changedAt: AT };
+}
+
+/** Applies a peer's `channel` record through the delivery record and sync. */
+async function pushDefinition(channelId: string, content: ChannelDefinition) {
+    const utcDateChanged = formatUtcDateTime(Date.now() + MINUTE);
+    const entity = {
+        recordId: channelId, channelId, kind: "channel", content: JSON.stringify(content),
+        utcDateCreated: AT, utcDateModified: utcDateChanged
+    };
+    const records = [ {
+        entityChange: {
+            entityName: "notification_channel_records", entityId: channelId, hash: "peerHash",
+            isErased: false, utcDateChanged, isSynced: true, changeId: `peer${channelId}`,
+            instanceId: "peer"
+        },
+        entity
+    } ] as unknown as EntityChangeRecord[];
+    const nowMs = Date.now();
+    await forwarder.takeSyncBatch(records, nowMs, () => cls.init(() => getSql().transactional(
+        () => syncUpdateService.updateEntities(records, "peer", nowMs))));
+}
 
 /** Applies a peer's `activation` row of the channel through the delivery record and sync. */
 async function pushActivation(content: ActivationRecord, utcDateChanged: string) {

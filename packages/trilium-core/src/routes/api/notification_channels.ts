@@ -23,6 +23,7 @@ import { t } from "i18next";
 
 import type { Request } from "../../http_interface";
 import * as cls from "../../services/context.js";
+import { getKeyring } from "../../services/keyring/keyring.js";
 import { getPlatform } from "../../services/platform.js";
 import { hashTemplate } from "../../services/notifications/channels/body_template.js";
 import {
@@ -81,17 +82,19 @@ function listChannels() {
         const forwarder = getNotificationForwarder();
         const causes = forwarder.getPauseCauses();
         const sinceMs = forwarder.getPauseSince();
+        const isForwarding = isForwardingInstance();
         return {
             channels: getChannels().map(toView),
             forwarding: {
-                isForwardingInstance: isForwardingInstance(),
+                isForwardingInstance: isForwarding,
                 off: getChannelsOff(),
                 pause: causes.length > 0 && sinceMs !== null
                     ? { causes, since: new Date(sinceMs).toISOString() }
                     : null,
                 isRecordReadable: !!forwarder.record.getState(),
                 recordName: forwarder.record.name,
-                runsBackendScripts: isScriptingEnabled()
+                runsBackendScripts: isScriptingEnabled(),
+                isKeyringLocked: isForwarding && getKeyring().getStatus().state === "locked"
             },
             types: getChannelTypes().map((type) => ({
                 type: type.type,
@@ -279,8 +282,7 @@ function getConfigWidget(req: Request<{ channelId: string }, { revision?: string
 function testChannel(req: Request<{ channelId: string }>) {
     return answerAsync(async (): Promise<NotificationChannelTestResponse> => {
         getChannelOrThrow(req.params.channelId);
-        return await getNotificationForwarder().sendTest(req.params.channelId) as
-            NotificationChannelTestResponse;
+        return await getNotificationForwarder().sendTest(req.params.channelId);
     });
 }
 
@@ -366,7 +368,7 @@ function toView(channel: Channel): NotificationChannelView {
         view.hasConfigWidget = true;
     }
     const address = isForwardingInstance() ? channel.type?.getAddressState(channelId) : null;
-    if (address) {
+    if (address && address !== "unknown") {
         view.isTemplateBound = hashTemplate(channel.definition?.config.template)
             === address.templateHash;
     }

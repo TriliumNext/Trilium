@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import events from "../services/events.js";
 import {
     KeyringError,
     type KeyringProvider,
@@ -258,15 +259,21 @@ export function describeKeyringContract(
         it("removes every item and every entry of device state at a reset", async () => {
             const keyring = await openStore(createStore);
             const { installation } = keyring.getStatus();
+            const raised: string[] = [];
+            events.subscribe(events.KEYRING_INSTALLATION_CHANGED,
+                () => raised.push(keyring.getStatus().installation));
 
             await keyring.set("trilium:spec", "item", "value");
             await keyring.setDeviceState("approval.one", "digest");
             await expectCode(keyring.reset("another"), "stale");
             expect(await keyring.get("trilium:spec", "item")).toBe("value");
+            expect(raised).toEqual([]);
 
             await keyring.reset(installation);
             const status = keyring.getStatus();
             expect(status.installation).not.toBe(installation);
+            // The event comes once, with the new installation in place.
+            expect(raised).toEqual([ status.installation ]);
             expect(status.state).not.toBe("locked");
             expect(await keyring.get("trilium:spec", "item")).toBeNull();
             expect(await keyring.getRevision("trilium:spec", "item")).toBe(0);
