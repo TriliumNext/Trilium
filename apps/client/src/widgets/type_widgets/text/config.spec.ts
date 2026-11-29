@@ -20,6 +20,7 @@ import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers.js";
 import {
     buildConfig, type BuildEditorOptions, type ContentEmbedHandlers, OPEN_SOURCE_LICENSE_KEY
 } from "./config.js";
+import { createSlashCommandList, openSlashCommandMenu } from "./mention_list_view.js";
 
 // Mutable option values, reset before each test (see `beforeEach`).
 const optionsState = vi.hoisted(() => ({
@@ -1109,16 +1110,26 @@ describe("CK config - disabled plugins", () => {
         expect(disabledConfig.math.enableMathField).toBe(false);
     });
 
-    it("removes the emoji and slash-command plugins based on their option toggles", async () => {
+    it("removes the emoji plugin based on its option toggle", async () => {
         const disabled = await buildConfig(baseOpts());
         expect(disabled.removePlugins).toContain("TriliumEmojiMention");
-        expect(disabled.removePlugins).toContain("TriliumSlashCommands");
 
         optionsState.map["textNoteEmojiCompletionEnabled"] = "true";
-        optionsState.map["textNoteSlashCommandsEnabled"] = "true";
         const enabled = await buildConfig(baseOpts());
         expect(enabled.removePlugins).not.toContain("TriliumEmojiMention");
+    });
+
+    it("turns off only the `/` key with the slash commands option, not the block handle's insert menu", async () => {
+        const disabled = await buildConfig(baseOpts());
+        expect(disabled.removePlugins).not.toContain("TriliumSlashCommands");
+        expect(disabled.slashCommand).toEqual({ removeCommands: [ "bulletedList", "numberedList" ] });
+        expect(disabled.blockDragHandle?.openInsertMenu).toBe(openSlashCommandMenu);
+
+        optionsState.map["textNoteSlashCommandsEnabled"] = "true";
+        const enabled = await buildConfig(baseOpts());
         expect(enabled.removePlugins).not.toContain("TriliumSlashCommands");
+        expect(enabled.slashCommand?.list).toBe(createSlashCommandList);
+        expect(enabled.blockDragHandle?.openInsertMenu).toBe(openSlashCommandMenu);
     });
 
     it("hands the toolbar's group menus and the color menu to the app's own menu", async () => {

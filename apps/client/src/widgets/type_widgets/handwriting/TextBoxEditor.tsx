@@ -5,7 +5,6 @@ import type { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
 import { useRef } from "preact/hooks";
 
 import link from "../../../services/link";
-import options from "../../../services/options";
 import CKEditor, { type CKEditorApi } from "../../react/CKEditor";
 import { useTriliumOption } from "../../react/hooks/options";
 import { buildMathConfig, buildSlashCommandConfig } from "../text/config";
@@ -52,7 +51,6 @@ export default function TextBoxEditor({ html, onReady, onChange }: TextBoxEditor
 export function buildConfig(): EditorConfig {
     return {
         extraPlugins: TEXT_BOX_PLUGINS,
-        removePlugins: options.get("textNoteSlashCommandsEnabled") === "true" ? [] : [ "TriliumSlashCommands" ],
         toolbar: { items: TEXT_BOX_TOOLBAR },
         blockToolbar: TEXT_BOX_BLOCK_TOOLBAR,
         slashCommand: buildSlashCommandConfig(),
