@@ -557,6 +557,23 @@ describe("the records of channels", () => {
         } });
     });
 
+    it("reads the SMTP status of a status that a peer wrote, with its enhanced status", () => {
+        const smtpStatusOf = (lastSmtpStatus: unknown) => parseChannelRecord("status",
+            JSON.stringify({ v: 1, status: { counts: {}, lastErrorCode: "auth", lastSmtpStatus } }))
+            ?.status.lastSmtpStatus;
+
+        for (const status of [ "535", "535 5.7.8", "421 4.7.0", "250 2.0.0", "554 5.7.139" ]) {
+            expect(smtpStatusOf(status), status).toBe(status);
+        }
+        for (const status of [ 535, "535 ", "5355", "135", "535 3.7.8", "535 5.7", "535 5.7.8 x",
+            "535\n5.7.8", "535 5.7.8\u{202E}", " 535" ]) {
+            expect(smtpStatusOf(status), JSON.stringify(status)).toBeUndefined();
+        }
+        expect(parseChannelRecord("status", JSON.stringify({ v: 1, status: {
+            counts: {}, lastErrorCode: "limit"
+        } }))?.status.lastErrorCode).toBe("limit");
+    });
+
     it("resolves the settings that hold: the stricter values of the records that none read", () => {
         const confirmed = {
             activationId: "a1", settings: { graceTime: 60, protectedNotes: "none" }

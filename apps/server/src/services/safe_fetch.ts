@@ -113,6 +113,21 @@ async function validateHostResolution(hostname: string, allowPrivateNetwork = fa
     return resolveAllowedAddresses(hostname, getAllowedRanges({ allowPrivateNetwork }));
 }
 
+/**
+ * Resolves a host once, for all its addresses, and refuses it unless every address lies in the
+ * ranges that the policy allows. Link-local and metadata addresses are refused under any policy.
+ *
+ * @returns the checked addresses, for a connection that `createPinnedLookup()` pins to them.
+ * @throws SafeFetchRefusal for an address outside the policy, ValidationError for a host that
+ *         does not resolve.
+ */
+function resolveDestination(
+    hostname: string,
+    policy: Pick<SafeFetchPolicy, "allowPrivateNetwork" | "localRanges">
+): Promise<dns.LookupAddress[]> {
+    return resolveAllowedAddresses(hostname, getAllowedRanges(policy));
+}
+
 /** Resolves the hostname and refuses it unless every address lies in `allowedRanges`. */
 async function resolveAllowedAddresses(
     hostname: string,
@@ -353,4 +368,11 @@ async function safeFetch(url: string, options: RequestInit = {}, policy: SafeFet
     throw new Error("Too many redirects");
 }
 
-export { createPinnedLookup, safeFetch, validateHostResolution, validateUrl };
+export {
+    createPinnedLookup,
+    isPublicAddress,
+    resolveDestination,
+    safeFetch,
+    validateHostResolution,
+    validateUrl
+};

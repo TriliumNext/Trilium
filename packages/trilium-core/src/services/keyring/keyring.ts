@@ -47,7 +47,10 @@ export interface KeyringProvider {
     getDeviceStateRevision(name: string): Promise<number>;
     /** Sets an entry of device state, or removes it with `null`. */
     setDeviceState(name: string, value: string | null, guard?: WriteGuard): Promise<void>;
-    /** Removes everything, in the installation that the caller names. */
+    /**
+     * Removes everything, in the installation that the caller names, and starts another one. Then
+     * raises `KEYRING_INSTALLATION_CHANGED`, since no database opens after a reset.
+     */
     reset(installation: string): Promise<void>;
 }
 

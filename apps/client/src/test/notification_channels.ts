@@ -1,6 +1,6 @@
 import type {
     NotificationChannelListResponse, NotificationChannelReview, NotificationChannelSecretView,
-    NotificationChannelView, NotificationForwardingState
+    NotificationChannelTypeView, NotificationChannelView, NotificationForwardingState
 } from "@triliumnext/commons";
 
 /** A channel as the list route returns it: by default an enabled backend script. */
@@ -49,22 +49,26 @@ export function makeForwarding(
         isRecordReadable: true,
         recordName: "notification-deliveries.json",
         runsBackendScripts: true,
+        isKeyringLocked: false,
         ...overrides
+    };
+}
+
+/** A built-in type as the list route lists it: by default the webhook, available here. */
+export function makeType(
+    overrides: Partial<NotificationChannelTypeView> = {}
+): NotificationChannelTypeView {
+    return {
+        type: "webhook", title: "Webhook", icon: "bx bx-link", isAvailable: true, ...overrides
     };
 }
 
 export function makeList(
     channels: NotificationChannelView[],
     forwarding: Partial<NotificationForwardingState> = {},
-    isWebhookAvailable = true
+    types: NotificationChannelTypeView[] = [ makeType() ]
 ): NotificationChannelListResponse {
-    return {
-        channels,
-        forwarding: makeForwarding(forwarding),
-        types: [ {
-            type: "webhook", title: "Webhook", icon: "bx bx-link", isAvailable: isWebhookAvailable
-        } ]
-    };
+    return { channels, forwarding: makeForwarding(forwarding), types };
 }
 
 export function makeReview(
@@ -87,7 +91,7 @@ export function makeSecret(
 ): NotificationChannelSecretView {
     return {
         isSet: true,
-        version: 3,
+        version: "installation1:3",
         label: "ntfy on the NAS",
         headers: [ "Authorization" ],
         values: [ "token" ],

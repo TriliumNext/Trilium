@@ -1,4 +1,6 @@
-import type { EntityChange, WebSocketMessage } from "@triliumnext/commons";
+import type {
+    EntityChange, NotificationChannelStatus, NotificationDeliveryErrorCode, WebSocketMessage
+} from "@triliumnext/commons";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -64,18 +66,29 @@ vi.mock("../../../../services/dialog", () => ({ default: { confirm: mocks.confir
 vi.mock("../../../../services/toast", () => ({
     default: { showError: mocks.showError, showMessage: mocks.showMessage }
 }));
-// Renders on `document.body` for `portal`, as the real one does.
+// Renders on `document.body` for `portal`, and calls `onHidden` once hidden, as the real one does.
 vi.mock("../../../react/Modal", async () => {
     const { createPortal } = await import("preact");
+    const { useEffect, useRef } = await import("preact/hooks");
     return {
-        default: ({ className, show, portal, footer, onSubmit, children }: {
+        default: ({ className, show, portal, footer, onSubmit, onHidden, children }: {
             className?: string;
             show?: boolean;
             portal?: boolean;
             footer?: preact.ComponentChildren;
             onSubmit?: () => void;
+            onHidden?: () => void;
             children?: preact.ComponentChildren;
         }) => {
+            const wasShown = useRef(false);
+            useEffect(() => {
+                if (show) {
+                    wasShown.current = true;
+                } else if (wasShown.current) {
+                    wasShown.current = false;
+                    onHidden?.();
+                }
+            }, [ show ]);
             if (!show) {
                 return null;
             }
@@ -94,7 +107,7 @@ vi.mock("../../../react/Modal", async () => {
 
 import { renderInto } from "../../../../test/render";
 import {
-    makeChannel, makeList, makeReview, makeSecret, makeWebhook
+    makeChannel, makeList, makeReview, makeSecret, makeType, makeWebhook
 } from "../../../../test/notification_channels";
 import NotificationChannelsCard from "./ChannelsCard";
 
@@ -130,6 +143,33 @@ describe("the forwarding of this instance", () => {
         await settle();
         expect(bodies("POST notification-channels/resume")).toEqual([ { sendDue: false } ]);
         expect(bodies("GET notification-channels")).toHaveLength(2);
+
+        await act(async () => button(card, "send-due-notifications")?.click());
+        await settle();
+        expect(bodies("POST notification-channels/resume"))
+            .toEqual([ { sendDue: false }, { sendDue: true } ]);
+    });
+
+    it("says on the forwarding instance that its keyring is locked, with a link", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([], { isKeyringLocked: true })
+        };
+        const card = await open();
+        const line = card.querySelector(".notification-forwarding-keyring");
+        expect(line?.textContent).toContain("notification_channels.keyring_locked");
+        const link = line?.querySelector<HTMLAnchorElement>("a.tn-link");
+        expect(link?.getAttribute("href")).toBe("#root/_hidden/_options/_optionsAdvanced");
+        expect(link?.textContent).toBe("notification_channels.keyring_locked_link");
+
+        for (const forwarding of [
+            { isKeyringLocked: false },
+            { isKeyringLocked: true, isForwardingInstance: false }
+        ]) {
+            backend.state.routes = { "GET notification-channels": makeList([], forwarding) };
+            const other = await open();
+            expect(other.querySelector(".notification-forwarding-keyring"),
+                JSON.stringify(forwarding)).toBeNull();
+        }
     });
 });
 
@@ -229,6 +269,183 @@ describe("a channel", () => {
         const diagnostic = result?.querySelector(".notification-channel-diagnostic");
         expect(diagnostic?.textContent).toBe("<b>Refused</b> by the receiver");
         expect(diagnostic?.querySelector("b")).toBeNull();
+        expect(result?.querySelector(".notification-channel-test-status")).toBeNull();
+    });
+
+    it("shows the HTTP or SMTP status of a failed test send", async () => {
+        const answers = [
+            { code: "http", httpStatus: 500 },
+            { code: "auth", smtpStatus: "535 5.7.8" },
+            { code: "sent" }
+        ];
+        backend.state.routes = {
+            "GET notification-channels": makeList([ makeChannel() ]),
+            "POST notification-channels/c1/test": () => answers.shift()
+        };
+        const card = await open();
+        const testAndReadStatus = async () => {
+            await act(async () =>
+                card.querySelector<HTMLButtonElement>(".bx-paper-plane")?.click());
+            await settle();
+            const result = card.querySelector(".notification-channel-test-result");
+            expect(result).not.toBeNull();
+            return result?.querySelector(".notification-channel-test-status")?.textContent;
+        };
+
+        expect(await testAndReadStatus())
+            .toBe("notification_channels.test_status_http {\"status\":500}");
+        expect(await testAndReadStatus())
+            .toBe("notification_channels.test_status_smtp {\"status\":\"535 5.7.8\"}");
+        expect(await testAndReadStatus()).toBeUndefined();
+    });
+
+    it("names the status of a refused sign-in or of a mail server's last error", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([
+                makeChannel({ channelId: "s1", status: statusOf("auth", "535 5.7.8") }),
+                makeChannel({ channelId: "s2", status: statusOf("smtp", "550 5.1.1") }),
+                makeChannel({ channelId: "s3", status: statusOf("limit") }),
+                makeChannel({ channelId: "s4", status: statusOf("auth") })
+            ])
+        };
+        const card = await open();
+        const [ auth, smtp, limit, bare ] = rows(card).map((row) => row.textContent ?? "");
+
+        expect(auth).toContain("notification_channels.last_error_auth {\"status\":\"535 5.7.8\"}");
+        expect(smtp).toContain("notification_channels.last_error_smtp {\"status\":\"550 5.1.1\"}");
+        const lastError = (code: string) =>
+            `notification_channels.last_error {"error":"notification_channels.outcomes.${code}"}`;
+        expect(limit).toContain(lastError("limit"));
+        expect(bare).toContain(lastError("auth"));
+    });
+
+    it("says what the record holds, that a bundle cannot run, and since when it sends",
+        async () => {
+            backend.state.routes = {
+                "GET notification-channels": makeList([
+                    makeChannel({
+                        channelId: "s1", state: "found", activationId: undefined,
+                        recordHold: "pending", status: statusOf()
+                    }),
+                    makeChannel({ channelId: "s2", recordHold: "pending" }),
+                    makeChannel({
+                        channelId: "s3", recordHold: "full", isNotRunnable: true,
+                        status: { ...statusOf(), runningSince: "2026-11-27 10:00:00.000Z" }
+                    }),
+                    makeWebhook({ channelId: "w1", isAddressSet: false })
+                ])
+            };
+            const card = await open();
+            const [ disabling, enabling, full, webhook ] =
+                rows(card).map((row) => row.textContent ?? "");
+
+            expect(disabling).toContain("notification_channels.record_pending_disable");
+            expect(disabling).toContain("notification_channels.counts");
+            expect(disabling).not.toContain("notification_channels.last_error");
+            expect(enabling).toContain("notification_channels.record_pending_enable");
+            expect(full).toContain("notification_channels.record_full");
+            expect(full).toContain("notification_channels.not_runnable");
+            expect(full).toContain("notification_channels.running_since");
+            // On the forwarding instance, the line of a webhook without an address is its type's.
+            expect(webhook).toContain("notification_channels.address_unset");
+            expect(webhook).not.toContain("notification_channels.address_unset_elsewhere");
+        });
+
+    it("opens the dialog of each kind of channel, and again once it closed", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([
+                makeChannel({ channelId: "s1" }),
+                makeChannel({ channelId: "s2", state: "changed" }),
+                makeWebhook()
+            ]),
+            "GET notification-channels/s1/review": makeReview(),
+            "GET notification-channels/s2/review": makeReview(),
+            "GET notification-channels/w1/secret": makeSecret()
+        };
+        const card = await open();
+        const [ script, , webhook ] = rows(card);
+        const click = async (target: HTMLElement | null | undefined) => {
+            await act(async () => target?.click());
+            await settle();
+        };
+
+        await click(script.querySelector<HTMLButtonElement>(".bx-edit"));
+        expect(bodies("GET notification-channels/s1/review")).toHaveLength(1);
+        expect(isOnBody(card, ".modal.notification-channel-dialog")).toBe(true);
+        await click(button(card, "review-channel"));
+        expect(bodies("GET notification-channels/s2/review")).toHaveLength(1);
+
+        // A save loads the list again, and the closed dialog of the webhook opens once more.
+        await click(webhook.querySelector<HTMLButtonElement>(".bx-edit"));
+        await act(async () => document.querySelector<HTMLFormElement>(
+            ".modal.webhook-dialog form")?.requestSubmit());
+        await settle();
+        expect(document.querySelector(".modal.webhook-dialog")).toBeNull();
+        expect(bodies("GET notification-channels")).toHaveLength(2);
+        await click(webhook.querySelector<HTMLButtonElement>(".bx-edit"));
+        expect(isOnBody(card, ".modal.webhook-dialog")).toBe(true);
+    });
+
+    it("explains a refused request, and says when the list cannot be loaded", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([ makeChannel({ channelId: "s1" }) ]),
+            "DELETE notification-channels/s1/enable": () => {
+                throw JSON.stringify({ code: "rate-limit" });
+            }
+        };
+        const card = await open();
+        const [ enabled ] = card.querySelectorAll<HTMLInputElement>("input.switch-toggle");
+        await flip(enabled);
+        expect(mocks.showError).toHaveBeenCalledWith("notification_channels.refusals.rate-limit");
+        expect(card.textContent).not.toContain("notification_channels.load_failed");
+
+        backend.state.routes["GET notification-channels"] = () => {
+            throw JSON.stringify({ code: "internal" });
+        };
+        const failed = await open();
+        expect(failed.textContent).toContain("notification_channels.load_failed");
+    });
+
+    it("keeps a channel of a type that this version lacks, with no edit and no test", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([
+                makeWebhook({ channelId: "w1" }),
+                makeWebhook({ channelId: "w2" }),
+                makeChannel({
+                    channelId: "p1", kind: "built-in", type: "pager", title: "Pager",
+                    state: "enabled", isAddressSet: true
+                }),
+                makeChannel({ channelId: "u1", kind: "built-in", title: "Untyped" })
+            ], {}, [ makeType(), makeType({ type: "pager", title: "Pager" }) ]),
+            "GET notification-channels/w1/secret": makeSecret(),
+            "GET notification-channels/w2/secret": () => {
+                throw JSON.stringify({ code: "keyring-locked" });
+            }
+        };
+        const card = await open();
+        const [ readable, unreadable, unknown, untyped ] = rows(card);
+
+        expect(unknown.textContent).toContain("notification_channels.type_unknown");
+        expect(unknown.textContent).not.toContain("notification_channels.address");
+        expect(unknown.querySelector<HTMLInputElement>("input.switch-toggle")?.checked).toBe(true);
+        expect(actionsOf(unknown)).toEqual([ "bx-trash" ]);
+        expect(untyped.textContent).toContain("notification_channels.type_unknown");
+        expect(actionsOf(untyped)).toEqual([ "bx-trash" ]);
+        expect(creationButtons(card)).toEqual([ "add-webhook" ]);
+
+        // The time of an address comes from its type, and a type that the card lacks has none.
+        expect(readable.textContent).toContain("notification_channels.address_changed");
+        expect(unreadable.textContent).not.toContain("notification_channels.address_changed");
+        expect(bodies("GET notification-channels/w2/secret")).toHaveLength(1);
+        expect(bodies("GET notification-channels/p1/secret")).toHaveLength(0);
+
+        await act(async () => unknown.querySelector<HTMLButtonElement>(".bx-trash")?.click());
+        await settle();
+        expect(bodies("DELETE notification-channels/p1")).toHaveLength(1);
+
+        await act(async () => readable.querySelector<HTMLButtonElement>(".bx-edit")?.click());
+        await settle();
+        expect(isOnBody(card, ".modal.webhook-dialog")).toBe(true);
     });
 
     it("is deleted after a confirmation that shows its title as text", async () => {
@@ -276,18 +493,31 @@ describe("a channel", () => {
 });
 
 describe("the list", () => {
-    it("offers to add a webhook, or says that webhooks need a sync server", async () => {
-        backend.state.routes = { "GET notification-channels": makeList([]) };
+    it("offers to add each type that it knows and that runs here, else its hint", async () => {
+        backend.state.routes = {
+            "GET notification-channels": makeList([], {}, [
+                makeType(), makeType({ type: "pager", title: "Pager" })
+            ])
+        };
         const card = await open();
         expect(card.textContent).toContain("notification_channels.no_channels");
-        expect(button(card, "add-webhook")).not.toBeNull();
-        expect(card.querySelector(".notification-webhooks-unavailable")).toBeNull();
+        expect(creationButtons(card)).toEqual([ "add-webhook" ]);
+        expect(card.querySelector(".notification-type-unavailable")).toBeNull();
 
-        backend.state.routes = { "GET notification-channels": makeList([], {}, false) };
+        await act(async () => button(card, "add-webhook")?.click());
+        await settle();
+        expect(isOnBody(card, ".modal.webhook-dialog")).toBe(true);
+
+        backend.state.routes = {
+            "GET notification-channels": makeList([], {}, [
+                makeType({ isAvailable: false }), makeType({ type: "pager", isAvailable: false })
+            ])
+        };
         const standalone = await open();
-        expect(button(standalone, "add-webhook")).toBeNull();
-        expect(standalone.querySelector(".notification-webhooks-unavailable")?.textContent)
-            .toBe("notification_channels.webhooks_need_sync_server");
+        expect(creationButtons(standalone)).toEqual([]);
+        expect([ ...standalone.querySelectorAll(".notification-type-unavailable") ]
+            .map(({ textContent }) => textContent))
+            .toEqual([ "notification_channels.webhooks_need_sync_server" ]);
     });
 
     it("loads again once after changes that concern channels, and not after others", async () => {
@@ -344,6 +574,27 @@ function bodies(route: string) {
 
 function button(container: HTMLElement, name: string) {
     return container.querySelector<HTMLButtonElement>(`button[name="${name}"]`);
+}
+
+/** The names of the buttons of the row that adds a channel, in their order. */
+function creationButtons(container: HTMLElement) {
+    return [ ...container.querySelectorAll<HTMLButtonElement>(".tn-card-adders button") ]
+        .map((adder) => adder.name);
+}
+
+/** The status of a backend channel, by default one whose last attempt did not fail. */
+function statusOf(
+    lastErrorCode?: NotificationDeliveryErrorCode,
+    lastSmtpStatus?: string
+): NotificationChannelStatus {
+    return {
+        counts: { sent: 0, sentPublic: 0, skipped: 0, failed: 1, expired: 0, waitingForBudget: 0 },
+        lastErrorCode,
+        lastSmtpStatus,
+        runsBackendScripts: true,
+        recordHoldsActivation: true,
+        recordSequence: 1
+    };
 }
 
 /** Whether a dialog that the card opened is on `document.body`, where `portal` puts it. */

@@ -300,6 +300,36 @@ corsAllowOrigin=https://ini-cors.com
         });
     });
 
+    describe("the local network switch of the notification channels", () => {
+        it("is on by default", async () => {
+            const { default: config } = await import("./config.js");
+            expect(config.Notifications.allowLocalNetworkWebhooks).toBe(true);
+        });
+
+        it("is turned off from the INI file", async () => {
+            vi.mocked(fs.readFileSync).mockImplementation((path) => (
+                String(path).includes("config-sample.ini")
+                    ? ""
+                    : "[Notifications]\nallowLocalNetworkWebhooks=false\n"
+            ) as any);
+
+            const { default: config } = await import("./config.js");
+            expect(config.Notifications.allowLocalNetworkWebhooks).toBe(false);
+        });
+
+        it("is turned off from the environment, under its name and its alias", async () => {
+            process.env.TRILIUM_NOTIFICATIONS_ALLOW_LOCAL_NETWORK_WEBHOOKS = "false";
+            expect((await import("./config.js")).default.Notifications.allowLocalNetworkWebhooks)
+                .toBe(false);
+
+            vi.resetModules();
+            delete process.env.TRILIUM_NOTIFICATIONS_ALLOW_LOCAL_NETWORK_WEBHOOKS;
+            process.env.TRILIUM_NOTIFICATIONS_ALLOWLOCALNETWORKWEBHOOKS = "false";
+            expect((await import("./config.js")).default.Notifications.allowLocalNetworkWebhooks)
+                .toBe(false);
+        });
+    });
+
     describe("Type Transformations", () => {
         it("should correctly transform boolean values", async () => {
             process.env.TRILIUM_GENERAL_NOAUTHENTICATION = "true";

@@ -1,9 +1,12 @@
 import type { NotificationChannelPayload } from "@triliumnext/commons";
-import { getLog } from "@triliumnext/core";
+import { becca, cls, getLog, getSql } from "@triliumnext/core";
 import { initKeyring } from "@triliumnext/core/src/services/keyring/keyring.js";
 import {
     hashTemplate
 } from "@triliumnext/core/src/services/notifications/channels/body_template.js";
+import {
+    writeDefinition
+} from "@triliumnext/core/src/services/notifications/channels/records.js";
 import {
     ChannelSendError,
     type ChannelSendRequest
@@ -24,11 +27,11 @@ vi.mock("../safe_fetch.js", async (importOriginal) => {
 });
 
 import config from "../config.js";
+import { clearItems, formatVersion, loadItems, SECRETS_OWNER } from "./channel_secrets.js";
 import {
     applySecretPut,
     changeSecretEntry,
     getSecretEntry,
-    loadNotificationSecrets,
     type SecretEntryFields
 } from "./notification_secrets.js";
 import { webhookChannelType } from "./webhook.js";
@@ -60,9 +63,17 @@ let channelCount = 0;
 let keyring: MemoryKeyring;
 
 beforeAll(async () => {
+    cls.init(() => getSql().transactional(() => {
+        getSql().execute("DELETE FROM notification_channel_records");
+        getSql().execute(
+            "DELETE FROM entity_changes WHERE entityName = 'notification_channel_records'");
+    }));
+    becca.notificationChannelRecords = {};
     keyring = new MemoryKeyring();
     await keyring.setDocument("documentA");
     initKeyring(keyring);
+    clearItems();
+    await loadItems();
     server = http.createServer((request, response) => {
         lastSocket = request.socket;
         const chunks: Buffer[] = [];
@@ -113,9 +124,12 @@ describe("the webhook channel type", () => {
 
         const channelId = await addChannel({ templateHash: hashTemplate(template) });
         const entry = getSecretEntry(channelId);
+        if (!entry || entry === "unknown") {
+            throw new Error("No entry in memory.");
+        }
         expect(webhookChannelType.getAddressState(channelId)).toEqual({
-            configurationId: entry?.configurationId, templateHash: hashTemplate(template),
-            changedAt: entry?.changedAt
+            configurationId: entry.configurationId, templateHash: hashTemplate(template),
+            changedAt: entry.changedAt
         });
         expect(webhookChannelType.getAddressState("channelMissing")).toBeNull();
     });
@@ -277,7 +291,7 @@ describe("the webhook channel type", () => {
         await keyring.setDocument("documentB");
         const otherDocument = await addChannel();
         await keyring.setDocument("documentA");
-        await loadNotificationSecrets();
+        await loadItems();
 
         for (const request of [
             requestOf(withoutValue, undefined, template),
@@ -297,7 +311,7 @@ describe("the webhook channel type", () => {
             values: new Map([ [ "token", "old-value" ] ])
         });
 
-        await changeSecretEntry(channelId, 1, (current) => applySecretPut(current, {
+        await changeSecretEntry(channelId, versionOf(1), (current) => applySecretPut(current, {
             url: `${origin}/new`, headers: new Map(), values: new Map(),
             network: LOOPBACK
         }));
@@ -315,18 +329,55 @@ describe("the webhook channel type", () => {
         const channelId = await addChannel({ headers: new Map([ [ "X-Before", "before" ] ]) });
 
         const sending = webhookChannelType.send(requestOf(channelId));
-        await changeSecretEntry(channelId, 1, () => fieldsOf({ url: `${origin}/after` }));
+        await changeSecretEntry(channelId, versionOf(1),
+            () => fieldsOf({ url: `${origin}/after` }));
         await sending;
 
         expect(received[0]).toMatchObject({ url: "/hook", headers: { "x-before": "before" } });
+    });
+
+    it("answers an unknown address while the entries cannot be read, and sends nothing",
+        async () => {
+            const channelId = await addChannel();
+            await keyring.setDocument(null);
+            await keyring.setDocument("documentA");
+
+            expect(webhookChannelType.getAddressState(channelId)).toBe("unknown");
+            await expect(webhookChannelType.send(requestOf(channelId)))
+                .rejects.toMatchObject({ code: "secret" });
+            expect(received).toEqual([]);
+            await loadItems();
+            expect(webhookChannelType.getAddressState(channelId))
+                .toMatchObject({ configurationId: expect.any(String) });
+        });
+
+    it("forgets the item of a deleted channel, and of no other", async () => {
+        const deleted = await addChannel();
+        const kept = await addChannel();
+        cls.init(() => writeDefinition(deleted, {
+            v: 1, type: "webhook", title: "Hook", config: {}, isDeleted: true
+        }));
+
+        webhookChannelType.forget?.(deleted);
+        webhookChannelType.forget?.(kept);
+        await vi.waitFor(async () => expect(await keyring.has(SECRETS_OWNER, deleted)).toBe(false));
+        expect(await keyring.has(SECRETS_OWNER, kept)).toBe(true);
+        expect(getSecretEntry(deleted)).toBeNull();
+        expect(getSecretEntry(kept)).not.toBeNull();
     });
 });
 
 /** Adds a webhook entry for a new channel, to the receiver on loopback unless told otherwise. */
 async function addChannel(overrides: Partial<SecretEntryFields> = {}) {
     const channelId = `channelWebhook${++channelCount}`;
-    await changeSecretEntry(channelId, 0, () => fieldsOf(overrides));
+    cls.init(() => writeDefinition(channelId, { v: 1, type: "webhook", title: "Hook", config: {} }));
+    await changeSecretEntry(channelId, versionOf(0), () => fieldsOf(overrides));
     return channelId;
+}
+
+/** The version of an item at a revision, in the current installation of the keyring. */
+function versionOf(revision: number) {
+    return formatVersion(keyring.getStatus().installation, revision);
 }
 
 function fieldsOf(overrides: Partial<SecretEntryFields>): SecretEntryFields {
@@ -352,7 +403,9 @@ function requestOf(
         channelId,
         template,
         payload: { ...PAYLOAD, title },
-        delivery: { key: PAYLOAD.key, attempt: 1, signal }
+        delivery: {
+            key: PAYLOAD.key, attempt: 1, signal, generation: 0, startHandoff: () => undefined
+        }
     };
 }
 

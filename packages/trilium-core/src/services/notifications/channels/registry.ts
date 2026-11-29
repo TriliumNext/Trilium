@@ -9,6 +9,14 @@ import { ChannelSendError, type NotificationChannelType } from "./types.js";
 
 export type ChannelTypeLoader = () => Promise<NotificationChannelType[]>;
 
+/** What changed of the address of a built-in channel. */
+export interface AddressChange {
+    /** Whether the destination was replaced as a whole, as by a new URL of a webhook. */
+    isReplaced: boolean;
+}
+
+export type AddressListener = (channelId: string, change: AddressChange) => void;
+
 /**
  * The webhook where no host registers it: in standalone and on mobile the page's `fetch` cannot
  * keep to its policy, so the type is listed and not available.
@@ -29,7 +37,9 @@ const types = new Map<string, NotificationChannelType>([
     [ UNAVAILABLE_WEBHOOK.type, UNAVAILABLE_WEBHOOK ]
 ]);
 const loaders: ChannelTypeLoader[] = [];
-const addressListeners = new Set<(channelId: string) => void>();
+const addressListeners = new Set<AddressListener>();
+/** The generation of each channel, in this process. */
+const generations = new Map<string, number>();
 let loading: Promise<void> | null = null;
 
 export function registerChannelType(type: NotificationChannelType) {
@@ -64,25 +74,39 @@ export function getChannelTypes(): NotificationChannelType[] {
 }
 
 /**
- * Tells the channels that the address of a built-in channel changed on this instance, so that its
- * `channel` record follows the host's file and the deliveries queued for the old address end.
+ * Tells the channels that the address of a built-in channel changed on this instance, or was
+ * read again: its `channel` record follows it, the deliveries queued for an old address end, and
+ * the hold of the channel ends. Advances the generation of the channel.
  */
-export function notifyAddressChanged(channelId: string) {
+export function notifyAddressChanged(
+    channelId: string,
+    change: AddressChange = { isReplaced: false }
+) {
+    generations.set(channelId, getChannelGeneration(channelId) + 1);
     for (const listener of addressListeners) {
-        listener(channelId);
+        listener(channelId, change);
     }
 }
 
+/**
+ * The generation of a channel: one higher at every `notifyAddressChanged()` of this process. The
+ * result of an attempt of an older generation touches its delivery alone.
+ */
+export function getChannelGeneration(channelId: string) {
+    return generations.get(channelId) ?? 0;
+}
+
 /** @returns a function that removes the listener. */
-export function onAddressChanged(listener: (channelId: string) => void) {
+export function onAddressChanged(listener: AddressListener) {
     addressListeners.add(listener);
     return () => addressListeners.delete(listener);
 }
 
-/** Forgets every type and loader but the unavailable webhook, for specs. */
+/** Forgets every type, loader and generation but the unavailable webhook, for specs. */
 export function clearChannelTypes() {
     types.clear();
     types.set(UNAVAILABLE_WEBHOOK.type, UNAVAILABLE_WEBHOOK);
     loaders.length = 0;
     loading = null;
+    generations.clear();
 }

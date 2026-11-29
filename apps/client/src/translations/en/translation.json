@@ -5673,7 +5673,7 @@
     "outcomes": {
       "sent": "Sent.",
       "timeout": "The channel did not finish within 30 seconds.",
-      "refused-destination": "The address is not allowed: a private network or this machine, or plain HTTP to a public address.",
+      "refused-destination": "The channel may not connect to this address, for example one on the local network that its settings do not allow.",
       "redirect": "The receiver answered with a redirect, which a webhook does not follow.",
       "http": "The receiver answered with an error status.",
       "network": "The receiver could not be reached.",
@@ -5685,11 +5685,15 @@
       "erased": "Skipped: the notification was dismissed or replaced, or its note was deleted.",
       "disabled": "Skipped: the channel was disabled or deleted.",
       "changed": "Skipped: what the channel runs changed.",
-      "address": "Skipped: the webhook was given another address.",
+      "address": "Skipped: the channel was given another address.",
       "template": "Skipped: the body template is not the one that the credentials were entered for.",
       "protected": "Skipped: the notification is about a protected note, and the channel sends nothing about such notes.",
       "no-client": "Skipped: no tab was open to run the channel.",
-      "resume": "Skipped when forwarding resumed."
+      "resume": "Skipped when forwarding resumed.",
+      "auth": "The mail server refused the sign-in, or the channel is not signed in.",
+      "tls": "A secure connection could not be made: the server's certificate is not valid, or the server refused encryption.",
+      "smtp": "The mail server answered with an error status.",
+      "limit": "A limit of the channel or of this device holds the notification back for now."
     },
     "refusals": {
       "invalid-input": "A field has a value that is not allowed.",
@@ -5778,7 +5782,14 @@
     "entry_set": "Set",
     "entry_new": "New",
     "entry_new_value": "New value",
-    "template_needs_address": "The body template is not the one that the address was entered for. Enter the address again, with its credentials, since a template can send them to another receiver."
+    "template_needs_address": "The body template is not the one that the address was entered for. Enter the address again, with its credentials, since a template can send them to another receiver.",
+    "last_error_auth": "Last error: the mail server refused the sign-in ({{status}}).",
+    "last_error_smtp": "Last error: the mail server answered {{status}}.",
+    "test_status_http": "HTTP {{status}}",
+    "test_status_smtp": "SMTP {{status}}",
+    "type_unknown": "This kind of channel requires a newer version of Trilium.",
+    "keyring_locked": "The keyring of this device is locked, so channels that keep their address in it cannot send. Their notifications wait until the keyring is unlocked.",
+    "keyring_locked_link": "Keyring settings"
   },
   "keyring": {
     "plain_http_notice": "This page doesn't use HTTPS, so what you type here is sent unencrypted.",

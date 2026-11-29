@@ -11,6 +11,8 @@ const ENTITY_DELETE_SYNCED = "ENTITY_DELETE_SYNCED";
 const CHILD_NOTE_CREATED = "CHILD_NOTE_CREATED";
 const NOTE_CONTENT_CHANGE = "NOTE_CONTENT_CHANGED";
 const DB_INITIALIZED = "DB_INITIALIZED";
+/** The keyring started another installation while the database stayed open, as a reset does. */
+const KEYRING_INSTALLATION_CHANGED = "KEYRING_INSTALLATION_CHANGED";
 
 type EventType = string | string[];
 type EventListener = (data: any) => void;
@@ -74,5 +76,6 @@ export default {
     ENTITY_DELETE_SYNCED,
     CHILD_NOTE_CREATED,
     NOTE_CONTENT_CHANGE,
-    DB_INITIALIZED
+    DB_INITIALIZED,
+    KEYRING_INSTALLATION_CHANGED
 };

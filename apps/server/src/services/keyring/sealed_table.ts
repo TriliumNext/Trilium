@@ -7,7 +7,7 @@
  * device state beside it, and never in the database. Every call runs through one queue.
  */
 import type { KeyringLockReason, KeyringStatus } from "@triliumnext/commons";
-import { date_utils as dateUtils, getLog, getSql } from "@triliumnext/core";
+import { date_utils as dateUtils, events as eventService, getLog, getSql } from "@triliumnext/core";
 import {
     checkIdentifier,
     checkValue,
@@ -299,12 +299,14 @@ export class SealedTableKeyring implements KeyringProvider {
             this.unreadable = 0;
             try {
                 getSql().execute("DELETE FROM keyring");
+                this.tableReason = null;
             } catch (e) {
                 // Rows without a key file lock the table, as they do at the next start.
                 this.tableReason = "key-missing";
                 throw e;
+            } finally {
+                eventService.emit(eventService.KEYRING_INSTALLATION_CHANGED);
             }
-            this.tableReason = null;
             getLog().info(
                 "The keyring was reset: its items, its device state and its key are gone.");
         });

@@ -2,40 +2,41 @@
  * @module
  *
  * The secrets of the webhook channels: the URL, the headers, the signing secret and the secret
- * values of each, one item of the keyring per channel, owned by `trilium:notifications`. The checks
- * of the forwarder read the entries synchronously, so they are kept in memory after each read and
- * write, and count as absent once the keyring starts another installation.
+ * values of each, one item of the keyring per channel (`channel_secrets.ts`). An item without a
+ * `type` is a webhook's: earlier versions wrote their items so.
  */
 import {
     type NotificationChannelSecretView,
-    type NotificationErrorCode,
     type NotificationWebhookNetwork,
     WEBHOOK_MAX_HEADERS,
     WEBHOOK_MAX_VALUES,
     WEBHOOK_SECRET_MAX_BYTES
 } from "@triliumnext/commons";
-import {
-    date_utils as dateUtils,
-    events as eventService,
-    getKeyring,
-    getLog,
-    KeyringError,
-    utils
-} from "@triliumnext/core";
+import { date_utils as dateUtils, getLog, utils } from "@triliumnext/core";
 import {
     checkTemplate,
     hashTemplate
 } from "@triliumnext/core/src/services/notifications/channels/body_template.js";
 import {
-    notifyAddressChanged,
+    type AddressChange,
     registerChannelTypeLoader
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
 
 import config from "../config.js";
+import {
+    changeItem,
+    type ChannelItem,
+    getItem,
+    isVersion,
+    loadItems,
+    readItem,
+    registerItemType,
+    startItemReloads
+} from "./channel_secrets.js";
 
-/** The owner of the items of the webhooks in the keyring. Each item is named by its channel. */
-export const SECRETS_OWNER = "trilium:notifications";
+/** The type of the webhook channels, which their items name. */
+export const WEBHOOK_TYPE = "webhook";
 const PUBLIC_ONLY: NotificationWebhookNetwork = { allowPrivate: false, allowLoopback: false };
 /** The name of a secret value, the `<name>` of `{{secret.<name>}}` in a body template. */
 const VALUE_NAME = /^[A-Za-z0-9_]{1,64}$/;
@@ -54,14 +55,6 @@ const LABEL_MAX_BYTES = 1024;
 const PUT_FIELDS = new Set([
     "url", "headers", "network", "signingSecret", "values", "label", "template", "expected"
 ]);
-/** The codes of the keyring that the secret route answers as they are. */
-const KEYRING_CODES: Partial<Record<string, NotificationErrorCode>> = {
-    "stale": "stale-revision",
-    "locked": "keyring-locked",
-    "unavailable": "keyring-unavailable",
-    "too-large": "too-large",
-    "invalid-input": "invalid-input"
-};
 
 /** The entry of a channel in the keyring. */
 export interface NotificationSecretEntry {
@@ -103,28 +96,22 @@ interface StoredEntry extends Omit<SecretEntryFields, "headers" | "values"> {
     values: [ string, string ][];
 }
 
-/** The entries in memory, with the installation of the keyring that they were read in. */
-interface LoadedSecrets {
-    installation: string;
-    entries: Map<string, NotificationSecretEntry>;
-}
-
-let loaded: LoadedSecrets | null = null;
-let queue: Promise<unknown> = Promise.resolve();
+// Before any read of the items, which parses them.
+registerItemType(WEBHOOK_TYPE, { parse: parseStoredEntry });
 
 /**
  * Registers the webhook type through a loader, so that its module loads when the channels start,
- * once the entries are in memory. A database that opens later, a restored one among them, has its
- * entries read again.
+ * once the entries are in memory. A database that opens later, a restored one among them, and a
+ * new installation of the keyring have the entries read again.
  */
 export function registerWebhookChannelType() {
-    eventService.subscribe(eventService.DB_INITIALIZED, () => void reloadNotificationSecrets());
+    startItemReloads();
     registerChannelTypeLoader(async () => {
         try {
-            await loadNotificationSecrets();
+            await loadItems();
         } catch (e) {
-            getLog().error("The webhooks have no address: their secrets cannot be read from the "
-                + `keyring: ${describeError(e)}.`);
+            getLog().error("The addresses of the webhooks are unknown: their secrets cannot be "
+                + `read from the keyring: ${describeError(e)}.`);
         }
         const { webhookChannelType } = await import("./webhook.js");
         return [ webhookChannelType ];
@@ -132,52 +119,41 @@ export function registerWebhookChannelType() {
 }
 
 /**
- * Reads the entry of every channel from the keyring into memory.
- *
- * @throws NotificationError with the code of the keyring's refusal.
+ * The entry of a channel, from memory: `"unknown"` until the entries are read in the current
+ * installation of the keyring, then the entry or `null` for none.
  */
-export async function loadNotificationSecrets(): Promise<void> {
-    await enqueue(readEntries);
-}
-
-/**
- * The entry of a channel, from memory: `null` when none is set, when the entries are not read
- * yet, or when the keyring started another installation since they were read.
- */
-export function getSecretEntry(channelId: string): NotificationSecretEntry | null {
-    if (!loaded || loaded.installation !== getKeyring().getStatus().installation) {
-        return null;
-    }
-    return loaded.entries.get(channelId) ?? null;
+export function getSecretEntry(channelId: string): NotificationSecretEntry | null | "unknown" {
+    const item = getItem(channelId);
+    return item === "unknown" ? item : toEntry(item);
 }
 
 /**
  * What the secret route shows of a channel's entry: names, never a value or part of the URL.
  *
- * @throws NotificationError with the code of the keyring's refusal.
+ * @throws NotificationError `not-found` for a channel that is not a webhook, and the code of the
+ *         keyring's refusal.
  */
-export function getSecretView(channelId: string): Promise<NotificationChannelSecretView> {
-    return enqueue(async () => {
-        const { entry, version } = await readEntry(channelId);
-        const common = { version, isNetworkAllowed: isNetworkAllowed() };
-        if (!entry) {
-            return {
-                ...common, isSet: false, headers: [], values: [], hasSigningSecret: false,
-                network: PUBLIC_ONLY, templateHash: hashTemplate(undefined)
-            };
-        }
+export async function getSecretView(channelId: string): Promise<NotificationChannelSecretView> {
+    const { item, version } = await readItem(channelId, WEBHOOK_TYPE);
+    const entry = toEntry(item);
+    const common = { version, isNetworkAllowed: isNetworkAllowed() };
+    if (!entry) {
         return {
-            ...common,
-            isSet: true,
-            label: entry.label,
-            headers: [ ...entry.headers.keys() ],
-            values: [ ...entry.values.keys() ],
-            hasSigningSecret: entry.signingSecret !== undefined,
-            network: entry.network,
-            changedAt: entry.changedAt,
-            templateHash: entry.templateHash
+            ...common, isSet: false, headers: [], values: [], hasSigningSecret: false,
+            network: PUBLIC_ONLY, templateHash: hashTemplate(undefined)
         };
-    });
+    }
+    return {
+        ...common,
+        isSet: true,
+        label: entry.label,
+        headers: [ ...entry.headers.keys() ],
+        values: [ ...entry.values.keys() ],
+        hasSigningSecret: entry.signingSecret !== undefined,
+        network: entry.network,
+        changedAt: entry.changedAt,
+        templateHash: entry.templateHash
+    };
 }
 
 /**
@@ -185,7 +161,7 @@ export function getSecretView(channelId: string): Promise<NotificationChannelSec
  *
  * @throws NotificationError `invalid-input`, `too-large` or `invalid-template`.
  */
-export function parseSecretPut(body: unknown): { expected: number; change: SecretChange } {
+export function parseSecretPut(body: unknown): { expected: string; change: SecretChange } {
     if (!isPlainObject(body) || Object.keys(body).some((field) => !PUT_FIELDS.has(field))) {
         throw new NotificationError("invalid-input");
     }
@@ -208,7 +184,7 @@ export function parseSecretPut(body: unknown): { expected: number; change: Secre
  *
  * @throws NotificationError `invalid-input`.
  */
-export function parseSecretDelete(body: unknown): { expected: number } {
+export function parseSecretDelete(body: unknown): { expected: string } {
     if (!isPlainObject(body) || Object.keys(body).some((field) => field !== "expected")) {
         throw new NotificationError("invalid-input");
     }
@@ -284,48 +260,27 @@ export function applySecretPut(
 }
 
 /**
- * Changes the entry of a channel when `expected` is its version, 0 for none: writes the fields
- * that `change` returns, or removes the entry for `null`. Settles after the write, with the
- * entries in memory and the listeners of address changes notified.
+ * Changes the entry of a webhook when `expected` is its version: writes the fields that `change`
+ * returns, or removes the entry for `null`. Settles after the write, with the entries in memory
+ * and the listeners of address changes notified.
  *
  * @param change receives the entry of the open database, or `null`.
- * @throws NotificationError `stale-revision` for another version, `not-found` for a removal
- *         where no entry is set, and the code of the keyring's refusal.
+ * @param addressChange whether the change replaced the destination: a new URL.
+ * @throws NotificationError `not-found` for a channel that is not a webhook and for a removal
+ *         where no entry is set, `stale-revision` for another version, and the code of the
+ *         keyring's refusal.
  */
 export async function changeSecretEntry(
     channelId: string,
-    expected: number,
-    change: (current: NotificationSecretEntry | null) => SecretEntryFields | null
+    expected: string,
+    change: (current: NotificationSecretEntry | null) => SecretEntryFields | null,
+    addressChange?: AddressChange
 ): Promise<NotificationSecretEntry | null> {
-    const entry = await enqueue(async () => {
-        const keyring = getKeyring();
-        if (!isLoadedHere()) {
-            await readEntries();
-        }
-        const { entry: current, version } = await readEntry(channelId);
-        if (expected !== version) {
-            throw new NotificationError("stale-revision");
-        }
-        const fields = change(current);
-        if (!fields && !current) {
-            throw new NotificationError("not-found");
-        }
-        await withKeyringCodes<unknown>(() => fields
-            ? keyring.set(SECRETS_OWNER, channelId, serializeEntry(fields), { revision: version })
-            : keyring.delete(SECRETS_OWNER, channelId, { revision: version }));
-
-        const written = fields ? { ...fields, version: version + 1 } : null;
-        const entries = new Map(loaded?.entries);
-        if (written) {
-            entries.set(channelId, written);
-        } else {
-            entries.delete(channelId);
-        }
-        loaded = { installation: keyring.getStatus().installation, entries };
-        return written;
-    });
-    notifyChannels([ channelId ]);
-    return entry;
+    const item = await changeItem(channelId, WEBHOOK_TYPE, expected, (current) => {
+        const fields = change(toEntry(current));
+        return fields && toStoredEntry(fields);
+    }, addressChange);
+    return toEntry(item);
 }
 
 /** Whether the host lets a webhook reach the local network. */
@@ -333,77 +288,12 @@ export function isNetworkAllowed() {
     return config.Notifications.allowLocalNetworkWebhooks;
 }
 
-/**
- * Reads the entries again for a database that opened, and notifies the listeners of the channels
- * of both reads. A keyring that cannot be read leaves no entry in memory.
- */
-async function reloadNotificationSecrets() {
-    const before = [ ...loaded?.entries.keys() ?? [] ];
-    try {
-        await loadNotificationSecrets();
-    } catch {
-        loaded = null;
-    }
-    notifyChannels([ ...new Set([ ...before, ...loaded?.entries.keys() ?? [] ]) ]);
+/** The webhook's entry of an item, or `null` for an item of another type or none. */
+function toEntry(item: ChannelItem | null): NotificationSecretEntry | null {
+    return item?.type === WEBHOOK_TYPE ? item.entry as NotificationSecretEntry | null : null;
 }
 
-/** Reads the entry of every channel into memory, in the installation that the read starts in. */
-async function readEntries() {
-    const keyring = getKeyring();
-    const installation = keyring.getStatus().installation;
-    const entries = new Map<string, NotificationSecretEntry>();
-    for (const channelId of await withKeyringCodes(() => keyring.getNames(SECRETS_OWNER))) {
-        const { entry } = await readEntry(channelId);
-        if (entry) {
-            entries.set(channelId, entry);
-        }
-    }
-    loaded = { installation, entries };
-}
-
-/** The entry of a channel and the revision of its item, 0 for one that never existed. */
-async function readEntry(channelId: string) {
-    const keyring = getKeyring();
-    const version = await withKeyringCodes(() => keyring.getRevision(SECRETS_OWNER, channelId));
-    const text = await withKeyringCodes(() => keyring.get(SECRETS_OWNER, channelId));
-    return { entry: text === null ? null : parseStoredEntry(text, version), version };
-}
-
-function isLoadedHere() {
-    return loaded?.installation === getKeyring().getStatus().installation;
-}
-
-/** Runs the steps one at a time. A step that fails does not stop the next. */
-function enqueue<T>(step: () => Promise<T>): Promise<T> {
-    const result = queue.then(step);
-    queue = result.catch(() => undefined);
-    return result;
-}
-
-/** Runs a call of the keyring, and turns its refusal into a code of the secret route. */
-async function withKeyringCodes<T>(call: () => Promise<T>): Promise<T> {
-    try {
-        return await call();
-    } catch (e) {
-        if (e instanceof KeyringError) {
-            throw new NotificationError(KEYRING_CODES[e.code] ?? "internal");
-        }
-        throw e;
-    }
-}
-
-/** Notifies the listeners of address changes. A listener that throws does not undo the change. */
-function notifyChannels(channelIds: string[]) {
-    for (const channelId of channelIds) {
-        try {
-            notifyAddressChanged(channelId);
-        } catch {
-            getLog().error("A listener of an address change of a notification channel failed.");
-        }
-    }
-}
-
-function serializeEntry(fields: SecretEntryFields): string {
+function toStoredEntry(fields: SecretEntryFields): Record<string, unknown> {
     const stored: StoredEntry = {
         v: 1,
         url: fields.url,
@@ -416,21 +306,15 @@ function serializeEntry(fields: SecretEntryFields): string {
         changedAt: fields.changedAt,
         templateHash: fields.templateHash
     };
-    return JSON.stringify(stored);
+    return { ...stored };
 }
 
-/** Parses the value of an item. One that does not parse counts as no entry. */
-function parseStoredEntry(text: string, version: number): NotificationSecretEntry | null {
-    let stored: unknown;
-    try {
-        stored = JSON.parse(text);
-    } catch {
-        return null;
-    }
+/** Parses the value of an item. One that fails its checks counts as no entry. */
+function parseStoredEntry(stored: Record<string, unknown>, version: number) {
     if (!isStoredEntry(stored)) {
         return null;
     }
-    return {
+    const entry: NotificationSecretEntry = {
         url: stored.url,
         headers: new Map(stored.headers),
         network: {
@@ -445,6 +329,7 @@ function parseStoredEntry(text: string, version: number): NotificationSecretEntr
         templateHash: stored.templateHash,
         version
     };
+    return entry;
 }
 
 function isStoredEntry(value: unknown): value is StoredEntry {
@@ -480,11 +365,12 @@ function describeError(error: unknown) {
     return error instanceof NotificationError ? error.code : "internal";
 }
 
-function parseExpected(value: unknown): number {
-    if (!Number.isSafeInteger(value) || (value as number) < 0) {
+/** The version that the page read: an opaque text of the keyring's installation and a number. */
+function parseExpected(value: unknown): string {
+    if (!isVersion(value)) {
         throw new NotificationError("invalid-input");
     }
-    return value as number;
+    return value;
 }
 
 /** An `https` or `http` URL without a fragment or credentials, as `URL` writes it. */

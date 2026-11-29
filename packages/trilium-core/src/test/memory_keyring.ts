@@ -1,5 +1,6 @@
 import type { KeyringLockReason, KeyringStatus } from "@triliumnext/commons";
 
+import events from "../services/events.js";
 import {
     checkIdentifier,
     checkValue,
@@ -188,6 +189,7 @@ export class MemoryKeyring implements KeyringProvider {
             this.entries.clear();
             this.lockReason = null;
             this.installation = randomString(16);
+            events.emit(events.KEYRING_INSTALLATION_CHANGED);
         });
     }
 

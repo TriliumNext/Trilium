@@ -18,7 +18,7 @@
     }
 
     :is(.notification-forwarding-off, .notification-forwarding-record,
-        .notification-forwarding-pause) .admonition {
+        .notification-forwarding-keyring, .notification-forwarding-pause) .admonition {
         margin-bottom: 0;
     }
 
@@ -77,7 +77,8 @@
         flex: 1 1 auto;
     }
 
-    .notification-channel-test-code {
+    .notification-channel-test-code,
+    .notification-channel-test-status {
         margin-inline-start: .5em;
     }
 

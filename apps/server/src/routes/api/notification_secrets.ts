@@ -3,7 +3,8 @@
  *
  * The secret route of a webhook channel, served on the forwarding instance only: `GET` returns
  * the names of what is set, and `PUT` and `DELETE` change the channel's item of the keyring, with
- * the signed-in session alone. The body of a refusal is its code alone.
+ * the signed-in session alone. A channel that does not exist or is not a webhook is `not-found`.
+ * The body of a refusal is its code alone.
  */
 import type { NotificationErrorBody, NotificationErrorCode } from "@triliumnext/commons";
 import { getLog, sql_init as sqlInit, utils } from "@triliumnext/core";
@@ -40,12 +41,16 @@ function getSecret(req: ChannelRequest) {
     return answer(req, () => getSecretView(req.params.channelId));
 }
 
-/** `{ url?, headers?, network?, signingSecret?, values?, label?, template?, expected }`. */
+/**
+ * `{ url?, headers?, network?, signingSecret?, values?, label?, template?, expected }`. A new URL
+ * replaces the destination, which the bell then reports for an enabled channel.
+ */
 function putSecret(req: ChannelRequest) {
     return answer(req, async () => {
         const { expected, change } = parseSecretPut(req.body);
         await changeSecretEntry(req.params.channelId, expected,
-            (current) => applySecretPut(current, change));
+            (current) => applySecretPut(current, change),
+            { isReplaced: change.url !== undefined });
         return await getSecretView(req.params.channelId);
     });
 }
