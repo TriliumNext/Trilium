@@ -52,6 +52,7 @@ export function getDataDirs(TRILIUM_DATA_DIR: string) {
         RESOURCES_DIR: process.env.TRILIUM_RESOURCES_DIR || pathJoin(TRILIUM_DATA_DIR, "resources")
     } as const;
 
+    checkContainerDocument(dataDirs);
     createDirIfNotExisting(dataDirs.TMP_DIR, TRILIUM_DATA_DIR);
     checkExistingEntries(dataDirs);
 
@@ -109,6 +110,266 @@ function checkExistingEntries(dataDirs: ReturnType<typeof getDataDirs>) {
             : [ "To fix this, give the user running Trilium full control of the data directory and everything in it." ]),
         ...containerHint()
     ].join("\n"));
+}
+
+/**
+ * Guards the document of a container against the two ways a volume can miss it. When the document
+ * is missing but a directory on another mount holds one, the volume is mounted on another path, and
+ * startup stops instead of creating an empty document. When the document is on the container's own
+ * filesystem or on tmpfs, it is deleted with the container, so the logs say so at every start.
+ * Outside a container, `TRILIUM_DATA_DIR` naming a new directory is a deliberate setup.
+ */
+function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_PATH: string; BACKUP_DIR: string }) {
+    if (!isInContainer()) {
+        return;
+    }
+
+    const mounts = readMountTable();
+    const documentPath = realPath(dataDirs.DOCUMENT_PATH);
+    const documentDir = realPath(dirname(documentPath));
+    const documentMount = mounts.find(documentDir);
+    const appDataDir = getPlatformAppDataDir(os.platform(), process.env.APPDATA);
+    const oldPathDir = appDataDir ? pathJoin(appDataDir, DIR_NAME) : undefined;
+    const defaultDirs = [ pathJoin(os.homedir(), DIR_NAME), ...(oldPathDir ? [ oldPathDir ] : []) ];
+    const other = findOtherDocument(documentDir, documentMount, defaultDirs, mounts);
+
+    const onAnotherMount = documentMount && other?.mount && documentMount.id !== other.mount.id;
+    if (other && onAnotherMount && !fs.existsSync(documentPath)) {
+        stopStartup(banner("TRILIUM DID NOT START: YOUR DOCUMENT IS ON ANOTHER PATH", [
+            `There is no document at ${documentPath}, but ${other.dir} holds one, on another mount.`,
+            "Starting would create a new, empty document instead of opening your notes.",
+            ...(other.dir === oldPathDir ? [
+                "",
+                `Docker images up to v0.105 also found a volume mounted at ${other.dir};`,
+                "newer images do not. If you used v0.106 to v0.108 with this mount, the notes you wrote",
+                "with them were stored inside that container, not on the volume. If the old container",
+                "still exists (docker ps -a), stop it and copy the directory holding its document out",
+                "before removing it:",
+                "  docker stop <old container>",
+                `  docker cp <old container>:${documentDir} ./trilium-data-recent`
+            ] : []),
+            "",
+            `To fix this, mount the directory that holds your document at ${documentDir}:`,
+            `  -v /path/on/host:${documentDir}`,
+            "Or point Trilium at the directory it is in now:",
+            process.env.TRILIUM_DOCUMENT_PATH
+                ? `  -e TRILIUM_DOCUMENT_PATH=${pathJoin(other.dir, "document.db")}`
+                : `  -e TRILIUM_DATA_DIR=${other.dir}`,
+            "",
+            `To start a new document anyway, stop Trilium and move every file in ${other.dir}`,
+            "elsewhere together: document.db-wal can hold changes that document.db does not have yet."
+        ]));
+    }
+
+    if (!documentMount || documentMount.kind === "volume") {
+        return;
+    }
+
+    if (mounts.find(documentPath)?.id === documentPath) {
+        console.warn(banner("WARNING: PART OF YOUR NOTES IS NOT ON A VOLUME", [
+            `${documentPath} is mounted on its own, but SQLite keeps document.db-wal next to it, in`,
+            `${documentDir}, which is inside this container. Changes not yet written back to document.db`,
+            "are lost if the container is recreated without a clean stop, as is everything else in that",
+            "directory.",
+            "",
+            "To fix this, mount the directory that holds document.db instead of the file:",
+            `  -v /path/on/host:${documentDir}`
+        ]));
+        return;
+    }
+
+    const usedVolumeDir = other?.mount?.kind === "volume" ? other.dir : undefined;
+    const unusedVolumeDir = usedVolumeDir
+        ?? defaultDirs.find((dir) => dir !== documentDir && fs.existsSync(dir)
+            && mounts.find(dir)?.kind === "volume");
+    const inMemory = documentMount.kind === "memory";
+    console.warn(banner("WARNING: YOUR NOTES ARE NOT ON A VOLUME AND WILL BE LOST", [
+        ...(inMemory ? [
+            `Trilium keeps its document in ${documentDir}, which ${documentMount.id === documentDir
+                ? "is" : `is on ${documentMount.id},`} a tmpfs mount:`,
+            "its files are kept in memory only and are lost when the container stops."
+        ] : [
+            `Trilium keeps its document in ${documentDir}, which is not on a volume, so it is`,
+            "stored inside this container and is deleted when the container is recreated, for",
+            "example by pulling a new image."
+        ]),
+        "",
+        ...describeUnusedVolume(usedVolumeDir, unusedVolumeDir, inMemory),
+        ...(inMemory ? [
+            "If you have notes to keep, save them before the container stops, which clears that",
+            "directory. docker cp cannot read a tmpfs mount, so make a backup in Trilium",
+            "(Options > Backup > Backup now), which writes one consistent file, and copy it out:",
+            `  docker exec <this container> tar -C ${dataDirs.BACKUP_DIR} -cf - . > trilium-backup.tar`,
+            "",
+            `Then mount an empty volume at ${documentDir}:`,
+            `  -v /path/on/host:${documentDir}`,
+            "and on Trilium's setup screen, choose Restore from backup and pick the file unpacked",
+            "from trilium-backup.tar, a .db or a .tnbackup file (with compression or encryption on)."
+        ] : [
+            "If you have notes to keep, stop the container (do not remove it) and copy that whole",
+            "directory out first, so document.db and document.db-wal are copied together:",
+            "  docker stop <this container>",
+            `  docker cp <this container>:${documentDir} ./trilium-data-recent`,
+            "",
+            unusedVolumeDir
+                ? `Then mount that volume at ${documentDir} instead:`
+                : `Then mount a volume at ${documentDir}:`,
+            `  -v /path/on/host:${documentDir}`
+        ])
+    ]));
+}
+
+/** Says which volume the document could have been on, if any. */
+function describeUnusedVolume(
+    usedVolumeDir: string | undefined, unusedVolumeDir: string | undefined, inMemory: boolean
+) {
+    if (usedVolumeDir) {
+        return [ `${usedVolumeDir} is on a volume and holds an older document that Trilium does not use.` ];
+    }
+    if (unusedVolumeDir) {
+        return [ `A volume is mounted at ${unusedVolumeDir}, which Trilium does not use.` ];
+    }
+    return inMemory ? [] : [ "No volume is mounted at that directory or above it." ];
+}
+
+/**
+ * Returns a directory other than `documentDir` that holds a document: a default data directory,
+ * or one at or directly under a mount point, which is where a volume holds one. One on another
+ * mount than `documentMount` comes first, since a document on the same mount cannot be a volume
+ * mounted on the wrong path.
+ */
+function findOtherDocument(
+    documentDir: string, documentMount: Mount | undefined, defaultDirs: string[], mounts: MountTable
+) {
+    const mountDirs = mounts.points.flatMap((point) => [ point, pathJoin(point, DIR_NAME) ]);
+    const found = [ ...defaultDirs, ...mountDirs ]
+        .map(realPath)
+        .filter((dir) => dir !== documentDir && fs.existsSync(pathJoin(dir, "document.db")))
+        .map((dir) => ({ dir, mount: mounts.find(dir) }));
+    return found.find(({ mount }) => mount?.id !== documentMount?.id) ?? found.at(0);
+}
+
+interface Mount {
+    /** The mount point, or the device number when `/proc/self/mountinfo` cannot be read. */
+    id: string;
+    /**
+     * `root` for the container's own filesystem, deleted with the container; `memory` for tmpfs,
+     * lost when it stops; `volume` for anything else.
+     */
+    kind: "root" | "memory" | "volume";
+}
+
+interface MountTable {
+    /** The mount points other than `/`, empty when `/proc/self/mountinfo` cannot be read. */
+    points: string[];
+    /** Returns the mount holding `path`, or `undefined` when that cannot be told. */
+    find(path: string): Mount | undefined;
+}
+
+const VOLATILE_FILESYSTEMS = new Set([ "tmpfs", "ramfs" ]);
+
+/**
+ * Reads the mounts of this process from `/proc/self/mountinfo`, which names a bind mount even
+ * when it comes from the same filesystem as the root. Without it, a path counts as being on
+ * another mount when its device differs from the root's, which Docker's vfs storage driver defeats.
+ */
+function readMountTable(): MountTable {
+    let mounts: ReturnType<typeof parseMountInfo>;
+    try {
+        mounts = parseMountInfo(fs.readFileSync("/proc/self/mountinfo", "utf8"));
+    } catch {
+        const rootDevice = getDevice("/");
+        return {
+            points: [],
+            find(path) {
+                const device = getDevice(realPath(path));
+                if (device === undefined || rootDevice === undefined) {
+                    return undefined;
+                }
+                return { id: `device ${device}`, kind: device === rootDevice ? "root" : "volume" };
+            }
+        };
+    }
+
+    return {
+        points: mounts.map(({ point }) => point).filter((point) => point !== "/"),
+        find(path) {
+            const target = realPath(path);
+            let found: (typeof mounts)[number] | undefined;
+            // A later entry for the same mount point is mounted over the earlier one.
+            for (const mount of mounts) {
+                if (isWithin(target, mount.point) && (!found || mount.point.length >= found.point.length)) {
+                    found = mount;
+                }
+            }
+            return found && { id: found.point, kind: getMountKind(found) };
+        }
+    };
+}
+
+/**
+ * Parses `/proc/self/mountinfo` into mount points and filesystem types. The mount point is the
+ * fifth field and the filesystem type the first after the ` - ` separator; the kernel escapes
+ * space, tab, newline and backslash in paths as three octal digits.
+ */
+export function parseMountInfo(text: string) {
+    const mounts: { point: string; fsType: string }[] = [];
+    for (const line of text.split("\n")) {
+        const [ fields, separated ] = line.split(" - ");
+        const point = fields.split(" ")[4];
+        const fsType = separated?.split(" ")[0];
+        if (point && fsType) {
+            mounts.push({
+                point: point.replace(/\\([0-7]{3})/g,
+                    (_, code: string) => String.fromCharCode(parseInt(code, 8))),
+                fsType
+            });
+        }
+    }
+    return mounts;
+}
+
+function getMountKind({ point, fsType }: { point: string; fsType: string }): Mount["kind"] {
+    if (point === "/") {
+        return "root";
+    }
+    return VOLATILE_FILESYSTEMS.has(fsType) ? "memory" : "volume";
+}
+
+function isWithin(path: string, dir: string) {
+    return dir === "/" || path === dir || path.startsWith(`${dir}/`);
+}
+
+/** Resolves symlinks in `path`, which might not exist yet, in which case it is returned as is. */
+function realPath(path: string) {
+    try {
+        return fs.realpathSync(path);
+    } catch {
+        return path;
+    }
+}
+
+function getDevice(path: string) {
+    try {
+        return fs.statSync(path).dev;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Frames `lines` under `title` so the message stands out in container logs full of request lines. */
+function banner(title: string, lines: string[]) {
+    const rule = "!".repeat(96);
+    return [ rule, `!!! ${title}`, rule, "", ...lines, "", rule ].join("\n");
+}
+
+/**
+ * Whether Trilium runs in a container: Docker and Podman create these files, and Kubernetes,
+ * whose containerd runtime creates neither, sets `KUBERNETES_SERVICE_HOST` in every pod.
+ */
+function isInContainer() {
+    return fs.existsSync("/.dockerenv") || fs.existsSync("/run/.containerenv")
+        || !!process.env.KUBERNETES_SERVICE_HOST;
 }
 
 export function getPlatformAppDataDir(platform: ReturnType<typeof os.platform>, ENV_APPDATA_DIR: string | undefined = process.env.APPDATA) {
