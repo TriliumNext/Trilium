@@ -21,6 +21,11 @@ export interface ExecOpts {
     };
     timeout: number;
     body?: string | {};
+    /**
+     * `bytes` resolves to the response body as a `Uint8Array`, or to `null` for a 404, instead of
+     * parsing it as JSON. Any other non-2xx status rejects, as it does for JSON.
+     */
+    responseType?: "json" | "bytes";
 }
 
 /** What a resource fetch is allowed to cost, and what it asks for. */

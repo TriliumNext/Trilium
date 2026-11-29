@@ -1,4 +1,4 @@
-import type { EntityChange, EntityChangeRecord, EntityRow } from "@triliumnext/commons";
+import { EMPTY_BLOB_ID, type EntityChange, type EntityChangeRecord, type EntityRow } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import appInfo from "./app_info.js";
@@ -54,6 +54,13 @@ export const MAX_SECTOR_RESYNC_ATTEMPTS = 3;
 export const MAX_SYNC_ROUNDS = 50;
 
 /**
+ * Blobs larger than this many bytes are left out of pulls and downloaded afterwards, as raw bytes,
+ * by {@link downloadDeferredBlobs}. Below it, a request per blob costs more than the base64 the
+ * blob carries inline.
+ */
+export const DEFERRED_BLOB_THRESHOLD = 32 * 1024;
+
+/**
  * The diverged sectors of the most recent unresolvable-divergence notification, so the same toast
  * isn't raised for the rest of the session: sync retries every minute and a divergence sync cannot
  * fix keeps failing every time. Cleared once a sync converges, so a divergence that returns later
@@ -84,7 +91,8 @@ interface SyncContext {
 
 async function sync() {
     try {
-        return await syncMutexService.doExclusively(async () => {
+        let lastSyncContext: SyncContext | null = null;
+        const result = await syncMutexService.doExclusively(async () => {
             if (!syncOptions.isSyncSetup()) {
                 return { success: false, errorCode: "NOT_CONFIGURED", message: "Sync not configured" };
             }
@@ -110,6 +118,7 @@ async function sync() {
                 }
 
                 const syncContext = await login();
+                lastSyncContext = syncContext;
 
                 await pushChanges(syncContext);
 
@@ -153,6 +162,13 @@ async function sync() {
                 success: true
             };
         });
+
+        if (result.success && lastSyncContext) {
+            // Outside the mutex: a download can take minutes, and local changes keep syncing meanwhile.
+            void downloadDeferredBlobs(lastSyncContext);
+        }
+
+        return result;
     } catch (e: any) {
         // we're dynamically switching whether we're using proxy or not based on whether we encountered error with the current method
         proxyToggle = !proxyToggle;
@@ -438,10 +454,77 @@ async function pullChangeBatches(syncContext: SyncContext) {
     log.info("Finished pull");
 }
 
+/** Deferred blobs the sync server answered 404 for, which this process does not ask for again. */
+const unavailableBlobIds = new Set<string>();
+let deferredBlobDownloadRunning = false;
+
+/**
+ * Downloads, one at a time, the content of the blobs that pulls stubbed because of
+ * `deferBlobsOver`, from `GET /api/sync/blobs/:blobId` as raw bytes.
+ *
+ * The stubs themselves are the work list (empty content under a `blobId` that is not
+ * `EMPTY_BLOB_ID`), so an interrupted download resumes after a restart. A blob is never changed
+ * under the same `blobId`, so the content is written without an entity change, and only into a row
+ * that is still a stub. A device with a blob size limit never asks for deferral, and its stubs
+ * stay stubs.
+ */
+async function downloadDeferredBlobs(syncContext: SyncContext) {
+    if (deferredBlobDownloadRunning || getMaxBlobContentSize() > 0) {
+        return;
+    }
+    deferredBlobDownloadRunning = true;
+
+    const log = getLog();
+    const startTime = Date.now();
+    let downloadedCount = 0;
+    let downloadedBytes = 0;
+
+    try {
+        const blobIds = getSql()
+            .getColumn<string>("SELECT blobId FROM blobs WHERE LENGTH(content) = 0 AND blobId != ?", [ EMPTY_BLOB_ID ])
+            .filter((blobId) => !unavailableBlobIds.has(blobId));
+
+        if (blobIds.length === 0) {
+            return;
+        }
+
+        log.info(`Downloading ${blobIds.length} deferred blob(s).`);
+
+        for (const blobId of blobIds) {
+            const timeout = syncOptions.getSyncTimeout();
+            const content = await timeLimit(request.exec<Uint8Array | null>({
+                method: "GET",
+                url: `${syncOptions.getSyncServerHost()}/api/sync/blobs/${encodeURIComponent(blobId)}`,
+                cookieJar: syncContext.cookieJar,
+                timeout,
+                proxy: proxyToggle ? syncOptions.getSyncProxy() : null,
+                responseType: "bytes"
+            }), timeout);
+
+            if (!content) {
+                unavailableBlobIds.add(blobId);
+                continue;
+            }
+
+            getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ? AND LENGTH(content) = 0", [ content, blobId ]);
+            downloadedCount++;
+            downloadedBytes += content.byteLength;
+        }
+    } catch (e: unknown) {
+        log.info(`Stopped downloading deferred blobs, the rest follow after the next sync: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+        deferredBlobDownloadRunning = false;
+
+        if (downloadedCount > 0) {
+            log.info(`Downloaded ${downloadedCount} deferred blob(s) (~${Math.round(downloadedBytes / 1_048_576)} MB) in ${Date.now() - startTime}ms.`);
+        }
+    }
+}
+
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number): Promise<ChangesResponse> {
     const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
     const changesUri = `/api/sync/changed?instanceId=${getInstanceId()}&lastEntityChangeId=${cursor}&logMarkerId=${logMarkerId}`
-        + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : "");
+        + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : `&deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`);
 
     const resp = await syncRequest<ChangesResponse>(syncContext, "GET", changesUri);
     if (!resp) {

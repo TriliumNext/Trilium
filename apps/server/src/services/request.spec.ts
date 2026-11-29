@@ -265,6 +265,28 @@ describe("NodeRequestProvider.exec", () => {
         expect(getLogMock.error).toHaveBeenCalled();
     });
 
+    it("resolves raw bytes for 200 and null for 404 in bytes mode, and still rejects other statuses", async () => {
+        const answer = (status: number, message: string, body: Buffer) => {
+            state.onEnd = (req) => {
+                const res = makeResponse(status, message);
+                req.triggerResponse(res);
+                res.emitData(body.subarray(0, 2));
+                res.emitData(body.subarray(2));
+                res.emitEnd();
+            };
+        };
+
+        answer(200, "OK", Buffer.from([ 0, 255, 123, 34 ]));
+        const bytes = await provider.exec<Uint8Array>(baseOpts({ responseType: "bytes" }));
+        expect([ ...bytes ]).toEqual([ 0, 255, 123, 34 ]);
+
+        answer(404, "Not Found", Buffer.from("missing"));
+        expect(await provider.exec(baseOpts({ responseType: "bytes" }))).toBeNull();
+
+        answer(500, "Internal Server Error", Buffer.from('{"message":"boom"}'));
+        await expect(provider.exec(baseOpts({ responseType: "bytes" }))).rejects.toThrow(/500 Internal Server Error boom/);
+    });
+
     it("rejects non-2xx responses using the JSON error message", async () => {
         state.onEnd = (req) => {
             const res = makeResponse(400, "Bad Request");

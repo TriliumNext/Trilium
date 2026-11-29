@@ -85,6 +85,21 @@ describe("FetchRequestProvider.exec", () => {
         expect(lastInit(spy).body).toBe("raw");
     });
 
+    it("resolves raw bytes for 200 and null for 404 in bytes mode, and still throws for other statuses", async () => {
+        const opts = { method: "GET", url: `${location.origin}/x`, responseType: "bytes" } as ExecOpts;
+
+        mockFetch({ status: 200, arrayBuffer: async () => new Uint8Array([ 0, 255, 7 ]).buffer });
+        expect([ ...await provider.exec<Uint8Array>(opts) ]).toEqual([ 0, 255, 7 ]);
+
+        vi.restoreAllMocks();
+        mockFetch({ status: 404, text: async () => "missing" });
+        expect(await provider.exec(opts)).toBeNull();
+
+        vi.restoreAllMocks();
+        mockFetch({ status: 500, text: async () => JSON.stringify({ message: "boom" }) });
+        await expect(provider.exec(opts)).rejects.toThrow("boom");
+    });
+
     it("throws with the JSON error message for non-2xx responses", async () => {
         mockFetch({ status: 500, text: async () => JSON.stringify({ message: "boom" }) });
         await expect(provider.exec({ method: "GET", url: `${location.origin}/x` } as ExecOpts))

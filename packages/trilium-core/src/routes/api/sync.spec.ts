@@ -393,6 +393,42 @@ describe("Sync API (core)", () => {
             sql.execute("DELETE FROM blobs WHERE blobId = 'routeblob1'");
         });
 
+        it("defers blobs larger than deferBlobsOver, combined with maxBlobContentSize by the smaller limit", async () => {
+            const sql = getSql();
+            const maxId = sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
+
+            sql.execute(
+                "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('deferblob1', ?, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+                [ "d".repeat(100) ]
+            );
+            sql.execute(
+                `INSERT INTO entity_changes (id, entityName, entityId, hash, isErased, changeId, componentId, instanceId, isSynced, utcDateChanged)
+                 VALUES (?, 'blobs', 'deferblob1', 'deferhash', 0, 'deferchg', 'cmp', 'OTHER', 1, '2020-01-01T00:00:00.000Z')`,
+                [maxId + 1]
+            );
+
+            type Resp = { entityChanges: { entityChange: EntityChange; entity?: { content?: string } }[] };
+            const contentFor = async (query: Record<string, string>) => {
+                const res = await api.get<Resp>("/api/sync/changed", {
+                    query: { instanceId: "CLIENTX", lastEntityChangeId: String(maxId), ...query }
+                });
+                const record = res.body.entityChanges.find((r) => r.entityChange.entityId === "deferblob1");
+                expect(record?.entityChange.hash).toBe("deferhash");
+                return record?.entity?.content;
+            };
+
+            expect(await contentFor({ deferBlobsOver: "50" })).toBe("");
+            expect(await contentFor({ deferBlobsOver: "100" })).not.toBe("");
+            expect(await contentFor({ deferBlobsOver: "50", maxBlobContentSize: "200" })).toBe("");
+            expect(await contentFor({ deferBlobsOver: "200", maxBlobContentSize: "50" })).toBe("");
+            for (const bad of [ "0", "-1", "abc" ]) {
+                expect(await contentFor({ deferBlobsOver: bad })).not.toBe("");
+            }
+
+            sql.execute("DELETE FROM entity_changes WHERE id = ?", [maxId + 1]);
+            sql.execute("DELETE FROM blobs WHERE blobId = 'deferblob1'");
+        });
+
         it("getEntityChangeRecords stops accumulating once the response byte cap is reached", () => {
             const sql = getSql();
             const maxId = sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
@@ -415,6 +451,33 @@ describe("Sync API (core)", () => {
 
             sql.execute("DELETE FROM entity_changes WHERE id BETWEEN ? AND ?", [maxId + 1, maxId + 3]);
             for (let i = 0; i < 3; i++) sql.execute("DELETE FROM options WHERE name = ?", [`cap_opt_${i}`]);
+        });
+    });
+
+    describe("getBlob (GET /api/sync/blobs/:blobId)", () => {
+        it("returns the stored content as raw bytes, and 404 for a missing or empty blob", async () => {
+            const sql = getSql();
+            const binary = new Uint8Array([ 0, 1, 2, 250, 255 ]);
+            const insert = "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')";
+            sql.execute(insert, [ "rawblobtext", "héllo" ]);
+            sql.execute(insert, [ "rawblobbin", binary ]);
+            sql.execute(insert, [ "rawblobstub", "" ]);
+
+            try {
+                const text = await api.get<unknown>("/api/sync/blobs/rawblobtext");
+                expect(text.status).toBe(200);
+                expect(text.headers["Content-Type"]).toBe("application/octet-stream");
+                expect(Buffer.from(text.body as string).toString("utf8")).toBe("héllo");
+
+                const bin = await api.get<unknown>("/api/sync/blobs/rawblobbin");
+                expect(bin.status).toBe(200);
+                expect([ ...(bin.body as Uint8Array) ]).toEqual([ ...binary ]);
+
+                expect((await api.get("/api/sync/blobs/rawblobstub")).status).toBe(404);
+                expect((await api.get("/api/sync/blobs/rawblobmissing")).status).toBe(404);
+            } finally {
+                sql.execute("DELETE FROM blobs WHERE blobId IN ('rawblobtext', 'rawblobbin', 'rawblobstub')");
+            }
         });
     });
 

@@ -50,6 +50,13 @@ describe("BridgedRequestProvider.exec", () => {
         await expect(promise).resolves.toEqual({ ok: true });
     });
 
+    it("refuses a bytes response without posting a request", async () => {
+        const provider = new BridgedRequestProvider();
+        await expect(provider.exec({ method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes" } as ExecOpts))
+            .rejects.toThrow(/not supported over the native request bridge/);
+        expect(postSpy).not.toHaveBeenCalled();
+    });
+
     it("returns null for an empty 204 body", async () => {
         const provider = new BridgedRequestProvider();
         const promise = provider.exec({ method: "GET", url: "http://x" } as ExecOpts);

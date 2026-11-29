@@ -55,6 +55,10 @@ export default class FetchRequestProvider implements RequestProvider {
             });
             headersReceived = { status: response.status, afterMs: Date.now() - startTime };
 
+            if (opts.responseType === "bytes" && (response.status === 200 || response.status === 404)) {
+                return (response.status === 200 ? new Uint8Array(await response.arrayBuffer()) : null) as T;
+            }
+
             if ([200, 201, 204].includes(response.status)) {
                 const text = await response.text();
                 return text.trim() ? JSON.parse(text) : null as T;

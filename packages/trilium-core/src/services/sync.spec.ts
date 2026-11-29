@@ -16,7 +16,7 @@ import { type ExecOpts, initRequest, type RequestProvider } from "./request.js";
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
-import syncService, { estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, serializeSyncRequestBody } from "./sync.js";
+import syncService, { DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, serializeSyncRequestBody } from "./sync.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { encodeBase64 } from "./utils/binary.js";
@@ -40,12 +40,14 @@ interface FakeConfig {
     check?: CheckResponse[];
     onCheck?: (callIndex: number) => void;
     onChanged?: (callIndex: number) => void;
+    /** Raw content served by `/api/sync/blobs/:blobId`; a blob absent here answers 404. */
+    blobs?: Record<string, Uint8Array | Error>;
 }
 
 let config: FakeConfig = {};
 let changedIdx = 0;
 let checkIdx = 0;
-const requestLog: Array<{ method: string; url: string; body?: ExecOpts["body"] }> = [];
+const requestLog: Array<{ method: string; url: string; body?: ExecOpts["body"]; responseType?: ExecOpts["responseType"] }> = [];
 
 /** The entity IDs actually sent to the sync server, across every push of the run. */
 const pushedEntityIds = () => requestLog
@@ -56,10 +58,14 @@ const pushedEntityIds = () => requestLog
 
 const fakeRequest: RequestProvider = fakeRequestProvider({
     exec: (<T,>(opts: ExecOpts): Promise<T> => {
-        requestLog.push({ method: opts.method, url: opts.url, body: opts.body });
+        requestLog.push({ method: opts.method, url: opts.url, body: opts.body, responseType: opts.responseType });
         const url = opts.url;
         const reply = (value: unknown) => Promise.resolve(value as T);
 
+        if (url.includes("/api/sync/blobs/")) {
+            const blob = config.blobs?.[url.split("/api/sync/blobs/")[1]];
+            return blob instanceof Error ? Promise.reject(blob) : reply(blob ?? null);
+        }
         if (url.includes("/api/login/sync")) {
             if (config.loginThrows) return Promise.reject(config.loginThrows);
             if (config.login === null) return reply(undefined);
@@ -432,6 +438,7 @@ describe("sync service", () => {
         const changedUrls = requestLog.filter((r) => r.url.includes("/api/sync/changed")).map((r) => r.url);
         expect(changedUrls.length).toBeGreaterThan(0);
         expect(changedUrls.every((u) => u.includes("maxBlobContentSize=1048576"))).toBe(true);
+        expect(changedUrls.some((u) => u.includes("deferBlobsOver"))).toBe(false);
 
         cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
     });
@@ -448,6 +455,78 @@ describe("sync service", () => {
         const changedUrls = requestLog.filter((r) => r.url.includes("/api/sync/changed")).map((r) => r.url);
         expect(changedUrls.length).toBeGreaterThan(0);
         expect(changedUrls.some((u) => u.includes("maxBlobContentSize"))).toBe(false);
+        expect(changedUrls.every((u) => u.includes(`deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`))).toBe(true);
+    });
+
+    describe("deferred blobs", () => {
+        const stubIds = [ "deferredA", "deferredB", "deferredGone" ];
+        const blobRequests = () => requestLog.filter((r) => r.url.includes("/api/sync/blobs/"));
+        const storedContent = (blobId: string) =>
+            getSql().getValue<string | Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]);
+
+        beforeEach(() => {
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
+            for (const blobId of stubIds) {
+                getSql().execute(
+                    "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+                    [ blobId ]
+                );
+            }
+        });
+
+        afterEach(() => {
+            getSql().execute(`DELETE FROM blobs WHERE blobId IN (${stubIds.map(() => "?").join(",")})`, stubIds);
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
+        });
+
+        it("downloads them one at a time as bytes after a converged sync, skipping one the server no longer has", async () => {
+            const contentA = new Uint8Array([ 1, 2, 3 ]);
+            const contentB = new Uint8Array([ 4, 5 ]);
+            let inFlight = 0;
+            let maxInFlight = 0;
+            config.blobs = { deferredA: contentA, deferredB: contentB };
+            const exec = fakeRequest.exec;
+            vi.spyOn(fakeRequest, "exec").mockImplementation(async <T,>(opts: ExecOpts) => {
+                if (!opts.url.includes("/api/sync/blobs/")) {
+                    return exec<T>(opts);
+                }
+                maxInFlight = Math.max(maxInFlight, ++inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                inFlight--;
+                return exec<T>(opts);
+            });
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests()).toHaveLength(3));
+            await vi.waitFor(() => expect([ ...storedContent("deferredB") as Uint8Array ]).toEqual([ 4, 5 ]));
+            expect([ ...storedContent("deferredA") as Uint8Array ]).toEqual([ 1, 2, 3 ]);
+            expect(storedContent("deferredGone")).toBe("");
+            expect(blobRequests().every((r) => r.method === "GET" && r.responseType === "bytes")).toBe(true);
+            expect(maxInFlight).toBe(1);
+        });
+
+        it("stops the pass at a failed download and leaves the other stubs for the next run", async () => {
+            config.blobs = Object.fromEntries(stubIds.map((blobId) => [ blobId, new Error("500 Internal Server Error") ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests()).toHaveLength(1));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(blobRequests()).toHaveLength(1);
+            expect(stubIds.map(storedContent)).toEqual([ "", "", "" ]);
+        });
+
+        it("leaves them alone on a device with a blob size limit, whose stubs stay stubs", async () => {
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+            config.blobs = { deferredA: new Uint8Array([ 1 ]) };
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(blobRequests()).toHaveLength(0);
+            expect(storedContent("deferredA")).toBe("");
+        });
     });
 
     it("re-runs the content check while the server reports outstanding pulls", async () => {

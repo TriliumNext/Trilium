@@ -1,5 +1,5 @@
 import { type EntityChange, type EntityChangeRecord, SyncTestResponse } from "@triliumnext/commons";
-import type { Request } from "../../http_interface";
+import type { Request, Response } from "../../http_interface";
 import { t } from "i18next";
 
 import consistencyChecksService from "../../services/consistency_checks.js";
@@ -108,8 +108,11 @@ function getChanged(req: Request) {
     // empty content (a stub). Only clients that opt in (currently mobile) send it; the entity_change
     // metadata is unaffected, so content-hash checks still pass. Invalid or non-positive values
     // disable the limit.
-    const maxBlobContentSizeRaw = typeof req.query.maxBlobContentSize === "string" ? parseInt(req.query.maxBlobContentSize) : NaN;
-    const maxBlobContentSize = Number.isFinite(maxBlobContentSizeRaw) && maxBlobContentSizeRaw > 0 ? maxBlobContentSizeRaw : undefined;
+    // `deferBlobsOver` asks for the same stub for content the client downloads afterwards through
+    // `GET /api/sync/blobs/:blobId`. A blob over either limit is stubbed.
+    const stubLimits = [ readPositiveInt(req.query.maxBlobContentSize), readPositiveInt(req.query.deferBlobsOver) ]
+        .filter((limit) => limit !== undefined);
+    const maxBlobContentSize = stubLimits.length > 0 ? Math.min(...stubLimits) : undefined;
 
     const sql = getSql();
     const entityChangeRecords: EntityChangeRecord[] = [];
@@ -202,6 +205,28 @@ function getChanged(req: Request) {
     };
 }
 
+function readPositiveInt(value: unknown) {
+    const parsed = typeof value === "string" ? parseInt(value) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/**
+ * Serves the stored content of a blob as raw bytes, for blobs a pull deferred. Protected content
+ * goes out encrypted, as stored. A blob that is missing or holds no content answers 404: content
+ * that is genuinely empty has the fixed `EMPTY_BLOB_ID` and is never requested.
+ */
+function getBlob(req: Request<{ blobId: string }>, res: Response) {
+    const content = getSql().getValue<string | Uint8Array | null>("SELECT content FROM blobs WHERE blobId = ?", [ req.params.blobId ]);
+
+    if (content === undefined || content === null || content.length === 0) {
+        res.sendStatus(404);
+        return;
+    }
+
+    res.set("Content-Type", "application/octet-stream");
+    res.send(content);
+}
+
 const partialRequests: Record<
     string,
     {
@@ -289,6 +314,7 @@ export default {
     fillEntityChanges,
     forceFullSync,
     getChanged,
+    getBlob,
     update,
     getStats,
     syncFinished,

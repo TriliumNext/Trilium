@@ -34,6 +34,12 @@ export default class BridgedRequestProvider implements RequestProvider {
     }
 
     async exec<T>(opts: ExecOpts): Promise<T> {
+        if (opts.responseType === "bytes") {
+            // Deferred blobs exist to avoid base64, which the bridge would reintroduce. Its only user,
+            // the mobile app, keeps a blob size limit and therefore never asks for them.
+            throw new Error(`Binary responses are not supported over the native request bridge (${opts.method} ${opts.url}).`);
+        }
+
         const paging = opts.paging || {
             pageCount: 1,
             pageIndex: 0,

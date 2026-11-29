@@ -158,6 +158,11 @@ export default class NodeRequestProvider implements RequestProvider {
                     response.on("data", (chunk: Buffer) => chunks.push(chunk));
 
                     response.on("end", () => {
+                        if (opts.responseType === "bytes" && [200, 404].includes(response.statusCode)) {
+                            resolve((response.statusCode === 200 ? Buffer.concat(chunks) : null) as T);
+                            return;
+                        }
+
                         // use Buffer instead of string concatenation to avoid implicit decoding for each chunk
                         // decode the entire data chunks explicitly as utf-8
                         responseStr = Buffer.concat(chunks).toString("utf-8");
