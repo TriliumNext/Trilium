@@ -524,7 +524,10 @@ describe("data_dir.ts unit tests", () => {
                 + "but /home/node/.local/share/trilium-data does.");
             expect(message).toContain("  -v /path/on/host:/home/node/trilium-data");
             expect(message).toContain("  -e TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data");
-            expect(message).toContain("  docker cp <old container>:/home/node/trilium-data ./trilium-data-recent");
+            expect(message).toContain("  docker stop <old container>\n"
+                + "  docker cp <old container>:/home/node/trilium-data ./trilium-data-recent");
+            expect(message).toContain("move every file in /home/node/.local/share/trilium-data\nelsewhere together");
+            expect(message).not.toContain("move document.db");
         });
 
         it("in a container with both documents – warns when the data directory is not a mount point", () => {
@@ -541,7 +544,8 @@ describe("data_dir.ts unit tests", () => {
             expect(warn).toHaveBeenCalledTimes(1);
             const message = String(warn.mock.calls[0][0]);
             expect(message).toContain("!!! WARNING: YOUR NOTES ARE NOT ON YOUR VOLUME AND WILL BE LOST");
-            expect(message).toContain("  docker cp <this container>:/home/node/trilium-data ./trilium-data-recent");
+            expect(message).toContain("  docker stop <this container>\n"
+                + "  docker cp <this container>:/home/node/trilium-data ./trilium-data-recent");
             expect(message).toContain("Then mount the volume at /home/node/trilium-data "
                 + "instead of /home/node/.local/share/trilium-data.");
 

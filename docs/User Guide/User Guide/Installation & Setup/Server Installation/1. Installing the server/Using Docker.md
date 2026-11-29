@@ -27,7 +27,7 @@ To keep the data somewhere else, edit the `volumes` entry in `docker-compose.yml
 > [!WARNING]
 > Images up to v0.105 also found a volume mounted at `/home/node/.local/share/trilium-data`. Newer images use only `/home/node/trilium-data`, so when they find a document at the old path and none at the new one, Trilium stops at startup and names both paths instead of creating a new, empty document. Change the path after the colon to `/home/node/trilium-data`, or set `TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data`.
 > 
-> Images v0.106 to v0.108 did not stop in that case: they stored new notes inside the container, where recreating it deletes them. If you used one of them with the old path, copy those notes out before pulling a new image, with `docker cp <container>:/home/node/trilium-data ./trilium-data-recent`. A container in that state prints a warning about it at every start.
+> Images v0.106 to v0.108 did not stop in that case: they stored new notes inside the container, where recreating it deletes them. If you used one of them with the old path, copy those notes out before pulling a new image: stop the container without removing it, then copy its whole data directory, so that `document.db` and `document.db-wal` stay together, with `docker stop <container>` followed by `docker cp <container>:/home/node/trilium-data ./trilium-data-recent`. A container in that state prints a warning about it at every start.
 
 ### Start the container:
 

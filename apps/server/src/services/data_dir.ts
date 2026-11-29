@@ -148,10 +148,12 @@ function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMEN
             "",
             "If you used v0.106 to v0.108 with this mount, the notes you wrote with them were stored",
             "inside that container, not on the volume. If the old container still exists",
-            "(docker ps -a), copy them out before removing it:",
+            "(docker ps -a), stop it and copy its whole data directory out before removing it:",
+            "  docker stop <old container>",
             `  docker cp <old container>:${dataDir} ./trilium-data-recent`,
             "",
-            `To start a new document anyway, move document.db out of ${otherDir}.`
+            `To start a new document anyway, stop Trilium and move every file in ${otherDir}`,
+            "elsewhere together: document.db-wal can hold changes that document.db does not have yet."
         ]));
     }
 
@@ -162,7 +164,9 @@ function checkForDocumentElsewhere(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMEN
             "example by pulling a new image.",
             "",
             `Your volume is mounted at ${otherDir}, which holds an older document that Trilium`,
-            "does not use. Before recreating the container, copy the current notes out:",
+            "does not use. Before recreating the container, stop it (do not remove it) and copy",
+            "the whole data directory out, so document.db and document.db-wal are copied together:",
+            "  docker stop <this container>",
             `  docker cp <this container>:${dataDir} ./trilium-data-recent`,
             "",
             `Then mount the volume at ${dataDir} instead of ${otherDir}.`
