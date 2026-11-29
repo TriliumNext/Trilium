@@ -108,10 +108,8 @@ describe("markdownToPlainPreview", () => {
             return best;
         };
 
-        // A line of N spaces is cubic in N when the separator pattern backtracks, so 4x the size
-        // costs about 64x the time; a linear pass costs about 4x. The bound sits between the two.
-        // The ratio is of two timings taken the same way, so the speed of the machine cancels out.
-        // The check runs first because on the cubic pattern the 50k input below does not finish.
+        // The ratio limit separates linear from cubic growth. Check it before the large inputs
+        // because a backtracking regression would stall on them.
         expect(perCall(2000) / perCall(500)).toBeLessThan(12);
 
         expect(markdownToPlainPreview(`${" ".repeat(50000)}x`)).toBe("x");
