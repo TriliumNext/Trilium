@@ -272,7 +272,7 @@ describe("NoteMap", () => {
         expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
     });
 
-    it("offers the linked notes from directly linked to five links away, and saves the choice", async () => {
+    it("offers the linked notes from None to five links away, and saves the choice", async () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
         const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
         const container = await renderMap({ id: "linkedNotesMap", title: "Map", type: "noteMap" });
@@ -286,12 +286,13 @@ describe("NoteMap", () => {
             .map((item) => item.textContent ?? "")
             .filter((text) => text.startsWith("note_map.linked-notes-"));
         expect(choices).toEqual([
+            "note_map.linked-notes-none",
             "note_map.linked-notes-direct",
             ...[ 2, 3, 4, 5 ].map((count) => `note_map.linked-notes-up-to {"count":${count}}`)
         ]);
 
-        await act(async () => findMenuItem("note_map.linked-notes-direct")?.click());
-        expect(setLabel).toHaveBeenCalledWith("linkedNotesMap", "mapDepth", "1");
+        await act(async () => findMenuItem("note_map.linked-notes-none")?.click());
+        expect(setLabel).toHaveBeenCalledWith("linkedNotesMap", "mapDepth", "0");
     });
 
     it("offers the note limit on a tree map, without the depth", async () => {

@@ -387,6 +387,8 @@ describe("Note map service (branch coverage)", () => {
             .notes.map((n) => n[0]).filter((id) => id.startsWith("depthChain") && id !== "depthChainRoot").sort();
 
         expect(reached({})).toEqual([ "depthChain1", "depthChain2" ]);
+        expect(reached({ depth: 0 })).toEqual([]);
+        expect(reached({ depth: "" })).toEqual([ "depthChain1", "depthChain2" ]);
         expect(reached({ depth: 1 })).toEqual([ "depthChain1" ]);
         expect(reached({ depth: 5 })).toEqual([ "depthChain1", "depthChain2", "depthChain3", "depthChain4", "depthChain5" ]);
         expect(reached({ depth: 9 })).toEqual([ "depthChain1", "depthChain2" ]);

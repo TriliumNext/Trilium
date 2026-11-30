@@ -470,6 +470,7 @@ function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number
 
 /** The label of a link map depth in the _Linked notes_ menu. */
 function getDepthLabel(depth: number) {
+    if (depth === 0) return t("note_map.linked-notes-none");
     if (depth === 1) return t("note_map.linked-notes-direct");
     return t("note_map.linked-notes-up-to", { count: depth });
 }
