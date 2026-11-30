@@ -62,13 +62,23 @@ function setFullscreenElement(element: Element | null) {
 /** A fresh menu service, built against the page as it now stands. */
 async function buildContextMenu() {
     vi.resetModules();
-    return (await import("./context_menu")).default;
+    const contextMenu = (await import("./context_menu")).default;
+    builtMenus.push(contextMenu);
+    return contextMenu;
 }
 
 const items = [ { title: "Add a marker at this location", handler: () => {} } ];
+const builtMenus: (typeof import("./context_menu"))["default"][] = [];
 
 beforeEach(() => {
     setFullscreenElement(null);
+});
+
+// A menu a spec leaves up would keep cancelling the tooltips of the next ones.
+afterEach(async () => {
+    for (const contextMenu of builtMenus.splice(0)) {
+        await contextMenu.hide();
+    }
 });
 
 describe("contextMenu", () => {
@@ -1869,6 +1879,7 @@ describe("contextMenu", () => {
         expect(document.querySelector(".tooltip")).toBeNull();
         expect(button.hasAttribute("aria-describedby")).toBe(false);
         expect(field.getAttribute("aria-describedby")).toBe("field-help");
+        await contextMenu.hide();
 
         // A right-click also focuses the trigger, which keeps the focus trigger active. Bootstrap
         // shows the tooltip from a timer, so the spec waits for it.
@@ -1882,6 +1893,37 @@ describe("contextMenu", () => {
         tooltip.dispose();
         button.remove();
         field.remove();
+    });
+
+    it("shows no Bootstrap tooltip outside it while it is up, so none covers its rows", async () => {
+        buildPage();
+        const contextMenu = await buildContextMenu();
+        const { Tooltip } = await import("bootstrap");
+
+        const badge = document.createElement("a");
+        document.body.append(badge);
+        const tooltip = new Tooltip(badge, { title: "Web clip", animation: false });
+        await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+
+        const menu = menuElement();
+        expect(menu).not.toBeNull();
+        const row = document.createElement("button");
+        menu?.append(row);
+        const rowTooltip = new Tooltip(row, { title: "Open in a new tab", animation: false });
+
+        tooltip.show();
+        expect(badge.hasAttribute("aria-describedby")).toBe(false);
+        rowTooltip.show();
+        expect(row.hasAttribute("aria-describedby")).toBe(true);
+        expect(document.querySelectorAll(".tooltip")).toHaveLength(1);
+
+        rowTooltip.dispose();
+        await contextMenu.hide();
+        tooltip.show();
+        expect(badge.hasAttribute("aria-describedby")).toBe(true);
+
+        tooltip.dispose();
+        badge.remove();
     });
 
     it("tells its listeners that it opens, before the menu is up", async () => {

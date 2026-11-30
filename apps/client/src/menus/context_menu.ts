@@ -237,6 +237,7 @@ class ContextMenu {
             // Unmount first so the menu opens fresh at the new location.
             await this.hide();
         }
+        document.addEventListener("show.bs.tooltip", this.keepTooltipsOffMenu, true);
 
         this.options = options;
         this.focusBeforeShow = document.activeElement;
@@ -289,6 +290,14 @@ class ContextMenu {
         }), this.host);
     }
 
+    /**
+     * Cancels a Bootstrap tooltip about to show outside the menu, such as the one of a link the
+     * pointer still rests on after the right-click. The menu's own rows keep theirs.
+     */
+    private readonly keepTooltipsOffMenu = (e: Event) => {
+        if (!this.host?.contains(e.target as Node)) e.preventDefault();
+    };
+
     get isShown() {
         return !!this.options;
     }
@@ -311,6 +320,7 @@ class ContextMenu {
         this.stopAnsweringBack = undefined;
         this.unregisterOpenPopup?.();
         this.unregisterOpenPopup = undefined;
+        document.removeEventListener("show.bs.tooltip", this.keepTooltipsOffMenu, true);
         this.cover?.classList.remove("show");
         document.body.classList.remove("context-menu-shown");
 
