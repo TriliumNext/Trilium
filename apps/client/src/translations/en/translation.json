@@ -5626,5 +5626,8 @@
     "fps": "{{fps}} frames per second",
     "slowest_frame": "Slowest frame: {{time}} ms",
     "surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
+  },
+  "plugins": {
+    "load-error": "The plugin \"{{name}}\" failed to load: {{message}}"
   }
 }
