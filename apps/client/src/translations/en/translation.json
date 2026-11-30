@@ -1469,6 +1469,7 @@
     "too-many-notes_one": "There is {{count}} note here. Showing it may slow things down.",
     "too-many-notes_other": "There are {{count}} notes here. Showing them all may slow things down.",
     "show-anyway": "Show map",
+    "layout-progress": "Arranging the notes ({{percent}}%)",
     "always-show": "Always show",
     "always-show-title": "Always show the map of this note, however many notes it has.",
     "note-limit": "Note limit",

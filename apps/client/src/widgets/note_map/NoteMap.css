@@ -16,7 +16,8 @@
         width: 150px;
     }
 
-    .note-map-too-many-notes {
+    .note-map-too-many-notes,
+    .note-map-layout-progress {
         position: absolute;
         inset: 0;
         height: auto;

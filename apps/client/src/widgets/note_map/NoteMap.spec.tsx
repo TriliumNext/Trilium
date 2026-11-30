@@ -13,6 +13,7 @@ import { renderInto } from "../../test/render";
 import { preloadDropdownPopups } from "../react/Dropdown";
 import { ParentComponent } from "../react/react_utils";
 import { loadNotesAndRelations } from "./data";
+import { computeLayout } from "./layout";
 import NoteMap from "./NoteMap";
 import { setupRendering } from "./rendering";
 
@@ -70,7 +71,11 @@ vi.mock("../../services/i18n", () => ({
     t: (key: string, params?: Record<string, unknown>) =>
         (params ? `${key} ${JSON.stringify(params)}` : key)
 }));
-vi.mock("./rendering", () => ({ setupRendering: vi.fn(() => ({ teardown: vi.fn() })) }));
+vi.mock("./rendering", () => ({ setupRendering: vi.fn(() => ({ teardown: vi.fn(), frame: vi.fn() })) }));
+vi.mock("./layout", async (importOriginal) => ({
+    ...await importOriginal<object>(),
+    computeLayout: vi.fn(async () => true)
+}));
 vi.mock("../../services/icon_glyphs", () => ({
     warmIconFonts: vi.fn(async () => {}),
     resolveIconGlyphs: vi.fn(() => new Map())
@@ -123,6 +128,34 @@ describe("NoteMap", () => {
 
         expect(container.querySelector(".note-map-too-many-notes")).toBeNull();
         expect(setupRendering).toHaveBeenCalledTimes(1);
+    });
+
+    it("lays a large map out before the graph is given it, and shows the progress meanwhile", async () => {
+        let finish: (finished: boolean) => void = () => {};
+        vi.mocked(computeLayout).mockImplementationOnce((_data, options) => {
+            options?.onProgress?.(0.42);
+            return new Promise((resolve) => finish = resolve);
+        });
+        const container = await renderMap({
+            id: "largeMap", title: "Map", type: "noteMap", "#mapShowAllNotes": ""
+        });
+
+        const progress = container.querySelector(".note-map-layout-progress");
+        expect(progress?.textContent).toContain("\"percent\":40");
+        expect(graphDataCalls.at(-1)).toEqual([]);
+
+        await act(async () => finish(true));
+        await settle();
+        expect(container.querySelector(".note-map-layout-progress")).toBeNull();
+        expect(graphDataCalls.at(-1)).toHaveLength(1);
+        expect(vi.mocked(setupRendering).mock.results[0].value.frame).toHaveBeenCalledTimes(1);
+
+        // A map under 500 notes is left to the graph to lay out.
+        vi.mocked(computeLayout).mockClear();
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(499));
+        await renderMap({ id: "smallMap", title: "Map", type: "noteMap" });
+        expect(computeLayout).not.toHaveBeenCalled();
+        expect(graphDataCalls.at(-1)).toHaveLength(1);
     });
 
     it("offers no lasting choice on a read-only note", async () => {

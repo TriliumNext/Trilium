@@ -4,6 +4,7 @@ import type FNote from "../../entities/fnote";
 import type { IconGlyph } from "../../services/icon_glyphs";
 import { escapeHtml } from "../../services/utils";
 import { NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData } from "./data";
+import { getForceSettings, isLaidOutBeforeShown } from "./layout";
 import { getFitPadding, getHopDistances, isRootedAtCurrentNote, mixColors, NoteMapWidgetMode, withAlpha } from "./utils";
 
 /** Roughly a second of simulation at 60 fps — see {@link setupFraming}. */
@@ -133,6 +134,8 @@ interface RenderData {
 export interface MapRendering {
     /** Fits the view to the notes the map is framed on as it loads, and stops following the layout. */
     fitToView(): void;
+    /** Frames the view at once, as it is framed while a map settles. */
+    frame(): void;
     /** Zooms the view by `factor` around its middle, and stops following the layout. */
     zoomBy(factor: number): void;
     /** Undoes the setup, to call when the graph is discarded. */
@@ -542,13 +545,15 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         .onRenderFramePre(() => beginFrame());
 
     // Forces
-    const nodeLinkRatio = notesAndRelations.nodes.length / notesAndRelations.links.length;
-    const magnifiedRatio = Math.pow(nodeLinkRatio, 1.5);
-    const charge = -20 / magnifiedRatio;
-    const boundedCharge = Math.min(-3, charge);
-    graph.d3Force("center")?.strength(0.2);
-    graph.d3Force("charge")?.strength(boundedCharge);
-    graph.d3Force("charge")?.distanceMax(1000);
+    const forces = getForceSettings(notesAndRelations.nodes.length, notesAndRelations.links.length);
+    graph.d3Force("center")?.strength(forces.centerStrength);
+    graph.d3Force("charge")?.strength(forces.chargeStrength);
+    graph.d3Force("charge")?.distanceMax(forces.chargeDistanceMax);
+    // Such a map comes with its notes placed by computeLayout(), so the graph's simulation never
+    // runs for it: a dragged note moves alone.
+    if (isLaidOutBeforeShown(notesAndRelations.nodes.length)) {
+        graph.warmupTicks(0).cooldownTicks(0);
+    }
 
     const framing = setupFraming(graph, container, { note, widgetMode, notesAndRelations, hopDistances });
 
@@ -557,6 +562,9 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         fitToView() {
             framing.release();
             framing.fit(ZOOM_ANIMATION_MS);
+        },
+        frame() {
+            framing.fit(0);
         },
         zoomBy(factor) {
             framing.release();

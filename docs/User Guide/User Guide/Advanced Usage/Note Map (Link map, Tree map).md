@@ -28,6 +28,7 @@ The note map comes into multiple flavors:
 
 *   Nodes can be dragged around, but they will return to their original position once released.
     *   To have the notes remain in the same position as they were dragged, press the _Fix nodes_ button. The position of the notes is not saved, so it will return to normal once you navigate to another note or restart the application.
+*   A map of 500 notes or more is arranged before it is shown, with the progress displayed meanwhile, instead of settling into place on screen. In such a map, a dragged node stays where it is released and the other nodes do not move to make room for it.
 *   When hovering over a node, the adjacent relations and nodes are highlighted.
 *   The distance between nodes can be adjusted via the slider in the bottom-left. Similarly, this value is not saved.
 *   To zoom, use the mouse wheel, pinch on a touch screen, or press the <span class="tn-icon bx bx-plus-circle"></span> and <span class="tn-icon bx bx-minus-circle"></span> buttons in the bottom-right corner.

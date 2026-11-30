@@ -26,6 +26,7 @@ import { ZOOM_STEP } from "../react/zoom_pan";
 import {
     loadNotesAndRelations, NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData
 } from "./data";
+import { computeLayout, isLaidOutBeforeShown } from "./layout";
 import { MapTypeOverlayButtons } from "./MapTypeSwitcher";
 import { CssData, type MapRendering, setupRendering } from "./rendering";
 import {
@@ -67,6 +68,8 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ fixNodes, setFixNodes ] = useState(false);
     const [ linkDistance, setLinkDistance ] = useState(40);
     const [ tooManyNotes, setTooManyNotes ] = useState<number | null>(null);
+    /** How much of a large map is laid out, from 0 to 1, while `computeLayout()` runs before it is shown. */
+    const [ layoutProgress, setLayoutProgress ] = useState<number | null>(null);
     const [ bypassLimit, setBypassLimit ] = useState(false);
     const [ showAllNotes, setShowAllNotes ] = useNoteLabelBoolean(note, "mapShowAllNotes");
     const ignoresLimit = bypassLimit || showAllNotes;
@@ -109,6 +112,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
         // Navigating away mid-load must not let the outgoing note's data land on the new graph.
         let disposed = false;
+        const layoutAbort = new AbortController();
         let rendering: MapRendering | undefined;
         const labelValues = (name: string) => note.getLabels(name).map(l => l.value) ?? [];
         const excludeRelations = labelValues("mapExcludeRelation");
@@ -171,15 +175,34 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                     link_context_menu.openContextMenu(node.id, e);
                 });
 
-            // Set data
-            graph.graphData(notesAndRelations);
-            notesAndRelationsRef.current = notesAndRelations;
+            const showData = () => {
+                graph.graphData(notesAndRelations);
+                notesAndRelationsRef.current = notesAndRelations;
+            };
+            if (!isLaidOutBeforeShown(notesAndRelations.nodes.length)) {
+                showData();
+                return;
+            }
+
+            setLayoutProgress(0);
+            void computeLayout(notesAndRelations, {
+                signal: layoutAbort.signal,
+                onProgress: (progress) => setLayoutProgress(roundProgress(progress))
+            }).then((finished) => {
+                if (!finished) return;
+                setLayoutProgress(null);
+                showData();
+                rendering?.frame();
+            });
         });
 
         return () => {
             disposed = true;
+            layoutAbort.abort();
+            setLayoutProgress(null);
             rendering?.teardown();
             renderingRef.current = undefined;
+            notesAndRelationsRef.current = undefined;
             // Stops the render loop; without it the discarded graph keeps animating against a
             // detached canvas for the rest of the session.
             graph._destructor();
@@ -188,9 +211,23 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     }, [ note, mapType, depth, ignoresLimit, themeStyle ]);
 
     useEffect(() => {
-        if (!graphRef.current || !notesAndRelationsRef.current) return;
-        graphRef.current.d3Force("link")?.distance(linkDistance);
-        graphRef.current.graphData(notesAndRelationsRef.current);
+        const graph = graphRef.current;
+        const data = notesAndRelationsRef.current;
+        if (!graph || !data) return;
+        graph.d3Force("link")?.distance(linkDistance);
+        if (!isLaidOutBeforeShown(data.nodes.length)) {
+            graph.graphData(data);
+            return;
+        }
+
+        // The graph does not simulate such a map, so it is laid out again here. The map is redrawn
+        // as the notes move, which shows what the slider does while it is dragged.
+        const abort = new AbortController();
+        graph.autoPauseRedraw(false);
+        void computeLayout(data, { linkDistance, signal: abort.signal }).then((finished) => {
+            if (finished) graph.autoPauseRedraw(true);
+        });
+        return () => abort.abort();
     }, [ linkDistance, mapType ]);
 
     // Setting the canvas size clears it, and Firefox can paint it blank before the graph's next
@@ -304,6 +341,15 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             </div>
             <div ref={containerRef} className="note-map-container" />
 
+            {layoutProgress !== null && (
+                <NoItems
+                    className="note-map-layout-progress"
+                    icon="bx bx-network-chart"
+                    text={t("note_map.layout-progress", { percent: Math.round(layoutProgress * 100) })}
+                    size={widgetMode === "sidebar" ? "small" : "normal"}
+                />
+            )}
+
             {tooManyNotes && !ignoresLimit && (
                 <NoItems
                     className="note-map-too-many-notes"
@@ -331,6 +377,11 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             )}
         </div>
     );
+}
+
+/** The progress in steps of 5%, so that the map is not rendered again for every slice of the layout. */
+function roundProgress(progress: number) {
+    return Math.floor(progress * 20) / 20;
 }
 
 /**
