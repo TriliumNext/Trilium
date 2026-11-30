@@ -12,5 +12,8 @@
   "devDependencies": {
     "@triliumnext/plugin-sdk": "link:../packages/plugin-sdk",
     "typescript": "6.0.3"
+  },
+  "dependencies": {
+    "abcjs": "^6.7.3"
   }
 }

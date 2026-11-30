@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+dependencies:
+  abcjs:
+    specifier: ^6.7.3
+    version: 6.7.3
+
 devDependencies:
   '@triliumnext/plugin-sdk':
     specifier: link:../packages/plugin-sdk
@@ -13,6 +18,10 @@ devDependencies:
     version: 6.0.3
 
 packages:
+
+  /abcjs@6.7.3:
+    resolution: {integrity: sha512-yAf6kPrhwJuH4Amy1ZynX01rH74wWXJRULPpn4KpBur5aUr+NzZP9OZCNsN6thfH83NXJS00WB2mrg9hXNesbQ==}
+    dev: false
 
   /typescript@6.0.3:
     resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}

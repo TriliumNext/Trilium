@@ -1,17 +1,38 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import { SvgSplitEditor } from "@triliumnext/plugin-sdk/ui";
-
-const PLACEHOLDER = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 80">
-    <text x="200" y="46" text-anchor="middle" font-size="20" fill="currentColor">Music sheet goes here</text>
-</svg>`;
+import { renderAbc } from "abcjs";
 
 function MusicSheet() {
-    return <SvgSplitEditor renderSvg={renderSheet} />;
+    return <SvgSplitEditor renderSvg={renderSheet} placeholder={"X:1\nT:Title\nK:C\nCDEF GABc|"} />;
 }
 
-function renderSheet() {
-    return PLACEHOLDER;
+/** Draws the first tune of the ABC source as an SVG picture. */
+function renderSheet(abc: string) {
+    if (!abc.trim()) {
+        return "";
+    }
+
+    // abcjs measures text as it draws, which needs an element that is in the document.
+    const stage = document.createElement("div");
+    stage.style.cssText = "position: absolute; visibility: hidden; left: -10000px; top: 0;";
+    document.body.appendChild(stage);
+    try {
+        renderAbc(stage, abc);
+        const svg = stage.querySelector("svg");
+        if (!svg) {
+            return "";
+        }
+
+        // The preview scales the picture to its pane, which needs a viewBox and no fixed size.
+        const { width, height } = svg.getBoundingClientRect();
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+        svg.removeAttribute("width");
+        svg.removeAttribute("height");
+        svg.removeAttribute("style");
+        return new XMLSerializer().serializeToString(svg);
+    } finally {
+        stage.remove();
+    }
 }
 
 export const noteTypes: PluginModule["noteTypes"] = {
