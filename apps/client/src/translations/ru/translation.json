@@ -489,7 +489,8 @@
     "in-progress-with-total": "Импортировано заметок: {{progress}} из {{total}}",
     "extracting": "Извлечено элементов: {{progress}} из {{total}}",
     "processing": "Обработано заметок: {{progress}} из {{total}}",
-    "throttled-with-total": "Импортировано заметок: {{progress}} из {{total}} — сервис ограничивает количество запросов, ожидание возобновления доступа…"
+    "throttled-with-total": "Импортировано заметок: {{progress}} из {{total}} — сервис ограничивает количество запросов, ожидание возобновления доступа…",
+    "drawingImportedAsHandwriting": "Импортировать рисунки RNote и Xournal++ в виде рукописных заметок, а не файлов"
   },
   "markdown_import": {
     "dialog_title": "Импорт Markdown",
@@ -1476,7 +1477,8 @@
     "note-types": "Типы заметок",
     "built-in-templates": "Встроенные шаблоны",
     "more": "Больше",
-    "widget-preset-sample": "Привет от виджета"
+    "widget-preset-sample": "Привет от виджета",
+    "handwriting": "Рукописный ввод"
   },
   "tree-context-menu": {
     "open-in-popup": "Быстрое редактирование",
@@ -1598,7 +1600,8 @@
     "delete_confirm": "Вы уверены, что хотите удалить вложение '{{title}}'?",
     "convert_confirm": "Вы уверены, что хотите преобразовать вложение '{{title}}' в отдельную заметку?",
     "convert_success": "Вложение '{{title}}' преобразовано в заметку.",
-    "rename_attachment_title": "Переименовать вложение"
+    "rename_attachment_title": "Переименовать вложение",
+    "annotate_pdf": "Аннотировать рукописным текстом"
   },
   "calendar": {
     "mon": "Пн",
@@ -2047,10 +2050,10 @@
     "monday": "Понедельник",
     "first-day-of-the-week": "Первый день недели",
     "first-week-of-the-year": "Первая неделя года",
-    "first-week-contains-first-day": "Первая неделя содержит первый день года",
-    "first-week-contains-first-thursday": "Первая неделя содержит первый четверг года",
-    "first-week-has-minimum-days": "Первая неделя имеет минимальное количество дней",
-    "min-days-in-first-week": "Минимальное количество дней в первой неделе",
+    "first-week-contains-first-day": "Неделя, на которую приходится 1 января",
+    "first-week-contains-first-thursday": "Первая неделя нового года, в которой не менее 4 дней (согласно стандарту ISO 8601, когда неделя начинается в понедельник)",
+    "first-week-has-minimum-days": "Первая неделя нового года, в которой есть хотя бы определенное количество дней",
+    "min-days-in-first-week": "Минимальное количество дней в новом году",
     "first-week-warning": "Изменение параметров первой недели может привести к дублированию существующих недельных заметок, и существующие недельные заметки не будут обновлены соответствующим образом.",
     "formatting-locale": "Формат даты и числа",
     "formatting-locale-auto": "Выбирать на основе языка приложения",
@@ -2391,7 +2394,15 @@
     "search_in_note_short": "Найти",
     "note_attachments_short": "Вложения",
     "note_settings": "Настройки заметки",
-    "convert_block_references_changed": "Ссылки на блоки этой заметки, которые больше не работают: {{lost}} потеряно, {{moved}} указывают на другой блок. Версия сохранённая до конвертирования содержит заметку в исходном виде."
+    "convert_block_references_changed": "Ссылки на блоки этой заметки, которые больше не работают: {{lost}} потеряно, {{moved}} указывают на другой блок. Версия сохранённая до конвертирования содержит заметку в исходном виде.",
+    "convert_to_handwriting_successful": "Заметка конвертирована в рукописную заметку.",
+    "annotate_pdf": "Аннотировать рукописным текстом",
+    "convert_to_handwriting": "Конвертировать в рукописную заметку...",
+    "convert_to_handwriting_warning": "Штрихи, сделанные от руки, текст и изображения на холсте остаются с сохранением цветов и размеров. Фигуры, линии и стрелки превращаются в картинки, которые можно перемещать, но редактировать их уже не получится. Остальные элементы удаляются, а текст и изображения теряют возможность вращения.\n\nПеред продолжением будет сохранена версия текущей заметки, чтобы вы могли при необходимости восстановить холст. Хотите продолжить?",
+    "convert_to_handwriting_skipped_one": "{{count}} элемент, который не может быть сохранён в рукописной заметке, был пропущен. Версия сохранённая до конвертирования содержит холст в исходном виде.",
+    "convert_to_handwriting_skipped_other": "{{count}} elements that a handwriting note cannot hold were left out. The revision saved before the conversion keeps the canvas as it was.",
+    "convert_to_handwriting_skipped_few": "{{count}} элемента, которые не могут быть сохранены в рукописной заметке, были пропущены. Версия сохранённая до конвертирования содержит холст в исходном виде.",
+    "convert_to_handwriting_skipped_many": "{{count}} элементов, которые не могут быть сохранены в рукописной заметке, были пропущены. Версия сохранённая до конвертирования содержит холст в исходном виде."
   },
   "update_available": {
     "update_available": "Доступно обновление"
@@ -5610,5 +5621,51 @@
   },
   "scroll_rail": {
     "show_highlights": "Акценты"
+  },
+  "handwriting": {
+    "pen": "Перо",
+    "highlighter": "Маркер",
+    "eraser": "Ластик",
+    "finger_drawing": "Рисование пальцем",
+    "pressure_sensitivity": "Чувствительность к давлению",
+    "pressure_off": "Выключена",
+    "pressure_low": "Низкая",
+    "pressure_normal": "Нормальная",
+    "pressure_high": "Высокая",
+    "pressure_maximum": "Максимальная",
+    "pressure_custom": "Пользовательская",
+    "undo": "Отменить",
+    "redo": "Повторить",
+    "zoom_to_fit": "Масштаб по размеру",
+    "layout": "Макет",
+    "layout_pages": "Страницы",
+    "layout_infinite": "Бесконечный холст",
+    "paper": "Бумага",
+    "paper_ruled": "В линейку",
+    "paper_grid": "В клетку",
+    "paper_dots": "С точками",
+    "paper_blank": "Пустая",
+    "thicker": "Толще",
+    "thinner": "Тоньше",
+    "reset_thickness": "Сбросить толщину",
+    "page_counter": "{{current}} / {{total}}",
+    "color_text": "Цвет текста",
+    "color_red": "Красный",
+    "color_blue": "Синий",
+    "color_green": "Зеленый",
+    "color_purple": "Фиолетовый",
+    "color_yellow": "Желтый",
+    "color_pink": "Розовый",
+    "color_cyan": "Циан",
+    "color_orange": "Оранжевый",
+    "color_light_green": "Светло-зелёный",
+    "color_aquamarine": "Аквамарин",
+    "color_light_blue": "Голубой",
+    "color_custom": "Пользовательский цвет...",
+    "pan": "Панорамирование",
+    "eraser_stroke": "Стирать штрихи целиком",
+    "eraser_partial": "Стирать части штрихов",
+    "size_fine": "Тонкое",
+    "size_medium": "Среднее"
   }
 }
