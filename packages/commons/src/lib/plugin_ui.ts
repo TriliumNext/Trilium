@@ -49,6 +49,62 @@ export interface SvgSplitEditorProps {
     placeholder?: string;
     /** Content offered under an empty note, each as a button that writes it to the note. */
     samples?: NoteSample[];
+    /**
+     * Colors the source in the editor. Pass the same object on every render, such as a constant
+     * of the module.
+     */
+    highlight?: SyntaxTokenizer<any>;
+}
+
+/**
+ * Splits the source into tokens for syntax highlighting, one line at a time. This is the stream
+ * parser of CodeMirror, which the editor runs.
+ */
+export interface SyntaxTokenizer<State = unknown> {
+    /** The state at the start of the document. It must hold only plain values, as the editor copies it. */
+    startState?(): State;
+    /**
+     * Reads one token from `stream`, which must advance, and returns how to color it.
+     *
+     * @returns one or more of the names in {@link SyntaxTokenStyle} separated by spaces, or `null` for plain text.
+     */
+    token(stream: SyntaxTokenStream, state: State): string | null;
+}
+
+/** How a token is colored. The theme of the editor decides the color of each name. */
+export type SyntaxTokenStyle = "comment" | "string" | "string-2" | "number" | "keyword" | "atom" | "variable"
+    | "variable-2" | "def" | "type" | "builtin" | "operator" | "bracket" | "punctuation" | "meta" | "tag"
+    | "attribute" | "property" | "qualifier" | "header" | "link" | "quote" | "error";
+
+/** The line that a {@link SyntaxTokenizer} reads, with a position that moves forward through it. */
+export interface SyntaxTokenStream {
+    /** The whole line. */
+    string: string;
+    /** The position in the line. */
+    pos: number;
+    /** Whether the position is at the start of the line. */
+    sol(): boolean;
+    /** Whether the position is at the end of the line. */
+    eol(): boolean;
+    /** The next character, without moving past it. */
+    peek(): string | undefined;
+    /** Moves past the next character and returns it. */
+    next(): string | void;
+    /** Moves past the next character if it matches. */
+    eat(match: string | RegExp | ((char: string) => boolean)): string | void;
+    /** Moves past every next character that matches, and says whether there was one. */
+    eatWhile(match: string | RegExp | ((char: string) => boolean)): boolean;
+    /** Moves past whitespace, and says whether there was any. */
+    eatSpace(): boolean;
+    /** Moves to the end of the line. */
+    skipToEnd(): void;
+    /**
+     * Matches the text at the position, and moves past it unless `consume` is `false`. A regular
+     * expression must start with `^`.
+     */
+    match(pattern: string | RegExp, consume?: boolean, caseInsensitive?: boolean): boolean | RegExpMatchArray | null;
+    /** The text of the token read so far. */
+    current(): string;
 }
 
 /** Content that the user can start a note from. */

@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
-import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
+import { defaultHighlightStyle, StreamLanguage, type StreamParser, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
     type Extension
@@ -739,6 +739,14 @@ export default class CodeMirror extends EditorView {
             this.namedCompartments.set(name, compartment);
             this.dispatch({ effects: StateEffect.appendConfig.of(compartment.of(ext)) });
         }
+    }
+
+    /**
+     * Highlights the document with a stream tokenizer, for content whose MIME type has no language
+     * of its own. It stays in place across `setMimeType()` calls; `null` removes it.
+     */
+    setStreamLanguage(parser: StreamParser<unknown> | null) {
+        this.setNamedExtension("stream-language", parser ? StreamLanguage.define(parser) : []);
     }
 
     async setMimeType(mime: string) {

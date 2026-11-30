@@ -64,11 +64,12 @@ describe("Plugin type widget", () => {
 
     it("gives the split editor the note and what the plugin component passes", async () => {
         const renderSvg = (content: string) => `drawn: ${content}`;
+        const highlight = { token: () => null };
         const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
         getPluginNoteType.mockResolvedValue(() => (
             <pluginUi.SvgSplitEditor
                 renderSvg={renderSvg} placeholder="Type ABC"
-                samples={samples}
+                samples={samples} highlight={highlight}
             />
         ));
         const note = { noteId: "n1", mime: "text/vnd.abc" };
@@ -77,8 +78,16 @@ describe("Plugin type widget", () => {
         await vi.waitFor(() => expect(container.querySelector(".fake-split-editor")).not.toBeNull());
 
         expect(splitEditorProps.at(-1)).toMatchObject({
-            note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", renderSvg, placeholder: "Type ABC", samples
+            note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", placeholder: "Type ABC", samples
         });
+        // The picture goes through the plugin's function, then is made to follow the theme.
+        const drawn = await (splitEditorProps.at(-1)?.renderSvg as (content: string) => Promise<string>)("<svg></svg>");
+        expect(drawn).toMatch(/^drawn: <svg><style>svg:root .*<\/style><\/svg>$/);
+
+        const setStreamLanguage = vi.fn();
+        (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)({ setStreamLanguage });
+        (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)(null);
+        expect(setStreamLanguage.mock.calls).toEqual([ [ highlight ] ]);
     });
 
     it("says why a note cannot be displayed", async () => {
