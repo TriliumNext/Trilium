@@ -1,6 +1,7 @@
 import "./BellIcon.css";
 
 import clsx from "clsx";
+import { useRef } from "preact/hooks";
 
 interface BellIconProps {
     /** Draws the bell struck through, for a silent device. */
@@ -14,15 +15,31 @@ interface BellIconProps {
 /**
  * The bell of the notification bell: `bx-bell`, or `bx-bell-off` when silent, from boxicons 2.1.4.
  * The 24-unit view box is the em box of the font's glyph, so the icon has the glyph's size and
- * place, and its body and clapper are separate paths that can move on their own.
+ * place, and its body and clapper are separate paths that can move on their own. Its interior
+ * fills up from the bottom with a known progress.
  */
-export default function BellIcon({ silent }: BellIconProps) {
+export default function BellIcon({ silent, progress = -1 }: BellIconProps) {
+    // At 0 the top edge of the clip is on the rim's edge, so the fill stays hidden.
+    const hasProgress = progress > 0;
+    // The fill fades out at the level of the last progress.
+    const lastProgress = useRef(0);
+    if (hasProgress) {
+        lastProgress.current = progress;
+    }
+
     return (
         <svg
-            className={clsx("tn-icon bell-icon", silent && "is-silent")}
+            className={clsx(
+                "tn-icon bell-icon", silent && "is-silent", hasProgress && "has-progress"
+            )}
             viewBox="0 0 24 24"
             aria-hidden="true"
         >
+            <path
+                className="bell-icon-fill"
+                d={silent ? SILENT_INTERIOR : INTERIOR}
+                style={{ "--bell-icon-progress": lastProgress.current }}
+            />
             <path className="bell-icon-body" d={silent ? SILENT_BODY : BODY} />
             <path className="bell-icon-clapper" d={CLAPPER} />
         </svg>
@@ -35,6 +52,10 @@ const BODY = "M19 13.586V10c0-3.217-2.185-5.927-5.145-6.742C13.562 2.52 12.846 2
     + "17H5v-.586l1.707-1.707A.996.996 0 0 0 7 14v-4c0-2.757 2.243-5 5-5s5 2.243 5 5v4c0 "
     + ".266.105.52.293.707L19 16.414V17z";
 
+// Its bottom edge is 1 unit under the rim, so only the rim's edge is antialiased there.
+const INTERIOR = "M19 18H5v-1.586l1.707-1.707A.996.996 0 0 0 7 14v-4c0-2.757 2.243-5 5-5s5 "
+    + "2.243 5 5v4c0 .266.105.52.293.707L19 16.414V18z";
+
 const SILENT_BODY = "M21 18v-2a.996.996 0 0 0-.293-.707L19 "
     + "13.586V10c0-3.217-2.185-5.927-5.145-6.742C13.562 2.52 12.846 2 12 2s-1.562.52-1.855 "
     + "1.258c-1.323.364-2.463 1.128-3.346 2.127L3.707 2.293 2.293 3.707l18 18 "
@@ -42,5 +63,10 @@ const SILENT_BODY = "M21 18v-2a.996.996 0 0 0-.293-.707L19 "
     + ".266.105.52.293.707L19 16.414V17h-.586L8.207 6.793C9.12 5.705 10.471 5 12 5zm-5.293 "
     + "9.707A.996.996 0 0 0 7 14v-2.879L5.068 9.189C5.037 9.457 5 9.724 5 10v3.586l-1.707 "
     + "1.707A.996.996 0 0 0 3 16v2a1 1 0 0 0 1 1h10.879l-2-2H5v-.586l1.707-1.707z";
+
+// Ends under the rim as `INTERIOR` does, and leaves the slash and the gap beside it clear.
+const SILENT_INTERIOR = "M12 5c2.757 0 5 2.243 5 5v4c0 .266.105.52.293.707L19 "
+    + "16.414V17.586L8.207 6.793C9.12 5.705 10.471 5 12 5zM12.879 18H5v-1.586l1.707-1.707"
+    + "A.996.996 0 0 0 7 14v-2.879l5.879 5.879z";
 
 const CLAPPER = "M12 22a2.98 2.98 0 0 0 2.818-2H9.182A2.98 2.98 0 0 0 12 22z";
