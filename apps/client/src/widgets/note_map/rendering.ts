@@ -45,6 +45,9 @@ const POINTER_RESUME_MS = 150;
 const LINK_WIDTH = 0.4;
 const HIGHLIGHT_LINK_WIDTH = 3;
 
+/** The zoom from which the name of a relation is written along it. */
+const LINK_NAMES_MIN_ZOOM = 5;
+
 /** How long a relation's arrowhead is drawn on screen — see {@link paintArrow} for the shape of it. */
 const ARROW_LENGTH_PX = 10;
 
@@ -179,8 +182,6 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     // runs between it and, and those relations. Worked out once when the hover changes rather than
     // while painting, so that every note of a frame is painted knowing the same thing.
     let hoverNode: NoteMapNodeObject | null = null;
-    /** Whether the frame being drawn has its arrowheads already — see {@link paintArrowheadsOnce}. */
-    let arrowheadsPainted = false;
     /** The part of the graph on screen in the frame being drawn, outside which nothing is painted. */
     let view: ViewBounds | undefined;
     /** The size and the font of the labels of the notes in the frame being drawn, the same for every note. */
@@ -434,14 +435,11 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     }
 
     /**
-     * Paints the arrowhead of every relation of the map on the first relation drawn in a frame, so
-     * that the canvas state is saved once for all of them (see {@link paintArrowheads}). They are
-     * still painted after the lines and before the notes.
+     * Called before the graph draws a frame. It paints the relations, which the graph is told not
+     * to draw (see `linkVisibility` below), so they lie under the notes the graph paints next.
      */
-    /** Called before each frame is drawn. */
     function beginFrame(ctx: CanvasRenderingContext2D) {
         frameStartedAt = performance.now();
-        arrowheadsPainted = false;
         ctx.globalAlpha = 1;
         // `zoomLevel` is unset until the first zoom, and every margin below is measured from it.
         view = zoomLevel ? getView() : undefined;
@@ -449,6 +447,24 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             labelFontSize = getLabelFontSize(LABEL_FONT_PX, zoomLevel);
             notesAreSquare = isNoteSquare(zoomLevel);
             labelFont = `${labelFontSize}px ${cssData.fontFamily}`;
+            paintLinks(ctx);
+        }
+    }
+
+    /** Paints the lines of the relations, then their arrowheads and, on a map zoomed far in, their names. */
+    function paintLinks(ctx: CanvasRenderingContext2D) {
+        strokeLinks(ctx, notesAndRelations.links, {
+            view,
+            getColor: getLinkColor,
+            // Divided by the zoom, so that a line is as wide on screen at every zoom.
+            getWidth: (link) => (LINK_WIDTH + (HIGHLIGHT_LINK_WIDTH - LINK_WIDTH) * Math.max(0, linkFocus.get(link))) / zoomLevel
+        });
+        paintAllArrowheads(ctx);
+
+        if (zoomLevel >= LINK_NAMES_MIN_ZOOM) {
+            for (const link of notesAndRelations.links) {
+                paintLinkName(link, ctx);
+            }
         }
     }
 
@@ -469,12 +485,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         return Math.max(MAX_LABEL_WIDTH_EMS * labelFontSize / 2, radius + 2 * labelFontSize);
     }
 
-    function paintArrowheadsOnce(ctx: CanvasRenderingContext2D) {
-        if (arrowheadsPainted) {
-            return;
-        }
-        arrowheadsPainted = true;
-
+    function paintAllArrowheads(ctx: CanvasRenderingContext2D) {
         const length = getLabelFontSize(ARROW_LENGTH_PX, zoomLevel);
         const options = {
             view,
@@ -490,15 +501,9 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         }
     }
 
-    function paintLink(link: NoteMapLinkObject, ctx: CanvasRenderingContext2D) {
-        paintArrowheadsOnce(ctx);
-
+    function paintLinkName(link: NoteMapLinkObject, ctx: CanvasRenderingContext2D) {
         const { source, target } = link;
         if (typeof source !== "object" || typeof target !== "object") {
-            return;
-        }
-
-        if (zoomLevel < 5) {
             return;
         }
 
@@ -598,22 +603,12 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         });
 
     graph
-        .linkWidth((link) => LINK_WIDTH + (HIGHLIGHT_LINK_WIDTH - LINK_WIDTH) * Math.max(0, linkFocus.get(link)))
-        .linkColor((link) => getLinkColor(link))
-        // The arrowheads are drawn along with the relations themselves (see paintArrow); the graph's
-        // own are left off entirely rather than drawn under them.
-        .linkDirectionalArrowLength(0);
-
-    graph
-        .linkLabel((link) => {
-            const { source, target } = link;
-            if (typeof source !== "object" || typeof target !== "object") return escapeHtml(link.name);
-            return `${escapeHtml(source.name)} - <strong>${escapeHtml(link.name)}</strong> - ${escapeHtml(target.name)}`;
-        })
-        // Drawn after the relation itself rather than in place of it: the line is the graph's to draw,
-        // the arrowhead at the end of it and the name along it are this map's.
-        .linkCanvasObject((link, ctx) => paintLink(link, ctx))
-        .linkCanvasObjectMode(() => "after")
+        // The graph draws no relation: `paintLinks()` strokes them all as one path for each color,
+        // where the graph sorts them by color and width in every frame and then walks them twice
+        // more for arrowheads and particles of its own that this map does not use. The setting also
+        // keeps the relations off the canvas the graph finds the hovered note on, so a relation
+        // has no tooltip.
+        .linkVisibility(false)
         .onRenderFramePre((ctx) => beginFrame(ctx))
         .onRenderFramePost(() => {
             drawTimeTotal += performance.now() - frameStartedAt;
@@ -895,6 +890,55 @@ export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLin
         ctx.fill();
     }
 
+    ctx.restore();
+}
+
+/**
+ * Strokes the lines of `links`, all those of a color and a width as one path. A relation whose ends
+ * are not placed yet, or which lies wholly to one side of `view`, gets none.
+ */
+export function strokeLinks(ctx: CanvasRenderingContext2D, links: NoteMapLinkObject[], { view, getColor, getWidth }: {
+    view?: ViewBounds;
+    getColor: (link: NoteMapLinkObject) => string;
+    getWidth: (link: NoteMapLinkObject) => number;
+}) {
+    /** The coordinates of the lines of each color and width, four numbers for each. */
+    const linesByStyle = new Map<string, { color: string; width: number; coordinates: number[] }>();
+
+    for (const link of links) {
+        const { source, target } = link;
+        if (typeof source !== "object" || typeof target !== "object"
+            || source.x === undefined || source.y === undefined || target.x === undefined || target.y === undefined) {
+            continue;
+        }
+
+        if (view && (Math.max(source.x, target.x) < view.minX || Math.min(source.x, target.x) > view.maxX
+            || Math.max(source.y, target.y) < view.minY || Math.min(source.y, target.y) > view.maxY)) {
+            continue;
+        }
+
+        const color = getColor(link);
+        const width = getWidth(link);
+        const key = `${color}|${width}`;
+        let lines = linesByStyle.get(key);
+        if (!lines) {
+            lines = { color, width, coordinates: [] };
+            linesByStyle.set(key, lines);
+        }
+        lines.coordinates.push(source.x, source.y, target.x, target.y);
+    }
+
+    ctx.save();
+    for (const { color, width, coordinates } of linesByStyle.values()) {
+        ctx.beginPath();
+        for (let i = 0; i < coordinates.length; i += 4) {
+            ctx.moveTo(coordinates[i], coordinates[i + 1]);
+            ctx.lineTo(coordinates[i + 2], coordinates[i + 3]);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+    }
     ctx.restore();
 }
 

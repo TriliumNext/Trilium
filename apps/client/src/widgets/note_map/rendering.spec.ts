@@ -19,6 +19,7 @@ import {
     paintArrowheads,
     planFraming,
     strokeArrowheads,
+    strokeLinks,
     traceRoundedPath,
     truncateLabel
 } from "./rendering";
@@ -309,6 +310,42 @@ describe("paintArrowheads", () => {
         expect(ctx.moveTo).toHaveBeenCalledTimes(3);
         expect(ctx.lineTo).toHaveBeenCalledTimes(6);
         expect(ctx.lineWidth).toBeGreaterThan(0);
+        expect(ctx.restore).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("strokeLinks", () => {
+    const node = (id: string, x: number, y = 0) => ({ id, name: id, type: "text", color: null, icon: "bx bx-file", x, y });
+    const link = (id: string, source: NoteMapNodeObject | string, target: NoteMapNodeObject | string) =>
+        ({ id, source, target, name: "relates" });
+
+    it("strokes the relations of one color and width as one path, leaving out those outside the view", () => {
+        const [ a, b, c ] = [ node("a", 0), node("b", 100), node("c", 200) ];
+        const [ farA, farB, above, below ] = [ node("farA", 5000), node("farB", 6000), node("above", 100, -500), node("below", 100, 500) ];
+        const links = [
+            link("ab", a, b), link("bc", b, c), link("wide", c, a),
+            // Wholly to one side of the view, a relation is left out. One that crosses the view is
+            // drawn, though both of its ends are outside it.
+            link("outside", farA, farB), link("across", above, below),
+            link("unresolved", "a", "b")
+        ];
+        const strokes: [ string, number ][] = [];
+        const ctx = {
+            strokeStyle: "", lineWidth: 0,
+            save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+            stroke: vi.fn(() => strokes.push([ ctx.strokeStyle, ctx.lineWidth ]))
+        };
+
+        strokeLinks(ctx as unknown as CanvasRenderingContext2D, links, {
+            getColor: () => "#111111",
+            getWidth: (drawn) => (drawn.id === "wide" ? 3 : 1),
+            view: { minX: -50, minY: -50, maxX: 250, maxY: 50 }
+        });
+
+        expect(strokes).toEqual([ [ "#111111", 1 ], [ "#111111", 3 ] ]);
+        expect(ctx.moveTo).toHaveBeenCalledTimes(4);
+        expect(ctx.lineTo).toHaveBeenCalledTimes(4);
+        expect(ctx.moveTo).toHaveBeenCalledWith(100, -500);
         expect(ctx.restore).toHaveBeenCalledTimes(1);
     });
 });
