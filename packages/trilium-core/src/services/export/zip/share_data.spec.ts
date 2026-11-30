@@ -105,8 +105,8 @@ describe("buildShareData", () => {
         expect(Object.keys(read("data/relation-map/relations.json").noteTitles))
             .toEqual([ "event" ]);
         expect(Object.keys(rows.noteMaps).sort()).toEqual([
-            "calendar/link?depth=4", "calendar/link?exclude=template&include=related&depth=2",
-            "calendar/tree?", "calendar/tree?exclude=template&include=related", "siteRoot/link?depth=2",
+            "calendar/link?", "calendar/link?exclude=template&include=related",
+            "calendar/tree?", "calendar/tree?exclude=template&include=related", "siteRoot/link?",
             "siteRoot/tree?"
         ]);
         const treeMap = read(rows.noteMaps["calendar/tree?exclude=template&include=related"]);

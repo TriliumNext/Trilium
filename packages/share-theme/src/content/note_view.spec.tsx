@@ -160,8 +160,7 @@ describe("mountNoteView", () => {
             note: expect.objectContaining({ noteId: "noteMapNote" }),
             widgetMode: "type",
             defaultRootNoteId: "parent",
-            onOpenNote: mocks.openNote,
-            depthFixed: false
+            onOpenNote: mocks.openNote
         }), expect.anything());
         expect(mocks.relationMap).toHaveBeenCalledWith(expect.objectContaining({
             note: expect.objectContaining({ noteId: "relationMapNote" }),
@@ -169,17 +168,6 @@ describe("mountNoteView", () => {
         }), expect.anything());
         expect(document.querySelector(".note-detail-note-map")).not.toBeNull();
         expect(document.querySelector(".note-detail-relation-map")).not.toBeNull();
-    });
-
-    it("fixes the note map's depth in a static export, which holds the saved depth only", async () => {
-        window.glob = { isShare: true, isStatic: true, theme: "light" };
-        try {
-            await act(() => mountNoteView(buildContainer("noteMap"), buildPayload("noteMap")));
-            expect(mocks.noteMap).toHaveBeenCalledWith(
-                expect.objectContaining({ depthFixed: true }), expect.anything());
-        } finally {
-            delete window.glob;
-        }
     });
 });
 

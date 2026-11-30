@@ -17,7 +17,7 @@ import Button from "../react/Button";
 import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
 import { useNoteLabel, useNoteLabelBoolean, useNoteLabelInt } from "../react/hooks/note";
-import { useColorScheme, useTriliumOption } from "../react/hooks/options";
+import { useColorScheme } from "../react/hooks/options";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown, ZoomControls } from "../react/OverlayControlGroup";
@@ -28,12 +28,8 @@ import {
     loadNotesAndRelations, NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData
 } from "./data";
 import { computeLayout, isLaidOutBeforeShown } from "./layout";
-import { MapTypeOverlayButtons } from "./MapTypeSwitcher";
 import { CssData, type MapRendering, type MapStats, setupRendering } from "./rendering";
-import {
-    isRootedAtCurrentNote, MapType, NOTE_MAP_TYPE_OPTION, NoteMapWidgetMode, rgb2hex, toMapType,
-    usesReaderPreference
-} from "./utils";
+import { isConnectionsMap, MapKind, MapType, NoteMapWidgetMode, rgb2hex, toMapType } from "./utils";
 
 /** Maximum number of notes to render in the note map before showing a warning. */
 const MAX_NOTES_THRESHOLD = 4_000;
@@ -48,17 +44,19 @@ interface NoteMapProps {
     onOpenNote?: (noteId: string) => void;
     /** The note context the map is shown in, which can make a read-only note temporarily editable. */
     noteContext?: NoteContext;
-    /** Hides the depth menu, for a static export, which holds the link map at the saved depth only. */
-    depthFixed?: boolean;
 }
 
-export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext, depthFixed }: NoteMapProps) {
+export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext }: NoteMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const styleResolverRef = useRef<HTMLDivElement>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
-    const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
+    const isConnections = isConnectionsMap(widgetMode);
+    const [ mapType, setMapType ] = useMapType(note, isReadOnly);
+    const mapKind: MapKind = isConnections ? "connections" : mapType;
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
     const [ depth, setDepth ] = useMapDepth(note, isReadOnly);
+    /** The depth the map is loaded with, which only a connections map has. */
+    const loadedDepth = isConnections ? depth : undefined;
     const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
 
     const graphRef =
@@ -89,7 +87,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ canZoomOut, setCanZoomOut ] = useState(true);
 
     const mapRootId = useMemo(() => {
-        if (note.noteId && isRootedAtCurrentNote(widgetMode)) {
+        if (note.noteId && isConnections) {
             return note.noteId;
         } else if (mapRootIdLabel === "hoisted") {
             return hoisted_note.getHoistedNoteId();
@@ -125,7 +123,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         const excludeRelations = labelValues("mapExcludeRelation");
         const includeRelations = labelValues("mapIncludeRelation");
         Promise.all([
-            loadNotesAndRelations(mapRootId, { excludeRelations, includeRelations, depth }, mapType, widgetMode === "sidebar"),
+            loadNotesAndRelations(mapRootId, { excludeRelations, includeRelations, depth }, mapKind),
             // Awaited alongside the notes rather than after them: a canvas asked to draw from a font
             // it does not have yet says nothing and draws tofu, and the map is painted the moment its
             // data lands. Every pack's font, since which of them the map wears is not known until the
@@ -146,7 +144,6 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
             // Configure rendering properties.
             rendering = setupRendering(graph, {
-                note,
                 mapRootId,
                 noteIdToSizeMap: notesAndRelations.noteIdToSizeMap,
                 cssData,
@@ -219,7 +216,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             graph._destructor();
             container.replaceChildren();
         };
-    }, [ note, mapType, depth, ignoresLimit, themeStyle ]);
+    }, [ note, mapKind, loadedDepth, ignoresLimit, themeStyle ]);
 
     useEffect(() => {
         const graph = graphRef.current;
@@ -256,7 +253,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             .width(containerSize.width)
             .height(containerSize.height)
             .resumeAnimation();
-    }, [ containerSize?.width, containerSize?.height, mapType ]);
+    }, [ containerSize?.width, containerSize?.height, mapKind ]);
 
     // Fixing nodes when dragged.
     useEffect(() => {
@@ -269,27 +266,26 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 node.fy = undefined;
             }
         });
-    }, [ fixNodes, mapType ]);
+    }, [ fixNodes, mapKind ]);
 
     useEffect(() => {
         setLimitOverride(undefined);
-    }, [ note, mapType, depth ]);
+    }, [ note, mapKind, loadedDepth ]);
 
     return (
         <div className="note-map-widget">
-            {/* The sidebar offers the map type in its card's header instead, where the pane keeps the
-                controls of a widget (see sidebar/NoteMap.tsx), and neither pinning nor link distance:
-                its map is rebuilt for every note it is read for, so both would be gone by the next. */}
+            {/* The sidebar map has no overlay: it is rebuilt for every note it is read for, so pinning and
+                link distance would be gone by the next, and its expanded map holds the depth. */}
             {widgetMode !== "sidebar" && (
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
-                        <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />
+                        {!isConnections && <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />}
                         <OverlayControlDropdown
                             title={t("common.more_actions")}
                             icon="bx-dots-vertical-rounded"
                             menuIndicator
                         >
-                            {mapType === "link" && !depthFixed && (
+                            {isConnections && (
                                 <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem
@@ -429,24 +425,15 @@ function roundProgress(progress: number) {
 }
 
 /**
- * Which of the two maps to draw, and how to ask for the other one.
- *
- * The connections tab's map is a lens on whatever note is being read, so which map it draws is the
- * reader's own preference and is kept as an option (see {@link usesReaderPreference}). Everywhere
- * else the map is a note's own thing — a note map note or a hoisted map — and the
- * note it belongs to says which to draw through its `mapType` label. A read-only note keeps its
- * label, so the reader's choice holds only while the note is shown, as on a shared page.
+ * Which of the two section maps to draw, from the `mapType` label of the note the map belongs to. A
+ * read-only note keeps its label, so the reader's choice holds only while the note is shown, as on a
+ * shared page.
  */
-function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: boolean): [ MapType, (mapType: MapType) => void ] {
+function useMapType(note: FNote, isReadOnly: boolean): [ MapType, (mapType: MapType) => void ] {
     const [ label, setLabel ] = useNoteLabel(note, "mapType");
-    const [ option, setOption ] = useTriliumOption(NOTE_MAP_TYPE_OPTION);
     const [ viewedMapType, setViewedMapType ] = useState<MapType>();
 
     useEffect(() => setViewedMapType(undefined), [ note ]);
-
-    if (usesReaderPreference(widgetMode)) {
-        return [ toMapType(option), (mapType) => void setOption(mapType) ];
-    }
 
     return isReadOnly
         ? [ viewedMapType ?? toMapType(label), setViewedMapType ]
@@ -454,9 +441,9 @@ function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: bool
 }
 
 /**
- * How many relations a link map follows away from its root, read from the `mapDepth` label of the
- * note the map belongs to. A read-only note keeps its label, so the reader's choice holds only while
- * the note is shown, as with {@link useMapType}.
+ * How many relations a connections map follows away from its note, read from the `mapDepth` label
+ * of that note. A read-only note keeps its label, so the reader's choice holds only while the note
+ * is shown, as with {@link useMapType}.
  */
 function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number) => void ] {
     const [ label, setLabel ] = useNoteLabelInt(note, "mapDepth");
@@ -469,12 +456,28 @@ function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number
         : [ toLinkMapDepth(label), setLabel ];
 }
 
-/** The label of a link map depth in the _Linked notes_ menu. */
+/** The label of a connections map depth in the _Linked notes_ menu. */
 function getDepthLabel(depth: number) {
-    if (depth === 0) return t("note_map.linked-notes-none");
     if (depth === 1) return t("note_map.linked-notes-direct");
     return t("note_map.linked-notes-up-to", { count: depth });
 }
+
+/** The choice between the two section maps, as buttons of an `OverlayControlGroup` over the map. */
+function MapTypeOverlayButtons({ mapType, setMapType }: { mapType: MapType; setMapType: (mapType: MapType) => void }) {
+    return MAP_TYPES.map(({ type, icon, text }) => (
+        <OverlayControlButton
+            key={type}
+            icon={icon} title={t(text)}
+            active={mapType === type}
+            onClick={() => setMapType(type)}
+        />
+    ));
+}
+
+const MAP_TYPES: { type: MapType; icon: string; text: string }[] = [
+    { type: "link", icon: "bx-network-chart", text: "note-map.button-link-map" },
+    { type: "tree", icon: "bx-sitemap", text: "note-map.button-tree-map" }
+];
 
 /**
  * What the map is drawn in, asked of the theme through elements wearing the colours it is after: a

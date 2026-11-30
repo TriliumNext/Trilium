@@ -1,32 +1,20 @@
 /**
  * Where a map is being drawn. `expanded` is the connections tab's own map at the size of the window,
- * which the card's expand button opens — the only thing that opens it — so it is that card's map
- * rather than a surface of its own, and reads what the card reads.
+ * which the card's expand button opens. `type` is a note map note and `hoisted` the global map.
  */
 export type NoteMapWidgetMode = "sidebar" | "expanded" | "hoisted" | "type";
+
+/** How a section map draws the subtree of its root: by its branches or by its relations. */
 export type MapType = "tree" | "link";
 
-/**
- * Where the connections tab's map is told which of the two to draw.
- *
- * A preference of the reader's rather than a property of the note being read: the tab is a lens on
- * whatever passes under it, and a map that changed kind as one navigated — because one note out of a
- * subtree had once been left as a tree map — would be an instrument that cannot be relied on. The
- * maps that are a note's own thing are told by that note instead, through its `mapType` label.
- */
-export const NOTE_MAP_TYPE_OPTION = "rightPaneNoteMapType";
+/** A section map, or the connections map of a note: the note and its links, `depth` steps out. */
+export type MapKind = MapType | "connections";
 
 /**
- * Whether the map takes the reader's own preference of the two ({@link NOTE_MAP_TYPE_OPTION}) rather
- * than what the note it is drawn for asks for. The connections tab and what its expand button opens,
- * which is the same map at the size of the window and is left showing the same one.
+ * Whether `widgetMode` draws the connections map of the note being read. The other modes draw a
+ * section map of a configured or hoisted root.
  */
-export function usesReaderPreference(widgetMode: NoteMapWidgetMode) {
-    return widgetMode === "sidebar" || widgetMode === "expanded";
-}
-
-/** Whether the map is rooted at the note being read, rather than at a configured or hoisted note. */
-export function isRootedAtCurrentNote(widgetMode: NoteMapWidgetMode) {
+export function isConnectionsMap(widgetMode: NoteMapWidgetMode) {
     return widgetMode === "sidebar" || widgetMode === "expanded";
 }
 

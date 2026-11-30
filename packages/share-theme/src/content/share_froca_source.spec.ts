@@ -35,7 +35,7 @@ describe("createShareFrocaSource", () => {
         await source.getAttributeNames("label", "do");
         await source.lintSearch("#done");
         await source.getNoteMap("map 1", "link",
-            { excludeRelations: [ "template" ], includeRelations: [ "author" ], depth: 3 });
+            { excludeRelations: [ "template" ], includeRelations: [ "author" ] });
         await source.getRelationMap("rel 1", []);
         await source.getScriptBundle("script 1");
 
@@ -47,7 +47,7 @@ describe("createShareFrocaSource", () => {
             "api/search?searchString=%23done&ancestorNoteId=root&includeArchivedNotes=false",
             "api/attribute-names?type=label&query=do",
             "api/search/lint?searchString=%23done",
-            "api/note-map/map%201/link?excludeRelation=template&includeRelation=author&depth=3",
+            "api/note-map/map%201/link?excludeRelation=template&includeRelation=author",
             "api/relation-map/rel%201",
             "api/script/bundle/script%201"
         ]);
@@ -83,11 +83,11 @@ describe("createStaticFrocaSource", () => {
         await expect(source.getSiblingAttachments("gone")).rejects.toThrow("no attachment 'gone'");
         expect(await source.getBlob("notes", "event")).toEqual({ content: "<p>Event</p>" });
 
-        const filters = { excludeRelations: [ "template" ], includeRelations: [], depth: 3 };
+        const filters = { excludeRelations: [ "template" ], includeRelations: [] };
         expect(await source.getNoteMap("site", "link", filters))
             .toEqual({ notes: [ [ "filtered" ] ] });
         expect(await source.getNoteMap("site", "link",
-            { excludeRelations: [ "other" ], includeRelations: [], depth: 3 }))
+            { excludeRelations: [ "other" ], includeRelations: [] }))
             .toEqual({ notes: [ [ "filtered" ] ] });
         expect(await source.getNoteMap("site", "tree", filters))
             .toEqual({ notes: [ [ "plain" ] ] });
@@ -159,7 +159,7 @@ const ROWS = {
     attachmentPaths: { svg: "pages/canvas_svg.svg" },
     images: { image: "data/images/image.png", canvas: "pages/canvas_svg.svg" },
     noteMaps: {
-        "site/link?exclude=template&depth=3": "data/note-map/0.json",
+        "site/link?exclude=template": "data/note-map/0.json",
         "site/tree?": "data/note-map/1.json"
     }
 };

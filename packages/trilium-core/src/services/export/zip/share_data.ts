@@ -1,6 +1,5 @@
 import {
-    getImageAttachmentTitle, getNoteMapDataKey, SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES,
-    toLinkMapDepth
+    getImageAttachmentTitle, getNoteMapDataKey, SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES
 } from "@triliumnext/commons";
 import mimeTypes from "mime-types";
 
@@ -176,8 +175,7 @@ function writeNoteMaps(
 
     const filters = {
         excludeRelations: note.getLabels("mapExcludeRelation").map((label) => label.value),
-        includeRelations: note.getLabels("mapIncludeRelation").map((label) => label.value),
-        depth: toLinkMapDepth(note.getLabelValue("mapDepth"))
+        includeRelations: note.getLabels("mapIncludeRelation").map((label) => label.value)
     };
     for (const mapType of [ "tree", "link" ] as const) {
         const key = getNoteMapDataKey(mapRoot.noteId, mapType, filters);

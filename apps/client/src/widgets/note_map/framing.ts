@@ -1,8 +1,7 @@
 import type ForceGraph from "force-graph";
 
-import type FNote from "../../entities/fnote";
 import { NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData } from "./data";
-import { getFitPadding, isRootedAtCurrentNote, NoteMapWidgetMode } from "./utils";
+import { getFitPadding, isConnectionsMap, NoteMapWidgetMode } from "./utils";
 
 /** Roughly a second of simulation at 60 fps — see {@link setupFraming}. */
 const TICKS_UNTIL_DAMPED = 60;
@@ -25,13 +24,12 @@ const DAMPING_MAX_NOTES = 30;
  * @returns `fit()`, which frames the view as the map does while it settles, `release()`, which stops
  * the framing, and `stop()`, to call when the graph is discarded.
  */
-export function setupFraming(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, container: HTMLElement, { note, widgetMode, notesAndRelations, hopDistances }: {
-    note: FNote;
+export function setupFraming(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, container: HTMLElement, { widgetMode, notesAndRelations, hopDistances }: {
     widgetMode: NoteMapWidgetMode;
     notesAndRelations: NotesAndRelationsData;
     hopDistances: Map<string, number>;
 }) {
-    const { framedNoteIds, framesSubset, padding, fittedNoteCount } = planFraming({ widgetMode, noteType: note?.type, notesAndRelations, hopDistances });
+    const { framedNoteIds, framesSubset, padding, fittedNoteCount } = planFraming({ widgetMode, notesAndRelations, hopDistances });
     const nodeFilter = framesSubset
         ? (node: NoteMapNodeObject) => framedNoteIds.has(node.id)
         : undefined;
@@ -86,16 +84,14 @@ export function setupFraming(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObj
  * What the view is to be framed on, worked out once from the map's data — see {@link setupFraming} for
  * what is done with it.
  */
-export function planFraming({ widgetMode, noteType, notesAndRelations, hopDistances }: {
+export function planFraming({ widgetMode, notesAndRelations, hopDistances }: {
     widgetMode: NoteMapWidgetMode;
-    /** Of the note the map is drawn for, a search note being no part of its own results. */
-    noteType: string | undefined;
     notesAndRelations: NotesAndRelationsData;
     hopDistances: Map<string, number>;
 }) {
     // The notes that can be reached from the one the map is rooted at, which is what the distances
     // drawn on are a walk of already.
-    const framedNoteIds: Set<string | number> = (isRootedAtCurrentNote(widgetMode) && noteType !== "search")
+    const framedNoteIds: Set<string | number> = isConnectionsMap(widgetMode)
         ? new Set(hopDistances.keys())
         : getNoteIdsWithLinks(notesAndRelations);
 

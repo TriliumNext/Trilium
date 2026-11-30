@@ -1,9 +1,10 @@
 import { NoteMapLink, NoteMapPostResponse } from "@triliumnext/commons";
-import froca from "../../services/froca";
-import type { NoteMapFilters } from "../../services/froca-interface";
 import { LinkObject, NodeObject } from "force-graph";
 
-type MapType = "tree" | "link";
+import froca from "../../services/froca";
+import type { NoteMapFilters } from "../../services/froca-interface";
+import server from "../../services/server";
+import type { MapKind } from "./utils";
 
 /** How much larger the map root is drawn than its links or descendants alone would make it. */
 const ROOT_SIZE_SCALE = 1.5;
@@ -46,30 +47,27 @@ export interface NotesAndRelationsData {
 }
 
 /**
- * @param hideUnlinkedNotes drops the notes that no relation touches from a link map, keeping only
- *                          the map root itself. The link map's nodes are the root's whole subtree
- *                          while its edges are relations only, so every descendant without a
- *                          relation is drawn as a loose dot — and still pushes the rest of the graph
- *                          around through the charge force. Worth hiding in a small local view of
- *                          one note; the full-size maps keep the subtree their users expect of them.
+ * Loads the map of `mapRootNoteId`. A connections map follows `filters.depth` relations from the
+ * note; a tree or link map draws its subtree and has no depth. The connections map goes to the
+ * server directly: a shared page shows only note map notes, so `froca.getNoteMap()` never needs it.
  */
-export async function loadNotesAndRelations(mapRootNoteId: string, filters: NoteMapFilters, mapType: MapType, hideUnlinkedNotes = false): Promise<NotesAndRelationsData> {
-    const resp = await froca.getNoteMap(mapRootNoteId, mapType, filters);
+export async function loadNotesAndRelations(
+    mapRootNoteId: string, filters: NoteMapFilters & { depth: number }, mapKind: MapKind
+): Promise<NotesAndRelationsData> {
+    const { depth, ...relationFilters } = filters;
+    const resp = mapKind === "connections"
+        ? await server.post<NoteMapPostResponse>(`note-map/${mapRootNoteId}/connections`, { ...relationFilters, depth })
+        : await froca.getNoteMap(mapRootNoteId, mapKind, relationFilters);
 
-    const noteIdToSizeMap = calculateNodeSizes(resp, mapType, mapRootNoteId);
+    const noteIdToSizeMap = calculateNodeSizes(resp, mapKind === "tree" ? "tree" : "link", mapRootNoteId);
     const links = getGroupedLinks(resp.links);
-    let nodes = resp.notes.map(([noteId, title, type, color, icon]) => ({
+    const nodes = resp.notes.map(([noteId, title, type, color, icon]) => ({
         id: noteId,
         name: title,
         type,
         color,
         icon
     }));
-
-    // A tree map links every node to its parent, so it has no unlinked notes to speak of.
-    if (hideUnlinkedNotes && mapType === "link") {
-        nodes = dropUnlinkedNotes(nodes, links, mapRootNoteId);
-    }
 
     return {
         noteIdToSizeMap,
@@ -83,21 +81,7 @@ export async function loadNotesAndRelations(mapRootNoteId: string, filters: Note
     };
 }
 
-/**
- * Keeps only the notes some relation touches, plus the map root itself — a note with no relations at
- * all is still worth showing as itself, rather than as an empty map.
- *
- * Filtering never empties the map: a search note is not part of its own results, so a search whose
- * results link to nothing would otherwise be left with no node to keep at all.
- */
-export function dropUnlinkedNotes<T extends { id: string }>(nodes: T[], links: GroupedLink[], mapRootNoteId: string) {
-    const linkedNoteIds = new Set(links.flatMap((link) => [ link.sourceNoteId, link.targetNoteId ]));
-    const kept = nodes.filter((node) => node.id === mapRootNoteId || linkedNoteIds.has(node.id));
-
-    return kept.length > 0 ? kept : nodes;
-}
-
-function calculateNodeSizes(resp: NoteMapPostResponse, mapType: MapType, mapRootNoteId: string) {
+function calculateNodeSizes(resp: NoteMapPostResponse, mapType: "tree" | "link", mapRootNoteId: string) {
     const noteIdToSizeMap: Record<string, number> = {};
 
     if (mapType === "tree") {

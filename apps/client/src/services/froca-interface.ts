@@ -16,12 +16,11 @@ import type { Bundle } from "./bundle.js";
 
 /**
  * The relations a note map draws or leaves out, by name, where an empty `includeRelations` draws
- * all, and how many relations a link map follows away from its root.
+ * all.
  */
 export interface NoteMapFilters {
     excludeRelations: string[];
     includeRelations: string[];
-    depth: number;
 }
 
 /** An attachment a view saves on a note, such as its stored config. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getFitPadding, getHopDistances, isInView, mixColors, rgb2hex, toMapType, usesReaderPreference, withAlpha
+    getFitPadding, getHopDistances, isInView, mixColors, rgb2hex, isConnectionsMap, toMapType, withAlpha
 } from "./utils";
 
 describe("getHopDistances", () => {
@@ -90,15 +90,13 @@ describe("toMapType", () => {
     });
 });
 
-describe("usesReaderPreference", () => {
+describe("isConnectionsMap", () => {
     it("is the connections tab's map and the same map expanded, and no other", () => {
-        // Which of the two maps those draw is the reader's own preference; everywhere else it is the
-        // note's, asked for through its `mapType` label.
-        expect(usesReaderPreference("sidebar")).toBe(true);
-        expect(usesReaderPreference("expanded")).toBe(true);
+        expect(isConnectionsMap("sidebar")).toBe(true);
+        expect(isConnectionsMap("expanded")).toBe(true);
 
-        expect(usesReaderPreference("type")).toBe(false);
-        expect(usesReaderPreference("hoisted")).toBe(false);
+        expect(isConnectionsMap("type")).toBe(false);
+        expect(isConnectionsMap("hoisted")).toBe(false);
     });
 });
 

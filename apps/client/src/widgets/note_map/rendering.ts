@@ -1,6 +1,5 @@
 import type ForceGraph from "force-graph";
 
-import type FNote from "../../entities/fnote";
 import type { IconGlyph } from "../../services/icon_glyphs";
 import { escapeHtml } from "../../services/utils";
 import { NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData } from "./data";
@@ -40,7 +39,6 @@ export interface CssData {
 }
 
 interface RenderData {
-    note: FNote;
     noteIdToSizeMap: Record<string, number>;
     cssData: CssData;
     /**
@@ -85,7 +83,7 @@ export interface MapRendering {
     teardown(): void;
 }
 
-export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, { note, mapRootId, themeStyle, widgetMode, noteIdToSizeMap, notesAndRelations, cssData, container, iconGlyphs, onZoom }: RenderData): MapRendering {
+export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, { mapRootId, themeStyle, widgetMode, noteIdToSizeMap, notesAndRelations, cssData, container, iconGlyphs, onZoom }: RenderData): MapRendering {
     // What the map is showing of the note under the pointer: the note itself, the notes a relation
     // runs between it and, and those relations. Worked out once when the hover changes rather than
     // while painting, so that every note of a frame is painted knowing the same thing.
@@ -534,7 +532,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         graph.warmupTicks(0).cooldownTicks(0);
     }
 
-    const framing = setupFraming(graph, container, { note, widgetMode, notesAndRelations, hopDistances });
+    const framing = setupFraming(graph, container, { widgetMode, notesAndRelations, hopDistances });
 
 
     return {

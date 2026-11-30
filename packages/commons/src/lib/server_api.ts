@@ -1313,7 +1313,7 @@ export interface NoteMapPostResponse {
 }
 
 /** The numbers of relations a link map can follow away from its root, from fewest to most. */
-export const LINK_MAP_DEPTHS = [ 0, 1, 2, 3, 4, 5 ] as const;
+export const LINK_MAP_DEPTHS = [ 1, 2, 3, 4, 5 ] as const;
 
 export type LinkMapDepth = (typeof LINK_MAP_DEPTHS)[number];
 
@@ -1322,9 +1322,7 @@ export const DEFAULT_LINK_MAP_DEPTH: LinkMapDepth = 2;
 
 /** Reads a link map depth from a label value or a request, falling back to the default. */
 export function toLinkMapDepth(value: unknown): LinkMapDepth {
-    // `Number()` reads `""`, `null` and `false` as 0, which is a depth of its own.
-    const isNumeric = typeof value === "number" || (typeof value === "string" && value.trim() !== "");
-    const depth = isNumeric ? Number(value) : NaN;
+    const depth = Number(value);
     return LINK_MAP_DEPTHS.find((candidate) => candidate === depth) ?? DEFAULT_LINK_MAP_DEPTH;
 }
 

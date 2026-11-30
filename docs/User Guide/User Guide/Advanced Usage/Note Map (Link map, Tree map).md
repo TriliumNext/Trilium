@@ -1,19 +1,19 @@
 # Note Map (Link map, Tree map)
 Note map is a visualization of connections between notes. This provides an insight into a structure ("web") of notes.
 
-There are two types of note map:
+There are two kinds of note map:
 
-*   Link Map, which shows relations between notes.
-*   Note Map, which shows the hierarchical tree structure.
+*   The **connections map** of a note shows the notes linked to it, and the notes linked to those, up to a chosen number of links. It is shown in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Connections%20tab.md">Connections tab</a>.
+*   A **section map** shows a part of the note tree: the subtree of its root note, either as a _Link map_ of the relations between those notes or as a _Tree map_ of their hierarchy. It is shown by a <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a> note and by the global note map.
 
 ## Accessing the note map
 
 The note map comes into multiple flavors:
 
-*   The note map is available in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Connections%20tab.md">Connections tab</a> in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, in the _Note map_ section.
+*   The connections map of the current note is available in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Connections%20tab.md">Connections tab</a> in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, in the _Note map_ section.
     *   It can also be accessed by going to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> → _Note map_, which will focus the sidebar at the right section.
-*   To display a full-screen note map, there is a [dedicated note type](../Note%20Types/Note%20Map.md) with the same name.
-*   To view the global note map (of all the notes in the knowledge base), there is a dedicated _Note map_ button in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>.
+*   To display a section map in full screen, there is a [dedicated note type](../Note%20Types/Note%20Map.md) with the same name.
+*   To view the global note map (a section map of all the notes in the knowledge base, or of the [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md) note), there is a dedicated _Note map_ button in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>.
 
 ## Terminology and structure
 
@@ -21,7 +21,7 @@ The note map comes into multiple flavors:
     *   When the map is zoomed out, the title can still be viewed by hovering over the node.
     *   The [icon and color](../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md) of the note are respected.
 *   The root node is the reference point for which the relations and hierarchical structure are displayed. It is drawn larger than the other nodes, in the accent color of the theme and with its title in bold. A root note with a color of its own keeps it, with a ring in the accent color around it.
-    *   When accessing the note map through the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, the root node is the current note.
+    *   In the connections map of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, the root node is the current note.
     *   When using a dedicated <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a> note, the root note can be either the parent note, the currently [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md) note or a specific note. See the note type documentation for more information.
 
 ## Interaction
@@ -35,34 +35,34 @@ The note map comes into multiple flavors:
 *   To zoom, use the mouse wheel, pinch on a touch screen, or press the <span class="tn-icon bx bx-plus-circle"></span> and <span class="tn-icon bx bx-minus-circle"></span> buttons in the bottom-right corner.
     *   To bring the whole map back into view, press the <span class="tn-icon bx bx-scan"></span> _Fit to view_ button next to them.
     *   The zoom buttons are not shown on mobile, where pinching zooms instead. The _Fit to view_ button is always shown.
-*   A map of more than 4,000 notes can slow down the application, so the map asks before drawing one. The buttons over the map remain available, so the map can first be narrowed down, for example with a lower _Depth_ or the other type of map.
+*   A map of more than 4,000 notes can slow down the application, so the map asks before drawing one. The buttons over the map remain available, so the map can first be narrowed down, for example with fewer _Linked notes_ on a connections map, or the other type of map on a section map.
     *   To draw it once, press _Show map_. The question comes back after navigating to another note or changing the map.
     *   To always draw the map of this note, press _Always show_, which sets the `#mapShowAllNotes` label on the note. The button is not shown on a read-only note.
     *   The limit can also be turned off or back on with the _Note limit_ toggle in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu in the top-left corner of the map. On a read-only note, the toggle applies only until you navigate to another note.
 *   <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a> are generally ignored by the note map in order to reduce clutter. There is one exception: if the root note is also archived, then all archived notes are displayed too.
 
-## Link Map
+## Connections map
 
 <img src="Note Map (Link map, Tree map)_image.png" width="1425" height="1093">
 
-The link map is a visualization of links and <a class="reference-link" href="Attributes/Relations.md">Relations</a> incoming to and outgoing from a particular note.
+The connections map shows the current note and the notes connected to it through <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a>, in either direction: the notes it links to and the notes that link to it. Its place in the note tree plays no part, so a child note is only shown if it is linked.
 
-The map indicates the following types of relations:
+The map follows the links up to two links away from the note. In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
 
-*   <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> between notes.
-*   <a class="reference-link" href="Attributes/Relations.md">Relations</a>
+*   To change it, expand the map, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner and select a value under _Linked notes_: _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_.
+*   The value is saved in the `#mapDepth` label of the note, so its map is drawn the same way the next time the note is opened, in the sidebar too. On a read-only note, the value applies only until you navigate to another note.
 
-The link map always shows the notes in the hierarchy of the root note. Notes outside of it are shown if they are up to two links away from the root note, in either direction. In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
+## Section map
 
-*   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value under _Linked notes_: _None_ to show only the hierarchy of the root note, _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_.
-*   The value is saved in the `#mapDepth` label of the note, so the map is drawn the same way the next time the note is opened. On a read-only note, the value applies only until you navigate to another note.
-*   In a static HTML export, the map keeps the depth it was exported with, so the _Depth_ menu is not shown.
+A section map shows the notes in the subtree of its root note. Notes outside of it are not shown, even when a note of the subtree links to them. The two buttons in the top-left corner of the map switch between the two types of section map, which is saved in the `#mapType` label of the note.
 
-The link map will also show unlinked notes that are part of the hierarchy as a cloud of unconnected dots. On the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a> deliberately omits this in order to save some space, but they will be revealed once the map is maximized.
+### Link map
 
-## Tree Map
+The <span class="tn-icon bx bx-network-chart"></span> _Link map_ shows the <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a> between the notes of the subtree. The notes without any link are shown as a cloud of unconnected dots.
 
-Shows hierarchical map of notes:
+### Tree map
+
+The <span class="tn-icon bx bx-sitemap"></span> _Tree map_ shows the hierarchy of the subtree:
 
 <figure class="image"><img style="aspect-ratio:1420/1490;" src="1_Note Map (Link map, Tree map)_image.png" width="1420" height="1490"></figure>
 
