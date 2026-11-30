@@ -822,6 +822,8 @@ describe("budgets, frontend channels and notices", () => {
         const noticeId = `trilium:channel:${CHANNEL}:disabled`;
         expect(notices.raised.map(({ id }) => id)).toEqual([ noticeId ]);
         expect(notices.raised[0].link).toBe("#root/_hidden/_options/_optionsNotifications");
+        expect(notices.raised[0].description)
+            .toBe(t("notifications.channel-disabled-description", { title: "Pager" }));
 
         await enable();
         expect(notices.shown.has(noticeId)).toBe(false);
@@ -1549,7 +1551,7 @@ describe("the notices of address, failure and replacement", () => {
         expect(notices.shown.has(noticeId)).toBe(true);
         expect(notices.raised.find(({ id }) => id === noticeId)).toMatchObject({
             title: t("notifications.channel-stopped-title"),
-            description: t("notifications.channel-address-description")
+            description: t("notifications.channel-address-description", { title: "Pager" })
         });
 
         // While the address is unknown, the notice stays as it is.

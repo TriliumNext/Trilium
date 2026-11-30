@@ -2136,8 +2136,10 @@ export default class NotificationForwarder {
         const title = cause === "failing"
             ? t("notifications.channel-failing-title")
             : t("notifications.channel-stopped-title");
-        this.raiseNotice(getChannelNoticeId(channelId, cause), title,
-            t(`notifications.channel-${cause}-description`), link);
+        // Through `link`, a protected channel note makes the notice sensitive, which seals its text.
+        const description = t(`notifications.channel-${cause}-description`,
+            { title: channel?.title ?? channelId });
+        this.raiseNotice(getChannelNoticeId(channelId, cause), title, description, link);
     }
 
     /**
