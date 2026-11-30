@@ -24,7 +24,8 @@ export interface InstalledPlugin {
     entryAttachmentId: string;
 }
 
-const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9_]{2,63}$/;
+/** Must match the `id` pattern in `packages/plugin-sdk/manifest.schema.json`. */
+export const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9_]{2,63}$/;
 
 /**
  * Validates the parsed content of a manifest.

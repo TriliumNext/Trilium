@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { parsePluginManifest } from "./plugin_manifest.js";
+import { parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ID_PATTERN } from "./plugin_manifest.js";
 
 describe("parsePluginManifest", () => {
     const valid = { id: "hello_world", name: "Hello", version: "1.0.0", apiVersion: 1 };
@@ -17,5 +20,15 @@ describe("parsePluginManifest", () => {
         expect(() => parsePluginManifest({ ...valid, name: " " })).toThrow("'name'");
         expect(() => parsePluginManifest({ ...valid, version: 1 })).toThrow("'version'");
         expect(() => parsePluginManifest({ ...valid, apiVersion: 2 })).toThrow("'apiVersion'");
+    });
+
+    it("agrees with the JSON schema of the plugin SDK", () => {
+        const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
+
+        expect([ ...schema.required ].sort()).toEqual(Object.keys(valid).sort());
+        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", ...Object.keys(valid) ].sort());
+        expect(schema.properties.id.pattern).toBe(PLUGIN_ID_PATTERN.source);
+        expect(schema.properties.apiVersion.const).toBe(PLUGIN_API_VERSION);
+        expect(parsePluginManifest({ $schema: "./manifest.schema.json", ...valid })).toEqual(valid);
     });
 });

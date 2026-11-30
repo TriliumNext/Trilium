@@ -1,0 +1,32 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Trilium plugin manifest",
+    "description": "The manifest.json at the root of a Trilium plugin.",
+    "type": "object",
+    "required": [ "id", "name", "version", "apiVersion" ],
+    "additionalProperties": false,
+    "properties": {
+        "$schema": {
+            "type": "string"
+        },
+        "id": {
+            "description": "Identifies the plugin across versions. Installing a plugin replaces the installed plugin of the same ID.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+        },
+        "name": {
+            "description": "The name shown to the user.",
+            "type": "string",
+            "pattern": "\\S"
+        },
+        "version": {
+            "description": "The version of the plugin, for example 1.0.0.",
+            "type": "string",
+            "pattern": "\\S"
+        },
+        "apiVersion": {
+            "description": "The version of the Trilium plugin API the plugin is written for.",
+            "const": 1
+        }
+    }
+}

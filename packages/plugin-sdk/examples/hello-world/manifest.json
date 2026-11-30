@@ -1,4 +1,5 @@
 {
+    "$schema": "../../manifest.schema.json",
     "id": "hello_world",
     "name": "Hello World",
     "version": "0.0.1",
