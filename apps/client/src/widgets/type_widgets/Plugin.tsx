@@ -1,42 +1,39 @@
-import "./Plugin.css";
-
-import { useLayoutEffect, useRef } from "preact/hooks";
+import type { PluginNoteType } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type { ComponentChildren } from "preact";
+import { useEffect, useErrorBoundary, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import { PluginNoteContext } from "../../services/plugin_ui";
 import { getPluginNoteType } from "../../services/plugins";
-import toastService from "../../services/toast";
 import NoItems from "../react/NoItems";
 import { TypeWidgetProps } from "./type_widget";
 
-/** Displays a note of type `plugin` through the note type that an installed plugin provides for its MIME type. */
-export default function Plugin({ note }: TypeWidgetProps) {
-    const containerRef = useRef<HTMLDivElement>(null);
-    const { noteId, mime } = note;
+/** Displays a note of type `plugin` with the component that an installed plugin provides for its MIME type. */
+export default function Plugin(props: TypeWidgetProps) {
+    const { noteId, mime } = props.note;
+    const [ noteType, setNoteType ] = useState<PluginNoteType>();
 
-    // A layout effect, so that the plugin releases the note while the container is still in the document.
-    useLayoutEffect(() => {
-        const container = containerRef.current;
-        if (!container) return;
-
-        let unmounted = false;
-        let dispose: void | (() => void);
-        getPluginNoteType(mime).then((noteType) => {
-            if (!unmounted) {
-                dispose = noteType?.mount(container);
-            }
-        }).catch((e) => {
-            console.error(`The plugin for '${mime}' failed to display note '${noteId}'`, e);
-            toastService.showError(t("plugins.note-type-error", { mime, message: e instanceof Error ? e.message : String(e) }));
+    useEffect(() => {
+        let stale = false;
+        setNoteType(undefined);
+        void getPluginNoteType(mime).then((loaded) => {
+            // A component is a function, which a state setter would call.
+            if (!stale) setNoteType(() => loaded);
         });
-
         return () => {
-            unmounted = true;
-            dispose?.();
-            container.replaceChildren();
+            stale = true;
         };
-    }, [ noteId, mime ]);
+    }, [ mime ]);
 
-    return <div ref={containerRef} className="note-detail-plugin-content" />;
+    if (!noteType) return undefined;
+    const NoteType = noteType;
+    return (
+        <PluginNoteContext.Provider value={props}>
+            <PluginErrorBoundary key={noteId} mime={mime}>
+                <NoteType />
+            </PluginErrorBoundary>
+        </PluginNoteContext.Provider>
+    );
 }
 
 /**
@@ -49,4 +46,13 @@ export function Unsupported({ note }: TypeWidgetProps) {
         : t("unsupported_note.unknown-type", { type: note.type });
 
     return <NoItems className="note-detail-unsupported" icon="bx bx-unlink" text={text} />;
+}
+
+/** Shows the error of a plugin component that failed to render, so that it does not take the app down with it. */
+function PluginErrorBoundary({ mime, children }: { mime: string, children: ComponentChildren }) {
+    const [ error ] = useErrorBoundary((e) => console.error(`The plugin for '${mime}' failed to display a note`, e));
+    if (!error) return <>{children}</>;
+
+    const message = error instanceof Error ? error.message : String(error);
+    return <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime, message })} />;
 }

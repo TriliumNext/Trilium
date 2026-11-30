@@ -10,7 +10,7 @@ export const PLUGIN_ENTRY_FILE = "index.js";
 export const PLUGIN_API_VERSION = 1;
 
 /**
- * The global that holds what the app provides to plugin code: `ui` is the `plugin_ui.ts` module
+ * The global that holds what the app provides to plugin code: `ui` is the module that `plugin_ui.ts` describes
  * and `jsxRuntime` is the JSX runtime that goes with it. The plugin build reads both from it
  * instead of bundling them.
  */
@@ -27,27 +27,12 @@ export interface PluginManifest {
 }
 
 export interface PluginNoteTypeManifest {
-    /** The MIME type of the notes the plugin displays, which is also the key of the note type in {@link PluginModule.noteTypes}. */
+    /** The MIME type of the notes the plugin displays, which is also the key of its component in the `noteTypes` export of the entry script. */
     mime: string;
     /** The name of the note type in the menus that create a note. */
     title: string;
     /** A Boxicons class without the `bx ` prefix, for example `bx-plug`. */
     icon?: string;
-}
-
-/** What the entry script of a plugin exports. */
-export interface PluginModule {
-    /** The note types named in the manifest, by MIME type. */
-    noteTypes?: Record<string, PluginNoteType>;
-}
-
-export interface PluginNoteType {
-    /**
-     * Displays a note inside `element`, which is empty and belongs to this note alone.
-     *
-     * @returns a function to call before `element` is removed, if there is something to release.
-     */
-    mount(element: HTMLElement): void | (() => void);
 }
 
 /** An installed plugin, as `GET /api/plugins` lists it. */

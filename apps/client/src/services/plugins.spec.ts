@@ -50,7 +50,8 @@ describe("loadPlugins", () => {
         expect(imported).toEqual([ "broken", "working" ]);
         const runtime = (globalThis as Record<string, any>).__triliumPluginRuntime;
         expect(runtime.ui.useState).toBeTypeOf("function");
-        expect(runtime.ui.componentNoteType).toBeTypeOf("function");
+        expect(runtime.ui.useNote).toBeTypeOf("function");
+        expect(runtime.ui.SvgSplitEditor).toBeTypeOf("function");
         expect(runtime.jsxRuntime.jsx).toBeTypeOf("function");
         expect(revokeObjectURL.mock.calls).toEqual([ [ "blob:0" ], [ "blob:1" ] ]);
         expect(showError).toHaveBeenCalledTimes(1);
@@ -65,8 +66,8 @@ describe("loadPlugins", () => {
         const logged = vi.spyOn(console, "error").mockImplementation(() => {});
         const showError = vi.spyOn(toastService, "showError").mockImplementation(() => {});
         vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-        const noteType = { mount() {} };
-        const kept = { mount() {} };
+        const noteType = () => null;
+        const kept = () => null;
         const importModule = async (url: string) => (await scriptOf(url) === "provider"
             ? { noteTypes: { [MIME]: noteType } }
             : { noteTypes: { "application/x-kept": kept } });

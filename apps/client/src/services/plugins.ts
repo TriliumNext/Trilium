@@ -1,4 +1,5 @@
-import type { InstalledPlugin, PluginModule, PluginNoteType } from "@triliumnext/commons";
+import type { InstalledPlugin } from "@triliumnext/commons";
+import type { PluginModule, PluginNoteType } from "@triliumnext/commons/src/lib/plugin_ui.js";
 
 import { t } from "./i18n.js";
 import type { NoteTypeMapping } from "./note_types.js";
@@ -55,7 +56,7 @@ async function importPlugins(importModule: (url: string) => Promise<unknown>) {
 
             for (const { mime, title, icon } of manifest.noteTypes ?? []) {
                 const noteType = module?.noteTypes?.[mime];
-                if (typeof noteType?.mount !== "function") {
+                if (typeof noteType !== "function") {
                     console.error(`Plugin '${manifest.id}' lists '${mime}' in its manifest, but its entry script exports no note type for it.`);
                     continue;
                 }
@@ -74,10 +75,10 @@ async function importPlugins(importModule: (url: string) => Promise<unknown>) {
  * so that a session without plugins does not load them at startup.
  */
 async function provideRuntime() {
-    const [ { PLUGIN_RUNTIME_GLOBAL }, ui, jsxRuntime ] = await Promise.all([
+    const [ { PLUGIN_RUNTIME_GLOBAL }, { pluginUi }, jsxRuntime ] = await Promise.all([
         import("@triliumnext/commons/src/lib/plugin_manifest.js"),
-        import("@triliumnext/commons/src/lib/plugin_ui.js"),
+        import("./plugin_ui.js"),
         import("preact/jsx-runtime")
     ]);
-    Object.assign(globalThis, { [PLUGIN_RUNTIME_GLOBAL]: { ui, jsxRuntime } });
+    Object.assign(globalThis, { [PLUGIN_RUNTIME_GLOBAL]: { ui: pluginUi, jsxRuntime } });
 }

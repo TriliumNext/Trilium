@@ -2,12 +2,22 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { getPluginNoteType } = vi.hoisted(() => ({ getPluginNoteType: vi.fn() }));
+const { getPluginNoteType, splitEditorProps } = vi.hoisted(() => ({
+    getPluginNoteType: vi.fn(),
+    splitEditorProps: [] as Record<string, unknown>[]
+}));
 
 vi.mock("../../services/plugins", () => ({ getPluginNoteType }));
 vi.mock("../../services/i18n", () => ({ t: (key: string, params: object) => `${key} ${JSON.stringify(params)}` }));
+vi.mock("./helpers/SvgSplitEditor", () => ({
+    default: (props: Record<string, unknown>) => {
+        splitEditorProps.push(props);
+        return <div className="fake-split-editor" />;
+    }
+}));
 
 import type FNote from "../../entities/fnote";
+import { pluginUi } from "../../services/plugin_ui";
 import Plugin, { Unsupported } from "./Plugin";
 import type { TypeWidgetProps } from "./type_widget";
 
@@ -19,39 +29,50 @@ const props = (note: Partial<FNote>) => ({ note, ntxId: "pane", noteContext: und
 describe("Plugin type widget", () => {
     afterEach(async () => {
         await act(async () => render(null, container));
+        vi.restoreAllMocks();
         vi.clearAllMocks();
     });
 
-    it("mounts the note type of the note's MIME type and releases it before the note goes away", async () => {
-        const events: string[] = [];
-        getPluginNoteType.mockImplementation(async (mime: string) => ({
-            mount(element: HTMLElement) {
-                element.textContent = `shown by ${mime}`;
-                return () => events.push(`disposed ${mime}, attached: ${element.isConnected}`);
-            }
-        }));
+    it("renders the component of the note's MIME type, which reads the note it displays", async () => {
+        getPluginNoteType.mockImplementation(async (mime: string) => function NoteType() {
+            return <p>{`${mime} shows ${pluginUi.useNote().noteId}`}</p>;
+        });
 
         await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-one" })} />, container));
-        const content = container.querySelector(".note-detail-plugin-content");
-        expect(content?.textContent).toBe("shown by application/x-one");
+        await vi.waitFor(() => expect(container.textContent).toBe("application/x-one shows n1"));
 
-        await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-two" })} />, container));
-        expect(events).toEqual([ "disposed application/x-one, attached: true" ]);
-        expect(container.querySelector(".note-detail-plugin-content")?.textContent).toBe("shown by application/x-two");
-
-        await act(async () => render(null, container));
-        expect(events).toEqual([ "disposed application/x-one, attached: true", "disposed application/x-two, attached: true" ]);
+        await act(async () => render(<Plugin {...props({ noteId: "n2", mime: "application/x-two" })} />, container));
+        await vi.waitFor(() => expect(container.textContent).toBe("application/x-two shows n2"));
     });
 
-    it("does not mount a note type that resolves after the note went away", async () => {
-        const mount = vi.fn();
-        let resolve: (noteType: { mount: typeof mount }) => void = () => {};
-        getPluginNoteType.mockReturnValue(new Promise((r) => { resolve = r; }));
+    it("shows the error of a component that fails, and of one that reads the note outside a note type", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        getPluginNoteType.mockResolvedValue(() => {
+            throw new Error("boom");
+        });
 
-        await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-slow" })} />, container));
-        await act(async () => render(null, container));
-        await act(async () => resolve({ mount }));
-        expect(mount).not.toHaveBeenCalled();
+        await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-broken" })} />, container));
+        await vi.waitFor(() => expect(container.textContent)
+            .toBe(`plugins.note-type-error {"mime":"application/x-broken","message":"boom"}`));
+
+        function Outside() {
+            pluginUi.useNote();
+            return null;
+        }
+        expect(() => render(<Outside />, document.createElement("div"))).toThrow("only inside the note type component");
+    });
+
+    it("gives the split editor the note and what the plugin component passes", async () => {
+        const renderSvg = (content: string) => `drawn: ${content}`;
+        getPluginNoteType.mockResolvedValue(() => <pluginUi.SvgSplitEditor renderSvg={renderSvg} placeholder="Type ABC" />);
+        const note = { noteId: "n1", mime: "text/vnd.abc" };
+
+        await act(async () => render(<Plugin {...props(note)} />, container));
+        await vi.waitFor(() => expect(container.querySelector(".fake-split-editor")).not.toBeNull());
+
+        expect(splitEditorProps.at(-1)).toMatchObject({
+            note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", renderSvg, placeholder: "Type ABC"
+        });
     });
 
     it("says why a note cannot be displayed", async () => {

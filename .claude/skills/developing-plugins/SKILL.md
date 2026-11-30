@@ -9,11 +9,13 @@ description: >-
   note no plugin displays or whose type is unknown, the plugin SDK and its `trilium-plugin`
   command (`packages/plugin-sdk`: `lint`, `build`, `dev` with its own Trilium instance), the
   example plugins, or a plugin kept in a repository of its own (such as
-  `../trilium-plugin-music-sheet`). Covers the decisions already taken (in-page execution with an
-  API shaped for a later iframe, storage as notes, routing by MIME type), the traps already hit,
-  how to test each layer, and what is not built yet (lazy loading, access to note content,
-  permissions, uninstall, an install screen, publishing the SDK). Also load it before adding a
-  capability to the plugin API or a field to the manifest.
+  `../trilium-plugin-music-sheet`), or the UI runtime that plugins import as
+  `@triliumnext/plugin-sdk/ui` (`plugin_ui.ts` in commons, `plugin_ui.tsx` in the client:
+  Preact, `useNote()`, `SvgSplitEditor`). Covers the decisions already taken (plugins run in the
+  page as components in Trilium's own tree, storage as notes, routing by MIME type, Trilium
+  provides Preact), the traps already hit, how to test each layer, and what is not built yet (lazy
+  loading, more host components, permissions, uninstall, an install screen, publishing the SDK).
+  Also load it before exposing a hook or component to plugins or adding a field to the manifest.
 ---
 
 # Developing plugins
@@ -25,11 +27,15 @@ one of the pieces below over adding a new one.
 
 ## Decisions that are settled
 
-- **A plugin is frontend only.** It has no backend code. It reaches data through the plugin API.
-- **Plugin code runs in the page, and the API is shaped for an iframe.** Every API member must be
-  async and take and return serializable values, so that it can move behind `postMessage` later
-  without plugins changing. Until then a plugin is as trusted as a script note. Never hand a
-  plugin a live object (`FNote`, a component, `froca`).
+- **A plugin is frontend only.** It has no backend code.
+- **Plugin code runs in the page, inside Trilium's own component tree, for good.** A plugin gets
+  the live note and Trilium's components, with the trust of a script note. An iframe sandbox was
+  the earlier plan and was dropped: a real plugin needs the `FNote` and the host editor, and
+  neither can cross a frame. Permissions can therefore only be advisory. A sandbox, if it comes,
+  is a separate and restricted class of plugin.
+- **A note type is a component, and there is one way to write one.** Do not add a second kind of
+  note type (a `mount()` callback and a `renderSvg()` callback both existed and were removed).
+  A plugin that needs more gets a new hook or component in the UI runtime.
 - **An installed plugin is a note.** `installPlugin()` writes the note `_plugin_<id>` under the
   hidden `_plugins` note: the manifest is the content, every other file of the package is an
   attachment. It therefore syncs and needs no storage of its own in standalone or mobile.
@@ -47,13 +53,14 @@ one of the pieces below over adding a new one.
 
 | Piece | File | Role |
 |---|---|---|
-| Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PluginModule`, `PluginNoteType`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports: a chosen part of Preact, the hooks, `componentNoteType()`. Every export is plugin API. Not in the commons index, which the backend loads |
+| Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, implemented | `apps/client/src/services/plugin_ui.tsx` | `pluginUi`, the object plugins receive, and `PluginNoteContext`, through which its members reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
 | Client loader | `apps/client/src/services/plugins.ts` | `loadPlugins()`, `getPluginNoteType(mime)`, `pluginNoteTypeMappings` |
-| Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` mounts the note type, `Unsupported` is the placeholder |
+| Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, `Unsupported` is the placeholder |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev instance) |
 | What a plugin imports | `packages/plugin-sdk/src/`, `tsconfig.plugin.json` | `index.ts` (types), `ui.ts` and `jsx-runtime.ts` (types of the UI runtime), the `tsconfig` a plugin extends |
@@ -84,46 +91,65 @@ one bundled ES module: `build` inlines every npm dependency of the plugin into i
 
 ## A note type
 
-The entry script exports `noteTypes`, keyed by the MIME type the manifest lists. The usual form
-is a component (`src/index.tsx`):
+The entry script exports `noteTypes`: a component for each MIME type the manifest lists
+(`src/index.tsx`). The component takes no props and reaches the note through the UI runtime:
 
 ```tsx
-import { componentNoteType, useState } from "@triliumnext/plugin-sdk/ui";
+import type { PluginModule } from "@triliumnext/plugin-sdk";
+import { SvgSplitEditor, useNote } from "@triliumnext/plugin-sdk/ui";
 
 function MusicSheet() {
-    return <p>Music sheet goes here</p>;
+    const note = useNote();
+    return <SvgSplitEditor renderSvg={(abc) => drawSheet(abc)} />;
 }
 
-export const noteTypes = {
-    "text/vnd.abc": componentNoteType(MusicSheet)
+export const noteTypes: PluginModule["noteTypes"] = {
+    "text/vnd.abc": MusicSheet
 };
 ```
 
-- The contract underneath is `PluginNoteType.mount(element)`, which a plugin can also implement
-  by hand with plain DOM. `mount()` receives an empty element that belongs to one note. The
-  function it returns runs before the element leaves the document, so `Plugin.tsx` uses a layout
-  effect. `componentNoteType()` renders the component there and unmounts it on release.
+- `Plugin.tsx` renders the component in Trilium's tree, so context, hooks and host components
+  work as in a built-in type widget. A component that throws shows its message in place of the
+  note; it does not take the app down.
 - A MIME type the manifest lists and the script does not export is logged to the console and
   skipped. It raises no toast and the plugin's other note types still register.
 - Plugin note types appear as a group of their own in the menus that create a note. They are
   `static`, so the note type switcher does not offer them: switching would hand the content of
   another type to the plugin.
-- A `plugin` note stores its content as text (`STRING_NOTE_TYPES`).
+- A `plugin` note stores its content as text (`STRING_NOTE_TYPES`) and counts as content-backed
+  (`BLOB_BACKED_TYPES`), so a note whose content has not synced shows the download placeholder
+  and not an empty editor.
 
 ## The UI runtime
+
+A plugin imports Preact, the hooks, JSX and Trilium's own hooks and components from
+`@triliumnext/plugin-sdk/ui`, never from `preact`. The build leaves that module out of the
+bundle and the app supplies it, as Grafana and the WordPress block editor do for their plugins.
 
 - `loadPlugins()` sets `globalThis.__triliumPluginRuntime` (`PLUGIN_RUNTIME_GLOBAL`) to
   `{ ui, jsxRuntime }` before it imports a plugin, and only when a plugin is installed, so a
   session without plugins loads none of it at startup.
 - `bundle.ts` compiles JSX with `jsxImportSource: "@triliumnext/plugin-sdk/ui"` and resolves
   that module and its `jsx-runtime` to a stub that reads the global. A built `index.js` that
-  contains Preact means the plugin imported `preact` directly.
-- To expose something new to plugins, export it from `plugin_ui.ts`. The SDK's `ui.ts`
-  re-exports that file for types and the client passes the same module at run time, so the two
-  cannot drift. Removing or changing an export breaks installed plugins: that needs a new
+  contains Preact means the plugin imported `preact` directly, or was built by a stale `dev`.
+- **To expose a hook or component**: declare it in commons `plugin_ui.ts` with `export declare`
+  and the props a plugin passes, then implement it in the client's `plugin_ui.tsx` and add it to
+  `pluginUi`. That object is typed as the commons module, so a missing or mismatched member
+  fails `pnpm typecheck`. This is the pattern of `script_api_preact.ts`.
+- A member that needs the note reads `PluginNoteContext`, which holds the `TypeWidgetProps` of
+  the note. The plugin passes only its own props; `SvgSplitEditor` takes `renderSvg` and
+  `placeholder` and gets the note, its context and its parent component from there.
+- `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
+  script notes. Reuse the script API's public types before declaring new ones.
+- Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is: the runtime loads whenever a
+  plugin is installed, and must not bring the code editor with it.
+- Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
   `PLUGIN_API_VERSION`.
-- Host components (`Button`, `FormTextBox`) are not exposed yet. A plugin gets the app's look
-  through the theme's CSS variables and classes, which apply because it runs in the page.
+- `SvgSplitEditor` is the editor of Mermaid notes. The toolbar actions of those notes (display
+  mode, split orientation, export as SVG or PNG, copy image) are gated on
+  `note.type === "mermaid"` in `NoteActions.tsx` and `NoteActionsCustom.tsx` and are not
+  offered for a plugin note yet. The picture is saved as the attachment `plugin-export.svg`,
+  which is not in `NOTE_TYPE_IMAGE_ATTACHMENTS`, so shared pages and image embeds do not use it.
 
 ## The unsupported screen
 
@@ -179,6 +205,10 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 - **The entry script is imported from a blob URL.** Its text comes from the attachment blob
   route, which is answered in-page in standalone and mobile. The attachment download routes do not
   serve a content type a module import accepts.
+- **A running `dev` keeps the SDK it started with.** It rebuilds on a change to the plugin's
+  sources, not to `packages/plugin-sdk` or to core. A `dev` started before the UI runtime
+  existed bundled real Preact into the plugin (190 KB instead of 3 KB). Restart `dev` after an
+  SDK change before judging a bundle.
 - **Check for the dev database before the server opens it.** Opening creates `document.db`, so a
   later existence check never sees a first run.
 - **Forward signals to the dev child.** Without it, terminating the CLI left the server running
@@ -195,12 +225,11 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 
 | Layer | Spec | Run |
 |---|---|---|
-| UI runtime | `packages/commons/src/lib/plugin_ui.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_ui --run` |
 | Manifest and schema | `packages/commons/src/lib/plugin_manifest.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_manifest --run` |
 | Install and list | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
 | ETAPI install | `apps/server/spec/etapi/install-plugin.spec.ts` | `pnpm --filter server test install-plugin` |
 | Loader and mappings | `apps/client/src/services/plugins.spec.ts` | `pnpm --filter client test services/plugins.spec` |
-| Widgets | `apps/client/src/widgets/type_widgets/Plugin.spec.tsx` | `pnpm --filter client test type_widgets/Plugin.spec` |
+| Widgets and UI runtime | `apps/client/src/widgets/type_widgets/Plugin.spec.tsx` | `pnpm --filter client test type_widgets/Plugin.spec` |
 | Routing | `apps/client/src/widgets/NoteDetail.spec.ts` | `pnpm --filter client test widgets/NoteDetail.spec` |
 
 The loader takes the import function as a parameter, because happy-dom cannot import a blob URL.
@@ -213,14 +242,12 @@ browser.
 - **Lazy loading.** Every plugin's script is imported at startup. The plan: import a plugin the
   first time a note of one of its MIME types is displayed, and keep startup loading only for a
   plugin that declares no note types. This is needed before a plugin bundles a large library.
-- **Access to the note.** `mount()` gets only the element. The plan is a second argument with
-  async `getContent()`, `setContent(text)` (through the debounced save the built-in editors use)
-  and `onContentChange(callback)`, offered to a component as hooks from the UI runtime.
+- **More of the host.** The UI runtime has `useNote()` and `SvgSplitEditor` only. Form
+  controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
-- **Permissions.** Designed, not implemented: a note type plugin reaches only the note it
-  displays, and anything wider is a named permission in the manifest shown at install.
-  Enforcement needs the iframe.
+- **Permissions.** Not implemented, and advisory at best: a manifest could name what the plugin
+  uses, shown at install, but nothing can enforce it for code that runs in the page.
 - **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.
 - **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
   `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or

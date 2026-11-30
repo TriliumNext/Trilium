@@ -1,9 +1,9 @@
-import { componentNoteType } from "@triliumnext/plugin-sdk/ui";
+import type { PluginModule } from "@triliumnext/plugin-sdk";
 
 function HelloWorld() {
     return <p>Hello world</p>;
 }
 
-export const noteTypes = {
-    "application/x-hello-world": componentNoteType(HelloWorld)
+export const noteTypes: PluginModule["noteTypes"] = {
+    "application/x-hello-world": HelloWorld
 };

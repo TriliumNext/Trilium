@@ -577,7 +577,7 @@ export async function getUnavailableReason(
 const BLOB_BACKED_TYPES = new Set<ExtendedNoteType>([
     "editableText", "readOnlyText", "editableCode", "readOnlyCode", "markdown",
     "file", "image", "mermaid", "canvas", "mindMap", "render", "spreadsheet",
-    "handwriting"
+    "handwriting", "plugin"
 ]);
 
 export function checkFullHeight(noteContext: NoteContext | undefined, type: ExtendedNoteType | undefined) {
