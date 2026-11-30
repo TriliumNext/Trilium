@@ -11,7 +11,7 @@ There are two kinds of note map:
 The note map comes into multiple flavors:
 
 *   The link map of the current note is available in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Connections%20tab.md">Connections tab</a> in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, in the _Link Map_ section.
-    *   It can also be accessed by going to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> → _Link map_, which will focus the sidebar at the right section.
+    *   It can also be accessed by going to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> → _Link map_, which opens it in a popup, with the controls of the expanded map.
 *   To display a section map in full screen, there is a [dedicated note type](../Note%20Types/Note%20Map.md) with the same name.
 *   To view the global note map (a section map of all the notes in the knowledge base, or of the [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md) note), there is a dedicated _Global Note Map_ button in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>.
 
