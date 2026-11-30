@@ -38,6 +38,7 @@ export const ATTR_HELP: AttrHelpMap = {
         notificationChannel: {
             description: t("attribute_detail.notification_channel"), helpPage: "hEKnvzPYgJsx"
         },
+        secret: { description: t("attribute_detail.secret"), helpPage: "e2SOG45X5ca2" },
         widget: t("attribute_detail.widget"),
         workspace: t("attribute_detail.workspace"),
         workspaceIconClass: t("attribute_detail.workspace_icon_class"),

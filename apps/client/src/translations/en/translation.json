@@ -909,6 +909,7 @@
     "template_title_template": "Set on a template note: default title of notes created from the template, used instead of the parent's <code>#titleTemplate</code>. Evaluated like <code>#titleTemplate</code>, with the injected <code>now</code> and <code>parentNote</code> variables, e.g. <code>Meeting ${now.format('YYYY-MM-DD')}</code>.",
     "calendar_hide_routine_events": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. Applies whatever its value.",
     "notification_channel": "Makes this JavaScript note a notification channel, which forwards important notifications outside Trilium. The script runs only after you enable it in the <i>Channels</i> card of the <i>Notifications</i> options.",
+    "secret": "Names a secret that this backend script uses through <code>api.secrets</code>. You set its value in the <i>Secrets of scripts</i> card of the <i>Advanced</i> options.",
     "config_widget": "A frontend note whose component shows the settings of this notification channel. The dialog that enables the channel runs it only when you ask, after you review the channel."
   },
   "attribute_editor": {
