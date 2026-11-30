@@ -11,6 +11,7 @@ import {
     getNodeColors,
     isIconDrawn,
     isLabelDrawn,
+    paintArrowheads,
     planFraming,
     traceRoundedPath,
     truncateLabel
@@ -178,6 +179,46 @@ describe("traceRoundedPath", () => {
         // The last corner is rounded towards the point the path started from.
         expect(ctx.arcTo).toHaveBeenNthCalledWith(4, 0, 10, 0, 5, 2);
         expect(ctx.closePath).toHaveBeenCalled();
+    });
+});
+
+describe("paintArrowheads", () => {
+    const node = (id: string, x: number) => ({ id, name: id, type: "text", color: null, icon: "bx bx-file", x, y: 0 });
+    const link = (id: string, source: NoteMapNodeObject | string, target: NoteMapNodeObject | string) =>
+        ({ id, source, target, name: "relates" });
+    const fakeContext = () => {
+        const fills: string[] = [];
+        const ctx = {
+            fillStyle: "",
+            save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), arcTo: vi.fn(), closePath: vi.fn(),
+            fill: vi.fn(() => fills.push(ctx.fillStyle))
+        };
+        return { ctx, fills };
+    };
+
+    it("fills each arrowhead in its color under one saved state, and leaves out those with nowhere to go", () => {
+        const [ a, b, c, tooClose ] = [ node("a", 0), node("b", 100), node("c", 200), node("tooClose", 101) ];
+        const links = [
+            link("ab", a, b), link("bc", b, c), link("ca", c, a),
+            // Ends the graph has yet to look up, and ends too close together to hold an arrowhead.
+            link("unresolved", "a", "b"), link("bTooClose", b, tooClose)
+        ];
+        const colors: Record<string, string> = { ab: "#111111", bc: "#111111", ca: "#222222", bTooClose: "#333333" };
+        const { ctx, fills } = fakeContext();
+
+        paintArrowheads(ctx as unknown as CanvasRenderingContext2D, links, {
+            getColor: (drawn) => colors[drawn.id],
+            getTargetRadius: () => 10,
+            length: 10,
+            rounding: 1
+        });
+
+        expect(fills).toEqual([ "#111111", "#111111", "#222222" ]);
+        expect(ctx.beginPath).toHaveBeenCalledTimes(3);
+        // One rounded outline of four corners for each of the three arrowheads drawn.
+        expect(ctx.arcTo).toHaveBeenCalledTimes(12);
+        expect(ctx.save).toHaveBeenCalledTimes(1);
+        expect(ctx.restore).toHaveBeenCalledTimes(1);
     });
 });
 

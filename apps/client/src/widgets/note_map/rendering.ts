@@ -136,6 +136,8 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     // runs between it and, and those relations. Worked out once when the hover changes rather than
     // while painting, so that every note of a frame is painted knowing the same thing.
     let hoverNode: NoteMapNodeObject | null = null;
+    /** Whether the frame being drawn has its arrowheads already — see {@link paintArrowheadsOnce}. */
+    let arrowheadsPainted = false;
     let neighbours = new Set<NoteMapNodeObject>();
     let highlightLinks = new Set<NoteMapLinkObject>();
     let zoomLevel: number;
@@ -361,47 +363,31 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     }
 
     /**
-     * The arrowhead that says which way a relation runs, drawn where the line meets the note it points
-     * at — a swept chevron with every corner rounded off, rather than the hard little wedge the graph
-     * draws of its own accord.
-     *
-     * Held to a size on screen the way the labels are, so that it neither disappears on a map zoomed
-     * out nor grows into a spearhead on one zoomed in. It is also placed against the dot as the map
-     * actually draws it: the graph sizes every note the same for this, which buries the arrowhead
-     * inside the larger ones.
+     * Paints the arrowhead of every relation of the map on the first relation drawn in a frame, so
+     * that the canvas state is saved once for all of them (see {@link paintArrowheads}). They are
+     * still painted after the lines and before the notes.
      */
-    function paintArrow(link: NoteMapLinkObject, source: NoteMapNodeObject, target: NoteMapNodeObject, ctx: CanvasRenderingContext2D) {
-        const length = getLabelFontSize(ARROW_LENGTH_PX, zoomLevel);
-        const outline = getArrowOutline(
-            { x: source.x ?? 0, y: source.y ?? 0 },
-            { x: target.x ?? 0, y: target.y ?? 0 },
-            noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
-            length
-        );
-
-        if (!outline) {
+    function paintArrowheadsOnce(ctx: CanvasRenderingContext2D) {
+        if (arrowheadsPainted) {
             return;
         }
+        arrowheadsPainted = true;
 
-        ctx.save();
-        // The corners are rounded into the outline itself rather than stroked round afterwards: a
-        // stroke over a fill is drawn twice where the two meet, which tells on an arrowhead faded
-        // back behind a hover as a rim darker than the rest of it.
-        traceRoundedPath(ctx, outline, length * ARROW_ROUNDING);
-
-        ctx.fillStyle = getLinkColor(link);
-        ctx.fill();
-        ctx.restore();
+        const length = getLabelFontSize(ARROW_LENGTH_PX, zoomLevel);
+        paintArrowheads(ctx, notesAndRelations.links, {
+            getColor: getLinkColor,
+            getTargetRadius: (target) => noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
+            length,
+            rounding: length * ARROW_ROUNDING
+        });
     }
 
     function paintLink(link: NoteMapLinkObject, ctx: CanvasRenderingContext2D) {
+        paintArrowheadsOnce(ctx);
+
         const { source, target } = link;
         if (typeof source !== "object" || typeof target !== "object") {
             return;
-        }
-
-        if (source.x !== undefined && source.y !== undefined && target.x !== undefined && target.y !== undefined) {
-            paintArrow(link, source, target, ctx);
         }
 
         if (zoomLevel < 5) {
@@ -497,7 +483,10 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         // Drawn after the relation itself rather than in place of it: the line is the graph's to draw,
         // the arrowhead at the end of it and the name along it are this map's.
         .linkCanvasObject((link, ctx) => paintLink(link, ctx))
-        .linkCanvasObjectMode(() => "after");
+        .linkCanvasObjectMode(() => "after")
+        .onRenderFramePre(() => {
+            arrowheadsPainted = false;
+        });
 
     // Forces
     const nodeLinkRatio = notesAndRelations.nodes.length / notesAndRelations.links.length;
@@ -509,6 +498,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     graph.d3Force("charge")?.distanceMax(1000);
 
     const framing = setupFraming(graph, container, { note, widgetMode, notesAndRelations, hopDistances });
+
 
     return {
         fitToView() {
@@ -676,7 +666,51 @@ export function getArrowOutline(source: { x: number, y: number }, target: { x: n
 }
 
 /**
- * Lays out a shape whose every corner is rounded off, ready to be filled.
+ * Paints the arrowheads of `links`, each filled as a path of its own. A relation whose ends are not
+ * placed yet, or are too close together to hold an arrowhead, gets none.
+ *
+ * The canvas state is saved once for all of them rather than once per arrowhead. They are not
+ * gathered into one path: Chromium fills a path of thousands of small shapes far more slowly than
+ * the shapes one at a time.
+ *
+ * The corners are rounded into each outline rather than stroked round afterwards: a stroke over a
+ * fill is drawn twice where the two meet, which shows as a darker rim on a faded arrowhead.
+ */
+export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLinkObject[], { getColor, getTargetRadius, length, rounding }: {
+    getColor: (link: NoteMapLinkObject) => string;
+    /** The radius of the dot an arrowhead stops at, as the map draws it. */
+    getTargetRadius: (target: NoteMapNodeObject) => number;
+    length: number;
+    /** How much of each corner to round off. */
+    rounding: number;
+}) {
+    ctx.save();
+
+    for (const link of links) {
+        const { source, target } = link;
+        if (typeof source !== "object" || typeof target !== "object"
+            || source.x === undefined || source.y === undefined || target.x === undefined || target.y === undefined) {
+            continue;
+        }
+
+        const outline = getArrowOutline(
+            { x: source.x, y: source.y }, { x: target.x, y: target.y }, getTargetRadius(target), length
+        );
+        if (!outline) {
+            continue;
+        }
+
+        ctx.beginPath();
+        traceRoundedPath(ctx, outline, rounding);
+        ctx.fillStyle = getColor(link);
+        ctx.fill();
+    }
+
+    ctx.restore();
+}
+
+/**
+ * Adds a shape whose every corner is rounded off to the current path, ready to be filled.
  *
  * Each corner is drawn as an arc between the middles of the two edges that meet at it, which is what
  * lets one call round all of them however sharp each turns out to be — the tip of an arrowhead being
@@ -688,7 +722,6 @@ export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number
     const middleOf = (from: [ number, number ], to: [ number, number ]) => [ (from[0] + to[0]) / 2, (from[1] + to[1]) / 2 ] as const;
     const [ startX, startY ] = middleOf(points[points.length - 1], points[0]);
 
-    ctx.beginPath();
     ctx.moveTo(startX, startY);
 
     for (let i = 0; i < points.length; i++) {
