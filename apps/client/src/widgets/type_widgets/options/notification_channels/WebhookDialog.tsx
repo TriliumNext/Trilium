@@ -27,7 +27,9 @@ import FormTextBox from "../../../react/FormTextBox";
 import HelpButton from "../../../react/HelpButton";
 import Modal from "../../../react/Modal";
 import { getRefusalCode, getRefusalMessage } from "./channel_messages";
-import { ChannelSettingsFields, getSettingsChange, useChannelSettings } from "./ChannelDialog";
+import {
+    ChannelSettingsFields, getSettingsChange, NetworkSection, useChannelSettings
+} from "./ChannelDialog";
 
 interface WebhookDialogProps {
     /** The webhook to edit, or none to add one. */
@@ -466,30 +468,12 @@ function AddressCard({
             )}
 
             {secret?.isNetworkAllowed && (
-                <OptionCardSection
-                    stacked
-                    label={t("notification_channels.network")}
+                <NetworkSection
+                    name="webhook"
                     description={t("notification_channels.network_description")}
-                >
-                    <div className="webhook-network">
-                        <FormCheckbox
-                            name="webhook-allow-private"
-                            label={t("notification_channels.network_private")}
-                            currentValue={edit.network.allowPrivate}
-                            onChange={(allowPrivate) => onChange({
-                                ...edit, network: { ...edit.network, allowPrivate }
-                            })}
-                        />
-                        <FormCheckbox
-                            name="webhook-allow-loopback"
-                            label={t("notification_channels.network_loopback")}
-                            currentValue={edit.network.allowLoopback}
-                            onChange={(allowLoopback) => onChange({
-                                ...edit, network: { ...edit.network, allowLoopback }
-                            })}
-                        />
-                    </div>
-                </OptionCardSection>
+                    network={edit.network}
+                    onChange={(network) => onChange({ ...edit, network })}
+                />
             )}
         </Card>
     );

@@ -228,6 +228,19 @@ describe("a webhook on the forwarding instance", () => {
         ]);
     });
 
+    it("offers each range of the local network as a nested switch, and saves them", async () => {
+        const dialog = await openDialog(makeWebhook());
+        expect(toggle(dialog, "webhook-allow-private")?.closest(".tn-card-section-nested"))
+            .toBeInstanceOf(HTMLElement);
+
+        await act(async () => toggle(dialog, "webhook-allow-private")?.click());
+        await act(async () => toggle(dialog, "webhook-allow-loopback")?.click());
+        await submit(dialog);
+        expect(bodies(PUT_SECRET)).toEqual([ {
+            network: { allowPrivate: true, allowLoopback: true }, expected: "installation1:3"
+        } ]);
+    });
+
     it("offers templates while the box is empty, and names the values one lacks", async () => {
         const dialog = await openDialog(makeWebhook());
         const editor = await templateEditor(dialog);
@@ -254,7 +267,7 @@ describe("a webhook on the forwarding instance", () => {
             })
         };
         const dialog = await openDialog(undefined);
-        expect(dialog.querySelector(".webhook-network")).toBeNull();
+        expect(toggle(dialog, "webhook-allow-private")).toBeNull();
 
         await type(textBox(dialog, "webhook-url"), "https://hooks.example/abc");
         await submit(dialog);
@@ -362,6 +375,11 @@ function button(container: HTMLElement, name: string) {
 
 function textBox(container: HTMLElement, name: string) {
     return container.querySelector<HTMLInputElement>(`input[id^="${name}"]`);
+}
+
+function toggle(container: HTMLElement, name: string) {
+    return container.querySelector<HTMLInputElement>(
+        `input.switch-toggle[id^="${name}-unique-"]`);
 }
 
 /** The editor of the body template, once its module has loaded. */

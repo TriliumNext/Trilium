@@ -70,12 +70,6 @@
         color: var(--webhook-template-missing-color);
     }
 
-    .webhook-network {
-        display: flex;
-        flex-direction: column;
-        gap: .5em;
-    }
-
     .webhook-secret-entry {
         display: flex;
         align-items: center;
