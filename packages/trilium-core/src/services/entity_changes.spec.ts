@@ -188,6 +188,21 @@ describe("entity_changes service (real DB)", () => {
                 getSql().getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes")
             );
         });
+
+        it("counts 0 in a database without the table, as on the setup screen", () => {
+            const sql = getSql();
+            sql.execute("ALTER TABLE entity_changes RENAME TO entity_changes_aside");
+            try {
+                entityChangesService.recalculateMaxEntityChangeId();
+                expect(entityChangesService.getMaxEntityChangeId()).toBe(0);
+            } finally {
+                sql.execute("ALTER TABLE entity_changes_aside RENAME TO entity_changes");
+            }
+
+            entityChangesService.recalculateMaxEntityChangeId();
+            expect(entityChangesService.getMaxEntityChangeId())
+                .toBe(sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes"));
+        });
     });
 
     describe("addEntityChangesForSector", () => {

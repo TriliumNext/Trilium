@@ -19,7 +19,6 @@ import fs from "fs";
 import { t } from "i18next";
 import path from "path";
 
-import { verifyLoginCredentials } from "../auth.js";
 import dataDir from "../data_dir.js";
 
 export const TICKET_LIFETIME_MS = 5 * 60_000;
@@ -303,6 +302,8 @@ export function createPageAuthority(): ConfirmationAuthority {
         publish: () => Promise.resolve(),
         withdraw: () => {},
         async decide(_ticket, { password, totp }) {
+            // The desktop app imports this module before core starts, and `auth.js` needs core.
+            const { verifyLoginCredentials } = await import("../auth.js");
             const refusal = await cls.init(() => verifyLoginCredentials(password, totp));
             return refusal ? "wrong" : "confirmed";
         }
