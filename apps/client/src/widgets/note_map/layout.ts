@@ -15,9 +15,10 @@ const VELOCITY_DECAY = 0.4;
 
 /**
  * How coarsely the charge force groups distant notes into one, d3's default being 0.9. A step
- * takes half the time at 1.5. At 2, the dense middle of a large map gets a sharp curved edge.
+ * takes about half the time at 1.4. From 1.5 up, notes line up in arcs and straight edges around
+ * the dense middle of a large map, where a crowded cell starts to count as one point.
  */
-const CHARGE_THETA = 1.5;
+const CHARGE_THETA = 1.4;
 
 /**
  * Whether a map of `noteCount` notes is laid out by {@link computeLayout} before it is shown. A
