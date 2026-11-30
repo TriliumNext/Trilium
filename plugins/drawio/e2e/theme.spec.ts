@@ -1,7 +1,6 @@
 import { expect, test } from "@triliumnext/plugin-sdk/test";
 
-// The editor is the one on the device once offline.spec.ts has downloaded it, and else the one of the
-// server of draw.io, which needs a connection.
+// These specs need the editor on the device, which offline.spec.ts downloads and which runs first.
 
 test("the editor follows the theme of Trilium, without loading again when it changes", async ({ trilium, page }) => {
     await page.emulateMedia({ colorScheme: "light" });

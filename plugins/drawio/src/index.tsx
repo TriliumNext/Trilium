@@ -1,29 +1,32 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import { useColorScheme, useEffect, useRef, useState, useResource } from "@triliumnext/plugin-sdk/ui";
 
-/** Where the editor is loaded from while its resource is not on the device, which needs a connection. */
-const ONLINE_EDITOR = "https://embed.diagrams.net/";
-
 type ColorScheme = ReturnType<typeof useColorScheme>;
 
+/**
+ * Shows the editor once it is on the device. It is never loaded from another server: until the
+ * user downloads it, the note offers the download in its place.
+ */
 function Drawio() {
     const resource = useResource("editor");
-    if (resource.status === "checking") return null;
 
     // The resource is the web application of draw.io, whose page is at its root.
-    const editorUrl = resource.url ? `${resource.url}index.html` : ONLINE_EDITOR;
+    if (resource.url) return <Editor url={`${resource.url}index.html`} />;
+    if (resource.status === "checking") return null;
+
     return (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-            {resource.status === "missing" && (
-                <div style={{ display: "flex", alignItems: "center", gap: "1em", padding: "0.25em 1em" }}>
-                    <span style={{ flexGrow: 1 }}>
-                        The editor is loaded from the internet. Download it ({Math.round(resource.size / 1_000_000)} MB) to edit without a connection.
-                    </span>
-                    <button type="button" className="btn btn-sm btn-secondary" onClick={() => void resource.download()}>Download</button>
-                </div>
+        <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1em", padding: "2em", textAlign: "center" }}>
+            {resource.status === "missing" ? <>
+                <p style={{ margin: 0, maxWidth: "32em" }}>
+                    Diagrams are edited with the draw.io editor, which is not on this device yet.
+                </p>
+                <button type="button" className="btn btn-primary" onClick={() => void resource.download()}>Download the editor...</button>
+            </> : (
+                <p style={{ margin: 0, maxWidth: "32em" }}>
+                    Diagrams cannot be edited in this app, which cannot download the draw.io
+                    editor. Open the note in the desktop app or on a Trilium server.
+                </p>
             )}
-            {/* Another URL is another editor, which starts from nothing. */}
-            <Editor key={editorUrl} url={editorUrl} />
         </div>
     );
 }
@@ -68,10 +71,10 @@ function Editor({ url }: { url: string }) {
     return (
         <iframe
             ref={frameRef}
-            // `stealth` keeps the editor from calling other servers, which matters for the one on the device.
+            // `stealth` keeps the editor from calling other servers.
             src={`${url}?embed=1&proto=json&spin=1&stealth=1&dark=${loadedScheme === "dark" ? 1 : 0}`}
             title="draw.io"
-            style={{ flexGrow: 1, minHeight: 0, width: "100%", border: 0, display: "block" }}
+            style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
     );
 }
