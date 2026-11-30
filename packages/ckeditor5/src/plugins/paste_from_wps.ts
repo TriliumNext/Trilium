@@ -53,7 +53,8 @@ export function withoutSpacerunOnText(html: string): string | null {
     }
 
     for (const span of textSpans) {
-        const style = (span.getAttribute("style") ?? "").replace(SPACERUN_DECLARATION, "");
+        // The selector only matches spans with a `style` attribute.
+        const style = String(span.getAttribute("style")).replace(SPACERUN_DECLARATION, "");
         span.setAttribute("style", style.trim());
     }
 
