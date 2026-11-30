@@ -777,6 +777,8 @@
     "map_root_note_id": "The note the note map is drawn from. Defaults to the special value <code>hoisted</code>.",
     "map_exclude_relation": "Comma-delimited relation names to leave out of the note map.",
     "map_include_relation": "Comma-delimited relation names to draw in the note map.",
+    "map_show_all_notes": "Draws the note map of this note however many notes it has, without first asking whether to.",
+    "map_depth": "How many links the link map follows away from its root note, from 1 to 5 (2 by default).",
     "sort_natural": "Sorts numbers in the child notes naturally rather than alphabetically, so that 2 comes before 10. Needs <code>#sorted</code>.",
     "sort_locale": "The language the natural sort follows, e.g. <code>de</code> or <code>zh-CN</code>. Only meaningful with <code>#sortNatural</code>.",
     "bottom": "Keeps this note at the bottom of its parent, which applies only while the parent is sorted.",
@@ -1461,9 +1463,21 @@
     "fix-nodes": "Fix nodes",
     "link-distance": "Link distance",
     "fit-to-view": "Fit to view",
+    "depth": "Depth",
+    "depth-level_one": "{{count}} link away",
+    "depth-level_other": "{{count}} links away",
     "too-many-notes_one": "There is {{count}} note here. Showing it may slow things down.",
     "too-many-notes_other": "There are {{count}} notes here. Showing them all may slow things down.",
-    "show-anyway": "Show map"
+    "show-anyway": "Show map",
+    "layout-progress": "Arranging the notes ({{percent}}%)",
+    "technical_info_drawing": "Map drawing: {{time}} ms",
+    "technical_info_notes": "Notes: {{count}}",
+    "technical_info_relations": "Relations: {{count}}",
+    "technical_info_zoom": "Zoom: {{zoom}}",
+    "always-show": "Always show",
+    "always-show-title": "Always show the map of this note, however many notes it has.",
+    "note-limit": "Note limit",
+    "note-limit-description": "Asks before drawing a map of more than 4,000 notes, which can slow down the application."
   },
   "note_picker": {
     "title": "Choose a note",
@@ -4441,13 +4455,9 @@
     "open_note_box": "Open note in a new tab",
     "delete_note_box": "Remove note",
     "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
-    "technical_info": "Technical information",
-    "technical_info_fps": "{{fps}} frames per second",
-    "technical_info_slowest_frame": "Slowest frame: {{time}} ms",
     "technical_info_stroke": "Stroke drawing: {{time}} ms",
     "technical_info_strokes": "Strokes: {{count}}",
-    "technical_info_tiles": "Tiles: {{count}}",
-    "technical_info_surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
+    "technical_info_tiles": "Tiles: {{count}}"
   },
   "mind-map": {
     "addChild": "Add child",
@@ -5608,5 +5618,11 @@
   },
   "scroll_rail": {
     "show_highlights": "Highlights"
+  },
+  "technical_info": {
+    "title": "Technical information",
+    "fps": "{{fps}} frames per second",
+    "slowest_frame": "Slowest frame: {{time}} ms",
+    "surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
   }
 }

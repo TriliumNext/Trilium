@@ -1,5 +1,6 @@
 import { NoteMapLink, NoteMapPostResponse } from "@triliumnext/commons";
 import froca from "../../services/froca";
+import type { NoteMapFilters } from "../../services/froca-interface";
 import { LinkObject, NodeObject } from "force-graph";
 
 type MapType = "tree" | "link";
@@ -47,8 +48,8 @@ export interface NotesAndRelationsData {
  *                          around through the charge force. Worth hiding in a small local view of
  *                          one note; the full-size maps keep the subtree their users expect of them.
  */
-export async function loadNotesAndRelations(mapRootNoteId: string, excludeRelations: string[], includeRelations: string[], mapType: MapType, hideUnlinkedNotes = false): Promise<NotesAndRelationsData> {
-    const resp = await froca.getNoteMap(mapRootNoteId, mapType, { excludeRelations, includeRelations });
+export async function loadNotesAndRelations(mapRootNoteId: string, filters: NoteMapFilters, mapType: MapType, hideUnlinkedNotes = false): Promise<NotesAndRelationsData> {
+    const resp = await froca.getNoteMap(mapRootNoteId, mapType, filters);
 
     const noteIdToSizeMap = calculateNodeSizes(resp, mapType);
     const links = getGroupedLinks(resp.links);

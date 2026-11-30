@@ -46,17 +46,19 @@ export function resolveShareThemeGroups(
 }
 
 /**
- * Returns the key of a note map request, the same for the same root, kind and relation filters in
- * any order, under which the static export indexes the map it computed for that request.
+ * Returns the key of a note map request, the same for the same root, kind, depth and relation
+ * filters in any order, under which the static export indexes the map it computed for that request.
+ * Only a link map's key holds the depth, as a tree map does not follow relations.
  */
 export function getNoteMapDataKey(
     mapRootNoteId: string,
     mapType: "tree" | "link",
-    filters: { excludeRelations: string[]; includeRelations: string[] }
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth: number }
 ) {
     const params = new URLSearchParams([
         ...[ ...filters.excludeRelations ].sort().map((name) => [ "exclude", name ]),
-        ...[ ...filters.includeRelations ].sort().map((name) => [ "include", name ])
+        ...[ ...filters.includeRelations ].sort().map((name) => [ "include", name ]),
+        ...(mapType === "link" ? [ [ "depth", String(filters.depth) ] ] : [])
     ]);
     return `${mapRootNoteId}/${mapType}?${params}`;
 }
