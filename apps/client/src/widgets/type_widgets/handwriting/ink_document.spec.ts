@@ -82,6 +82,17 @@ describe("ink document", () => {
         }
     });
 
+    it("keeps the paper always light only when the note asks for it", () => {
+        const light = serializeInkDocument({ paper: "ruled", strokes: [], lightPaper: true });
+        expect(JSON.parse(light)).toMatchObject({ lightPaper: true });
+        expect(parseInkDocument(light).lightPaper).toBe(true);
+        const following = serializeInkDocument({ paper: "ruled", strokes: [] });
+        expect(JSON.parse(following)).not.toHaveProperty("lightPaper");
+        expect(parseInkDocument(following).lightPaper).toBeUndefined();
+        expect(parseInkDocument(JSON.stringify({ objects: [], lightPaper: "yes" }))).not.toHaveProperty("lightPaper");
+        expect(parseInkDocument(JSON.stringify({ objects: [], lightPaper: "yes" })).extra).toBeUndefined();
+    });
+
     it("keeps the layout, and lays out a note without a known one in pages", () => {
         const stroke = makeStroke([ 1, 2, 0.5 ]);
         expect(parseInkDocument(serializeInkDocument({ paper: "ruled", strokes: [ stroke ], layout: "infinite" })).layout).toBe("infinite");

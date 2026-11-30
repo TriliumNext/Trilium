@@ -4414,6 +4414,7 @@
     "paper_isometric_grid": "Isometric grid",
     "paper_isometric_dots": "Isometric dots",
     "paper_blank": "Blank",
+    "paper_always_light": "Always light",
     "thicker": "Thicker",
     "thinner": "Thinner",
     "reset_thickness": "Reset thickness",

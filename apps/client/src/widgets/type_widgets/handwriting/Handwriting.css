@@ -11,6 +11,15 @@
         z-index: 1040;
     }
 
+    .handwriting-surface.light-paper,
+    &:has(> .handwriting-surface.light-paper) .handwriting-text-layer {
+        --main-background-color: white;
+        --main-text-color: black;
+        --main-border-color: #dbdbdb;
+        --note-list-view-content-background: #b1b1b133;
+        color-scheme: light;
+    }
+
     .handwriting-surface {
         position: absolute;
         inset: 0;

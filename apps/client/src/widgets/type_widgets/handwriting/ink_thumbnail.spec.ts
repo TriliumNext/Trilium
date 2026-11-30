@@ -26,6 +26,7 @@ describe("ink thumbnail", () => {
     let index: StrokeIndex;
     let thumbnail: InkThumbnail;
     let imagesLoaded: Promise<void>;
+    let lightPaper: boolean;
 
     beforeEach(() => {
         fills = [];
@@ -54,6 +55,7 @@ describe("ink thumbnail", () => {
         strokes = new Set();
         index = new StrokeIndex();
         imagesLoaded = Promise.resolve();
+        lightPaper = false;
         thumbnail = new InkThumbnail({
             getAll: () => strokes,
             query: (bounds) => index.query(bounds),
@@ -62,6 +64,7 @@ describe("ink thumbnail", () => {
             getPicture: (image) => (image.url.includes("loaded") ? picture : undefined),
             whenImagesLoaded: () => imagesLoaded,
             getBackground: () => background,
+            isLightPaper: () => lightPaper,
             getTexts: (within) => {
                 askedWithin = within;
                 return texts;
@@ -240,6 +243,12 @@ describe("ink thumbnail", () => {
             layers: [ "themed", "as is", "themed" ], types: [ "image/webp", "image/webp", "image/png" ]
         });
         expect(drawn).toEqual([ "picture", "picture", "#ff0000", "#00ff00" ]);
+
+        // Paper that is always light is never darkened.
+        lightPaper = true;
+        thumbnail.invalidate();
+        expect((await exportLayers()).layers).toEqual([ "as is", "as is", "as is" ]);
+        lightPaper = false;
         background = undefined;
 
         // A first sheet of another size, as that of a slide, is shown whole.

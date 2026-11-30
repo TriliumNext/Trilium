@@ -85,7 +85,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const pdfInputRef = useRef<HTMLInputElement>(null);
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
-        zoom: 1, paper: "ruled", layout: "pages", canUndo: false, canRedo: false, penErasing: false,
+        zoom: 1, paper: "ruled", lightPaper: false, layout: "pages", canUndo: false, canRedo: false, penErasing: false,
         page: 0, pageCount: 1, hasSelection: false, selectionStyle: undefined, pdfs: []
     });
     /** Whether a later build saved the note, which this one shows and does not save. */

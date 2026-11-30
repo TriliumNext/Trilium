@@ -39,6 +39,8 @@ export interface ThumbnailContent {
     whenImagesLoaded(): Promise<void>;
     /** Returns the picture under the images, such as the first page of a PDF, and where it lies. */
     getBackground?(): { picture: Picture, rect: { x: number, y: number, width: number, height: number } } | undefined;
+    /** Whether the note is drawn in light colors in a dark theme too, which leaves every layer as it is. */
+    isLightPaper?(): boolean;
     /**
      * Returns the text of the text boxes, as it is laid out now. With `within`, only the boxes
      * that can reach into it are asked for.
@@ -189,12 +191,13 @@ export default class InkThumbnail {
         this.layers = [];
         if (!area) return;
 
+        const themed = !this.content.isLightPaper?.();
         const background = this.content.getBackground?.();
         const pictures = images.flatMap((image) => {
             const picture = intersects(area, image.bounds) && this.content.getPicture(image);
             return picture ? [ { image, picture } ] : [];
         });
-        const under = background ? this.addLayer(area, true) : undefined;
+        const under = background ? this.addLayer(area, themed) : undefined;
         if (under && background) {
             const { x, y, width, height } = background.rect;
             under.ctx.drawImage(background.picture, x, y, width, height);
@@ -208,7 +211,7 @@ export default class InkThumbnail {
             }
             layer.hasPictures = true;
         }
-        const ink = under && !pictures.length ? under : this.addLayer(area, true);
+        const ink = under && !pictures.length ? under : this.addLayer(area, themed);
         if (!ink) return;
         for (const stroke of this.content.query(area)) {
             fillStroke(ink.ctx, stroke);

@@ -654,6 +654,39 @@ describe("ink surface input", () => {
         expect(fills).not.toContain("#004f8b");
     });
 
+    it("draws the note in light colors in a dark theme while its paper is always light", () => {
+        const style = document.createElement("style");
+        style.textContent = `div.dark { color: rgb(240, 240, 240); background-color: rgb(20, 20, 20); }
+            div.dark.light-paper { color: rgb(0, 0, 0); background-color: rgb(255, 255, 255); }`;
+        document.head.append(style);
+        surface.destroy();
+        vi.spyOn(container, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+        container.classList.add("dark");
+        surface = new InkSurface(container, { onChange, onGesture, onStateChange });
+        const stroke = createStroke({
+            tool: "pen", color: "#004f8b", size: 3, simulatePressure: false, points: [ 10, 10, 0.5, 60, 10, 0.5 ], order: 0
+        });
+        fills.length = 0;
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [ stroke ], lightPaper: true });
+        expect(container.classList.contains("light-paper")).toBe(true);
+        expect(fills).toEqual([ "#004f8b" ]);
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ lightPaper: true }));
+
+        fills.length = 0;
+        surface.setLightPaper(false);
+        expect(container.classList.contains("light-paper")).toBe(false);
+        expect(fills).toEqual([ "#74c3ff" ]);
+        expect(JSON.parse(surface.serialize())).not.toHaveProperty("lightPaper");
+        expect(onChange).toHaveBeenCalledOnce();
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ lightPaper: false }));
+
+        surface.setLightPaper(true);
+        expect(JSON.parse(surface.serialize())).toMatchObject({ lightPaper: true });
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [] });
+        expect(container.classList.contains("light-paper")).toBe(false);
+        style.remove();
+    });
+
     it("erases the parts of strokes the eraser covers, in one step to undo", () => {
         const strokes = () => parseInkDocument(surface.serialize()).strokes;
         const drag = (pointerId: number, fromX: number, toX: number) => {

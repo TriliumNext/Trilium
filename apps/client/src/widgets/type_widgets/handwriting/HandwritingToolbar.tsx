@@ -122,6 +122,13 @@ export default function HandwritingToolbar({
                                 {t(`handwriting.paper_${paper}`)}
                             </FormListItem>
                         ))}
+                        <FormDropdownDivider />
+                        <FormListToggleableItem
+                            icon="bx bx-sun"
+                            title={t("handwriting.paper_always_light")}
+                            currentValue={state.lightPaper}
+                            onChange={(lightPaper) => surfaceRef.current?.setLightPaper(lightPaper)}
+                        />
                     </FormDropdownSubmenu>
                     {state.pdfs.length > 0 && (
                         <FormDropdownSubmenu icon="bx bx-trash" title={t("handwriting.remove_pdf")}>
