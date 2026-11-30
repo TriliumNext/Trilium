@@ -10,6 +10,7 @@
     "lint": "trilium-plugin lint"
   },
   "devDependencies": {
-    "@triliumnext/plugin-sdk": "link:../packages/plugin-sdk"
+    "@triliumnext/plugin-sdk": "link:../packages/plugin-sdk",
+    "typescript": "6.0.3"
   }
 }

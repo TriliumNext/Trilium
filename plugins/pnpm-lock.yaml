@@ -8,3 +8,14 @@ devDependencies:
   '@triliumnext/plugin-sdk':
     specifier: link:../packages/plugin-sdk
     version: link:../packages/plugin-sdk
+  typescript:
+    specifier: 6.0.3
+    version: 6.0.3
+
+packages:
+
+  /typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+    dev: true

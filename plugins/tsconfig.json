@@ -1,0 +1,4 @@
+{
+  "extends": "@triliumnext/plugin-sdk/tsconfig.plugin.json",
+  "include": [ "src" ]
+}
