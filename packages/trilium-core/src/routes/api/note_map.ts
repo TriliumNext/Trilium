@@ -52,57 +52,43 @@ function buildDescendantCountMap(noteIdsToCount: string[], isCounted: (noteId: s
 
     return noteIdToCountMap;
 }
+
+/**
+ * Returns the notes within `depth` relations of `note`, followed in either direction, each once.
+ * A note with `#excludeFromNoteMap` is left out, and the walk does not continue through it.
+ */
 function getNeighbors(note: BNote, depth: number): string[] {
-    if (depth === 0) {
-        return [];
+    const visited = new Set<string>([ note.noteId ]);
+    let frontier = [ note ];
+
+    for (let level = 0; level < depth && frontier.length > 0; level++) {
+        const next: BNote[] = [];
+
+        for (const current of frontier) {
+            const forward = current.getRelations()
+                .map((relation) => [ relation, relation.getTargetNote() ] as const);
+            const backward = current.getTargetRelations()
+                .map((relation) => [ relation, relation.getNote() ] as const);
+
+            for (const [ relation, neighbor ] of [ ...forward, ...backward ]) {
+                if (IGNORED_NEIGHBOR_RELATIONS.has(relation.name) || !neighbor || visited.has(neighbor.noteId)
+                    || neighbor.isLabelTruthy("excludeFromNoteMap")) {
+                    continue;
+                }
+
+                visited.add(neighbor.noteId);
+                next.push(neighbor);
+            }
+        }
+
+        frontier = next;
     }
 
-    const retNoteIds: string[] = [];
-
-    function isIgnoredRelation(relation: BAttribute) {
-        return ["relationMapLink", "template", "inherit", "image", "ancestor"].includes(relation.name);
-    }
-
-    // forward links
-    for (const relation of note.getRelations()) {
-        if (isIgnoredRelation(relation)) {
-            continue;
-        }
-
-        const targetNote = relation.getTargetNote();
-
-        if (!targetNote || targetNote.isLabelTruthy("excludeFromNoteMap")) {
-            continue;
-        }
-
-        retNoteIds.push(targetNote.noteId);
-
-        for (const noteId of getNeighbors(targetNote, depth - 1)) {
-            retNoteIds.push(noteId);
-        }
-    }
-
-    // backward links
-    for (const relation of note.getTargetRelations()) {
-        if (isIgnoredRelation(relation)) {
-            continue;
-        }
-
-        const sourceNote = relation.getNote();
-
-        if (!sourceNote || sourceNote.isLabelTruthy("excludeFromNoteMap")) {
-            continue;
-        }
-
-        retNoteIds.push(sourceNote.noteId);
-
-        for (const noteId of getNeighbors(sourceNote, depth - 1)) {
-            retNoteIds.push(noteId);
-        }
-    }
-
-    return retNoteIds;
+    visited.delete(note.noteId);
+    return [ ...visited ];
 }
+
+const IGNORED_NEIGHBOR_RELATIONS = new Set([ "relationMapLink", "template", "inherit", "image", "ancestor" ]);
 
 function getLinkMap(req: Request<{ noteId: string }>) {
     const toNames = (data: unknown) => (data instanceof Array ? data.map(String) : []);

@@ -377,6 +377,19 @@ describe("Note map service (branch coverage)", () => {
         expect(ids).toEqual(expect.arrayContaining([ "bwC", "bwD" ]));
     });
 
+    it("getLinkMap: walks each note's relations once however many paths reach it", () => {
+        // two paths from the root to the shared note: root -> left -> shared and root -> right -> shared
+        const shared = buildNote({ id: "diamondShared", title: "Shared" });
+        buildNote({ id: "diamondLeft", title: "Left", "~rel": "diamondShared" });
+        buildNote({ id: "diamondRight", title: "Right", "~rel": "diamondShared" });
+        const mapRoot = buildNote({ id: "diamondRoot", title: "Root", "~a": "diamondLeft", "~b": "diamondRight" });
+        const spy = vi.spyOn(shared, "getTargetRelations");
+
+        note_map.getLinkMap(req(mapRoot.noteId));
+        expect(spy).toHaveBeenCalledTimes(1);
+        spy.mockRestore();
+    });
+
     it("updateDescendantCountMapForSearch: search parent aggregates child counts", () => {
         buildNote({ id: "udcTarget", title: "Target", children: [ { id: "udcChild", title: "Child" } ] });
         const leaf = buildNote({ id: "udcLeaf", title: "Leaf" });
