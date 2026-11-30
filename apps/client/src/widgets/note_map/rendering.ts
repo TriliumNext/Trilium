@@ -75,6 +75,12 @@ const FILLED_ARROWHEADS_MIN_ZOOM = 4;
  */
 const ARROWHEADS_MIN_ZOOM = 0.6;
 
+/** The zoom from which a note is a dot. Below it, a note is a square — see {@link isNoteSquare}. */
+const ROUND_NOTES_MIN_ZOOM = 0.8;
+
+/** Half the side of the square of the area of a circle, as a share of the radius of the circle. */
+const SQUARE_HALF_SIDE_RATIO = Math.sqrt(Math.PI) / 2;
+
 /** How wide the stroke of a chevron is, as a share of the arrowhead's length. */
 const CHEVRON_STROKE_RATIO = 0.26;
 
@@ -180,6 +186,8 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     /** The size and the font of the labels of the notes in the frame being drawn, the same for every note. */
     let labelFontSize = 0;
     let labelFont = "";
+    /** Whether the notes of the frame being drawn are squares — see {@link isNoteSquare}. */
+    let notesAreSquare = false;
     /** What {@link MapStats.drawTime} is the mean of. */
     let frameStartedAt = 0;
     let drawTimeTotal = 0;
@@ -323,9 +331,15 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         const radius = size * NODE_RADIUS_RATIO;
 
         ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
-        ctx.fill();
+        if (notesAreSquare) {
+            // A square of the area of the dot, so that a note weighs the same on the map either way.
+            const half = radius * SQUARE_HALF_SIDE_RATIO;
+            ctx.fillRect(x - half, y - half, 2 * half, 2 * half);
+        } else {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
+            ctx.fill();
+        }
 
         // The note the map is drawn around wears a ring, which is what picks it out of the notes
         // around it: it is drawn as its icon is drawn beside its title, and on a dark theme that is a
@@ -433,6 +447,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         view = zoomLevel ? getView() : undefined;
         if (zoomLevel) {
             labelFontSize = getLabelFontSize(LABEL_FONT_PX, zoomLevel);
+            notesAreSquare = isNoteSquare(zoomLevel);
             labelFont = `${labelFontSize}px ${cssData.fontFamily}`;
         }
     }
@@ -720,6 +735,14 @@ export function getNodeColors(node: Pick<NoteMapNodeObject, "color">, cssData: C
  */
 export function getLabelFontSize(screenPx: number, zoomLevel: number) {
     return screenPx * zoomLevel ** LABEL_ZOOM_SHARE / zoomLevel;
+}
+
+/**
+ * Whether a note is drawn as a square at `zoomLevel`, rather than as a dot: a rectangle takes a
+ * fraction of the time of a circle to fill, and a large map zoomed out fills thousands of them.
+ */
+export function isNoteSquare(zoomLevel: number) {
+    return zoomLevel < ROUND_NOTES_MIN_ZOOM;
 }
 
 /** How an arrowhead is drawn at `zoomLevel`: as a filled shape, as a stroked chevron or not at all. */

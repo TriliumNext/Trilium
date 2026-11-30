@@ -14,6 +14,7 @@ import {
     isIconDrawn,
     isInView,
     isLabelDrawn,
+    isNoteSquare,
     getArrowheadStyle,
     paintArrowheads,
     planFraming,
@@ -179,6 +180,14 @@ describe("isInView", () => {
         expect(isInView(-5, 25, view, 10)).toBe(true);
         expect(isInView(50, 61, view, 10)).toBe(false);
         expect(isInView(111, 25, view, 10)).toBe(false);
+    });
+});
+
+describe("isNoteSquare", () => {
+    it("takes the zooms below 0.8", () => {
+        expect(isNoteSquare(0.1)).toBe(true);
+        expect(isNoteSquare(0.79)).toBe(true);
+        expect(isNoteSquare(0.8)).toBe(false);
     });
 });
 
