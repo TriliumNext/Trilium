@@ -91,9 +91,10 @@ export function raiseReminder(note: BNote, dueMs: number) {
   refused for its budget. `dismissById(id)` erases the current generation. `dismiss(refs, reason)`
   returns `{ refused }`. `getById(id)`, `getByTag(tag)`. `putTransient()` and `dismissTransient()`
   are in [transient-notifications.md](transient-notifications.md).
-- **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `high`, with a
-  link to the sign-in settings) and `raiseChannelNotice()` (producer `trilium:notifications`,
-  `medium`) in `services/notifications/index.ts`.
+- **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `security`,
+  `high`, with a link to the sign-in settings) and `raiseChannelNotice()` (producer
+  `trilium:notifications`, `medium`, `general` unless the `ChannelNotice` names a category) in
+  `services/notifications/index.ts`.
 
 ## Backend scripts
 
@@ -238,7 +239,8 @@ component reads the store, never the socket.
 - **Several sessions of one user** (two browsers) each have their own client budget, but share the
   120 a minute.
 - **A built-in raise in a category that is off** is dropped like any other. No category is exempt:
-  turning _General_ off drops Trilium's security notices too. Pick the category whose switch the
-  user would expect to silence the feature.
+  turning _Security_ off drops Trilium's security notices. Pick the category whose switch the
+  user would expect to silence the feature: `security` for a notice about the sign-in, secrets,
+  or a change that the user might not have made, such as the `replaced` notice of a channel.
 - **A built-in producer over its budget never throws**: the raise waits in a queue that a restart
   loses.

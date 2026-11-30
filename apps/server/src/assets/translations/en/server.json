@@ -667,6 +667,7 @@
     "email-sign-in-page": "Return to Trilium to see whether the sign-in worked. You can close this tab.",
     "payload-title-general": "Notification",
     "payload-title-reminder": "Reminder",
+    "payload-title-security": "Security notice",
     "payload-title-softwareUpdate": "Software update",
     "channel-stopped-title": "A notification channel stopped",
     "channel-disabled-description": "The channel \"{{- title}}\" was disabled, so it won't forward any notifications until it is enabled again.",

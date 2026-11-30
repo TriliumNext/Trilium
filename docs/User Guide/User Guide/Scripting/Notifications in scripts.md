@@ -126,7 +126,7 @@ This is a transient notification: it shows an operation while it runs, and it is
 | `noteId` | The note the notification is about. A click opens it. |
 | `link` | A place inside a note, as an internal link such as `#root/abc123?block=xyz`. Use it instead of `noteId`. |
 | `attentionLevel` | `low`, `medium` (the default) or `high`. |
-| `category` | `general` (the default), `reminder` or `softwareUpdate`. The user can turn off each category. |
+| `category` | `general` (the default), `reminder`, `security` or `softwareUpdate`. The user can turn off each category. |
 | `type` | `standard` (the default) or `persistent`, which stays until its handler removes it. |
 | `actions` | Up to five buttons, each with an `id`, a `caption` and an optional `icon`. |
 | `handler` | The name of the handler that runs the buttons. |

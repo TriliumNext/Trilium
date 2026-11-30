@@ -222,7 +222,8 @@ revision, a grant ID or the installation of the keyring.
 ## Notices
 
 Beside its notices about channels that stopped, the forwarder raises three for built-in
-channels, each at most once an hour, `medium`, never forwarded:
+channels, each at most once an hour, `medium`, never forwarded, and in the `general` category
+except `replaced`, which is `security`:
 
 | Notice | When |
 | --- | --- |

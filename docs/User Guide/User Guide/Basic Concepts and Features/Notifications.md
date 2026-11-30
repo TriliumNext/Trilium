@@ -49,10 +49,10 @@ _Sound alerts_ plays a sound with each toast. To use a sound of your own, press 
 
 ### Categories
 
-_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back.
+_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_, _Security_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back.
 
 > [!WARNING]
-> _General_ includes Trilium's security notices, such as a warning about wrong codes for the second factor. Turning it off drops these notices too.
+> _Security_ holds Trilium's security notices, such as a warning about wrong codes for the second factor or about a notification channel with a new destination. Turning it off drops these notices.
 
 ### Channels
 

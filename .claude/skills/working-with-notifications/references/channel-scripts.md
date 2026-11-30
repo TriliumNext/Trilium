@@ -58,7 +58,7 @@ dropped; an HTML child adds markup only.
 | `key` | the delivery key, see _Duplicates_ below |
 | `title` | always text: the notification's title, else its note's title (not for a sensitive notification or a protected note), else a generic title of the category, in the language of the instance that forwards |
 | `description` | absent when empty |
-| `category` | `general`, `reminder` or `softwareUpdate` |
+| `category` | `general`, `reminder`, `security` or `softwareUpdate` |
 | `attentionLevel` | `high` |
 | `raisedAt` | `YYYY-MM-DD HH:mm:ss.SSSZ` |
 | `noteId` | the notification's `noteId`; absent for a sensitive notification, and for one with only a `link` |

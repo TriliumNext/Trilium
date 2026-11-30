@@ -71,6 +71,9 @@ describe("getNotificationText", () => {
             makeNotification("a", { title: undefined, category: "reminder" }), undefined))
             .toEqual({ title: "notifications.category-title.reminder", description: undefined });
         expect(getNotificationText(
+            makeNotification("a", { title: undefined, category: "security" }), undefined))
+            .toMatchObject({ title: "notifications.category-title.security" });
+        expect(getNotificationText(
             makeNotification("a", { title: undefined, category: "softwareUpdate" }), undefined))
             .toMatchObject({ title: "notifications.category-title.softwareUpdate" });
     });
@@ -103,6 +106,8 @@ describe("getNotificationText", () => {
             .toBe("bx bx-star");
         expect(getNotificationIcon(makeNotification("a", { category: "softwareUpdate" })))
             .toBe("bx bx-download");
+        expect(getNotificationIcon(makeNotification("a", { category: "security" })))
+            .toBe("bx bx-shield-quarter");
         expect(hasPlaceToOpen(makeNotification("a", { noteId: "noteAbc1" }))).toBe(true);
         expect(hasPlaceToOpen(makeNotification("a", { link: "#root/noteAbc1" }))).toBe(true);
         expect(hasPlaceToOpen(makeNotification("a"))).toBe(false);

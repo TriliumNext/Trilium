@@ -90,7 +90,7 @@ describe("createServerKeyring", () => {
         expect(keyring.getStatus()).toMatchObject({ state: "locked", reason: "configuration" });
         expect(lockedNotice("server")).toMatchObject({
             producer: "trilium:keyring",
-            category: "general",
+            category: "security",
             type: "standard",
             attentionLevel: "high",
             icon: "bx bx-lock-alt",

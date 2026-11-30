@@ -72,7 +72,7 @@ The body template is the JSON that the webhook sends. Placeholders in its text v
 | --- | --- |
 | `{{title}}` | The title. |
 | `{{description}}` | The description. |
-| `{{category}}` | The category: `general`, `reminder` or `softwareUpdate`. |
+| `{{category}}` | The category: `general`, `reminder`, `security` or `softwareUpdate`. |
 | `{{attentionLevel}}` | The priority, `high`. |
 | `{{raisedAt}}` | The time of the notification, in UTC. |
 | `{{noteId}}` | The ID of the note the notification is about. |

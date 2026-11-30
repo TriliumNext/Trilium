@@ -235,11 +235,15 @@ describe("the categories card", () => {
             JSON.stringify([ "later" ]));
     });
 
-    it("reads a value that does not parse as nothing turned off, as the backend does", async () => {
+    it("lists the categories in order, all on when the value does not parse", async () => {
         options.set("notificationDisabledCategories", "{");
         const page = await open();
-        for (const category of [ "general", "reminder", "softwareUpdate" ]) {
-            expect(toggleOf(page, `notification-category-${category}`).checked).toBe(true);
+        const toggles = page.querySelectorAll<HTMLInputElement>(
+            "input[id^='notification-category-']");
+        expect([ ...toggles ].map(({ id }) => id.split("-")[2]))
+            .toEqual([ "general", "reminder", "security", "softwareUpdate" ]);
+        for (const toggle of toggles) {
+            expect(toggle.checked).toBe(true);
         }
     });
 });

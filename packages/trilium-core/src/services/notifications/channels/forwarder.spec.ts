@@ -1679,7 +1679,8 @@ describe("the notices of address, failure and replacement", () => {
             id: `trilium:channel:${CHANNEL}:replaced`,
             title: t("notifications.channel-replaced-title"),
             description: t("notifications.channel-replaced-description", { title: "Pager" }),
-            link: "#root/_hidden/_options/_optionsNotifications"
+            link: "#root/_hidden/_options/_optionsNotifications",
+            category: "security"
         } ]);
     });
 

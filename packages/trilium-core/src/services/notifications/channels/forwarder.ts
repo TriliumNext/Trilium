@@ -12,6 +12,7 @@ import {
     NOTIFICATION_DELIVERY_DEADLINE_MS,
     NOTIFICATION_FRONTEND_MAX_PROFILES,
     type EntityChangeRecord,
+    type NotificationCategory,
     type NotificationChannelPayload,
     type NotificationChannelsOff,
     type NotificationChannelStatus,
@@ -162,6 +163,8 @@ export interface ChannelNotice {
     title: string;
     description: string;
     link: string;
+    /** `general` when absent. */
+    category?: NotificationCategory;
 }
 
 /** The built-in notices that the forwarder raises and dismisses. */
@@ -2161,7 +2164,8 @@ export default class NotificationForwarder {
             id,
             title: t("notifications.channel-replaced-title"),
             description: t("notifications.channel-replaced-description", { title: channel.title }),
-            link: SETTINGS_LINK
+            link: SETTINGS_LINK,
+            category: "security"
         });
     }
 

@@ -978,7 +978,7 @@ describe("the notices of the security records", () => {
         const notice = cls.init(() =>
             getNotificationService().getById("trilium:security:startup-repair"));
         expect(notice).toMatchObject({
-            attentionLevel: "high", producer: "trilium:security", category: "general",
+            attentionLevel: "high", producer: "trilium:security", category: "security",
             link: "#root/_hidden/_options/_optionsPassword"
         });
         expect(notice?.description).toContain("mfaMethod, syncServerHost");

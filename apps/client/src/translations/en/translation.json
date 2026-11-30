@@ -5662,6 +5662,7 @@
     "category-title": {
       "general": "Notification",
       "reminder": "Reminder",
+      "security": "Security notice",
       "softwareUpdate": "Software update"
     },
     "remove": "Remove",
@@ -5690,6 +5691,7 @@
     "categories": {
       "general": "General",
       "reminder": "Reminders",
+      "security": "Security",
       "softwareUpdate": "Software updates"
     }
   },

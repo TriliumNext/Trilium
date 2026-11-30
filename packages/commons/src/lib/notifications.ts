@@ -6,7 +6,9 @@
  */
 
 /** The categories of a notification. The settings page turns each one on or off. */
-export const NOTIFICATION_CATEGORIES = [ "general", "reminder", "softwareUpdate" ] as const;
+export const NOTIFICATION_CATEGORIES = [
+    "general", "reminder", "security", "softwareUpdate"
+] as const;
 export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
 
 /** A persistent notification is dismissed only by its handler, or by "Dismiss anyway". */

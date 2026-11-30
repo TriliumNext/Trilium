@@ -741,7 +741,7 @@ interface ChannelPayload {
     key: string;
     title: string;
     description?: string;
-    category: "general" | "reminder" | "softwareUpdate";
+    category: "general" | "reminder" | "security" | "softwareUpdate";
     attentionLevel: "low" | "medium" | "high";
     raisedAt: string;
     noteId?: string;
@@ -835,7 +835,7 @@ interface NotificationInput {
     /** Groups notifications for `getByTag()`. */
     tag?: string;
     /** `general` by default. */
-    category?: "general" | "reminder" | "softwareUpdate";
+    category?: "general" | "reminder" | "security" | "softwareUpdate";
     /** `standard` by default. */
     type?: "standard" | "persistent";
     /** `medium` by default. */
@@ -865,7 +865,7 @@ interface Notification extends NotificationInput {
     /** Changes whenever the stored text changes. `update()` with a notification compares it. */
     revision: string;
     /** `general` by default. */
-    category: "general" | "reminder" | "softwareUpdate";
+    category: "general" | "reminder" | "security" | "softwareUpdate";
     /** `standard` by default. */
     type: "standard" | "persistent";
     /** `medium` by default. */
