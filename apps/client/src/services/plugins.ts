@@ -1,78 +1,105 @@
 import type { InstalledPlugin } from "@triliumnext/commons";
-import type { PluginModule, PluginNoteType } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type { PluginModule } from "@triliumnext/commons/src/lib/plugin_ui.js";
 
 import { t } from "./i18n.js";
 import type { NoteTypeMapping } from "./note_types.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
-const noteTypes = new Map<string, PluginNoteType>();
+type ModuleImporter = (url: string) => Promise<unknown>;
 
 /**
- * The note types of the loaded plugins, as the note type menus list them.
+ * The note types of the installed plugins, as the note type menus list them. They come from the
+ * manifests, so a plugin is listed before its script is imported.
  *
  * `note_types.ts` builds its titles when it loads, which must not happen before the locale is
  * ready, so this module imports only its types.
  */
 export const pluginNoteTypeMappings: NoteTypeMapping[] = [];
-let loaded: Promise<void> | undefined;
+
+/** The plugin that provides each MIME type. */
+const pluginsByMime = new Map<string, InstalledPlugin>();
+/** The entry script of each plugin imported so far, by plugin ID. A plugin that failed to load has none. */
+const modules = new Map<string, Promise<PluginModule | undefined>>();
+let listed: Promise<void> | undefined;
+let importModule: ModuleImporter;
 
 /**
- * Imports the entry script of every installed plugin and registers the note types it provides. A
- * plugin that fails to load is reported and does not keep the others from loading.
+ * Reads the installed plugins. The script of a plugin that provides note types is imported only
+ * when one of its notes is first displayed; a plugin without note types runs now.
  *
- * @param importModule imports the module at a URL; a spec replaces it, as happy-dom cannot import a blob URL.
+ * @param importer imports the module at a URL; a spec replaces it, as happy-dom cannot import a blob URL.
  */
-export function loadPlugins(importModule: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url)) {
-    loaded = importPlugins(importModule);
-    return loaded;
+export function loadPlugins(importer: ModuleImporter = (url) => import(/* @vite-ignore */ url)) {
+    importModule = importer;
+    listed = listPlugins();
+    return listed;
 }
 
-/** The note type an installed plugin provides for notes of type `plugin` and the given MIME type, once the plugins have loaded. */
+/**
+ * The component that an installed plugin provides for notes of type `plugin` and the given MIME
+ * type. Imports the plugin if this is the first of its notes to be displayed.
+ */
 export async function getPluginNoteType(mime: string) {
-    await (loaded ?? loadPlugins());
-    return noteTypes.get(mime);
+    await (listed ?? loadPlugins());
+
+    const plugin = pluginsByMime.get(mime);
+    if (!plugin) return undefined;
+
+    const module = await importPlugin(plugin);
+    const noteType = module?.noteTypes?.[mime];
+    if (module && typeof noteType !== "function") {
+        console.error(`Plugin '${plugin.manifest.id}' lists '${mime}' in its manifest, but its entry script exports no note type for it.`);
+        return undefined;
+    }
+    return noteType;
 }
 
-async function importPlugins(importModule: (url: string) => Promise<unknown>) {
-    noteTypes.clear();
+async function listPlugins() {
     pluginNoteTypeMappings.length = 0;
+    pluginsByMime.clear();
+    modules.clear();
 
-    const plugins = await server.get<InstalledPlugin[]>("plugins");
-    if (plugins.length > 0) {
-        await provideRuntime();
-    }
-
-    for (const { manifest, entryAttachmentId } of plugins) {
-        try {
-            const { content } = await server.get<{ content: string }>(`attachments/${entryAttachmentId}/blob`);
-            const url = URL.createObjectURL(new Blob([ content ], { type: "text/javascript" }));
-            let module: PluginModule;
-            try {
-                module = await importModule(url) as PluginModule;
-            } finally {
-                URL.revokeObjectURL(url);
-            }
-
-            for (const { mime, title, icon } of manifest.noteTypes ?? []) {
-                const noteType = module?.noteTypes?.[mime];
-                if (typeof noteType !== "function") {
-                    console.error(`Plugin '${manifest.id}' lists '${mime}' in its manifest, but its entry script exports no note type for it.`);
-                    continue;
-                }
-                noteTypes.set(mime, noteType);
-                pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-plug", static: true });
-            }
-        } catch (e) {
-            console.error(`Plugin '${manifest.id}' failed to load`, e);
-            toastService.showError(t("plugins.load-error", { name: manifest.name, message: e instanceof Error ? e.message : String(e) }));
+    for (const plugin of await server.get<InstalledPlugin[]>("plugins")) {
+        const noteTypes = plugin.manifest.noteTypes ?? [];
+        for (const { mime, title, icon } of noteTypes) {
+            pluginsByMime.set(mime, plugin);
+            pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-plug", static: true });
+        }
+        if (noteTypes.length === 0) {
+            await importPlugin(plugin);
         }
     }
 }
 
+/** Imports the entry script of a plugin once. A failure is reported and resolves to `undefined`. */
+function importPlugin({ manifest, entryAttachmentId }: InstalledPlugin) {
+    let module = modules.get(manifest.id);
+    if (!module) {
+        module = (async () => {
+            try {
+                await provideRuntime();
+                const { content } = await server.get<{ content: string }>(`attachments/${entryAttachmentId}/blob`);
+                const url = URL.createObjectURL(new Blob([ content ], { type: "text/javascript" }));
+                try {
+                    return await importModule(url) as PluginModule;
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            } catch (e) {
+                console.error(`Plugin '${manifest.id}' failed to load`, e);
+                toastService.showError(t("plugins.load-error", { name: manifest.name, message: e instanceof Error ? e.message : String(e) }));
+                return undefined;
+            }
+        })();
+        modules.set(manifest.id, module);
+    }
+    return module;
+}
+
 /**
  * Sets the global that plugin bundles read the app's modules from. The modules are imported here
- * so that a session without plugins does not load them at startup.
+ * so that they load with the first plugin and not at startup.
  */
 async function provideRuntime() {
     const [ { PLUGIN_RUNTIME_GLOBAL }, { pluginUi }, jsxRuntime ] = await Promise.all([

@@ -13,8 +13,8 @@ description: >-
   `@triliumnext/plugin-sdk/ui` (`plugin_ui.ts` in commons, `plugin_ui.tsx` in the client:
   Preact, `useNote()`, `SvgSplitEditor`). Covers the decisions already taken (plugins run in the
   page as components in Trilium's own tree, storage as notes, routing by MIME type, Trilium
-  provides Preact), the traps already hit, how to test each layer, and what is not built yet (lazy
-  loading, more host components, permissions, uninstall, an install screen, publishing the SDK).
+  provides Preact), the traps already hit, how to test each layer, and what is not built yet (more
+  host components, permissions, uninstall, an install screen, publishing the SDK).
   Also load it before exposing a hook or component to plugins or adding a field to the manifest.
 ---
 
@@ -59,7 +59,7 @@ one of the pieces below over adding a new one.
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
-| Client loader | `apps/client/src/services/plugins.ts` | `loadPlugins()`, `getPluginNoteType(mime)`, `pluginNoteTypeMappings` |
+| Client loader | `apps/client/src/services/plugins.ts` | `loadPlugins()` lists the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `pluginNoteTypeMappings` feeds the menus |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, `Unsupported` is the placeholder |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev instance) |
@@ -126,9 +126,9 @@ A plugin imports Preact, the hooks, JSX and Trilium's own hooks and components f
 `@triliumnext/plugin-sdk/ui`, never from `preact`. The build leaves that module out of the
 bundle and the app supplies it, as Grafana and the WordPress block editor do for their plugins.
 
-- `loadPlugins()` sets `globalThis.__triliumPluginRuntime` (`PLUGIN_RUNTIME_GLOBAL`) to
-  `{ ui, jsxRuntime }` before it imports a plugin, and only when a plugin is installed, so a
-  session without plugins loads none of it at startup.
+- `importPlugin()` sets `globalThis.__triliumPluginRuntime` (`PLUGIN_RUNTIME_GLOBAL`) to
+  `{ ui, jsxRuntime }` before it imports a plugin's script, so the runtime loads with the first
+  plugin that runs and not at startup.
 - `bundle.ts` compiles JSX with `jsxImportSource: "@triliumnext/plugin-sdk/ui"` and resolves
   that module and its `jsx-runtime` to a stub that reads the global. A built `index.js` that
   contains Preact means the plugin imported `preact` directly, or was built by a stale `dev`.
@@ -141,8 +141,9 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   `placeholder` and gets the note, its context and its parent component from there.
 - `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
   script notes. Reuse the script API's public types before declaring new ones.
-- Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is: the runtime loads whenever a
-  plugin is installed, and must not bring the code editor with it.
+- Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that
+  loads with the first plugin, including a plugin that runs at startup or never shows an editor,
+  and must not bring the code editor with it.
 - Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
   `PLUGIN_API_VERSION`.
 - `SvgSplitEditor` is the editor of Mermaid notes. The toolbar actions of those notes (display
@@ -150,6 +151,17 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   `note.type === "mermaid"` in `NoteActions.tsx` and `NoteActionsCustom.tsx` and are not
   offered for a plugin note yet. The picture is saved as the attachment `plugin-export.svg`,
   which is not in `NOTE_TYPE_IMAGE_ATTACHMENTS`, so shared pages and image embeds do not use it.
+
+## When a plugin loads
+
+- `loadPlugins()` runs at startup and makes one request, `GET /api/plugins`. The menus are
+  filled from the manifests it returns.
+- **A plugin that provides note types is imported the first time one of its notes is
+  displayed**, by `getPluginNoteType()`, which `getExtendedWidgetType()` calls. A plugin can
+  therefore bundle a large library at no cost to startup.
+- **A plugin without note types is imported at startup**, since nothing else would run it.
+- A script that fails to import raises one toast, and its notes show the unsupported screen.
+  Each import is kept, so a plugin runs once per page load.
 
 ## The unsupported screen
 
@@ -239,9 +251,6 @@ browser.
 
 ## Not built yet
 
-- **Lazy loading.** Every plugin's script is imported at startup. The plan: import a plugin the
-  first time a note of one of its MIME types is displayed, and keep startup loading only for a
-  plugin that declares no note types. This is needed before a plugin bundles a large library.
 - **More of the host.** The UI runtime has `useNote()` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
