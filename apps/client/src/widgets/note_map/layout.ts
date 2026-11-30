@@ -14,8 +14,8 @@ const ALPHA_DECAY = 0.05;
 const VELOCITY_DECAY = 0.4;
 
 /**
- * How coarsely the charge force groups distant notes into one, d3's default being 0.9. A step
- * takes about half the time at 1.4. From 1.5 up, notes line up in arcs and straight edges around
+ * How coarsely the charge force groups distant notes into one, d3's default being 0.9. A higher
+ * value makes each step cheaper, but from 1.5 up, notes line up in arcs and straight edges around
  * the dense middle of a large map, where a crowded cell starts to count as one point.
  */
 const CHARGE_THETA = 1.4;
