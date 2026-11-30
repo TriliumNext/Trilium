@@ -1,9 +1,10 @@
 /**
  * @module
  *
- * The alert of a notification: a toast in every tab of this backend, and, while sound alerts are
- * on, the sound in the one tab of this browser profile that claims the alert. Loaded on the first
- * alert.
+ * The alert of a notification. Every tab of this backend shows a toast. While sound alerts are on,
+ * the one tab of this browser profile that claims the alert also rings the bell: it plays the sound
+ * and shakes the bell icon. A silent device shows no toast and plays no sound, but still shakes the
+ * bell. Loaded on the first alert.
  */
 import { effect } from "@preact/signals";
 import type { TriliumNotification } from "@triliumnext/commons";
@@ -29,8 +30,8 @@ const CLAIM_MEMORY_MS = 10 * 60 * 1000;
 const MEDIUM_TOAST_TIMEOUT_MS = 10_000;
 /** The toasts of notifications shown at once; a new one closes the oldest. */
 const TOAST_LIMIT = 3;
-/** The sound plays at most once in this time, for alerts that come together. */
-const SOUND_INTERVAL_MS = 2000;
+/** The bell rings at most once in this time, for alerts that come together. */
+const RING_INTERVAL_MS = 2000;
 
 export type TabState = "focused" | "visible" | "hidden";
 
@@ -40,20 +41,22 @@ export interface ClaimChannel {
     addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
 }
 
-/** Shows the toast of a notification, and plays the sound in the tab that claims the alert. */
+/** Shows the toast of a notification, and rings the bell in the tab that claims the alert. */
 export async function showAlert(notificationId: string) {
     const notification = await notificationStore.waitFor(notificationId, NOTIFICATION_WAIT_MS);
-    if (!notification || notification.state !== "pending" || options.is("notificationsSilent")) {
+    if (!notification || notification.state !== "pending") {
         return;
     }
 
-    await showToast(notification);
+    if (!options.is("notificationsSilent")) {
+        await showToast(notification);
+    }
     if (!options.is("notificationSoundEnabled")) {
         return;
     }
     claims ??= new AlertClaims(openClaimChannel());
     if (await claims.claim(notificationId)) {
-        await playSound();
+        await ringBell();
     }
 }
 
@@ -106,7 +109,7 @@ const shownToasts = new Map<string, TriliumNotification>();
 let audio: HTMLAudioElement | null = null;
 /** The URL that `audio` plays, as it was set: `src` reads back as an absolute URL. */
 let audioUrl = defaultSoundUrl;
-let lastSoundMs = -Infinity;
+let lastRingMs = -Infinity;
 
 // Updates the toast of a notification that changed, and closes it once the notification is read
 // or dismissed, here or elsewhere.
@@ -176,14 +179,22 @@ function renderToast(notification: TriliumNotification) {
     });
 }
 
-/** Plays the custom sound, or the default one where the custom one is not set or does not play. */
-async function playSound() {
+/** Plays the sound unless the device is silent, and shakes the bell as the sound starts. */
+async function ringBell() {
     const nowMs = Date.now();
-    if (nowMs - lastSoundMs < SOUND_INTERVAL_MS) {
+    if (nowMs - lastRingMs < RING_INTERVAL_MS) {
         return;
     }
 
-    lastSoundMs = nowMs;
+    lastRingMs = nowMs;
+    if (!options.is("notificationsSilent")) {
+        await playSound();
+    }
+    notificationStore.shakeBell();
+}
+
+/** Plays the custom sound, or the default one where the custom one is not set or does not play. */
+async function playSound() {
     const url = await getAlertSoundUrl().catch(() => defaultSoundUrl);
     try {
         await play(url);

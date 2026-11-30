@@ -34,6 +34,11 @@ export function useNotificationProgress() {
     };
 }
 
+/** Counts the shakes of the bell in this tab. The bell icon shakes each time the count grows. */
+export function useBellShakes() {
+    return notificationStore.bellShakes.value;
+}
+
 /** The transient notifications of the backend, oldest first. */
 export function useTransientNotifications() {
     return notificationStore.transients.value;

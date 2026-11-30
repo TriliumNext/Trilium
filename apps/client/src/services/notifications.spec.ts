@@ -627,7 +627,7 @@ describe("NotificationStore", () => {
             .rejects.toMatchObject({ code: "internal" });
     });
 
-    it("alerts unless the device is silent, and ignores changes before it starts", async () => {
+    it("hands each alert to the alerts module, and ignores changes before it starts", async () => {
         const store = new NotificationStore();
         store.applyEntityChanges([ rowChange(makeNotification("early", 1), 1) ]);
         expect(store.notifications.value).toEqual([]);
@@ -637,12 +637,11 @@ describe("NotificationStore", () => {
         store.start();
         expect(ws.messageHandlers).toHaveLength(1);
 
-        const isSilent = vi.spyOn(options, "is").mockReturnValue(true);
+        // A silent device shows no toast, but still shakes its bell.
+        vi.spyOn(options, "is").mockReturnValue(true);
         ws.messageHandlers[0]({ type: "notification-alert", notificationId: "a" });
-        isSilent.mockReturnValue(false);
-        ws.messageHandlers[0]({ type: "notification-alert", notificationId: "b" });
         await vi.waitFor(() => expect(alerts.showAlert).toHaveBeenCalledOnce());
-        expect(alerts.showAlert).toHaveBeenCalledWith("b");
+        expect(alerts.showAlert).toHaveBeenCalledWith("a");
     });
 
     it("hands an announced delivery to the channel runner, and nothing else", async () => {

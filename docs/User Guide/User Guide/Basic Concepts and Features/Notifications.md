@@ -35,9 +35,9 @@ New notifications can also pop up as a toast, with a sound:
 *   High-priority notifications show a toast with no timer. Close the toast or mark the notification as read to clear it. Enabled channels can also forward these notifications; see <a class="reference-link" href="Notifications/Notification%20channels.md">Notification channels</a>.
 *   Low-priority notifications only appear in the bell.
 
-Clicking a toast works like clicking the notification in the list. The sound plays unless you turn off _Sound alerts_ in the settings.
+Clicking a toast works like clicking the notification in the list. The sound plays unless you turn off _Sound alerts_ in the settings, and the bell shakes as it plays.
 
-To pause toasts and sounds, turn on _Silent_ at the top of the list. Notifications still appear in the bell, which shows <span class="tn-icon bx bx-bell-off"></span> while _Silent_ is on. _Silent_ doesn't sync: browsers connected to the same server share it, and a desktop app has its own.
+To pause toasts and sounds, turn on _Silent_ at the top of the list. Notifications still appear in the bell, which shows <span class="tn-icon bx bx-bell-off"></span> while _Silent_ is on and shakes in place of the sound. _Silent_ doesn't sync: browsers connected to the same server share it, and a desktop app has its own.
 
 ## Configuration
 
@@ -45,7 +45,7 @@ To change the notification settings, go to <a class="reference-link" href="UI%20
 
 ### Sound
 
-_Sound alerts_ plays a sound with each toast. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
+_Sound alerts_ plays a sound with each toast and shakes the bell. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
 
 ### Categories
 

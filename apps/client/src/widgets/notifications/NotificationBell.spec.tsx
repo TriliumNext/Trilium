@@ -121,6 +121,15 @@ describe("NotificationBell", () => {
         expect(getIconProps()).toMatchObject({ progress: 0.5, hasIndeterminateProgress: true });
     });
 
+    it("shakes its icon each time the store shakes the bell", async () => {
+        const icon = (await renderBell()).querySelector("svg.bell-icon");
+        expect(icon).not.toBeNull();
+        expect(icon?.classList).not.toContain("is-shaking");
+
+        await act(async () => notificationStore.shakeBell());
+        expect(icon?.classList).toContain("is-shaking");
+    });
+
     it("loads the panel when it first opens", async () => {
         const bell = await renderBell();
         await act(async () => bell.click());

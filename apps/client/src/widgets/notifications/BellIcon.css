@@ -21,4 +21,32 @@
         opacity: 1;
         transition: none;
     }
+
+    .bell-icon-fill,
+    .bell-icon-body {
+        --bell-icon-swing-angle: 5deg;
+    }
+
+    .bell-icon-clapper {
+        /* The swings stay within 8° of each other, so the clapper clears the rim and the slash. */
+        --bell-icon-swing-angle: -3deg;
+    }
+
+    &.is-shaking :is(.bell-icon-fill, .bell-icon-body, .bell-icon-clapper) {
+        transform-box: view-box;
+        /* The top of the handle. */
+        transform-origin: 12px 2px;
+        animation: bell-icon-swing 500ms ease-in-out;
+    }
+}
+
+@keyframes bell-icon-swing {
+    12.5%, 62.5% { rotate: var(--bell-icon-swing-angle); }
+    37.5%, 87.5% { rotate: calc(-1 * var(--bell-icon-swing-angle)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bell-icon.is-shaking :is(.bell-icon-fill, .bell-icon-body, .bell-icon-clapper) {
+        animation: none;
+    }
 }

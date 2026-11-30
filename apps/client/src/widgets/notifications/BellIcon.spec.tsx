@@ -1,4 +1,5 @@
 import { render } from "preact";
+import { act } from "preact/test-utils";
 import { describe, expect, it } from "vitest";
 
 import { renderInto } from "../../test/render";
@@ -47,5 +48,26 @@ describe("BellIcon", () => {
         // The fill fades out at the level of the last progress.
         render(<BellIcon progress={-1} />, container);
         expect(getState()).toEqual({ hasProgress: false, level: "0.4" });
+    });
+
+    it("shakes once each time its count of shakes grows after it mounts", () => {
+        const container = renderInto(<BellIcon shakes={2} />);
+        const icon = container.querySelector("svg.bell-icon");
+        const clapper = container.querySelector(".bell-icon-clapper");
+        if (!icon || !clapper) {
+            throw new Error("The bell was not drawn");
+        }
+        expect(icon.classList).not.toContain("is-shaking");
+
+        render(<BellIcon shakes={3} />, container);
+        expect(icon.classList).toContain("is-shaking");
+
+        // The shake ends with the animation of its parts.
+        act(() => {
+            clapper.dispatchEvent(new Event("animationend", { bubbles: true }));
+        });
+        expect(icon.classList).not.toContain("is-shaking");
+        render(<BellIcon shakes={3} />, container);
+        expect(icon.classList).not.toContain("is-shaking");
     });
 });

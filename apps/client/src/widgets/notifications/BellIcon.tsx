@@ -1,7 +1,7 @@
 import "./BellIcon.css";
 
 import clsx from "clsx";
-import { useRef } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 interface BellIconProps {
     /** Draws the bell struck through, for a silent device. */
@@ -10,15 +10,17 @@ interface BellIconProps {
     progress?: number;
     /** Whether a notification has an indeterminate progress. */
     hasIndeterminateProgress?: boolean;
+    /** Counts the shakes of the bell. The icon shakes each time the count grows. */
+    shakes?: number;
 }
 
 /**
  * The bell of the notification bell: `bx-bell`, or `bx-bell-off` when silent, from boxicons 2.1.4.
  * The 24-unit view box is the em box of the font's glyph, so the icon has the glyph's size and
  * place, and its body and clapper are separate paths that can move on their own. Its interior
- * fills up from the bottom with a known progress.
+ * fills up from the bottom with a known progress, and it shakes when the bell rings.
  */
-export default function BellIcon({ silent, progress = -1 }: BellIconProps) {
+export default function BellIcon({ silent, progress = -1, shakes = 0 }: BellIconProps) {
     // At 0 the top edge of the clip is on the rim's edge, so the fill stays hidden.
     const hasProgress = progress > 0;
     // The fill fades out at the level of the last progress.
@@ -26,14 +28,19 @@ export default function BellIcon({ silent, progress = -1 }: BellIconProps) {
     if (hasProgress) {
         lastProgress.current = progress;
     }
+    // The icon shakes until it has shown every shake since it mounted.
+    const [ shownShakes, setShownShakes ] = useState(shakes);
+    const isShaking = shakes !== shownShakes;
 
     return (
         <svg
             className={clsx(
-                "tn-icon bell-icon", silent && "is-silent", hasProgress && "has-progress"
+                "tn-icon bell-icon", silent && "is-silent", hasProgress && "has-progress",
+                isShaking && "is-shaking"
             )}
             viewBox="0 0 24 24"
             aria-hidden="true"
+            onAnimationEnd={() => setShownShakes(shakes)}
         >
             <path
                 className="bell-icon-fill"

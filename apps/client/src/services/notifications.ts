@@ -21,7 +21,6 @@ import {
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import type { EntityChange } from "../server_types.js";
-import options from "./options.js";
 import server from "./server.js";
 import { randomSecret, randomString } from "./utils.js";
 import ws, { logError, subscribeToMessages, subscribeToReconnect } from "./ws.js";
@@ -82,6 +81,8 @@ export class NotificationStore implements NotificationApi {
         this.getProgresses().some((progress) => progress < 0));
     /** The handlers of actions by their names, which a component reads to show its buttons. */
     readonly actionHandlers = signal<ReadonlyMap<string, NotificationActionHandler>>(new Map());
+    /** Counts the shakes of the bell in this tab. The bell icon shakes each time it grows. */
+    readonly bellShakes = signal(0);
 
     private view = new NotificationView();
     private load: ActiveLoad | null = null;
@@ -199,6 +200,11 @@ export class NotificationStore implements NotificationApi {
             waiters.add(waiter);
             this.waiters.set(notificationId, waiters);
         });
+    }
+
+    /** Shakes the bell icon of this tab once. */
+    shakeBell() {
+        this.bellShakes.value++;
     }
 
     markSeen(notifications: Iterable<TriliumNotification>) {
@@ -567,10 +573,6 @@ export class NotificationStore implements NotificationApi {
     }
 
     private onAlert(notificationId: string) {
-        if (options.is("notificationsSilent")) {
-            return;
-        }
-
         import("./notification_alerts.js")
             .then(({ showAlert }) => showAlert(notificationId))
             .catch((e: unknown) => reportFailure("alert", e));
