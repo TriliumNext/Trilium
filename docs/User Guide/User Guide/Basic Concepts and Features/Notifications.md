@@ -25,7 +25,7 @@ To remove one anyway, right-click it, select <span class="tn-icon bx bx-x-circle
 
 ## Operations in progress
 
-An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. These notifications show no toast, and they disappear when the operation ends. Until then, the bell fills up from the bottom as the operation progresses.
+An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. These notifications show no toast, and they disappear when the operation ends. Until then, the bell fills up from the bottom as the operation progresses. While an operation can't tell how far along it is, a highlight runs around the bell's outline.
 
 ## Toasts and sound
 

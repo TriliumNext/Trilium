@@ -50,6 +50,34 @@ describe("BellIcon", () => {
         expect(getState()).toEqual({ hasProgress: false, level: "0.4" });
     });
 
+    it("runs a segment on its body while a progress is indeterminate, beside a known one", () => {
+        const container = renderInto(<BellIcon progress={0.4} />);
+        const icon = container.querySelector("svg.bell-icon");
+        if (!icon) {
+            throw new Error("The bell was not drawn");
+        }
+        const getParts = () => [ ...icon.children ].map((part) => part.getAttribute("class"));
+        expect(getParts()).toEqual([ "bell-icon-fill", "bell-icon-body", "bell-icon-clapper" ]);
+
+        for (const silent of [ false, true ]) {
+            render(<BellIcon silent={silent} progress={0.4} hasIndeterminateProgress />, container);
+            expect(icon.classList).toContain("has-progress");
+            expect(getParts()).toEqual([
+                "bell-icon-fill", "bell-icon-body", null, "bell-icon-segment", "bell-icon-clapper"
+            ]);
+            // The segment shows only where the body is.
+            const [ , body, clip, segment ] = icon.children;
+            expect(clip.tagName).toBe("clipPath");
+            expect(clip.firstElementChild?.getAttribute("d")).toBe(body.getAttribute("d"));
+            expect(segment.getAttribute("clip-path")).toBe(`url(#${clip.id})`);
+        }
+        const other = renderInto(<BellIcon hasIndeterminateProgress />).querySelector("svg");
+        expect(other?.children[2]?.id).not.toBe(icon.children[2]?.id);
+
+        render(<BellIcon progress={0.4} />, container);
+        expect(getParts()).toEqual([ "bell-icon-fill", "bell-icon-body", "bell-icon-clapper" ]);
+    });
+
     it("shakes once each time its count of shakes grows after it mounts", () => {
         const container = renderInto(<BellIcon shakes={2} />);
         const icon = container.querySelector("svg.bell-icon");
