@@ -180,6 +180,54 @@ describe("SvgSplitEditor", () => {
         expect(await pictureStyles(true)).toBe(1);
     });
 
+    it("lets the note type draw into the preview, once it shows, and saves what it drew", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const drawn: string[] = [];
+        const renderPreview = (element: HTMLElement, content: string) => {
+            drawn.push(content.split("\n")[0]);
+            const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            picture.setAttribute("data-source", content.split("\n")[0]);
+            element.replaceChildren(picture);
+        };
+        const mountWith = async (labels: Record<string, string>) => {
+            const container = document.createElement("div");
+            document.body.appendChild(container);
+            const props = { ...svgSplitEditorProps(SVG_MARKUP, labels), renderSvg: undefined, renderPreview };
+            await act(async () => render(<SvgSplitEditor {...props} />, container));
+            return { container, props };
+        };
+
+        const { container } = await mountWith({});
+        await vi.waitFor(() => expect(container.querySelector(".render-container svg[data-source='gantt']")).not.toBeNull());
+        await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith(
+            "notes/note1/attachments?matchBy=title",
+            expect.objectContaining({ content: expect.stringContaining(`data-source="gantt"`) })
+        ));
+
+        // The picture is the element that was drawn, so a change made to it stays through a render.
+        const picture = container.querySelector(".render-container svg");
+        picture?.setAttribute("data-marked", "");
+        await act(async () => container.querySelector<HTMLButtonElement>(".svg-preview-controls button:last-child")?.click());
+        expect(container.querySelector(".render-container svg")).toBe(picture);
+        expect(picture?.hasAttribute("data-marked")).toBe(true);
+
+        await act(async () => editor.loadContent?.("flowchart LR"));
+        await vi.waitFor(() => expect(container.querySelector("svg[data-source='flowchart LR']")).not.toBeNull());
+        act(() => render(null, container));
+        container.remove();
+
+        // In source mode the preview is hidden, so the content waits for it to show.
+        drawn.length = 0;
+        const hidden = await mountWith({ displayMode: "source" });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(drawn).toEqual([]);
+        hidden.props.note.getLabelValue = () => "split";
+        await act(async () => render(<SvgSplitEditor {...hidden.props} note={{ ...hidden.props.note } as typeof hidden.props.note} />, hidden.container));
+        await vi.waitFor(() => expect(drawn).toEqual([ "gantt" ]));
+        act(() => render(null, hidden.container));
+        hidden.container.remove();
+    });
+
     it("saves the picture of content that the note gets from elsewhere, and of no content at all", async () => {
         const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
         const container = document.createElement("div");

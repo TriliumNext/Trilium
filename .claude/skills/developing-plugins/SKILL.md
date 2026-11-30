@@ -149,6 +149,13 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   hands it to `CodeMirror.setStreamLanguage()` through `editorRef`; that method keeps it in a
   named compartment, so `setMimeType()` does not drop it. The plugin must pass the same object
   on every render. A Lezer grammar or an editor extension from a plugin is not supported.
+- `renderPreview(element, content)` replaces `renderSvg` for a note type that changes its
+  picture after drawing it (the note that plays, a click on a note). The plugin draws one
+  `<svg>` with a `viewBox` into `element`, whose elements are then the ones on screen; the
+  internal `SvgSplitEditor` reads the saved picture back with `XMLSerializer`. It is called only
+  while the preview shows (not in source mode), and content that arrives meanwhile is drawn once
+  it does, as a hidden element cannot measure text. A library that sizes its container (abcjs
+  does) draws into an element of its own and moves the `<svg>` in: moving keeps the elements.
 - `previewActions` is a list of `{ icon, title, onClick, active?, disabled? }` that the wrapper
   renders as `OverlayControlButton`s before the zoom buttons, through the `previewControls` slot
   of the internal `SvgSplitEditor`. The plugin describes its buttons as data and never draws a

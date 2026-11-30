@@ -38,7 +38,16 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
      *
      * @param content the content of the note, in plain text.
      */
-    renderSvg(content: string): string | Promise<string>;
+    renderSvg?(content: string): string | Promise<string>;
+    /**
+     * Draws the content of the note into `element`, as one `<svg>` element, in place of
+     * {@link renderSvg}. The elements that it draws are the ones on screen, so the note type can
+     * change them afterwards, for example to mark the note of a tune that is playing.
+     *
+     * It is called only while the preview is shown, as drawing can need to measure text. Content
+     * that arrives meanwhile is drawn once the preview shows.
+     */
+    renderPreview?(element: HTMLElement, content: string): void | Promise<void>;
     /** Buttons of the note type over the picture, placed before the zoom buttons. */
     previewControls?: ComponentChildren;
     /**
@@ -59,20 +68,46 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
  * - Automatically saves the SVG attachment.
  *
  */
-export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, previewControls, followsColorScheme, ...props }: SvgSplitEditorProps) {
+export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, renderPreview, previewControls, followsColorScheme, ...props }: SvgSplitEditorProps) {
+    const [ displayMode ] = useNoteLabel(note, "displayMode");
+    const readOnly = useEffectiveReadOnly(note, props.noteContext);
+    const mode = resolveDisplayMode(displayMode, readOnly);
+
+    // Where `renderPreview` draws, and the content that waits for the preview to show.
+    const [ pictureEl, setPictureEl ] = useState<HTMLDivElement | null>(null);
+    const drawTargetRef = useRef<HTMLDivElement | null>(null);
+    drawTargetRef.current = mode === "source" ? null : pictureEl;
+    const waitingContentRef = useRef<string | undefined>(undefined);
+
     const renderPicture = useCallback(async (content: string) => {
-        const picture = await renderSvg(content);
+        let picture: string;
+        if (renderPreview) {
+            const target = drawTargetRef.current;
+            if (!target) {
+                waitingContentRef.current = content;
+                return undefined;
+            }
+            waitingContentRef.current = undefined;
+            await renderPreview(target, content);
+            const drawn = target.querySelector("svg");
+            picture = drawn ? new XMLSerializer().serializeToString(drawn) : "";
+        } else {
+            picture = await renderSvg?.(content) ?? "";
+        }
         return followsColorScheme ? themeCurrentColor(picture) : picture;
-    }, [ renderSvg, followsColorScheme ]);
+    }, [ renderSvg, renderPreview, followsColorScheme ]);
     const { svg, error, render, reset } = useSvgRender(renderPicture);
     const zoom = useSvgZoom(note.noteId);
     const [ previewEl, setPreviewEl ] = useState<HTMLDivElement | null>(null);
 
+    useEffect(() => {
+        if (drawTargetRef.current && waitingContentRef.current !== undefined) {
+            void render(waitingContentRef.current);
+        }
+    }, [ pictureEl, mode, render ]);
+
     // Wire the keys in every display mode: without a pointer there is no other way to pan the
     // diagram. Source-only mounts no preview, so it registers no hints for it.
-    const [ displayMode ] = useNoteLabel(note, "displayMode");
-    const readOnly = useEffectiveReadOnly(note, props.noteContext);
-    const mode = resolveDisplayMode(displayMode, readOnly);
     useZoomPanKeyboard(zoom.ref, previewEl);
     useZoomPanWheel(zoom.ref, previewEl);
     useContextualShortcutHints(mode !== "source" ? ZOOM_PAN_HINTS : []);
@@ -86,6 +121,7 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
     useEffect(() => {
         reset();
         savedSvgRef.current = undefined;
+        waitingContentRef.current = undefined;
     }, [ note.noteId ]);
 
     const saveSvg = useCallback((toSave: string) => {
@@ -160,7 +196,10 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
             previewContent={(
                 // The transform sits on an ancestor of the diagram, so it survives a re-render of
                 // the same note. Keying it on the note drops it when a different one opens.
-                <SvgPreview key={note.noteId} svg={svg} zoom={zoom} viewportRef={setPreviewEl} />
+                <SvgPreview
+                    key={note.noteId} svg={svg} zoom={zoom} viewportRef={setPreviewEl}
+                    pictureRef={renderPreview ? setPictureEl : undefined}
+                />
             )}
             previewButtons={!!svg && (
                 <SvgZoomControls zoom={zoom}>
@@ -192,7 +231,7 @@ const CURRENT_COLOR_STYLE = "<style>svg:root { color: #000; } @media (prefers-co
  * render, `error` holds why and `svg` keeps the last SVG that rendered. Only the latest
  * `render()` call updates them.
  */
-export function useSvgRender(renderSvg: (content: string) => string | Promise<string>) {
+export function useSvgRender(renderSvg: (content: string) => string | undefined | Promise<string | undefined>) {
     const [ svg, setSvg ] = useState<string>();
     const [ error, setError ] = useState<string | null | undefined>();
     const latestRender = useRef(0);
@@ -201,7 +240,8 @@ export function useSvgRender(renderSvg: (content: string) => string | Promise<st
         const id = ++latestRender.current;
         try {
             const rendered = await renderSvg(content);
-            if (id !== latestRender.current) return;
+            // `undefined` is a picture that could not be drawn yet, which leaves the current one.
+            if (id !== latestRender.current || rendered === undefined) return;
             setError(null);
             setSvg(rendered);
         } catch (e) {
@@ -226,11 +266,13 @@ export function useSvgZoom(resetOn?: unknown) {
 }
 
 /** The SVG in a pan/zoom viewer, which CSS fits to the preview pane at a scale of 1. */
-export function SvgPreview({ svg, zoom, viewportRef }: {
+export function SvgPreview({ svg, zoom, viewportRef, pictureRef }: {
     svg: string | undefined;
     zoom: SvgZoom;
     /** Receives the focusable viewer, for the keyboard and wheel zoom. */
     viewportRef: Ref<HTMLDivElement>;
+    /** Receives the element of the picture, which the caller then fills itself; `svg` is not shown. */
+    pictureRef?: Ref<HTMLDivElement>;
 }) {
     return (
         <div
@@ -251,7 +293,9 @@ export function SvgPreview({ svg, zoom, viewportRef }: {
                 onTransform={zoom.onTransform}
             >
                 <TransformComponent wrapperClass="svg-preview-viewport" contentClass="svg-preview-content">
-                    <RawHtmlBlock className="render-container" html={svg} />
+                    {pictureRef
+                        ? <div className="render-container" ref={pictureRef} />
+                        : <RawHtmlBlock className="render-container" html={svg} />}
                 </TransformComponent>
             </TransformWrapper>
         </div>

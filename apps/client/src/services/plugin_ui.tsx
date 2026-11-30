@@ -28,7 +28,7 @@ function useNote() {
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
-function SvgSplitEditor({ renderSvg, placeholder, samples, highlight, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
+function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highlight, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
     const props = useTypeWidgetProps();
     const setupEditor = useCallback((editor: CodeMirror | null) => {
         editor?.setStreamLanguage(highlight ?? null);
@@ -40,6 +40,7 @@ function SvgSplitEditor({ renderSvg, placeholder, samples, highlight, followsCol
                 {...props}
                 attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
                 renderSvg={renderSvg}
+                renderPreview={renderPreview}
                 followsColorScheme={followsColorScheme}
                 noteType="plugin"
                 placeholder={placeholder}
