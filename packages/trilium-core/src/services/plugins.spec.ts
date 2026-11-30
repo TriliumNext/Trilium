@@ -1,0 +1,59 @@
+import type { InstalledPlugin } from "@triliumnext/commons";
+import { strToU8, zipSync } from "fflate";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import becca from "../becca/becca.js";
+import { CoreApiTester } from "../test/api_tester";
+import { getContext } from "./context.js";
+import hiddenSubtreeService from "./hidden_subtree.js";
+import { getPlatform } from "./platform.js";
+import { installPlugin } from "./plugins.js";
+
+function buildPackage(manifest: object | null, files: Record<string, string>) {
+    return zipSync({
+        ...(manifest ? { "manifest.json": strToU8(JSON.stringify(manifest)) } : {}),
+        ...Object.fromEntries(Object.entries(files).map(([ name, content ]) => [ name, strToU8(content) ]))
+    });
+}
+
+const MANIFEST = { id: "spec_plugin", name: "Spec plugin", version: "1.0.0", apiVersion: 1 };
+
+describe("plugins", () => {
+    beforeAll(() => getContext().init(() => hiddenSubtreeService.checkHiddenSubtree()));
+    afterEach(() => vi.restoreAllMocks());
+
+    it("installs a package as a note, lists it and replaces it on reinstall", async () => {
+        const api = CoreApiTester.build();
+        await getContext().init(() => installPlugin(buildPackage(MANIFEST, { "index.js": "console.log(1);", "style.css": "a {}" })));
+
+        const note = becca.getNoteOrThrow("_plugin_spec_plugin");
+        expect(note.getParentNotes().map((parent) => parent.noteId)).toEqual([ "_plugins" ]);
+        expect(note.title).toBe("Spec plugin");
+        expect(note.getAttachments().map((attachment) => attachment.title).sort()).toEqual([ "index.js", "style.css" ]);
+
+        const listed = (await api.get<InstalledPlugin[]>("/api/plugins")).body.filter((plugin) => plugin.manifest.id === MANIFEST.id);
+        expect(listed).toHaveLength(1);
+        expect(listed[0].manifest).toEqual(MANIFEST);
+        const entry = await api.get<{ content: string }>(`/api/attachments/${listed[0].entryAttachmentId}/blob`);
+        expect(entry.body.content).toBe("console.log(1);");
+
+        await getContext().init(() => installPlugin(buildPackage({ ...MANIFEST, name: "Renamed", version: "2.0.0" }, { "index.js": "console.log(2);" })));
+        expect(becca.getNoteOrThrow("_plugin_spec_plugin").title).toBe("Renamed");
+        expect(note.getAttachments().map((attachment) => attachment.title)).toEqual([ "index.js" ]);
+        const relisted = (await api.get<InstalledPlugin[]>("/api/plugins")).body.filter((plugin) => plugin.manifest.id === MANIFEST.id);
+        expect(relisted.map((plugin) => plugin.manifest.version)).toEqual([ "2.0.0" ]);
+        expect(relisted[0].entryAttachmentId).toBe(listed[0].entryAttachmentId);
+
+        vi.spyOn(getPlatform(), "getEnv").mockImplementation((key) => (key === "TRILIUM_SAFE_MODE" ? "1" : undefined));
+        expect((await api.get<InstalledPlugin[]>("/api/plugins")).body).toEqual([]);
+    });
+
+    it("rejects a package without a valid manifest or entry script", async () => {
+        const install = (zip: Uint8Array) => getContext().init(() => installPlugin(zip));
+
+        await expect(install(buildPackage(null, { "index.js": "" }))).rejects.toThrow("no 'manifest.json'");
+        await expect(install(buildPackage({ ...MANIFEST, id: "Bad-Id" }, { "index.js": "" }))).rejects.toThrow("'id'");
+        await expect(install(buildPackage({ ...MANIFEST, id: "no_entry" }, { "other.js": "" }))).rejects.toThrow("no 'index.js'");
+        expect(becca.getNote("_plugin_no_entry")).toBeNull();
+    });
+});

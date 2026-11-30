@@ -1,0 +1,99 @@
+import {
+    type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, type PluginManifest
+} from "@triliumnext/commons";
+
+import becca from "../becca/becca.js";
+import { ValidationError } from "../errors";
+import mimeService from "./import/mime.js";
+import noteService from "./notes.js";
+import { getPlatform } from "./platform.js";
+import { getSql } from "./sql/index.js";
+import { decodeUtf8 } from "./utils/binary.js";
+import { getZipProvider } from "./zip_provider.js";
+
+/** The hidden note whose children are the installed plugins. */
+export const PLUGINS_NOTE_ID = "_plugins";
+
+/**
+ * Installs a plugin package, replacing an installed plugin of the same ID.
+ *
+ * A plugin is a child note of {@link PLUGINS_NOTE_ID} that holds the manifest as its content and
+ * every other file of the package as an attachment.
+ */
+export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
+    const files = new Map<string, Uint8Array>();
+    await getZipProvider().readZipFile(zip, async (entry, readContent) => {
+        if (!entry.fileName.endsWith("/")) {
+            files.set(entry.fileName, await readContent());
+        }
+    });
+
+    const manifest = readManifest(files.get(PLUGIN_MANIFEST_FILE));
+    files.delete(PLUGIN_MANIFEST_FILE);
+    if (!files.has(PLUGIN_ENTRY_FILE)) {
+        throw new ValidationError(`The plugin package has no '${PLUGIN_ENTRY_FILE}'.`);
+    }
+
+    getSql().transactional(() => {
+        const noteId = `_plugin_${manifest.id}`;
+        const note = becca.getNote(noteId) ?? noteService.createNewNote({
+            noteId,
+            parentNoteId: PLUGINS_NOTE_ID,
+            title: manifest.name,
+            type: "code",
+            mime: "application/json",
+            content: ""
+        }).note;
+
+        note.title = manifest.name;
+        note.save();
+        note.setContent(JSON.stringify(manifest, null, 4));
+
+        for (const attachment of note.getAttachments()) {
+            if (!files.has(attachment.title)) {
+                attachment.markAsDeleted();
+            }
+        }
+        for (const [ title, content ] of files) {
+            const mime = title.endsWith(".js") ? "text/javascript" : mimeService.getMime(title) || "application/octet-stream";
+            note.saveAttachment({ role: "file", mime, title, content }, "title");
+        }
+    });
+
+    return manifest;
+}
+
+/** Lists the installed plugins, leaving out a note that is not a loadable plugin. Safe mode lists none. */
+export function getInstalledPlugins(): InstalledPlugin[] {
+    if (getPlatform().getEnv("TRILIUM_SAFE_MODE")) {
+        return [];
+    }
+
+    const plugins: InstalledPlugin[] = [];
+    for (const note of becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? []) {
+        const entry = note.getAttachmentByTitle(PLUGIN_ENTRY_FILE);
+        const content = note.getContent();
+        if (!entry?.attachmentId || typeof content !== "string") {
+            continue;
+        }
+
+        try {
+            plugins.push({ manifest: parsePluginManifest(JSON.parse(content)), entryAttachmentId: entry.attachmentId });
+        } catch {
+            // The note does not hold a valid manifest, so it is not a plugin.
+        }
+    }
+    return plugins;
+}
+
+function readManifest(file: Uint8Array | undefined) {
+    if (!file) {
+        throw new ValidationError(`The plugin package has no '${PLUGIN_MANIFEST_FILE}'.`);
+    }
+
+    try {
+        return parsePluginManifest(JSON.parse(decodeUtf8(file)));
+    } catch (e) {
+        throw new ValidationError(e instanceof Error ? e.message : String(e));
+    }
+}
