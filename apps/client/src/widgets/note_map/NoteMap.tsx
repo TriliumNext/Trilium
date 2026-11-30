@@ -36,7 +36,7 @@ import {
 } from "./utils";
 
 /** Maximum number of notes to render in the note map before showing a warning. */
-const MAX_NOTES_THRESHOLD = 1_000;
+const MAX_NOTES_THRESHOLD = 4_000;
 
 interface NoteMapProps {
     note: FNote;

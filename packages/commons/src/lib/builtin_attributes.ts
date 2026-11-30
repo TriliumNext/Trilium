@@ -151,7 +151,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapIncludeRelation", valueType: "text" },
     // How many relations the link map follows away from its root, 1 to 5.
     { type: "label", name: "mapDepth", valueType: "number", hasUserValue: true },
-    // Draws the note map however many notes it holds, without the warning shown above 1,000.
+    // Draws the note map however many notes it holds, without the warning shown above 4,000.
     { type: "label", name: "mapShowAllNotes", valueType: "boolean" },
     // Keeps a note out of the note map -- unless the map is rooted at it, which journals rely on.
     { type: "label", name: "excludeFromNoteMap", valueType: "boolean" },

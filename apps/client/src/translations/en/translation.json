@@ -1477,7 +1477,7 @@
     "always-show": "Always show",
     "always-show-title": "Always show the map of this note, however many notes it has.",
     "note-limit": "Note limit",
-    "note-limit-description": "Asks before drawing a map of more than 1,000 notes, which can slow down the application."
+    "note-limit-description": "Asks before drawing a map of more than 4,000 notes, which can slow down the application."
   },
   "note_picker": {
     "title": "Choose a note",

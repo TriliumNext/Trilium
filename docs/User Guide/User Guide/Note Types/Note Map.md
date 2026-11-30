@@ -24,5 +24,5 @@ The note map can be customized using the following <a class="reference-link" hr
 | `#mapIncludeRelation` | Comma-delimited relation names to include from the note map. |
 | `#mapExcludeRelation` | Comma-delimited relation names to exclude from the note map. |
 | `#mapDepth` | How many links the link map follows away from the root note, from `1` to `5` (`2` by default). It can also be set from the map itself, see <a class="reference-link" href="../Advanced%20Usage/Note%20Map%20(Link%20map%2C%20Tree%20map).md">Note Map (Link map, Tree map)</a>. |
-| `#mapShowAllNotes` | Draws the map however many notes it holds, instead of asking first when there are more than 1,000. |
+| `#mapShowAllNotes` | Draws the map however many notes it holds, instead of asking first when there are more than 4,000. |
 | `#mapRootNoteId` | The ID of the note the map roots from, or `hoisted`. See the root note section above for more information. |

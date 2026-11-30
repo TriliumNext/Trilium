@@ -102,7 +102,7 @@ describe("getMapFigures", () => {
 
 describe("NoteMap", () => {
     beforeEach(() => {
-        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(1_001));
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(4_001));
     });
 
     afterEach(() => {
@@ -118,7 +118,7 @@ describe("NoteMap", () => {
         expect(container.querySelector(".note-map-type-controls")).not.toBeNull();
         expect(container.querySelector(".note-map-layout-controls")).not.toBeNull();
         const warning = container.querySelector(".note-map-too-many-notes");
-        expect(warning?.textContent).toContain("\"count\":1001");
+        expect(warning?.textContent).toContain("\"count\":4001");
         expect(setupRendering).not.toHaveBeenCalled();
 
         const setBoolean = vi.spyOn(attributes, "setBooleanWithInheritance").mockResolvedValue();
@@ -232,7 +232,7 @@ describe("NoteMap", () => {
         await renderMap({ id: "smallDistanceMap", title: "Map", type: "noteMap" });
         expect(graphCalls).toContain("distance");
 
-        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(1_001));
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(4_001));
         vi.mocked(computeLayout).mockClear();
         let finish: (finished: boolean) => void = () => {};
         vi.mocked(computeLayout).mockImplementationOnce(() => new Promise((resolve) => finish = resolve));
@@ -248,7 +248,7 @@ describe("NoteMap", () => {
     });
 
     it("stops laying the map out for the slider once the map is built again", async () => {
-        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(1_001));
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(4_001));
         const parent = new Component();
         const container = await renderMap({
             id: "relaidMap", title: "Map", type: "noteMap", "#mapShowAllNotes": ""
@@ -291,7 +291,7 @@ describe("NoteMap", () => {
 
     it("draws the map once a lower depth brings it under the limit", async () => {
         vi.mocked(loadNotesAndRelations)
-            .mockImplementation(async (_root, { depth }) => mapOf(depth === 1 ? 10 : 1_001));
+            .mockImplementation(async (_root, { depth }) => mapOf(depth === 1 ? 10 : 4_001));
         const parent = new Component();
         const container = await renderMap({ id: "deepMap", title: "Map", type: "noteMap" }, parent);
         expect(container.querySelector(".note-map-too-many-notes")).not.toBeNull();
@@ -303,7 +303,7 @@ describe("NoteMap", () => {
 
     it("draws nothing behind the warning after switching to a map of too many notes", async () => {
         vi.mocked(loadNotesAndRelations).mockImplementation(
-            async (_root, _filters, mapType) => mapOf(mapType === "tree" ? 10 : 1_001));
+            async (_root, _filters, mapType) => mapOf(mapType === "tree" ? 10 : 4_001));
         const container = await renderMap({
             id: "switchedMap", title: "Map", type: "noteMap", "#mapType": "tree", "#readOnly": ""
         });
