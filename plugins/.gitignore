@@ -3,3 +3,4 @@ dist
 .trilium-dev
 .trilium-test
 test-output
+.trilium-test-resources
