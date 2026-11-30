@@ -59,11 +59,14 @@ const ARROW_SWEEP = 0.28;
 const ARROW_ROUNDING = 0.12;
 
 /**
- * The zoom below which arrowheads have sharp corners. An arrowhead is then shorter than
- * `ARROW_LENGTH_PX` on screen, so its rounding is under about a pixel and cannot be seen, while
- * rounded corners take about twice as long to draw. A large map fitted to the view is drawn below it.
+ * The zoom from which an arrowhead is a filled shape with rounded corners. Below it, where a large
+ * map fitted to the view is drawn, an arrowhead is a stroked chevron: thousands of them are stroked
+ * as one path, which takes a fraction of the time of filling each.
  */
-const ROUNDED_ARROWHEADS_MIN_ZOOM = 1;
+const FILLED_ARROWHEADS_MIN_ZOOM = 1;
+
+/** How wide the stroke of a chevron is, as a share of the arrowhead's length. */
+const CHEVRON_STROKE_RATIO = 0.26;
 
 /** How large a note's label is drawn on screen where the map is neither zoomed in nor out. */
 const LABEL_FONT_PX = 11;
@@ -424,13 +427,17 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         arrowheadsPainted = true;
 
         const length = getLabelFontSize(ARROW_LENGTH_PX, zoomLevel);
-        paintArrowheads(ctx, notesAndRelations.links, {
+        const options = {
             view,
             getColor: getLinkColor,
-            getTargetRadius: (target) => noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
-            length,
-            rounding: getArrowRounding(length, zoomLevel)
-        });
+            getTargetRadius: (target: NoteMapNodeObject) => noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
+            length
+        };
+        if (isArrowheadFilled(zoomLevel)) {
+            paintArrowheads(ctx, notesAndRelations.links, { ...options, rounding: length * ARROW_ROUNDING });
+        } else {
+            strokeArrowheads(ctx, notesAndRelations.links, options);
+        }
     }
 
     function paintLink(link: NoteMapLinkObject, ctx: CanvasRenderingContext2D) {
@@ -645,12 +652,9 @@ export function getLabelFontSize(screenPx: number, zoomLevel: number) {
     return screenPx * zoomLevel ** LABEL_ZOOM_SHARE / zoomLevel;
 }
 
-/**
- * How much each corner of an arrowhead of `length` is rounded off at `zoomLevel`: not at all below
- * {@link ROUNDED_ARROWHEADS_MIN_ZOOM}.
- */
-export function getArrowRounding(length: number, zoomLevel: number) {
-    return zoomLevel < ROUNDED_ARROWHEADS_MIN_ZOOM ? 0 : length * ARROW_ROUNDING;
+/** Whether an arrowhead is a filled shape at `zoomLevel`, rather than a stroked chevron. */
+export function isArrowheadFilled(zoomLevel: number) {
+    return zoomLevel >= FILLED_ARROWHEADS_MIN_ZOOM;
 }
 
 /**
@@ -765,7 +769,7 @@ export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLin
     /** The radius of the dot an arrowhead stops at, as the map draws it. */
     getTargetRadius: (target: NoteMapNodeObject) => number;
     length: number;
-    /** How much of each corner to round off; `0` keeps the corners sharp. */
+    /** How much of each corner to round off. */
     rounding: number;
 }) {
     ctx.save();
@@ -799,14 +803,92 @@ export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLin
 }
 
 /**
+ * Strokes the arrowheads of `links` as chevrons, all those of a color as one path. It leaves out
+ * the same arrowheads as {@link paintArrowheads}.
+ */
+export function strokeArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLinkObject[], { view, getColor, getTargetRadius, length }: {
+    view?: ViewBounds;
+    getColor: (link: NoteMapLinkObject) => string;
+    getTargetRadius: (target: NoteMapNodeObject) => number;
+    length: number;
+}) {
+    const lineWidth = length * CHEVRON_STROKE_RATIO;
+    /** The coordinates of the chevrons of each color, six numbers for each. */
+    const chevronsByColor = new Map<string, number[]>();
+
+    for (const link of links) {
+        const { source, target } = link;
+        if (typeof source !== "object" || typeof target !== "object"
+            || source.x === undefined || source.y === undefined || target.x === undefined || target.y === undefined) {
+            continue;
+        }
+
+        const targetRadius = getTargetRadius(target);
+        if (view && !isInView(target.x, target.y, view, targetRadius + length)) {
+            continue;
+        }
+
+        const chevron = getArrowChevron(
+            { x: source.x, y: source.y }, { x: target.x, y: target.y }, targetRadius, length, lineWidth
+        );
+        if (!chevron) {
+            continue;
+        }
+
+        const color = getColor(link);
+        let coordinates = chevronsByColor.get(color);
+        if (!coordinates) {
+            coordinates = [];
+            chevronsByColor.set(color, coordinates);
+        }
+        coordinates.push(chevron[0][0], chevron[0][1], chevron[1][0], chevron[1][1], chevron[2][0], chevron[2][1]);
+    }
+
+    ctx.save();
+    ctx.lineWidth = lineWidth;
+    for (const [ color, coordinates ] of chevronsByColor) {
+        ctx.beginPath();
+        for (let i = 0; i < coordinates.length; i += 6) {
+            ctx.moveTo(coordinates[i], coordinates[i + 1]);
+            ctx.lineTo(coordinates[i + 2], coordinates[i + 3]);
+            ctx.lineTo(coordinates[i + 4], coordinates[i + 5]);
+        }
+        ctx.strokeStyle = color;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+/**
+ * The points of an arrowhead drawn as a chevron with a stroke of `lineWidth`: a wing, the tip and
+ * the other wing of {@link getArrowOutline}. The tip is held back by what the miter of the stroke
+ * adds in front of it, so that the chevron ends where the outline does.
+ */
+export function getArrowChevron(source: { x: number, y: number }, target: { x: number, y: number }, targetRadius: number, length: number, lineWidth: number) {
+    const outline = getArrowOutline(source, target, targetRadius, length);
+    if (!outline) {
+        return null;
+    }
+
+    const [ tip, left, , right ] = outline;
+    const lineLength = Math.hypot(target.x - source.x, target.y - source.y);
+    const miter = lineWidth / 2 / Math.sin(Math.atan(ARROW_WIDTH_RATIO / 2));
+
+    return [
+        left,
+        [ tip[0] - (target.x - source.x) / lineLength * miter, tip[1] - (target.y - source.y) / lineLength * miter ],
+        right
+    ] satisfies [ number, number ][];
+}
+
+/**
  * Adds a shape whose every corner is rounded off to the current path, ready to be filled.
  *
  * Each corner is drawn as an arc between the middles of the two edges that meet at it, which is what
  * lets one call round all of them however sharp each turns out to be — the tip of an arrowhead being
  * a good deal sharper than its tail.
  *
- * @param radius how much of each corner to round off, in the units the points are given in; `0`
- *               keeps the corners sharp.
+ * @param radius how much of each corner to round off, in the units the points are given in.
  */
 export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number, number ][], radius: number) {
     const middleOf = (from: [ number, number ], to: [ number, number ]) => [ (from[0] + to[0]) / 2, (from[1] + to[1]) / 2 ] as const;
@@ -816,10 +898,6 @@ export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number
 
     for (let i = 0; i < points.length; i++) {
         const corner = points[i];
-        if (radius <= 0) {
-            ctx.lineTo(corner[0], corner[1]);
-            continue;
-        }
         const [ towardsX, towardsY ] = middleOf(corner, points[(i + 1) % points.length]);
         ctx.arcTo(corner[0], corner[1], towardsX, towardsY, radius);
     }

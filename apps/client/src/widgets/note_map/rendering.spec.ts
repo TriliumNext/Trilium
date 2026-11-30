@@ -5,7 +5,7 @@ import {
     createFade,
     CssData,
     getArrowOutline,
-    getArrowRounding,
+    getArrowChevron,
     getFadedAlpha,
     getHoveredNeighbourhood,
     getLabelFontSize,
@@ -13,8 +13,10 @@ import {
     isIconDrawn,
     isInView,
     isLabelDrawn,
+    isArrowheadFilled,
     paintArrowheads,
     planFraming,
+    strokeArrowheads,
     traceRoundedPath,
     truncateLabel
 } from "./rendering";
@@ -179,12 +181,27 @@ describe("isInView", () => {
     });
 });
 
-describe("getArrowRounding", () => {
-    it("rounds the corners from a zoom of 1 up, and keeps them sharp below it", () => {
-        expect(getArrowRounding(10, 0.99)).toBe(0);
-        expect(getArrowRounding(10, 0.2)).toBe(0);
-        expect(getArrowRounding(10, 1)).toBeCloseTo(1.2);
-        expect(getArrowRounding(5, 4)).toBeCloseTo(0.6);
+describe("isArrowheadFilled", () => {
+    it("takes the zooms from 1 up", () => {
+        expect(isArrowheadFilled(0.99)).toBe(false);
+        expect(isArrowheadFilled(1)).toBe(true);
+        expect(isArrowheadFilled(7)).toBe(true);
+    });
+});
+
+describe("getArrowChevron", () => {
+    it("gives the two wings of the outline and a tip held back for the miter of the stroke", () => {
+        const outline = getArrowOutline({ x: 0, y: 0 }, { x: 100, y: 0 }, 10, 10) ?? [];
+        const chevron = getArrowChevron({ x: 0, y: 0 }, { x: 100, y: 0 }, 10, 10, 2) ?? [];
+
+        expect(chevron).toHaveLength(3);
+        expect(chevron[0]).toEqual(outline[1]);
+        expect(chevron[2]).toEqual(outline[3]);
+        // Behind the tip of the outline, which is at 90, and ahead of the wings, which are at 80.
+        expect(chevron[1][0]).toBeLessThan(90);
+        expect(chevron[1][0]).toBeGreaterThan(80);
+        expect(chevron[1][1]).toBeCloseTo(0);
+        expect(getArrowChevron({ x: 0, y: 0 }, { x: 19, y: 0 }, 10, 10, 2)).toBeNull();
     });
 });
 
@@ -258,15 +275,29 @@ describe("paintArrowheads", () => {
         expect(fills).toEqual([ "ab", "farA" ]);
     });
 
-    it("keeps the corners sharp at a rounding of 0", () => {
-        const { ctx } = fakeContext();
+    it("strokes the chevrons of one color as one path, leaving out those outside the view", () => {
+        const [ a, b, c, far ] = [ node("a", 0), node("b", 100), node("c", 200), node("far", 5000) ];
+        const links = [ link("ab", a, b), link("bc", b, c), link("ca", c, a), link("aFar", a, far), link("unresolved", "a", "b") ];
+        const colors: Record<string, string> = { ab: "#111111", bc: "#111111", ca: "#222222", aFar: "#333333" };
+        const strokes: string[] = [];
+        const ctx = {
+            strokeStyle: "", lineWidth: 0,
+            save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+            stroke: vi.fn(() => strokes.push(ctx.strokeStyle))
+        };
 
-        paintArrowheads(ctx as unknown as CanvasRenderingContext2D, [ link("ab", node("a", 0), node("b", 100)) ], {
-            getColor: () => "#111111", getTargetRadius: () => 10, length: 10, rounding: 0
+        strokeArrowheads(ctx as unknown as CanvasRenderingContext2D, links, {
+            getColor: (drawn) => colors[drawn.id], getTargetRadius: () => 10, length: 10,
+            view: { minX: -50, minY: -50, maxX: 250, maxY: 50 }
         });
 
-        expect(ctx.arcTo).not.toHaveBeenCalled();
-        expect(ctx.lineTo).toHaveBeenCalledTimes(4);
+        expect(strokes).toEqual([ "#111111", "#222222" ]);
+        expect(ctx.beginPath).toHaveBeenCalledTimes(2);
+        // A wing, the tip and the other wing for each of the three arrowheads in view.
+        expect(ctx.moveTo).toHaveBeenCalledTimes(3);
+        expect(ctx.lineTo).toHaveBeenCalledTimes(6);
+        expect(ctx.lineWidth).toBeGreaterThan(0);
+        expect(ctx.restore).toHaveBeenCalledTimes(1);
     });
 });
 
