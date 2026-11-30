@@ -497,7 +497,8 @@ body .todo-list input[type="checkbox"]:not(:checked):before {
     --selection-background-color: hsl(var(--custom-color-hue), 100%, 61.2%, 0.444);
 }
 
-.note-book-card.with-hue {
+.note-book-card.with-hue,
+.dashboard-widget.with-hue {
     --card-background-color: hsl(var(--custom-color-hue), 6%, 21%);
     --card-background-hover-color: hsl(var(--custom-color-hue), 8%, 25%);
 }
