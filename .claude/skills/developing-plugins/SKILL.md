@@ -165,8 +165,10 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   script notes. Reuse the script API's public types before declaring new ones.
 - `useColorScheme()` is the host hook of the same name: `"light"` or `"dark"`, the theme of the
   app in effect, and it renders the component again on a change. A plugin that embeds another
-  app passes it on (draw.io: `dark=1` or `dark=0` in the frame URL, which reloads the editor,
-  as it reads its theme only at load; `dark=0` holds against a dark system).
+  app passes it on. The draw.io sample puts `dark=1` or `dark=0` in the frame URL for the theme
+  at load (`dark=0` holds against a dark system) and sends a later change as the message
+  `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
+  `invokeAction` is documented; the two action names are from the source of draw.io.
 - Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that
   loads with the first plugin, including a plugin that runs at startup or never shows an editor,
   and must not bring the code editor with it.
