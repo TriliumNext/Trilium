@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getFitPadding, getHopDistances, isInView, mixColors, rgb2hex, isConnectionsMap, toMapType, withAlpha
+    getFitPadding, getHopDistances, isInView, mixColors, rgb2hex, isRootedAtCurrentNote, toMapType, withAlpha
 } from "./utils";
 
 describe("getHopDistances", () => {
@@ -90,13 +90,13 @@ describe("toMapType", () => {
     });
 });
 
-describe("isConnectionsMap", () => {
+describe("isRootedAtCurrentNote", () => {
     it("is the connections tab's map and the same map expanded, and no other", () => {
-        expect(isConnectionsMap("sidebar")).toBe(true);
-        expect(isConnectionsMap("expanded")).toBe(true);
+        expect(isRootedAtCurrentNote("sidebar")).toBe(true);
+        expect(isRootedAtCurrentNote("expanded")).toBe(true);
 
-        expect(isConnectionsMap("type")).toBe(false);
-        expect(isConnectionsMap("hoisted")).toBe(false);
+        expect(isRootedAtCurrentNote("type")).toBe(false);
+        expect(isRootedAtCurrentNote("hoisted")).toBe(false);
     });
 });
 

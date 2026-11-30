@@ -29,7 +29,7 @@ import {
 } from "./data";
 import { computeLayout, isLaidOutBeforeShown } from "./layout";
 import { CssData, type MapRendering, type MapStats, setupRendering } from "./rendering";
-import { isConnectionsMap, MapKind, MapType, NoteMapWidgetMode, rgb2hex, toMapType } from "./utils";
+import { isRootedAtCurrentNote, MapKind, MapType, NoteMapWidgetMode, rgb2hex, toMapType } from "./utils";
 
 /** Maximum number of notes to render in the note map before showing a warning. */
 const MAX_NOTES_THRESHOLD = 4_000;
@@ -50,13 +50,14 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const containerRef = useRef<HTMLDivElement>(null);
     const styleResolverRef = useRef<HTMLDivElement>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
-    const isConnections = isConnectionsMap(widgetMode);
-    const [ mapType, setMapType ] = useMapType(note, isReadOnly);
-    const mapKind: MapKind = isConnections ? "connections" : mapType;
+    const isRootedAtNote = isRootedAtCurrentNote(widgetMode);
+    const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
+    // The link map of the note being read is its connections; a section map draws a subtree.
+    const mapKind: MapKind = isRootedAtNote && mapType === "link" ? "connections" : mapType;
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
     const [ depth, setDepth ] = useMapDepth(note, isReadOnly);
     /** The depth the map is loaded with, which only a connections map has. */
-    const loadedDepth = isConnections ? depth : undefined;
+    const loadedDepth = mapKind === "connections" ? depth : undefined;
     const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
 
     const graphRef =
@@ -87,7 +88,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ canZoomOut, setCanZoomOut ] = useState(true);
 
     const mapRootId = useMemo(() => {
-        if (note.noteId && isConnections) {
+        if (note.noteId && isRootedAtNote) {
             return note.noteId;
         } else if (mapRootIdLabel === "hoisted") {
             return hoisted_note.getHoistedNoteId();
@@ -275,17 +276,18 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     return (
         <div className="note-map-widget">
             {/* The sidebar map has no overlay: it is rebuilt for every note it is read for, so pinning and
-                link distance would be gone by the next, and its expanded map holds the depth. */}
+                link distance would be gone by the next, and its expanded map holds the depth and the
+                tree map. */}
             {widgetMode !== "sidebar" && (
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
-                        {!isConnections && <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />}
+                        <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />
                         <OverlayControlDropdown
                             title={t("common.more_actions")}
                             icon="bx-dots-vertical-rounded"
                             menuIndicator
                         >
-                            {isConnections && (
+                            {mapKind === "connections" && (
                                 <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem
@@ -425,15 +427,20 @@ function roundProgress(progress: number) {
 }
 
 /**
- * Which of the two section maps to draw, from the `mapType` label of the note the map belongs to. A
- * read-only note keeps its label, so the reader's choice holds only while the note is shown, as on a
- * shared page.
+ * Which of the two maps to draw. A map of the note being read starts on its link map and keeps the
+ * reader's choice only while the note is shown, as the note is not a map of its own. A note map
+ * note reads its `mapType` label; a read-only one keeps its label, so the reader's choice holds only
+ * while the note is shown, as on a shared page.
  */
-function useMapType(note: FNote, isReadOnly: boolean): [ MapType, (mapType: MapType) => void ] {
+function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: boolean): [ MapType, (mapType: MapType) => void ] {
     const [ label, setLabel ] = useNoteLabel(note, "mapType");
     const [ viewedMapType, setViewedMapType ] = useState<MapType>();
 
     useEffect(() => setViewedMapType(undefined), [ note ]);
+
+    if (isRootedAtCurrentNote(widgetMode)) {
+        return [ viewedMapType ?? "link", setViewedMapType ];
+    }
 
     return isReadOnly
         ? [ viewedMapType ?? toMapType(label), setViewedMapType ]
@@ -462,7 +469,7 @@ function getDepthLabel(depth: number) {
     return t("note_map.linked-notes-up-to", { count: depth });
 }
 
-/** The choice between the two section maps, as buttons of an `OverlayControlGroup` over the map. */
+/** The choice between the link map and the tree map, as buttons of an `OverlayControlGroup` over the map. */
 function MapTypeOverlayButtons({ mapType, setMapType }: { mapType: MapType; setMapType: (mapType: MapType) => void }) {
     return MAP_TYPES.map(({ type, icon, text }) => (
         <OverlayControlButton

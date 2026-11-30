@@ -7,14 +7,14 @@ export type NoteMapWidgetMode = "sidebar" | "expanded" | "hoisted" | "type";
 /** How a section map draws the subtree of its root: by its branches or by its relations. */
 export type MapType = "tree" | "link";
 
-/** A section map, or the connections map of a note: the note and its links, `depth` steps out. */
+/** A map of a subtree, or the link map of a note: the note and its links, `depth` steps out. */
 export type MapKind = MapType | "connections";
 
 /**
- * Whether `widgetMode` draws the connections map of the note being read. The other modes draw a
- * section map of a configured or hoisted root.
+ * Whether `widgetMode` draws a map of the note being read: its link map, or in the expanded view
+ * also the tree map of its subtree. The other modes draw a map of a configured or hoisted root.
  */
-export function isConnectionsMap(widgetMode: NoteMapWidgetMode) {
+export function isRootedAtCurrentNote(widgetMode: NoteMapWidgetMode) {
     return widgetMode === "sidebar" || widgetMode === "expanded";
 }
 

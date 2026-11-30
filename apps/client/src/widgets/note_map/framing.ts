@@ -1,7 +1,7 @@
 import type ForceGraph from "force-graph";
 
 import { NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData } from "./data";
-import { getFitPadding, isConnectionsMap, NoteMapWidgetMode } from "./utils";
+import { getFitPadding, isRootedAtCurrentNote, NoteMapWidgetMode } from "./utils";
 
 /** Roughly a second of simulation at 60 fps — see {@link setupFraming}. */
 const TICKS_UNTIL_DAMPED = 60;
@@ -91,7 +91,7 @@ export function planFraming({ widgetMode, notesAndRelations, hopDistances }: {
 }) {
     // The notes that can be reached from the one the map is rooted at, which is what the distances
     // drawn on are a walk of already.
-    const framedNoteIds: Set<string | number> = isConnectionsMap(widgetMode)
+    const framedNoteIds: Set<string | number> = isRootedAtCurrentNote(widgetMode)
         ? new Set(hopDistances.keys())
         : getNoteIdsWithLinks(notesAndRelations);
 

@@ -282,13 +282,31 @@ describe("NoteMap", () => {
         expect(vi.mocked(loadNotesAndRelations).mock.calls.length).toBe(loads);
     });
 
-    it("draws the connections of the note when expanded, without the map types", async () => {
+    it("opens the expanded map on the link map of the note, and switches to its tree map for the view only", async () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
         const container = await renderMap({ id: "expandedMap", title: "Note" }, undefined, "expanded");
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
             .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [], depth: 2 }, "connections" ]);
+        await openNoteLimitToggle(container);
+        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+
+        const treeButton = container.querySelector<HTMLButtonElement>("button[aria-label='note-map.button-tree-map']");
+        expect(treeButton).not.toBeNull();
+        await act(async () => treeButton?.click());
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("tree");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("expandedMap");
+        expect(setLabel).not.toHaveBeenCalled();
+        await openNoteLimitToggle(container);
+        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+    });
+
+    it("draws the link map of the note in the sidebar, without the map types", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const container = await renderMap({ id: "sidebarMap", title: "Note" }, undefined, "sidebar");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("connections");
         expect(container.querySelector("button[aria-label='note-map.button-tree-map']")).toBeNull();
-        expect(container.querySelector("button[aria-label='note-map.button-link-map']")).toBeNull();
     });
 
     it("offers the linked notes from directly linked to five links away, and saves the choice", async () => {

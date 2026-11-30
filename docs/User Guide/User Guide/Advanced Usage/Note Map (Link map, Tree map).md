@@ -52,6 +52,8 @@ The map follows the links up to two links away from the note. In a knowledge bas
 *   To change it, expand the map, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner and select a value under _Linked notes_: _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_.
 *   The value is saved in the `#mapDepth` label of the note, so its map is drawn the same way the next time the note is opened, in the sidebar too. On a read-only note, the value applies only until you navigate to another note.
 
+When the map is expanded, the <span class="tn-icon bx bx-sitemap"></span> _Tree map_ button in its top-left corner shows the [tree map](#tree-map) of the subtree of the note instead. The expanded map opens on the link map again for the next note.
+
 ## Section map
 
 A section map shows the notes in the subtree of its root note. Notes outside of it are not shown, even when a note of the subtree links to them. The two buttons in the top-left corner of the map switch between the two types of section map, which is saved in the `#mapType` label of the note.
