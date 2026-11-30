@@ -94,6 +94,9 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         const graph = new ForceGraph<NoteMapNodeObject, NoteMapLinkObject>(container);
 
         graphRef.current = graph;
+        // The link distance effect gives the graph `notesAndRelationsRef.current` to draw, which
+        // must not be the previous graph's data while this one is loading or held back by the limit.
+        notesAndRelationsRef.current = undefined;
 
         // A fresh graph sizes its canvas to the browser window, and the resize effect below only
         // fires when the container actually changes size — which navigating to another note isn't.

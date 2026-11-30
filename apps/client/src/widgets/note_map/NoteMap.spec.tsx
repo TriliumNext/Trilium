@@ -2,20 +2,39 @@ import { createRef } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../../components/component";
+import FAttribute from "../../entities/fattribute";
 import attributes from "../../services/attributes";
+import froca from "../../services/froca";
+import LoadResults from "../../services/load_results";
+import noteAttributeCache from "../../services/note_attribute_cache";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { ParentComponent } from "../react/react_utils";
 import { loadNotesAndRelations } from "./data";
 import NoteMap from "./NoteMap";
 import { setupRendering } from "./rendering";
 
+/** The data each graph built so far was given, in the order the graphs were built. */
+const { graphDataCalls } = vi.hoisted(() => ({ graphDataCalls: [] as unknown[][] }));
+
 vi.mock("force-graph", () => ({
     // Every setter of the graph returns the graph, so a proxy that answers each with itself stands
-    // in for the whole chainable API.
+    // in for the whole chainable API. `graphData()` records what the graph is given to draw.
     default: class {
         constructor() {
+            const received: unknown[] = [];
+            graphDataCalls.push(received);
             const graph: object = new Proxy(this, {
-                get: (target, key) => (key in target ? Reflect.get(target, key) : () => graph)
+                get: (target, key) => {
+                    if (key === "graphData") {
+                        return (data: unknown) => {
+                            received.push(data);
+                            return graph;
+                        };
+                    }
+                    return key in target ? Reflect.get(target, key) : () => graph;
+                }
             });
             return graph;
         }
@@ -24,7 +43,8 @@ vi.mock("force-graph", () => ({
 vi.mock("./data", () => ({ loadNotesAndRelations: vi.fn() }));
 // i18next is never initialized for these tests, so each string is its key and its parameters.
 vi.mock("../../services/i18n", () => ({
-    t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${JSON.stringify(params)}` : key)
+    t: (key: string, params?: Record<string, unknown>) =>
+        (params ? `${key} ${JSON.stringify(params)}` : key)
 }));
 vi.mock("./rendering", () => ({ setupRendering: vi.fn(() => ({ teardown: vi.fn() })) }));
 vi.mock("../../services/icon_glyphs", () => ({
@@ -34,17 +54,12 @@ vi.mock("../../services/icon_glyphs", () => ({
 
 describe("NoteMap", () => {
     beforeEach(() => {
-        vi.mocked(loadNotesAndRelations).mockResolvedValue({
-            nodes: Array.from({ length: 1_001 }, (_, index) => ({
-                id: `n${index}`, name: `Note ${index}`, type: "text", color: null, icon: "bx bx-file"
-            })),
-            links: [],
-            noteIdToSizeMap: {}
-        });
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(1_001));
     });
 
     afterEach(() => {
         vi.mocked(setupRendering).mockClear();
+        graphDataCalls.length = 0;
         vi.restoreAllMocks();
     });
 
@@ -61,7 +76,8 @@ describe("NoteMap", () => {
         const alwaysShow = findButton(container, "note_map.always-show");
         expect(alwaysShow).toBeDefined();
         await act(async () => alwaysShow?.click());
-        expect(setBoolean).toHaveBeenCalledWith(expect.objectContaining({ noteId: "tooMany" }), "mapShowAllNotes", true);
+        expect(setBoolean).toHaveBeenCalledWith(
+            expect.objectContaining({ noteId: "tooMany" }), "mapShowAllNotes", true);
     });
 
     it("draws a map with too many notes for this time only on Show map", async () => {
@@ -73,37 +89,111 @@ describe("NoteMap", () => {
         expect(setupRendering).toHaveBeenCalledTimes(1);
     });
 
-    it("draws a map with too many notes straight away for a note with #mapShowAllNotes", async () => {
-        const container = await renderMap({ id: "showAll", title: "Map", type: "noteMap", "#mapShowAllNotes": "" });
+    it("draws a map with too many notes straight away for #mapShowAllNotes", async () => {
+        const container = await renderMap({
+            id: "showAll", title: "Map", type: "noteMap", "#mapShowAllNotes": ""
+        });
 
         expect(container.querySelector(".note-map-too-many-notes")).toBeNull();
         expect(setupRendering).toHaveBeenCalledTimes(1);
     });
 
     it("offers no lasting choice on a read-only note", async () => {
-        const container = await renderMap({ id: "readOnlyMap", title: "Map", type: "noteMap", "#readOnly": "" });
+        const container = await renderMap({
+            id: "readOnlyMap", title: "Map", type: "noteMap", "#readOnly": ""
+        });
 
         expect(container.querySelector(".note-map-too-many-notes")).not.toBeNull();
         expect(findButton(container, "note_map.show-anyway")).toBeDefined();
         expect(findButton(container, "note_map.always-show")).toBeUndefined();
     });
+
+    it("draws the map once a lower depth brings it under the limit", async () => {
+        vi.mocked(loadNotesAndRelations)
+            .mockImplementation(async (_root, { depth }) => mapOf(depth === 1 ? 10 : 1_001));
+        const parent = new Component();
+        const container = await renderMap({ id: "deepMap", title: "Map", type: "noteMap" }, parent);
+        expect(container.querySelector(".note-map-too-many-notes")).not.toBeNull();
+
+        await setLabel(parent, "deepMap", "mapDepth", "1");
+        expect(container.querySelector(".note-map-too-many-notes")).toBeNull();
+        expect(setupRendering).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws nothing behind the warning after switching to a map of too many notes", async () => {
+        vi.mocked(loadNotesAndRelations).mockImplementation(
+            async (_root, _filters, mapType) => mapOf(mapType === "tree" ? 10 : 1_001));
+        const container = await renderMap({
+            id: "switchedMap", title: "Map", type: "noteMap", "#mapType": "tree", "#readOnly": ""
+        });
+        expect(graphDataCalls.at(-1)).toHaveLength(1);
+
+        const linkMapButton = container.querySelector<HTMLButtonElement>(
+            "button[aria-label='note-map.button-link-map']");
+        expect(linkMapButton).not.toBeNull();
+        await act(async () => linkMapButton?.click());
+        await settle();
+        expect(container.querySelector(".note-map-too-many-notes")).not.toBeNull();
+        expect(graphDataCalls.at(-1)).toEqual([]);
+    });
 });
 
-async function renderMap(noteDefinition: Parameters<typeof buildNote>[0]) {
+function mapOf(count: number) {
+    return {
+        nodes: Array.from({ length: count }, (_, index) => ({
+            id: `n${index}`, name: `Note ${index}`, type: "text", color: null, icon: "bx bx-file"
+        })),
+        links: [],
+        noteIdToSizeMap: {}
+    };
+}
+
+async function renderMap(
+    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component()
+) {
     buildNote({ id: "root", title: "root", children: [ noteDefinition ] });
-    const note = buildNote(noteDefinition);
+    const note = froca.getNoteFromCache(noteDefinition.id ?? "");
+    if (!note) throw new Error("the map note was not built");
     const parentRef = createRef<HTMLElement>();
     let container: HTMLDivElement | undefined;
     act(() => {
-        container = renderInto(<NoteMap note={note} widgetMode="type" parentRef={parentRef} defaultRootNoteId="root" />);
+        container = renderInto(
+            <ParentComponent.Provider value={parent}>
+                <NoteMap
+                    note={note} widgetMode="type" parentRef={parentRef} defaultRootNoteId="root" />
+            </ParentComponent.Provider>
+        );
     });
     await settle();
     if (!container) throw new Error("the map was not rendered");
     return container;
 }
 
+/** Gives the note a label in froca and announces it as a websocket message reaches the widgets. */
+async function setLabel(parent: Component, noteId: string, name: string, value: string) {
+    const attributeId = `${noteId}-${name}`;
+    const row = {
+        attributeId, noteId, type: "label" as const, name, value, position: 10, isInheritable: false
+    };
+    const attribute = new FAttribute(froca, row);
+    froca.attributes[attributeId] = attribute;
+    froca.notes[noteId]?.attributes.push(attributeId);
+    (noteAttributeCache.attributes[noteId] ??= []).push(attribute);
+
+    const loadResults = new LoadResults([ {
+        entityName: "attributes", entityId: attributeId, entity: { ...row, isDeleted: false },
+        hash: "", isSynced: true, isErased: false
+    } ]);
+    loadResults.addAttribute(attributeId, "someOtherComponent");
+    await act(async () => {
+        await parent.handleEvent("entitiesReloaded", { loadResults });
+    });
+    await settle();
+}
+
 function findButton(container: HTMLElement, text: string) {
-    return [ ...container.querySelectorAll("button") ].find((button) => button.textContent?.trim() === text);
+    return [ ...container.querySelectorAll("button") ]
+        .find((button) => button.textContent?.trim() === text);
 }
 
 /** The map's data and the icon fonts resolve, then the state they set commits. */
