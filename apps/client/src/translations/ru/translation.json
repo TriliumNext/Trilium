@@ -5666,6 +5666,22 @@
     "eraser_stroke": "Стирать штрихи целиком",
     "eraser_partial": "Стирать части штрихов",
     "size_fine": "Тонкое",
-    "size_medium": "Среднее"
+    "size_medium": "Среднее",
+    "size_bold": "Жирное",
+    "select": "Выбор",
+    "insert": "Вставить",
+    "insert_image": "Изображение...",
+    "duplicate_selection": "Дублировать",
+    "delete_selection": "Удалить",
+    "insert_pdf": "PDF-файл...",
+    "insert_note": "Заметку...",
+    "insert_note_title": "Отобразить заметку на бумаге",
+    "insert_note_self": "Рукописная заметка не может отображать саму себя.",
+    "remove_pdf": "Удалить PDF-файл",
+    "pdf_number": "PDF-файл {{number}}",
+    "pdf_failed": "Не удалось добавить PDF-файл \"{{name}}\".",
+    "annotate_failed": "Не удалось открыть PDF-файл \"{{title}}\" для аннотации.",
+    "image_failed": "Не удалось добавить изображение \"{{name}}\".",
+    "text": "Текст"
   }
 }
