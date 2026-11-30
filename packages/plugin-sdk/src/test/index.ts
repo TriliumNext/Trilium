@@ -104,6 +104,17 @@ export class Trilium {
         return item;
     }
 
+    /**
+     * Agrees to the download in the dialog that `download()` of a plugin resource opens, and waits
+     * until the dialog closes, which it does once the resource is installed. A test run keeps what
+     * it downloads in `.trilium-test-resources`, so only the first run downloads.
+     */
+    async acceptResourceDownload(timeout = 300_000) {
+        const dialog = this.page.locator(".modal.show", { has: this.page.locator(".modal-body") });
+        await dialog.getByRole("button", { name: "Download", exact: true }).click();
+        await expect(dialog).toHaveCount(0, { timeout });
+    }
+
     /** The button under an empty note that writes the sample of the given name to it. */
     sample(name: string) {
         return this.note.locator(".note-content-switcher").getByText(name, { exact: true });

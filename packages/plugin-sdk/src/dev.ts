@@ -20,6 +20,8 @@ mkdirSync(dataDir, { recursive: true });
 Object.assign(process.env, {
     TRILIUM_DATA_DIR: dataDir,
     TRILIUM_PORT: port,
+    // A test run starts from an empty database, but keeps what it downloaded, which is verified by hash.
+    ...(isTestRun && { TRILIUM_RESOURCES_DIR: join(pluginDir, ".trilium-test-resources") }),
     TRILIUM_RESOURCE_DIR: resolve(import.meta.dirname, "../../../apps/server/src"),
     TRILIUM_GENERAL_NOAUTHENTICATION: "true",
     TRILIUM_ENV: "dev",

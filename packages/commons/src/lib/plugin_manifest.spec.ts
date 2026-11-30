@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN
+    parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
 describe("parsePluginManifest", () => {
@@ -44,16 +45,55 @@ describe("parsePluginManifest", () => {
             .toEqual([ { ...noteType, printable: true } ]);
     });
 
+    const resource = {
+        id: "editor", title: "Editor", description: "Edits offline.", license: "Apache-2.0", work: "Example",
+        author: "Example Ltd", homepage: "https://example.com/", url: "https://example.com/editor.zip",
+        size: 1024, sha256: "a".repeat(64)
+    };
+
+    it("validates the resources", () => {
+        expect(parsePluginManifest({ ...valid, resources: [ { ...resource, extra: 1 } ] }).resources).toEqual([ resource ]);
+
+        const parse = (resources: unknown) => () => parsePluginManifest({ ...valid, resources });
+        expect(parse({})).toThrow("'resources'");
+        expect(parse([ "nope" ])).toThrow("'id'");
+        expect(parse([ { ...resource, id: "Editor" } ])).toThrow("'id'");
+        expect(parse([ resource, resource ])).toThrow("more than once");
+        const invalid: Record<string, unknown[]> = {
+            title: [ undefined, " " ],
+            description: [ 1 ],
+            license: [ "" ],
+            work: [ "" ],
+            author: [ "" ],
+            homepage: [ "example.com", "http://example.com/" ],
+            url: [ "http://example.com/editor.zip", "https://example.com", "file:///editor.zip" ],
+            size: [ "1024", 0, 1.5, -1 ],
+            sha256: [ "abc", "A".repeat(64) ]
+        };
+        for (const [ key, values ] of Object.entries(invalid)) {
+            for (const value of values) {
+                expect(parse([ { ...resource, [key]: value } ]), `${key}: ${value}`).toThrow(`'${key}'`);
+            }
+        }
+    });
+
     it("agrees with the JSON schema of the plugin SDK", () => {
         const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
 
         expect([ ...schema.required ].sort()).toEqual(Object.keys(valid).sort());
-        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", ...Object.keys(valid) ].sort());
+        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
         expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
+        const resourceSchema = schema.properties.resources.items;
+        expect(resourceSchema.required).toEqual(Object.keys(resource));
+        expect(Object.keys(resourceSchema.properties)).toEqual(Object.keys(resource));
+        expect(resourceSchema.properties.id.pattern).toBe(PLUGIN_RESOURCE_ID_PATTERN.source);
+        expect(resourceSchema.properties.sha256.pattern).toBe(PLUGIN_SHA256_PATTERN.source);
+        expect(resourceSchema.properties.url.pattern).toBe(PLUGIN_URL_PATTERN.source);
+        expect(resourceSchema.properties.homepage.pattern).toBe(PLUGIN_URL_PATTERN.source);
         expect(schema.properties.id.pattern).toBe(PLUGIN_ID_PATTERN.source);
         expect(schema.properties.apiVersion.const).toBe(PLUGIN_API_VERSION);
         expect(parsePluginManifest({ $schema: "./manifest.schema.json", ...valid })).toEqual(valid);

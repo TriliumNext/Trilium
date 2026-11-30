@@ -16,6 +16,17 @@ export const PLUGIN_API_VERSION = 1;
  */
 export const PLUGIN_RUNTIME_GLOBAL = "__triliumPluginRuntime";
 
+/** The name of the archive of a plugin resource in the directory of that resource. */
+export const PLUGIN_RESOURCE_ARCHIVE = "archive.zip";
+
+/**
+ * The ID under which the resource manager knows a resource of a plugin. Its IDs take hyphens
+ * where the IDs of a manifest take underscores.
+ */
+export function getPluginResourceId(pluginId: string, resourceId: string) {
+    return `plugin.${pluginId.replaceAll("_", "-")}.${resourceId.replaceAll("_", "-")}`;
+}
+
 export interface PluginManifest {
     /** Identifies the plugin across versions: a lowercase letter, then lowercase letters, digits or underscores. */
     id: string;
@@ -24,6 +35,35 @@ export interface PluginManifest {
     apiVersion: number;
     /** The note types the plugin displays. Each one is a note of type `plugin` with the given MIME type. */
     noteTypes?: PluginNoteTypeManifest[];
+    /** The archives that the plugin needs at run time and that are too large for its package. */
+    resources?: PluginResourceManifest[];
+}
+
+/**
+ * A zip archive that Trilium downloads when the user agrees to, keeps on the device outside the
+ * database, and serves to the plugin file by file. The plugin reads it with `useResource()`.
+ */
+export interface PluginResourceManifest {
+    /** Names the resource within the plugin: a lowercase letter, then lowercase letters, digits or underscores. */
+    id: string;
+    /** The name of the resource in the download dialog. */
+    title: string;
+    /** What the resource is for, in the download dialog. */
+    description: string;
+    /** The SPDX identifier of the license of the archive, such as `Apache-2.0`. Trilium knows only some. */
+    license: string;
+    /** The name of the work that the archive holds, for the notice kept next to it. */
+    work: string;
+    /** Who made that work. */
+    author: string;
+    /** Where that work is published, as an `https:` URL. */
+    homepage: string;
+    /** Where the archive is downloaded from, as an `https:` URL. */
+    url: string;
+    /** The size of the archive, in bytes. */
+    size: number;
+    /** The SHA-256 of the archive, in lowercase hexadecimal. A download that differs is rejected. */
+    sha256: string;
 }
 
 export interface PluginNoteTypeManifest {
@@ -54,6 +94,15 @@ export const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9_]{2,63}$/;
 /** Must match the `mime` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_MIME_PATTERN = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/;
 
+/** Must match the `id` pattern of a resource in `packages/plugin-sdk/manifest.schema.json`. */
+export const PLUGIN_RESOURCE_ID_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** Must match the `sha256` pattern in `packages/plugin-sdk/manifest.schema.json`. */
+export const PLUGIN_SHA256_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Must match the `url` and `homepage` patterns in `packages/plugin-sdk/manifest.schema.json`. */
+export const PLUGIN_URL_PATTERN = /^https:\/\/[^\s/]+\/\S*$/;
+
 /** Must match the `icon` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_ICON_PATTERN = /^bx[sl]?-[a-z0-9-]+$/;
 
@@ -67,7 +116,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error("The plugin manifest must be a JSON object.");
     }
 
-    const { id, name, version, apiVersion, noteTypes } = value as Record<string, unknown>;
+    const { id, name, version, apiVersion, noteTypes, resources } = value as Record<string, unknown>;
     if (typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)) {
         throw new Error("The plugin manifest needs an 'id' of 3 to 64 lowercase letters, digits or underscores, starting with a letter.");
     }
@@ -83,8 +132,50 @@ export function parsePluginManifest(value: unknown): PluginManifest {
 
     return {
         id, name, version, apiVersion,
-        ...(noteTypes !== undefined && { noteTypes: parseNoteTypes(noteTypes) })
+        ...(noteTypes !== undefined && { noteTypes: parseNoteTypes(noteTypes) }),
+        ...(resources !== undefined && { resources: parseResources(resources) })
     };
+}
+
+function parseResources(value: unknown): PluginResourceManifest[] {
+    if (!Array.isArray(value)) {
+        throw new Error("The plugin manifest needs 'resources' to be a list.");
+    }
+
+    const resources: PluginResourceManifest[] = [];
+    for (const item of value) {
+        const fields = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { id, size } = fields;
+        if (typeof id !== "string" || !PLUGIN_RESOURCE_ID_PATTERN.test(id)) {
+            throw new Error("Each resource in the plugin manifest needs an 'id' of lowercase letters, digits or underscores, starting with a letter.");
+        }
+        if (resources.some((resource) => resource.id === id)) {
+            throw new Error(`The plugin manifest lists the resource '${id}' more than once.`);
+        }
+        const text = (key: string, pattern = /\S/) => {
+            const field = fields[key];
+            if (typeof field !== "string" || !pattern.test(field)) {
+                throw new Error(`The resource '${id}' in the plugin manifest needs a valid '${key}'.`);
+            }
+            return field;
+        };
+        if (typeof size !== "number" || !Number.isInteger(size) || size <= 0) {
+            throw new Error(`The resource '${id}' in the plugin manifest needs a valid 'size'.`);
+        }
+        resources.push({
+            id,
+            title: text("title"),
+            description: text("description"),
+            license: text("license"),
+            work: text("work"),
+            author: text("author"),
+            homepage: text("homepage", PLUGIN_URL_PATTERN),
+            url: text("url", PLUGIN_URL_PATTERN),
+            size,
+            sha256: text("sha256", PLUGIN_SHA256_PATTERN)
+        });
+    }
+    return resources;
 }
 
 function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {

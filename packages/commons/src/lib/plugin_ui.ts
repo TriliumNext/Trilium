@@ -70,6 +70,38 @@ export declare function useNote(): ScriptFNote;
  */
 export declare function useColorScheme(): "light" | "dark";
 
+/** A resource that the manifest of the plugin declares, on this device. */
+export interface PluginResource {
+    /**
+     * - `checking`: not known yet.
+     * - `unsupported`: this app cannot download resources, as when it runs in a browser without a server.
+     * - `missing`: not downloaded.
+     * - `installed`: downloaded, and its files are at {@link url}.
+     */
+    status: "checking" | "unsupported" | "missing" | "installed";
+    /**
+     * The root of the archive while it is installed, ending in `/`. The file `a/b.js` of the
+     * archive is at `url + "a/b.js"`, on the origin of the app.
+     */
+    url?: string;
+    /** The size of the download, in bytes. */
+    size: number;
+    /**
+     * Asks the user to download the resource, and shows the download.
+     *
+     * @returns whether the resource is installed once the dialog closes.
+     */
+    download(): Promise<boolean>;
+}
+
+/**
+ * The resource of the given ID from the `resources` of the manifest. The component renders again
+ * when its status changes.
+ *
+ * @throws when the manifest declares no such resource.
+ */
+export declare function useResource(id: string): PluginResource;
+
 export interface SvgSplitEditorProps {
     /**
      * Draws the content of the note. Called again each time the content changes.

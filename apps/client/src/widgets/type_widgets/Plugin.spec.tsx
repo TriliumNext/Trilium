@@ -2,12 +2,15 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { getPluginNoteType, splitEditorProps } = vi.hoisted(() => ({
+const { getPluginNoteType, getPluginManifestOfMime, requireResources, splitEditorProps } = vi.hoisted(() => ({
     getPluginNoteType: vi.fn(),
+    getPluginManifestOfMime: vi.fn(),
+    requireResources: vi.fn(),
     splitEditorProps: [] as Record<string, unknown>[]
 }));
 
-vi.mock("../../services/plugins", () => ({ getPluginNoteType }));
+vi.mock("../../services/plugins", () => ({ getPluginNoteType, getPluginManifestOfMime }));
+vi.mock("../../services/dialog", () => ({ requireResources }));
 vi.mock("../../services/i18n", () => ({ t: (key: string, params: object) => `${key} ${JSON.stringify(params)}` }));
 vi.mock("./helpers/SvgSplitEditor", () => ({
     default: (props: Record<string, unknown>) => {
@@ -18,6 +21,7 @@ vi.mock("./helpers/SvgSplitEditor", () => ({
 
 import type FNote from "../../entities/fnote";
 import { pluginUi } from "../../services/plugin_ui";
+import server from "../../services/server";
 import Plugin, { Unsupported } from "./Plugin";
 import type { TypeWidgetProps } from "./type_widget";
 
@@ -94,6 +98,50 @@ describe("Plugin type widget", () => {
         expect(buttons[0].classList.contains("bx-play")).toBe(true);
         buttons[0].click();
         expect(onPlay).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells a note type whether a resource of its manifest is on the device, and downloads it", async () => {
+        getPluginManifestOfMime.mockReturnValue({
+            id: "my_plugin", resources: [ { id: "big_editor", size: 2048, sha256: `0123456789ab${"c".repeat(52)}` } ]
+        });
+        const getResources = vi.spyOn(server, "getWithSilentErrors");
+        let resource: ReturnType<typeof pluginUi.useResource> | undefined;
+        const show = async (id: string) => {
+            getPluginNoteType.mockResolvedValue(function NoteType() {
+                resource = pluginUi.useResource(id);
+                return <p>{resource.status}</p>;
+            });
+            await act(async () => render(null, container));
+            await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-shape" })} />, container));
+        };
+
+        getResources.mockResolvedValue({ resources: [ { installed: false } ] });
+        await show("big_editor");
+        await vi.waitFor(() => expect(container.textContent).toBe("missing"));
+        expect(getPluginManifestOfMime).toHaveBeenCalledWith("application/x-shape");
+        expect(getResources).toHaveBeenCalledWith("resources?ids=plugin.my-plugin.big-editor");
+        expect(resource).toMatchObject({ size: 2048, url: undefined });
+
+        // A download that the user cancels leaves the resource missing.
+        requireResources.mockResolvedValue(false);
+        await act(async () => expect(await resource?.download()).toBe(false));
+        expect(requireResources).toHaveBeenCalledWith([ "plugin.my-plugin.big-editor" ]);
+        expect(container.textContent).toBe("missing");
+
+        requireResources.mockResolvedValue(true);
+        getResources.mockResolvedValue({ resources: [ { installed: true } ] });
+        await act(async () => expect(await resource?.download()).toBe(true));
+        expect(container.textContent).toBe("installed");
+        expect(resource?.url).toBe(new URL("api/plugins/my_plugin/resources/big_editor/0123456789ab/", document.baseURI).href);
+
+        // An app without a resource manager, as the standalone one, answers with an error.
+        getResources.mockRejectedValue(new Error("404"));
+        await show("big_editor");
+        await vi.waitFor(() => expect(container.textContent).toBe("unsupported"));
+
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await show("undeclared");
+        await vi.waitFor(() => expect(container.textContent).toContain("declares no resource 'undeclared'"));
     });
 
     it("says why a note cannot be displayed", async () => {

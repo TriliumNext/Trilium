@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../entities/fnote.js";
 import { findNoteTypeMapping, isCurrentNoteType } from "./note_types.js";
-import { getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
+import { getPluginManifestOfMime, getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
@@ -53,6 +53,7 @@ describe("loadPlugins", () => {
         expect(runtime.ui.useState).toBeTypeOf("function");
         expect(runtime.ui.useNote).toBeTypeOf("function");
         expect(runtime.ui.useColorScheme).toBeTypeOf("function");
+        expect(runtime.ui.useResource).toBeTypeOf("function");
         expect(runtime.ui.SvgSplitEditor).toBeTypeOf("function");
         expect(runtime.jsxRuntime.jsx).toBeTypeOf("function");
         expect(revokeObjectURL.mock.calls).toEqual([ [ "blob:0" ], [ "blob:1" ] ]);
@@ -92,6 +93,8 @@ describe("loadPlugins", () => {
         expect(getPluginNoteTypeIcon(MIME)).toBe("bx bx-extension");
         expect(getPluginNoteTypeIcon("application/x-kept")).toBe("bx bx-music");
         expect(getPluginNoteTypeIcon("application/x-missing")).toBeUndefined();
+        expect(getPluginManifestOfMime("application/x-kept")?.id).toBe("forgetful");
+        expect(getPluginManifestOfMime("application/x-missing")).toBeUndefined();
         expect([ MIME, "application/x-kept", "application/x-missing" ].map(isPluginNoteTypePrintable)).toEqual([ false, true, false ]);
 
         // Each plugin is imported once, by the first request for one of its note types.

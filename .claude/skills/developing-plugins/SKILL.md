@@ -241,6 +241,40 @@ it and the script implements it:
 - A first version mounted the note type component on the print page and had `SvgSplitEditor`
   turn into the picture there. It was dropped: it made printing a feature of the editor.
 
+## Resources
+
+A plugin that needs files too large for its package (the draw.io editor is a 54 MB archive)
+declares them, and Trilium's resource manager (`apps/server/src/services/resources.ts`, the one
+that downloads the transcription models) fetches them when the user agrees to.
+
+- **Manifest**: `resources` is a list of `{ id, title, description, license, work, author,
+  homepage, url, size, sha256 }`. Each is one zip archive at an `https:` URL. `license` must be
+  an SPDX ID that `LICENSES` in `resources.ts` has a notice for; a resource with another one is
+  logged and not offered.
+- **Not synced, not in the database.** A resource is downloaded on each device into the data
+  directory, verified against its SHA-256, and listed under Options with the other resources.
+- **Registration**: `syncPluginResources()` (`apps/server/src/services/plugin_resources.ts`)
+  registers the resources of the installed plugins as `plugin.<plugin-id>.<resource-id>`
+  (`getPluginResourceId()`, with hyphens for underscores) and forgets the ones a plugin dropped.
+  Nothing announces an install, so the resource routes call it first; it returns at once while
+  the plugin notes are unchanged.
+- **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:version/<path>` streams one
+  file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
+  archive kept open). `version` is the first 12 digits of the SHA-256, so the answer is cached
+  for good. There is no directory index: ask for `index.html` by name.
+- **Plugin side**: `useResource(id)` returns `{ status, url, size, download() }`. `status` is
+  `checking`, `unsupported`, `missing` or `installed`; `url` is the root of the archive, on
+  Trilium's origin; `download()` opens the host's download dialog (`requireResources()`).
+- **Server and desktop only.** The resource manager lives in `apps/server`, so standalone and
+  mobile report `unsupported` and a plugin needs a fallback there.
+- The files run on Trilium's origin, with the session of the user. That is the trust a plugin
+  has anyway, but it extends to whatever the archive holds, pinned by its hash.
+- `plugin_ui.tsx` imports the dialog service on demand: it pulls in the keyboard shortcuts,
+  which must not load with the UI runtime.
+- A test run keeps resources in `.trilium-test-resources` of the plugin, across runs.
+- The draw.io sample loads the editor from `embed.diagrams.net` until its resource is installed,
+  then from `<url>index.html`, with `stealth=1` so that it calls no other server.
+
 ## When a plugin loads
 
 - `whenPluginsListed()` makes one request at startup, `GET /api/plugins`, and fills

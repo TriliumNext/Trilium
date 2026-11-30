@@ -62,6 +62,11 @@ export function getPluginNoteTypeIcon(mime: string) {
     return icon && `bx ${icon}`;
 }
 
+/** The manifest of the installed plugin that provides the given MIME type, once the plugins are listed. */
+export function getPluginManifestOfMime(mime: string) {
+    return pluginsByMime.get(mime)?.manifest;
+}
+
 /** Whether an installed plugin marks notes of type `plugin` and the given MIME type as printable. */
 export function isPluginNoteTypePrintable(mime: string) {
     return printableMimes.has(mime);
