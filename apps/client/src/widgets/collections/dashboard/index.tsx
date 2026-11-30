@@ -361,7 +361,7 @@ function DashboardWidget({ note, parentNote, highlightedTokens, includeArchived,
                             // WebSocket update arrives); without it there's nothing to remove.
                             const branchId = note.parentToBranch[parentNote.noteId];
                             if (!branchId) return;
-                            openWidgetContextMenu(notePath, branchId, e, {
+                            openWidgetContextMenu(note, notePath, branchId, e, {
                                 isReadOnly,
                                 onRefresh: canRefresh ? () => setRefreshKey((key) => key + 1) : undefined
                             });
