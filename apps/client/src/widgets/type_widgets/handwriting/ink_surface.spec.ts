@@ -834,6 +834,13 @@ describe("ink surface input", () => {
             surface.load(parseInkDocument(surface.serialize()));
             expect(hasSelection()).toBe(false);
             expect(loadImage).toHaveBeenCalledOnce();
+
+            // A dark theme shows the picture in its own colors, with no darkened copy made of it.
+            container.style.backgroundColor = "rgb(20, 20, 20)";
+            drawImages.length = 0;
+            surface.refreshTheme();
+            expect(drawImages).toContainEqual([ picture, 40, 70, 320, 160 ]);
+            expect(drawImages).not.toContainEqual([ picture, 0, 0, 300, 150 ]);
         });
 
         it("saves each object with an ID and a time of its own, in drawing order", () => {

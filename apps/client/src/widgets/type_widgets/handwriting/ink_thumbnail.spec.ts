@@ -11,6 +11,8 @@ import InkThumbnail from "./ink_thumbnail";
 describe("ink thumbnail", () => {
     /** The color of each stroke filled on the thumbnail. */
     let fills: string[];
+    /** The canvas of each `fill()` call, in the order of `fills`. */
+    let filledCanvases: HTMLCanvasElement[];
     /** What each call drew, in order: `"picture"` for an image, the color for a stroke and the text of a text box. */
     let drawn: string[];
     let texts: MeasuredTextBox[];
@@ -27,15 +29,18 @@ describe("ink thumbnail", () => {
 
     beforeEach(() => {
         fills = [];
+        filledCanvases = [];
         drawn = [];
         images = [];
         texts = [];
-        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => {
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+            const canvas = this;
             const ctx = {
                 fillStyle: "", globalAlpha: 1, font: "", textBaseline: "", setTransform() {},
                 fillText: (text: string) => drawn.push(`${text} in ${ctx.fillStyle}`),
                 fill: () => {
                     fills.push(ctx.fillStyle);
+                    filledCanvases.push(canvas);
                     drawn.push(ctx.fillStyle);
                 },
                 drawImage: () => drawn.push("picture")
@@ -90,8 +95,10 @@ describe("ink thumbnail", () => {
         draw(100, 100, "#ff0000");
         const first = await thumbnail.export();
         expect(first?.svg).toMatch(/^<svg [^>]*width="600" height="849"/);
-        expect(first?.svg).toContain("@media (prefers-color-scheme: dark) { svg { filter: invert(93%) hue-rotate(180deg); } }");
-        expect(first?.svg).toContain(`<image href="data:image/png;base64,${btoa("png")}"`);
+        expect(first?.svg).toContain(
+            "@media (prefers-color-scheme: dark) { .handwriting-themed { filter: invert(93%) hue-rotate(180deg); } }");
+        expect(first?.svg).toContain(`<image class="handwriting-themed" href="data:image/png;base64,${btoa("png")}"`);
+        expect(layers(first?.svg)).toEqual([ "themed" ]);
         expect(fills).toEqual([ "#ff0000" ]);
 
         // A stroke drawn while that picture was saving keeps it changed.
@@ -190,8 +197,14 @@ describe("ink thumbnail", () => {
         expect(fills).toEqual([ "#00ff00" ]);
     });
 
-    it("draws the pictures of the images under the ink, as a WebP", async () => {
+    it("draws the pictures of the images under the ink, as a WebP that a dark theme leaves as it is", async () => {
         const toBlob = vi.mocked(HTMLCanvasElement.prototype.toBlob);
+        /** Exports the thumbnail, giving its layers and the format each is encoded in. */
+        const exportLayers = async () => {
+            toBlob.mockClear();
+            const svg = (await thumbnail.export())?.svg;
+            return { layers: layers(svg), types: toBlob.mock.calls.map(([ , type ]) => type) };
+        };
         const add = (url: string, y: number) => {
             const image = createImage({ url, x: 100, y, width: 200, height: 100, order: images.length });
             images.push(image);
@@ -207,22 +220,26 @@ describe("ink thumbnail", () => {
         expect(await thumbnail.export()).toBeUndefined();
         add("api/attachments/missing/image/a.png", 100);
         drawn = [];
-        expect(await thumbnail.export()).toBeDefined();
+        expect(await exportLayers()).toEqual({ layers: [ "themed" ], types: [ "image/png" ] });
         expect(drawn).toEqual([ "#ff0000" ]);
-        expect(toBlob).toHaveBeenLastCalledWith(expect.anything(), "image/png", expect.anything());
 
+        // The pictures lie on a layer of their own, between ink that a dark theme turns light.
         const shown = add("api/attachments/loaded2/image/a.png", 100);
         drawn = [];
-        await thumbnail.export();
+        expect(await exportLayers()).toEqual({ layers: [ "as is", "themed" ], types: [ "image/webp", "image/png" ] });
         expect(drawn).toEqual([ "picture", "#ff0000" ]);
-        expect(toBlob).toHaveBeenLastCalledWith(expect.anything(), "image/webp", expect.anything());
+        draw(150, 150, "#00ff00");
+        expect(filledCanvases.at(-1)).toBe(filledCanvases.at(-2));
+        expect(drawn).toEqual([ "picture", "#ff0000", "#00ff00" ]);
 
-        // The first page of a PDF lies under the images.
+        // The first page of a PDF lies under the images, and darkens with the ink.
         background = { picture, rect: { x: 0, y: 0, width: 794, height: 446 } };
         thumbnail.invalidate();
         drawn = [];
-        await thumbnail.export();
-        expect(drawn).toEqual([ "picture", "picture", "#ff0000" ]);
+        expect(await exportLayers()).toEqual({
+            layers: [ "themed", "as is", "themed" ], types: [ "image/webp", "image/webp", "image/png" ]
+        });
+        expect(drawn).toEqual([ "picture", "picture", "#ff0000", "#00ff00" ]);
         background = undefined;
 
         // A first sheet of another size, as that of a slide, is shown whole.
@@ -254,3 +271,8 @@ describe("ink thumbnail", () => {
         expect(fills).toHaveLength(4);
     });
 });
+
+/** Whether each layer of `svg` is darkened by a dark theme (`"themed"`) or left `"as is"`. */
+function layers(svg: string | undefined) {
+    return [ ...(svg ?? "").matchAll(/<image (class="handwriting-themed" )?href=/g) ].map(([ , themed ]) => (themed ? "themed" : "as is"));
+}

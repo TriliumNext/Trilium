@@ -229,7 +229,7 @@ export default class InkSurface {
     private zoomReportTimer: ReturnType<typeof setTimeout> | undefined;
     private autoColor = "#000";
     private backgroundColor = "#fff";
-    /** Whether the theme's background is dark, in which images are shown dark too. */
+    /** Whether the theme's background is dark, in which the pages of a PDF are shown dark too. */
     private isDark = false;
     /** The color that each ink color is drawn in, in the theme of `isDark`. */
     private inkColors = new Map<string, string>();
@@ -298,7 +298,7 @@ export default class InkSurface {
             redrawBounds: (bounds) => this.redrawBounds(bounds),
             paint: (ctx, strokes, images) => {
                 for (const image of images) {
-                    this.images.drawImage(ctx, image, this.autoColor, this.isDark);
+                    this.images.drawImage(ctx, image, this.autoColor);
                 }
                 for (const stroke of strokes) {
                     this.fillStroke(ctx, stroke);
@@ -1648,7 +1648,7 @@ export default class InkSurface {
         };
         this.pdf.draw(ctx, bounds, this.isDark);
         const hides = (image: InkImage) => this.selection.hides(image);
-        this.images.draw(ctx, bounds, this.autoColor, this.isDark, hides);
+        this.images.draw(ctx, bounds, this.autoColor, hides);
         for (const stroke of this.index.query(bounds)) {
             if (!this.selection.hides(stroke)) this.fillStroke(ctx, stroke);
         }
