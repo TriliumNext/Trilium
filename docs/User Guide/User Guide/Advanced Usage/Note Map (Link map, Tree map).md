@@ -52,9 +52,9 @@ The map indicates the following types of relations:
 *   <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> between notes.
 *   <a class="reference-link" href="Attributes/Relations.md">Relations</a>
 
-Apart from the notes in the hierarchy of the root note, the link map shows the notes up to two links away from it, in either direction. In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
+The link map always shows the notes in the hierarchy of the root note. Notes outside of it are shown if they are up to two links away from the root note, in either direction. In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
 
-*   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value between 1 and 5 under _Depth_.
+*   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value under _Linked notes_: _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_.
 *   The value is saved in the `#mapDepth` label of the note, so the map is drawn the same way the next time the note is opened. On a read-only note, the value applies only until you navigate to another note.
 *   In a static HTML export, the map keeps the depth it was exported with, so the _Depth_ menu is not shown.
 

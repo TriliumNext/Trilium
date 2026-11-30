@@ -290,7 +290,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                             menuIndicator
                         >
                             {mapType === "link" && !depthFixed && (
-                                <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.depth")}>
+                                <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem
                                             key={value}
@@ -298,7 +298,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                                             checked={depth === value}
                                             onClick={() => setDepth(value)}
                                         >
-                                            {t("note_map.depth-level", { count: value })}
+                                            {getDepthLabel(value)}
                                         </FormListItem>
                                     ))}
                                 </FormDropdownSubmenu>
@@ -466,6 +466,12 @@ function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number
     return isReadOnly
         ? [ viewedDepth ?? toLinkMapDepth(label), setViewedDepth ]
         : [ toLinkMapDepth(label), setLabel ];
+}
+
+/** The label of a link map depth in the _Linked notes_ menu. */
+function getDepthLabel(depth: number) {
+    if (depth === 1) return t("note_map.linked-notes-direct");
+    return t("note_map.linked-notes-up-to", { count: depth });
 }
 
 /**

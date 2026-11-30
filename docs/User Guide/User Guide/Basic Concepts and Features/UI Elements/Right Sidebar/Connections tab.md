@@ -17,7 +17,7 @@ The sidebar will remember which visualization is selected, as a global option. N
 
 The map can also be expanded by pressing the <span class="tn-icon bx bx-expand-alt"></span> button in the top-right of the section. When expanded, the map is displayed in a separate dialog. Alternatively, all other sections can be collapsed, which will make the note map taller and the sidebar can be dragged to make for more lateral space.
 
-The note map view inside the sidebar is deliberately more compact in order to fit the space: the link map would also show notes that don't have a link to the current note from the hierarchy (creating a cloud of dots) but this is only shown while the map is expanded. Similarly, the link strength and pin configuration buttons are not displayed here, and neither is the menu for the depth of the link map: set it on the expanded map instead, and the sidebar uses the same depth for that note.
+The note map view inside the sidebar is deliberately more compact in order to fit the space: the link map would also show notes that don't have a link to the current note from the hierarchy (creating a cloud of dots) but this is only shown while the map is expanded. Similarly, the link strength and pin configuration buttons are not displayed here, and neither is the _Linked notes_ menu of the link map: set it on the expanded map instead, and the sidebar uses the same setting for that note.
 
 See also:
 
