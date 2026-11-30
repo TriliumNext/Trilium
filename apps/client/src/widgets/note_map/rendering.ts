@@ -59,11 +59,18 @@ const ARROW_SWEEP = 0.28;
 const ARROW_ROUNDING = 0.12;
 
 /**
- * The zoom from which an arrowhead is a filled shape with rounded corners. Below it, where a large
- * map fitted to the view is drawn, an arrowhead is a stroked chevron: thousands of them are stroked
- * as one path, which takes a fraction of the time of filling each.
+ * The zoom from which an arrowhead is a filled shape with rounded corners. Below it, an arrowhead
+ * is a stroked chevron: all those in view are stroked as one path, which takes a fraction of the
+ * time of filling each.
  */
-const FILLED_ARROWHEADS_MIN_ZOOM = 1;
+const FILLED_ARROWHEADS_MIN_ZOOM = 4;
+
+/**
+ * The zoom below which no arrowhead is drawn. An arrowhead keeps most of its size on screen as the
+ * map is zoomed out while the relations shrink under it, so below this the arrowheads cover the
+ * relations they belong to. A map of thousands of notes fitted to the view is drawn below it.
+ */
+const ARROWHEADS_MIN_ZOOM = 0.6;
 
 /** How wide the stroke of a chevron is, as a share of the arrowhead's length. */
 const CHEVRON_STROKE_RATIO = 0.26;
@@ -433,9 +440,10 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             getTargetRadius: (target: NoteMapNodeObject) => noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
             length
         };
-        if (isArrowheadFilled(zoomLevel)) {
+        const style = getArrowheadStyle(zoomLevel);
+        if (style === "filled") {
             paintArrowheads(ctx, notesAndRelations.links, { ...options, rounding: length * ARROW_ROUNDING });
-        } else {
+        } else if (style === "chevron") {
             strokeArrowheads(ctx, notesAndRelations.links, options);
         }
     }
@@ -652,9 +660,12 @@ export function getLabelFontSize(screenPx: number, zoomLevel: number) {
     return screenPx * zoomLevel ** LABEL_ZOOM_SHARE / zoomLevel;
 }
 
-/** Whether an arrowhead is a filled shape at `zoomLevel`, rather than a stroked chevron. */
-export function isArrowheadFilled(zoomLevel: number) {
-    return zoomLevel >= FILLED_ARROWHEADS_MIN_ZOOM;
+/** How an arrowhead is drawn at `zoomLevel`: as a filled shape, as a stroked chevron or not at all. */
+export function getArrowheadStyle(zoomLevel: number) {
+    if (zoomLevel >= FILLED_ARROWHEADS_MIN_ZOOM) {
+        return "filled";
+    }
+    return zoomLevel >= ARROWHEADS_MIN_ZOOM ? "chevron" : "none";
 }
 
 /**

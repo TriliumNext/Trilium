@@ -13,7 +13,7 @@ import {
     isIconDrawn,
     isInView,
     isLabelDrawn,
-    isArrowheadFilled,
+    getArrowheadStyle,
     paintArrowheads,
     planFraming,
     strokeArrowheads,
@@ -181,11 +181,13 @@ describe("isInView", () => {
     });
 });
 
-describe("isArrowheadFilled", () => {
-    it("takes the zooms from 1 up", () => {
-        expect(isArrowheadFilled(0.99)).toBe(false);
-        expect(isArrowheadFilled(1)).toBe(true);
-        expect(isArrowheadFilled(7)).toBe(true);
+describe("getArrowheadStyle", () => {
+    it("fills arrowheads from a zoom of 4, strokes chevrons from 0.6 and draws none below", () => {
+        expect(getArrowheadStyle(7)).toBe("filled");
+        expect(getArrowheadStyle(4)).toBe("filled");
+        expect(getArrowheadStyle(3.99)).toBe("chevron");
+        expect(getArrowheadStyle(0.6)).toBe("chevron");
+        expect(getArrowheadStyle(0.59)).toBe("none");
     });
 });
 
