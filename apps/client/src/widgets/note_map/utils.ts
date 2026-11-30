@@ -180,3 +180,15 @@ export function getHopDistances(anchorNoteId: string, links: TraversableLink[]) 
     return distances;
 }
 
+/** A rectangle of the graph, in its own units. */
+export interface ViewBounds {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+}
+
+/** Whether the point lies in `view` or within `margin` of it. */
+export function isInView(x: number, y: number, view: ViewBounds, margin: number) {
+    return x >= view.minX - margin && x <= view.maxX + margin && y >= view.minY - margin && y <= view.maxY + margin;
+}

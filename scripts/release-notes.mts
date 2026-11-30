@@ -67,11 +67,11 @@ const SEPARATELY_SHIPPED_AREAS = /^(?:(?:web-)?clipper|website)\b/;
  */
 export const AREAS = [
     "Attributes", "Authentication", "Board", "Calendar", "Code", "Collections", "Desktop",
-    "Drawing canvases", "ETAPI", "Flatpak", "General", "Geo map", "Import and export", "Interface",
-    "Launch bar", "LLM", "Markdown", "Mermaid", "Mind map", "PDF", "Performance", "Printing",
-    "Quick edit", "Relation map", "Render notes", "Scripting", "Search", "Server", "Settings",
-    "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes", "Tabs",
-    "Templates", "Text editor", "Tree", "Web clipper"
+    "Drawing canvases", "ETAPI", "Flatpak", "General", "Geo map", "Handwriting",
+    "Import and export", "Interface", "Launch bar", "LLM", "Markdown", "Mermaid", "Mind map", "PDF",
+    "Performance", "Printing", "Quick edit", "Relation map", "Render notes", "Scripting", "Search",
+    "Server", "Settings", "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes",
+    "Tabs", "Templates", "Text editor", "Tree", "Web clipper"
 ];
 /** Sections whose entries must name an area. */
 const AREA_SECTIONS = new Set<string>([ "Bugfixes", "Improvements" ]);
@@ -93,6 +93,7 @@ export const AREA_NAMES: Record<string, string> = {
     "desktop": "Desktop",
     "etapi": "ETAPI",
     "geomap": "Geo map",
+    "handwriting": "Handwriting",
     "collections/geomap": "Geo map",
     "import": "Import and export",
     "export": "Import and export",
@@ -295,7 +296,7 @@ export function main(
     }
     const note = renderReleaseNote(readFileSync(TEMPLATE_PATH, "utf-8"),
         unreleased ? `Changes since ${base}` : version, items,
-        { preamble: !unreleased, emptySections: !unreleased });
+        { preamble: !unreleased });
     if (stdout) {
         process.stdout.write(note);
     } else {
@@ -707,13 +708,12 @@ export function collectItems(sources: ItemSources): NoteItem[] {
 }
 
 /**
- * Fills `Release Template.md` with the items, oldest first in each section. Sections that receive
- * no item keep the template's placeholder, unless `emptySections` is off, which drops them along
- * with their placeholder; `preamble` off drops the template's lines between the title and the
- * first section.
+ * Fills `Release Template.md` with the items, oldest first in each section, and drops the sections
+ * that receive no item along with their placeholder. `preamble` off drops the template's lines
+ * between the title and the first section.
  */
 export function renderReleaseNote(template: string, version: string, items: NoteItem[],
-    { preamble = true, emptySections = true } = {}): string {
+    { preamble = true } = {}): string {
     const lines = template.replace(/^# .*$/m, `# ${version}`).split("\n");
     const admonitions = items
         .filter((item) => ADMONITIONS.has(item.section))
@@ -744,12 +744,12 @@ export function renderReleaseNote(template: string, version: string, items: Note
 
         const sectionItems = items.filter((item) => item.section.toLowerCase() === heading);
         if (sectionItems.length === 0) {
-            if (heading !== undefined && !emptySections) {
-                while (index + 1 < lines.length && !lines[index + 1].startsWith("## ")) {
-                    index++;
-                }
-            } else {
+            if (heading === undefined) {
                 output.push(line);
+                continue;
+            }
+            while (index + 1 < lines.length && !lines[index + 1].startsWith("## ")) {
+                index++;
             }
             continue;
         }

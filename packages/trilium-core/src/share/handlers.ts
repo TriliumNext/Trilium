@@ -1,9 +1,10 @@
-import { isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
+import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS, toLinkMapDepth } from "@triliumnext/commons";
 import { getShareLink } from "@triliumnext/share-theme/model/page";
 import ejs from "ejs";
 import { t } from "i18next";
 
 import becca from "../becca/becca.js";
+import type BNote from "../becca/entities/bnote.js";
 import { type ByteRange, parseRangeHeader } from "../routes/partial_content.js";
 import attributeService from "../services/attributes.js";
 import { getCrypto } from "../services/encryption/crypto.js";
@@ -194,7 +195,8 @@ function renderNote(note: SNote | undefined, req: ShareRequest): ShareReply {
 }
 
 function getNote(req: ShareRequest): ShareReply {
-    const note = checkNoteAccess(req.params.noteId ?? "", req);
+    // A protected note's labels are not encrypted, so its JSON would serve their values.
+    const note = checkNoteContentAccess(req.params.noteId ?? "", req);
 
     return jsonReply(200, note.getPojo(), noIndexHeaders(note));
 }
@@ -218,7 +220,8 @@ function loadTree(req: ShareRequest): ShareReply {
  * Answers the note map the app draws of a shared note, as a tree or as its relations, with only the
  * notes a visitor of the share can read and the links between them. The tree leaves out the notes
  * the share tree does not list. The relations to leave out or
- * to keep come as repeated `excludeRelation` and `includeRelation` parameters.
+ * to keep come as repeated `excludeRelation` and `includeRelation` parameters, and the number of
+ * relations a link map follows as `depth`.
  */
 function getNoteMap(req: ShareRequest): ShareReply {
     const mapRoot = becca.getNote(checkNoteAccess(req.params.noteId ?? "", req).noteId);
@@ -230,7 +233,8 @@ function getNoteMap(req: ShareRequest): ShareReply {
     const toNames = (value: string | string[] | undefined) => [ value ?? [] ].flat();
     return jsonReply(200, buildVisibleNoteMap(mapRoot, mapType, {
         excludeRelations: toNames(req.query.excludeRelation),
-        includeRelations: toNames(req.query.includeRelation)
+        includeRelations: toNames(req.query.includeRelation),
+        depth: toLinkMapDepth(req.query.depth)
     }, (noteId) => isReadable(noteId, req) && (mapType === "link" || isListedInShareTree(noteId))));
 }
 
@@ -275,7 +279,7 @@ function isListedInShareTree(noteId: string, visited = new Set<string>()): boole
     }
 
     const note = shaca.getNote(noteId);
-    if (!note || visited.has(noteId) || note.isLabelTruthy("shareHiddenFromTree")) {
+    if (!note || visited.has(noteId) || note.isHiddenFromShareTree()) {
         return false;
     }
 
@@ -335,6 +339,9 @@ function viewNote(req: ShareRequest): ShareReply {
 function getImage(req: ShareRequest): ShareReply {
     const image = checkNoteContentAccess(req.params.noteId ?? "", req);
 
+    if (isHandwritingNote(image.type, image.mime)) {
+        return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting);
+    }
     switch (image.type) {
         case "image":
             return serveImageBytes(image.getContent(), image.mime, noIndexHeaders(image));
@@ -423,7 +430,8 @@ function searchInSubtree(req: ShareRequest): ShareReply {
         fuzzyAttributeSearch: false,
         ignoreHoistedNote: true,
         ancestorNoteId,
-        allowRegex: false
+        allowRegex: false,
+        noteFilter: readableBy(req)
     });
     const noteIds = searchService.findResultsWithQuery(searchString, searchContext)
         .filter((result) => {
@@ -489,7 +497,9 @@ function searchNotes(req: ShareRequest): ShareReply {
         return jsonReply(400, { message: "'search' parameter is mandatory." });
     }
 
-    const searchContext = new SearchContext({ ancestorNoteId, allowRegex: false });
+    const searchContext = new SearchContext({
+        ancestorNoteId, allowRegex: false, noteFilter: readableBy(req)
+    });
     const searchResults = searchService.findResultsWithQuery(search, searchContext);
     const authorizedResults = searchResults
         // Apply the same per-note authorization as the direct content routes: drop protected
@@ -532,6 +542,24 @@ function searchNotes(req: ShareRequest): ShareReply {
 }
 
 /**
+ * Decides which notes a share search can read for `req`: the shared ones that are not protected and
+ * whose credentials the request presents. Each note is decided once per search.
+ */
+function readableBy(req: ShareRequest) {
+    const decided = new Map<string, boolean>();
+
+    return (note: BNote) => {
+        let readable = decided.get(note.noteId);
+        if (readable === undefined) {
+            const sharedNote = shaca.notes[note.noteId];
+            readable = !!sharedNote && !sharedNote.isProtected && hasCredentialAccess(sharedNote, req);
+            decided.set(note.noteId, readable);
+        }
+        return readable;
+    };
+}
+
+/**
  * Returns true when the note reached via `notePathArray` is actually visible in the public share
  * tree below `ancestorNoteId`: every hop from the ancestor down to the note must be a non-hidden
  * branch whose child note is not `shareHiddenFromTree`. Mirrors SNote.getVisibleChildBranches() so
@@ -550,7 +578,7 @@ export function isVisibleInShareTree(ancestorNoteId: string, notePathArray: stri
         const childNote = shaca.notes[notePathArray[i]];
         const branch = shaca.getBranchFromChildAndParent(notePathArray[i], notePathArray[i - 1]);
 
-        if (!childNote || !branch || branch.isHidden || childNote.isLabelTruthy("shareHiddenFromTree")) {
+        if (!childNote || !branch || branch.isHidden || childNote.isHiddenFromShareTree()) {
             return false;
         }
     }

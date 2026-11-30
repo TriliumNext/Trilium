@@ -10,6 +10,8 @@ Starting with version v0.104.0, Trilium's importer was expanded to application-s
 *   <a class="reference-link" href="Importing%20data%20from%20other%20applications/Anytype.md">Anytype</a>, via a JSON export.
 *   <a class="reference-link" href="Importing%20data%20from%20other%20applications/Obsidian.md">Obsidian</a>, via a ZIP of the vault.
 
+Drawings from [RNote](https://rnote.flxzt.net/) (`.rnote` files) and [Xournal++](https://xournalpp.github.io/) (`.xopp` files, and `.xoj` files from Xournal) need no importer of their own: import the file like any other, and it becomes a <a class="reference-link" href="../../Note%20Types/Handwriting.md">Handwriting</a> note. What each import keeps is described under _Importing from RNote_ and _Importing from Xournal++_ on that page.
+
 ## Importing data from another application
 
 To import from an application, there are two ways to access the import dialog:

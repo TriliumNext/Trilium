@@ -2,7 +2,6 @@ import { WebSocketMessage } from "@triliumnext/commons";
 
 import appContext from "../components/app_context.js";
 import type { EntityChange } from "../server_types.js";
-import bundleService from "./bundle.js";
 import froca from "./froca.js";
 import frocaUpdater from "./froca_updater.js";
 import { t } from "./i18n.js";
@@ -114,6 +113,10 @@ export async function dispatchMessage(message: WebSocketMessage) {
             t("ws.sync-hash-check-failed", { sectors: (msg.sectors ?? []).join(", ") }),
             50 * 60000
         );
+    } else if (messageType === "blob-download") {
+        if (msg.outcome === "downloaded") {
+            await frocaUpdater.processDownloadedBlob(msg.blobId);
+        }
     } else if (messageType === "consistency-checks-failed") {
         toastService.showError(t("ws.consistency-checks-failed"), 50 * 60000);
     } else if (messageType === "api-log-messages") {
@@ -124,6 +127,7 @@ export async function dispatchMessage(message: WebSocketMessage) {
         showUnhandledError(msg.message, msg.stack);
     } else if (messageType === "execute-script") {
         const originEntity = msg.originEntityId ? await froca.getNote(msg.originEntityId) : null;
+        const { default: bundleService } = await import("./bundle.js");
 
         bundleService.getAndExecuteBundle(msg.currentNoteId, originEntity, msg.script, msg.params);
     }

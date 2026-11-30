@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import server from "../services/server.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext from "./app_context.js";
 import NoteContext from "./note_context.js";
@@ -91,6 +92,40 @@ describe("TabManager tab placement", () => {
     });
 });
 
+describe("recent notes", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it("adds the note of an activated tab, and of a background tab only once switched to", async () => {
+        vi.useFakeTimers();
+        buildNote({
+            id: "root", title: "root", children: [
+                { id: "background", title: "Background" }, { id: "activated", title: "Activated" }
+            ]
+        });
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const tm = new TabManager();
+        appContext.tabManager = tm;
+
+        const recentNotes = () => post.mock.calls
+            .filter(([ url ]) => url === "recent-notes").map(([ , data ]) => data);
+
+        const background = await tm.openContextWithNote("root/background");
+        await tm.openContextWithNote("root/activated", { activate: true });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(recentNotes()).toEqual([ { noteId: "activated", notePath: "root/activated" } ]);
+
+        await tm.activateNoteContext(background.ntxId);
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(recentNotes()).toEqual([
+            { noteId: "activated", notePath: "root/activated" },
+            { noteId: "background", notePath: "root/background" }
+        ]);
+    });
+});
+
 describe("moving a tab with splits into a window of its own", () => {
     it("captures every pane of the tab, in order, and which one is focused", async () => {
         const tm = new TabManager();
@@ -142,10 +177,11 @@ describe("handing a tab over to a window of its own", () => {
         split.notePath = "root/bbbbbbbbbbbb";
         const triggerCommand = vi.spyOn(tm, "triggerCommand").mockReturnValue(undefined);
 
-        await tm.moveTabToNewWindowCommand({ ntxId: main.ntxId ?? "" });
+        await tm.moveTabToNewWindowCommand({ ntxId: main.ntxId ?? "", windowPosition: { x: 40, y: 60 } });
 
         expect(triggerCommand).toHaveBeenCalledWith("openInWindow", expect.objectContaining({
             notePath: "root/aaaaaaaaaaaa",
+            windowPosition: { x: 40, y: 60 },
             splits: [ expect.objectContaining({ notePath: "root/bbbbbbbbbbbb" }) ]
         }));
         // the tab left with its split, leaving the neighbouring tab behind
@@ -280,6 +316,61 @@ describe("moving the focus between splits", () => {
         tm.activeNtxId = "already-gone";
         await tm.focusNoteSplitRightCommand();
         expect(tm.activeNtxId).toBe("already-gone");
+    });
+});
+
+describe("moving the active tab", () => {
+    it("moves the tab one place with its splits, and stops at both ends of the row", async () => {
+        const tm = new TabManager();
+        // a tab resolves its splits by asking the app which contexts are open
+        appContext.tabManager = tm;
+        const [ a, b ] = await openEmptyTabs(tm, 2);
+        const bSplit = await tm.openEmptyTab(null, "root", b.ntxId);
+        const c = await tm.openEmptyTab();
+        const triggerEvent = vi.spyOn(tm, "triggerEvent").mockReturnValue(undefined);
+
+        // the focused split stands for its whole tab
+        tm.activeNtxId = bSplit.ntxId;
+        await tm.moveActiveTabLeftCommand();
+        expect(tm.children.map((nc) => nc.ntxId)).toEqual([ b.ntxId, bSplit.ntxId, a.ntxId, c.ntxId ]);
+        expect(triggerEvent).toHaveBeenCalledWith("tabsReordered", {});
+
+        triggerEvent.mockClear();
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ b.ntxId, a.ntxId, c.ntxId ]);
+        expect(triggerEvent).not.toHaveBeenCalled();
+
+        await tm.moveActiveTabRightCommand();
+        await tm.moveActiveTabRightCommand();
+        expect(tm.children.map((nc) => nc.ntxId)).toEqual([ a.ntxId, c.ntxId, b.ntxId, bSplit.ntxId ]);
+
+        await tm.moveActiveTabRightCommand();
+        expect(ntxOrder(tm)).toEqual([ a.ntxId, c.ntxId, b.ntxId ]);
+
+        // a tab closed between the keypress and the handler leaves a stale id behind
+        tm.activeNtxId = "already-gone";
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ a.ntxId, c.ntxId, b.ntxId ]);
+    });
+
+    it("keeps a tab on its own side of the pinned group", async () => {
+        const tm = new TabManager();
+        appContext.tabManager = tm;
+        const p1 = await tm.openEmptyTab(null, "root", null, true);
+        const p2 = await tm.openEmptyTab(null, "root", null, true);
+        const a = await tm.openEmptyTab();
+        vi.spyOn(tm, "triggerEvent").mockReturnValue(undefined);
+
+        tm.activeNtxId = a.ntxId;
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ p1.ntxId, p2.ntxId, a.ntxId ]);
+
+        tm.activeNtxId = p2.ntxId;
+        await tm.moveActiveTabRightCommand();
+        expect(ntxOrder(tm)).toEqual([ p1.ntxId, p2.ntxId, a.ntxId ]);
+
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ p2.ntxId, p1.ntxId, a.ntxId ]);
     });
 });
 

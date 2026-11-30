@@ -1,9 +1,11 @@
 import type { default as MindElixirInstance, Topic } from "mind-elixir";
 
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
+import { estimateTextLines, measureTextLines } from "../../../services/text_lines";
 import { offsetWithin } from "./icons";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const PADDING = 100;
 
 /**
@@ -51,7 +53,7 @@ export function exportMindMapSvg(mind: MindElixirInstance): string {
             layers.appendChild(convertBox(nodes, topic, true));
         } else {
             layers.appendChild(createBoxRect(topic, getComputedStyle(topic), offsetWithin(topic, nodes)));
-            layers.appendChild(convertBox(nodes, topic.text, true));
+            layers.appendChild(convertBox(nodes, topic.text, false));
         }
     }
     for (const element of nodes.querySelectorAll<HTMLElement>(".tags > span, .icons > span")) {
@@ -93,29 +95,44 @@ function createBoxRect(element: HTMLElement, style: CSSStyleDeclaration, { offse
     });
 }
 
-/** Writes the text one `<text>` per line, for elements whose text is plain (tags and icons). */
-function createSvgText(element: HTMLElement, style: CSSStyleDeclaration, { offsetLeft, offsetTop }: Offset) {
+/**
+ * Writes plain text one `<text>` per line, placed where the browser laid each line out.
+ *
+ * SVG renderers outside the browser (librsvg, which image viewers use) skip `<foreignObject>`, so
+ * plain text is written as SVG text. That does not wrap, so the line breaks and positions come from
+ * {@link measureTextLines}. Each line is centred on its line box with `dy`, like the icon text in
+ * export.ts, because not every renderer honours `dominant-baseline`.
+ *
+ * @param element the element holding the text.
+ * @param style the computed style of `element`.
+ * @param offset the position of `element` in the coordinate space of the exported layers.
+ */
+export function createSvgText(element: HTMLElement, style: CSSStyleDeclaration, { offsetLeft, offsetTop }: Offset) {
     const group = createSvgElement("g", {});
-    const fontSize = Number.parseFloat(style.fontSize);
-    const halfLeading = (Number.parseInt(style.lineHeight) - Number.parseInt(style.fontSize)) / 2;
-
-    for (const [ index, line ] of getPlainText(element).split("\n").entries()) {
+    for (const line of measureTextLines(element) ?? estimateTextLines(element, style)) {
         const text = createSvgElement("text", {
-            x: String(offsetLeft + Number.parseInt(style.paddingLeft)),
-            y: String(offsetTop + Number.parseInt(style.paddingTop) + (halfLeading + fontSize) * (index + 1)),
+            x: String(round(offsetLeft + line.x)),
+            y: String(round(offsetTop + line.centerY)),
+            dy: "0.35em",
             "text-anchor": "start",
             "font-family": style.fontFamily,
             "font-size": style.fontSize,
             "font-weight": style.fontWeight,
+            "font-style": style.fontStyle,
             fill: style.color
         });
-        text.textContent = line;
+        text.setAttributeNS(XML_NS, "xml:space", "preserve");
+        text.textContent = line.text;
         group.appendChild(text);
     }
     return group;
 }
 
-/** Writes the text as HTML inside a `<foreignObject>`, which wraps it as the map does. */
+function round(value: number) {
+    return Math.round(value * 100) / 100;
+}
+
+/** Writes the text as HTML inside a `<foreignObject>`, for topics written in HTML. */
 function createForeignObjectText(element: HTMLElement, style: CSSStyleDeclaration, { offsetLeft, offsetTop }: Offset) {
     const foreignObject = createSvgElement("foreignObject", {
         x: String(offsetLeft + Number.parseInt(style.paddingLeft)),
@@ -181,4 +198,4 @@ function createSvgElement(name: string, attributes: Record<string, string>) {
     return element;
 }
 
-type Offset = ReturnType<typeof offsetWithin>;
+export type Offset = ReturnType<typeof offsetWithin>;

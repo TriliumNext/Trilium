@@ -2,7 +2,11 @@ import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
+import BAttribute from "../becca/entities/battribute.js";
+import BBranch from "../becca/entities/bbranch.js";
+import { getContext } from "../services/context.js";
 import { getCrypto } from "../services/encryption/crypto.js";
+import noteService from "../services/notes.js";
 import scriptService from "../services/script.js";
 import SearchResult from "../services/search/search_result.js";
 import searchService from "../services/search/services/search.js";
@@ -10,7 +14,7 @@ import { decodeUtf8, encodeBase64, encodeUtf8 } from "../services/utils/binary.j
 import { buildNote } from "../test/becca_easy_mocking.js";
 import { buildShareNote } from "../test/shaca_mocking.js";
 import {
-    getShareRoute, getShareRoutes, handleShareRequest, type ShareReply, type ShareRequest
+    getShareRoute, getShareRoutes, handleShareRequest, isVisibleInShareTree, type ShareReply, type ShareRequest
 } from "./handlers.js";
 import { SHARE_ROUTE_PATHS, type ShareRoutePath } from "./route_paths.js";
 import { getShareProvider } from "./share_provider.js";
@@ -123,6 +127,21 @@ describe("share handlers", () => {
         expect(request("/share/:shareId", { params: { shareId: "openNote" }, query: { raw: "" } }).body).toBe("<p>public body</p>");
     });
 
+    it("refuses a protected note's JSON, which carries its label values (GHSA-gmf6-2wph-f898)", () => {
+        buildShareTree([
+            { id: "lockedUp", content: "", isProtected: true, "#projectSecret": "TOPSECRET-123" },
+            { id: "openNote", content: "", "#projectSecret": "PUBLIC-456" }
+        ]);
+
+        const refused = request("/share/api/notes/:noteId", { params: { noteId: "lockedUp" } });
+        expect(refused.status).toBe(404);
+        expect(String(refused.body)).not.toContain("TOPSECRET");
+
+        const served = request("/share/api/notes/:noteId", { params: { noteId: "openNote" } });
+        expect(served.status).toBe(200);
+        expect(String(served.body)).toContain("PUBLIC-456");
+    });
+
     it("lists only the children visible in the tree in a note's JSON", () => {
         buildShareTree([ {
             id: "jsonParent",
@@ -158,6 +177,98 @@ describe("share handlers", () => {
         });
         expect(right.status).toBe(200);
         expect(JSON.parse(String(right.body)).noteId).toBe("lockedNote");
+    });
+
+    it("asks for credentials a note inherits from notes outside the share (GHSA-xh3r-3xw2-w23p)", () => {
+        becca.reset();
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [
+                { id: "_hidden", title: "Hidden", children: [ {
+                    id: "_share",
+                    title: "Shared Notes",
+                    children: [
+                        { "id": "templated", "title": "Templated", "~template": "credentialTemplate" },
+                        { "id": "inheriting", "title": "Inheriting", "~inherit": "credentialSource" },
+                        { id: "cloned", title: "Cloned" }
+                    ]
+                } ] },
+                { "id": "credentialTemplate", "title": "Template", "#shareCredentials": "root:hunter2" },
+                { "id": "credentialSource", "title": "Source", "#shareCredentials": "root:hunter2" },
+                { id: "privateParent", title: "Private parent" }
+            ]
+        });
+        new BAttribute({
+            noteId: "privateParent", type: "label", name: "shareCredentials", value: "root:hunter2", isInheritable: true
+        });
+        new BBranch({ branchId: "privateParent_cloned", noteId: "cloned", parentNoteId: "privateParent" });
+        buildShareTree([
+            { "id": "templated", "content": "<p>classified</p>", "~template": "credentialTemplate" },
+            { "id": "inheriting", "content": "<p>classified</p>", "~inherit": "credentialSource" },
+            { id: "cloned", content: "<p>classified</p>" }
+        ]);
+
+        const statuses = (headers: Record<string, string>) => Object.fromEntries(
+            [ "templated", "inheriting", "cloned" ].map((noteId) => [
+                noteId, request("/share/api/notes/:noteId", { params: { noteId }, headers }).status
+            ])
+        );
+        expect(statuses({})).toEqual({ templated: 401, inheriting: 401, cloned: 401 });
+        expect(statuses({ authorization: `Basic ${encodeBase64("root:hunter2")}` }))
+            .toEqual({ templated: 200, inheriting: 200, cloned: 200 });
+    });
+
+    it("hides a note that inherits #shareHiddenFromTree from notes outside the share", () => {
+        becca.reset();
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [
+                { id: "_hidden", title: "Hidden", children: [ {
+                    id: "_share",
+                    title: "Shared Notes",
+                    children: [ {
+                        id: "docs",
+                        title: "Docs",
+                        children: [
+                            { id: "shown", title: "Shown" },
+                            { "id": "templated", "title": "Templated", "~template": "hidingTemplate" },
+                            { "id": "inheriting", "title": "Inheriting", "~inherit": "hidingSource" },
+                            { id: "cloned", title: "Cloned" }
+                        ]
+                    } ]
+                } ] },
+                { "id": "hidingTemplate", "title": "Template", "#shareHiddenFromTree": "" },
+                { "id": "hidingSource", "title": "Source", "#shareHiddenFromTree": "" },
+                { id: "privateParent", title: "Private parent" }
+            ]
+        });
+        new BAttribute({
+            noteId: "privateParent", type: "label", name: "shareHiddenFromTree", value: "", isInheritable: true
+        });
+        new BBranch({ branchId: "privateParent_cloned", noteId: "cloned", parentNoteId: "privateParent" });
+        const hiddenIds = [ "templated", "inheriting", "cloned" ];
+        buildShareTree([ {
+            id: "docs",
+            content: "",
+            children: [
+                { "id": "shown", "content": "", "#projectShown": "" },
+                { "id": "templated", "content": "", "~template": "hidingTemplate", "#projectTemplated": "" },
+                { "id": "inheriting", "content": "", "~inherit": "hidingSource", "#projectInheriting": "" },
+                { "id": "cloned", "content": "", "#projectCloned": "" }
+            ]
+        } ]);
+
+        expect(readJson("/share/api/notes/:noteId", { params: { noteId: "docs" } }).childNoteIds)
+            .toEqual([ "shown" ]);
+        expect(hiddenIds.filter((noteId) => isVisibleInShareTree("docs", [ "docs", noteId ])))
+            .toEqual([]);
+        expect(readJson("/share/api/attribute-names", { query: { type: "label", query: "project" } }))
+            .toEqual([ "projectShown" ]);
+        // The notes stay readable by their URL.
+        expect(hiddenIds.map((noteId) => request("/share/api/notes/:noteId", { params: { noteId } }).status))
+            .toEqual([ 200, 200, 200 ]);
     });
 
     it("sanitizes an SVG note and locks it down with a content security policy", () => {
@@ -369,7 +480,7 @@ describe("share handlers", () => {
         expect(fetchNote(valid)).toBe(200);
     });
 
-    it("serves the SVG a canvas, mermaid or mind map note renders to, sanitized", () => {
+    it("serves the SVG a canvas, mermaid, mind map or handwriting note renders to, sanitized", () => {
         buildShareTree([
             {
                 id: "canvasNote",
@@ -388,6 +499,15 @@ describe("share handlers", () => {
             },
             { id: "mindMapNote", type: "mindMap", mime: "application/json", content: "not json" },
             {
+                id: "handwritingNote",
+                type: "code",
+                mime: "application/vnd.triliumnotes.handwriting+json",
+                content: "{\"version\":1,\"strokes\":[]}",
+                attachments: [
+                    { id: "handwritingExport", title: NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting, mime: "image/svg+xml" }
+                ]
+            },
+            {
                 id: "binaryExport",
                 type: "canvas",
                 mime: "application/json",
@@ -397,6 +517,7 @@ describe("share handlers", () => {
         ]);
         stubAttachmentContent("canvasExport", `<svg id="export" onload="alert(1)"/>`);
         stubAttachmentContent("binaryAttachment", encodeUtf8("<svg id=\"binary\"/>"));
+        stubAttachmentContent("handwritingExport", `<svg id="ink"/>`);
         const image = (noteId: string) => request("/share/api/images/:noteId/:filename", {
             params: { noteId, filename: "x.svg" }
         });
@@ -414,6 +535,7 @@ describe("share handlers", () => {
         expect(image("mermaidNote").body).toBe(`<svg id="legacy"></svg>`);
         expect(image("binaryExport").body).toBe(`<svg id="fallback"/>`);
         expect(image("mindMapNote").body).toBe("<svg/>");
+        expect(image("handwritingNote").body).toBe(`<svg id="ink"/>`);
 
         for (const content of [ "", "5", "{}", "{\"svg\":1}", "{\"svg\":\"\"}" ]) {
             const legacyNote = shaca.getNote("mindMapNote");
@@ -753,6 +875,65 @@ describe("share handlers", () => {
         becca.reset();
         expect(JSON.parse(String(bundle().body)))
             .toEqual({ message: "Note 'scriptNote' has no script to run." });
+    });
+
+    it("answers a search only from the notes the caller can read, wherever the query walks", () => {
+        becca.reset();
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [
+                { id: "_hidden", title: "Hidden", children: [ {
+                    id: "_share",
+                    title: "Shared Notes",
+                    children: [
+                        { id: "publicPage", title: "Public page",
+                            children: [ { id: "sharedChild", title: "Shared child" } ] },
+                        { "id": "guardedPage", "title": "Guarded", "#shareCredentials": "root:hunter2" }
+                    ]
+                } ] },
+                { id: "personal", title: "Personal" },
+                { "id": "privateTemplate", "title": "Template", "#template": "", "#codename": "zanzibar" }
+            ]
+        });
+        const secret = getContext().init(() => noteService.createNewNote({
+            parentNoteId: "personal", title: "Bank login", content: "password=Tr0ub4dor", type: "text"
+        }).note);
+        new BAttribute({ noteId: secret.noteId, type: "label", name: "pin", value: "1234" });
+        new BAttribute({ noteId: "publicPage", type: "relation", name: "ref", value: secret.noteId });
+        new BAttribute({ noteId: "publicPage", type: "relation", name: "template", value: "privateTemplate" });
+        new BBranch({ branchId: "personal_sharedChild", noteId: "sharedChild", parentNoteId: "personal" });
+        buildShareTree([
+            { id: "publicPage", title: "Public page", content: "",
+                children: [ { id: "sharedChild", title: "Shared child", content: "" } ] },
+            { "id": "guardedPage", "title": "Guarded", "content": "", "#shareCredentials": "root:hunter2" }
+        ]);
+        // createNewNote() emits an entity event that marks shaca unloaded.
+        shaca.loaded = true;
+        vi.spyOn(searchService, "buildSearchResultDetails").mockReturnValue([]);
+
+        const notes = (search: string) => (readJson("/share/api/notes",
+            { query: { ancestorNoteId: "publicPage", search } }).results as { noteId: string }[])
+            .map((result) => result.noteId);
+        const filter = (searchString: string) => readJson("/share/api/search",
+            { query: { ancestorNoteId: "publicPage", searchString } }).searchResultNoteIds as string[];
+        const fromRoot = "note.parents.parents.parents.children.children";
+        const queries = [
+            `${fromRoot}.title = "Bank login"`,
+            `${fromRoot}.content *=* "Tr0ub4dor"`,
+            `${fromRoot}.labels.pin = "1234"`,
+            `note.children.parents.title = "Personal"`,
+            `note.parents.children.title = "Guarded"`,
+            `note.links.title = "Bank login"`,
+            `~ref.content *=* "Tr0ub4dor"`,
+            `#codename`
+        ];
+
+        for (const readable of [ `note.parents.title = "Shared Notes"`, `note.children.title = "Shared child"` ]) {
+            expect([ notes(readable), filter(readable) ]).toEqual([ [ "publicPage" ], [ "publicPage" ] ]);
+        }
+        expect(Object.fromEntries(queries.map((query) => [ query, [ notes(query), filter(query) ] ])))
+            .toEqual(Object.fromEntries(queries.map((query) => [ query, [ [], [] ] ])));
     });
 
     it("reads a search string without running it, answering its error", () => {

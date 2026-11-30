@@ -2521,6 +2521,34 @@
                                     "format": "markdown",
                                     "dataFileName": "Entity change tombstones.md",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "XyTBCcVgBTuT",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "n9wYW9nUTynV",
+                                        "XyTBCcVgBTuT"
+                                    ],
+                                    "title": "Tracing a sync",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "tracing-a-sync",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Tracing a sync.md",
+                                    "attachments": []
                                 }
                             ]
                         },
@@ -2943,6 +2971,33 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "EkzGQJhQgZsP",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "HMrVxa1lJBKv",
+                                "EkzGQJhQgZsP"
+                            ],
+                            "title": "Markdown references",
+                            "notePosition": 20,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-anchor",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Markdown references.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "Gntibtjmzi7e",
                             "notePath": [
                                 "jdjRLhLV3TtI",
@@ -2950,7 +3005,7 @@
                                 "Gntibtjmzi7e"
                             ],
                             "title": "Trilium Backup Container (.tnbackup) file format",
-                            "notePosition": 20,
+                            "notePosition": 30,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

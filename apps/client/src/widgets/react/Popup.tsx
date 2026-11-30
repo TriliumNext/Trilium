@@ -8,6 +8,7 @@ import {
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
 import { onSystemBack } from "../../services/system_back";
+import { onFramePress, registerOpenPopup } from "./open_popups";
 
 /**
  * A surface that stands beside something rather than in the page's flow: a dropdown's menu, and
@@ -170,11 +171,12 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         // Captured at the window, so a host that stops its own presses, as the note tree does,
         // cannot keep them from here, and so Escape arrives before Bootstrap's handler for keys in
         // a `.dropdown-menu`, which looks for a toggle beside the popup and crashes without one.
+        const isOutside = (target: Node) => !layer.contains(target)
+            && !(anchor instanceof HTMLElement && anchor.contains(target))
+            && !(keepOpen.current && target instanceof Element && target.closest(keepOpen.current));
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Node;
-            if (layer.contains(target)) return;
-            if (anchor instanceof HTMLElement && anchor.contains(target)) return;
-            if (keepOpen.current && target instanceof Element && target.closest(keepOpen.current)) return;
+            if (!isOutside(target)) return;
             dismiss.current?.("outside");
             swallowStrayClick(target);
         };
@@ -187,9 +189,13 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         };
         window.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("keydown", onKeyDown, true);
+        const stopFramePress = onFramePress((frame) => {
+            if (isOutside(frame)) dismiss.current?.("outside");
+        });
         return () => {
             window.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("keydown", onKeyDown, true);
+            stopFramePress();
         };
     }, [ anchor ]);
 
@@ -219,25 +225,6 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
     </>;
     return createPortal(portalClassName ? <div className={portalClassName}>{drawn}</div> : drawn,
         container ?? document.fullscreenElement ?? document.body);
-}
-
-/** The functions that close the popups and menus open now; see {@link closeOpenPopups}. */
-const openPopups = new Set<() => void>();
-
-/** Registers `close` for {@link closeOpenPopups} until the returned function runs. */
-export function registerOpenPopup(close: () => void) {
-    openPopups.add(close);
-    return () => {
-        openPopups.delete(close);
-    };
-}
-
-/**
- * Closes every open popup and the context menu, for something that takes over the screen, such as
- * a dialog opened by a keyboard shortcut.
- */
-export function closeOpenPopups() {
-    for (const close of [ ...openPopups ]) close();
 }
 
 /**

@@ -1,7 +1,12 @@
 import {
-    CANVAS_ATTACHMENT_MIME, getDrawingPictureTitle, getImageAttachmentTitle, isNoteType,
-    type NoteType
+    CANVAS_ATTACHMENT_MIME, getAttachmentEmbedHref, getDrawingPictureTitle,
+    getImageAttachmentTitle, HANDWRITING_MIME, isHandwritingNote, isMarkdownMime, isNoteType, type NoteType
 } from "@triliumnext/commons";
+import {
+    renderToHtml as renderMarkdownToHtml
+} from "@triliumnext/commons/src/lib/markdown_renderer.js";
+import { parse } from "node-html-parser";
+
 import { basename, dirname } from "../utils/path.js";
 import { getZipProvider, type ZipSource } from "../zip_provider.js";
 
@@ -15,15 +20,17 @@ import attributeService from "../../services/attributes.js";
 import { getLog } from "../../services/log.js";
 import noteService from "../../services/notes.js";
 import { getNoteTitle, newEntityId, removeFileExtension, unescapeHtml } from "../../services/utils/index.js";
-import { processStringOrBuffer } from "../../services/utils/binary.js";
+import { decodeUtf8, processStringOrBuffer } from "../../services/utils/binary.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import type TaskContext from "../task_context.js";
 import treeService from "../tree.js";
+import { convertDrawing, type ConvertedDrawing, type DrawingPdf, findDrawingPdfPath } from "./drawing.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
+import { importedAttributeName } from "./utils.js";
 import { AttachmentMeta, AttributeMeta, NoteMeta } from "../../meta.js";
-import { isMarkdownCodeNote } from "../export/rewrite_links.js";
+import { getArchivedLinkSuffix, getLinkTargetParameters } from "../export/rewrite_links.js";
 import { sanitizeHtml } from "../sanitizer.js";
 import { extractFrontmatter, type FrontmatterAttribute } from "./frontmatter.js";
 
@@ -136,6 +143,64 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         }
 
         return attachmentIdMap[origAttachmentId];
+    }
+
+    /** The IDs of the notes and the attachments that the metadata of the archive lists. */
+    let archiveIds: { noteIds: Set<string>; attachmentIds: Set<string> } | undefined;
+
+    function getArchiveIds() {
+        if (!archiveIds) {
+            archiveIds = { noteIds: new Set(), attachmentIds: new Set() };
+            const pending = [ ...(metaFile?.files ?? []) ];
+            for (let noteMeta = pending.pop(); noteMeta; noteMeta = pending.pop()) {
+                if (noteMeta.noteId) {
+                    archiveIds.noteIds.add(noteMeta.noteId);
+                }
+                for (const { attachmentId } of noteMeta.attachments ?? []) {
+                    if (attachmentId) {
+                        archiveIds.attachmentIds.add(attachmentId);
+                    }
+                }
+                pending.push(...(noteMeta.children ?? []));
+            }
+        }
+        return archiveIds;
+    }
+
+    /** The ID that a note of the archive gets here. A note outside the archive keeps its ID. */
+    function mapArchiveNoteId(noteId: string) {
+        return getArchiveIds().noteIds.has(noteId) ? getNewNoteId(noteId) : noteId;
+    }
+
+    /**
+     * Whether a relation can point at this note. A safe import reaches outside the archive only to
+     * system notes (`_` IDs): a `~template` or `~inherit` passes the target's attributes, `#run`
+     * included, to the imported note, and the target's attributes are not checked.
+     */
+    function isRelationTargetAllowed(noteId: string) {
+        return !taskContext.data?.safeImport
+            || getArchiveIds().noteIds.has(noteId)
+            || noteId.startsWith("_");
+    }
+
+    /** The ID that an attachment of the archive gets here. Another attachment keeps its ID. */
+    function mapArchiveAttachmentId(attachmentId: string) {
+        return getArchiveIds().attachmentIds.has(attachmentId)
+            ? getNewAttachmentId(attachmentId)
+            : attachmentId;
+    }
+
+    /** `url`, a note path such as `#root/a/b?block=x`, with the notes of the archive mapped. */
+    function mapNotePath(url: string) {
+        if (!url.startsWith("#root/")) {
+            return url;
+        }
+        const queryStart = url.indexOf("?");
+        const path = queryStart < 0 ? url : url.slice(0, queryStart);
+        const query = queryStart < 0 ? "" : url.slice(queryStart);
+        const segments = path.split("/").map((segment, index) =>
+            (index === 0 ? segment : mapArchiveNoteId(segment)));
+        return segments.join("/") + query;
     }
 
     /**
@@ -293,12 +358,13 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             }
 
             if (attr.type === "relation") {
-                attr.value = getNewNoteId(attr.value);
+                if (!isRelationTargetAllowed(attr.value)) {
+                    continue;
+                }
+                attr.value = mapArchiveNoteId(attr.value);
             }
 
-            if (taskContext.data?.safeImport && attributeService.isAttributeDangerous(attr.type, attr.name)) {
-                attr.name = `disabled:${attr.name}`;
-            }
+            attr.name = importedAttributeName(attr.type, attr.name, taskContext.data?.safeImport);
 
             if (taskContext.data?.safeImport) {
                 attr.name = sanitizeHtml(attr.name);
@@ -381,7 +447,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
                 // sibling file. An <img> aimed at it belongs back on `api/images/<noteId>`: that
                 // keeps the embed tied to the live diagram instead of freezing it into a copy of
                 // the exported picture.
-                isRenderedNoteImage: getImageAttachmentTitle(noteMeta.type) === attachmentMeta.title
+                isRenderedNoteImage: getImageAttachmentTitle(noteMeta.type, noteMeta.mime) === attachmentMeta.title
             };
         }
         // don't check for noteMeta since it's not mandatory for notes
@@ -390,7 +456,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         };
     }
 
-    function processTextNoteContent(content: string, noteTitle: string, filePath: string, noteMeta?: NoteMeta) {
+    function processTextNoteContent(content: string, noteTitle: string, filePath: string) {
         function isUrlAbsolute(url: string) {
             return /^(?:[a-z]+:)?\/\//i.test(url);
         }
@@ -457,43 +523,42 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
         });
 
-        content = content.replace(/href="([^"]*)"/g, (match, url) => {
-            try {
-                url = decodeURIComponent(url).trim();
-            } catch (e: any) {
-                getLog().error(`Cannot parse link URL '${url}', keeping original. Error: ${e.message}.`);
-                return `href="${url}"`;
+        content = content.replace(/href="([^"]*)"/g, (match, url: string) => {
+            // Already a note path, which can name notes of the archive.
+            if (url.startsWith("#")) {
+                return `href="${mapNotePath(url)}"`;
             }
 
-            if (
-                url.startsWith("#") || // already a note path (probably)
-                isUrlAbsolute(url)
-            ) {
+            // The query and the fragment are not part of the file name.
+            const { path, suffix } = splitLinkTarget(url);
+            let filePathOfLink: string;
+            try {
+                filePathOfLink = decodeURIComponent(path).trim();
+            } catch (e: any) {
+                getLog().error(`Cannot parse link URL '${url}', keeping original. Error: ${e.message}.`);
                 return match;
             }
 
-            const target = getEntityIdFromRelativeUrl(url, filePath);
+            if (isUrlAbsolute(filePathOfLink)) {
+                return match;
+            }
+
+            const target = getEntityIdFromRelativeUrl(filePathOfLink, filePath);
 
             if (target.attachmentId) {
-                return `href="#root/${target.noteId}?viewMode=attachments&attachmentId=${target.attachmentId}"`;
+                return `href="${getAttachmentEmbedHref(target.noteId, target.attachmentId)}`
+                    + `${getLinkTargetParameters(suffix, "attribute")}"`;
             }
-            return `href="#root/${target.noteId}"`;
+            return `href="#root/${target.noteId}${getArchivedLinkSuffix(suffix, "attribute")}"`;
 
         });
 
-        content = content.replace(
-            /data-attachment-id="([a-zA-Z0-9_]+)"/g,
-            (_match, id: string) => `data-attachment-id="${getNewAttachmentId(id)}"`
-        );
-
-        if (noteMeta) {
-            const includeNoteLinks = (noteMeta.attributes || []).filter((attr) => attr.type === "relation" && attr.name === "includeNoteLink");
-
-            for (const link of includeNoteLinks) {
-                // no need to escape the regexp find string since it's a noteId which doesn't contain any special characters
-                content = content.replace(new RegExp(link.value, "g"), getNewNoteId(link.value));
-            }
-        }
+        // An embed of a note or an attachment of the archive gets its new ID; others keep theirs.
+        content = content.replace(/<[a-zA-Z][^<>]*>/g, (tag) => tag.replace(
+            /(\sdata-(note|attachment)-id=")([a-zA-Z0-9_]+)"/g,
+            (_match, before: string, kind: string, id: string) =>
+                `${before}${kind === "note" ? mapArchiveNoteId(id) : mapArchiveAttachmentId(id)}"`
+        ));
 
         content = content.trim();
 
@@ -511,15 +576,19 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         // malicious `book` note bypasses sanitization and achieves stored XSS/RCE when its
         // content is previewed in a grid/list view.
         if ((type === "text" || type === "book") && typeof content === "string") {
-            content = processTextNoteContent(content, noteTitle, filePath, noteMeta);
+            content = processTextNoteContent(content, noteTitle, filePath);
         }
 
-        if (type === "code" && isMarkdownCodeNote(mime) && typeof content === "string") {
+        if (type === "code" && isMarkdownMime(mime) && typeof content === "string") {
             content = processMarkdownCodeNoteContent(content, filePath);
         }
 
-        if (type === "mindMap" && typeof content === "string") {
-            content = processMindMapContent(content);
+        if ((type === "mindMap" || isHandwritingNote(type, mime)) && typeof content === "string") {
+            content = processAttachmentImageUrls(content);
+        }
+
+        if (isHandwritingNote(type, mime) && typeof content === "string") {
+            content = processHandwritingLinks(content);
         }
 
         if (type === "relationMap" && noteMeta && typeof content === "string") {
@@ -536,15 +605,28 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     }
 
     /**
-     * Points the pictures of a mind map's nodes at the attachments as they were recreated here.
+     * Points the pictures of a mind map's nodes, or the images and the PDF of a handwriting note,
+     * at the attachments as they were recreated here.
      *
-     * The map JSON carries each picture as the `api/attachments/...` URL it was served from in the
-     * instance the map came from, and every attachment is given a new id on the way in — so without
-     * this the pictures of an imported map point at attachments of the instance it left.
+     * The JSON carries each picture as the `api/attachments/...` URL it was served from in the
+     * instance the note came from, and every attachment is given a new id on the way in — so without
+     * this the pictures of an imported note point at attachments of the instance it left.
      */
-    function processMindMapContent(content: string) {
-        return content.replace(/api\/attachments\/([a-zA-Z0-9_]+)\/image/g,
-            (_match, attachmentId: string) => `api/attachments/${getNewAttachmentId(attachmentId)}/image`);
+    function processAttachmentImageUrls(content: string) {
+        return content.replace(/api\/attachments\/([a-zA-Z0-9_]+)\/(image|open)/g,
+            (_match, attachmentId: string, route: string) => `api/attachments/${getNewAttachmentId(attachmentId)}/${route}`);
+    }
+
+    /**
+     * Points the links in the text boxes of a handwriting note at the notes and the attachments of
+     * the archive as they were recreated. The JSON escapes the quotes around each `href`.
+     */
+    function processHandwritingLinks(content: string) {
+        return content.replace(/href=\\"(#[^"\\]*)\\"/g, (_match, url: string) => {
+            const mapped = mapNotePath(url).replace(/\battachmentId=([a-zA-Z0-9_]+)/,
+                (_attachment, attachmentId: string) => `attachmentId=${mapArchiveAttachmentId(attachmentId)}`);
+            return `href=\\"${mapped}\\"`;
+        });
     }
 
     /**
@@ -578,26 +660,31 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         });
 
         // Non-image links: [text](relative/path)
-        content = content.replace(/(?<!!)\[([^\]]*)\]\(([^)]+)\)/g, (match, text, url) => {
+        content = content.replace(/(?<!!)\[([^\]]*)\]\(([^)]+)\)/g, (match, text, url: string) => {
+            // The query and the fragment are not part of the file name.
+            const { path, suffix } = splitLinkTarget(url.trim());
+            let filePathOfLink: string;
             try {
-                url = decodeURIComponent(url).trim();
+                filePathOfLink = decodeURIComponent(path).trim();
             } catch {
                 return match;
             }
 
-            if (isUrlAbsolute(url) || url.startsWith("#") || url.startsWith("api/")) {
+            if (!filePathOfLink || isUrlAbsolute(filePathOfLink)
+                || filePathOfLink.startsWith("api/")) {
                 return match;
             }
 
-            const target = getEntityIdFromRelativeUrl(url, filePath);
+            const target = getEntityIdFromRelativeUrl(filePathOfLink, filePath);
 
             if (target.attachmentId) {
-                return `[${text}](#root/${target.noteId}?viewMode=attachments&attachmentId=${target.attachmentId})`;
+                return `[${text}](${getAttachmentEmbedHref(target.noteId, target.attachmentId)}`
+                    + `${getLinkTargetParameters(suffix, "markdown")})`;
             }
-            return `[${text}](#root/${target.noteId})`;
+            return `[${text}](#root/${target.noteId}${getArchivedLinkSuffix(suffix, "markdown")})`;
         });
 
-        return content;
+        return mapMarkdownNoteIds(content, mapArchiveNoteId, mapArchiveAttachmentId);
     }
 
     function saveNote(filePath: string, content: string | Uint8Array, mimeOverride?: string) {
@@ -654,7 +741,16 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             return;
         }
 
-        let { mime, type: detectedType } = noteMeta ? noteMeta : detectFileTypeAndMime(taskContext, filePath);
+        // An RNote or Xournal++ document in a plain archive becomes a handwriting note, as it does on
+        // its own, and a file that `convertDrawing()` cannot read stays a file.
+        const drawing = !noteMeta && taskContext.data?.drawingImportedAsHandwriting && typeof content !== "string"
+            ? convertDrawing(filePath, content)
+            : undefined;
+        if (drawing) content = drawing.content;
+
+        let { mime, type: detectedType } = drawing
+            ? { mime: HANDWRITING_MIME, type: "code" as NoteType }
+            : noteMeta ? noteMeta : detectFileTypeAndMime(taskContext, filePath);
         const type = resolveNoteType(detectedType);
         if (mime == null) {
             throw new Error("Unable to resolve mime type.");
@@ -675,7 +771,11 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         // A plain archive carries no metadata, so the detected mime stands in for it: getNoteTitle
         // reads the mime to drop the extension of the types that record their format in the note's
         // own mime (video, audio, fonts), which single-file import already does.
-        const noteTitle = getNoteTitle(filePath, taskContext.data?.replaceUnderscoresWithSpaces || false, noteMeta ?? { mime });
+        const noteTitle = getNoteTitle(
+            drawing ? drawing.name : filePath,
+            taskContext.data?.replaceUnderscoresWithSpaces || false,
+            noteMeta ?? { mime }
+        );
 
         // Generic Markdown (not a Trilium export, which carries its attributes in !!!meta.json) may begin
         // with a YAML front matter block; lift it into labels and strip it before the body is rendered.
@@ -760,13 +860,20 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
             saveAttributes(note, noteMeta);
             for (const attribute of frontmatterAttributes) {
-                note.addLabel(attribute.name, attribute.value);
+                note.addLabel(importedAttributeName("label", attribute.name, taskContext.data?.safeImport), attribute.value);
             }
 
             trackFirstNote(note);
         }
 
-        if (!noteMeta && (type === "file" || type === "image")) {
+        const pdfPath = drawing && pdfPathByDrawing.get(filePath);
+        if (drawing && pdfPath && drawingPdfPaths.has(pdfPath)) {
+            attachDrawingPdf(pdfPath, { note, drawing });
+        } else if (drawing?.hasImages) {
+            note.setContent(drawing.saveAttachments(note, !!taskContext.data?.shrinkImages));
+        }
+
+        if (!noteMeta && (type === "file" || type === "image" || drawing)) {
             attributes.push({
                 noteId,
                 type: "label",
@@ -782,6 +889,53 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
      * synchronous is what lets a whole batch of notes be written inside a single synchronous transaction.
      * Returns the (possibly converted) content plus, when it converted, the mime saveNote should force.
      */
+    /**
+     * The PDFs that the pages of a drawing lie on, which the drawing application keeps beside it:
+     * the path of each drawing in the archive with a PDF there, and the paths of those PDFs. Such a
+     * PDF becomes an attachment of the drawing's note rather than a note, whichever of the two the
+     * archive holds first.
+     */
+    const pdfPathByDrawing = new Map<string, string>();
+    const drawingPdfPaths = new Set<string>();
+    /** The drawings whose PDF comes later in the archive, by the path of the PDF. */
+    const drawingsAwaitingPdf = new Map<string, { note: BNote, drawing: ConvertedDrawing }[]>();
+    /** The PDFs that come before their drawing, by their path, and those a drawing took. */
+    const readDrawingPdfs = new Map<string, DrawingPdf>();
+    const attachedPdfPaths = new Set<string>();
+
+    /** Saves the attachments of the drawing in `note`, with its PDF once the archive has given it. */
+    function attachDrawingPdf(pdfPath: string, entry: { note: BNote, drawing: ConvertedDrawing }) {
+        const pdf = readDrawingPdfs.get(pdfPath);
+        if (pdf) {
+            attachedPdfPaths.add(pdfPath);
+            entry.note.setContent(entry.drawing.saveAttachments(entry.note, !!taskContext.data?.shrinkImages, pdf));
+        } else {
+            drawingsAwaitingPdf.set(pdfPath, [ ...drawingsAwaitingPdf.get(pdfPath) ?? [], entry ]);
+        }
+    }
+
+    /**
+     * Takes the PDF at `pdfPath` for the drawings it belongs to, which those that came before it
+     * get at once. A file that is not a PDF is not taken, and those drawings are saved without it.
+     */
+    function takeDrawingPdf(pdfPath: string, data: Uint8Array) {
+        const awaiting = drawingsAwaitingPdf.get(pdfPath) ?? [];
+        drawingsAwaitingPdf.delete(pdfPath);
+        const isPdf = data.length >= 4 && decodeUtf8(data.subarray(0, 4)) === "%PDF";
+        if (isPdf) {
+            readDrawingPdfs.set(pdfPath, { title: basename(pdfPath), data });
+        } else {
+            drawingPdfPaths.delete(pdfPath);
+        }
+        getSql().transactional(() => {
+            for (const { note, drawing } of awaiting) {
+                if (isPdf) attachedPdfPaths.add(pdfPath);
+                note.setContent(drawing.saveAttachments(note, !!taskContext.data?.shrinkImages, readDrawingPdfs.get(pdfPath)));
+            }
+        });
+        return isPdf;
+    }
+
     async function prepareEntry(filePath: string, content: string | Uint8Array): Promise<BatchEntry> {
         const { noteMeta, attachmentMeta } = getMeta(filePath);
 
@@ -816,6 +970,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     let entriesToProcess = 0;
     // Depth of the shallowest `.obsidian` segment, which sits at an Obsidian vault's root; -1 when absent.
     let obsidianDepth = -1;
+    const archivePaths = new Set<string>();
 
     await zipProvider.readZipFile(source, async (entry, readContent) => {
         const filePath = normalizeFilePath(entry.fileName);
@@ -830,6 +985,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         if (filePath === "!!!meta.json") {
             const content = await readContent();
             metaFile = JSON.parse(new TextDecoder("utf-8").decode(content));
+        }
+
+        archivePaths.add(filePath);
+        if (taskContext.data?.drawingImportedAsHandwriting) {
+            const pdfPath = await findDrawingPdfPath(filePath, readContent);
+            if (pdfPath) pdfPathByDrawing.set(filePath, pdfPath);
         }
 
         const depth = filePath.split("/").indexOf(".obsidian");
@@ -853,6 +1014,15 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     }
 
     topLevelPath = (topLevelItems.size > 1 ? "" : topLevelItems.values().next().value ?? "");
+
+    // A Trilium export imports each file as the note its metadata describes.
+    for (const [ drawingPath, pdfPath ] of pdfPathByDrawing) {
+        if (!metaFile && archivePaths.has(pdfPath)) {
+            drawingPdfPaths.add(pdfPath);
+        } else {
+            pdfPathByDrawing.delete(drawingPath);
+        }
+    }
 
     // The import runs in two labelled phases, each driving its own 0→100% bar: first "extracting" counts
     // every archive entry (notes, attachments, folders, the meta file), then "processing" counts only the
@@ -907,6 +1077,13 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
         if (/\/$/.test(entry.fileName)) {
             batch.push({ isDirectory: true, filePath });
+        } else if (drawingPdfPaths.has(filePath)) {
+            const content = await readContent();
+            // The drawings that came before the PDF must be saved before it is attached to them.
+            flushBatch();
+            if (!takeDrawingPdf(filePath, content)) {
+                batch.push({ isDirectory: false, ...await prepareEntry(filePath, content) });
+            }
         } else if (filePath !== "!!!meta.json") {
             const readStart = Date.now();
             const content = await readContent();
@@ -924,6 +1101,22 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         taskContext.increaseProgressCount();
     }, filenameEncoding);
 
+    flushBatch();
+
+    // A drawing whose PDF could not be read keeps its pages blank, and a PDF that no drawing took is a note.
+    getSql().transactional(() => {
+        for (const [ pdfPath, awaiting ] of drawingsAwaitingPdf) {
+            for (const { note, drawing } of awaiting) {
+                note.setContent(drawing.saveAttachments(note, !!taskContext.data?.shrinkImages));
+            }
+            drawingsAwaitingPdf.delete(pdfPath);
+        }
+    });
+    for (const [ pdfPath, { data } ] of readDrawingPdfs) {
+        if (!attachedPdfPaths.has(pdfPath)) {
+            batch.push({ isDirectory: false, ...await prepareEntry(pdfPath, data) });
+        }
+    }
     flushBatch();
 
     // Post-processing phase: increments progress once per created note (now known exactly). Reset the count
@@ -974,6 +1167,132 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     }
 
     return firstNote;
+}
+
+/**
+ * `url`, a link of an archive, split at the start of its query or its fragment. A file name has
+ * its `?` and `#` encoded, so the first one ends the path.
+ */
+function splitLinkTarget(url: string) {
+    const index = url.search(/[?#]/);
+    return index < 0
+        ? { path: url, suffix: "" }
+        : { path: url.slice(0, index), suffix: url.slice(index) };
+}
+
+/**
+ * `source`, a Markdown note, with the note IDs of its Wikilinks and of its HTML (`data-note-id`,
+ * the note path of `href`) changed by `mapNoteId`, and the attachment IDs of `data-attachment-id`
+ * by `mapAttachmentId`. Only an ID that the note renders changes: an example in a code block, a
+ * code span or an HTML comment stays as it is.
+ */
+function mapMarkdownNoteIds(
+    source: string,
+    mapNoteId: (noteId: string) => string,
+    mapAttachmentId: (attachmentId: string) => string
+) {
+    const candidates = findIdCandidates(source);
+    if (!candidates.length) {
+        return source;
+    }
+
+    // Each candidate gets a placeholder; the rendered HTML shows which ones are in an attribute.
+    let marker = "TriliumIdCandidate";
+    while (source.includes(marker)) {
+        marker += "X";
+    }
+    const probe = replaceIdCandidates(source, candidates, (_candidate, index) =>
+        `${marker}${index}${marker}`);
+    const html = renderMarkdownToHtml(probe, "", {
+        sanitize: (dirtyHtml) => dirtyHtml,
+        demoteH1: false,
+        wikiLink: { formatHref: (target) => `#root/${target}` }
+    });
+
+    const rendered = new Set<number>();
+    const placeholder = new RegExp(`${marker}(\\d+)${marker}`, "g");
+    for (const element of parse(html).querySelectorAll("*")) {
+        for (const [ name, value ] of Object.entries(element.attributes)) {
+            for (const [ , index ] of value.matchAll(placeholder)) {
+                if (candidates[Number(index)].attributes.includes(name.toLowerCase())) {
+                    rendered.add(Number(index));
+                }
+            }
+        }
+    }
+
+    return replaceIdCandidates(source, candidates, (candidate, index) => {
+        if (!rendered.has(index)) {
+            return candidate.id;
+        }
+        return candidate.isAttachment ? mapAttachmentId(candidate.id) : mapNoteId(candidate.id);
+    });
+}
+
+/** An ID in the Markdown source, and the attributes it can be in once the source is rendered. */
+interface IdCandidate {
+    from: number;
+    to: number;
+    id: string;
+    isAttachment: boolean;
+    attributes: string[];
+}
+
+/** The note and attachment IDs in the Wikilinks and the tags of `source`, in document order. */
+function findIdCandidates(source: string) {
+    const candidates: IdCandidate[] = [];
+    const add = (from: number, id: string, attributes: string[], isAttachment = false) =>
+        candidates.push({ from, to: from + id.length, id, isAttachment, attributes });
+
+    // A Wikilink renders as a link, and its embed form (`![[…]]`) as an image.
+    for (const match of source.matchAll(/\[\[([a-zA-Z0-9_]+)(?=\?|\]\])/g)) {
+        add(match.index + 2, match[1], [ "href", "src" ]);
+    }
+
+    for (const tag of source.matchAll(/<[a-zA-Z][^<>]*>/g)) {
+        for (const attribute of tag[0].matchAll(ID_ATTRIBUTE)) {
+            const [ match, name, doubleQuoted, singleQuoted, unquoted ] = attribute;
+            const id = doubleQuoted ?? singleQuoted ?? unquoted;
+            // The ID ends the match, or its closing quote does.
+            const quoteLength = unquoted === undefined ? 1 : 0;
+            const from = tag.index + attribute.index + match.length - quoteLength - id.length;
+            const kind = name.toLowerCase();
+            add(from, id, [ `data-${kind}-id` ], kind === "attachment");
+        }
+        for (const link of tag[0].matchAll(ROOT_HREF)) {
+            let from = tag.index + link.index + link[0].length - link[1].length;
+            for (const noteId of link[1].slice(1).split("/")) {
+                add(from + 1, noteId, [ "href" ]);
+                from += noteId.length + 1;
+            }
+        }
+    }
+    return candidates.sort((first, second) => first.from - second.from);
+}
+
+/**
+ * A `data-note-id` or `data-attachment-id` attribute in any spelling that HTML reads. Group 1 is
+ * `note` or `attachment`; group 2, 3 or 4 the ID, in double quotes, in single quotes or bare.
+ */
+const ID_ATTRIBUTE =
+    /\sdata-(note|attachment)-id\s*=\s*(?:"(\w+)"|'(\w+)'|(\w+)(?=[\s/>]))/gi;
+
+/** An `href` that starts with a note path, quoted or not. Group 1 is the path. */
+const ROOT_HREF = /\shref\s*=\s*["']?#root((?:\/\w+)+)/g;
+
+/** `source` with each of `candidates`, sorted by position, replaced by what `getText` returns. */
+function replaceIdCandidates(
+    source: string,
+    candidates: IdCandidate[],
+    getText: (candidate: IdCandidate, index: number) => string
+) {
+    let result = "";
+    let position = 0;
+    for (const [ index, candidate ] of candidates.entries()) {
+        result += source.slice(position, candidate.from) + getText(candidate, index);
+        position = candidate.to;
+    }
+    return result + source.slice(position);
 }
 
 /** Skips macOS resource fork metadata that pollutes ZIP archives created on macOS. */

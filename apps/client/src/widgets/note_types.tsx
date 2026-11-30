@@ -12,7 +12,7 @@ import { TypeWidgetProps } from "./type_widgets/type_widget";
  * A `NoteType` altered by the note detail widget, taking into consideration whether the note is editable or not and adding special note types such as an empty one,
  * for protected session or attachment information.
  */
-export type ExtendedNoteType = Exclude<NoteType, "launcher" | "text" | "code" | "llmChat"> | "empty" | "readOnlyCode" | "readOnlyText" | "editableText" | "editableCode" | "attachmentDetail" | "attachmentList" |  "protectedSession" | "sqlConsole" | "markdown" | "iconPack" | "llmChat" | "blobStub";
+export type ExtendedNoteType = Exclude<NoteType, "launcher" | "text" | "code" | "llmChat"> | "empty" | "readOnlyCode" | "readOnlyText" | "editableText" | "editableCode" | "attachmentDetail" | "attachmentList" |  "protectedSession" | "sqlConsole" | "markdown" | "handwriting" | "iconPack" | "llmChat" | "blobStub";
 
 export type TypeWidget = ((props: TypeWidgetProps) => VNode | JSX.Element | undefined);
 type NoteTypeView = () => (Promise<{ default: TypeWidget } | TypeWidget> | TypeWidget);
@@ -23,6 +23,16 @@ interface NoteTypeMapping {
     /** The class name to assign to the note type wrapper */
     className: string;
     isFullHeight?: boolean;
+    /**
+     * Whether the content flows in the scroller and leaves at least 12 px free at its inline end,
+     * where the scroll rail can replace the scroller's scrollbar.
+     */
+    hasEndMargin?: boolean;
+    /**
+     * Whether the widget draws the content after it has loaded and calls `onContentShown` once it
+     * is drawn. The note list below the note waits for that call instead of the content's load.
+     */
+    reportsContentShown?: boolean;
 }
 
 export const TYPE_MAPPINGS: Record<ExtendedNoteType, NoteTypeMapping> = {
@@ -34,11 +44,13 @@ export const TYPE_MAPPINGS: Record<ExtendedNoteType, NoteTypeMapping> = {
     doc: {
         view: () => import("./type_widgets/Doc"),
         className: "note-detail-doc",
+        hasEndMargin: true,
         printable: true
     },
     search: {
         view: () => (props: TypeWidgetProps) => <></>,
         className: "note-detail-none",
+        hasEndMargin: true,
         printable: true
     },
     protectedSession: {
@@ -53,11 +65,13 @@ export const TYPE_MAPPINGS: Record<ExtendedNoteType, NoteTypeMapping> = {
     book: {
         view: () => import("./type_widgets/Book"),
         className: "note-detail-book",
+        hasEndMargin: true,
         printable: true,
     },
     contentWidget: {
         view: () => import("./type_widgets/ContentWidget"),
         className: "note-detail-content-widget",
+        hasEndMargin: true,
         printable: true
     },
     webView: {
@@ -95,6 +109,11 @@ export const TYPE_MAPPINGS: Record<ExtendedNoteType, NoteTypeMapping> = {
         printable: true,
         isFullHeight: true
     },
+    handwriting: {
+        view: () => import("./type_widgets/handwriting/Handwriting"),
+        className: "note-detail-handwriting",
+        isFullHeight: true
+    },
     mindMap: {
         view: () => import("./type_widgets/mind_map/MindMap"),
         className: "note-detail-mind-map",
@@ -114,12 +133,15 @@ export const TYPE_MAPPINGS: Record<ExtendedNoteType, NoteTypeMapping> = {
     readOnlyText: {
         view: () => import("./type_widgets/text/ReadOnlyText"),
         className: "note-detail-readonly-text",
+        hasEndMargin: true,
         printable: true
     },
     editableText: {
         view: () => import("./type_widgets/text/EditableText"),
         className: "note-detail-editable-text",
-        printable: true
+        hasEndMargin: true,
+        printable: true,
+        reportsContentShown: true
     },
     render: {
         view: () => import("./type_widgets/Render"),

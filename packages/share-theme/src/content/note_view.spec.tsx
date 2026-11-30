@@ -21,7 +21,7 @@ vi.mock("@triliumnext/client/src/services/image_urls.js", () => ({
     getNoteImageUrl: (noteId: string, title: string, blobId: string) =>
         `api/images/${noteId}/${title}?${blobId}`
 }));
-vi.mock("@triliumnext/client/src/widgets/react/hooks.js", () => ({
+vi.mock("@triliumnext/client/src/widgets/react/hooks/note.js", () => ({
     useNoteBlob: mocks.useNoteBlob
 }));
 vi.mock("@triliumnext/client/src/widgets/react/RawHtml.js", () => ({
@@ -160,7 +160,8 @@ describe("mountNoteView", () => {
             note: expect.objectContaining({ noteId: "noteMapNote" }),
             widgetMode: "type",
             defaultRootNoteId: "parent",
-            onOpenNote: mocks.openNote
+            onOpenNote: mocks.openNote,
+            depthFixed: false
         }), expect.anything());
         expect(mocks.relationMap).toHaveBeenCalledWith(expect.objectContaining({
             note: expect.objectContaining({ noteId: "relationMapNote" }),
@@ -168,6 +169,17 @@ describe("mountNoteView", () => {
         }), expect.anything());
         expect(document.querySelector(".note-detail-note-map")).not.toBeNull();
         expect(document.querySelector(".note-detail-relation-map")).not.toBeNull();
+    });
+
+    it("fixes the note map's depth in a static export, which holds the saved depth only", async () => {
+        window.glob = { isShare: true, isStatic: true, theme: "light" };
+        try {
+            await act(() => mountNoteView(buildContainer("noteMap"), buildPayload("noteMap")));
+            expect(mocks.noteMap).toHaveBeenCalledWith(
+                expect.objectContaining({ depthFixed: true }), expect.anything());
+        } finally {
+            delete window.glob;
+        }
     });
 });
 

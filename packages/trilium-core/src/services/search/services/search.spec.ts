@@ -171,6 +171,19 @@ describe("Search", () => {
         expect(findNoteByTitle(searchResults, "Czech Republic")).toBeTruthy();
     });
 
+    it("label comparison after #template leaves out notes created from the template", () => {
+        const template = note("Part template").label("template").label("note_type", "group_part");
+        rootNote.child(template).child(note("Part").relation("template", template.note));
+
+        for (const query of [
+            "#template and #note_type=group_part",
+            "note.labels.template and note.labels.note_type=group_part"
+        ]) {
+            const searchResults = searchService.findResultsWithQuery(query, new SearchContext());
+            expect(searchResults.map((r) => becca.notes[r.noteId]?.title)).toEqual(["Part template"]);
+        }
+    });
+
     it("numeric label comparison", () => {
         rootNote.child(note("Europe")
                 .label("country", "", true)
@@ -1641,6 +1654,19 @@ describe("Search", () => {
 
             expect(emptyResult.highlightedNoteTitle).toBe("");
             expect(manyResult.highlightedNoteTitle?.match(/<b>a<\/b>/g)).toHaveLength(50);
+        });
+
+        it("shows the attribute and highlights the title a Hangul query matched (#12601)", () => {
+            const gpu = note("그래픽 GPU").label("alias", "Graphic Card").label("alias", "그래픽카드");
+            rootNote.child(gpu);
+            const searchContext = new SearchContext();
+
+            const results = searchService.findResultsWithQuery("그래픽", searchContext);
+            const [ details ] = searchService.buildSearchResultDetails(results, searchContext);
+
+            expect(details.noteId).toBe(gpu.note.noteId);
+            expect(details.highlightedNoteTitle).toBe("<b>그래픽</b> GPU");
+            expect(details.attributeSnippet).toBe(`#alias="그래픽카드"`);
         });
     });
 

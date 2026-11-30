@@ -1,5 +1,6 @@
 import {
-    getImageAttachmentTitle, getNoteMapDataKey, SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES
+    getImageAttachmentTitle, getNoteMapDataKey, SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES,
+    toLinkMapDepth
 } from "@triliumnext/commons";
 import mimeTypes from "mime-types";
 
@@ -45,7 +46,7 @@ export function buildShareData(root: BNote, paths: ShareDataPaths) {
     const attachmentPaths: Record<string, string> = {};
     const images: Record<string, string> = {};
     for (const note of notes) {
-        const owned = note.getAttachments();
+        const owned = note.getPortableAttachments();
         attachments[note.noteId] = owned.map(getAttachmentRow);
         for (const attachment of owned) {
             /* v8 ignore next -- an attachment read from the database always has an id */
@@ -64,7 +65,7 @@ export function buildShareData(root: BNote, paths: ShareDataPaths) {
 
     for (const note of getNotesReadByViews(notes)) {
         writeJson(`data/blobs/notes/${note.noteId}.json`, getBlobRow(note));
-        for (const attachment of note.getAttachments()) {
+        for (const attachment of note.getPortableAttachments()) {
             if (attachment.hasStringContent()) {
                 writeJson(`data/blobs/attachments/${attachment.attachmentId}.json`,
                     getBlobRow(attachment));
@@ -146,7 +147,7 @@ function writeImage(
         return path;
     }
 
-    const title = getImageAttachmentTitle(note.type);
+    const title = getImageAttachmentTitle(note.type, note.mime);
     const attachment = title
         ? note.getAttachments().find((candidate) => candidate.title === title)
         : undefined;
@@ -175,7 +176,8 @@ function writeNoteMaps(
 
     const filters = {
         excludeRelations: note.getLabels("mapExcludeRelation").map((label) => label.value),
-        includeRelations: note.getLabels("mapIncludeRelation").map((label) => label.value)
+        includeRelations: note.getLabels("mapIncludeRelation").map((label) => label.value),
+        depth: toLinkMapDepth(note.getLabelValue("mapDepth"))
     };
     for (const mapType of [ "tree", "link" ] as const) {
         const key = getNoteMapDataKey(mapRoot.noteId, mapType, filters);

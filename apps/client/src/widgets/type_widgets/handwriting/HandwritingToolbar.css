@@ -1,0 +1,39 @@
+.handwriting-container {
+    .handwriting-toolbar {
+        --handwriting-toolbar-top: 12px;
+
+        position: absolute;
+        top: var(--handwriting-toolbar-top);
+        left: 50%;
+        z-index: 1;
+        display: flex;
+        gap: 8px;
+        max-width: calc(100% - 24px);
+        transform: translateX(-50%);
+    }
+
+    &:fullscreen,
+    &.handwriting-page-fullscreen {
+        .handwriting-toolbar {
+            --handwriting-toolbar-top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+        }
+    }
+}
+
+.handwriting-pressure-input.form-control {
+    flex: none;
+    width: 4.5em;
+    margin-inline-start: auto;
+    margin-inline-end: -6px;
+    padding: 0 6px;
+    font-size: inherit;
+    line-height: inherit;
+    text-align: end;
+    appearance: textfield;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+        appearance: none;
+        margin: 0;
+    }
+}

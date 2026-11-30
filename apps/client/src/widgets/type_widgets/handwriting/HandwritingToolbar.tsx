@@ -1,0 +1,267 @@
+import "./HandwritingToolbar.css";
+
+import type { RefObject } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+
+import type FNote from "../../../entities/fnote";
+import { t } from "../../../services/i18n";
+import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../../react/FormList";
+import FormTextBox from "../../react/FormTextBox";
+import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
+import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
+import { DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, PAPER_STYLES } from "./ink_document";
+import type InkSurface from "./ink_surface";
+import type { InkSurfaceState, SurfaceTool } from "./ink_surface";
+
+/** The tools of the toolbar, with the keys of drawing apps: H pans, and Shift+P is a second pen. */
+export const TOOLS: ToolbarTool[] = [
+    { tool: "pen", icon: "bx-pen", title: () => t("handwriting.pen"), key: "p" },
+    {
+        tool: "highlighter", icon: "bx-highlight", title: () => t("handwriting.highlighter"),
+        key: "p", shift: true
+    },
+    { tool: "eraser", icon: "bx-eraser", title: () => t("handwriting.eraser"), key: "e" },
+    { tool: "select", icon: "bx-pointer", title: () => t("handwriting.select"), key: "v" },
+    { tool: "text", icon: "bx-text", title: () => t("handwriting.text"), key: "t" },
+    { tool: "pan", icon: "bx-move", title: () => t("handwriting.pan"), key: "h" }
+];
+
+/** A tool of the toolbar: one of the surface, or the text tool, which `TextBoxLayer` handles. */
+export type NoteTool = SurfaceTool | "text";
+
+interface ToolbarTool {
+    tool: NoteTool;
+    icon: string;
+    title: () => string;
+    /** The key that picks the tool, in lower case. */
+    key: string;
+    /** Whether the key picks the tool with Shift held. */
+    shift?: boolean;
+}
+
+/** The pressure sensitivities offered in the toolbar's menu, from none to the most. */
+const PRESSURE_PRESETS = [
+    { name: "off", value: 0 },
+    { name: "low", value: 30 },
+    { name: "normal", value: DEFAULT_PRESSURE_SENSITIVITY },
+    { name: "high", value: 80 },
+    { name: "maximum", value: 100 }
+] as const;
+
+/** Whether the device has a touch screen, the only one on which fingers can draw. */
+const HAS_TOUCH = navigator.maxTouchPoints > 0;
+
+interface HandwritingToolbarProps {
+    note: FNote | null | undefined;
+    surfaceRef: RefObject<InkSurface | undefined>;
+    state: InkSurfaceState;
+    /** The tool the pen uses now, which is not the one picked while the space bar or a pen button overrides it. */
+    activeTool: NoteTool;
+    onToolChange(tool: NoteTool): void;
+    sensitivity: number;
+    onSensitivityChange(sensitivity: number): void;
+    fingerDrawing: boolean;
+    onFingerDrawingChange(fingerDrawing: boolean): void;
+    showsTechnicalInfo: boolean;
+    onTechnicalInfoChange(shown: boolean): void;
+    onInsertImage(): void;
+    onInsertPdf(): void;
+    onInsertNote(): void;
+}
+
+/** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
+export default function HandwritingToolbar({
+    note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
+    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
+    onInsertNote
+}: HandwritingToolbarProps) {
+    const pdfNames = usePdfNames(note, state.pdfs);
+
+    return (
+        <div className="handwriting-toolbar">
+            <OverlayControlGroup className="handwriting-tools" titlePosition="bottom">
+                {TOOLS.map(({ tool: itemTool, icon, title, key, shift }) => (
+                    <OverlayControlButton
+                        key={itemTool}
+                        title={title()}
+                        icon={icon}
+                        shortcut={`${shift ? "Shift+" : ""}${key.toUpperCase()}`}
+                        active={activeTool === itemTool}
+                        onClick={() => onToolChange(itemTool)}
+                    />
+                ))}
+            </OverlayControlGroup>
+
+            <OverlayControlGroup titlePosition="bottom">
+                <InsertMenu
+                    onInsertImage={onInsertImage}
+                    onInsertPdf={onInsertPdf}
+                    onInsertNote={onInsertNote}
+                />
+                <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
+                    <FormDropdownSubmenu icon="bx bx-file-blank" title={t("handwriting.layout")}>
+                        {INK_LAYOUTS.map((layout) => (
+                            <FormListItem
+                                key={layout}
+                                checkable
+                                checked={state.layout === layout}
+                                onClick={() => surfaceRef.current?.setLayout(layout)}
+                            >
+                                {t(`handwriting.layout_${layout}`)}
+                            </FormListItem>
+                        ))}
+                    </FormDropdownSubmenu>
+                    <FormDropdownSubmenu icon="bx bx-grid" title={t("handwriting.paper")}>
+                        {PAPER_STYLES.map((paper) => (
+                            <FormListItem
+                                key={paper}
+                                checkable
+                                checked={state.paper === paper}
+                                onClick={() => surfaceRef.current?.setPaper(paper)}
+                            >
+                                {t(`handwriting.paper_${paper}`)}
+                            </FormListItem>
+                        ))}
+                        <FormDropdownDivider />
+                        <FormListToggleableItem
+                            icon="bx bx-sun"
+                            title={t("handwriting.paper_always_light")}
+                            currentValue={state.lightPaper}
+                            onChange={(lightPaper) => surfaceRef.current?.setLightPaper(lightPaper)}
+                        />
+                    </FormDropdownSubmenu>
+                    {state.pdfs.length > 0 && (
+                        <FormDropdownSubmenu icon="bx bx-trash" title={t("handwriting.remove_pdf")}>
+                            {state.pdfs.map((url, index) => (
+                                <FormListItem key={url} onClick={() => surfaceRef.current?.removePdf(url)}>
+                                    {pdfNames.get(url) ?? t("handwriting.pdf_number", { number: index + 1 })}
+                                </FormListItem>
+                            ))}
+                        </FormDropdownSubmenu>
+                    )}
+                    <FormDropdownDivider />
+                    <FormDropdownSubmenu icon="bx bx-tachometer" title={t("handwriting.pressure_sensitivity")}>
+                        {PRESSURE_PRESETS.map(({ name, value }) => (
+                            <FormListItem
+                                key={name}
+                                checkable
+                                checked={sensitivity === value}
+                                trailingText={String(value)}
+                                onClick={() => onSensitivityChange(value)}
+                            >
+                                {t(`handwriting.pressure_${name}`)}
+                            </FormListItem>
+                        ))}
+                        <FormDropdownDivider />
+                        <CustomPressureItem value={sensitivity} onChange={onSensitivityChange} />
+                    </FormDropdownSubmenu>
+                    {HAS_TOUCH && (
+                        <FormListItem
+                            icon="bx bxs-hand-up"
+                            checkable
+                            checked={fingerDrawing}
+                            onClick={() => onFingerDrawingChange(!fingerDrawing)}
+                        >
+                            {t("handwriting.finger_drawing")}
+                        </FormListItem>
+                    )}
+                    <FormDropdownDivider />
+                    <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={onTechnicalInfoChange} />
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        </div>
+    );
+}
+
+/** The names of the PDFs at `urls`, for the menu that removes one: the titles of their attachments. */
+function usePdfNames(note: FNote | null | undefined, urls: string[]) {
+    const [ pdfNames, setPdfNames ] = useState(new Map<string, string>());
+    const pdfUrls = urls.join("\n");
+    useEffect(() => {
+        if (!note || !pdfUrls) return;
+        let isCurrent = true;
+        void note.getAttachments().then((attachments) => {
+            if (!isCurrent) return;
+            const names = new Map<string, string>();
+            for (const url of pdfUrls.split("\n")) {
+                const title = attachments.find(({ attachmentId }) => url === `api/attachments/${attachmentId}/open`)?.title;
+                if (title) names.set(url, title);
+            }
+            setPdfNames(names);
+        });
+        return () => {
+            isCurrent = false;
+        };
+    }, [ note, pdfUrls ]);
+    return pdfNames;
+}
+
+interface CustomPressureItemProps {
+    value: number;
+    onChange(value: number): void;
+}
+
+/**
+ * The last row of the pressure sensitivity submenu, for a value between the presets: a number from 0
+ * to 100 typed into the row, or stepped with Up and Down, which the box keeps from the menu. It is
+ * checked while the value is none of the presets. The typed value is held as a draft and saved once
+ * the box commits: on leaving it, on Enter or on a step.
+ */
+export function CustomPressureItem({ value, onChange }: CustomPressureItemProps) {
+    const [ draft, setDraft ] = useState(String(value));
+    const inputRef = useRef<HTMLInputElement>(null);
+    useEffect(() => setDraft(String(value)), [ value ]);
+
+    function commit(typed: string) {
+        const parsed = parseInt(typed, 10);
+        if (!Number.isFinite(parsed)) {
+            setDraft(String(value));
+            return;
+        }
+        const next = Math.min(100, Math.max(0, parsed));
+        setDraft(String(next));
+        if (next !== value) onChange(next);
+    }
+
+    return (
+        <FormListItem
+            checkable
+            checked={!PRESSURE_PRESETS.some((preset) => preset.value === value)}
+            onClick={(e) => {
+                // Enter on the row, from the keyboard, picks it too.
+                e.stopPropagation();
+                inputRef.current?.focus();
+            }}
+        >
+            {t("handwriting.pressure_custom")}
+            <FormTextBox
+                inputRef={inputRef}
+                className="handwriting-pressure-input"
+                type="number"
+                data-menu-keys="ArrowUp ArrowDown"
+                min={0} max={100} step={5}
+                currentValue={draft} onChange={setDraft} onBlur={commit}
+            />
+        </FormListItem>
+    );
+}
+
+interface InsertMenuProps {
+    onInsertImage(): void;
+    onInsertPdf(): void;
+    onInsertNote(): void;
+}
+
+/**
+ * The button of the toolbar whose menu adds to the note: an image or a PDF, each from a file, or
+ * a box that shows another note.
+ */
+export function InsertMenu({ onInsertImage, onInsertPdf, onInsertNote }: InsertMenuProps) {
+    return (
+        <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus" menuIndicator>
+            <FormListItem icon="bx bx-image-add" onClick={onInsertImage}>{t("handwriting.insert_image")}</FormListItem>
+            <FormListItem icon="bx bxs-file-pdf" onClick={onInsertPdf}>{t("handwriting.insert_pdf")}</FormListItem>
+            <FormListItem icon="bx bx-note" onClick={onInsertNote}>{t("handwriting.insert_note")}</FormListItem>
+        </OverlayControlDropdown>
+    );
+}

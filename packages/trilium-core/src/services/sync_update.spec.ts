@@ -1,6 +1,7 @@
 import type { EntityChange, EntityChangeRecord, EntityRow } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import becca from "../becca/becca.js";
 import * as cls from "./context.js";
 import { getCrypto } from "./encryption/crypto.js";
 import events from "./events.js";
@@ -73,6 +74,20 @@ describe("sync_update service (real DB)", () => {
         apply([{ entityChange: buildEC({ entityId: noteId, changeId }), entity: noteRow(noteId) }]);
         // Already-applied change -> no pull signalled.
         expect(pullSpy).not.toHaveBeenCalled();
+    });
+
+    it("reads the local entity change once for each pulled change", () => {
+        const noteId = createNote();
+        const sql = getSql();
+        const queries = [ vi.spyOn(sql, "getValue"), vi.spyOn(sql, "getRow"), vi.spyOn(sql, "getRowOrNull") ];
+
+        apply([{ entityChange: buildEC({ entityId: noteId, hash: "changed", changeId: "pulledChange" }), entity: rowWith(noteId, { title: "read-once" }) }]);
+
+        const entityChangeReads = queries
+            .flatMap((spy) => spy.mock.calls.map(([ query ]) => query))
+            .filter((query) => /FROM entity_changes/.test(query));
+        expect(entityChangeReads).toHaveLength(1);
+        expect(sql.getValue("SELECT title FROM notes WHERE noteId = ?", [ noteId ])).toBe("read-once");
     });
 
     it("applies a newer remote note, signals a pull and emits ENTITY_CHANGE_SYNCED", () => {
@@ -218,6 +233,39 @@ describe("sync_update service (real DB)", () => {
         expect(empty === "" || (empty && Buffer.from(empty as Uint8Array).length === 0)).toBeTruthy();
     });
 
+    it("keeps the content of a blob that a sync stub of it would replace, but not one NULL content replaces", () => {
+        const blobId = "su_blob_kept";
+        const nulledBlobId = "su_blob_nulled";
+        cls.init(() => {
+            const now = dateUtils.utcNowDateTime();
+            for (const id of [ blobId, nulledBlobId ]) {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?)", [ id, now, now ]);
+            }
+        });
+
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId }), entity: blobRow(blobId, "") },
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId, changeId: "su_blob_kept_utf8" }), entity: blobRow(blobId, ""), contentEncoding: "utf8" },
+            { entityChange: buildEC({ entityName: "blobs", entityId: nulledBlobId }), entity: blobRow(nulledBlobId, null) }
+        ]);
+
+        expect(String(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]))).toBe("full content");
+        expect(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ nulledBlobId ])).toBeNull();
+    });
+
+    it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {
+        const text = "\uFEFF<p>héllo</p>";
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_text" }), entity: blobRow("su_blob_text", text), contentEncoding: "utf8" },
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_text_empty" }), entity: blobRow("su_blob_text_empty", ""), contentEncoding: "utf8" }
+        ]);
+
+        const stored = getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_text" ]);
+        expect([ ...(stored ?? []) ]).toEqual([ ...new TextEncoder().encode(text) ]);
+        const empty = getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_text_empty" ]);
+        expect(empty === "" || (empty instanceof Uint8Array && empty.length === 0)).toBe(true);
+    });
+
     it("stores distinct content for sequential blobs of different sizes (decode pool reuse must not cross-contaminate)", () => {
         // The decode pool reuses one scratch buffer across blobs on platforms with an in-place
         // decoder. A longer blob followed by a shorter one exercises the case where stale bytes
@@ -277,15 +325,19 @@ describe("sync_update service (real DB)", () => {
 
     it("stores blob content that already arrives as bytes, and decodes blobs above the pool ceiling", () => {
         const hugeBase64 = "A".repeat(44_739_244);
+        // Three bytes per character would overflow the pool by one.
+        const hugeText = "a".repeat(11_184_811);
         apply([
             { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_bytes" }), entity: { ...blobRow("su_blob_bytes", ""), content: Uint8Array.of(1, 2, 3) } as unknown as EntityRow },
-            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge" }), entity: blobRow("su_blob_huge", hugeBase64) }
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge" }), entity: blobRow("su_blob_huge", hugeBase64) },
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge_text" }), entity: blobRow("su_blob_huge_text", hugeText), contentEncoding: "utf8" }
         ]);
 
         const bytes = getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_bytes" ]);
         expect(Array.from(bytes)).toEqual([ 1, 2, 3 ]);
         expect(getSql().getValue("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ "su_blob_huge" ])).toBe(33_554_433);
-        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId = 'su_blob_huge'"));
+        expect(getSql().getValue("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ "su_blob_huge_text" ])).toBe(11_184_811);
+        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId IN ('su_blob_huge', 'su_blob_huge_text')"));
     }, 60_000);
 
     it("ignores option changes that have no entity row", () => {
@@ -305,7 +357,97 @@ describe("sync_update service (real DB)", () => {
     it("throws on a note_reordering change missing its body", () => {
         expect(() => apply([{ entityChange: buildEC({ entityName: "note_reordering", entityId: "su_no_reorder" }), entity: undefined }])).toThrow(/Empty note_reordering body/);
     });
+
+    describe("identifiers from the peer (GHSA-7cq2-8qmh-7x7c)", () => {
+        const EXFIL_SELECT = "SELECT 'su_exfil', value, 1, '2026-01-01 00:00:00.000Z' FROM options WHERE name = ? /*";
+
+        it("skips a change for a table that is not a synced entity, and applies the rest of the batch", () => {
+            const noteId = createNote();
+
+            expect(() => apply([
+                { entityChange: buildEC({ entityName: "su_no_such_table", entityId: "su_probe" }), entity: { anycol: "x" } as unknown as EntityRow },
+                { entityChange: buildEC({ entityId: noteId, hash: "changed" }), entity: rowWith(noteId, { title: "after-bad-table" }) }
+            ])).not.toThrow();
+
+            expect(getSql().getValue("SELECT title FROM notes WHERE noteId = ?", [noteId])).toBe("after-bad-table");
+            expect(entityChangeCount("su_no_such_table")).toBe(0);
+        });
+
+        it("skips a row carrying a column the table does not have, and applies the rest of the batch", () => {
+            const victimId = createNote();
+            const victimTitle = getSql().getValue("SELECT title FROM notes WHERE noteId = ?", [victimId]);
+            const noteId = createNote();
+
+            expect(() => apply([
+                { entityChange: buildEC({ entityId: victimId, hash: "changed" }), entity: rowWith(victimId, { title: "bad-column", su_evil_col: "x" }) },
+                { entityChange: buildEC({ entityId: noteId, hash: "changed" }), entity: rowWith(noteId, { title: "after-bad-column" }) }
+            ])).not.toThrow();
+
+            expect(getSql().getValue("SELECT title FROM notes WHERE noteId = ?", [victimId])).toBe(victimTitle);
+            expect(localHash("notes", victimId)).not.toBe("changed");
+            expect(getSql().getValue("SELECT title FROM notes WHERE noteId = ?", [noteId])).toBe("after-bad-column");
+        });
+
+        it("does not run SQL smuggled in through the entity name", () => {
+            const entityName = `options (name, value, isSynced, utcDateModified) ${EXFIL_SELECT}`;
+
+            apply([{ entityChange: buildEC({ entityName, entityId: "su_exfil_table" }), entity: { x: "documentSecret" } as unknown as EntityRow }]);
+
+            expect(getSql().getRowOrNull("SELECT 1 FROM options WHERE name = 'su_exfil'")).toBeNull();
+            expect(entityChangeCount(entityName)).toBe(0);
+        });
+
+        it("does not run SQL smuggled in through a column name", () => {
+            const column = `name, value, isSynced, utcDateModified) ${EXFIL_SELECT}`;
+
+            apply([{ entityChange: buildEC({ entityName: "options", entityId: "su_exfil_column" }), entity: { [column]: "documentSecret" } as unknown as EntityRow }]);
+
+            expect(getSql().getRowOrNull("SELECT 1 FROM options WHERE name = 'su_exfil'")).toBeNull();
+            expect(entityChangeCount("options", "su_exfil_column")).toBe(0);
+        });
+
+        it("still applies a genuine row of every synced entity type", () => {
+            const noteId = createNote("su-genuine");
+            const now = dateUtils.utcNowDateTime();
+            const { attributeId, attachmentId, revisionId } = cls.init(() => {
+                const note = becca.getNoteOrThrow(noteId);
+                const attribute = note.addLabel("suGenuine", "before");
+                const attachment = note.saveAttachment({ role: "file", mime: "text/plain", title: "su-genuine.txt", content: "x" });
+                const revision = note.saveRevision();
+                const sql = getSql();
+                sql.execute("INSERT INTO etapi_tokens (etapiTokenId, name, tokenHash, utcDateCreated, utcDateModified) VALUES ('su_token', 'before', 'h', ?, ?)", [now, now]);
+                sql.execute("INSERT INTO recent_notes (noteId, notePath, utcDateCreated) VALUES (?, 'root/before', ?)", [noteId, now]);
+                sql.execute("INSERT INTO options (name, value, isSynced, utcDateModified) VALUES ('suGenuineOption', 'before', 1, ?)", [now]);
+                return { attributeId: attribute.attributeId, attachmentId: attachment.attachmentId, revisionId: revision.revisionId };
+            });
+
+            const cases: [entityName: string, primaryKey: string, entityId: string, column: string][] = [
+                ["notes", "noteId", noteId, "title"],
+                ["attributes", "attributeId", attributeId, "value"],
+                ["attachments", "attachmentId", attachmentId, "title"],
+                ["revisions", "revisionId", revisionId, "title"],
+                ["etapi_tokens", "etapiTokenId", "su_token", "name"],
+                ["recent_notes", "noteId", noteId, "notePath"],
+                ["options", "name", "suGenuineOption", "value"]
+            ];
+
+            apply(cases.map(([entityName, primaryKey, entityId, column]) => {
+                const row = getSql().getRow<EntityRow>(`SELECT * FROM ${entityName} WHERE ${primaryKey} = ?`, [entityId]);
+                return { entityChange: buildEC({ entityName, entityId, hash: "changed" }), entity: { ...row, [column]: "after" } as EntityRow };
+            }));
+
+            for (const [entityName, primaryKey, entityId, column] of cases) {
+                expect(getSql().getValue(`SELECT ${column} FROM ${entityName} WHERE ${primaryKey} = ?`, [entityId]), entityName).toBe("after");
+            }
+        });
+    });
 });
+
+function entityChangeCount(entityName: string, entityId?: string): number {
+    return entityId === undefined
+        ? getSql().getValue<number>("SELECT COUNT(*) FROM entity_changes WHERE entityName = ?", [entityName]) ?? 0
+        : getSql().getValue<number>("SELECT COUNT(*) FROM entity_changes WHERE entityName = ? AND entityId = ?", [entityName, entityId]) ?? 0;
+}
 
 function localChangeId(entityName: string, entityId: string): string {
     return getSql().getValue<string>("SELECT changeId FROM entity_changes WHERE entityName = ? AND entityId = ?", [entityName, entityId]) ?? "";
@@ -324,7 +466,7 @@ function requeuedSince(id: number, entityName: string, entityId: string): boolea
     return !!getSql().getValue("SELECT 1 FROM entity_changes WHERE entityName = ? AND entityId = ? AND id > ?", [entityName, entityId, id]);
 }
 
-function blobRow(blobId: string, content: string): EntityRow {
+function blobRow(blobId: string, content: string | null): EntityRow {
     const now = dateUtils.utcNowDateTime();
     return { blobId, content, dateModified: now, utcDateModified: now } as unknown as EntityRow;
 }

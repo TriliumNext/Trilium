@@ -115,6 +115,23 @@ describe("froca_updater - note changes", () => {
         expect(loadResults.isNoteContentReloaded(note.noteId)).toBeTruthy();
     });
 
+    it("tells a change of the note's type from a change of its content alone", async () => {
+        const note = buildNote({ title: "Review" });
+        note.blobId = "first";
+        const row = { noteId: note.noteId, title: "Review", isProtected: false, type: "text", mime: "text/html" };
+
+        await process([ec({ entityId: note.noteId, componentId: "editor", entity: { ...row, blobId: "second" } as any })]);
+        const saved = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(saved.isNoteContentReloaded(note.noteId)).toBeTruthy();
+        expect(saved.hasNotePropertiesChanged(note.noteId)).toBe(false);
+
+        await process([ec({ entityId: note.noteId, componentId: "client", entity: {
+            ...row, type: "file", mime: "application/pdf", blobId: "third"
+        } as any })]);
+        const converted = triggerSpy.mock.calls[1][1].loadResults as LoadResults;
+        expect(converted.hasNotePropertiesChanged(note.noteId)).toBe(true);
+    });
+
     it("does not register content change when protection status changed", async () => {
         const note = buildNote({ title: "Prot" });
         note.blobId = "oldBlob";
@@ -865,5 +882,46 @@ describe("froca_updater - note images", () => {
 
         expect(triggerSpy).not.toHaveBeenCalled();
         expect(getNoteImageSourceToLoad(src)).not.toBe(before);
+    });
+});
+
+describe("froca_updater - downloaded blobs", () => {
+    it("reloads the content of the notes and attachments that hold a downloaded blob", async () => {
+        const holder = buildNote({ title: "BlobHolder" });
+        const other = buildNote({ title: "OtherBlob" });
+        holder.blobId = "downloadedBlob";
+        const att = new FAttachment(froca, {
+            attachmentId: "att-downloaded",
+            ownerId: other.noteId,
+            role: "file",
+            mime: "application/pdf",
+            title: "a.pdf",
+            blobId: "downloadedBlob",
+            dateModified: "",
+            utcDateModified: "",
+            utcDateScheduledForErasureSince: "",
+            contentLength: 0
+        });
+        const cached = Promise.resolve(null);
+        froca.blobPromises[`notes-${holder.noteId}`] = cached;
+        froca.blobPromises[`notes-${other.noteId}`] = cached;
+        froca.blobPromises[`attachments-${att.attachmentId}`] = cached;
+
+        await frocaUpdater.processDownloadedBlob("downloadedBlob");
+
+        expect(Object.keys(froca.blobPromises)).not.toContain(`notes-${holder.noteId}`);
+        expect(Object.keys(froca.blobPromises)).not.toContain(`attachments-${att.attachmentId}`);
+        expect(froca.blobPromises[`notes-${other.noteId}`]).toBe(cached);
+        expect(triggerSpy).toHaveBeenCalledOnce();
+        const loadResults = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(loadResults.isNoteContentReloaded(holder.noteId, "anyComponent")).toBeTruthy();
+        expect(loadResults.isNoteContentReloaded(other.noteId, "anyComponent")).toBeFalsy();
+        delete froca.attachments[att.attachmentId];
+    });
+
+    it("sends no event for a blob no loaded note holds", async () => {
+        await frocaUpdater.processDownloadedBlob("unknownBlob");
+
+        expect(triggerSpy).not.toHaveBeenCalled();
     });
 });

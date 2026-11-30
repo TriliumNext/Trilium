@@ -107,6 +107,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "hidePromotedAttributes", valueType: "boolean" },
     { type: "label", name: "readOnly", valueType: "boolean" },
     { type: "label", name: "autoReadOnlyDisabled", valueType: "boolean" },
+    // Turns Vim mode on or off in a text note, whatever the option of the device says.
+    { type: "label", name: "vimMode", valueType: "select", selectOptions: [ "true", "false" ] },
     { type: "label", name: "cssClass", valueType: "text" },
     { type: "label", name: "iconClass", valueType: "text" },
     { type: "label", name: "keyboardShortcut", valueType: "text" },
@@ -147,6 +149,10 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapRootNoteId", valueType: "text" },
     { type: "label", name: "mapExcludeRelation", valueType: "text" },
     { type: "label", name: "mapIncludeRelation", valueType: "text" },
+    // How many relations the link map follows away from its root, 1 to 5.
+    { type: "label", name: "mapDepth", valueType: "number", hasUserValue: true },
+    // Draws the note map however many notes it holds, without the warning shown above 4,000.
+    { type: "label", name: "mapShowAllNotes", valueType: "boolean" },
     // Keeps a note out of the note map -- unless the map is rooted at it, which journals rely on.
     { type: "label", name: "excludeFromNoteMap", valueType: "boolean" },
     { type: "label", name: "excludeFromLlm", valueType: "boolean" },
@@ -400,6 +406,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "relation", name: "monthTemplate" },
     { type: "relation", name: "quarterTemplate" },
     { type: "relation", name: "yearTemplate" },
+    // The Word document whose styles, headers, footers and page setup a note exported as DOCX takes.
+    { type: "relation", name: "docxTemplate" },
     { type: "relation", name: "widget", isDangerous: true },
     { type: "relation", name: "renderNote", isDangerous: true },
     { type: "relation", name: "searchScript", isDangerous: true },

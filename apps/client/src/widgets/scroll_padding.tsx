@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import options from "../services/options";
-import { useIsNoteReadOnly, useNoteContext } from "./react/hooks";
+import { useIsNoteReadOnly, useNoteContext } from "./react/hooks/note_context";
 
 export default function ScrollPadding() {
     const { note, noteContext, parentComponent, ntxId, viewScope } = useNoteContext();
@@ -16,6 +16,7 @@ export default function ScrollPadding() {
         && note?.isContentAvailable()
         && !note?.isTriliumSqlite()
         && !note?.isMarkdown()
+        && !note?.isHandwriting()
         && !note?.isIconPack()
         && isReadOnly === false
         && !options.is("databaseReadonly");

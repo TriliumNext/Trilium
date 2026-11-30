@@ -1,6 +1,7 @@
 import { getCrypto } from "../encryption/crypto.js";
 
 const utf8Decoder = new TextDecoder("utf-8");
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const utf8Encoder = new TextEncoder();
 
 export function concat2(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -17,6 +18,16 @@ export function concat2(a: Uint8Array, b: Uint8Array): Uint8Array {
  */
 export function encodeBase64(stringOrBuffer: string | Uint8Array): string {
     return getCrypto().base64Encode(wrapStringOrBuffer(stringOrBuffer));
+}
+
+/**
+ * Decodes a standard base64 string, or returns `undefined` for one that is not. Node decodes
+ * malformed base64 where `atob()` throws, so data from a file is checked before it is decoded.
+ */
+export function decodeStrictBase64(base64: string): Uint8Array | undefined {
+    // A grouped repetition overflows the stack on the pixels of a large image, so the length is checked apart.
+    if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return undefined;
+    return decodeBase64(base64);
 }
 
 /** Decodes a standard base64 string into raw bytes via the active crypto provider. */
@@ -47,6 +58,23 @@ export function decodeUtf8(stringOrBuffer: string | Uint8Array) {
 
 export function encodeUtf8(string: string | Uint8Array) {
     return utf8Encoder.encode(unwrapStringOrBuffer(string));
+}
+
+/** Encodes `text` as UTF-8 into `target`, which must hold `3 * text.length` bytes, and returns the byte count. */
+export function encodeUtf8Into(text: string, target: Uint8Array): number {
+    return utf8Encoder.encodeInto(text, target).written;
+}
+
+/**
+ * Decodes `bytes` as UTF-8, or returns `null` when they are not valid UTF-8. A byte order mark
+ * stays in the text, so encoding the text again gives back the same bytes.
+ */
+export function decodeStrictUtf8(bytes: Uint8Array): string | null {
+    try {
+        return strictUtf8Decoder.decode(bytes);
+    } catch {
+        return null;
+    }
 }
 
 /**

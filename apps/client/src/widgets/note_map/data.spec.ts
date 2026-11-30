@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import server from "../../services/server";
 import { dropUnlinkedNotes, loadNotesAndRelations } from "./data";
 
+const FILTERS = { excludeRelations: [], includeRelations: [], depth: 2 };
+
 describe("loadNotesAndRelations", () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -26,7 +28,8 @@ describe("loadNotesAndRelations", () => {
 
     it("reads the notes and gathers the relations running between each pair into one", async () => {
         answerWith(response);
-        const { nodes, links, noteIdToSizeMap } = await loadNotesAndRelations("root", [], [], "link");
+        const { nodes, links, noteIdToSizeMap } = await loadNotesAndRelations("root", FILTERS, "link");
+        expect(server.post).toHaveBeenCalledWith("note-map/root/link", FILTERS);
 
         expect(nodes).toEqual([
             { id: "root", name: "Root", type: "text", color: null, icon: "bx bx-home" },
@@ -45,13 +48,13 @@ describe("loadNotesAndRelations", () => {
 
     it("drops the notes nothing links to only where it is asked to, and only from a link map", async () => {
         answerWith(response);
-        const linkMap = await loadNotesAndRelations("root", [], [], "link", true);
+        const linkMap = await loadNotesAndRelations("root", FILTERS, "link", true);
         expect(linkMap.nodes.map((node) => node.id)).toEqual([ "root", "linked" ]);
 
         // A tree map links every note to its parent, so it has no unlinked notes to speak of — and is
         // sized by what hangs off each note rather than by what points at it.
         answerWith(response);
-        const treeMap = await loadNotesAndRelations("root", [], [], "tree", true);
+        const treeMap = await loadNotesAndRelations("root", FILTERS, "tree", true);
         expect(treeMap.nodes.map((node) => node.id)).toEqual([ "root", "linked", "loose" ]);
         expect(treeMap.noteIdToSizeMap).toEqual({ root: 4 + 1 + Math.round(Math.log(4) / Math.log(1.5)), linked: 4 });
     });

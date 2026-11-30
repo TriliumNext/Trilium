@@ -1,6 +1,13 @@
 name: Mobile
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/mobile.yml"
+      - ".github/actions/build-mobile/**"
   pull_request:
     paths:
       - "apps/mobile/**"

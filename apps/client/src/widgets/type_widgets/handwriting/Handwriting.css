@@ -1,0 +1,385 @@
+.handwriting-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+
+    &.handwriting-page-fullscreen {
+        position: fixed;
+        inset: 0;
+        /* Above the panes of the app and below Bootstrap's modal backdrop (1050). */
+        z-index: 1040;
+    }
+
+    .handwriting-surface.light-paper,
+    &:has(> .handwriting-surface.light-paper) .handwriting-text-layer {
+        --main-background-color: white;
+        --main-text-color: black;
+        --main-border-color: #dbdbdb;
+        --note-list-view-content-background: #b1b1b133;
+        color-scheme: light;
+    }
+
+    .handwriting-surface {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        color: var(--main-text-color);
+        background-color: var(--main-background-color);
+        cursor: crosshair;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+
+        /* The ring is as wide as the eraser, whose radius is `ERASER_RADIUS` in ink_surface.ts. */
+        &[data-tool="eraser"] {
+            cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='%23e53935' fill-opacity='0.25' stroke='white' stroke-width='3'/%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23e53935' stroke-width='1.5'/%3E%3C/svg%3E") 10 10, cell;
+        }
+
+        &[data-tool="pan"] {
+            cursor: grab;
+        }
+
+        &[data-tool="select"] {
+            cursor: default;
+        }
+
+        &[data-tool="text"] {
+            cursor: text;
+        }
+
+        .handwriting-selection-box {
+            position: absolute;
+            outline: 2px solid var(--main-link-color, #4d99e6);
+            pointer-events: none;
+
+            &[hidden] {
+                display: none;
+            }
+
+            .handwriting-box-bar {
+                left: 12px;
+                pointer-events: auto;
+            }
+        }
+
+        .handwriting-selection-picture {
+            position: absolute;
+            pointer-events: none;
+        }
+
+        .handwriting-lasso {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+            pointer-events: none;
+
+            &[hidden] {
+                display: none;
+            }
+
+            path {
+                fill: color-mix(in srgb, var(--main-link-color, #4d99e6) 6%, transparent);
+                stroke: var(--main-link-color, #4d99e6);
+                stroke-width: 1.5px;
+                stroke-dasharray: 6 4;
+                stroke-linejoin: round;
+                animation: handwriting-lasso-ants 0.5s linear infinite;
+            }
+        }
+
+        .handwriting-selection-handle {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            margin: -7px;
+            border: 2px solid var(--main-link-color, #4d99e6);
+            border-radius: 50%;
+            background-color: var(--main-background-color);
+            pointer-events: auto;
+
+            &::after {
+                content: "";
+                position: absolute;
+                inset: -10px;
+            }
+
+            &[data-handle="nw"] {
+                top: 0;
+                left: 0;
+                cursor: nwse-resize;
+            }
+
+            &[data-handle="ne"] {
+                top: 0;
+                right: 0;
+                cursor: nesw-resize;
+            }
+
+            &[data-handle="sw"] {
+                bottom: 0;
+                left: 0;
+                cursor: nesw-resize;
+            }
+
+            &[data-handle="se"] {
+                right: 0;
+                bottom: 0;
+                cursor: nwse-resize;
+            }
+        }
+
+        /* Drawn as the eraser's cursor above, 8px being `ERASER_RADIUS` in ink_surface.ts. */
+        .handwriting-eraser-ring {
+            position: absolute;
+            top: -8px;
+            left: -8px;
+            width: 16px;
+            height: 16px;
+            border: 1.5px solid #e53935;
+            border-radius: 50%;
+            background-color: rgb(229 57 53 / 25%);
+            box-shadow: 0 0 0 1px white, inset 0 0 0 1px white;
+            pointer-events: none;
+
+            &[hidden] {
+                display: none;
+            }
+        }
+
+        .handwriting-live-layer,
+        canvas:not(.handwriting-box-host canvas) {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .handwriting-tiles {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .handwriting-tile-generation {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 0;
+            height: 0;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
+        /* iOS WebKit shows the newest pixels of a transparent canvas blurred until the next frames. */
+        body.ios & .handwriting-live-layer canvas:last-child {
+            background-color: rgb(0 0 0 / 0.4%);
+        }
+    }
+
+    &:focus {
+        outline: none;
+    }
+
+    .handwriting-text-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 0;
+        height: 0;
+        transform-origin: 0 0;
+        pointer-events: none;
+    }
+
+    .handwriting-text-box {
+        position: absolute;
+        box-sizing: border-box;
+        padding: 4px 8px;
+        color: var(--main-text-color);
+        pointer-events: none;
+
+        &.interactive {
+            outline: 1px dashed var(--main-border-color);
+            cursor: default;
+            pointer-events: auto;
+        }
+
+        &.selected {
+            outline: 2px solid var(--main-link-color, #4d99e6);
+        }
+
+        &.editing {
+            background-color: var(--main-background-color);
+            cursor: text;
+        }
+
+        &.sized {
+            --ck-content-font-size: 1em;
+            --ck-content-line-height: 1.25;
+
+            .ck-content,
+            .ck.ck-editor__editable_inline {
+                font-size: 1em;
+                line-height: 1.25;
+            }
+
+            :is(.ck-content, .ck.ck-editor__editable_inline) p {
+                margin-block: 0;
+            }
+
+            :root & .ck-content figure.table:not(.layout-table) {
+                margin-inline-start: calc(-0.4em - 1px);
+            }
+
+            .ck-content :is(td, th) {
+                vertical-align: top;
+            }
+
+            .handwriting-box-bar {
+                font-size: var(--bs-body-font-size, 1rem);
+            }
+        }
+
+        .handwriting-text-preview {
+            user-select: none;
+
+            span.math-tex:not(:has(.katex)) {
+                visibility: hidden;
+            }
+
+            &.empty {
+                opacity: 0.5;
+            }
+
+            > .ck-content > :first-child {
+                margin-top: 0;
+            }
+
+            > .ck-content > :last-child {
+                margin-bottom: 0;
+            }
+        }
+
+        :root & .ck-content figure.table:not(.layout-table, [style*="width"]) {
+            width: fit-content;
+            margin-inline: 0;
+        }
+
+        .ck.ck-editor__editable_inline {
+            padding: 0;
+            border-width: 0;
+            box-shadow: none;
+            overflow: visible;
+        }
+
+        .ck.ck-editor__editable_inline > :first-child,
+        :root & .ck.ck-editor__editable_inline > .ck-widget.ck-widget_with-selection-handle:first-child {
+            margin-top: 0;
+        }
+
+        .ck.ck-editor__editable_inline > :last-child {
+            margin-bottom: 0;
+        }
+
+        .handwriting-text-editor-host.pending {
+            position: absolute;
+            inset: 4px 8px auto;
+            visibility: hidden;
+        }
+
+        .handwriting-text-box-resize {
+            position: absolute;
+            top: 0;
+            right: -6px;
+            bottom: 0;
+            width: 12px;
+            cursor: ew-resize;
+            touch-action: none;
+        }
+    }
+
+    .handwriting-box-bar {
+        position: absolute;
+        bottom: 100%;
+        left: -2px;
+        padding-bottom: 4px;
+        cursor: move;
+        touch-action: none;
+
+        .handwriting-box-grip {
+            display: inline-flex;
+            align-items: center;
+            padding-inline: 6px;
+            border-start-start-radius: var(--_overlay-radius);
+            border-end-start-radius: var(--_overlay-radius);
+            color: var(--_overlay-ink);
+            background-color: var(--_overlay-surface);
+        }
+
+        button {
+            cursor: pointer;
+        }
+    }
+
+    .handwriting-zoom {
+        --overlay-group-inset: 12px;
+    }
+
+    .handwriting-bottom-start {
+        --handwriting-bottom-start-bottom: calc(12px + var(--note-bottom-inset, 0px));
+
+        position: absolute;
+        bottom: var(--handwriting-bottom-start-bottom);
+        inset-inline-start: 12px;
+        display: flex;
+        gap: 8px;
+    }
+
+    .handwriting-page-counter {
+        justify-content: center;
+        min-width: 4em;
+        padding-inline: 0.5em;
+        font-size: var(--overlay-button-text-size, 14px);
+        font-variant-numeric: tabular-nums;
+    }
+
+    &:fullscreen,
+    &.handwriting-page-fullscreen {
+        .handwriting-zoom {
+            --overlay-group-inset-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+        }
+
+        .handwriting-bottom-start {
+            --handwriting-bottom-start-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+        }
+    }
+}
+
+@keyframes handwriting-lasso-ants {
+    to {
+        stroke-dashoffset: -10;
+    }
+}
+
+.handwriting-container {
+    .handwriting-technical-info {
+        @media (max-width: 991px) {
+            top: 68px;
+        }
+    }
+
+    &:fullscreen,
+    &.handwriting-page-fullscreen {
+        .handwriting-technical-info {
+            top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+
+            @media (max-width: 991px) {
+                top: calc(68px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+            }
+        }
+    }
+}

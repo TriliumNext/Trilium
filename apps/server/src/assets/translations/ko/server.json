@@ -86,7 +86,7 @@
     "quick-search-title": "빠른 검색",
     "protected-session-title": "보호된 세션",
     "sync-status-title": "동기화 상태",
-    "settings-title": "설정",
+    "settings-title": "옵션",
     "options-title": "옵션",
     "appearance-title": "화면 모양",
     "shortcuts-title": "단축키",
@@ -344,12 +344,14 @@
   },
   "note_conversion": {
     "revision_before_markdown": "Markdown으로 변환하기 전",
-    "revision_before_text": "텍스트 노트로 변환하기 전"
+    "revision_before_text": "텍스트 노트로 변환하기 전",
+    "revision_before_handwriting": "손글씨 노트로 변환하기 전"
   },
   "backend_log": {
     "log-does-not-exist": "백엔드 로그 파일 '{{ fileName }}'은 아직 존재하지 않습니다.",
     "reading-log-failed": "백엔드 로그 파일 '{{ fileName }}'을(를) 읽지 못했습니다.",
-    "log-file-unavailable": "로그 파일을 열 수 없어 메모리에 보관된 가장 최근 항목만 표시됩니다. Trilium은 계속 로그 파일 열기를 시도하며, 열 수 있게 되면 이 항목들을 파일에 기록합니다."
+    "log-file-unavailable": "로그 파일을 열 수 없어 메모리에 보관된 가장 최근 항목만 표시됩니다. Trilium은 계속 로그 파일 열기를 시도하며, 열 수 있게 되면 이 항목들을 파일에 기록합니다.",
+    "earlier-entries-omitted": "이 로그는 너무 길어 전체 내용을 표시할 수 없으므로 처음 {{size}} MiB가 생략되었습니다. 전체 로그는{{fileName}}파일에 저장되어 있습니다."
   },
   "content_renderer": {
     "note-cannot-be-displayed": "이 노트 유형은 표시할 수 없습니다.",
@@ -608,5 +610,19 @@
   "open_custom": {
     "choose_application": "파일을 열 애플리케이션을 선택하세요.",
     "applications_filter": "애플리케이션"
+  },
+  "open-executable-dialog": {
+    "title": "프로그램 열기",
+    "message": "\"{{- name}}\" 여시겠습니까?",
+    "detail": "{{- path}}\n\n이 파일은 컴퓨터에서 프로그램을 실행할 수 있습니다. 직접 만든 링크이고 해당 파일을 신뢰할 수 있는 경우에만 여세요.",
+    "cancel": "취소",
+    "open": "열기"
+  },
+  "revisions": {
+    "draft_description": "저장되지 않은 변경 사항",
+    "fragment_description": "발췌 부분의 저장되지 않은 변경 사항"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}} (주석)"
   }
 }

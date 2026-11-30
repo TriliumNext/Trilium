@@ -1,6 +1,6 @@
 {
   "name": "@triliumnext/desktop",
-  "version": "0.107.0",
+  "version": "0.108.0",
   "description": "Build your personal knowledge base with Trilium Notes",
   "private": true,
   "main": "src/main.ts",
@@ -23,7 +23,7 @@
     "electron-forge:start": "pnpm build && electron-forge start dist",
     "flathub:build": "tsx ../../scripts/flatpak/build-local.mts",
     "flathub:start": "flatpak run org.triliumnotes.Trilium.Test",
-    "e2e": "pnpm build && cross-env TRILIUM_INTEGRATION_TEST=memory-no-store TRILIUM_PORT=8082 TRILIUM_DATA_DIR=data-e2e TRILIUM_ELECTRON_DATA_DIR=data-e2e-electron-8082 ELECTRON_IS_DEV=0 playwright test",
+    "e2e": "pnpm build && playwright test",
     "generate-setup-banners": "tsx electron-forge/setup-icon/generate/generate.mts",
     "generate-dmg-background": "tsx electron-forge/dmg-background/generate.mts",
     "generate-dmg-icon": "tsx electron-forge/dmg-icon/generate.mts",
@@ -32,10 +32,10 @@
     "test": "vitest --config vitest.config.mts"
   },
   "dependencies": {
-    "better-sqlite3": "13.0.3",
+    "better-sqlite3": "13.2.0",
     "electron-debug": "5.0.0",
     "electron-dl": "5.0.0",
-    "sherpa-onnx-node": "2.0.1"
+    "sherpa-onnx-node": "2.0.3"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.0.1",
@@ -52,7 +52,7 @@
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*",
     "@types/pngjs": "6.0.5",
-    "electron": "45.2.3",
+    "electron": "45.5.0",
     "gifenc": "1.0.3",
     "node-mocks-http": "1.18.1",
     "pngjs": "7.0.0"

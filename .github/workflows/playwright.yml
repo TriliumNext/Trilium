@@ -198,3 +198,36 @@ jobs:
         with:
           name: standalone e2e report ${{ matrix.name }}
           path: apps/standalone/test-output
+
+  e2e-desktop:
+    runs-on: ubuntu-26.04
+    name: Desktop E2E tests on linux-x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Electron's system libraries
+        run: pnpm exec playwright install-deps chromium
+
+      - name: Download Electron
+        run: pnpm --filter desktop exec node -e "require('electron')"
+
+      - name: Desktop end-to-end tests
+        run: xvfb-run --auto-servernum pnpm --filter desktop e2e
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop e2e report
+          path: apps/desktop/test-output

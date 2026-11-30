@@ -1,15 +1,19 @@
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type NoteContext from "../../components/note_context";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import froca from "../../services/froca";
+import note_create from "../../services/note_create";
 import protectedSessionHolder from "../../services/protected_session_holder";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { preloadDropdownPopups } from "../react/Dropdown";
 import {
-    BreadcrumbNoteTitle, BreadcrumbSeparator, buildChildNoteItems, noteTitleHtml
+    BreadcrumbNoteTitle, BreadcrumbSeparator, buildChildNoteItems
 } from "./Breadcrumb";
+
+beforeAll(() => preloadDropdownPopups());
 
 vi.mock("../../services/i18n", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../services/i18n")>()),
@@ -127,25 +131,6 @@ describe("BreadcrumbSeparator", () => {
     });
 });
 
-describe("noteTitleHtml", () => {
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
-
-    it("escapes the title, and reads Protected with a lock while the session is locked", () => {
-        const note = buildNote({ title: "R&D <b>" });
-        expect(noteTitleHtml(note)).toBe("R&amp;D &lt;b&gt;");
-
-        note.isProtected = true;
-        const lock = `<span class="bx bx-lock-alt protected-icon tn-icon"></span>`;
-        vi.spyOn(protectedSessionHolder, "isProtectedSessionAvailable").mockReturnValue(true);
-        expect(noteTitleHtml(note)).toBe(`R&amp;D &lt;b&gt;${lock}`);
-        vi.spyOn(protectedSessionHolder, "isProtectedSessionAvailable").mockReturnValue(false);
-        const locked = `<span class="protected-title">protected_session.locked_note_title</span>`;
-        expect(noteTitleHtml(note)).toBe(`${locked}${lock}`);
-    });
-});
-
 describe("buildChildNoteItems", () => {
     const children = () => [
         buildNote({ id: "_hidden", title: "Hidden" }),
@@ -184,6 +169,20 @@ describe("buildChildNoteItems", () => {
             }),
             expect.objectContaining({ title: "R&amp;D", titleIcon: undefined })
         ]);
+        vi.restoreAllMocks();
+    });
+
+    it("creates the new note protected when the note before the separator is", () => {
+        const createNote = vi.spyOn(note_create, "createNote").mockResolvedValue({ note: null, branch: undefined });
+        const parent = buildNote({ id: "lockedParent", title: "Locked" });
+        parent.isProtected = true;
+        for (const [ notePath, isProtected ] of [ [ "root/lockedParent", true ], [ "root/parent", false ] ] as const) {
+            const items = buildChildNoteItems([], { notePath, noteContext: undefined, hideArchivedNotes: false });
+            const create = items.at(-1) as MenuCommandItem<unknown>;
+            expect(create.title).toBe("breadcrumb.create_new_note");
+            create.handler?.(create, new MouseEvent("click"));
+            expect(createNote).toHaveBeenLastCalledWith(notePath, { activate: true, isProtected });
+        }
         vi.restoreAllMocks();
     });
 
