@@ -1,0 +1,216 @@
+/**
+ * @module
+ * What the end-to-end specs of a plugin import from `@triliumnext/plugin-sdk/test`: the `test`
+ * and `expect` of Playwright, with a `trilium` fixture that drives the Trilium instance which
+ * `trilium-plugin test` starts with the plugin installed.
+ *
+ * The fixture owns the selectors of the app, so that a spec names what it means (the preview,
+ * the source editor) and survives a change to Trilium's markup.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { type APIRequestContext, expect, type Locator, type Page, test as base } from "@playwright/test";
+import {
+    parsePluginManifest, PLUGIN_MANIFEST_FILE, type PluginManifest
+} from "@triliumnext/commons/src/lib/plugin_manifest.ts";
+
+export { expect };
+export type { Locator, Page };
+
+export interface NewNote {
+    /** The title of the note. Defaults to a title that no other note of the run has. */
+    title?: string;
+    content?: string;
+    /** One of the MIME types of the manifest. Defaults to the first note type of the plugin. */
+    mime?: string;
+}
+
+export interface CreatedNote {
+    noteId: string;
+    title: string;
+}
+
+/** A page size and its margins, in CSS pixels. */
+export interface Paper {
+    width: number;
+    height: number;
+    margin: number;
+}
+
+/** A4 with the 2 cm margins that Trilium prints with, at 96 pixels per inch. */
+export const A4: Paper = { width: 210 / 25.4 * 96, height: 297 / 25.4 * 96, margin: 20 / 25.4 * 96 };
+
+/** Drives the Trilium instance that holds the plugin under test. */
+export class Trilium {
+    /** The manifest of the plugin under test. */
+    readonly manifest: PluginManifest;
+    /** The note that the app shows. */
+    readonly note: Locator;
+    /** The text of the source editor of a note that uses the split editor. */
+    readonly source: Locator;
+    /** The picture in the preview of a note that uses the split editor. */
+    readonly preview: Locator;
+    /** What a `print` export drew, on the print page. */
+    readonly printout: Locator;
+
+    private noteCount = 0;
+
+    constructor(readonly page: Page, private readonly request: APIRequestContext) {
+        this.manifest = parsePluginManifest(JSON.parse(readFileSync(join(PLUGIN_DIR, PLUGIN_MANIFEST_FILE), "utf8")));
+        this.note = page.locator(".note-split:not(.hidden-ext) .note-detail");
+        this.source = this.note.locator(".note-detail-split-editor .cm-content");
+        this.preview = this.note.locator(".svg-preview-root .render-container");
+        this.printout = page.locator("body > div > main");
+    }
+
+    /** Creates a note under the root note, of the first note type of the plugin unless `mime` names another. */
+    async createNote({ title, content = "", mime }: NewNote = {}): Promise<CreatedNote> {
+        const noteTitle = title ?? `${this.manifest.name} ${Date.now()}-${++this.noteCount}`;
+        const response = await this.request.post("/etapi/create-note", {
+            data: {
+                parentNoteId: "root",
+                title: noteTitle,
+                type: "plugin",
+                mime: mime ?? this.manifest.noteTypes?.[0]?.mime,
+                content
+            }
+        });
+        expect(response.status(), await response.text()).toBe(201);
+        const { note } = await response.json() as { note: { noteId: string } };
+        return { noteId: note.noteId, title: noteTitle };
+    }
+
+    /** Opens the app on a note and waits until the note is shown. */
+    async openNote({ noteId }: CreatedNote) {
+        await this.page.goto(`/#root/${noteId}`);
+        await expect(this.note.locator(".note-detail-plugin.visible")).toBeVisible({ timeout: 60_000 });
+    }
+
+    /** The icon of the open note, next to its title. Its class is the icon of the note. */
+    get noteIcon() {
+        return this.page.locator(".note-split:not(.hidden-ext) .title-row .note-icon");
+    }
+
+    /**
+     * Opens the menu of the open note and returns its print entry, which has the class
+     * `disabled` for a note that cannot be printed.
+     */
+    async openPrintMenuItem() {
+        await this.page.locator(".note-split:not(.hidden-ext) .note-actions > button").click();
+        const item = this.page.locator(".tn-popup li.dropdown-item:has(.bx-printer)").first();
+        await expect(item).toBeVisible();
+        return item;
+    }
+
+    /** The button under an empty note that writes the sample of the given name to it. */
+    sample(name: string) {
+        return this.note.locator(".note-content-switcher").getByText(name, { exact: true });
+    }
+
+    /** The row of a note in the note tree. */
+    treeNote({ title }: CreatedNote) {
+        return this.page.locator(".tree-wrapper .fancytree-node", { hasText: title });
+    }
+
+    /** A button of the plugin over the preview, by the title that the plugin gave it. */
+    previewAction(title: string) {
+        return this.note.getByRole("button", { name: title, exact: true });
+    }
+
+    /** Replaces the content of the source editor by typing, as a user does. */
+    async typeSource(text: string) {
+        await this.source.click();
+        await this.page.keyboard.press("ControlOrMeta+a");
+        await this.page.keyboard.press("Delete");
+        await this.page.keyboard.insertText(text);
+    }
+
+    /**
+     * The picture that the note saved of itself, as SVG markup, once it has one. This is what
+     * note lists, tooltips and included notes show of the note.
+     */
+    async savedPicture({ noteId }: CreatedNote) {
+        let picture = "";
+        await expect(async () => {
+            const response = await this.request.get(`/api/images/${noteId}/picture.svg`);
+            expect(response.status()).toBe(200);
+            expect(response.headers()["content-type"]).toContain("image/svg+xml");
+            picture = await response.text();
+        }).toPass({ timeout: 15_000 });
+        return picture;
+    }
+
+    /**
+     * Opens the print page of a note, laid out as wide as the printable area of `paper`, and
+     * waits until Trilium would print it.
+     *
+     * @throws when the note fails to print, with the message that the user would see.
+     */
+    async openPrintPage({ noteId }: CreatedNote, paper: Paper = A4) {
+        await this.page.setViewportSize({
+            width: Math.round(paper.width - 2 * paper.margin),
+            height: Math.round(paper.height - 2 * paper.margin)
+        });
+        // From one print page to another only the fragment changes, which loads nothing.
+        await this.page.goto("about:blank");
+        await this.page.goto(`/?print#root/${noteId}`);
+        const report = await this.page.waitForFunction(
+            () => (window as unknown as { _noteReady?: { type: string, message?: string } })._noteReady,
+            undefined,
+            { timeout: 60_000 }
+        );
+        const { type, message } = await report.jsonValue() ?? { type: "error" };
+        if (type === "error") {
+            throw new Error(`The note failed to print: ${message}`);
+        }
+    }
+
+    /**
+     * The number of pages that the open print page takes when a page break falls only between
+     * two of `blocks` and never inside one. A print that takes more pages than this cut a block
+     * or left a page partly empty.
+     */
+    async countPagesWithoutCuts(blocks: Locator, paper: Paper = A4) {
+        const pageHeight = paper.height - 2 * paper.margin;
+        const { boxes, end } = await blocks.evaluateAll((elements) => ({
+            boxes: elements.map((element) => {
+                const { top, bottom } = element.getBoundingClientRect();
+                return { top: top + window.scrollY, bottom: bottom + window.scrollY };
+            }),
+            end: document.documentElement.scrollHeight
+        }));
+
+        // A block that does not fit on its page moves to the next one, with all that follows it.
+        let shift = 0;
+        let pageEnd = pageHeight;
+        for (const { top, bottom } of boxes) {
+            while (top + shift >= pageEnd) pageEnd += pageHeight;
+            if (bottom + shift > pageEnd && bottom - top <= pageHeight) {
+                shift = pageEnd - top;
+                pageEnd += pageHeight;
+            }
+        }
+        const lastBottom = Math.max(0, ...boxes.map(({ bottom }) => bottom));
+        return Math.max(1, Math.ceil((lastBottom + shift) / pageHeight));
+    }
+
+    /** Prints the open print page to PDF and returns the number of pages. */
+    async countPrintedPages(paper: Paper = A4) {
+        const pdf = await this.page.pdf({
+            width: `${paper.width}px`,
+            height: `${paper.height}px`,
+            margin: { top: `${paper.margin}px`, bottom: `${paper.margin}px`, left: `${paper.margin}px`, right: `${paper.margin}px` }
+        });
+        return pdf.toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+    }
+}
+
+const PLUGIN_DIR = process.env.TRILIUM_PLUGIN_DIR ?? process.cwd();
+
+export const test = base.extend<{ trilium: Trilium }>({
+    trilium: async ({ page, request }, use) => {
+        await use(new Trilium(page, request));
+    }
+});

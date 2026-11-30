@@ -1,11 +1,17 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { bundle } from "./bundle.ts";
 
 const pluginDir = resolve(process.argv[2] ?? ".");
-const dataDir = join(pluginDir, ".trilium-dev");
+// `trilium-plugin test` sets this: the instance then starts from an empty database on every run,
+// and holds the plugin as `build` makes it, without watching its sources.
+const isTestRun = !!process.env.TRILIUM_PLUGIN_TEST;
+const dataDir = join(pluginDir, isTestRun ? ".trilium-test" : ".trilium-dev");
 const port = process.env.TRILIUM_PORT ?? "37843";
+if (isTestRun) {
+    rmSync(dataDir, { recursive: true, force: true });
+}
 // Read before the server opens the database, which creates the file.
 const isFirstRun = !existsSync(join(dataDir, "document.db"));
 mkdirSync(dataDir, { recursive: true });
@@ -32,10 +38,14 @@ if (isFirstRun) {
 const { default: startTriliumServer } = await import("@triliumnext/server/src/www.js");
 await startTriliumServer();
 
-await bundle(pluginDir, true, async (manifest, pluginPackage) => {
+const succeeded = await bundle(pluginDir, !isTestRun, async (manifest, pluginPackage) => {
     await cls.init(() => installPlugin(pluginPackage));
     ws.reloadFrontend(`plugin '${manifest.id}' was rebuilt`);
     console.log(`Installed ${manifest.id} ${manifest.version}`);
 });
+
+if (!succeeded) {
+    process.exit(1);
+}
 
 console.log(`\nTrilium with the plugin is running at http://localhost:${port}\n`);

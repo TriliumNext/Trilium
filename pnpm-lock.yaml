@@ -1361,6 +1361,9 @@ importers:
 
   packages/plugin-sdk:
     dependencies:
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
       '@triliumnext/commons':
         specifier: workspace:*
         version: link:../commons

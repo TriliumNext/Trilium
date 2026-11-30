@@ -62,7 +62,8 @@ one of the pieces below over adding a new one.
 | Client loader | `apps/client/src/services/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, `Unsupported` is the placeholder |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
-| CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev instance) |
+| CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev` and `test`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev and test instance) |
+| Test toolkit | `packages/plugin-sdk/src/test/` | `index.ts` is `@triliumnext/plugin-sdk/test`: Playwright's `test` and `expect` with the `trilium` fixture. `playwright.config.ts` is the configuration `trilium-plugin test` runs with |
 | What a plugin imports | `packages/plugin-sdk/src/`, `tsconfig.plugin.json` | `index.ts` (types), `ui.ts` and `jsx-runtime.ts` (types of the UI runtime), the `tsconfig` a plugin extends |
 | Examples | `packages/plugin-sdk/examples/` | `hello-world` logs at startup, `hello-note-type` is a note type |
 
@@ -288,13 +289,55 @@ node packages/plugin-sdk/src/cli.ts <lint|build|dev> <plugin directory>
 - A change to core or server code needs the dev instance restarted. Client code is served by
   Vite and needs only a page reload.
 
+## End-to-end tests of a plugin
+
+A plugin is tested in a real browser against a real Trilium, because what breaks is the seam
+with the host (the bundle, the loader, the print page) and because a drawing library needs real
+layout: abcjs calls `getBBox()`, which happy-dom does not implement. There is no mocked UI
+runtime for component tests, on purpose: it would mock the part that changes.
+
+```bash
+pnpm test                      # in the plugin repository: trilium-plugin test
+pnpm test . print --headed     # arguments after the directory go to Playwright
+CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browsers cannot run
+```
+
+- `trilium-plugin test` starts `dev.ts` with `TRILIUM_PLUGIN_TEST`: an empty database in
+  `.trilium-test` on every run, the plugin built once as `build` makes it (minified, no watch),
+  port `TRILIUM_PORT` or 37844. The CLI waits until `GET /api/plugins` lists the plugin, since
+  the instance listens before it installs, then runs Playwright on the specs in `e2e/` with
+  `src/test/playwright.config.ts`, and stops the instance. The instance logs to
+  `test-output/server.log`; the report and traces of failed specs are in `test-output/` too.
+- A spec imports `test` and `expect` from `@triliumnext/plugin-sdk/test` and takes the
+  `trilium` fixture (`Trilium` in `src/test/index.ts`). **The fixture owns Trilium's selectors**;
+  a spec that needs a new part of the app gets a member there, not a selector of its own.
+  - `createNote({ content, mime, title })` goes through ETAPI, which needs no token on an
+    instance without authentication. `openNote()`, `treeNote()`, `noteIcon`.
+  - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
+    `savedPicture()` (polls the image route until the picture is saved).
+  - Printing: `openPrintMenuItem()`, `openPrintPage()` (sets the viewport to the printable
+    width of the paper and waits for `window._noteReady`; throws on a print error), `printout`,
+    `countPrintedPages()` (prints to PDF) and `countPagesWithoutCuts(blocks)`.
+- **A page break is not in the DOM.** To check that nothing is cut, compare the pages of the
+  PDF with `countPagesWithoutCuts()`, which packs the given blocks onto pages from their
+  positions. A box that cannot break (the inline block of abcjs) moves whole to the next page
+  and gives one page more.
+- From one print page to the next only the URL fragment changes, which loads nothing and
+  leaves the old `_noteReady`; `openPrintPage()` goes through `about:blank` for that reason.
+- The specs share one instance and one set of open tabs, so they run in one worker. Each spec
+  creates the notes it needs.
+- The plugin's `tsconfig.json` includes `e2e`, so `lint` typechecks the specs.
+- `../trilium-plugin-music-sheet/e2e` is the reference. Sound is not tested: playback
+  downloads a soundfont.
+- The examples in `packages/plugin-sdk/examples` have no specs yet.
+
 ## A plugin in its own repository
 
 `../trilium-plugin-music-sheet` is the reference. Its `package.json` depends on the SDK through
 `"@triliumnext/plugin-sdk": "link:../Notes/packages/plugin-sdk"`, which provides the
 `trilium-plugin` command, the API types and the schema path. Its `tsconfig.json` extends
 `@triliumnext/plugin-sdk/tsconfig.plugin.json`, which sets up JSX, and it has `typescript` as a
-dev dependency. `pnpm dev`, `pnpm build` and `pnpm lint` then work there. A library is added with `pnpm add` and an `import`; the build
+dev dependency. `pnpm dev`, `pnpm build`, `pnpm lint` and `pnpm test` then work there. A library is added with `pnpm add` and an `import`; the build
 inlines it. The link ties the repository to that relative path until the SDK is published.
 
 ## Traps already hit
@@ -338,8 +381,9 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 
 The loader takes the import function as a parameter, because happy-dom cannot import a blob URL.
 The CLI has no specs: run `lint`, `build` and a short `dev` on an example instead, then read
-`GET /api/plugins` on the dev instance. What a plugin renders is checked by the user in the
-browser.
+`GET /api/plugins` on the dev instance. What a plugin renders is covered by the plugin's own
+end-to-end specs (see "End-to-end tests of a plugin"), which also exercise the client side of
+the plugin system against a real instance.
 
 ## Not built yet
 

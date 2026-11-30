@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./ui": "./src/ui.ts",
     "./ui/jsx-runtime": "./src/jsx-runtime.ts",
+    "./test": "./src/test/index.ts",
     "./tsconfig.plugin.json": "./tsconfig.plugin.json",
     "./manifest.schema.json": "./manifest.schema.json"
   },
@@ -22,6 +23,7 @@
     "example:note-type:dev": "node src/cli.ts dev examples/hello-note-type"
   },
   "dependencies": {
+    "@playwright/test": "1.65.1",
     "@triliumnext/commons": "workspace:*",
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*",
