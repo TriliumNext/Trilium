@@ -275,7 +275,13 @@ that downloads the transcription models) fetches them when the user agrees to.
 - The draw.io sample never loads the editor from another server: Trilium works offline, and a
   remote editor is contacted before the user agreed to anything and is a second, unpinned
   version. Until the resource is installed the note shows a button that calls `download()`;
-  then it loads `<url>index.html` with `stealth=1`, so that the editor calls no other server.
+  then it loads `<url>index.html`. It does not pass `stealth=1`: measured on v32.7.10, the
+  editor served from the resource asks no other server for anything, at load or for shape
+  search, Mermaid, PNG and PDF export, and stealth only hides menu entries, among them
+  Insert > Template, which works from the local copy.
+  The entries of the Help menu that lead to the website of draw.io are hidden through the
+  configuration that the editor asks for with `configure=1`: `hideMenuItems` for the named
+  actions, and a `css` rule for the search of the online help, which has no name.
   Where the status is `unsupported` it says that the note cannot be edited there.
 - The dialog's main button is Download, or Verify when the archive is already in place and only
   its hash is checked, as after a copy by hand. `acceptResourceDownload()` of the test fixture
