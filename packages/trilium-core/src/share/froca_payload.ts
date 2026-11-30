@@ -159,7 +159,7 @@ export type IsVisibleNote = (noteId: string) => boolean;
 export function buildVisibleNoteMap(
     mapRoot: BNote,
     mapType: "tree" | "link",
-    filters: { excludeRelations: string[]; includeRelations: string[]; depth?: number },
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth: number },
     isVisible: IsVisibleNote
 ) {
     const map = mapType === "tree"

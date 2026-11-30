@@ -53,12 +53,12 @@ export function resolveShareThemeGroups(
 export function getNoteMapDataKey(
     mapRootNoteId: string,
     mapType: "tree" | "link",
-    filters: { excludeRelations: string[]; includeRelations: string[]; depth?: number }
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth: number }
 ) {
     const params = new URLSearchParams([
         ...[ ...filters.excludeRelations ].sort().map((name) => [ "exclude", name ]),
         ...[ ...filters.includeRelations ].sort().map((name) => [ "include", name ]),
-        ...(mapType === "link" && filters.depth !== undefined ? [ [ "depth", String(filters.depth) ] ] : [])
+        ...(mapType === "link" ? [ [ "depth", String(filters.depth) ] ] : [])
     ]);
     return `${mapRootNoteId}/${mapType}?${params}`;
 }

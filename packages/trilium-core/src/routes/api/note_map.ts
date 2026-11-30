@@ -2,7 +2,7 @@ import BAttribute from "../../becca/entities/battribute";
 import BNote from "../../becca/entities/bnote";
 import becca from "../../becca/becca";
 import {
-    type BacklinkCountResponse, type BacklinksResponse, DEFAULT_LINK_MAP_DEPTH, type NoteMapNote, toLinkMapDepth
+    type BacklinkCountResponse, type BacklinksResponse, type NoteMapNote, toLinkMapDepth
 } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
@@ -108,7 +108,7 @@ function getLinkMap(req: Request<{ noteId: string }>) {
  */
 export function buildLinkMap(
     mapRootNote: BNote,
-    filters: { excludeRelations: string[]; includeRelations: string[]; depth?: number },
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth: number },
     isCounted: (noteId: string) => boolean = () => true
 ) {
 
@@ -142,7 +142,7 @@ export function buildLinkMap(
         noteIds.delete(mapRootNote.noteId);
     }
 
-    for (const noteId of getNeighbors(mapRootNote, filters.depth ?? DEFAULT_LINK_MAP_DEPTH)) {
+    for (const noteId of getNeighbors(mapRootNote, filters.depth)) {
         noteIds.add(noteId);
     }
 
