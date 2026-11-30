@@ -1364,12 +1364,21 @@ importers:
       '@triliumnext/commons':
         specifier: workspace:*
         version: link:../commons
+      '@triliumnext/core':
+        specifier: workspace:*
+        version: link:../trilium-core
+      '@triliumnext/server':
+        specifier: workspace:*
+        version: link:../../apps/server
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
 
   packages/share-theme:
     dependencies:

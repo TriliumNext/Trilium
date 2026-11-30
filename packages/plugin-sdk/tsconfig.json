@@ -1,20 +1,18 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "noEmit": true,
     "allowImportingTsExtensions": true,
-    "outDir": "dist",
+    "moduleResolution": "bundler",
+    "module": "esnext",
     "types": [
-      "node"
-    ],
-    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
+      "node",
+      "vite/client"
+    ]
   },
   "include": [
-    "src/**/*.ts",
-    "examples/*/src/**/*.ts"
-  ],
-  "references": [
-    {
-      "path": "../commons"
-    }
+    "src",
+    "examples/*/src",
+    "../../apps/server/src/express.d.ts"
   ]
 }
