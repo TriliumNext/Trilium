@@ -96,7 +96,8 @@ export default class NoteWrapperWidget extends FlexContainer<BasicWidget> {
             `view-mode-${this.noteContext?.viewScope?.viewMode ?? "default"}`,
             note.getColorClass()
         );
-        if (isFullWidthNote(note) || this.isOpenedAttachmentFullWidth()) {
+        if (isFullWidthNote(note) || this.noteContext?.viewScope?.viewMode === "note-map"
+            || this.isOpenedAttachmentFullWidth()) {
             classes.push("full-content-width");
         }
         if (note.isOptions()) classes.push("options");
