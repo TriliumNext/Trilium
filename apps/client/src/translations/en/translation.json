@@ -2619,7 +2619,7 @@
     "note_is_always_editable": "Note is always editable, regardless of its length."
   },
   "note-map": {
-    "button-link-map": "Link Map",
+    "button-link-map": "Link map",
     "button-tree-map": "Tree map"
   },
   "tree-context-menu": {
