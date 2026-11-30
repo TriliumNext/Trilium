@@ -7,7 +7,7 @@ import { getSql } from "./sql/index.js";
 import ws from "./ws.js";
 import { default as eventService } from "./events.js";
 import entity_constructor from "../becca/entity_constructor.js";
-import { decodeBase64, decodeBase64Into } from "./utils/binary.js";
+import { decodeBase64, decodeBase64Into, encodeUtf8, encodeUtf8Into } from "./utils/binary.js";
 import dateUtils from "./utils/date.js";
 
 interface UpdateContext {
@@ -29,10 +29,11 @@ function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string)
         alreadyErased: 0
     };
 
-    for (const { entityChange, entity } of entityChanges) {
-        const changeAppliedAlready = entityChange.changeId && !!getSql().getValue("SELECT 1 FROM entity_changes WHERE changeId = ?", [entityChange.changeId]);
+    for (const { entityChange, entity, contentEncoding } of entityChanges) {
+        const localEC = getSql().getRow<EntityChange | undefined>(/*sql*/`SELECT * FROM entity_changes WHERE entityName = ? AND entityId = ?`, [entityChange.entityName, entityChange.entityId]);
 
-        if (changeAppliedAlready) {
+        // A change ID belongs to one change of one entity, so an applied change is on that entity's row.
+        if (entityChange.changeId && localEC?.changeId === entityChange.changeId) {
             updateContext.alreadyUpdated++;
 
             continue;
@@ -45,13 +46,13 @@ function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string)
             atLeastOnePullApplied = true;
         }
 
-        updateEntity(entityChange, entity, instanceId, updateContext);
+        updateEntity(entityChange, entity, localEC, instanceId, updateContext, contentEncoding);
     }
 
     logUpdateContext(updateContext);
 }
 
-function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, instanceId: string, updateContext: UpdateContext) {
+function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     if (!remoteEntityRow && remoteEC.entityName === "options") {
         return; // can be undefined for options with isSynced=false
     }
@@ -63,7 +64,7 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
 
     const updated = remoteEC.entityName === "note_reordering"
         ? updateNoteReordering(remoteEC, remoteEntityRow, instanceId)
-        : updateNormalEntity(remoteEC, remoteEntityRow, instanceId, updateContext);
+        : updateNormalEntity(remoteEC, remoteEntityRow, localEC, instanceId, updateContext, contentEncoding);
 
     if (updated) {
         // An erase carries no row, so becca learns of it as a deletion.
@@ -81,14 +82,13 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
     }
 }
 
-function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, instanceId: string, updateContext: UpdateContext) {
+function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     // A change dated later than now was written while a clock ran ahead, so its real age is
     // unknown: an incoming one is stored as now, and a local one loses the conflict.
     const now = dateUtils.utcNowDateTime();
     const remoteEC = incomingEC.utcDateChanged && incomingEC.utcDateChanged > now
         ? { ...incomingEC, utcDateChanged: now }
         : incomingEC;
-    const localEC = getSql().getRow<EntityChange | undefined>(/*sql*/`SELECT * FROM entity_changes WHERE entityName = ? AND entityId = ?`, [remoteEC.entityName, remoteEC.entityId]);
     const localECIsFromTheFuture = !!localEC?.utcDateChanged && localEC.utcDateChanged > now;
     const localECIsOlderOrSameAsRemote = localEC && (localECIsFromTheFuture
         || (localEC.utcDateChanged && remoteEC.utcDateChanged && localEC.utcDateChanged <= remoteEC.utcDateChanged));
@@ -114,7 +114,12 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 return false;
             }
 
-            preProcessContent(remoteEC, remoteEntityRow);
+            if (isStubOfLocalBlob(remoteEC, remoteEntityRow)) {
+                getLog().info(`Keeping the content of blob '${remoteEC.entityId}', which a synced change would have emptied.`);
+                return false;
+            }
+
+            preProcessContent(remoteEC, remoteEntityRow, contentEncoding);
 
             getSql().replace(remoteEC.entityName, remoteEntityRow);
 
@@ -148,6 +153,25 @@ function getColumns(entityName: string): Set<string> {
     return columns;
 }
 
+/**
+ * Whether a synced blob is a sync stub of a blob this instance holds with content. A `blobId` other
+ * than `EMPTY_BLOB_ID` never names empty content, so the stub came from a peer that has not
+ * downloaded the blob, and must not replace it.
+ */
+function isStubOfLocalBlob(remoteEC: EntityChange, remoteEntityRow: EntityRow) {
+    if (remoteEC.entityName !== "blobs") {
+        return false;
+    }
+
+    const content: unknown = remoteEntityRow.content;
+    const length = typeof content === "string" ? content.length : content instanceof Uint8Array ? content.byteLength : null;
+    if (length !== 0 || !blobService.isSyncStub(remoteEC.entityId, length)) {
+        return false;
+    }
+
+    return (getSql().getValue<number>("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ remoteEC.entityId ]) ?? 0) > 0;
+}
+
 const BLOB_OWNING_ENTITIES = new Set(["notes", "attachments", "revisions"]);
 
 /**
@@ -176,13 +200,15 @@ function requeueOwnBlobIfRemoteLacksIt(remoteEC: EntityChange, remoteEntityRow: 
     }
 }
 
-function preProcessContent(remoteEC: EntityChange, remoteEntityRow: EntityRow) {
+function preProcessContent(remoteEC: EntityChange, remoteEntityRow: EntityRow, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     if (remoteEC.entityName === "blobs" && remoteEntityRow.content !== null) {
         // we always use a Buffer object which is different from normal saving - there we use a simple string type for
         // "string notes". The problem is that in general, it's not possible to detect whether a blob content
         // is string note or note (syncs can arrive out of order)
         if (typeof remoteEntityRow.content === "string") {
-            remoteEntityRow.content = decodeBlobContent(remoteEntityRow.content);
+            remoteEntityRow.content = contentEncoding === "utf8"
+                ? encodeBlobText(remoteEntityRow.content)
+                : decodeBlobContent(remoteEntityRow.content);
 
             if (remoteEntityRow.content.byteLength === 0) {
                 // there seems to be a bug which causes empty buffer to be stored as NULL which is then picked up as inconsistency
@@ -234,6 +260,22 @@ function decodeBlobContent(base64: string): Uint8Array {
     }
 
     return blobDecodePool.subarray(0, written);
+}
+
+/** Encodes a pulled blob's content sent as text back to its UTF-8 bytes, into the pool of {@link decodeBlobContent}. */
+function encodeBlobText(text: string): Uint8Array {
+    // Upper bound of the encoded size: a UTF-16 code unit yields at most 3 bytes.
+    const maxBytes = text.length * 3;
+
+    if (maxBytes > BLOB_DECODE_POOL_MAX_BYTES) {
+        return encodeUtf8(text);
+    }
+
+    if (!blobDecodePool || blobDecodePool.length < maxBytes) {
+        blobDecodePool = new Uint8Array(maxBytes);
+    }
+
+    return blobDecodePool.subarray(0, encodeUtf8Into(text, blobDecodePool));
 }
 
 function updateNoteReordering(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, instanceId: string) {

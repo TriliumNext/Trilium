@@ -545,7 +545,9 @@ export function CurrentNoteActions({ notePath, onMoreActions }: {
                 noTooltipOnTouch
                 onClick={(e) => {
                     e.stopPropagation();
-                    if (notePath) note_create.createNote(notePath);
+                    if (!notePath) return;
+                    const isProtected = froca.getNoteFromCache(tree.getNoteIdFromUrl(notePath) ?? "")?.isProtected;
+                    note_create.createNote(notePath, { isProtected });
                 }}
             />
             <ActionButton

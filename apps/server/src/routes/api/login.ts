@@ -62,7 +62,9 @@ async function loginSync(req: Request) {
 
     return {
         instanceId: getInstanceId(),
-        maxEntityChangeId: sql.getValue("SELECT COALESCE(MAX(id), 0) FROM entity_changes WHERE isSynced = 1")
+        maxEntityChangeId: sql.getValue("SELECT COALESCE(MAX(id), 0) FROM entity_changes WHERE isSynced = 1"),
+        // A client pushes the content of a large blob ahead through `PUT /api/sync/blobs/:blobId`.
+        blobUploads: true
     };
 }
 

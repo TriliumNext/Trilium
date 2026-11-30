@@ -55,7 +55,7 @@
         "mindmap_title": "思维导图",
         "mindmap_description": "用视觉化的方式整理思路，或开展头脑风暴。",
         "title": "适用于各类内容的笔记类型",
-        "subtitle": "并非所有东西都适合写成段落。Trilium 提供了多种笔记类型，从富文本、代码到电子表格、图表和思维导图，让你能以最适合的形式记录每个想法，并在笔记树中自由混搭使用。",
+        "subtitle": "并非所有东西都适合写成段落。Trilium 提供了多种笔记类型，从富文本、代码到电子表格、图表、思维导图和手写，让你能以最适合的形式记录每个想法，并在笔记树中自由混搭使用。",
         "others_label": "还有更多",
         "notemap_title": "笔记地图",
         "relationmap_title": "关系图",
@@ -65,7 +65,9 @@
         "markdown_title": "Markdown",
         "markdown_description": "更喜欢纯文本？直接用 Markdown 写笔记，既方便迁移和版本管理，又能通过并排预览看到表格、代码块和丰富的格式。",
         "spreadsheet_title": "电子表格",
-        "spreadsheet_description": "功能齐全的电子表格，支持公式、条件格式、数据验证、排序和筛选，还可导入导出 Excel (.xlsx) 和 CSV 文件。"
+        "spreadsheet_description": "功能齐全的电子表格，支持公式、条件格式、数据验证、排序和筛选，还可导入导出 Excel (.xlsx) 和 CSV 文件。",
+        "handwriting_title": "手写",
+        "handwriting_description": "用笔或触控笔手写，可在横线、网格或点阵纸上书写，也可在无边界的画布上随手书写；支持压感墨迹、荧光笔，以及会自动变直的形状。还能在 PDF 页面上书写，并从 OneNote、RNote 和 Xournal++ 导入你的页面。"
     },
     "download_helper_server_hosted": {
         "title": "付费托管",

@@ -69,4 +69,50 @@ describe("markdownToPlainPreview", () => {
     it("strips a tag that removing another one leaves behind", () => {
         expect(markdownToPlainPreview("<<b>script>alert(1)<</b>/script>")).toBe("alert(1)");
     });
+
+    it("drops the separator row of a table, whatever its alignment, spacing or line ending", () => {
+        const rows = [
+            ["| a | b |", "| --- | --- |", "| 1 | 2 |"],
+            ["| a | b |", "| :--- | ---: |", "| 1 | 2 |"],
+            ["| a | b |", "|:-:|:-:|", "| 1 | 2 |"],
+            ["a | b", "- | -", "1 | 2"],
+            ["| a | b |", "  |  ---  |  ---  |  ", "| 1 | 2 |"],
+            ["| a | b |", "|\u00a0---\u00a0|\t---\t|", "| 1 | 2 |"]
+        ];
+        for (const [header, separator, body] of rows) {
+            for (const eol of ["\n", "\r\n"]) {
+                const table = [header, separator, body].join(eol) + eol;
+                expect(markdownToPlainPreview(table)).toBe("a b 1 2");
+            }
+        }
+    });
+
+    it("keeps a row that only looks like a separator because of its text", () => {
+        expect(markdownToPlainPreview("| --- |\n| - x - |")).toBe("- x -");
+    });
+
+    it("reads a run of whitespace in linear time", () => {
+        // The elapsed time of `calls` runs of the preview over `size` characters, per run.
+        const perCall = (size: number) => {
+            const input = `${" ".repeat(size)}x`;
+            let best = Infinity;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                let calls = 0;
+                const start = performance.now();
+                do {
+                    markdownToPlainPreview(input);
+                    calls++;
+                } while (performance.now() - start < 5);
+                best = Math.min(best, (performance.now() - start) / calls);
+            }
+            return best;
+        };
+
+        // The ratio limit separates linear from cubic growth. Check it before the large inputs
+        // because a backtracking regression would stall on them.
+        expect(perCall(2000) / perCall(500)).toBeLessThan(12);
+
+        expect(markdownToPlainPreview(`${" ".repeat(50000)}x`)).toBe("x");
+        expect(markdownToPlainPreview(" \n".repeat(25000) + "x")).toBe("x");
+    });
 });

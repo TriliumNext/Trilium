@@ -23,9 +23,11 @@ describe("TextBoxEditor", () => {
         expect(config.slashCommand).toEqual({
             removeCommands: [ "bulletedList", "numberedList" ], list: createSlashCommandList
         });
-        expect(config.removePlugins).toEqual([]);
+        expect(config.removePlugins).toBeUndefined();
 
         optionsState.map.textNoteSlashCommandsEnabled = "false";
-        expect(buildConfig().removePlugins).toEqual([ "TriliumSlashCommands" ]);
+        const disabled = buildConfig();
+        expect(disabled.removePlugins).toBeUndefined();
+        expect(disabled.slashCommand).toEqual({ removeCommands: [ "bulletedList", "numberedList" ] });
     });
 });

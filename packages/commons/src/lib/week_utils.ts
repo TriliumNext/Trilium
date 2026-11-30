@@ -8,9 +8,9 @@ export interface WeekSettings {
     firstDayOfWeek: number;
     /**
      * How to determine the first week of the year:
-     * - 0: First week contains first day of the year
-     * - 1: First week contains first Thursday (ISO 8601 standard)
-     * - 2: First week has minimum days
+     * - 0: the week that contains January 1
+     * - 1: the first week with at least 4 days in the new year (ISO 8601 when weeks start on Monday)
+     * - 2: the first week with at least `minDaysInFirstWeek` days in the new year
      */
     firstWeekOfYear: number;
     /** Minimum days in first week (used when firstWeekOfYear=2) */
@@ -47,7 +47,7 @@ export function getFirstDayOfWeek1(year: number, settings: WeekSettings = DEFAUL
         // First week contains first day of the year
         return weekContainingJan1Start;
     } else if (firstWeekOfYear === 1) {
-        // First week contains first Thursday (ISO 8601 standard)
+        // The week containing January 4 is the first one with at least 4 days in the new year.
         const jan4 = dayjs(`${year}-01-04`);
         const jan4Weekday = jan4.isoWeekday();
         const daysToSubtractFromJan4 = (jan4Weekday - firstDayOfWeek + 7) % 7;

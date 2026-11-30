@@ -333,9 +333,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             saveNow: bindHostCommand(opts, "saveNoteDetailNow")
         },
         slashCommand: buildSlashCommandConfig(),
-        ...(options.get("textNoteSlashCommandsEnabled") === "true" && {
-            blockDragHandle: { openInsertMenu: openSlashCommandMenu }
-        }),
+        blockDragHandle: { openInsertMenu: openSlashCommandMenu },
         snippets: {
             definitions: opts.templates
         },
@@ -470,13 +468,16 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
     };
 }
 
-/** The configuration of `TriliumSlashCommands`: the palette of the `/` key. */
+/**
+ * The configuration of `TriliumSlashCommands`. The block handle's insert menu always uses its
+ * entries; the `textNoteSlashCommandsEnabled` option only decides whether `/` opens them.
+ */
 export function buildSlashCommandConfig(): EditorConfig["slashCommand"] {
     return {
         // Drop CKEditor's built-in list slash commands, whose Title Case titles the palette
         // re-defines in sentence case.
         removeCommands: [ "bulletedList", "numberedList" ],
-        list: createSlashCommandList
+        ...(options.get("textNoteSlashCommandsEnabled") === "true" && { list: createSlashCommandList })
     };
 }
 
@@ -754,10 +755,6 @@ function getDisabledPlugins() {
 
     if (options.get("textNoteEmojiCompletionEnabled") !== "true") {
         disabledPlugins.push("TriliumEmojiMention");
-    }
-
-    if (options.get("textNoteSlashCommandsEnabled") !== "true") {
-        disabledPlugins.push("TriliumSlashCommands");
     }
 
     // The mobile layout leaves no margin beside the blocks for the drag handle.

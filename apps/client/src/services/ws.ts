@@ -113,6 +113,10 @@ export async function dispatchMessage(message: WebSocketMessage) {
             t("ws.sync-hash-check-failed", { sectors: (msg.sectors ?? []).join(", ") }),
             50 * 60000
         );
+    } else if (messageType === "blob-download") {
+        if (msg.outcome === "downloaded") {
+            await frocaUpdater.processDownloadedBlob(msg.blobId);
+        }
     } else if (messageType === "consistency-checks-failed") {
         toastService.showError(t("ws.consistency-checks-failed"), 50 * 60000);
     } else if (messageType === "api-log-messages") {
