@@ -51,7 +51,6 @@ async function renderBell() {
 
 afterEach(() => {
     notificationStore.notifications.value = [];
-    notificationStore.transients.value = [];
     notificationStore.isLoaded.value = false;
     notificationStore.counts.value = null;
     options.set("notificationsSilent", "false");
@@ -108,20 +107,6 @@ describe("NotificationBell", () => {
             document.querySelector(".notification-panel .notification-panel-content")
         ).not.toBeNull());
         expect(bell.getAttribute("aria-expanded")).toBe("true");
-    });
-
-    it("turns a ring while an operation with a transient notification runs", async () => {
-        const bell = await renderBell();
-        expect(bell.querySelector(".notification-bell-activity")).toBeNull();
-
-        await act(async () => {
-            notificationStore.transients.value = [ {
-                id: "spec-transient", type: "transient", producer: "client",
-                createdAt: "2026-11-27 10:00:00.000Z", title: "Importing"
-            } ];
-        });
-        expect(bell.classList).toContain("is-active");
-        expect(bell.querySelector(".notification-bell-activity")).not.toBeNull();
     });
 
     it("stays open while the context menu of a card is used", async () => {

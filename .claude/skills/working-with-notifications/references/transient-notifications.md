@@ -1,9 +1,9 @@
 # Transient notifications: progress of an operation
 
-A transient notification is a card at the top of the panel for an operation that runs now, with a
-spinner on the bell. It shows no toast, plays no sound, and is never stored or synced. It lives in
-the memory of one backend and reaches only the windows connected to that backend: the browsers of
-a server, or the desktop app's own windows. The backend side is
+A transient notification is a card at the top of the panel for an operation that runs now. It shows
+no toast, plays no sound, and is never stored or synced. It lives in the memory of one backend and
+reaches only the windows connected to that backend: the browsers of a server, or the desktop app's
+own windows. The backend side is
 `packages/trilium-core/src/services/notifications/transients.ts`; the client handle is
 `ClientTransientHandle` in `apps/client/src/services/notifications.ts`.
 

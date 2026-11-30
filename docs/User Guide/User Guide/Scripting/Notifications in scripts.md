@@ -112,7 +112,7 @@ try {
 }
 ```
 
-A card with a progress bar appears at the top of the list, and a small circle spins on the bell. The card disappears after four steps, and no toast shows.
+A card with a progress bar appears at the top of the list. The card disappears after four steps, and no toast shows.
 
 This is a transient notification: it shows an operation while it runs, and it is never stored or synced. `createTransientNotification()` returns its handle at once, without `await`. Call `dismiss()` in `finally`, so that the card goes away even when the work fails.
 
