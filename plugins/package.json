@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "trilium-plugin dev",
     "build": "trilium-plugin build",
-    "lint": "trilium-plugin lint"
+    "lint": "trilium-plugin lint",
+    "test": "trilium-plugin test"
   },
   "devDependencies": {
     "@triliumnext/plugin-sdk": "link:../packages/plugin-sdk",
