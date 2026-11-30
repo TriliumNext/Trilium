@@ -83,7 +83,7 @@
     "is-animated": "3.0.22",
     "is-svg": "6.1.0",
     "jimp": "1.6.1",
-    "marked": "18.2.1",
+    "marked": "18.3.0",
     "mime-types": "3.0.2",
     "multer": "2.5.0",
     "officeparser": "8.9.0",
