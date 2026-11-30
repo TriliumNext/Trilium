@@ -8,6 +8,15 @@ importers:
 
   .: {}
 
+  drawio:
+    devDependencies:
+      '@triliumnext/plugin-sdk':
+        specifier: link:../../packages/plugin-sdk
+        version: link:../../packages/plugin-sdk
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   music-sheet:
     dependencies:
       abcjs:

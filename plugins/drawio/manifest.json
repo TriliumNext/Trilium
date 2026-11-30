@@ -1,0 +1,14 @@
+{
+    "$schema": "./node_modules/@triliumnext/plugin-sdk/manifest.schema.json",
+    "id": "drawio",
+    "name": "Draw.io",
+    "version": "0.0.1",
+    "apiVersion": 1,
+    "noteTypes": [
+        {
+            "mime": "application/vnd.jgraph.mxfile",
+            "title": "Draw.io",
+            "icon": "bx-sitemap"
+        }
+    ]
+}

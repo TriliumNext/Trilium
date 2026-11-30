@@ -1,0 +1,16 @@
+{
+  "name": "trilium-plugin-drawio",
+  "version": "0.0.1",
+  "description": "A Trilium note type that edits diagrams with draw.io.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "trilium-plugin dev",
+    "build": "trilium-plugin build",
+    "lint": "trilium-plugin lint"
+  },
+  "devDependencies": {
+    "@triliumnext/plugin-sdk": "link:../../packages/plugin-sdk",
+    "typescript": "6.0.3"
+  }
+}
