@@ -42,5 +42,7 @@ describe("toLinkMapDepth", () => {
         for (const invalid of [ "0", 0, "", " ", "-1", "6", "2.5", "deep", false, null, undefined ]) {
             expect(toLinkMapDepth(invalid)).toBe(DEFAULT_LINK_MAP_DEPTH);
         }
+        expect(toLinkMapDepth(undefined, 1)).toBe(1);
+        expect(toLinkMapDepth("3", 1)).toBe(3);
     });
 });

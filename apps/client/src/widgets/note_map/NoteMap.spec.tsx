@@ -336,10 +336,11 @@ describe("NoteMap", () => {
             .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [] }, "link" ]);
     });
 
-    it("draws the link map of the note in the sidebar, without the map types", async () => {
+    it("draws the link map of the note in the sidebar, directly linked by default, without the map types", async () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
         const container = await renderMap({ id: "sidebarMap", title: "Note" }, undefined, "sidebar");
-        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("rootLinks");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "sidebarMap", { excludeRelations: [], includeRelations: [], depth: 1 }, "rootLinks" ]);
         expect(container.querySelector("button[aria-label^='note-map.button-tree-map ']")).toBeNull();
         expect(container.querySelector("button[aria-label^='note-map.button-subtree-links ']")).toBeNull();
     });

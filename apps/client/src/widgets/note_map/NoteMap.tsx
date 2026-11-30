@@ -1,6 +1,8 @@
 import "./NoteMap.css";
 
-import { LINK_MAP_DEPTHS, toLinkMapDepth } from "@triliumnext/commons/src/lib/server_api.js";
+import {
+    DEFAULT_LINK_MAP_DEPTH, LINK_MAP_DEPTHS, type LinkMapDepth, toLinkMapDepth
+} from "@triliumnext/commons/src/lib/server_api.js";
 import ForceGraph from "force-graph";
 import { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -55,7 +57,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const isRootedAtNote = isRootedAtCurrentNote(widgetMode);
     const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
-    const [ depth, setDepth ] = useMapDepth(note, isReadOnly);
+    const [ depth, setDepth ] = useMapDepth(note, isReadOnly, widgetMode === "sidebar" ? 1 : DEFAULT_LINK_MAP_DEPTH);
     /** The depth the map is loaded with, which only the link map has. */
     const loadedDepth = mapType === "rootLinks" ? depth : undefined;
     const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
@@ -453,15 +455,17 @@ function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: bool
  * note the map belongs to. A read-only note keeps its label, so the reader's choice holds only while
  * the note is shown, as with {@link useMapType}.
  */
-function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number) => void ] {
+function useMapDepth(
+    note: FNote, isReadOnly: boolean, defaultDepth: LinkMapDepth
+): [ number, (depth: number) => void ] {
     const [ label, setLabel ] = useNoteLabelInt(note, "mapDepth");
     const [ viewedDepth, setViewedDepth ] = useState<number>();
 
     useEffect(() => setViewedDepth(undefined), [ note ]);
 
     return isReadOnly
-        ? [ viewedDepth ?? toLinkMapDepth(label), setViewedDepth ]
-        : [ toLinkMapDepth(label), setLabel ];
+        ? [ viewedDepth ?? toLinkMapDepth(label, defaultDepth), setViewedDepth ]
+        : [ toLinkMapDepth(label, defaultDepth), setLabel ];
 }
 
 /** The label of a link map depth in the _Linked notes_ menu. */

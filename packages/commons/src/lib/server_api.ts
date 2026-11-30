@@ -1320,10 +1320,10 @@ export type LinkMapDepth = (typeof LINK_MAP_DEPTHS)[number];
 /** The number of relations a link map follows when its note has no valid `mapDepth` label. */
 export const DEFAULT_LINK_MAP_DEPTH: LinkMapDepth = 2;
 
-/** Reads a link map depth from a label value or a request, falling back to the default. */
-export function toLinkMapDepth(value: unknown): LinkMapDepth {
+/** Reads a link map depth from a label value or a request, falling back to `fallback`. */
+export function toLinkMapDepth(value: unknown, fallback: LinkMapDepth = DEFAULT_LINK_MAP_DEPTH): LinkMapDepth {
     const depth = Number(value);
-    return LINK_MAP_DEPTHS.find((candidate) => candidate === depth) ?? DEFAULT_LINK_MAP_DEPTH;
+    return LINK_MAP_DEPTHS.find((candidate) => candidate === depth) ?? fallback;
 }
 
 export interface UpdateAttributeResponse {

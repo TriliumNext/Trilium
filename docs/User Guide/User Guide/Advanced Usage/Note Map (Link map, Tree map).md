@@ -56,7 +56,7 @@ The buttons in the top-left corner of the map switch between the three views:
 
 The <span class="tn-icon bx bx-network-chart"></span> _Link map_ shows the root note and the notes connected to it through <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a>, in either direction: the notes it links to and the notes that link to it. Its place in the note tree plays no part, so a child note is only shown if it is linked.
 
-The map follows the links up to two links away from the root note. In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
+The map follows the links up to two links away from the root note (one link away in the sidebar). In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
 
 *   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value under _Linked notes_: _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_. In the sidebar, expand the map first.
 *   The value is saved in the `#mapDepth` label of the note the map belongs to (the current note for the sidebar and the popup, the <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a> note itself otherwise), so the map is drawn the same way the next time. On a read-only note, the value applies only until you navigate to another note.
