@@ -8,7 +8,8 @@
         {
             "mime": "text/vnd.abc",
             "title": "Music Sheet",
-            "icon": "bx-music"
+            "icon": "bx-music",
+            "printable": true
         }
     ]
 }

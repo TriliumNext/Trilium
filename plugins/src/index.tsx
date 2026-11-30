@@ -1,4 +1,4 @@
-import type { PluginModule } from "@triliumnext/plugin-sdk";
+import type { PluginModule, PluginNotePrinter } from "@triliumnext/plugin-sdk";
 import { SvgSplitEditor, useCallback } from "@triliumnext/plugin-sdk/ui";
 import { type ClickListener, renderAbc, synth, type TuneObject } from "abcjs";
 
@@ -113,6 +113,23 @@ function ignoreDrags(svg: SVGSVGElement, tune: TuneObject) {
     svg.addEventListener("touchmove", onMove, options);
 }
 
+/**
+ * Draws the first tune of the note for paper: one picture for the title and one per line of
+ * music, each as wide as the page, so that a page break falls between two lines.
+ */
+const printSheet: PluginNotePrinter = ({ element, content }) => {
+    if (!content.trim()) return;
+
+    renderAbc(element, content, { oneSvgPerLine: true, responsive: "resize" });
+    for (const line of element.children) {
+        if (line instanceof HTMLElement) line.style.breakInside = "avoid";
+    }
+};
+
 export const noteTypes: PluginModule["noteTypes"] = {
     "text/vnd.abc": MusicSheet
+};
+
+export const print: PluginModule["print"] = {
+    "text/vnd.abc": printSheet
 };
