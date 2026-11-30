@@ -11,7 +11,7 @@ import {
 import type { Request, Response } from "../../http_interface";
 import { getLog } from "../../services/log.js";
 import { getNotificationService } from "../../services/notifications/index.js";
-import { NotificationError } from "../../services/notifications/model.js";
+import { isNoteId, NotificationError } from "../../services/notifications/model.js";
 import {
     isScriptNoteId, type NotificationProducer
 } from "../../services/notifications/service.js";
@@ -134,7 +134,8 @@ function getSound(req: Request, res: Response) {
 
 /**
  * The producer of a request: its session, which has a budget of its own, and the note of the
- * frontend script that sends it, named by a header. A raise records that note as its producer.
+ * frontend script that sends it, named by a header. A raise records that note as its producer,
+ * or `client` for a note ID too long for `script:<noteId>`.
  *
  * @throws NotificationError `invalid-input` for a header that names no note.
  */
@@ -143,8 +144,11 @@ function getClientProducer(req: Request): NotificationProducer {
     if (scriptNoteId === undefined) {
         return { kind: "client", sessionId: req.sessionID };
     }
-    if (!isScriptNoteId(scriptNoteId)) {
+    if (!isNoteId(scriptNoteId)) {
         throw new NotificationError("invalid-input");
+    }
+    if (!isScriptNoteId(scriptNoteId)) {
+        return { kind: "client", sessionId: req.sessionID };
     }
     return { kind: "client", sessionId: req.sessionID, scriptNoteId };
 }

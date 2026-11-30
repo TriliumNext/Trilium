@@ -122,8 +122,18 @@ describe("notification routes", () => {
         expect((await list()).body.transients?.map(({ producer }) => producer))
             .toEqual([ "script:spec0front" ]);
 
-        // Not a note ID, too short, too long for a producer, and sent twice.
-        for (const value of [ "has spaces", "abc", "x".repeat(94), [ "spec0a", "spec0b" ] ]) {
+        // A note ID too long for `script:<noteId>` raises as the client.
+        const long = { [NOTIFICATION_SCRIPT_HEADER]: "x".repeat(94) };
+        const unnamed = await api.post<NotificationCreateResponse>("/api/notifications",
+            { body: { title: "Title" }, headers: long });
+        expect(unnamed.body.notification?.producer).toBe("client");
+        await api.put("/api/notifications/transient/spec-long",
+            { body: { notification: { title: "Run" } }, headers: long });
+        expect((await list()).body.transients?.map(({ producer }) => producer))
+            .toEqual([ "script:spec0front", "client" ]);
+
+        // Not a note ID, too short, too long for a note ID, and sent twice.
+        for (const value of [ "has spaces", "abc", "x".repeat(129), [ "spec0a", "spec0b" ] ]) {
             const refused = await api.post("/api/notifications",
                 { body: { title: "Title" }, headers: { [NOTIFICATION_SCRIPT_HEADER]: value } });
             expect(refused, String(value)).toMatchObject({

@@ -228,8 +228,9 @@ database has opened. There is no ETAPI endpoint for notifications.
 
 A request can name the note of the frontend script that sends it in the header
 `trilium-script-note-id`. A raise and a new transient notification record it as
-`script:<noteId>`, and the budgets stay the session's. A value that is not a note ID, or whose
-`script:<noteId>` is longer than 100 characters, is refused with `invalid-input`.
+`script:<noteId>`, and the budgets stay the session's. A note ID whose `script:<noteId>` is longer
+than 100 characters is recorded as `client`, and a value that is not a note ID is refused with
+`invalid-input`.
 
 `refs` holds at most 500 `{ id, raisedAt }` pairs. The channel routes are in
 `routes/api/notification_channels.ts`; [built-in-channel-types.md](built-in-channel-types.md) lists
