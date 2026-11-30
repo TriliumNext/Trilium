@@ -204,6 +204,29 @@ describe("NoteMap", () => {
             expect.objectContaining({ noteId: "unlimitedMap" }), "mapShowAllNotes", false);
     });
 
+    it("turns the limit back on after Show map, and over #mapShowAllNotes on a read-only note", async () => {
+        vi.spyOn(attributes, "setBooleanWithInheritance").mockResolvedValue();
+        const shownOnce = await renderMap({ id: "shownOnceMap", title: "Map", type: "noteMap" });
+        await act(async () => findButton(shownOnce, "note_map.show-anyway")?.click());
+        await settle();
+        expect(shownOnce.querySelector(".note-map-too-many-notes")).toBeNull();
+        const shownOnceToggle = await openNoteLimitToggle(shownOnce);
+        expect(shownOnceToggle?.querySelector<HTMLInputElement>("input")?.checked).toBe(false);
+        await act(async () => shownOnceToggle?.click());
+        await settle();
+        expect(shownOnce.querySelector(".note-map-too-many-notes")).not.toBeNull();
+
+        const readOnly = await renderMap({
+            id: "readOnlyAllMap", title: "Map", type: "noteMap", "#readOnly": "", "#mapShowAllNotes": ""
+        });
+        expect(readOnly.querySelector(".note-map-too-many-notes")).toBeNull();
+        const readOnlyToggle = await openNoteLimitToggle(readOnly);
+        expect(readOnlyToggle?.querySelector<HTMLInputElement>("input")?.checked).toBe(false);
+        await act(async () => readOnlyToggle?.click());
+        await settle();
+        expect(readOnly.querySelector(".note-map-too-many-notes")).not.toBeNull();
+    });
+
     it("offers the note limit on a tree map, without the depth", async () => {
         const container = await renderMap({
             id: "treeMap", title: "Map", type: "noteMap", "#mapType": "tree"

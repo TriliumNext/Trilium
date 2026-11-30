@@ -72,9 +72,10 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ tooManyNotes, setTooManyNotes ] = useState<number | null>(null);
     /** How much of a large map is laid out, from 0 to 1, while `computeLayout()` runs before it is shown. */
     const [ layoutProgress, setLayoutProgress ] = useState<number | null>(null);
-    const [ bypassLimit, setBypassLimit ] = useState(false);
+    /** Whether this view ignores the note limit, in place of `#mapShowAllNotes`, set by Show map and on a read-only note. */
+    const [ limitOverride, setLimitOverride ] = useState<boolean>();
     const [ showAllNotes, setShowAllNotes ] = useNoteLabelBoolean(note, "mapShowAllNotes");
-    const ignoresLimit = bypassLimit || showAllNotes;
+    const ignoresLimit = limitOverride ?? showAllNotes;
     const notesAndRelationsRef = useRef<NotesAndRelationsData | undefined>(undefined);
     const renderingRef = useRef<MapRendering | undefined>(undefined);
     const [ canZoomIn, setCanZoomIn ] = useState(true);
@@ -257,7 +258,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     }, [ fixNodes, mapType ]);
 
     useEffect(() => {
-        setBypassLimit(false);
+        setLimitOverride(undefined);
     }, [ note, mapType, depth ]);
 
     return (
@@ -293,9 +294,14 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                                 title={t("note_map.note-limit")}
                                 helpTooltip={t("note_map.note-limit-description")}
                                 currentValue={!ignoresLimit}
-                                onChange={(limited) => (isReadOnly
-                                    ? setBypassLimit(!limited)
-                                    : setShowAllNotes(!limited))}
+                                onChange={(limited) => {
+                                    if (isReadOnly) {
+                                        setLimitOverride(!limited);
+                                    } else {
+                                        setLimitOverride(undefined);
+                                        void setShowAllNotes(!limited);
+                                    }
+                                }}
                             />
                             <FormDropdownDivider />
                             <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={setShowsTechnicalInfo} />
@@ -370,7 +376,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                             text={t("note_map.show-anyway")}
                             kind="primary"
                             size="small"
-                            onClick={() => setBypassLimit(true)}
+                            onClick={() => setLimitOverride(true)}
                         />
                         {!isReadOnly && (
                             <Button
