@@ -227,6 +227,45 @@ describe("NoteMap", () => {
         expect(readOnly.querySelector(".note-map-too-many-notes")).not.toBeNull();
     });
 
+    it("lays the map out at the slider's link distance, also when it is moved while the map loads", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        await renderMap({ id: "smallDistanceMap", title: "Map", type: "noteMap" });
+        expect(graphCalls).toContain("distance");
+
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(1_001));
+        vi.mocked(computeLayout).mockClear();
+        let finish: (finished: boolean) => void = () => {};
+        vi.mocked(computeLayout).mockImplementationOnce(() => new Promise((resolve) => finish = resolve));
+        const container = await renderMap({
+            id: "loadingDistanceMap", title: "Map", type: "noteMap", "#mapShowAllNotes": ""
+        });
+        expect(vi.mocked(computeLayout).mock.calls[0]?.[1]?.linkDistance).toBe(40);
+
+        moveSlider(container, 70);
+        await act(async () => finish(true));
+        await settle();
+        expect(vi.mocked(computeLayout).mock.calls.at(-1)?.[1]?.linkDistance).toBe(70);
+    });
+
+    it("stops laying the map out for the slider once the map is built again", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(1_001));
+        const parent = new Component();
+        const container = await renderMap({
+            id: "relaidMap", title: "Map", type: "noteMap", "#mapShowAllNotes": ""
+        }, parent);
+        let signal: AbortSignal | undefined;
+        vi.mocked(computeLayout).mockImplementationOnce((_data, options) => {
+            signal = options?.signal;
+            return new Promise(() => {});
+        });
+        moveSlider(container, 70);
+        await settle();
+        expect(signal?.aborted).toBe(false);
+
+        await setLabel(parent, "relaidMap", "mapDepth", "1");
+        expect(signal?.aborted).toBe(true);
+    });
+
     it("offers the note limit on a tree map, without the depth", async () => {
         const container = await renderMap({
             id: "treeMap", title: "Map", type: "noteMap", "#mapType": "tree"
@@ -341,6 +380,16 @@ async function openNoteLimitToggle(container: HTMLElement) {
 function findMenuItem(text: string) {
     return [ ...document.body.querySelectorAll<HTMLElement>(".dropdown-item") ]
         .findLast((item) => item.textContent?.includes(text));
+}
+
+function moveSlider(container: HTMLElement, value: number) {
+    const slider = container.querySelector<HTMLInputElement>(".note-map-link-distance input");
+    expect(slider).not.toBeNull();
+    if (!slider) return;
+    slider.value = String(value);
+    act(() => {
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
 }
 
 function findButton(container: HTMLElement, text: string) {

@@ -69,6 +69,10 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const containerSize = useElementSize(parentRef);
     const [ fixNodes, setFixNodes ] = useState(false);
     const [ linkDistance, setLinkDistance ] = useState(40);
+    const linkDistanceRef = useRef(linkDistance);
+    linkDistanceRef.current = linkDistance;
+    /** The link distance the shown map was laid out at. */
+    const laidOutDistanceRef = useRef<number | undefined>(undefined);
     const [ tooManyNotes, setTooManyNotes ] = useState<number | null>(null);
     /** How much of a large map is laid out, from 0 to 1, while `computeLayout()` runs before it is shown. */
     const [ layoutProgress, setLayoutProgress ] = useState<number | null>(null);
@@ -76,7 +80,8 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ limitOverride, setLimitOverride ] = useState<boolean>();
     const [ showAllNotes, setShowAllNotes ] = useNoteLabelBoolean(note, "mapShowAllNotes");
     const ignoresLimit = limitOverride ?? showAllNotes;
-    const notesAndRelationsRef = useRef<NotesAndRelationsData | undefined>(undefined);
+    /** The data the graph is drawing, and the signal aborted when the graph is discarded. */
+    const [ shownMap, setShownMap ] = useState<{ data: NotesAndRelationsData; signal: AbortSignal }>();
     const renderingRef = useRef<MapRendering | undefined>(undefined);
     const [ canZoomIn, setCanZoomIn ] = useState(true);
     const [ canZoomOut, setCanZoomOut ] = useState(true);
@@ -100,9 +105,6 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         const graph = new ForceGraph<NoteMapNodeObject, NoteMapLinkObject>(container);
 
         graphRef.current = graph;
-        // The link distance effect gives the graph `notesAndRelationsRef.current` to draw, which
-        // must not be the previous graph's data while this one is loading or held back by the limit.
-        notesAndRelationsRef.current = undefined;
 
         // A fresh graph sizes its canvas to the browser window, and the resize effect below only
         // fires when the container actually changes size — which navigating to another note isn't.
@@ -178,9 +180,12 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                     link_context_menu.openContextMenu(node.id, e);
                 });
 
+            const linkDistance = linkDistanceRef.current;
             const showData = () => {
+                graph.d3Force("link")?.distance(linkDistance);
                 graph.graphData(notesAndRelations);
-                notesAndRelationsRef.current = notesAndRelations;
+                laidOutDistanceRef.current = linkDistance;
+                setShownMap({ data: notesAndRelations, signal: layoutAbort.signal });
             };
             if (!isLaidOutBeforeShown(notesAndRelations.nodes.length)) {
                 showData();
@@ -189,6 +194,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
             setLayoutProgress(0);
             void computeLayout(notesAndRelations, {
+                linkDistance,
                 signal: layoutAbort.signal,
                 onProgress: (progress) => setLayoutProgress(roundProgress(progress))
             }).then((finished) => {
@@ -205,7 +211,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             setLayoutProgress(null);
             rendering?.teardown();
             renderingRef.current = undefined;
-            notesAndRelationsRef.current = undefined;
+            setShownMap(undefined);
             // Stops the render loop; without it the discarded graph keeps animating against a
             // detached canvas for the rest of the session.
             graph._destructor();
@@ -215,8 +221,9 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
     useEffect(() => {
         const graph = graphRef.current;
-        const data = notesAndRelationsRef.current;
-        if (!graph || !data) return;
+        if (!graph || !shownMap || shownMap.signal.aborted || laidOutDistanceRef.current === linkDistance) return;
+        const { data } = shownMap;
+        laidOutDistanceRef.current = linkDistance;
         graph.d3Force("link")?.distance(linkDistance);
         if (!isLaidOutBeforeShown(data.nodes.length)) {
             graph.graphData(data);
@@ -226,12 +233,17 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         // The graph does not simulate such a map, so it is laid out again here. The map is redrawn
         // as the notes move, which shows what the slider does while it is dragged.
         const abort = new AbortController();
+        const stop = () => abort.abort();
+        shownMap.signal.addEventListener("abort", stop);
         graph.autoPauseRedraw(false);
         void computeLayout(data, { linkDistance, signal: abort.signal }).then((finished) => {
             if (finished) graph.autoPauseRedraw(true);
         });
-        return () => abort.abort();
-    }, [ linkDistance, mapType ]);
+        return () => {
+            shownMap.signal.removeEventListener("abort", stop);
+            stop();
+        };
+    }, [ linkDistance, shownMap ]);
 
     // Setting the canvas size clears it, and Firefox can paint it blank before the graph's next
     // animation frame. `resumeAnimation()` redraws at once, and the layout effect runs before paint.
