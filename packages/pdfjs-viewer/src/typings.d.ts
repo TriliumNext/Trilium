@@ -70,6 +70,10 @@ declare global {
                 close(): void;
                 toggle(): void;
             };
+            /** The overflow menu of the toolbar. */
+            secondaryToolbar?: {
+                close(): void;
+            };
             store: ViewHistory;
         };
         PDFViewerApplicationOptions?: { set(name: string, value: any): void; }

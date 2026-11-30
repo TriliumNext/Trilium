@@ -8,7 +8,7 @@ import { onSystemBack } from "../services/system_back.js";
 import utils from "../services/utils.js";
 import { loadBootstrap } from "../widgets/react/hooks/tooltip";
 import { suspendModalFocusTraps } from "../widgets/react/modal_focustrap";
-import { registerOpenPopup } from "../widgets/react/open_popups";
+import { onFramePress, registerOpenPopup } from "../widgets/react/open_popups";
 
 /**
  * Where the menu opens: beside a point, towards the right unless `orientation` says otherwise, or
@@ -201,6 +201,9 @@ class ContextMenu {
             this.pressDismissed = outside;
             if (outside) void this.hide();
         }, true);
+        onFramePress((frame) => {
+            if (this.isShown && !this.host?.contains(frame)) void this.hide();
+        });
         // The click a dismissing press makes is handled by then, see `dismissedByLastPress`.
         document.addEventListener("click", () => {
             setTimeout(() => this.pressDismissed = false);

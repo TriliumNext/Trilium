@@ -8,7 +8,7 @@ import {
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
 import { onSystemBack } from "../../services/system_back";
-import { registerOpenPopup } from "./open_popups";
+import { onFramePress, registerOpenPopup } from "./open_popups";
 
 /**
  * A surface that stands beside something rather than in the page's flow: a dropdown's menu, and
@@ -171,11 +171,12 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         // Captured at the window, so a host that stops its own presses, as the note tree does,
         // cannot keep them from here, and so Escape arrives before Bootstrap's handler for keys in
         // a `.dropdown-menu`, which looks for a toggle beside the popup and crashes without one.
+        const isOutside = (target: Node) => !layer.contains(target)
+            && !(anchor instanceof HTMLElement && anchor.contains(target))
+            && !(keepOpen.current && target instanceof Element && target.closest(keepOpen.current));
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Node;
-            if (layer.contains(target)) return;
-            if (anchor instanceof HTMLElement && anchor.contains(target)) return;
-            if (keepOpen.current && target instanceof Element && target.closest(keepOpen.current)) return;
+            if (!isOutside(target)) return;
             dismiss.current?.("outside");
             swallowStrayClick(target);
         };
@@ -188,9 +189,13 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         };
         window.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("keydown", onKeyDown, true);
+        const stopFramePress = onFramePress((frame) => {
+            if (isOutside(frame)) dismiss.current?.("outside");
+        });
         return () => {
             window.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("keydown", onKeyDown, true);
+            stopFramePress();
         };
     }, [ anchor ]);
 

@@ -1778,6 +1778,27 @@ describe("contextMenu", () => {
             expect(contextMenu.isShown).toBe(false);
         });
 
+        it("hides on a press inside an iframe, which the page hears only as a blur", async () => {
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const frame = document.createElement("iframe");
+            document.body.append(frame);
+
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+            window.dispatchEvent(new Event("blur"));
+            expect(contextMenu.isShown).toBe(false);
+
+            // Leaving the app, the focus stays on what had it.
+            activeElement.mockReturnValue(document.body);
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            window.dispatchEvent(new Event("blur"));
+            expect(contextMenu.isShown).toBe(true);
+
+            activeElement.mockRestore();
+            frame.remove();
+        });
+
         it("stays up on a press or a click inside it that runs nothing", async () => {
             buildPage();
             const contextMenu = await buildContextMenu();

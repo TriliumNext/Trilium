@@ -293,6 +293,26 @@ describe("Popup", () => {
         expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
+    it("is dismissed by a press inside an iframe outside it, which the page hears only as a blur", async () => {
+        anchorAt(100, 50);
+        const onDismiss = vi.fn();
+        const popup = await open({ onDismiss });
+        const focusFrameIn = (parent: Element) => {
+            const frame = document.createElement("iframe");
+            parent.append(frame);
+            const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+            window.dispatchEvent(new Event("blur"));
+            activeElement.mockRestore();
+            frame.remove();
+        };
+
+        focusFrameIn(popup);
+        expect(onDismiss).not.toHaveBeenCalled();
+
+        focusFrameIn(document.body);
+        expect(onDismiss).toHaveBeenCalledExactlyOnceWith("outside");
+    });
+
     it("drops the click after a dismissing press unless it lands on what was pressed", async () => {
         anchorAt(100, 50);
         const popup = await open({ onDismiss: vi.fn() });
