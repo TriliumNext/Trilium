@@ -125,6 +125,17 @@ describe("the review of a script channel", () => {
             .toBe("#iconClass=\"bx bx-star\" → \"bx bx-bell\"");
     });
 
+    it("says so when the review names no changed attribute", async () => {
+        backend.state.routes = {
+            "GET notification-channels/s1/review": makeReview({ changes: [] })
+        };
+        const dialog = await openDialog(makeChannel({ channelId: "s1", state: "changed" }));
+
+        expect(dialog.querySelector(".notification-channel-changes")).toBeNull();
+        expect(dialog.querySelector(".notification-channel-review .no-items")?.textContent)
+            .toBe("notification_channels.review_no_changes");
+    });
+
     it("runs the settings widget only on request, and enables with its labels", async () => {
         buildNote({ id: "s1", title: "Pager", "#topic": "old", "#notificationChannel": "" });
         const widgetRoute = "GET notification-channels/s1/config-widget?revision=r7";

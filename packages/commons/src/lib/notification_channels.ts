@@ -316,15 +316,45 @@ export interface NotificationChannelConfigWidgetResponse {
     bundle: NotificationChannelBundle;
 }
 
-/** `POST /api/notification-channels/:channelId/test`. Always answers with status 200. */
+/** The outcome of a test send, as the channels card shows it. */
 export interface NotificationChannelTestResponse {
     code: "sent" | NotificationDeliveryErrorCode | NotificationDeliverySkipReason;
-    /** The message of a script's error, rendered as text. */
+    /**
+     * The message of a script's error, at most {@link NOTIFICATION_TEST_DIAGNOSTIC_MAX_LENGTH}
+     * characters, rendered as text.
+     */
     diagnostic?: string;
     /** The HTTP status of a failure, for an `http` failure. */
     httpStatus?: number;
     /** The SMTP status of a failure, with the enhanced status if sent: `535 5.7.8`. */
     smtpStatus?: string;
+}
+
+/** What the window that asked for the test send of a frontend channel runs. */
+export interface NotificationChannelTestRun {
+    /** The bundle of the reviewed revision. */
+    bundle: NotificationChannelBundle;
+    /** A made-up notification, whose `key` starts with `test-`. */
+    payload: NotificationChannelPayload;
+    /** The owned labels of the channel note, as its activation holds them. */
+    channelSettings: Record<string, string>;
+}
+
+/**
+ * `POST /api/notification-channels/:channelId/test`. Always answers with status 200: the outcome,
+ * or what the window runs when the checks of a frontend channel's test passed.
+ */
+export type NotificationChannelTestAnswer =
+    | NotificationChannelTestResponse
+    | { run: NotificationChannelTestRun };
+
+/** The longest message of a script's error that a test send shows. */
+export const NOTIFICATION_TEST_DIAGNOSTIC_MAX_LENGTH = 1000;
+
+/** The message of a script's error, as the outcome of a test send carries it. */
+export function getTestDiagnostic(error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return message.substring(0, NOTIFICATION_TEST_DIAGNOSTIC_MAX_LENGTH);
 }
 
 /** `POST /api/notification-channels/resume`: ends the pause of forwarding. */

@@ -300,7 +300,7 @@ interface ChannelRowProps {
 /** A channel: its title and state, its status, and what can be done with it. */
 function ChannelRow(props: ChannelRowProps) {
     const { channel, isForwarding, onToggle, onEdit, onDelete, onTest } = props;
-    const { state, kind, runsOn } = channel;
+    const { state, kind } = channel;
     const notices = getNotices(props);
     // A built-in channel of a type that this version lacks can only be switched or deleted.
     const isKnownKind = kind === "script" || getBuiltInChannelType(channel.type) !== null;
@@ -327,7 +327,7 @@ function ChannelRow(props: ChannelRowProps) {
             subSectionsVisible={notices.length > 0}
         >
             <span className="tn-card-option-actions">
-                {isKnownKind && state === "enabled" && runsOn === "backend" && (
+                {isKnownKind && state === "enabled" && (
                     <ActionButton
                         icon="bx bx-paper-plane"
                         text={t("notification_channels.send_test")}

@@ -7,6 +7,7 @@
  * and the notices of a channel that stops.
  */
 import {
+    getTestDiagnostic,
     isBuiltInNotificationProducer,
     NOTIFICATION_DELIVERY_DEADLINE_MS,
     NOTIFICATION_FRONTEND_MAX_PROFILES,
@@ -14,6 +15,7 @@ import {
     type NotificationChannelPayload,
     type NotificationChannelsOff,
     type NotificationChannelStatus,
+    type NotificationChannelTestAnswer,
     type NotificationChannelTestResponse,
     type NotificationDeliveryClaimResponse,
     type NotificationDeliveryErrorCode,
@@ -448,6 +450,10 @@ export default class NotificationForwarder {
             if (confirmed.includes("move")) {
                 cls.init(() => this.takeDatabase(draft, true));
             }
+            if (confirmed.includes("restore")) {
+                // The restored database is the new baseline, so the next start does not pause.
+                draft.mark = getEntityChangeMark();
+            }
             if (confirmed.includes("rollback")) {
                 draft.confirmedCursor = {
                     cursor: this.highestCursor,
@@ -647,11 +653,13 @@ export default class NotificationForwarder {
     /**
      * Sends a made-up notification through a backend channel, under the checks of a delivery. A
      * type that reports its handoff gets one that counts nothing: it runs the checks of the test
-     * again and requires the address that the test began with.
+     * again and requires the address that the test began with. The test of a frontend channel runs
+     * in the window that asked, which gets the bundle and the payload once the checks passed.
      *
-     * @returns the code of the outcome, the statuses of a failure, and a script's message.
+     * @returns the code of the outcome, the statuses of a failure, and a script's message, or what
+     *          the window runs.
      */
-    async sendTest(channelId: string): Promise<NotificationChannelTestResponse> {
+    async sendTest(channelId: string): Promise<NotificationChannelTestAnswer> {
         this.checkRate(`test:${channelId}`, TEST_SENDS_PER_MINUTE, MINUTE);
         const nowMs = Date.now();
         const checked = this.runTimed("test", () => this.checkTest(channelId));
@@ -660,8 +668,6 @@ export default class NotificationForwarder {
         }
 
         const { channel } = checked;
-        const lifetime = this.lifetime;
-        const configurationId = getConfigurationIdOf(channel);
         const payload: NotificationChannelPayload = {
             key: `test-${randomString(16)}`,
             title: t("notifications.payload-title-general"),
@@ -669,6 +675,13 @@ export default class NotificationForwarder {
             attentionLevel: "high",
             raisedAt: formatUtcDateTime(nowMs)
         };
+        if (channel.runsOn === "frontend") {
+            return this.runTimed("test", () => getTestRun(checked, payload))
+                ?? { code: "disabled" };
+        }
+
+        const lifetime = this.lifetime;
+        const configurationId = getConfigurationIdOf(channel);
         const controller = new AbortController();
         this.controllers.add(controller);
         const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
@@ -1720,9 +1733,6 @@ export default class NotificationForwarder {
             || isRevoked(activation.activationId)) {
             return { end: "disabled" };
         }
-        if (channel.runsOn === "frontend") {
-            return { end: "policy" };
-        }
         const check = this.checkChannel(channel, activation, null);
         if ("wait" in check) {
             return { end: "secret" };
@@ -2130,8 +2140,10 @@ export default class NotificationForwarder {
         const title = cause === "failing"
             ? t("notifications.channel-failing-title")
             : t("notifications.channel-stopped-title");
-        this.raiseNotice(getChannelNoticeId(channelId, cause), title,
-            t(`notifications.channel-${cause}-description`), link);
+        // Through `link`, a protected channel note makes the notice sensitive, which seals its text.
+        const description = t(`notifications.channel-${cause}-description`,
+            { title: channel?.title ?? channelId });
+        this.raiseNotice(getChannelNoticeId(channelId, cause), title, description, link);
     }
 
     /**
@@ -2479,10 +2491,26 @@ function toTestFailure(
         }
     }
     if (answer.code === "script-error") {
-        const message = error instanceof Error ? error.message : String(error);
-        answer.diagnostic = message.substring(0, 1000);
+        answer.diagnostic = getTestDiagnostic(error);
     }
     return answer;
+}
+
+/**
+ * What the window that asked runs for the test of a frontend channel. A bundle that cannot be
+ * built, such as JSX with a syntax error, answers `script-error` with the message.
+ */
+function getTestRun(
+    { channel, channelSettings }: CheckedTest,
+    payload: NotificationChannelPayload
+): NotificationChannelTestAnswer {
+    const { collected } = getCurrentRevision(channel);
+    try {
+        const bundle = collected ? getFrontendBundle(collected, "script") : null;
+        return bundle ? { run: { bundle, payload, channelSettings } } : { code: "changed" };
+    } catch (e) {
+        return { code: "script-error", diagnostic: getTestDiagnostic(e) };
+    }
 }
 
 /** The configuration ID of a built-in channel's address, `null` without one or for a script. */

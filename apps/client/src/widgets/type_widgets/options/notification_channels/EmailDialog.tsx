@@ -1,7 +1,7 @@
 import "./EmailDialog.css";
 
 import type {
-    EmailDeviceCode, EmailNetwork, EmailOAuthProvider, EmailOAuthSignInView, EmailRelay,
+    EmailDeviceCode, EmailOAuthProvider, EmailOAuthSignInView, EmailRelay,
     EmailSecurity, EmailSignInFailure, NotificationEmailCheckResponse, NotificationEmailHostView,
     NotificationEmailOAuthState, NotificationEmailView, NotificationErrorCode
 } from "@triliumnext/commons";
@@ -27,13 +27,14 @@ import Button from "../../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../../react/Card";
 import FormSelect from "../../../react/FormSelect";
 import FormTextBox from "../../../react/FormTextBox";
-import FormToggle from "../../../react/FormToggle";
 import LoadingSpinner from "../../../react/LoadingSpinner";
 import Modal from "../../../react/Modal";
 import SegmentedChoice from "../../../react/SegmentedChoice";
 import { getOutcomeText, getRefusalCode, getRefusalText } from "./channel_messages";
 import type { BuiltInDialogProps } from "./channel_types";
-import { ChannelSettingsFields, getSettingsChange, useChannelSettings } from "./ChannelDialog";
+import {
+    ChannelSettingsFields, getSettingsChange, NetworkSection, useChannelSettings
+} from "./ChannelDialog";
 import {
     CUSTOM_PRESET, EMAIL_PRESETS, type EmailEdit, type EmailMethod, formatServer,
     getDefaultAddress, getEmailChange, getInitialEdit, getPresetName, getSecurities,
@@ -581,48 +582,13 @@ function ServerCard({
 
             {edit.method === "password" && host.isNetworkAllowed && (
                 <NetworkSection
+                    name="email"
+                    description={t("notification_channels.email_network_description")}
                     network={edit.network}
                     onChange={(network) => onChange({ ...edit, network })}
                 />
             )}
         </Card>
-    );
-}
-
-interface NetworkSectionProps {
-    network: EmailNetwork;
-    onChange(network: EmailNetwork): void;
-}
-
-function NetworkSection({ network, onChange }: NetworkSectionProps) {
-    return (
-        <OptionCardSection
-            label={t("notification_channels.network")}
-            description={t("notification_channels.email_network_description")}
-            subSectionsVisible
-            subSections={[
-                <OptionCardSection
-                    key="private"
-                    name="email-allow-private"
-                    label={t("notification_channels.network_private")}
-                >
-                    <FormToggle
-                        currentValue={network.allowPrivate}
-                        onChange={(allowPrivate) => onChange({ ...network, allowPrivate })}
-                    />
-                </OptionCardSection>,
-                <OptionCardSection
-                    key="loopback"
-                    name="email-allow-loopback"
-                    label={t("notification_channels.network_loopback")}
-                >
-                    <FormToggle
-                        currentValue={network.allowLoopback}
-                        onChange={(allowLoopback) => onChange({ ...network, allowLoopback })}
-                    />
-                </OptionCardSection>
-            ]}
-        />
     );
 }
 

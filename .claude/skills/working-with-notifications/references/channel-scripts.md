@@ -139,7 +139,12 @@ reviewed.
   waiting for the previous result.
 - A window where IndexedDB cannot open uses the profile ID `fallback`, which every such window
   shares, so only one of them runs a delivery.
-- The card offers no test send for a frontend channel; the route answers `policy`.
+- **Test send**: the route runs the checks of a backend channel's test (enabled and unchanged,
+  channels on, five a minute), then answers `{ run }` with the bundle, the made-up payload and the
+  settings instead of a code. The window that pressed _Send test notification_ runs the script
+  once, with `attempt` 1 and the 30-second signal, and reports nothing back. The card shows `sent`,
+  `timeout`, or `script-error` with the message as `diagnostic`; a JSX bundle that does not build
+  answers `script-error` from the route itself.
 - The script has the frontend `api` and the page's permissions, as any frontend script: it can
   use browser APIs, and reach addresses that only the user's machine reaches, within CORS.
 

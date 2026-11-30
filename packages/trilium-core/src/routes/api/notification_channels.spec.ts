@@ -3,9 +3,11 @@ import type {
     NotificationChannelListResponse,
     NotificationChannelReview,
     NotificationChannelSwitchResponse,
+    NotificationChannelTestAnswer,
     NotificationChannelView,
     NotificationErrorBody
 } from "@triliumnext/commons";
+import { t } from "i18next";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
@@ -349,6 +351,46 @@ describe("the channel routes", () => {
             .toEqual({ code: "secret" });
         expect(await view()).toMatchObject({ isAddressSet: true });
         expect((await view())?.isTemplateBound).toBeUndefined();
+    });
+
+    it("answers the test of a frontend channel with what the window runs", async () => {
+        const enableAndTest = async (mime: string, content?: string) => {
+            const note = createChannelNote(mime);
+            if (content !== undefined) {
+                getContext().init(() => becca.getNoteOrThrow(note.noteId).setContent(content));
+            }
+            const { revision } = await review(note.noteId);
+            await api.post(`/api/notification-channels/${note.noteId}/enable`,
+                { body: { revision, ...SETTINGS, labels: { topic: "alerts" } } });
+            const test = async () => (await api.post<NotificationChannelTestAnswer>(
+                `/api/notification-channels/${note.noteId}/test`)).body;
+            return { noteId: note.noteId, test };
+        };
+
+        const { noteId, test } = await enableAndTest("application/javascript;env=frontend");
+        const answer = await test();
+        expect(answer).toEqual({ run: {
+            bundle: expect.objectContaining({ noteId, allNoteIds: [ noteId ] }),
+            payload: {
+                key: expect.stringMatching(/^test-[A-Za-z0-9]{16}$/),
+                title: t("notifications.payload-title-general"),
+                category: "general",
+                attentionLevel: "high",
+                raisedAt: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}Z$/)
+            },
+            channelSettings: { topic: "alerts" }
+        } });
+        expect("run" in answer ? answer.run.bundle.script : "")
+            .toContain("return api.channelSettings;");
+
+        getContext().init(() => becca.getNoteOrThrow(noteId).setContent("return 2;"));
+        expect(await test()).toEqual({ code: "changed" });
+
+        // JSX is built on the backend, so its syntax error answers as a script's error.
+        const jsx = await enableAndTest("text/jsx", "export default <div>;");
+        expect(await jsx.test()).toEqual({
+            code: "script-error", diagnostic: expect.stringMatching(/\S/)
+        });
     });
 
     it("checks the bodies of claims and results", async () => {

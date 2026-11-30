@@ -1,8 +1,9 @@
 import "./ChannelDialog.css";
 
 import type {
-    NotificationChannelReview, NotificationChannelSettings, NotificationChannelSettingsRequest,
-    NotificationChannelView, NotificationProtectedNotesSetting
+    EmailNetwork, NotificationChannelReview, NotificationChannelSettings,
+    NotificationChannelSettingsRequest, NotificationChannelView, NotificationProtectedNotesSetting,
+    NotificationWebhookNetwork
 } from "@triliumnext/commons";
 import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import {
@@ -26,8 +27,10 @@ import Button from "../../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../../react/Card";
 import CodeBlock from "../../../react/CodeBlock";
 import FormSelect from "../../../react/FormSelect";
+import FormToggle from "../../../react/FormToggle";
 import LoadingSpinner from "../../../react/LoadingSpinner";
 import Modal from "../../../react/Modal";
+import NoItems from "../../../react/NoItems";
 import { ControlledTimeSelector, type TimeSelectorScale } from "../components/TimeSelector";
 import { formatAttributeChange, getRefusalCode, getRefusalMessage } from "./channel_messages";
 
@@ -204,6 +207,47 @@ export function ChannelSettingsFields({ settings, onChange }: ChannelSettingsFie
     );
 }
 
+interface NetworkSectionProps {
+    /** What the names of the switches start with, such as `email` for `email-allow-private`. */
+    name: string;
+    description: string;
+    network: EmailNetwork | NotificationWebhookNetwork;
+    onChange(network: EmailNetwork | NotificationWebhookNetwork): void;
+}
+
+/** The local ranges that a built-in channel can reach beside public addresses, as switches. */
+export function NetworkSection({ name, description, network, onChange }: NetworkSectionProps) {
+    return (
+        <OptionCardSection
+            label={t("notification_channels.network")}
+            description={description}
+            subSectionsVisible
+            subSections={[
+                <OptionCardSection
+                    key="private"
+                    name={`${name}-allow-private`}
+                    label={t("notification_channels.network_private")}
+                >
+                    <FormToggle
+                        currentValue={network.allowPrivate}
+                        onChange={(allowPrivate) => onChange({ ...network, allowPrivate })}
+                    />
+                </OptionCardSection>,
+                <OptionCardSection
+                    key="loopback"
+                    name={`${name}-allow-loopback`}
+                    label={t("notification_channels.network_loopback")}
+                >
+                    <FormToggle
+                        currentValue={network.allowLoopback}
+                        onChange={(allowLoopback) => onChange({ ...network, allowLoopback })}
+                    />
+                </OptionCardSection>
+            ]}
+        />
+    );
+}
+
 /**
  * The settings that a dialog edits: those of the channel, taken again when its activation or its
  * settings records change, and the defaults for a channel that is not enabled.
@@ -275,16 +319,24 @@ function ReviewCard({ review }: { review: NotificationChannelReview }) {
                 description={t("notification_channels.review_changes_description")}
             >
                 <CardSection>
-                    <ul className="notification-channel-changes">
-                        {review.changes.map((change, index) => (
-                            <li key={index}>
-                                <span className="notification-channel-change-kind">
-                                    {t(`notification_channels.attribute_${change.change}`)}
-                                </span>
-                                <code>{formatAttributeChange(change)}</code>
-                            </li>
-                        ))}
-                    </ul>
+                    {review.changes.length > 0 ? (
+                        <ul className="notification-channel-changes">
+                            {review.changes.map((change, index) => (
+                                <li key={index}>
+                                    <span className="notification-channel-change-kind">
+                                        {t(`notification_channels.attribute_${change.change}`)}
+                                    </span>
+                                    <code>{formatAttributeChange(change)}</code>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <NoItems
+                            icon="bx bx-history"
+                            text={t("notification_channels.review_no_changes")}
+                            size="small"
+                        />
+                    )}
                 </CardSection>
             </Card>
         );

@@ -615,6 +615,10 @@ describe("the pause after a restore, a move or a rollback", () => {
         await vi.advanceTimersByTimeAsync(SECOND);
         expect(sends).toHaveLength(1);
         expect(notices.shown.has("trilium:forwarding:paused")).toBe(false);
+        expect(recordState().mark).toBe(getEntityChangeMark());
+
+        await restart();
+        expect(forwarder.isPaused()).toBe(false);
     });
 
     it("skips what was due with the choice to skip, also after a restart", async () => {
@@ -822,6 +826,8 @@ describe("budgets, frontend channels and notices", () => {
         const noticeId = `trilium:channel:${CHANNEL}:disabled`;
         expect(notices.raised.map(({ id }) => id)).toEqual([ noticeId ]);
         expect(notices.raised[0].link).toBe("#root/_hidden/_options/_optionsNotifications");
+        expect(notices.raised[0].description)
+            .toBe(t("notifications.channel-disabled-description", { title: "Pager" }));
 
         await enable();
         expect(notices.shown.has(noticeId)).toBe(false);
@@ -864,6 +870,7 @@ describe("budgets, frontend channels and notices", () => {
         expect(messages.some(({ type }) => type === "notification-forward")).toBe(false);
         expect(reasonsByChannel()).toEqual({ [CHANNEL]: "policy", [frontendId]: "policy" });
         expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "policy" });
+        expect(await forwarder.sendTest(frontendId)).toEqual({ code: "policy" });
     });
 
     it("runs a backend channel's deliveries only where it forwards, a test send anywhere",
@@ -1548,7 +1555,7 @@ describe("the notices of address, failure and replacement", () => {
         expect(notices.shown.has(noticeId)).toBe(true);
         expect(notices.raised.find(({ id }) => id === noticeId)).toMatchObject({
             title: t("notifications.channel-stopped-title"),
-            description: t("notifications.channel-address-description")
+            description: t("notifications.channel-address-description", { title: "Pager" })
         });
 
         // While the address is unknown, the notice stays as it is.

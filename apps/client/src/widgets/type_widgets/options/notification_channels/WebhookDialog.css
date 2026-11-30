@@ -9,28 +9,65 @@
         margin-bottom: 1rem;
     }
 
+    .tn-card-option > input:not([type="number"]) {
+        width: auto;
+        max-width: 100%;
+    }
+
     .webhook-template-text {
         font-family: var(--monospace-font-family);
     }
 
-    .webhook-template-starters {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: .5em;
-        margin-top: .5em;
+    .webhook-template-box {
+        position: relative;
+
+        > pre {
+            margin: 0;
+            padding: 0;
+        }
+
+        .cm-editor {
+            background: transparent;
+            font-size: inherit;
+        }
+
+        .cm-scroller {
+            line-height: inherit;
+        }
+
+        .cm-content {
+            padding: 0;
+            min-height: 15em;
+            caret-color: var(--input-text-color);
+        }
+
+        .cm-line {
+            padding: 0;
+        }
+
+        .cm-activeLine {
+            background: transparent;
+        }
+
+        .cm-gutters {
+            display: none;
+        }
+
+        > .webhook-template-starters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .5em;
+            position: absolute;
+            bottom: 0;
+            inset-inline-start: 0;
+            padding: inherit;
+        }
     }
 
     .webhook-template-missing {
         margin: .5em 0 0;
         color: var(--webhook-template-missing-color);
-    }
-
-    .webhook-secret-entry-list,
-    .webhook-network {
-        display: flex;
-        flex-direction: column;
-        gap: .5em;
     }
 
     .webhook-secret-entry {
