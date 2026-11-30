@@ -501,6 +501,20 @@ describe("notes service (real DB)", () => {
             expect(relation!.value).toBe(target.note.noteId);
         });
 
+        it("leaves links whose anchor only starts with root", () => {
+            const target = createNote("root", { title: "spec-rootlike-target" });
+            const source = createNote("root", { title: "spec-rootlike-source" });
+
+            const content = `<a href="https://example.com/page#rootcause">x</a>`
+                + `<a href="https://example.com/#rootkit/${target.note.noteId}">y</a>`;
+            const { content: newContent } =
+                getContext().init(() => saveLinks(source.note, content));
+
+            expect(newContent).toBe(content);
+            expect(source.note.getRelations().filter((r) => r.name === "internalLink"))
+                .toHaveLength(0);
+        });
+
         it("creates internal-link relations for links to a part of a note", () => {
             const target = createNote("root", { title: "spec-part-target" });
             const source = createNote("root", { title: "spec-part-source" });
