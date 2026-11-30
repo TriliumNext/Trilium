@@ -11,7 +11,7 @@ import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../react_utils";
 import {
-    useContentElement, useGetContextDataFrom, useIsNoteReadOnly, useTextEditor
+    useContentElement, useGetContextDataFrom, useIsNoteReadOnly, usePublishedNoteActions, useTextEditor
 } from "./note_context";
 
 describe("per-context hooks", () => {
@@ -58,6 +58,32 @@ describe("per-context hooks", () => {
         expect(renders.before.at(-1)).toBe(dataA);
         expect(renders.after.length).toBeGreaterThan(0);
         expect(renders.after.every((value) => value === dataB)).toBe(true);
+    });
+});
+
+describe("usePublishedNoteActions", () => {
+    it("keeps the actions of each publisher, and takes its own back when it goes away", async () => {
+        const noteContext = new NoteContext();
+        const editorActions = <button />;
+        const pluginActions = <button />;
+        function Publisher({ id, actions }: { id: string, actions: typeof editorActions | false }) {
+            usePublishedNoteActions(noteContext, id, actions);
+            return null;
+        }
+
+        let editor = document.createElement("div");
+        let plugin = editor;
+        await act(async () => {
+            editor = renderInto(<Publisher id="editor" actions={editorActions} />);
+            plugin = renderInto(<Publisher id="plugin" actions={pluginActions} />);
+        });
+        expect(noteContext.getContextData("noteActions")).toEqual({ editor: editorActions, plugin: pluginActions });
+
+        await act(async () => render(<Publisher id="editor" actions={false} />, editor));
+        expect(noteContext.getContextData("noteActions")).toEqual({ plugin: pluginActions });
+
+        await act(async () => render(null, plugin));
+        expect(noteContext.hasContextData("noteActions")).toBe(false);
     });
 });
 

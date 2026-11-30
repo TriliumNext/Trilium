@@ -1,4 +1,5 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
+import type { ComponentChildren } from "preact";
 import {
     useCallback, useContext, useDebugValue, useEffect, useLayoutEffect, useRef, useState
 } from "preact/hooks";
@@ -373,6 +374,32 @@ export function useSetContextData<K extends keyof NoteContextDataMap>(
             noteContext.clearContextData(key);
         };
     }, [noteContext, key, value]);
+}
+
+/**
+ * Publishes toolbar actions for the note shown in `noteContext`, which `NoteActionsCustom` renders
+ * with its own. Several publishers can coexist, each under its own `id`.
+ *
+ * @param actions what to render, or a falsy value to publish nothing. Memoize it: a new value is published again.
+ */
+export function usePublishedNoteActions(
+    noteContext: NoteContext | null | undefined,
+    id: string,
+    actions: ComponentChildren
+) {
+    useEffect(() => {
+        if (!noteContext || !actions) return;
+
+        noteContext.setContextData("noteActions", { ...noteContext.getContextData("noteActions"), [id]: actions });
+        return () => {
+            const others = Object.entries(noteContext.getContextData("noteActions") ?? {}).filter(([ key ]) => key !== id);
+            if (others.length > 0) {
+                noteContext.setContextData("noteActions", Object.fromEntries(others));
+            } else {
+                noteContext.clearContextData("noteActions");
+            }
+        };
+    }, [ noteContext, id, actions ]);
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { CKTextEditor, TriliumVim } from "@triliumnext/ckeditor5";
 import type CodeMirror from "@triliumnext/codemirror";
+import type { ComponentChildren } from "preact";
 
 import type FNote from "../entities/fnote.js";
 import froca from "../services/froca.js";
@@ -76,6 +77,11 @@ export type PdfSectionData<T> =
     | ({ status: "ready"; loadToken: string } & T);
 
 export interface NoteContextDataMap {
+    /**
+     * The toolbar actions of the widgets that show the note, by publisher. `NoteActionsCustom`
+     * renders them; `usePublishedNoteActions()` publishes them.
+     */
+    noteActions: Record<string, ComponentChildren>;
     toc: HeadingContext;
     /** Published by the type widget of a document whose outline comes from its ToC cache. */
     tocDocument: TocDocumentState;

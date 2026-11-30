@@ -137,8 +137,11 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   `pluginUi`. That object is typed as the commons module, so a missing or mismatched member
   fails `pnpm typecheck`. This is the pattern of `script_api_preact.ts`.
 - A member that needs the note reads `PluginNoteContext`, which holds the `TypeWidgetProps` of
-  the note. The plugin passes only its own props; `SvgSplitEditor` takes `renderSvg` and
-  `placeholder` and gets the note, its context and its parent component from there.
+  the note. The plugin passes only its own props; `SvgSplitEditor` takes `renderSvg`,
+  `placeholder` and `samples` and gets the note, its context and its parent component from there.
+- `samples` is a list of `{ name, content }` shown as buttons under an empty note, through
+  `NoteContentSwitcher`, as Mermaid shows its sample diagrams. The plugin supplies the names as
+  plain text: plugins have no translations yet.
 - `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
   script notes. Reuse the script API's public types before declaring new ones.
 - Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that
@@ -146,11 +149,31 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   and must not bring the code editor with it.
 - Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
   `PLUGIN_API_VERSION`.
-- `SvgSplitEditor` is the editor of Mermaid notes. The toolbar actions of those notes (display
-  mode, split orientation, export as SVG or PNG, copy image) are gated on
-  `note.type === "mermaid"` in `NoteActions.tsx` and `NoteActionsCustom.tsx` and are not
-  offered for a plugin note yet. The picture is saved as the attachment `plugin-export.svg`,
+- `SvgSplitEditor` is the editor of Mermaid notes. It brings its toolbar buttons with it (see
+  "Toolbar actions"). Export as SVG or PNG and copy image are still gated on the note type in
+  `NoteActions.tsx` and are not offered for a plugin note. The picture is saved as the attachment `plugin-export.svg`,
   which is not in `NOTE_TYPE_IMAGE_ATTACHMENTS`, so shared pages and image embeds do not use it.
+
+## Toolbar actions
+
+The note toolbar (`NoteActionsCustom.tsx`) decides most buttons from the note type, which says
+nothing about a plugin note. A widget that shows the note can publish its own instead:
+
+- `usePublishedNoteActions(noteContext, id, actions)` (`hooks/note_context.ts`) stores `actions`
+  under `id` in the `noteActions` context data, and `PublishedNoteActions` renders every
+  publisher's entry in the toolbar. Memoize `actions`, and build them from `NoteAction`, which is
+  a button on desktop and a menu row on mobile.
+- `SplitEditor` is the first publisher: `SplitEditorActions` holds the display mode switcher
+  and, unless the editor fixes its orientation (`forceOrientation`), the split orientation
+  button. Mermaid, Markdown, icon pack and plugin notes all get them this way, with no type
+  check. `withoutNoteActions` opts an editor out, as the SQL console does.
+- Publish only while the widget is the visible one for the note the context shows
+  (`isVisible`, `noteContext.noteId === note.noteId`): a type widget stays mounted, hidden,
+  after the note's type changes.
+- The buttons of a lazily loaded widget appear once it has mounted, later than the
+  type-gated ones. Moving the other built-in actions onto this channel is a separate cleanup,
+  to be done type by type.
+- Plugins cannot publish actions of their own yet: the hook is not in the UI runtime.
 
 ## When a plugin loads
 
