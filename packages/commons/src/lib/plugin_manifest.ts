@@ -31,7 +31,7 @@ export interface PluginNoteTypeManifest {
     mime: string;
     /** The name of the note type in the menus that create a note. */
     title: string;
-    /** A Boxicons class without the `bx ` prefix, for example `bx-plug`. */
+    /** A Boxicons class without the `bx ` prefix, for example `bx-extension`. */
     icon?: string;
 }
 
@@ -99,7 +99,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
             throw new Error(`The note type '${mime}' in the plugin manifest needs a 'title'.`);
         }
         if (icon !== undefined && (typeof icon !== "string" || !PLUGIN_ICON_PATTERN.test(icon))) {
-            throw new Error(`The note type '${mime}' in the plugin manifest needs an 'icon' such as 'bx-plug'.`);
+            throw new Error(`The note type '${mime}' in the plugin manifest needs an 'icon' such as 'bx-extension'.`);
         }
         noteTypes.push({ mime, title, ...(icon !== undefined && { icon }) });
     }

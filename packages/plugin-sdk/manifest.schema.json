@@ -47,7 +47,7 @@
                         "pattern": "\\S"
                     },
                     "icon": {
-                        "description": "A Boxicons class without the 'bx ' prefix, for example bx-plug.",
+                        "description": "A Boxicons class without the 'bx ' prefix, for example bx-extension.",
                         "type": "string",
                         "pattern": "^bx[sl]?-[a-z0-9-]+$"
                     }

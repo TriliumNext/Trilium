@@ -21,19 +21,43 @@ export const pluginNoteTypeMappings: NoteTypeMapping[] = [];
 const pluginsByMime = new Map<string, InstalledPlugin>();
 /** The entry script of each plugin imported so far, by plugin ID. A plugin that failed to load has none. */
 const modules = new Map<string, Promise<PluginModule | undefined>>();
-let listed: Promise<void> | undefined;
-let importModule: ModuleImporter;
+/** Resolves to the plugins without note types once the installed plugins are known. */
+let listed: Promise<InstalledPlugin[]> | undefined;
+let importModule: ModuleImporter = (url) => import(/* @vite-ignore */ url);
 
 /**
- * Reads the installed plugins. The script of a plugin that provides note types is imported only
- * when one of its notes is first displayed; a plugin without note types runs now.
+ * Resolves once the installed plugins and their note types are known, which is what a note's icon
+ * and the note type menus read. The tree and the tabs wait for it before they first render.
+ */
+export async function whenPluginsListed() {
+    await (listed ??= listPlugins());
+}
+
+/**
+ * Imports the plugins without note types, which nothing else would run. The script of a plugin
+ * that provides note types is imported only when one of its notes is first displayed.
+ */
+export async function runStartupPlugins() {
+    for (const plugin of await (listed ??= listPlugins())) {
+        await importPlugin(plugin);
+    }
+}
+
+/**
+ * Reads the installed plugins again and runs the startup ones, forgetting what was loaded before.
  *
  * @param importer imports the module at a URL; a spec replaces it, as happy-dom cannot import a blob URL.
  */
-export function loadPlugins(importer: ModuleImporter = (url) => import(/* @vite-ignore */ url)) {
+export function loadPlugins(importer: ModuleImporter = importModule) {
     importModule = importer;
     listed = listPlugins();
-    return listed;
+    return runStartupPlugins();
+}
+
+/** The icon class that an installed plugin gives to notes of the given MIME type, if one provides it. */
+export function getPluginNoteTypeIcon(mime: string) {
+    const icon = pluginNoteTypeMappings.find((mapping) => mapping.mime === mime)?.icon;
+    return icon && `bx ${icon}`;
 }
 
 /**
@@ -41,7 +65,7 @@ export function loadPlugins(importer: ModuleImporter = (url) => import(/* @vite-
  * type. Imports the plugin if this is the first of its notes to be displayed.
  */
 export async function getPluginNoteType(mime: string) {
-    await (listed ?? loadPlugins());
+    await whenPluginsListed();
 
     const plugin = pluginsByMime.get(mime);
     if (!plugin) return undefined;
@@ -60,16 +84,27 @@ async function listPlugins() {
     pluginsByMime.clear();
     modules.clear();
 
-    for (const plugin of await server.get<InstalledPlugin[]>("plugins")) {
+    let plugins: InstalledPlugin[];
+    try {
+        plugins = await server.get<InstalledPlugin[]>("plugins");
+    } catch (e) {
+        // The app starts without plugins rather than not at all.
+        console.error("The installed plugins could not be read", e);
+        return [];
+    }
+
+    const startupPlugins: InstalledPlugin[] = [];
+    for (const plugin of plugins) {
         const noteTypes = plugin.manifest.noteTypes ?? [];
         for (const { mime, title, icon } of noteTypes) {
             pluginsByMime.set(mime, plugin);
-            pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-plug", static: true });
+            pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-extension", static: true });
         }
         if (noteTypes.length === 0) {
-            await importPlugin(plugin);
+            startupPlugins.push(plugin);
         }
     }
+    return startupPlugins;
 }
 
 /** Imports the entry script of a plugin once. A failure is reported and resolves to `undefined`. */

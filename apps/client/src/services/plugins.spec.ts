@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../entities/fnote.js";
 import { findNoteTypeMapping, isCurrentNoteType } from "./note_types.js";
-import { getPluginNoteType, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
+import { getPluginNoteType, getPluginNoteTypeIcon, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
@@ -61,7 +61,7 @@ describe("loadPlugins", () => {
     it("lists the note types from the manifests and imports a plugin when its note type is first asked for", async () => {
         const scriptOf = install([
             { id: "provider", noteTypes: [ { mime: MIME, title: "<b>Example</b>" } ] },
-            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten" }, { mime: "application/x-kept", title: "Kept" } ] },
+            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten" }, { mime: "application/x-kept", title: "Kept", icon: "bx-music" } ] },
             { id: "broken", noteTypes: [ { mime: "application/x-broken", title: "Broken" } ] }
         ]);
         const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -79,13 +79,16 @@ describe("loadPlugins", () => {
 
         await loadPlugins(importModule);
         expect(imported).toEqual([]);
-        const mapping = { type: "plugin" as const, mime: MIME, title: "<b>Example</b>", icon: "bx-plug", static: true };
+        const mapping = { type: "plugin" as const, mime: MIME, title: "<b>Example</b>", icon: "bx-extension", static: true };
         expect(pluginNoteTypeMappings.map((nt) => nt.mime))
             .toEqual([ MIME, "application/x-forgotten", "application/x-kept", "application/x-broken" ]);
         expect(findNoteTypeMapping("plugin", MIME)).toEqual(mapping);
         expect(findNoteTypeMapping("plugin", "application/x-missing")?.reserved).toBe(true);
         expect(isCurrentNoteType(mapping, { type: "plugin", mime: MIME } as FNote)).toBe(true);
         expect(isCurrentNoteType(mapping, { type: "plugin", mime: "application/x-missing" } as FNote)).toBe(false);
+        expect(getPluginNoteTypeIcon(MIME)).toBe("bx bx-extension");
+        expect(getPluginNoteTypeIcon("application/x-kept")).toBe("bx bx-music");
+        expect(getPluginNoteTypeIcon("application/x-missing")).toBeUndefined();
 
         // Each plugin is imported once, by the first request for one of its note types.
         expect(await Promise.all([ getPluginNoteType(MIME), getPluginNoteType(MIME) ])).toEqual([ noteType, noteType ]);

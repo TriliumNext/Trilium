@@ -159,7 +159,7 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                 id: "_plugins",
                 title: t("hidden-subtree.plugins-title"),
                 type: "book",
-                icon: "bx-plug"
+                icon: "bx-extension"
             },
             {
                 // place for user scripts hidden stuff (scripts should not create notes directly under hidden root)

@@ -59,7 +59,7 @@ one of the pieces below over adding a new one.
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
-| Client loader | `apps/client/src/services/plugins.ts` | `loadPlugins()` lists the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `pluginNoteTypeMappings` feeds the menus |
+| Client loader | `apps/client/src/services/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, `Unsupported` is the placeholder |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev instance) |
@@ -154,12 +154,19 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
 
 ## When a plugin loads
 
-- `loadPlugins()` runs at startup and makes one request, `GET /api/plugins`. The menus are
-  filled from the manifests it returns.
+- `whenPluginsListed()` makes one request at startup, `GET /api/plugins`, and fills
+  `pluginNoteTypeMappings` from the manifests. The note type menus and `FNote.getIcon()` read
+  that list synchronously, so the tree (`note_tree.ts`) and the tabs (`app_startup.ts`) wait
+  for it before their first render. A new consumer that renders note icons at startup must wait
+  for it too, or it shows the default `bx-extension` icon until its next refresh.
+- **A plugin note shows the icon of its manifest entry.** `FNote.getIcon()` passes it to
+  `getNoteIcon()` as `pluginIcon`, which ranks it after an `#iconClass` label and the workspace
+  icon. A note whose plugin is not installed, and the server, fall back to `bx-extension`.
 - **A plugin that provides note types is imported the first time one of its notes is
   displayed**, by `getPluginNoteType()`, which `getExtendedWidgetType()` calls. A plugin can
   therefore bundle a large library at no cost to startup.
-- **A plugin without note types is imported at startup**, since nothing else would run it.
+- **A plugin without note types is imported at startup** by `runStartupPlugins()`, once the
+  app is up, since nothing else would run it.
 - A script that fails to import raises one toast, and its notes show the unsupported screen.
   Each import is kept, so a plugin runs once per page load.
 

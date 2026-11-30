@@ -71,7 +71,7 @@ export const NOTE_TYPES: NoteTypeMapping[] = [
     { type: "image", title: t("note_types.image"), reserved: true },
     { type: "launcher", mime: "", title: t("note_types.launcher"), reserved: true },
     // Stands for the note types of plugins that are not installed; `pluginNoteTypeMappings` holds the installed ones.
-    { type: "plugin", title: t("note_types.plugin"), icon: "bx-plug", reserved: true }
+    { type: "plugin", title: t("note_types.plugin"), icon: "bx-extension", reserved: true }
 ];
 
 /**

@@ -25,7 +25,7 @@ export const NOTE_TYPE_ICONS = {
     mindMap: "bx bx-sitemap",
     spreadsheet: "bx bx-table",
     llmChat: "bx bx-message-square-dots",
-    plugin: "bx bx-plug",
+    plugin: "bx bx-extension",
     handwriting: "bx bx-pencil"
 };
 
@@ -230,7 +230,7 @@ export const MEETING_RECORDING_ICON = "bx bx-conversation";
  * result into HTML without escaping it.
  */
 export function getNoteIcon({
-    noteId, type, mime, iconClass, workspaceIconClass, isFolder, getLabelValue
+    noteId, type, mime, iconClass, workspaceIconClass, isFolder, getLabelValue, pluginIcon
 }: {
     noteId: string;
     type: NoteType;
@@ -240,6 +240,8 @@ export function getNoteIcon({
     isFolder: () => boolean;
     /** One of the note's labels, inherited ones included, as every note entity resolves them. */
     getLabelValue: (name: string) => string | null;
+    /** The icon that an installed plugin gives to notes of this MIME type, for a note of type `plugin`. */
+    pluginIcon?: string;
 }) {
     if (iconClass && isCssClassList(iconClass)) {
         return iconClass;
@@ -282,6 +284,8 @@ export function getNoteIcon({
         return getFileMimeIcon(mime);
     } else if (type === "image") {
         return getImageMimeIcon(mime);
+    } else if (type === "plugin" && pluginIcon) {
+        return pluginIcon;
     }
 
     return NOTE_TYPE_ICONS[type];

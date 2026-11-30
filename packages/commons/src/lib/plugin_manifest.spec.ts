@@ -26,8 +26,8 @@ describe("parsePluginManifest", () => {
 
     it("validates the note types", () => {
         const noteType = { mime: "application/x-example", title: "Example" };
-        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, icon: "bx-plug", extra: 1 } ] }).noteTypes)
-            .toEqual([ { ...noteType, icon: "bx-plug" } ]);
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, icon: "bx-extension", extra: 1 } ] }).noteTypes)
+            .toEqual([ { ...noteType, icon: "bx-extension" } ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ noteType ] }).noteTypes).toEqual([ noteType ]);
 
         const parse = (noteTypes: unknown) => () => parsePluginManifest({ ...valid, noteTypes });
@@ -38,7 +38,7 @@ describe("parsePluginManifest", () => {
         expect(parse([ "nope" ])).toThrow("'mime'");
         expect(parse([ noteType, noteType ])).toThrow("more than once");
         expect(parse([ { ...noteType, title: "" } ])).toThrow("'title'");
-        expect(parse([ { ...noteType, icon: "bx bx-plug" } ])).toThrow("'icon'");
+        expect(parse([ { ...noteType, icon: "bx bx-extension" } ])).toThrow("'icon'");
     });
 
     it("agrees with the JSON schema of the plugin SDK", () => {
