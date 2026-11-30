@@ -65,12 +65,52 @@ function renderSheet(element: HTMLElement, abc: string): TuneObject | undefined 
         svg.removeAttribute("width");
         svg.removeAttribute("height");
         svg.removeAttribute("style");
+        ignoreDrags(svg, tune);
         // Moved, not copied, so that the elements of the tune are the ones on screen.
         element.replaceChildren(svg);
         return tune;
     } finally {
         stage.remove();
     }
+}
+
+/** How far the pointer moves, in pixels, before a press counts as a drag of the preview and not a click. */
+const DRAG_THRESHOLD = 4;
+
+/**
+ * Keeps a drag that starts on a note, which pans the preview, from selecting and playing the note.
+ *
+ * abcjs remembers the note under a press in `dragTarget` of its engraver and selects it on release,
+ * however far the pointer moved in between. The listeners here run in the capture phase, so before
+ * those of abcjs, and let the events through, as the preview listens for them to pan.
+ */
+function ignoreDrags(svg: SVGSVGElement, tune: TuneObject) {
+    const engraver = tune.engraver as { dragTarget?: unknown } | undefined;
+    let pressedAt: { x: number, y: number } | undefined;
+    const position = (event: MouseEvent | TouchEvent) => {
+        const point = "touches" in event ? event.touches[0] : event;
+        return point && { x: point.clientX, y: point.clientY };
+    };
+
+    const onPress = (event: MouseEvent | TouchEvent) => {
+        pressedAt = position(event);
+        // A release outside the picture leaves the note of the previous press behind.
+        if (engraver) engraver.dragTarget = null;
+    };
+    const onMove = (event: MouseEvent | TouchEvent) => {
+        const at = position(event);
+        if (!engraver || !pressedAt || !at) return;
+        if (Math.hypot(at.x - pressedAt.x, at.y - pressedAt.y) > DRAG_THRESHOLD) {
+            engraver.dragTarget = null;
+            pressedAt = undefined;
+        }
+    };
+
+    const options = { capture: true, passive: true };
+    svg.addEventListener("mousedown", onPress, options);
+    svg.addEventListener("touchstart", onPress, options);
+    svg.addEventListener("mousemove", onMove, options);
+    svg.addEventListener("touchmove", onMove, options);
 }
 
 export const noteTypes: PluginModule["noteTypes"] = {
