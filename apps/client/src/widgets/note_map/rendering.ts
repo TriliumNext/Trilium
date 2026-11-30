@@ -145,6 +145,8 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     let hoverNode: NoteMapNodeObject | null = null;
     /** Whether the frame being drawn has its arrowheads already — see {@link paintArrowheadsOnce}. */
     let arrowheadsPainted = false;
+    /** The part of the graph on screen in the frame being drawn, outside which nothing is painted. */
+    let view: ViewBounds | undefined;
     let neighbours = new Set<NoteMapNodeObject>();
     let highlightLinks = new Set<NoteMapLinkObject>();
     let zoomLevel: number;
@@ -387,6 +389,31 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
      * that the canvas state is saved once for all of them (see {@link paintArrowheads}). They are
      * still painted after the lines and before the notes.
      */
+    /** Called before each frame is drawn. */
+    function beginFrame() {
+        arrowheadsPainted = false;
+        // `zoomLevel` is unset until the first zoom, and every margin below is measured from it.
+        view = zoomLevel ? getView() : undefined;
+    }
+
+    function getView(): ViewBounds {
+        const topLeft = graph.screen2GraphCoords(0, 0);
+        const bottomRight = graph.screen2GraphCoords(graph.width(), graph.height());
+        return {
+            minX: Math.min(topLeft.x, bottomRight.x),
+            minY: Math.min(topLeft.y, bottomRight.y),
+            maxX: Math.max(topLeft.x, bottomRight.x),
+            maxY: Math.max(topLeft.y, bottomRight.y)
+        };
+    }
+
+    /** How far outside the view a note can stand and still reach into it, its label included. */
+    function getNodeMargin(node: NoteMapNodeObject) {
+        const radius = noteIdToSizeMap[node.id] * NODE_RADIUS_RATIO;
+        const fontSize = getLabelFontSize(LABEL_FONT_PX, zoomLevel);
+        return Math.max(MAX_LABEL_WIDTH_EMS * fontSize / 2, radius + 2 * fontSize);
+    }
+
     function paintArrowheadsOnce(ctx: CanvasRenderingContext2D) {
         if (arrowheadsPainted) {
             return;
@@ -395,6 +422,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
 
         const length = getLabelFontSize(ARROW_LENGTH_PX, zoomLevel);
         paintArrowheads(ctx, notesAndRelations.links, {
+            view,
             getColor: getLinkColor,
             getTargetRadius: (target) => noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
             length,
@@ -427,6 +455,10 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         if (source.x !== undefined && source.y !== undefined && target.x !== undefined && target.y !== undefined) {
             const x = (source.x + target.x) / 2;
             const y = (source.y + target.y) / 2;
+            // A name is not cut short, so it can reach as far as its whole length either way.
+            if (view && !isInView(x, y, view, link.name.length * fontSize)) {
+                return;
+            }
             ctx.save();
             ctx.translate(x, y);
 
@@ -459,6 +491,9 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         .maxZoom(7)
         .warmupTicks(30)
         .nodeCanvasObject((node, ctx) => {
+            if (view && node.x !== undefined && node.y !== undefined && !isInView(node.x, node.y, view, getNodeMargin(node))) {
+                return;
+            }
             // Every note keeps its own colour while one of them is hovered; what tells the note's
             // own from the rest of the map is that the rest of it is faded back behind them.
             ctx.save();
@@ -504,9 +539,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         // the arrowhead at the end of it and the name along it are this map's.
         .linkCanvasObject((link, ctx) => paintLink(link, ctx))
         .linkCanvasObjectMode(() => "after")
-        .onRenderFramePre(() => {
-            arrowheadsPainted = false;
-        });
+        .onRenderFramePre(() => beginFrame());
 
     // Forces
     const nodeLinkRatio = notesAndRelations.nodes.length / notesAndRelations.links.length;
@@ -693,6 +726,19 @@ export function getArrowOutline(source: { x: number, y: number }, target: { x: n
     ] satisfies [ number, number ][];
 }
 
+/** A rectangle of the graph, in its own units. */
+export interface ViewBounds {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+}
+
+/** Whether the point lies in `view` or within `margin` of it. */
+export function isInView(x: number, y: number, view: ViewBounds, margin: number) {
+    return x >= view.minX - margin && x <= view.maxX + margin && y >= view.minY - margin && y <= view.maxY + margin;
+}
+
 /**
  * Paints the arrowheads of `links`, each filled as a path of its own. A relation whose ends are not
  * placed yet, or are too close together to hold an arrowhead, gets none.
@@ -704,7 +750,9 @@ export function getArrowOutline(source: { x: number, y: number }, target: { x: n
  * The corners are rounded into each outline rather than stroked round afterwards: a stroke over a
  * fill is drawn twice where the two meet, which shows as a darker rim on a faded arrowhead.
  */
-export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLinkObject[], { getColor, getTargetRadius, length, rounding }: {
+export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLinkObject[], { view, getColor, getTargetRadius, length, rounding }: {
+    /** Where given, the arrowheads whose tip is outside it are left out. */
+    view?: ViewBounds;
     getColor: (link: NoteMapLinkObject) => string;
     /** The radius of the dot an arrowhead stops at, as the map draws it. */
     getTargetRadius: (target: NoteMapNodeObject) => number;
@@ -721,8 +769,13 @@ export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLin
             continue;
         }
 
+        const targetRadius = getTargetRadius(target);
+        if (view && !isInView(target.x, target.y, view, targetRadius + length)) {
+            continue;
+        }
+
         const outline = getArrowOutline(
-            { x: source.x, y: source.y }, { x: target.x, y: target.y }, getTargetRadius(target), length
+            { x: source.x, y: source.y }, { x: target.x, y: target.y }, targetRadius, length
         );
         if (!outline) {
             continue;

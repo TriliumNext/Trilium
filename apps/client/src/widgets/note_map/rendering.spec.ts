@@ -11,6 +11,7 @@ import {
     getLabelFontSize,
     getNodeColors,
     isIconDrawn,
+    isInView,
     isLabelDrawn,
     paintArrowheads,
     planFraming,
@@ -165,6 +166,19 @@ describe("getArrowOutline", () => {
     });
 });
 
+describe("isInView", () => {
+    const view = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+
+    it("takes a point in the view, or within the margin around it", () => {
+        expect(isInView(50, 25, view, 0)).toBe(true);
+        expect(isInView(100, 50, view, 0)).toBe(true);
+        expect(isInView(-5, 25, view, 0)).toBe(false);
+        expect(isInView(-5, 25, view, 10)).toBe(true);
+        expect(isInView(50, 61, view, 10)).toBe(false);
+        expect(isInView(111, 25, view, 10)).toBe(false);
+    });
+});
+
 describe("getArrowRounding", () => {
     it("rounds the corners from a zoom of 1 up, and keeps them sharp below it", () => {
         expect(getArrowRounding(10, 0.99)).toBe(0);
@@ -229,6 +243,19 @@ describe("paintArrowheads", () => {
         expect(ctx.arcTo).toHaveBeenCalledTimes(12);
         expect(ctx.save).toHaveBeenCalledTimes(1);
         expect(ctx.restore).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves out the arrowheads whose tip is outside the view", () => {
+        const [ a, b, far ] = [ node("a", 0), node("b", 100), node("far", 5000) ];
+        const { ctx, fills } = fakeContext();
+
+        paintArrowheads(ctx as unknown as CanvasRenderingContext2D, [ link("ab", a, b), link("aFar", a, far), link("farA", far, a) ], {
+            getColor: (drawn) => drawn.id, getTargetRadius: () => 10, length: 10, rounding: 1,
+            view: { minX: -50, minY: -50, maxX: 200, maxY: 50 }
+        });
+
+        // The arrowhead of a relation pointing back into the view is drawn, wherever it starts.
+        expect(fills).toEqual([ "ab", "farA" ]);
     });
 
     it("keeps the corners sharp at a rounding of 0", () => {
