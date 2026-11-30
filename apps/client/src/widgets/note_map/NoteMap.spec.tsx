@@ -266,6 +266,12 @@ describe("NoteMap", () => {
         expect(signal?.aborted).toBe(true);
     });
 
+    it("offers no depth where it is fixed", async () => {
+        const container = await renderMap({ id: "fixedDepthMap", title: "Map", type: "noteMap" }, undefined, true);
+        expect(await openNoteLimitToggle(container)).toBeDefined();
+        expect(findMenuItem("note_map.depth")).toBeUndefined();
+    });
+
     it("offers the note limit on a tree map, without the depth", async () => {
         const container = await renderMap({
             id: "treeMap", title: "Map", type: "noteMap", "#mapType": "tree"
@@ -324,7 +330,7 @@ function mapOf(count: number) {
 }
 
 async function renderMap(
-    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component()
+    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component(), depthFixed = false
 ) {
     buildNote({ id: "root", title: "root", children: [ noteDefinition ] });
     const note = froca.getNoteFromCache(noteDefinition.id ?? "");
@@ -335,7 +341,8 @@ async function renderMap(
         container = renderInto(
             <ParentComponent.Provider value={parent}>
                 <NoteMap
-                    note={note} widgetMode="type" parentRef={parentRef} defaultRootNoteId="root" />
+                    note={note} widgetMode="type" parentRef={parentRef} defaultRootNoteId="root"
+                    depthFixed={depthFixed} />
             </ParentComponent.Provider>
         );
     });

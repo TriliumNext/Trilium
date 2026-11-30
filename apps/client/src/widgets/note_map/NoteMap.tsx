@@ -48,9 +48,11 @@ interface NoteMapProps {
     onOpenNote?: (noteId: string) => void;
     /** The note context the map is shown in, which can make a read-only note temporarily editable. */
     noteContext?: NoteContext;
+    /** Hides the depth menu, for a static export, which holds the link map at the saved depth only. */
+    depthFixed?: boolean;
 }
 
-export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext }: NoteMapProps) {
+export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext, depthFixed }: NoteMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const styleResolverRef = useRef<HTMLDivElement>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
@@ -287,7 +289,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                             icon="bx-dots-vertical-rounded"
                             menuIndicator
                         >
-                            {mapType === "link" && (
+                            {mapType === "link" && !depthFixed && (
                                 <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.depth")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem

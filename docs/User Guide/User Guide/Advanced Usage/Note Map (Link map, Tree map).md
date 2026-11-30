@@ -56,6 +56,7 @@ Apart from the notes in the hierarchy of the root note, the link map shows the n
 
 *   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value between 1 and 5 under _Depth_.
 *   The value is saved in the `#mapDepth` label of the note, so the map is drawn the same way the next time the note is opened. On a read-only note, the value applies only until you navigate to another note.
+*   In a static HTML export, the map keeps the depth it was exported with, so the _Depth_ menu is not shown.
 
 The link map will also show unlinked notes that are part of the hierarchy as a cloud of unconnected dots. On the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a> deliberately omits this in order to save some space, but they will be revealed once the map is maximized.
 

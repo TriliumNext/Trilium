@@ -139,6 +139,7 @@ function NoteMapView({ app, NoteMap }: { app: HostedApp; NoteMap: typeof NoteMap
                 widgetMode="type"
                 defaultRootNoteId={app.parentNoteId}
                 onOpenNote={app.openNote}
+                depthFixed={window.glob?.isStatic ?? false}
             />
         </div>
     );
