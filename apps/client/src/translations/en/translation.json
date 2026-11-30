@@ -245,6 +245,7 @@
     "closeActiveTab": "close active tab",
     "activateNextTab": "activate next tab",
     "activatePreviousTab": "activate previous tab",
+    "moveActiveTab": "move active tab left/right",
     "creatingNotes": "Creating notes",
     "createNoteAfter": "create new note after the active note",
     "createNoteInto": "create new sub-note into active note",

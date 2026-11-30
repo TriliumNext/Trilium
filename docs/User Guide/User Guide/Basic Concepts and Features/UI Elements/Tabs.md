@@ -31,6 +31,7 @@ Since tabs are a commonly used feature, there are multiple keyboard shortcuts th
 *   <kbd>Ctrl</kbd>+<kbd>W</kbd> to close the current tab.
 *   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> to reopen the last closed tab.
 *   <kbd>Ctrl</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> to go to the next or previous tab.
+*   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Page Up</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Page Down</kbd> to move the current tab one place to the left or right. A pinned tab stays among the pinned tabs, and an unpinned one stays after them.
 *   <kbd>Ctrl</kbd>+<kbd>1</kbd>, <kbd>Ctrl</kbd>+<kbd>2</kbd>, up to <kbd>Ctrl</kbd>+<kbd>9</kbd> to activate the first, second and up to ninth tab.
 *   There is also a shortcut to go to the last tab, but it is not assigned a key by default.
 

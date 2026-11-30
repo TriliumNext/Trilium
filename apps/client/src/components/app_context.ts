@@ -348,6 +348,8 @@ export type CommandMappings = {
     openNewTab: CommandData;
     activateNextTab: CommandData;
     activatePreviousTab: CommandData;
+    moveActiveTabLeft: CommandData;
+    moveActiveTabRight: CommandData;
     openNewWindow: CommandData;
     toggleTray: CommandData;
     firstTab: CommandData;
@@ -585,6 +587,8 @@ type EventMappings = {
         ntxId: string | null;
         pinned: boolean;
     };
+    /** The tab manager reordered its tabs; the tab row follows the model order. */
+    tabsReordered: {};
     refreshNoteList: {
         noteId: string;
     };

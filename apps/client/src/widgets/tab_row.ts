@@ -1321,6 +1321,14 @@ export default class TabRowWidget extends BasicWidget {
         this.setupDraggabilly();
     }
 
+    tabsReorderedEvent() {
+        this.syncTabOrder();
+        this.layoutTabs();
+        this.setupDraggabilly();
+        this.getTabById(appContext.tabManager.getActiveMainContext()?.ntxId ?? null)[0]
+            ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
     /** Reorders the tab elements in the DOM to match the model order (pinned tabs grouped first). */
     syncTabOrder() {
         for (const noteContext of appContext.tabManager.getMainNoteContexts()) {
