@@ -173,7 +173,7 @@
     "quick-search-title": "快速搜索",
     "protected-session-title": "受保护的会话",
     "sync-status-title": "同步状态",
-    "settings-title": "设置",
+    "settings-title": "选项",
     "options-title": "选项",
     "appearance-title": "外观",
     "shortcuts-title": "快捷键",
@@ -231,7 +231,8 @@
   "backend_log": {
     "log-does-not-exist": "后端日志文件 '{{ fileName }}' 暂不存在。",
     "reading-log-failed": "读取后端日志文件 '{{ fileName }}' 失败。",
-    "log-file-unavailable": "无法打开日志文件，因此仅显示保留在内存中的最新条目。Trilium 会持续尝试打开该文件，并在成功后将这些条目写入其中。"
+    "log-file-unavailable": "无法打开日志文件，因此仅显示保留在内存中的最新条目。Trilium 会持续尝试打开该文件，并在成功后将这些条目写入其中。",
+    "earlier-entries-omitted": "此日志过长，无法完整显示，因此省略了前 {{size}} MiB。完整日志位于文件 {{fileName}} 中。"
   },
   "content_renderer": {
     "note-cannot-be-displayed": "此笔记类型无法显示。",
@@ -519,7 +520,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "转换为 Markdown 之前",
-    "revision_before_text": "转换为文本笔记之前"
+    "revision_before_text": "转换为文本笔记之前",
+    "revision_before_handwriting": "转换为手写笔记之前"
   },
   "anytype_import": {
     "protobuf-export-unsupported": "这看起来是 Anytype 的“Protobuf”导出格式，Trilium 无法导入。请使用“Any-Block”格式并选择“JSON”重新导出你的 Anytype 空间，然后再导入该文件。",
@@ -619,5 +621,8 @@
   "revisions": {
     "draft_description": "未保存的改动",
     "fragment_description": "某段摘录的未保存改动"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}}（批注）"
   }
 }

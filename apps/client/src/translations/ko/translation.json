@@ -131,7 +131,7 @@
     "saturday": "토요일",
     "sunday": "일요일",
     "first-week-of-the-year": "한 해의 첫째 주",
-    "first-week-contains-first-day": "첫 번째 주에는 올해의 첫날이 포함됩니다",
+    "first-week-contains-first-day": "1월 1일이 포함된 주",
     "title": "현지화",
     "language": "언어",
     "first-day-of-the-week": "주 첫째 날",
@@ -140,9 +140,9 @@
     "wednesday": "수요일",
     "thursday": "목요일",
     "friday": "금요일",
-    "first-week-contains-first-thursday": "첫 번째 주에 첫 번째 목요일이 포함됩니다(ISO 8601)",
-    "first-week-has-minimum-days": "첫 주의 최소 일수",
-    "min-days-in-first-week": "첫 주 최소 일수",
+    "first-week-contains-first-thursday": "새해에 속하는 날이 4일 이상인 첫 번째 주 (한 주가 월요일에 시작하는 경우 ISO 8601)",
+    "first-week-has-minimum-days": "새해에 속하는 날이 지정된 일수 이상인 첫 번째 주",
+    "min-days-in-first-week": "새해에 속하는 최소 일수",
     "first-week-warning": "이 설정을 변경하면 기존 주별 노트와 중복될 수 있습니다.",
     "formatting-locale": "날짜 및 숫자 형식",
     "formatting-locale-auto": "애플리케이션 언어 기준",
@@ -219,7 +219,10 @@
     "result_single_html": "단일 HTML 파일입니다. 이미지와 첨부 파일이 내장되어 있습니다.",
     "result_single_markdown": "단일 Markdown(.md) 파일입니다.",
     "preparing_export": "내보내기 준비 중…",
-    "export_in_progress_with_total": "총 {{totalCount}}개 중 {{progressCount}}개 노트를 내보냈습니다"
+    "export_in_progress_with_total": "총 {{totalCount}}개 중 {{progressCount}}개 노트를 내보냈습니다",
+    "format_docx_name": "Word 문서",
+    "format_docx_description": "Word, Google Docs 및 LibreOffice에서 열 수 있습니다",
+    "result_single_docx": "색상, 표, 목록 및 이미지를 유지하는 Word 문서 (.docx)입니다. 다이어그램과 삽입된 노트는 제외됩니다."
   },
   "help": {
     "title": "치트 시트",
@@ -313,7 +316,8 @@
     "processing": "총 {{total}}개 중 {{progress}}개 노트 처리함",
     "throttled": "서비스가 요청 속도를 제한하고 있습니다. 접근이 재개될 때까지 가져오기를 대기합니다…",
     "throttled-with-total": "총 {{total}}개 중 {{progress}}개 노트를 가져왔습니다. 서비스가 요청 속도를 제한하고 있어 접근이 재개될 때까지 대기합니다…",
-    "successful": "가져오기가 성공적으로 완료되었습니다."
+    "successful": "가져오기가 성공적으로 완료되었습니다.",
+    "drawingImportedAsHandwriting": "RNote 및 Xournal++ 그림을 파일 대신 손글씨 노트로 가져오기"
   },
   "file_upload": {
     "drop_or_browse_single": "여기로 파일을 드래그 앤 드롭하거나 찾아보기를 클릭하세요",
@@ -901,7 +905,8 @@
     "template_title_template": "템플릿 노트에 설정하는 속성으로, 해당 템플릿에서 생성되는 노트의 기본 제목을 지정합니다. 부모 노트의 <code>#titleTemplate</code> 설정보다 우선 적용됩니다. <code>#titleTemplate</code> 설정과 동일한 방식으로 평가되며, 자동으로 제공되는 <code>now</code> 및 <code>parentNote</code> 변수를 사용할 수 있습니다. 예: <code>Meeting ${now.format('YYYY-MM-DD')}</code>.",
     "exclude_from_llm": "이 노트를 AI 채팅과 MCP 서버에서 숨깁니다. 하위 노트도 숨기려면 라벨을 상속 가능하도록 설정하세요.",
     "bookmark_open_mode": "런치바에서 노트 버튼을 클릭했을 때 노트가 열리는 위치를 지정합니다: <code>currentTab</code>(기본값), <code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> 또는 <code>quickEdit</code>. 북마크, 런치바에 드래그하여 추가한 노트, 북마크 폴더에 있는 노트에 적용됩니다.",
-    "vim_mode": "이 기기의 Vim 모드 설정과 관계없이 이 텍스트 노트에서 Vim 모드를 켜거나, 끄려면 값 <code>false</code>, 즉 거짓 값을 사용합니다."
+    "vim_mode": "이 기기의 Vim 모드 설정과 관계없이 이 텍스트 노트에서 Vim 모드를 켜거나, 끄려면 값 <code>false</code>, 즉 거짓 값을 사용합니다.",
+    "docx_template": "노트를 Word 문서로 내보낼 때 사용되는 Word 문서(파일 노트)로, 해당 문서의 스타일, 머리글, 바닥글 및 페이지 설정이 적용됩니다. 일반적으로 상속 가능하도록 설정합니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -1068,7 +1073,8 @@
     "convert_confirm": "\"{{title}}\" 첨부 파일을 별도 노트로 변환하시겠습니까?",
     "convert_success": "\"{{title}}\" 첨부 파일을 노트로 변환했습니다.",
     "enter_new_name": "새 첨부 파일의 이름을 입력하세요",
-    "rename_attachment_title": "첨부 파일 이름 변경"
+    "rename_attachment_title": "첨부 파일 이름 변경",
+    "annotate_pdf": "손글씨로 주석 달기"
   },
   "calendar": {
     "mon": "월",
@@ -1262,7 +1268,13 @@
     "search_in_note_short": "찾기",
     "note_attachments_short": "첨부 파일",
     "note_settings": "노트 설정",
-    "convert_block_references_changed": "더 이상 작동하지 않는 이 노트의 블록 참조: {{lost}}개 손실, {{moved}}개는 다른 블록을 가리킵니다. 변환 전에 저장된 수정 이력에는 이전 노트 상태가 보존되어 있습니다."
+    "convert_block_references_changed": "더 이상 작동하지 않는 이 노트의 블록 참조: {{lost}}개 손실, {{moved}}개는 다른 블록을 가리킵니다. 변환 전에 저장된 수정 이력에는 이전 노트 상태가 보존되어 있습니다.",
+    "convert_to_handwriting": "손글씨 노트로 변환...",
+    "annotate_pdf": "손글씨로 주석 달기",
+    "convert_to_handwriting_warning": "캔버스의 자유형 획, 텍스트 및 이미지는 그대로 유지되며, 색상과 크기도 유지됩니다. 도형, 선 및 화살표는 이미지로 변환되며, 이동할 수 있지만 더 이상 편집할 수 없습니다. 나머지 모든 요소는 제거되며, 텍스트와 이미지의 회전 상태는 초기화됩니다.\n\n캔버스를 복원할 수 있도록 현재 노트의 수정 이력이 미리 저장됩니다. 계속하시겠습니까?",
+    "convert_to_handwriting_successful": "노트가 손글씨 노트로 변환되었습니다.",
+    "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
+    "convert_to_handwriting_skipped_other": "{{count}}개의 요소가 손글씨 노트에서 지원되지 않아 제외되었습니다. 변환 전에 저장된 수정 이력에는 캔버스가 원래 상태 그대로 유지됩니다."
   },
   "onclick_button": {
     "no_click_handler": "버튼 위젯 '{{componentId}}'에는 정의된 클릭 핸들러가 없습니다"
@@ -2158,8 +2170,6 @@
     "save_password": "비밀번호 저장",
     "password_stored": "백업 비밀번호가 저장되었습니다.",
     "password_not_stored": "백업 비밀번호를 저장할 수 없습니다.",
-    "encryption_not_disabled": "백업 비밀번호는 삭제되었지만 암호화를 끌 수 없습니다. 암호화를 다시 켜기 전까지 백업은 암호화되지 않습니다.",
-    "encryption_not_enabled": "백업 비밀번호는 저장되었지만 암호화를 켤 수 없습니다. 암호화를 켜기 전까지 백업은 암호화되지 않습니다.",
     "compressed": "압축됨",
     "encrypted": "암호화됨",
     "backups_summary_other": "백업 {{count}}개, 가장 최근 백업은 {{age}} 전",
@@ -2515,7 +2525,8 @@
     "note-types": "노트 유형",
     "built-in-templates": "기본 제공 템플릿",
     "more": "더 보기",
-    "widget-preset-sample": "위젯에서 보내는 인사"
+    "widget-preset-sample": "위젯에서 보내는 인사",
+    "handwriting": "손글씨"
   },
   "protect_note": {
     "toggle-on": "노트 보호"
@@ -5410,7 +5421,7 @@
     "badge_on_tooltip": "이 노트에 Vim 모드가 활성화되어 있습니다. 클릭하면 꺼집니다.",
     "badge_off_tooltip": "이 노트에 Vim 모드가 비활성화되어 있습니다. 클릭하면 켜집니다.",
     "menu_note": "Vim 모드",
-    "menu_settings": "설정",
+    "menu_settings": "옵션",
     "menu_help": "도움말",
     "menu_note_description": "이 노트에만 적용됩니다.",
     "menu_note_description_subtree": "이 노트와 그 아래의 하위 노트에 적용됩니다."
@@ -5430,5 +5441,79 @@
   },
   "scroll_rail": {
     "show_highlights": "강조 표시"
+  },
+  "handwriting": {
+    "pen": "펜",
+    "highlighter": "형광펜",
+    "eraser": "지우개",
+    "eraser_stroke": "획 전체 지우기",
+    "eraser_partial": "획 일부 지우기",
+    "finger_drawing": "손가락으로 그리기",
+    "pressure_sensitivity": "필압 감도",
+    "pressure_off": "끄기",
+    "pressure_low": "낮음",
+    "pressure_normal": "보통",
+    "pressure_high": "높음",
+    "pressure_maximum": "최대",
+    "pressure_custom": "사용자 지정",
+    "undo": "실행 취소",
+    "redo": "다시 실행",
+    "zoom_to_fit": "화면 크기에 맞추기",
+    "layout": "레이아웃",
+    "layout_pages": "페이지",
+    "layout_infinite": "무한 캔버스",
+    "paper": "용지",
+    "paper_ruled": "줄 있는 용지",
+    "paper_grid": "격자",
+    "paper_dots": "점",
+    "paper_blank": "빈 용지",
+    "thicker": "더 굵게",
+    "thinner": "더 가늘게",
+    "reset_thickness": "굵기 초기화",
+    "size_fine": "가는 선",
+    "size_medium": "중간 선",
+    "size_bold": "굵은 선",
+    "color_text": "텍스트 색상",
+    "color_red": "빨간색",
+    "color_blue": "파란색",
+    "color_green": "초록색",
+    "color_purple": "보라색",
+    "color_yellow": "노란색",
+    "color_pink": "분홍색",
+    "color_cyan": "청록색",
+    "color_orange": "주황색",
+    "color_custom": "사용자 지정 색상...",
+    "page_counter": "{{current}} / {{total}}",
+    "pan": "화면 이동",
+    "select": "선택",
+    "insert": "삽입",
+    "insert_image": "이미지...",
+    "insert_pdf": "PDF...",
+    "remove_pdf": "PDF 제거",
+    "pdf_number": "PDF {{number}}",
+    "pdf_failed": "PDF \"{{name}}\" 추가에 실패했습니다.",
+    "image_failed": "이미지 \"{{name}}\" 추가에 실패했습니다.",
+    "text": "텍스트",
+    "text_box_empty": "두 번 클릭하여 입력",
+    "delete_text_box": "텍스트 상자 제거",
+    "newer_version": "이 노트는 더 최신 버전의 Trilium에서 저장되었습니다. 편집하려면 이 기기의 Trilium을 업데이트하세요.",
+    "color_light_green": "연한 녹색",
+    "color_aquamarine": "아쿠아마린",
+    "color_light_blue": "연한 파란색",
+    "duplicate_selection": "복제",
+    "delete_selection": "삭제",
+    "insert_note": "노트...",
+    "insert_note_title": "용지에 노트 표시",
+    "insert_note_self": "손글씨 노트는 자기 자신을 표시할 수 없습니다.",
+    "annotate_failed": "주석을 달기 위해 PDF \"{{title}}\" 파일을 열 수 없습니다.",
+    "open_note_box": "새 탭에서 노트 열기",
+    "delete_note_box": "노트 제거",
+    "technical_info": "기술 정보",
+    "technical_info_fps": "초당 {{fps}} 프레임",
+    "technical_info_slowest_frame": "가장 느린 프레임: {{time}} ms",
+    "technical_info_stroke": "획 그리기: {{time}} ms",
+    "technical_info_strokes": "획: {{count}}",
+    "technical_info_tiles": "타일: {{count}}",
+    "technical_info_surface": "표면: {{width}}×{{height}} 크기 및 {{ratio}}× 배율"
   }
 }
