@@ -46,6 +46,11 @@ The map indicates the following types of relations:
 *   <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> between notes.
 *   <a class="reference-link" href="Attributes/Relations.md">Relations</a>
 
+Apart from the notes in the hierarchy of the root note, the link map shows the notes up to two links away from it, in either direction. In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
+
+*   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value between 1 and 5 under _Depth_.
+*   The value is saved in the `#mapDepth` label of the note, so the map is drawn the same way the next time the note is opened. On a read-only note, the value applies only until you navigate to another note.
+
 The link map will also show unlinked notes that are part of the hierarchy as a cloud of unconnected dots. On the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a> deliberately omits this in order to save some space, but they will be revealed once the map is maximized.
 
 ## Tree Map

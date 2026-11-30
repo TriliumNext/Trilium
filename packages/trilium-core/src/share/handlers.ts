@@ -1,4 +1,4 @@
-import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
+import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS, toLinkMapDepth } from "@triliumnext/commons";
 import { getShareLink } from "@triliumnext/share-theme/model/page";
 import ejs from "ejs";
 import { t } from "i18next";
@@ -220,7 +220,8 @@ function loadTree(req: ShareRequest): ShareReply {
  * Answers the note map the app draws of a shared note, as a tree or as its relations, with only the
  * notes a visitor of the share can read and the links between them. The tree leaves out the notes
  * the share tree does not list. The relations to leave out or
- * to keep come as repeated `excludeRelation` and `includeRelation` parameters.
+ * to keep come as repeated `excludeRelation` and `includeRelation` parameters, and the number of
+ * relations a link map follows as `depth`.
  */
 function getNoteMap(req: ShareRequest): ShareReply {
     const mapRoot = becca.getNote(checkNoteAccess(req.params.noteId ?? "", req).noteId);
@@ -232,7 +233,8 @@ function getNoteMap(req: ShareRequest): ShareReply {
     const toNames = (value: string | string[] | undefined) => [ value ?? [] ].flat();
     return jsonReply(200, buildVisibleNoteMap(mapRoot, mapType, {
         excludeRelations: toNames(req.query.excludeRelation),
-        includeRelations: toNames(req.query.includeRelation)
+        includeRelations: toNames(req.query.includeRelation),
+        depth: toLinkMapDepth(req.query.depth)
     }, (noteId) => isReadable(noteId, req) && (mapType === "link" || isListedInShareTree(noteId))));
 }
 

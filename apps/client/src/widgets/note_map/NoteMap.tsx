@@ -1,5 +1,6 @@
 import "./NoteMap.css";
 
+import { LINK_MAP_DEPTHS, toLinkMapDepth } from "@triliumnext/commons/src/lib/server_api.js";
 import ForceGraph from "force-graph";
 import { RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -13,12 +14,13 @@ import { resolveIconGlyphs, warmIconFonts } from "../../services/icon_glyphs";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
+import { FormDropdownSubmenu, FormListItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
-import { useNoteLabel } from "../react/hooks/note";
+import { useNoteLabel, useNoteLabelInt } from "../react/hooks/note";
 import { useColorScheme, useTriliumOption } from "../react/hooks/options";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
-import OverlayControlGroup, { OverlayControlButton, ZoomControls } from "../react/OverlayControlGroup";
+import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown, ZoomControls } from "../react/OverlayControlGroup";
 import Slider from "../react/Slider";
 import { ZOOM_STEP } from "../react/zoom_pan";
 import {
@@ -52,6 +54,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
+    const [ depth, setDepth ] = useMapDepth(note, isReadOnly);
 
     const graphRef =
         useRef<ForceGraph<NoteMapNodeObject, NoteMapLinkObject> | undefined>(undefined);
@@ -106,7 +109,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         const excludeRelations = labelValues("mapExcludeRelation");
         const includeRelations = labelValues("mapIncludeRelation");
         Promise.all([
-            loadNotesAndRelations(mapRootId, excludeRelations, includeRelations, mapType, widgetMode === "sidebar"),
+            loadNotesAndRelations(mapRootId, { excludeRelations, includeRelations, depth }, mapType, widgetMode === "sidebar"),
             // Awaited alongside the notes rather than after them: a canvas asked to draw from a font
             // it does not have yet says nothing and draws tofu, and the map is painted the moment its
             // data lands. Every pack's font, since which of them the map wears is not known until the
@@ -177,7 +180,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             graph._destructor();
             container.replaceChildren();
         };
-    }, [ note, mapType, bypassLimit, themeStyle ]);
+    }, [ note, mapType, depth, bypassLimit, themeStyle ]);
 
     useEffect(() => {
         if (!graphRef.current || !notesAndRelationsRef.current) return;
@@ -206,7 +209,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
     useEffect(() => {
         setBypassLimit(false);
-    }, [ note, mapType ]);
+    }, [ note, mapType, depth ]);
 
     if (tooManyNotes && !bypassLimit) {
         return (
@@ -233,6 +236,22 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
                         <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />
+                        {mapType === "link" && (
+                            <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
+                                <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.depth")}>
+                                    {LINK_MAP_DEPTHS.map((value) => (
+                                        <FormListItem
+                                            key={value}
+                                            checkable
+                                            checked={depth === value}
+                                            onClick={() => setDepth(value)}
+                                        >
+                                            {t("note_map.depth-level", { count: value })}
+                                        </FormListItem>
+                                    ))}
+                                </FormDropdownSubmenu>
+                            </OverlayControlDropdown>
+                        )}
                     </OverlayControlGroup>
 
                     <OverlayControlGroup className="note-map-layout-controls" placement="bottom-start" overCanvas>
@@ -304,6 +323,22 @@ function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: bool
     return isReadOnly
         ? [ viewedMapType ?? toMapType(label), setViewedMapType ]
         : [ toMapType(label), setLabel ];
+}
+
+/**
+ * How many relations a link map follows away from its root, read from the `mapDepth` label of the
+ * note the map belongs to. A read-only note keeps its label, so the reader's choice holds only while
+ * the note is shown, as with {@link useMapType}.
+ */
+function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number) => void ] {
+    const [ label, setLabel ] = useNoteLabelInt(note, "mapDepth");
+    const [ viewedDepth, setViewedDepth ] = useState<number>();
+
+    useEffect(() => setViewedDepth(undefined), [ note ]);
+
+    return isReadOnly
+        ? [ viewedDepth ?? toLinkMapDepth(label), setViewedDepth ]
+        : [ toLinkMapDepth(label), setLabel ];
 }
 
 /**

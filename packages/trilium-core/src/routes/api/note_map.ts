@@ -1,7 +1,9 @@
 import BAttribute from "../../becca/entities/battribute";
 import BNote from "../../becca/entities/bnote";
 import becca from "../../becca/becca";
-import type { BacklinkCountResponse, BacklinksResponse, NoteMapNote } from "@triliumnext/commons";
+import {
+    type BacklinkCountResponse, type BacklinksResponse, DEFAULT_LINK_MAP_DEPTH, type NoteMapNote, toLinkMapDepth
+} from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import { findExcerpts, findLlmChatExcerpts, findMindMapExcerpts } from "../../services/backlink_excerpts";
@@ -94,17 +96,19 @@ function getLinkMap(req: Request<{ noteId: string }>) {
     const toNames = (data: unknown) => (data instanceof Array ? data.map(String) : []);
     return buildLinkMap(becca.getNoteOrThrow(req.params.noteId), {
         excludeRelations: toNames(req.body.excludeRelations),
-        includeRelations: toNames(req.body.includeRelations)
+        includeRelations: toNames(req.body.includeRelations),
+        depth: toLinkMapDepth(req.body.depth)
     });
 }
 
 /**
  * Returns the notes of the link map of `mapRootNote` (its subtree, or a search note's results, and
- * the notes within three relations of it) and the relations between them, which `filters` narrow.
+ * the notes within `filters.depth` relations of it) and the relations between them, which `filters`
+ * narrow.
  */
 export function buildLinkMap(
     mapRootNote: BNote,
-    filters: { excludeRelations: string[]; includeRelations: string[] },
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth?: number },
     isCounted: (noteId: string) => boolean = () => true
 ) {
 
@@ -138,7 +142,7 @@ export function buildLinkMap(
         noteIds.delete(mapRootNote.noteId);
     }
 
-    for (const noteId of getNeighbors(mapRootNote, 3)) {
+    for (const noteId of getNeighbors(mapRootNote, filters.depth ?? DEFAULT_LINK_MAP_DEPTH)) {
         noteIds.add(noteId);
     }
 

@@ -377,6 +377,21 @@ describe("Note map service (branch coverage)", () => {
         expect(ids).toEqual(expect.arrayContaining([ "bwC", "bwD" ]));
     });
 
+    it("getLinkMap: follows as many relations as the requested depth, 2 by default", () => {
+        // depthChainRoot -> depthChain1 -> ... -> depthChain6
+        for (let i = 6; i >= 1; i--) {
+            buildNote({ id: `depthChain${i}`, title: `Chain ${i}`, ...(i < 6 ? { "~rel": `depthChain${i + 1}` } : {}) });
+        }
+        const mapRoot = buildNote({ id: "depthChainRoot", title: "Chain root", "~rel": "depthChain1" });
+        const reached = (body: Record<string, unknown>) => (note_map.getLinkMap(req(mapRoot.noteId, body)) as LinkMapResponse)
+            .notes.map((n) => n[0]).filter((id) => id.startsWith("depthChain") && id !== "depthChainRoot").sort();
+
+        expect(reached({})).toEqual([ "depthChain1", "depthChain2" ]);
+        expect(reached({ depth: 1 })).toEqual([ "depthChain1" ]);
+        expect(reached({ depth: 5 })).toEqual([ "depthChain1", "depthChain2", "depthChain3", "depthChain4", "depthChain5" ]);
+        expect(reached({ depth: 9 })).toEqual([ "depthChain1", "depthChain2" ]);
+    });
+
     it("getLinkMap: walks each note's relations once however many paths reach it", () => {
         // two paths from the root to the shared note: root -> left -> shared and root -> right -> shared
         const shared = buildNote({ id: "diamondShared", title: "Shared" });
@@ -385,7 +400,7 @@ describe("Note map service (branch coverage)", () => {
         const mapRoot = buildNote({ id: "diamondRoot", title: "Root", "~a": "diamondLeft", "~b": "diamondRight" });
         const spy = vi.spyOn(shared, "getTargetRelations");
 
-        note_map.getLinkMap(req(mapRoot.noteId));
+        note_map.getLinkMap(req(mapRoot.noteId, { depth: 3 }));
         expect(spy).toHaveBeenCalledTimes(1);
         spy.mockRestore();
     });

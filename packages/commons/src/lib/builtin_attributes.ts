@@ -149,6 +149,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapRootNoteId", valueType: "text" },
     { type: "label", name: "mapExcludeRelation", valueType: "text" },
     { type: "label", name: "mapIncludeRelation", valueType: "text" },
+    // How many relations the link map follows away from its root, 1 to 5.
+    { type: "label", name: "mapDepth", valueType: "number", hasUserValue: true },
     // Keeps a note out of the note map -- unless the map is rooted at it, which journals rely on.
     { type: "label", name: "excludeFromNoteMap", valueType: "boolean" },
     { type: "label", name: "excludeFromLlm", valueType: "boolean" },
