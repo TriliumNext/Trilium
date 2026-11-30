@@ -28,7 +28,7 @@ A webhook sends each notification to a web address. Many push services accept th
 
 The _Channels_ card shows each channel with its state and how many notifications it sent, skipped or failed to send.
 
-*   To check that an email channel, a webhook or a backend script channel works, press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_.
+*   To check that a channel works, press <span class="tn-icon bx bx-paper-plane"></span> _Send test notification_.
 *   To change the settings of a channel, the mail settings of an email channel, or the template and the address of a webhook, press <span class="tn-icon bx bx-edit"></span> _Edit_. When you replace the URL or change the body template of a webhook, enter the URL and its credentials again, and send a test. This keeps a new template from sending your credentials somewhere else.
 *   To stop a channel, turn off its switch.
 *   To delete an email channel or a webhook, press <span class="tn-icon bx bx-trash"></span> _Delete_. To remove a script channel, delete its note or its `#notificationChannel` label.

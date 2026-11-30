@@ -211,11 +211,12 @@ describe("a channel", () => {
                         waitingForBudget: 0
                     }
                 }),
+                makeChannel({ channelId: "s3", runsOn: "frontend" }),
                 makeWebhook({ isAddressSet: false })
             ], { isForwardingInstance: false })
         };
         const card = await open();
-        const [ backendScript, frontendScript, webhook ] = rows(card);
+        const [ backendScript, frontendScript, enabledFrontendScript, webhook ] = rows(card);
 
         expect(stateOf(backendScript)).toBe("enabled");
         expect(backendScript.textContent).toContain("notification_channels.counts");
@@ -226,11 +227,12 @@ describe("a channel", () => {
             .toContain("notification_channels.status_backend_scripting_off");
         expect(actionsOf(backendScript)).toEqual([ "bx-paper-plane", "bx-edit" ]);
 
-        // A frontend channel shows what this device delivered, and runs no test send.
+        // A frontend channel shows what this device delivered, and a changed one offers no action.
         expect(stateOf(frontendScript)).toBe("changed");
         expect(frontendScript.textContent).toContain("notification_channels.local_counts");
         expect(actionsOf(frontendScript)).toEqual([]);
         expect(button(card, "review-channel")).not.toBeNull();
+        expect(actionsOf(enabledFrontendScript)).toEqual([ "bx-paper-plane", "bx-edit" ]);
 
         expect(stateOf(webhook)).toBe("found");
         expect(webhook.textContent).toContain("notification_channels.address_unset_elsewhere");

@@ -91,7 +91,8 @@ Why a delivery ended without a send (`NOTIFICATION_DELIVERY_SKIP_REASONS`):
 
 A test send answers with status 200 and `{ code }`: `sent`, one of the error codes or one of the
 skip reasons, with `httpStatus` for an `http` failure and `smtpStatus` for an `auth` or `smtp` one.
-Only an unknown channel (`not-found`) and `rate-limit` come back as refusals.
+Only an unknown channel (`not-found`) and `rate-limit` come back as refusals. A frontend channel
+whose checks pass gets `{ run }` instead, which the window runs and turns into `{ code }` itself.
 
 ## Limits
 

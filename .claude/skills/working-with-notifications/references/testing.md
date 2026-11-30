@@ -147,11 +147,13 @@ for a helper that calls `noteService.createNewNote()` inside `cls.init()`.
 
 ## Scripts and channel scripts
 
-A user script is not tested by a spec. For a backend channel script, _Send test notification_
+A user script is not tested by a spec. For a channel script, _Send test notification_
 (`POST /api/notification-channels/:channelId/test`) runs it once with a made-up payload and answers
 `{ code, diagnostic? }`, with the message of a thrown error as `diagnostic`; it needs the channel
-enabled and unchanged. A frontend channel has no test send. Per `CLAUDE.md`, the user exercises the
-running app; a spec covers the code that the change touched.
+enabled and unchanged. A backend script runs on the backend of the window that pressed it; for a
+frontend script the route answers `{ run }`, which `sendTestNotification()` runs in that window.
+Per `CLAUDE.md`, the user exercises the running app; a spec covers the code that the change
+touched.
 
 ## Traps
 

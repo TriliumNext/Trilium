@@ -864,6 +864,7 @@ describe("budgets, frontend channels and notices", () => {
         expect(messages.some(({ type }) => type === "notification-forward")).toBe(false);
         expect(reasonsByChannel()).toEqual({ [CHANNEL]: "policy", [frontendId]: "policy" });
         expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "policy" });
+        expect(await forwarder.sendTest(frontendId)).toEqual({ code: "policy" });
     });
 
     it("runs a backend channel's deliveries only where it forwards, a test send anywhere",

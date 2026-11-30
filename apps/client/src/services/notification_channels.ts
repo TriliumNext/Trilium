@@ -2,8 +2,8 @@
  * @module
  *
  * The channels that forward notifications, on the client: the requests of the channels card, and
- * the run of a frontend channel whose delivery this tab claims. Loaded with the channels card and
- * on the first `notification-forward` message.
+ * the run of a frontend channel whose delivery this tab claims or whose test it sends. Loaded with
+ * the channels card and on the first `notification-forward` message.
  */
 import type {
     NotificationChannelBundle, NotificationChannelConfigWidgetResponse,
@@ -12,7 +12,8 @@ import type {
     NotificationChannelResponse, NotificationChannelReview, NotificationChannelSecretDeleteRequest,
     NotificationChannelSecretPutRequest, NotificationChannelSecretView,
     NotificationChannelSettingsRequest, NotificationChannelSwitchResponse,
-    NotificationChannelTestResponse, NotificationDeliveryClaimRequest,
+    NotificationChannelTestAnswer, NotificationChannelTestResponse, NotificationChannelTestRun,
+    NotificationDeliveryClaimRequest,
     NotificationDeliveryClaimResponse, NotificationDeliveryResultRequest,
     NotificationEmailCheckResponse, NotificationEmailDeleteRequest, NotificationEmailHostView,
     NotificationEmailOAuthStartRequest, NotificationEmailOAuthState, NotificationEmailPutRequest,
@@ -22,7 +23,7 @@ import {
     EMAIL_OAUTH_CALLBACK_PATH
 } from "@triliumnext/commons/src/lib/notification_channel_email.js";
 import {
-    NOTIFICATION_DELIVERY_DEADLINE_MS
+    getTestDiagnostic, NOTIFICATION_DELIVERY_DEADLINE_MS
 } from "@triliumnext/commons/src/lib/notification_channels.js";
 
 import { executeBundleWithoutErrorHandling } from "./bundle.js";
@@ -63,12 +64,14 @@ export async function runForwardedDelivery({ deliveryKey }: ForwardMessage) {
         return;
     }
 
-    const outcome = await runChannel(bundle, payload, {
+    const { durationMs, errorCode } = await runChannel(bundle, payload, {
         key: deliveryKey,
         attempt: claim.attempt ?? 1,
         channelSettings: claim.channelSettings ?? {}
     });
-    const result: NotificationDeliveryResultRequest = { deliveryKey, profileId, ...outcome };
+    const result: NotificationDeliveryResultRequest = errorCode
+        ? { deliveryKey, profileId, durationMs, errorCode }
+        : { deliveryKey, profileId, durationMs };
     try {
         await server.postWithSilentErrors(`${CHANNELS_URL}/deliveries/result`, result);
     } catch (e) {
@@ -151,9 +154,16 @@ export async function getConfigWidget(channelId: string, revision: string) {
     return bundle;
 }
 
-export async function sendTestNotification(channelId: string) {
-    return await request(() => server.postWithSilentErrors<NotificationChannelTestResponse>(
+/**
+ * Sends a test notification. The test of a frontend channel runs in this tab, with the bundle and
+ * the payload that the backend answers once the checks of the test passed.
+ */
+export async function sendTestNotification(
+    channelId: string
+): Promise<NotificationChannelTestResponse> {
+    const answer = await request(() => server.postWithSilentErrors<NotificationChannelTestAnswer>(
         `${channelUrl(channelId)}/test`));
+    return "run" in answer ? await runTest(answer.run) : answer;
 }
 
 /** Ends the pause of forwarding, and sends or skips what is still due. */
@@ -244,9 +254,18 @@ export async function signOutEmail(channelId: string) {
 
 let profileIdPromise: Promise<string> | undefined;
 
+/** How a run of a channel's bundle ended. */
+interface ChannelRunOutcome {
+    durationMs: number;
+    /** `timeout` when the signal had aborted before the script threw. */
+    errorCode?: "timeout" | "script-error";
+    /** What the script threw. Only a test send shows its message. */
+    error?: unknown;
+}
+
 /**
  * Runs a channel's bundle with the payload, the attempt and the channel's settings in its API, and
- * returns how long it ran and how it failed: `timeout` when its signal had aborted before it threw.
+ * returns how long it ran and how it failed.
  */
 async function runChannel(
     bundle: NotificationChannelBundle,
@@ -256,19 +275,21 @@ async function runChannel(
         attempt: number;
         channelSettings: Record<string, string>;
     }
-): Promise<Pick<NotificationDeliveryResultRequest, "durationMs" | "errorCode">> {
+): Promise<ChannelRunOutcome> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
     const startMs = performance.now();
     let isFailed = false;
+    let error: unknown;
     try {
         await executeBundleWithoutErrorHandling(bundle, null, undefined, {
             notification: payload,
             delivery: { key, attempt, signal: controller.signal },
             channelSettings
         });
-    } catch {
+    } catch (e) {
         isFailed = true;
+        error = e;
     } finally {
         clearTimeout(timer);
     }
@@ -279,7 +300,22 @@ async function runChannel(
     if (!isFailed) {
         return { durationMs };
     }
-    return { durationMs, errorCode: controller.signal.aborted ? "timeout" : "script-error" };
+    return {
+        durationMs,
+        errorCode: controller.signal.aborted ? "timeout" : "script-error",
+        error
+    };
+}
+
+/** Runs the test of a frontend channel, and answers as the test of a backend channel does. */
+async function runTest({
+    bundle, payload, channelSettings
+}: NotificationChannelTestRun): Promise<NotificationChannelTestResponse> {
+    const { errorCode, error } = await runChannel(bundle, payload,
+        { key: payload.key, attempt: 1, channelSettings });
+    return errorCode === "script-error"
+        ? { code: errorCode, diagnostic: getTestDiagnostic(error) }
+        : { code: errorCode ?? "sent" };
 }
 
 function readOrCreateProfileId(factory: IDBFactory, key: string) {

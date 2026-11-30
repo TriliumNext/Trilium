@@ -1,5 +1,6 @@
 import type {
-    NotificationChannelBundle, NotificationChannelPayload, NotificationDeliveryClaimResponse
+    NotificationChannelBundle, NotificationChannelPayload, NotificationChannelTestAnswer,
+    NotificationDeliveryClaimResponse
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,7 +21,8 @@ vi.mock("./ws.js", () => {
 
 import { buildNote } from "../test/easy-froca.js";
 import {
-    DELIVERY_TIMEOUT_MS, FALLBACK_PROFILE_ID, readProfileId, runForwardedDelivery
+    DELIVERY_TIMEOUT_MS, FALLBACK_PROFILE_ID, readProfileId, runForwardedDelivery,
+    sendTestNotification
 } from "./notification_channels.js";
 import server from "./server.js";
 
@@ -43,13 +45,18 @@ interface SeenApi {
 
 let posts: [ string, unknown ][];
 let claim: NotificationDeliveryClaimResponse;
+let testAnswer: NotificationChannelTestAnswer;
 
 beforeEach(() => {
     posts = [];
     claim = { granted: false };
+    testAnswer = { code: "sent" };
     logError.mockClear();
     vi.spyOn(server, "postWithSilentErrors").mockImplementation(async (url, data) => {
         posts.push([ url, data ]);
+        if (url.endsWith("/test")) {
+            return testAnswer as never;
+        }
         return (url.endsWith("/claim") ? claim : undefined) as never;
     });
 });
@@ -174,6 +181,62 @@ describe("runForwardedDelivery", () => {
         ]);
         expect(logError).toHaveBeenCalledWith(
             "A notification channel request failed: result, stale-revision.");
+    });
+});
+
+describe("sendTestNotification", () => {
+    it("answers the outcome of a backend channel's test as the backend gave it", async () => {
+        testAnswer = { code: "http", httpStatus: 502 };
+        expect(await sendTestNotification("c1")).toEqual({ code: "http", httpStatus: 502 });
+        expect(posts).toEqual([ [ "notification-channels/c1/test", undefined ] ]);
+    });
+
+    it("runs a frontend channel's test in this tab, and reports nothing back", async () => {
+        testAnswer = { run: {
+            bundle: channelBundle(`window.seenApi = {
+                title: api.notification.title,
+                key: api.delivery.key,
+                attempt: api.delivery.attempt,
+                isSignal: api.delivery.signal instanceof AbortSignal,
+                settings: api.channelSettings
+            };`),
+            payload: { ...PAYLOAD, key: "test-k1" },
+            channelSettings: { topic: "alerts" }
+        } };
+        expect(await sendTestNotification("c1")).toEqual({ code: "sent" });
+
+        expect(seenApi()).toEqual({
+            title: "Backup done", key: "test-k1", attempt: 1, isSignal: true,
+            settings: { topic: "alerts" }
+        });
+        expect(posts.map(([ url ]) => url)).toEqual([ "notification-channels/c1/test" ]);
+    });
+
+    it("answers the message of a script's error, cut, and logs nothing of it", async () => {
+        const message = `The token abc123 was refused: ${"x".repeat(2000)}`;
+        testAnswer = { run: {
+            bundle: channelBundle(`throw new Error(${JSON.stringify(message)});`),
+            payload: PAYLOAD,
+            channelSettings: {}
+        } };
+        expect(await sendTestNotification("c1")).toEqual({
+            code: "script-error", diagnostic: message.substring(0, 1000)
+        });
+        expect(logError).not.toHaveBeenCalled();
+    });
+
+    it("answers timeout for a test that fails after its signal aborted", async () => {
+        vi.useFakeTimers();
+        testAnswer = { run: {
+            bundle: channelBundle(`await new Promise((resolve, reject) => {
+                api.delivery.signal.addEventListener("abort", () => reject(new Error("aborted")));
+            });`),
+            payload: PAYLOAD,
+            channelSettings: {}
+        } };
+        const test = sendTestNotification("c1");
+        await vi.advanceTimersByTimeAsync(DELIVERY_TIMEOUT_MS);
+        expect(await test).toEqual({ code: "timeout" });
     });
 });
 

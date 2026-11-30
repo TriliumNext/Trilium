@@ -15,7 +15,7 @@ import {
     type NotificationChannelListResponse,
     type NotificationChannelReview,
     type NotificationChannelSwitchResponse,
-    type NotificationChannelTestResponse,
+    type NotificationChannelTestAnswer,
     type NotificationChannelView,
     type NotificationDeliveryErrorCode
 } from "@triliumnext/commons";
@@ -278,9 +278,12 @@ function getConfigWidget(req: Request<{ channelId: string }, { revision?: string
     });
 }
 
-/** A test send. It answers with status 200 whatever the channel did. */
+/**
+ * A test send. It answers with status 200 whatever the channel did, and for a frontend channel
+ * with what the window runs.
+ */
 function testChannel(req: Request<{ channelId: string }>) {
-    return answerAsync(async (): Promise<NotificationChannelTestResponse> => {
+    return answerAsync(async (): Promise<NotificationChannelTestAnswer> => {
         getChannelOrThrow(req.params.channelId);
         return await getNotificationForwarder().sendTest(req.params.channelId);
     });
