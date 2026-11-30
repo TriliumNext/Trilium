@@ -145,9 +145,6 @@ function CategorySettings() {
                     key={category}
                     name={`notification-category-${category}`}
                     label={t(`notification_settings.categories.${category}`)}
-                    description={category === "general"
-                        ? t("notification_settings.general_description")
-                        : undefined}
                 >
                     <FormToggle
                         currentValue={!disabledCategories.includes(category)}
