@@ -196,6 +196,7 @@ function NotificationActions({ notification, children }: {
                     key={action.id}
                     text={markBidiControls(getActionCaption(action, index))}
                     icon={action.icon}
+                    kind="lowProfile"
                     size="small"
                     onClick={() => void runNotificationAction(notification, action)}
                 />
