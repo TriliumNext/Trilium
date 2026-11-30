@@ -16,7 +16,7 @@ import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
 import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
-import { useNoteLabel, useNoteLabelBoolean, useNoteLabelInt } from "../react/hooks/note";
+import { useNote, useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteProperty } from "../react/hooks/note";
 import { useColorScheme } from "../react/hooks/options";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
@@ -282,7 +282,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             {widgetMode !== "sidebar" && (
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
-                        <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />
+                        <MapTypeOverlayButtons mapRootId={mapRootId} depth={depth} mapType={mapType} setMapType={setMapType} />
                         <OverlayControlDropdown
                             title={t("common.more_actions")}
                             icon="bx-dots-vertical-rounded"
@@ -471,11 +471,17 @@ function getDepthLabel(depth: number) {
 }
 
 /** The choice between the views of the note map, as buttons of an `OverlayControlGroup` over the map. */
-function MapTypeOverlayButtons({ mapType, setMapType }: { mapType: MapType; setMapType: (mapType: MapType) => void }) {
+function MapTypeOverlayButtons({ mapRootId, depth, mapType, setMapType }: {
+    mapRootId: string | null;
+    depth: number;
+    mapType: MapType;
+    setMapType: (mapType: MapType) => void;
+}) {
+    const title = useNoteProperty(useNote(mapRootId), "title") ?? "";
     return MAP_TYPES.map(({ type, icon, text }) => (
         <OverlayControlButton
             key={type}
-            icon={icon} title={t(text)}
+            icon={icon} title={t(text, type === "rootLinks" ? { title, count: depth } : { title })}
             active={mapType === type}
             onClick={() => setMapType(type)}
         />

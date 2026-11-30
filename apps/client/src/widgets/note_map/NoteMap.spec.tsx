@@ -273,7 +273,7 @@ describe("NoteMap", () => {
         const container = await renderMap({ id: "sectionMap", title: "Map", type: "noteMap" }, parent);
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("link");
         for (const view of [ "link-map", "subtree-links", "tree-map" ]) {
-            expect(container.querySelector(`button[aria-label='note-map.button-${view}']`)).not.toBeNull();
+            expect(container.querySelector(`button[aria-label^='note-map.button-${view} ']`)).not.toBeNull();
         }
         expect(await openNoteLimitToggle(container)).toBeDefined();
         expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
@@ -295,7 +295,10 @@ describe("NoteMap", () => {
         await openNoteLimitToggle(container);
         expect(findMenuItem("note_map.linked-notes")).toBeDefined();
 
-        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label='note-map.button-subtree-links']");
+        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-subtree-links ']");
+        expect(subtreeButton?.getAttribute("aria-label")).toBe('note-map.button-subtree-links {"title":"root"}');
+        expect(container.querySelector("button[aria-label^='note-map.button-link-map ']")?.getAttribute("aria-label"))
+            .toBe('note-map.button-link-map {"title":"root","count":3}');
         await act(async () => subtreeButton?.click());
         expect(setLabel).toHaveBeenCalledWith("rootLinksMap", "mapType", "link");
     });
@@ -316,8 +319,8 @@ describe("NoteMap", () => {
         await openNoteLimitToggle(container);
         expect(findMenuItem("note_map.linked-notes")).toBeDefined();
 
-        const treeButton = container.querySelector<HTMLButtonElement>("button[aria-label='note-map.button-tree-map']");
-        expect(treeButton).not.toBeNull();
+        const treeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-tree-map ']");
+        expect(treeButton?.getAttribute("aria-label")).toBe('note-map.button-tree-map {"title":"Note"}');
         await act(async () => treeButton?.click());
         await settle();
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("tree");
@@ -326,7 +329,7 @@ describe("NoteMap", () => {
         await openNoteLimitToggle(container);
         expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
 
-        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label='note-map.button-subtree-links']");
+        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-subtree-links ']");
         await act(async () => subtreeButton?.click());
         await settle();
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
@@ -337,8 +340,8 @@ describe("NoteMap", () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
         const container = await renderMap({ id: "sidebarMap", title: "Note" }, undefined, "sidebar");
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("rootLinks");
-        expect(container.querySelector("button[aria-label='note-map.button-tree-map']")).toBeNull();
-        expect(container.querySelector("button[aria-label='note-map.button-subtree-links']")).toBeNull();
+        expect(container.querySelector("button[aria-label^='note-map.button-tree-map ']")).toBeNull();
+        expect(container.querySelector("button[aria-label^='note-map.button-subtree-links ']")).toBeNull();
     });
 
     it("offers the linked notes from directly linked to five links away, and saves the choice", async () => {
@@ -401,7 +404,7 @@ describe("NoteMap", () => {
         expect(graphDataCalls.at(-1)).toHaveLength(1);
 
         const linkMapButton = container.querySelector<HTMLButtonElement>(
-            "button[aria-label='note-map.button-link-map']");
+            "button[aria-label^='note-map.button-link-map ']");
         expect(linkMapButton).not.toBeNull();
         await act(async () => linkMapButton?.click());
         await settle();
