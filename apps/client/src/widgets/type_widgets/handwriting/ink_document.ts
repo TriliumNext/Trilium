@@ -719,7 +719,7 @@ export class StrokeBuilder {
     private next(
         previous: StrokePoint | undefined, runningLength: number, pastStart: boolean, lastPressure: number,
         x: number, y: number, rawPressure: number, last: boolean
-    ) {
+    ): { skipped: boolean, runningLength: number, point: StrokePoint } | undefined {
         if (!previous) {
             const pressure = this.stroke.simulatePressure ? this.pressure : rawPressure;
             return {
@@ -730,7 +730,7 @@ export class StrokeBuilder {
         }
 
         const [ px, py ] = previous.point;
-        const point = last ? [ x, y ] : [ px + (x - px) * STREAMLINE_STEP, py + (y - py) * STREAMLINE_STEP ];
+        const point: [ number, number ] = last ? [ x, y ] : [ px + (x - px) * STREAMLINE_STEP, py + (y - py) * STREAMLINE_STEP ];
         if (point[0] === px && point[1] === py) return undefined;
 
         const distance = Math.hypot(point[0] - px, point[1] - py);
