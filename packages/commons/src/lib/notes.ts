@@ -41,7 +41,9 @@ export const NOTE_TYPE_IMAGE_ATTACHMENTS = {
     mermaid: "mermaid-export.svg",
     mindMap: "mindmap-export.svg",
     spreadsheet: "spreadsheet-export.png",
-    handwriting: "handwriting-export.svg"
+    handwriting: "handwriting-export.svg",
+    /** Only a plugin note whose plugin draws it as a picture has this attachment. */
+    plugin: "plugin-export.svg"
 } as const satisfies Partial<Record<NoteType | "handwriting", string>>;
 
 /**

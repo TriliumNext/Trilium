@@ -784,6 +784,19 @@ describe("getRenderedContent image rendering", () => {
         expect(setupContextMenu).toHaveBeenCalledOnce();
     });
 
+    it("shows the picture of a plugin note that has one, and its icon otherwise", async () => {
+        const drawn = buildNote({ title: "Sheet", type: "plugin" });
+        drawn.attachments = [ buildAttachment({ role: "image", title: "plugin-export.svg" }) ];
+        const picture = await getRenderedContent(drawn);
+        expect(picture.$renderedContent.find("img").attr("src")).toContain(`api/images/${drawn.noteId}/`);
+
+        const undrawn = buildNote({ title: "Hello", type: "plugin" });
+        undrawn.attachments = [];
+        const icon = await getRenderedContent(undrawn);
+        expect(icon.$renderedContent.find("img")).toHaveLength(0);
+        expect(icon.$renderedContent.hasClass("no-preview")).toBe(true);
+    });
+
     it("renders an FAttachment image with an api/attachments url", async () => {
         const att = buildAttachment({ role: "image" });
         const { type, $renderedContent } = await getRenderedContent(att);

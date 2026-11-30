@@ -152,8 +152,14 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   `PLUGIN_API_VERSION`.
 - `SvgSplitEditor` is the editor of Mermaid notes. It brings its toolbar buttons with it (see
   "Toolbar actions"). Export as SVG or PNG and copy image are still gated on the note type in
-  `NoteActions.tsx` and are not offered for a plugin note. The picture is saved as the attachment `plugin-export.svg`,
-  which is not in `NOTE_TYPE_IMAGE_ATTACHMENTS`, so shared pages and image embeds do not use it.
+  `NoteActions.tsx` and are not offered for a plugin note.
+- **The picture is the note's preview.** `SvgSplitEditor` saves it as the attachment
+  `NOTE_TYPE_IMAGE_ATTACHMENTS.plugin` (`plugin-export.svg`), the table that the image routes,
+  export, import and shared pages read. `GET /api/images/<noteId>` and its share twin serve it,
+  and `getRenderedContent()` shows it wherever a note is previewed (note lists, tooltips,
+  included notes). A plugin note without it, as a note type that does not use the editor has
+  none, answers 404 and shows its icon. Plugin notes are not in `PREVIEWED_TYPES`, which is
+  read synchronously, so an embed box of one starts compact.
 
 ## Toolbar actions
 

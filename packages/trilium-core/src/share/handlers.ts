@@ -351,6 +351,8 @@ function getImage(req: ShareRequest): ShareReply {
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mermaid);
         case "mindMap":
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+        case "plugin":
+            return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
         default:
             return jsonReply(400, { message: "Requested note is not a shareable image" });
     }

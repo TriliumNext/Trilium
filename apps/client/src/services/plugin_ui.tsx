@@ -1,8 +1,10 @@
+import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import type { ScriptFNote } from "@triliumnext/commons/src/lib/script_api.js";
+import type CodeMirror from "@triliumnext/codemirror";
 import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
 import { lazy, Suspense } from "preact/compat";
-import { useContext } from "preact/hooks";
+import { useCallback, useContext } from "preact/hooks";
 
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
 
@@ -22,24 +24,25 @@ function useNote() {
     return useTypeWidgetProps().note as unknown as ScriptFNote;
 }
 
-/** The title of the attachment that holds the picture a plugin drew of a note. */
-const SVG_ATTACHMENT_TITLE = "plugin-export.svg";
-
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
-function SvgSplitEditor({ renderSvg, placeholder, samples }: ui.SvgSplitEditorProps) {
+function SvgSplitEditor({ renderSvg, placeholder, samples, highlight }: ui.SvgSplitEditorProps) {
     const props = useTypeWidgetProps();
+    const setupEditor = useCallback((editor: CodeMirror | null) => {
+        editor?.setStreamLanguage(highlight ?? null);
+    }, [ highlight ]);
 
     return (
         <Suspense fallback={null}>
             <LazySvgSplitEditor
                 {...props}
-                attachmentTitle={SVG_ATTACHMENT_TITLE}
+                attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
                 renderSvg={renderSvg}
                 noteType="plugin"
                 placeholder={placeholder}
                 samples={samples}
+                editorRef={setupEditor}
             />
         </Suspense>
     );
