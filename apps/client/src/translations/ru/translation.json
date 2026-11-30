@@ -5688,12 +5688,8 @@
     "open_note_box": "Открыть заметку в новой вкладке",
     "delete_note_box": "Удалить заметку",
     "newer_version": "Эта заметка была сохранена в более новой версии Trilium. Чтобы редактировать её, обновите Trilium на этом устройстве.",
-    "technical_info": "Техническая информация",
-    "technical_info_fps": "Кадров в секунду: {{fps}}",
-    "technical_info_slowest_frame": "Самый медленный кадр: {{time}} мс",
     "technical_info_stroke": "Рисование штриха: {{time}} мс",
     "technical_info_strokes": "Штрихи: {{count}}",
-    "technical_info_tiles": "Плитки: {{count}}",
-    "technical_info_surface": "Поверхность: {{width}}×{{height}} при {{ratio}}"
+    "technical_info_tiles": "Плитки: {{count}}"
   }
 }

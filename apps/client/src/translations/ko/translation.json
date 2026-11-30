@@ -5511,13 +5511,9 @@
     "annotate_failed": "주석을 달기 위해 PDF \"{{title}}\" 파일을 열 수 없습니다.",
     "open_note_box": "새 탭에서 노트 열기",
     "delete_note_box": "노트 제거",
-    "technical_info": "기술 정보",
-    "technical_info_fps": "초당 {{fps}} 프레임",
-    "technical_info_slowest_frame": "가장 느린 프레임: {{time}} ms",
     "technical_info_stroke": "획 그리기: {{time}} ms",
     "technical_info_strokes": "획: {{count}}",
     "technical_info_tiles": "타일: {{count}}",
-    "technical_info_surface": "표면: {{width}}×{{height}} 크기 및 {{ratio}}× 배율",
     "paper_isometric_grid": "등각 격자",
     "paper_isometric_dots": "등각 점 격자"
   }

@@ -5508,12 +5508,8 @@
     "open_note_box": "在新标签页中打开笔记",
     "delete_note_box": "移除笔记",
     "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
-    "technical_info": "技术信息",
-    "technical_info_fps": "每秒 {{fps}} 帧",
-    "technical_info_slowest_frame": "最慢一帧：{{time}} 毫秒",
     "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
     "technical_info_strokes": "笔画数：{{count}}",
-    "technical_info_tiles": "图块数：{{count}}",
-    "technical_info_surface": "绘图面：{{width}}×{{height}}，倍率 {{ratio}}×"
+    "technical_info_tiles": "图块数：{{count}}"
   }
 }

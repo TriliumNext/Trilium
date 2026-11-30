@@ -5692,12 +5692,8 @@
     "paper_isometric_grid": "Cuadrícula isométrica",
     "paper_isometric_dots": "Puntos isométricos",
     "newer_version": "Esta nota se guardó con una versión más reciente de Trilium. Para editarla, actualice Trilium en este dispositivo.",
-    "technical_info": "Información técnica",
-    "technical_info_fps": "{{fps}} fotogramas por segundo",
-    "technical_info_slowest_frame": "Fotograma más lento: {{time}} ms",
     "technical_info_stroke": "Dibujo de trazos: {{time}} ms",
     "technical_info_strokes": "Trazos: {{count}}",
-    "technical_info_tiles": "Teselas: {{count}}",
-    "technical_info_surface": "Superficie: {{width}}×{{height}} a {{ratio}}×"
+    "technical_info_tiles": "Teselas: {{count}}"
   }
 }
