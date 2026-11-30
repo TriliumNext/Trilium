@@ -149,6 +149,10 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   hands it to `CodeMirror.setStreamLanguage()` through `editorRef`; that method keeps it in a
   named compartment, so `setMimeType()` does not drop it. The plugin must pass the same object
   on every render. A Lezer grammar or an editor extension from a plugin is not supported.
+- `previewActions` is a list of `{ icon, title, onClick, active?, disabled? }` that the wrapper
+  renders as `OverlayControlButton`s before the zoom buttons, through the `previewControls` slot
+  of the internal `SvgSplitEditor`. The plugin describes its buttons as data and never draws a
+  button over the content itself. They show only while a picture is drawn.
 - `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
   script notes. Reuse the script API's public types before declaring new ones.
 - Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that

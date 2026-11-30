@@ -39,6 +39,8 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
      * @param content the content of the note, in plain text.
      */
     renderSvg(content: string): string | Promise<string>;
+    /** Buttons of the note type over the picture, placed before the zoom buttons. */
+    previewControls?: ComponentChildren;
     /**
      * Makes `currentColor` in the picture follow the color scheme of the page that shows the saved
      * picture as an image, where it is otherwise black. For a picture drawn in `currentColor`.
@@ -57,7 +59,7 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
  * - Automatically saves the SVG attachment.
  *
  */
-export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, followsColorScheme, ...props }: SvgSplitEditorProps) {
+export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, previewControls, followsColorScheme, ...props }: SvgSplitEditorProps) {
     const renderPicture = useCallback(async (content: string) => {
         const picture = await renderSvg(content);
         return followsColorScheme ? themeCurrentColor(picture) : picture;
@@ -162,6 +164,7 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
             )}
             previewButtons={!!svg && (
                 <SvgZoomControls zoom={zoom}>
+                    {previewControls}
                     {/* At the leading end of the group rather than in the corner opposite, which the
                         render-error card spans the full width of. */}
                     {!isMobile() && <ShortcutHintOverlayButton />}

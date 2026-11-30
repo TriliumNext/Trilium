@@ -6,6 +6,7 @@ import { createContext } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext } from "preact/hooks";
 
+import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
 
 /** What the type widget of the note gives to the note type component of a plugin and to the members below. */
@@ -27,7 +28,7 @@ function useNote() {
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
-function SvgSplitEditor({ renderSvg, placeholder, samples, highlight, followsColorScheme }: ui.SvgSplitEditorProps) {
+function SvgSplitEditor({ renderSvg, placeholder, samples, highlight, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
     const props = useTypeWidgetProps();
     const setupEditor = useCallback((editor: CodeMirror | null) => {
         editor?.setStreamLanguage(highlight ?? null);
@@ -44,6 +45,7 @@ function SvgSplitEditor({ renderSvg, placeholder, samples, highlight, followsCol
                 placeholder={placeholder}
                 samples={samples}
                 editorRef={setupEditor}
+                previewControls={previewActions?.map((action) => <OverlayControlButton key={action.title} {...action} />)}
             />
         </Suspense>
     );

@@ -1,4 +1,4 @@
-import { render } from "preact";
+import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,7 @@ vi.mock("../../services/i18n", () => ({ t: (key: string, params: object) => `${k
 vi.mock("./helpers/SvgSplitEditor", () => ({
     default: (props: Record<string, unknown>) => {
         splitEditorProps.push(props);
-        return <div className="fake-split-editor" />;
+        return <div className="fake-split-editor">{props.previewControls as ComponentChildren}</div>;
     }
 }));
 
@@ -65,11 +65,13 @@ describe("Plugin type widget", () => {
     it("gives the split editor the note and what the plugin component passes", async () => {
         const renderSvg = (content: string) => `drawn: ${content}`;
         const highlight = { token: () => null };
+        const onPlay = vi.fn();
         const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
         getPluginNoteType.mockResolvedValue(() => (
             <pluginUi.SvgSplitEditor
                 renderSvg={renderSvg} placeholder="Type ABC" followsColorScheme
                 samples={samples} highlight={highlight}
+                previewActions={[ { icon: "bx-play", title: "Play", onClick: onPlay }, { icon: "bx-stop", title: "Stop", onClick() {}, disabled: true } ]}
             />
         ));
         const note = { noteId: "n1", mime: "text/vnd.abc" };
@@ -86,6 +88,12 @@ describe("Plugin type widget", () => {
         (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)({ setStreamLanguage });
         (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)(null);
         expect(setStreamLanguage.mock.calls).toEqual([ [ highlight ] ]);
+
+        const buttons = [ ...container.querySelectorAll<HTMLButtonElement>(".fake-split-editor button") ];
+        expect(buttons.map((button) => button.disabled)).toEqual([ false, true ]);
+        expect(buttons[0].classList.contains("bx-play")).toBe(true);
+        buttons[0].click();
+        expect(onPlay).toHaveBeenCalledTimes(1);
     });
 
     it("says why a note cannot be displayed", async () => {

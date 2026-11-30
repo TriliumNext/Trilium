@@ -60,6 +60,20 @@ export interface SvgSplitEditorProps {
      * of the module.
      */
     highlight?: SyntaxTokenizer<any>;
+    /** Buttons shown over the picture, before the zoom buttons. */
+    previewActions?: PreviewAction[];
+}
+
+/** A button over the preview of a note. */
+export interface PreviewAction {
+    /** A Boxicons class without the `bx ` prefix, for example `bx-play`. */
+    icon: string;
+    /** What the button does, shown on hover. It also identifies the button, so each one needs its own. */
+    title: string;
+    onClick(): void;
+    /** Shows the button as switched on. */
+    active?: boolean;
+    disabled?: boolean;
 }
 
 /**
