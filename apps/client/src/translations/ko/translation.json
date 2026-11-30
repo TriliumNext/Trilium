@@ -1614,8 +1614,11 @@
     "enter_workspace": "{{title}} 작업 공간으로 들어가기"
   },
   "blob_stub": {
-    "not_synced": "이 노트의 내용이 너무 커서 이 기기에 동기화할 수 없습니다. 대신 동기화 서버에서 열 수 있습니다.",
-    "open_on_server": "서버에서 열기"
+    "not_synced": "이 노트의 콘텐츠가 아직 이 기기에 동기화되지 않았으며, 동기화 서버에서도 가져올 수 없었습니다. 대신 동기화 서버에서 직접 열 수 있습니다.",
+    "open_on_server": "서버에서 열기",
+    "downloading": "동기화 서버에서 이 노트의 콘텐츠를 다운로드하는 중...",
+    "download_failed": "동기화 서버에서 이 노트의 콘텐츠를 다운로드하지 못했습니다. 다시 시도하거나 동기화 서버에서 직접 열 수 있습니다.",
+    "try_again": "다시 시도"
   },
   "file": {
     "file_preview_not_available": "이 파일 형식에서는 파일 미리보기가 제공되지 않습니다.",
@@ -5514,6 +5517,8 @@
     "technical_info_stroke": "획 그리기: {{time}} ms",
     "technical_info_strokes": "획: {{count}}",
     "technical_info_tiles": "타일: {{count}}",
-    "technical_info_surface": "표면: {{width}}×{{height}} 크기 및 {{ratio}}× 배율"
+    "technical_info_surface": "표면: {{width}}×{{height}} 크기 및 {{ratio}}× 배율",
+    "paper_isometric_grid": "등각 격자",
+    "paper_isometric_dots": "등각 점 격자"
   }
 }
