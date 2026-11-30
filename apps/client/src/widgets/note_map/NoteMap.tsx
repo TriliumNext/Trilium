@@ -18,6 +18,7 @@ import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
 import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
+import { useTriliumEvent } from "../react/hooks/events";
 import { useNote, useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteProperty } from "../react/hooks/note";
 import { useColorScheme } from "../react/hooks/options";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
@@ -89,6 +90,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ canZoomIn, setCanZoomIn ] = useState(true);
     const [ canZoomOut, setCanZoomOut ] = useState(true);
 
+    const parentNoteId = useParentNoteId(note, noteContext);
     const mapRootId = useMemo(() => {
         if (note.noteId && isRootedAtNote) {
             return note.noteId;
@@ -97,9 +99,8 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         } else if (mapRootIdLabel) {
             return mapRootIdLabel;
         }
-        return defaultRootNoteId ?? appContext.tabManager.getActiveContext()?.parentNoteId ?? null;
-
-    }, [ note ]);
+        return defaultRootNoteId ?? parentNoteId ?? null;
+    }, [ note, isRootedAtNote, mapRootIdLabel, defaultRootNoteId, parentNoteId ]);
 
     // Build the note graph instance.
     useEffect(() => {
@@ -220,7 +221,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             graph._destructor();
             container.replaceChildren();
         };
-    }, [ note, mapType, loadedDepth, ignoresLimit, themeStyle ]);
+    }, [ note, mapRootId, mapType, loadedDepth, ignoresLimit, themeStyle ]);
 
     useEffect(() => {
         const graph = graphRef.current;
@@ -466,6 +467,34 @@ function useMapDepth(
     return isReadOnly
         ? [ viewedDepth ?? toLinkMapDepth(label, defaultDepth), setViewedDepth ]
         : [ toLinkMapDepth(label, defaultDepth), setLabel ];
+}
+
+/**
+ * The parent note a note map note without `#mapRootNoteId` draws: the parent in the path of its note
+ * context while the note is still under it, or else its first parent. A drag in the tree moves the
+ * note without changing the path of its note context, so the parent is read again when the
+ * branches of the note change.
+ */
+function useParentNoteId(note: FNote, noteContext: NoteContext | undefined) {
+    const [ contextParentNoteId, setContextParentNoteId ] = useState(noteContext?.parentNoteId);
+    const [ , setBranchChanges ] = useState(0);
+    useEffect(() => setContextParentNoteId(noteContext?.parentNoteId), [ noteContext ]);
+    useTriliumEvent("noteSwitched", ({ noteContext: switched }) => {
+        if (switched === noteContext) {
+            setContextParentNoteId(switched.parentNoteId);
+        }
+    });
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getBranchRows().some((branch) => branch.noteId === note.noteId)) {
+            setBranchChanges((count) => count + 1);
+        }
+    });
+
+    const parentNoteIds = note.getParentNoteIds();
+    if (contextParentNoteId && parentNoteIds.includes(contextParentNoteId)) {
+        return contextParentNoteId;
+    }
+    return parentNoteIds[0];
 }
 
 /** The label of a link map depth in the _Linked notes_ menu. */

@@ -3,6 +3,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
+import NoteContext from "../../components/note_context";
 import FAttribute from "../../entities/fattribute";
 import attributes from "../../services/attributes";
 import froca from "../../services/froca";
@@ -334,6 +335,61 @@ describe("NoteMap", () => {
         await settle();
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
             .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [] }, "link" ]);
+    });
+
+    it("draws a note map note again from its new parent once it is moved, and from the note its label names", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        buildNote({ id: "root", title: "root", children: [
+            { id: "parentA", title: "A", children: [ { id: "movedMap", title: "Map", type: "noteMap" } ] },
+            { id: "parentB", title: "B" },
+            { id: "parentC", title: "C" },
+            { id: "namedRoot", title: "Named" }
+        ] });
+        const note = froca.getNoteFromCache("movedMap");
+        if (!note) throw new Error("the map note was not built");
+        const noteContext = new NoteContext("movedMapContext");
+        noteContext.notePath = "root/parentA/movedMap";
+        noteContext.noteId = "movedMap";
+        noteContext.parentNoteId = "parentA";
+        const parent = new Component();
+        act(() => {
+            renderInto(
+                <ParentComponent.Provider value={parent}>
+                    <NoteMap note={note} widgetMode="type" parentRef={createRef()} noteContext={noteContext} />
+                </ParentComponent.Provider>
+            );
+        });
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("parentA");
+
+        note.parents = [ "parentB" ];
+        noteContext.notePath = "root/parentB/movedMap";
+        noteContext.parentNoteId = "parentB";
+        await act(async () => {
+            await parent.handleEvent("noteSwitched", { noteContext, notePath: noteContext.notePath });
+        });
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("parentB");
+
+        // A drag in the tree moves the note without switching its note context to the new path.
+        note.parents = [ "parentC" ];
+        const branchRow = {
+            branchId: "parentC_movedMap", noteId: "movedMap", parentNoteId: "parentC", notePosition: 10,
+            prefix: null, isExpanded: false, isDeleted: false
+        };
+        const loadResults = new LoadResults([ {
+            entityName: "branches", entityId: branchRow.branchId, entity: branchRow,
+            hash: "", isSynced: true, isErased: false
+        } ]);
+        loadResults.addBranch(branchRow.branchId, "someOtherComponent");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("parentC");
+
+        await setLabel(parent, "movedMap", "mapRootNoteId", "namedRoot");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("namedRoot");
     });
 
     it("draws the link map of the note in the sidebar, directly linked by default, without the map types", async () => {
