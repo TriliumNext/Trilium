@@ -14,7 +14,7 @@ export const SHARE_HOSTED_VIEW_TYPES: readonly string[] = [
  * manifest.
  */
 export const SHARE_HOSTED_NOTE_TYPES: readonly string[] = [
-    "canvas", "image", "mermaid", "mindMap", "noteMap", "relationMap", "render", "spreadsheet"
+    "canvas", "image", "mermaid", "mindMap", "noteMap", "plugin", "relationMap", "render", "spreadsheet"
 ];
 
 /**

@@ -177,6 +177,12 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   included notes). A plugin note without it, as a note type that does not use the editor has
   none, answers 404 and shows its icon. Plugin notes are not in `PREVIEWED_TYPES`, which is
   read synchronously, so an embed box of one starts compact.
+- **A shared plugin note is that picture**, in the pan and zoom viewer of images and mind maps
+  (`getContent()` in `share/content_renderer.ts`, `SHARE_HOSTED_NOTE_TYPES`, `SHARE_NOTE_VIEWS`
+  in the share theme). A plugin note without the attachment says it cannot be displayed. The
+  plugin does not run on a shared page: nothing serves its script to a visitor, and
+  `SvgSplitEditor` has no mode without an editing session. Running it there also means plugin
+  code in every visitor's browser on the share's origin.
 - **A picture drawn in `currentColor` is black wherever it is shown as an image**, since an
   image has no surrounding text color. `followsColorScheme` on `SvgSplitEditor` (the host one
   and the plugin one) adds a style to the picture that sets the color from the color scheme;

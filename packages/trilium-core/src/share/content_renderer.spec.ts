@@ -2352,6 +2352,17 @@ describe("content_renderer pages", () => {
                 .querySelector(`.share-note-view[data-note-id=${type}Note] > img`)?.getAttribute("src"))
                 .toMatch(new RegExp(`^api/images/${type}Note/A%20picture\\?`));
         }
+        // A plugin note is the picture that its plugin saved of it, or cannot be displayed without one.
+        const drawn = render({
+            id: "sheetMusic", type: "plugin", mime: "text/vnd.abc", title: "A tune", content: "X:1",
+            attachments: [ { id: "sheetPicture", role: "image", mime: "image/svg+xml", title: "plugin-export.svg" } ]
+        });
+        expect(drawn.isAppView).toBe(true);
+        expect(parse(String(drawn.content))
+            .querySelector(".share-note-view[data-note-id=sheetMusic] > img")?.getAttribute("src"))
+            .toMatch(/^api\/images\/sheetMusic\/A%20tune\?/);
+        expect(render({ type: "plugin", mime: "application/x-hello-world", content: "x" }).content)
+            .toBe(`<p>${t("content_renderer.note-cannot-be-displayed")}</p>`);
         const file = (id: string, mime: string) =>
             render({ id, type: "file", mime, content: "" }).content;
         expect(file("pdfNote", "application/pdf"))

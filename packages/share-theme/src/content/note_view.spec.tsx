@@ -103,8 +103,8 @@ describe("mountNoteView", () => {
         expect(container.querySelector(".note-detail-code")).toBeNull();
     });
 
-    it("shows an image, a canvas or a mind map in the pan and zoom viewer", async () => {
-        for (const type of [ "image", "canvas", "mindMap" ]) {
+    it("shows an image, a canvas, a mind map or the picture of a plugin note in the pan and zoom viewer", async () => {
+        for (const type of [ "image", "canvas", "mindMap", "plugin" ]) {
             const container = buildContainer(type);
 
             await act(() => mountNoteView(container, buildPayload(type)));
