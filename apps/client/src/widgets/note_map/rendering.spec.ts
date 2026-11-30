@@ -290,6 +290,26 @@ describe("createFade", () => {
         atTime(160);
         expect(fade.get("other")).toBeCloseTo(-0.25);
     });
+
+    it("reads no clock once a fade has ended, until the next one starts", () => {
+        const clock = atTime(0);
+        let hovered = false;
+        const fade = createFade([ "other" ], () => (hovered ? -1 : 0));
+        fade.restart();
+        hovered = true;
+
+        atTime(10_000);
+        expect(fade.get("other")).toBe(-1);
+        clock.mockClear();
+        expect(fade.get("other")).toBe(-1);
+        expect(clock).not.toHaveBeenCalled();
+
+        // A new fade starts from where the last one ended.
+        fade.restart();
+        hovered = false;
+        atTime(10_080);
+        expect(fade.get("other")).toBeCloseTo(-0.5);
+    });
 });
 
 describe("planFraming", () => {

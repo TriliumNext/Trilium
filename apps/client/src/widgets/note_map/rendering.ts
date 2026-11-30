@@ -157,6 +157,10 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
      * note as it is drawn, so that they have a colour to fade back from once the pointer has left.
      */
     let highlightColor = cssData.textColor;
+    /** What {@link getLinkColor} answers outside a fade, built once rather than for every relation in every frame. */
+    const restingLinkColor = withAlpha(cssData.mutedTextColor, getFadedAlpha(0));
+    const dimmedLinkColor = withAlpha(cssData.mutedTextColor, getFadedAlpha(-1));
+    let litLinkColor = withAlpha(highlightColor, getFadedAlpha(1));
     /**
      * Where each note and each relation stands between the two things a hover asks of it: -1 faded
      * back behind what is hovered, 0 as the map stands with nothing hovered, 1 lit as one of its own.
@@ -192,6 +196,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         }
 
         highlightColor = normalizeColor(getNodeColors(hoverNode, cssData).fill);
+        litLinkColor = withAlpha(highlightColor, getFadedAlpha(1));
         ({ neighbours, highlightLinks } = getHoveredNeighbourhood(hoverNode, notesAndRelations.links));
     }
 
@@ -211,6 +216,14 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
      */
     function getLinkColor(link: NoteMapLinkObject) {
         const focus = linkFocus.get(link);
+        if (focus === 0) {
+            return restingLinkColor;
+        } else if (focus === -1) {
+            return dimmedLinkColor;
+        } else if (focus === 1) {
+            return litLinkColor;
+        }
+
         const lit = Math.max(0, focus);
         const color = lit <= 0 ? cssData.mutedTextColor
             : lit >= 1 ? highlightColor
@@ -766,12 +779,23 @@ export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number
 export function createFade<T>(elements: T[], getTarget: (element: T) => number) {
     const startingPoints = new Map<T, number>();
     let startedAt = 0;
+    /** Whether the last fade has ended, after which every value is its target. */
+    let settled = true;
 
     function get(element: T) {
         const target = getTarget(element);
-        const from = startingPoints.get(element) ?? target;
-        const progress = Math.min(1, (performance.now() - startedAt) / HOVER_FADE_MS);
+        if (settled) {
+            return target;
+        }
 
+        const progress = (performance.now() - startedAt) / HOVER_FADE_MS;
+        if (progress >= 1) {
+            settled = true;
+            startingPoints.clear();
+            return target;
+        }
+
+        const from = startingPoints.get(element) ?? target;
         return from + (target - from) * progress;
     }
 
@@ -784,6 +808,7 @@ export function createFade<T>(elements: T[], getTarget: (element: T) => number) 
             }
 
             startedAt = performance.now();
+            settled = false;
         }
     };
 }
