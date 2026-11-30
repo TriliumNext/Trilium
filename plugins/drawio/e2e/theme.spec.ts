@@ -1,0 +1,40 @@
+import { expect, test } from "@triliumnext/plugin-sdk/test";
+
+// These specs load the editor from the server of draw.io, so they need a connection.
+
+test("the editor follows the theme of Trilium, without loading again when it changes", async ({ trilium, page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await trilium.openNote(await trilium.createNote());
+    const frame = trilium.note.locator("iframe");
+    const editor = frame.contentFrame().locator("body");
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(editor).not.toHaveClass(/geDarkMode/);
+
+    // A mark on the document of the editor, which a reload would lose.
+    await editor.evaluate((body) => body.setAttribute("data-loaded-once", ""));
+    const src = await frame.getAttribute("src");
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(editor).toHaveClass(/geDarkMode/);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(editor).not.toHaveClass(/geDarkMode/);
+    await expect(editor).toHaveAttribute("data-loaded-once", "");
+    expect(await frame.getAttribute("src")).toBe(src);
+});
+
+test("the editor opens in the theme of Trilium, whatever theme it was last switched to", async ({ trilium, page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await trilium.openNote(await trilium.createNote());
+    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(editor).toHaveClass(/geDarkMode/);
+
+    // The switch to light is saved by the editor in its own settings.
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(editor).not.toHaveClass(/geDarkMode/);
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(editor).toHaveClass(/geDarkMode/);
+});
