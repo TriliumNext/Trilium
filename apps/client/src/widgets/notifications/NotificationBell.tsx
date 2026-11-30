@@ -8,8 +8,8 @@ import { Badge } from "../react/Badge";
 import { type DropdownHandle, DropdownPanel } from "../react/Dropdown";
 import { useNotificationCount } from "../react/hooks/notifications";
 import { useTriliumOptionBool } from "../react/hooks/options";
-import Icon from "../react/Icon";
 import { preloadLazyModule } from "../react/LazyComponent";
+import BellIcon from "./BellIcon";
 
 const loadPanel = () => import("./NotificationPanel");
 const preloadPanel = () => preloadLazyModule(loadPanel);
@@ -28,12 +28,12 @@ export default function NotificationBell() {
         <DropdownPanel
             {...bell.dropdownProps}
             className="notification-bell"
-            buttonClassName={`toggle-button notification-bell-button ${bell.iconClass}`}
+            buttonClassName="toggle-button notification-bell-button"
             iconAction
             noSelectButtonStyle
             hideToggleArrow
             placement="bottom-end"
-            text={bell.marks}
+            text={<>{bell.icon}{bell.marks}</>}
         >
             {bell.panel}
         </DropdownPanel>
@@ -54,7 +54,7 @@ export function NotificationLauncher({ launcherNote }: LauncherNoteProps) {
             launcherNote={launcherNote}
             text={(
                 <span className="notification-bell-glyph">
-                    <Icon icon={bell.iconClass} />
+                    {bell.icon}
                     {bell.marks}
                 </span>
             )}
@@ -75,7 +75,7 @@ function useBell() {
         : t("notifications.title");
 
     return {
-        iconClass: isSilent ? "bx bx-bell-off" : "bx bx-bell",
+        icon: <BellIcon silent={isSilent} />,
         marks: <BellMark pending={pending} unread={unread} />,
         panel: panel && <panel.default dropdownRef={dropdownRef} />,
         dropdownProps: {

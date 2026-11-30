@@ -1,0 +1,7 @@
+.bell-icon {
+    /* The descent of boxicons, 64 of 1024 units: the box sits on the baseline as the glyph's does. */
+    vertical-align: -0.0625em;
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+}

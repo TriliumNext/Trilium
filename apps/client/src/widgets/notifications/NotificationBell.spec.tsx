@@ -90,13 +90,13 @@ describe("NotificationBell", () => {
     });
 
     it("shows a bell that is off on a silent device", async () => {
-        const bell = await renderBell();
-        expect(bell.classList).toContain("bx-bell");
+        const icon = (await renderBell()).querySelector("svg.bell-icon");
+        expect(icon).not.toBeNull();
+        expect(icon?.classList).not.toContain("is-silent");
 
         options.set("notificationsSilent", "true");
-        const silent = await renderBell();
-        expect(silent.classList).toContain("bx-bell-off");
-        expect(silent.classList).not.toContain("bx-bell");
+        const silentIcon = (await renderBell()).querySelector("svg.bell-icon");
+        expect(silentIcon?.classList).toContain("is-silent");
     });
 
     it("loads the panel when it first opens", async () => {
@@ -175,7 +175,7 @@ describe("NotificationLauncher", () => {
         const launcher = await renderLauncher();
 
         const glyph = launcher.querySelector(".notification-bell-glyph");
-        expect(glyph?.querySelector(".tn-icon.bx-bell")).toBeInstanceOf(HTMLElement);
+        expect(glyph?.querySelector("svg.bell-icon:not(.is-silent)")).not.toBeNull();
         expect(glyph?.querySelector(".notification-bell-count")?.textContent).toBe("1");
         expect(launcher.getAttribute("aria-label")).toBe("notifications.bell-label-pending:1");
 
@@ -191,9 +191,8 @@ describe("NotificationLauncher", () => {
 
         options.set("notificationsSilent", "true");
         const silent = await renderLauncher();
-        expect(silent.querySelector(".notification-bell-glyph .tn-icon.bx-bell-off"))
-            .toBeInstanceOf(HTMLElement);
-        expect(silent.querySelector(".bx-bell")).toBeNull();
+        expect(silent.querySelector(".notification-bell-glyph svg.bell-icon.is-silent"))
+            .not.toBeNull();
     });
 
     it("opens the panel in a popup that a phone's stylesheet pins above the bar", async () => {

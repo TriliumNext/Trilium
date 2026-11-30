@@ -163,13 +163,15 @@ button.btn.btn-success kbd {
 
 /* The icon */
 :root .icon-action:not(.global-menu-button)::before,
+:root .icon-action:not(.global-menu-button) > svg.tn-icon,
 :root .tn-tool-button::before {
     display: block;
     line-height: 1;
     font-size: calc(var(--icon-button-size) * var(--icon-button-icon-ratio));
 }
 
-:root .icon-action.disabled::before {
+:root .icon-action.disabled::before,
+:root .icon-action.disabled > svg.tn-icon {
     opacity: .5;
 }
 
@@ -183,6 +185,7 @@ button.btn.btn-success kbd {
 }
 
 :root .icon-action:not(.global-menu-button):active::before,
+:root .icon-action:not(.global-menu-button):active > svg.tn-icon,
 :root .tn-tool-button:active::before {
     transform: scale(0.85);
 }
