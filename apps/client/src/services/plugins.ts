@@ -1,24 +1,60 @@
-import type { InstalledPlugin } from "@triliumnext/commons";
+import type { InstalledPlugin, PluginModule, PluginNoteType } from "@triliumnext/commons";
 
 import { t } from "./i18n.js";
+import type { NoteTypeMapping } from "./note_types.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
+const noteTypes = new Map<string, PluginNoteType>();
+
 /**
- * Imports the entry script of every installed plugin. A plugin that fails to load is reported and
- * does not keep the others from loading.
+ * The note types of the loaded plugins, as the note type menus list them.
+ *
+ * `note_types.ts` builds its titles when it loads, which must not happen before the locale is
+ * ready, so this module imports only its types.
+ */
+export const pluginNoteTypeMappings: NoteTypeMapping[] = [];
+let loaded: Promise<void> | undefined;
+
+/**
+ * Imports the entry script of every installed plugin and registers the note types it provides. A
+ * plugin that fails to load is reported and does not keep the others from loading.
  *
  * @param importModule imports the module at a URL; a spec replaces it, as happy-dom cannot import a blob URL.
  */
-export async function loadPlugins(importModule: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url)) {
+export function loadPlugins(importModule: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url)) {
+    loaded = importPlugins(importModule);
+    return loaded;
+}
+
+/** The note type an installed plugin provides for notes of type `plugin` and the given MIME type, once the plugins have loaded. */
+export async function getPluginNoteType(mime: string) {
+    await (loaded ?? loadPlugins());
+    return noteTypes.get(mime);
+}
+
+async function importPlugins(importModule: (url: string) => Promise<unknown>) {
+    noteTypes.clear();
+    pluginNoteTypeMappings.length = 0;
+
     for (const { manifest, entryAttachmentId } of await server.get<InstalledPlugin[]>("plugins")) {
         try {
             const { content } = await server.get<{ content: string }>(`attachments/${entryAttachmentId}/blob`);
             const url = URL.createObjectURL(new Blob([ content ], { type: "text/javascript" }));
+            let module: PluginModule;
             try {
-                await importModule(url);
+                module = await importModule(url) as PluginModule;
             } finally {
                 URL.revokeObjectURL(url);
+            }
+
+            for (const { mime, title, icon } of manifest.noteTypes ?? []) {
+                const noteType = module?.noteTypes?.[mime];
+                if (typeof noteType?.mount !== "function") {
+                    throw new Error(`The entry script exports no note type '${mime}'.`);
+                }
+                noteTypes.set(mime, noteType);
+                pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-plug", static: true });
             }
         } catch (e) {
             console.error(`Plugin '${manifest.id}' failed to load`, e);

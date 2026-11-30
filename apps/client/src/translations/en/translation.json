@@ -2674,6 +2674,7 @@
     "edit-note": "Edit note"
   },
   "note_types": {
+    "plugin": "Plugin note",
     "text": "Text",
     "code": "Code",
     "markdown": "Markdown",
@@ -5628,6 +5629,11 @@
     "surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
   },
   "plugins": {
-    "load-error": "The plugin \"{{name}}\" failed to load: {{message}}"
+    "load-error": "The plugin \"{{name}}\" failed to load: {{message}}",
+    "note-type-error": "The plugin note type \"{{mime}}\" failed to display this note: {{message}}"
+  },
+  "unsupported_note": {
+    "missing-plugin": "This note needs a plugin that is not installed. Its note type is \"{{mime}}\".",
+    "unknown-type": "This version of Trilium cannot display notes of type \"{{type}}\"."
   }
 }

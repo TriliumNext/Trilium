@@ -27,6 +27,32 @@
         "apiVersion": {
             "description": "The version of the Trilium plugin API the plugin is written for.",
             "const": 1
+        },
+        "noteTypes": {
+            "description": "The note types the plugin displays. Each one is a note of type 'plugin' with the given MIME type.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [ "mime", "title" ],
+                "additionalProperties": false,
+                "properties": {
+                    "mime": {
+                        "description": "The MIME type of the notes the plugin displays, which is also the key of the note type in the 'noteTypes' export of the entry script.",
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9.+-]*\\/[a-z0-9][a-z0-9.+-]*$"
+                    },
+                    "title": {
+                        "description": "The name of the note type in the menus that create a note.",
+                        "type": "string",
+                        "pattern": "\\S"
+                    },
+                    "icon": {
+                        "description": "A Boxicons class without the 'bx ' prefix, for example bx-plug.",
+                        "type": "string",
+                        "pattern": "^bx[sl]?-[a-z0-9-]+$"
+                    }
+                }
+            }
         }
     }
 }

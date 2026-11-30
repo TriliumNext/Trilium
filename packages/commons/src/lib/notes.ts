@@ -25,6 +25,7 @@ export const NOTE_TYPE_ICONS = {
     mindMap: "bx bx-sitemap",
     spreadsheet: "bx bx-table",
     llmChat: "bx bx-message-square-dots",
+    plugin: "bx bx-plug",
     handwriting: "bx bx-pencil"
 };
 
