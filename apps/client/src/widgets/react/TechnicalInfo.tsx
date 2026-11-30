@@ -43,14 +43,13 @@ export default function TechnicalInfo({ getFigures, className }: TechnicalInfoPr
             frames++;
             slowestFrame = Math.max(slowestFrame, now - last);
             last = now;
-            const figures = now - since >= TECHNICAL_INFO_INTERVAL ? getFiguresRef.current() : undefined;
-            if (figures) {
-                const { width, height, dpr } = figures;
-                setText([
+            if (now - since >= TECHNICAL_INFO_INTERVAL) {
+                const figures = getFiguresRef.current();
+                setText(figures && [
                     t("technical_info.fps", { fps: Math.round(frames * 1000 / (now - since)) }),
                     t("technical_info.slowest_frame", { time: slowestFrame.toFixed(1) }),
                     ...figures.lines,
-                    t("technical_info.surface", { width, height, ratio: dpr })
+                    t("technical_info.surface", { width: figures.width, height: figures.height, ratio: figures.dpr })
                 ].filter(Boolean).join("\n"));
                 since = now;
                 frames = 0;

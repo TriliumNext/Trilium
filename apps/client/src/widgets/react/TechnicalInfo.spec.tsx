@@ -43,6 +43,11 @@ describe("TechnicalInfo", () => {
             "technical_info.fps", "technical_info.slowest_frame", "Strokes: 3", "Tiles: 12", "technical_info.surface"
         ].join("\n"));
 
+        // The figures of something no longer drawn are not left up.
+        figures = undefined;
+        act(() => tick?.(1500));
+        expect(info()).toBeUndefined();
+
         act(() => render(null, host));
         expect(cancel).toHaveBeenCalledWith(7);
     });
