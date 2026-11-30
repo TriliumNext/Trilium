@@ -1,6 +1,6 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import { SvgSplitEditor, useCallback } from "@triliumnext/plugin-sdk/ui";
-import { renderAbc, type TuneObject } from "abcjs";
+import { type ClickListener, renderAbc, synth, type TuneObject } from "abcjs";
 
 import { ABC_HIGHLIGHT } from "./highlight";
 import { usePlayback } from "./playback";
@@ -44,7 +44,15 @@ function renderSheet(element: HTMLElement, abc: string): TuneObject | undefined 
     stage.style.cssText = "position: absolute; visibility: hidden; left: -10000px; top: 0;";
     document.body.appendChild(stage);
     try {
-        const [ tune ] = renderAbc(stage, abc);
+        // A click on a note selects it, which abcjs draws, and plays it.
+        const playNote: ClickListener = (note) => {
+            if (!note.midiPitches) return;
+            synth.playEvent(note.midiPitches, note.midiGraceNotePitches, tune.millisecondsPerMeasure())
+                .catch((e) => console.error("The note could not be played", e));
+        };
+        const [ tune ] = renderAbc(stage, abc, { clickListener: playNote });
+        // Gives each note the pitches that `playNote` reads.
+        tune.setUpAudio({});
         const svg = stage.querySelector("svg");
         if (!svg) {
             element.replaceChildren();
