@@ -1107,10 +1107,10 @@ body.desktop .vertical-layout #center-pane .note-split:not(.visible ~ .visible) 
     border-end-start-radius: var(--note-split-bottom-border-radius);
 }
 
-/* Use clip-path to force rounded bottom corner for the note content */
+/* Not clip-path: with a backdrop-filter inside, Chromium leaves the clipped corner unpainted. */
 body.desktop .vertical-layout #center-pane
     .note-split:not(.visible ~ .visible) > .scrolling-container {
-    clip-path: inset(0px round 0 0 0 var(--note-split-bottom-border-radius));
+    border-end-start-radius: var(--note-split-bottom-border-radius);
 }
 
 .vertical-layout .classic-toolbar-widget:not(.hidden-ext) + #vertical-main-container
@@ -1125,7 +1125,7 @@ body.desktop.status-bar-panel-open .vertical-layout #center-pane
 
 body.desktop.status-bar-panel-open .vertical-layout #center-pane
     .note-split:not(.visible ~ .visible) > .scrolling-container {
-    clip-path: inset(0);
+    border-end-start-radius: 0;
 }
 
 #center-pane .note-split {

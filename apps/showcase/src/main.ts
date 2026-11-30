@@ -10,6 +10,8 @@
  * - Flathub (`flathub/`): screenshots of the desktop app's window, captured inside a headless
  *   GNOME Shell, and `out/flathub-preview.html`, a mock of the app page from those screenshots
  *   and the metainfo, with Flathub's quality checks.
+ * - Uploading to Google Play (`play/upload.ts`, target `play-upload`): replaces the listing's
+ *   phone and tablet screenshots with those in `out/screenshots`, through the Play Developer API.
  * - The website hero (`hero/`): a self-contained HTML snapshot of the app in `out/hero`,
  *   published to `apps/website/public/hero.html` once it matches the app.
  * - The website's screenshots (`website/`): note types, collections and the note tree in the
@@ -20,7 +22,7 @@
  * Usage:
  *   pnpm --filter showcase play | appstore | flathub | hero | website | user-guide
  *   pnpm --filter showcase start [icon] [screenshots] [feature] [preview] [appstore-screenshots]
- *       [appstore-preview] [flathub] [flathub-preview] [hero] [website] [user-guide]
+ *       [appstore-preview] [flathub] [flathub-preview] [hero] [website] [user-guide] [play-upload]
  *       [--only tree,text] [--devices phone,tablet,iphone,ipad] [--url http://localhost:8080]
  *       [--port 37991]
  *
@@ -36,6 +38,7 @@
  *               a `chromium` on the PATH is found without it
  *   FONTTOOLS   the `fonttools` command, when the one on the PATH lacks Brotli
  *   SEVEN_ZIP   the `7z` command that extracts Apple's product bezels, when none is on the PATH
+ *   PLAY_SERVICE_ACCOUNT  the JSON key of the service account that `play-upload` signs in as
  *
  * The sources run on Node's own type stripping, not tsx: tsx wraps functions in `__name()`
  * calls, which do not exist where the functions passed to `page.evaluate()` and `SEED` run.
@@ -48,13 +51,14 @@ import { DOCS_TARGETS } from "./docs/build.ts";
 import { FLATHUB_TARGETS } from "./flathub/build.ts";
 import { HERO_TARGETS } from "./hero/build.ts";
 import { checkPlayAssets, PLAY_TARGETS } from "./play/build.ts";
+import { PLAY_UPLOAD_TARGETS } from "./play/upload.ts";
 import { launchBrowser } from "./shared/browser.ts";
 import { type BuildOptions, type Builder, outDir } from "./shared/build.ts";
 import { WEBSITE_TARGETS } from "./website/build.ts";
 
 const BUILDERS: Record<string, Builder> = {
     ...PLAY_TARGETS, ...APP_STORE_TARGETS, ...FLATHUB_TARGETS, ...HERO_TARGETS, ...WEBSITE_TARGETS,
-    ...DOCS_TARGETS
+    ...DOCS_TARGETS, ...PLAY_UPLOAD_TARGETS
 };
 
 /** Names that stand for several targets; `play` is built when none is named. */

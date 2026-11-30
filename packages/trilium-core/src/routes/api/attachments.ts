@@ -10,6 +10,7 @@ import type BAttachment from "../../becca/entities/battachment.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { answerConflict } from "../helpers.js";
 import blobService from "../../services/blob.js";
+import { annotatePdf } from "../../services/handwriting_annotation.js";
 import imageService from "../../services/image.js";
 import { wrapStringOrBuffer } from "../../services/utils/binary.js";
 
@@ -192,7 +193,12 @@ function convertAttachmentToNote(req: Request<{ attachmentId: string }>) {
     return attachment.convertToNote() satisfies ConvertAttachmentToNoteResponse;
 }
 
+function annotatePdfAttachment(req: Request<{ attachmentId: string }>) {
+    return annotatePdf(becca.getAttachmentOrThrow(req.params.attachmentId), req.body?.sheets);
+}
+
 export default {
+    annotatePdfAttachment,
     getAttachmentBlob,
     getAttachments,
     getAttachment,

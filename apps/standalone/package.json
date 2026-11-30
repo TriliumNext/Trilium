@@ -1,6 +1,6 @@
 {
   "name": "@triliumnext/standalone",
-  "version": "0.108.0-rc.1",
+  "version": "0.108.0",
   "description": "Standalone client for TriliumNext with SQLite WASM backend",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -38,7 +38,7 @@
     "fflate": "0.8.3",
     "force-graph": "1.52.0",
     "fullcalendar": "7.1.5",
-    "i18next": "27.2.4",
+    "i18next": "27.2.9",
     "i18next-http-backend": "4.1.0",
     "jquery": "4.1.0",
     "jquery.fancytree": "2.38.5",

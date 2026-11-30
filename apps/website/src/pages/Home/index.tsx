@@ -31,7 +31,8 @@ import geomapIcon from "../../assets/boxicons/bx-map.svg?raw";
 import mindmapIcon from "../../assets/boxicons/bx-network-chart.svg?raw";
 import textNoteIcon from "../../assets/boxicons/bx-note.svg?raw";
 import webClipperIcon from "../../assets/boxicons/bx-paperclip.svg?raw";
-import canvasIcon from "../../assets/boxicons/bx-pen.svg?raw";
+import handwritingIcon from "../../assets/boxicons/bx-pencil.svg?raw";
+import canvasIcon from "../../assets/boxicons/bx-whiteboard.svg?raw";
 import printerIcon from "../../assets/boxicons/bx-printer.svg?raw";
 import syncIcon from "../../assets/boxicons/bx-refresh-cw.svg?raw";
 import botIcon from "../../assets/boxicons/bx-robot.svg?raw";
@@ -325,6 +326,14 @@ function NoteTypesSection() {
                     iconSvg: canvasIcon,
                     moreInfo: "https://docs.triliumnotes.org/user-guide/note-types/canvas",
                     description: t("note_types.canvas_description")
+                },
+                {
+                    title: t("note_types.handwriting_title"),
+                    imageUrl: "/type_handwriting.webp",
+                    darkImageUrl: "/type_handwriting-dark.webp",
+                    iconSvg: handwritingIcon,
+                    moreInfo: "https://docs.triliumnotes.org/user-guide/note-types/handwriting",
+                    description: t("note_types.handwriting_description")
                 },
                 {
                     title: t("note_types.mermaid_title"),

@@ -275,5 +275,12 @@
   "notification_channels": {
     "email_tenant_description": "Optional. Leave it empty for personal and work accounts, or enter the ID or the domain of one organisation.",
     "email_oauth_register_redirect": "Use an OAuth client of the type Web application, with {{address}} as an authorised redirect URI. Google takes this address only over HTTPS with a public domain name, or at localhost. Otherwise, use an app password."
+  },
+  "handwriting": {
+    "color_text": "Text colour",
+    "color_custom": "Custom colour..."
+  },
+  "note_actions": {
+    "convert_to_handwriting_warning": "The freehand strokes, the text and the images of the canvas are kept, with their colours and sizes. Shapes, lines and arrows become pictures, which can be moved but no longer edited. Every other element is removed, and text and images lose their rotation.\n\nA revision of the current note will be saved beforehand so you can restore the canvas. Do you want to continue?"
   }
 }

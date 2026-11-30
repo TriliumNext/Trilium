@@ -5,6 +5,7 @@ import {
     concat2,
     decodeBase64,
     decodeBase64Into,
+    decodeStrictBase64,
     decodeUtf8,
     encodeBase64,
     encodeUtf8,
@@ -16,6 +17,12 @@ import {
 } from "./binary.js";
 
 describe("binary utils", () => {
+    it("decodes only standard base64, which Node would otherwise decode loosely", () => {
+        expect([ ...decodeStrictBase64("AAEC/w==") ?? [] ]).toEqual([ 0, 1, 2, 255 ]);
+        expect(decodeStrictBase64("")).toHaveLength(0);
+        expect([ "AAAAAA!=", "AAA", "AA-_", "AA==AA==" ].map(decodeStrictBase64)).toEqual(Array(4).fill(undefined));
+    });
+
     describe("concat2", () => {
         it("joins two byte arrays preserving order and length", () => {
             const a = new Uint8Array([1, 2, 3]);

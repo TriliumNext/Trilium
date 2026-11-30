@@ -1,12 +1,14 @@
 import { CANVAS_ATTACHMENT_MIME } from "@triliumnext/commons";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
+import { gzipSync, strToU8 } from "fflate";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
 import becca from "../../becca/becca.js";
 import BNote from "../../becca/entities/bnote.js";
 import imageService from "../image.js";
+import { getLog } from "../log.js";
 import noteService from "../notes.js";
 import protectedSessionService from "../protected_session.js";
 import TaskContext from "../task_context.js";
@@ -34,6 +36,7 @@ async function testImport(fileName: string, mimetype: string, bufferOverride?: B
         textImportedAsText: true,
         codeImportedAsCode: true,
         spreadsheetImportedAsSpreadsheet: true,
+        drawingImportedAsHandwriting: true,
         ...extraOptions
     });
 
@@ -305,6 +308,107 @@ describe("importSingleFile dispatch", () => {
         expect(importedNote.getOwnedLabelValue("originalFileName")).toBe("payload.unknownext");
     });
 
+    it("imports an RNote document as a handwriting note with its ink, text boxes and images", async () => {
+        const rnote = (strokes: object[]) => Buffer.from(gzipSync(strToU8(JSON.stringify({
+            data: { engine_snapshot: { stroke_components: strokes.map((value) => ({ value })) } }
+        }))));
+        const style = { smooth: { stroke_width: 2, stroke_color: { r: 1, g: 0, b: 0, a: 1 } } };
+        const line = { shapestroke: { shape: { line: { start: [ 0, 0 ], end: [ 10, 0 ] } }, style } };
+        const text = { textstroke: { text: "Typed", transform: { affine: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ] } } };
+
+        const info = vi.spyOn(getLog(), "info");
+        const { importedNote } = await testImport("Lecture_notes.RNOTE", "application/octet-stream", rnote([ line, { vectorimage: {} }, text ]));
+        expect(importedNote).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json", title: "Lecture_notes" });
+        // What the note cannot hold is left out, and the log names it.
+        expect(info).toHaveBeenCalledWith("Imported 'Lecture_notes.RNOTE' without: 1 vectorimage");
+        info.mockRestore();
+        expect(importedNote.getOwnedLabelValue("originalFileName")).toBe("Lecture_notes.RNOTE");
+        expect(JSON.parse(importedNote.getContent() as string)).toEqual({
+            version: 2, paper: "blank", layout: "infinite",
+            objects: [
+                { id: "s1", c: "#ff0000", w: 2, k: 0, p: [ 0, 0, 128, 50, 0, 0, 50, 0, 0 ] },
+                { o: "text", id: "rnote1", x: -8, y: -4, w: 112, s: 32, html: "<p>Typed</p>" }
+            ]
+        });
+
+        // One opaque white pixel, shown 20 by 10 around (10, 50).
+        const image = {
+            bitmapimage: {
+                image: { data: btoa("\xff\xff\xff\xff"), pixel_width: 1, pixel_height: 1, memory_format: "R8g8b8a8Premultiplied" },
+                rectangle: { cuboid: { half_extents: [ 0.5, 0.5 ] }, transform: { affine: [ 20, 0, 0, 0, 10, 0, 10, 50, 1 ] } }
+            }
+        };
+        // A page of a PDF, which RNote keeps as an SVG, shown at half its size around (100, 100).
+        const page = {
+            vectorimage: {
+                svg_data: `<svg width="40" height="20" xmlns="http://www.w3.org/2000/svg"></svg>`,
+                rectangle: {
+                    cuboid: { half_extents: [ 10, 5 ] },
+                    transform: { affine: [ 1, 0, 0, 0, 1, 0, 100, 100, 1 ] }
+                }
+            }
+        };
+        const typed = await testImport(
+            "Typed.rnote", "application/octet-stream", rnote([ image, page, text ])
+        );
+        expect(typed.importedNote).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json", title: "Typed" });
+        // The image service reads the type of the picture from its bytes once it has stored it.
+        await imageService.awaitPendingImageWrites();
+        const [ attachment, svg ] = typed.importedNote.getAttachments();
+        expect(attachment).toMatchObject({ role: "image", mime: "image/png", title: "image1.png" });
+        expect(svg).toMatchObject({ role: "image", mime: "image/svg+xml", title: "image2.svg" });
+        expect(JSON.parse(typed.importedNote.getContent() as string)).toEqual({
+            version: 2, paper: "blank", layout: "infinite",
+            objects: [
+                { o: "image", id: "i1", url: `api/attachments/${attachment.attachmentId}/image/image1.png`, x: 0, y: 45, w: 20, h: 10 },
+                {
+                    o: "image", id: "i2", url: `api/attachments/${svg.attachmentId}/image/image2.svg`,
+                    x: 90, y: 95, w: 20, h: 10
+                },
+                { o: "text", id: "rnote1", x: -8, y: -4, w: 112, s: 32, html: "<p>Typed</p>" }
+            ]
+        });
+
+        const empty = await testImport("Empty.rnote", "application/octet-stream", rnote([ { vectorimage: {} } ]));
+        expect(empty.importedNote).toMatchObject({ type: "file", title: "Empty.rnote" });
+        const broken = await testImport("Broken.rnote", "application/octet-stream", Buffer.from("not an RNote file"));
+        expect(broken.importedNote).toMatchObject({ type: "file", title: "Broken.rnote" });
+        const off = await testImport("Off.rnote", "application/octet-stream", rnote([ line ]), { drawingImportedAsHandwriting: false });
+        expect(off.importedNote).toMatchObject({ type: "file", title: "Off.rnote" });
+    });
+
+    it("imports a Xournal++ document as a handwriting note in pages, with its images", async () => {
+        const xopp = (layer: string) => Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="600" height="300">`
+            + `<background type="solid" color="#ffffffff" style="graph"/><layer>${layer}</layer></page></xournal>`
+        )));
+        const line = `<stroke tool="pen" color="#ff0000ff" width="1.5">0 0 30 0</stroke>`;
+        // One pixel, shown 30 by 15 points at the top left of the page.
+        const image = `<image left="0" top="0" right="30" bottom="15">${PIXEL_PNG.toString("base64")}</image>`;
+
+        const { importedNote } = await testImport("Week_2.xopp", "application/octet-stream", xopp(`${image}${line}`));
+        expect(importedNote).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json", title: "Week_2" });
+        expect(importedNote.getOwnedLabelValue("originalFileName")).toBe("Week_2.xopp");
+        await imageService.awaitPendingImageWrites();
+        const [ attachment ] = importedNote.getAttachments();
+        expect(attachment).toMatchObject({ role: "image", mime: "image/png", title: "image1.png" });
+        expect(JSON.parse(importedNote.getContent() as string)).toEqual({
+            version: 2, paper: "grid", layout: "pages", sheets: [ [ 800, 400 ] ],
+            objects: [
+                { o: "image", id: "i1", url: `api/attachments/${attachment.attachmentId}/image/image1.png`, x: -3, y: 0, w: 40, h: 20 },
+                { id: "s1", c: "#ff0000", w: 2, k: 0, p: [ -30, 0, 128, 400, 0, 0 ] }
+            ]
+        });
+
+        // The format of Xournal, which Xournal++ also opens.
+        const xoj = await testImport("Old.xoj", "application/octet-stream", xopp(line));
+        expect(xoj.importedNote).toMatchObject({ type: "code", title: "Old" });
+        const broken = await testImport("Broken.xopp", "application/octet-stream", Buffer.from("not a Xournal++ file"));
+        expect(broken.importedNote).toMatchObject({ type: "file", title: "Broken.xopp" });
+        const off = await testImport("Off.xopp", "application/octet-stream", xopp(line), { drawingImportedAsHandwriting: false });
+        expect(off.importedNote).toMatchObject({ type: "file", title: "Off.xopp" });
+    });
+
     it("strips the extension and underscores from a PDF's title", async () => {
         // importFile passes `mime === "application/pdf"` as replaceUnderscoresWithSpaces, so only PDFs
         // get the underscore treatment.
@@ -420,8 +524,12 @@ describe("importing under a protected parent", () => {
             const taskContext = TaskContext.getInstance("import-protected", "importNotes", {
                 textImportedAsText: true,
                 codeImportedAsCode: true,
-                spreadsheetImportedAsSpreadsheet: true
+                spreadsheetImportedAsSpreadsheet: true,
+                drawingImportedAsHandwriting: true
             });
+            const rnote = gzipSync(strToU8(JSON.stringify({ data: { engine_snapshot: { stroke_components: [
+                { value: { textstroke: { text: "Typed", transform: { affine: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ] } } } }
+            ] } } })));
 
             const uploads = [
                 { originalname: "Prot.bin", mimetype: "application/x-custom", buffer: Buffer.from([1]) },
@@ -430,7 +538,8 @@ describe("importing under a protected parent", () => {
                 { originalname: "Prot.csv", mimetype: "text/csv", buffer: Buffer.from("a,b\r\n1,2") },
                 { originalname: "Prot.txt", mimetype: "text/plain", buffer: Buffer.from("plain") },
                 { originalname: "Prot.md", mimetype: "text/markdown", buffer: Buffer.from("# md") },
-                { originalname: "Prot.html", mimetype: "text/html", buffer: Buffer.from("<p>html</p>") }
+                { originalname: "Prot.html", mimetype: "text/html", buffer: Buffer.from("<p>html</p>") },
+                { originalname: "Prot.rnote", mimetype: "application/octet-stream", buffer: Buffer.from(rnote) }
             ];
 
             const imported = await getContext().init(async () => {
@@ -441,7 +550,7 @@ describe("importing under a protected parent", () => {
                 return notes;
             });
 
-            expect(imported.map((note) => note.type)).toEqual(["file", "code", "mermaid", "spreadsheet", "text", "text", "text"]);
+            expect(imported.map((note) => note.type)).toEqual(["file", "code", "mermaid", "spreadsheet", "text", "text", "text", "code"]);
             expect(imported.every((note) => note.isProtected)).toBe(true);
         } finally {
             protectedSessionService.resetDataKey();

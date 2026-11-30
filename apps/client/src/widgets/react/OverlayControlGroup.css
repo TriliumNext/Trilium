@@ -77,6 +77,16 @@
             }
         }
 
+        &.tn-overlay-menu-button {
+            width: auto;
+            padding-inline: 8px 4px;
+
+            > .tn-overlay-menu-arrow {
+                font-size: calc(var(--overlay-button-icon-size, 16px) * .75);
+                opacity: .7;
+            }
+        }
+
         &.tn-overlay-text-button {
             height: var(--_overlay-height);
             min-width: 50px;
@@ -101,10 +111,14 @@
         }
 
         /* Reboot sets `button { border-radius: 0 }` (specificity 0,0,1), so the rounding must live on
-           these end selectors (0,1,0) to out-specify it; middle buttons keep Reboot's square corners. */
+           these end selectors (0,1,0) to out-specify it; middle buttons keep Reboot's square corners.
+           Logical corners, so the outer ends stay rounded in a right-to-left layout. */
         &:first-child,
         &:last-child {
-            border-radius: var(--_start-border-radius, 0) var(--_end-border-radius, 0) var(--_end-border-radius, 0) var(--_start-border-radius, 0);
+            border-start-start-radius: var(--_start-border-radius, 0);
+            border-end-start-radius: var(--_start-border-radius, 0);
+            border-start-end-radius: var(--_end-border-radius, 0);
+            border-end-end-radius: var(--_end-border-radius, 0);
         }
 
         /* A button that would do nothing says as much rather than merely failing to answer. */

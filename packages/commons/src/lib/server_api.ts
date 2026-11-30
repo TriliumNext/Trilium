@@ -1257,6 +1257,20 @@ export interface ConvertNoteFormatResponse {
     movedBlockIds: string[];
 }
 
+/** The answer to annotating a PDF note or a PDF attachment. */
+export interface AnnotatePdfResponse {
+    /** The handwriting note that annotates the PDF. */
+    noteId: string;
+    /** Whether the call made the note, which otherwise was there already. */
+    created: boolean;
+}
+
+/** The answer to converting a canvas note to a handwriting note. */
+export interface ConvertToHandwritingResponse {
+    /** How many elements of the canvas the handwriting note does not hold. */
+    skippedElements: number;
+}
+
 export type SaveSqlConsoleResponse = CloneResponse;
 
 export type SaveLlmChatResponse = CloneResponse;

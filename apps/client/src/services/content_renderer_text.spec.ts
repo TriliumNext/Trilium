@@ -5,7 +5,6 @@
 import {
     MULTICOLUMN_COLUMN_CLASS, MULTICOLUMN_LAYOUT_CLASS
 } from "@triliumnext/commons/src/lib/block_reference.js";
-import { KATEX_MACROS } from "@triliumnext/commons/src/lib/katex_macros.js";
 import { trimIndentation } from "@triliumnext/commons/src/lib/test-utils.js";
 import DOMPurify from "dompurify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,16 +43,16 @@ vi.mock("./i18n.js", async (importOriginal) => {
     };
 });
 
-// Spy on the KaTeX auto-render entry point so we can assert that
+// Spy on the KaTeX entry point so we can assert that
 // `postProcessRichContent` only invokes it when a `span.math-tex` is present.
 // The original module is kept intact (default export, CSS side-effects) so the
 // rest of the render pipeline behaves normally.
-const renderMathInElementSpy = vi.hoisted(() => vi.fn());
+const renderFormulasSpy = vi.hoisted(() => vi.fn());
 vi.mock("./math.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("./math.js")>();
     return {
         ...original,
-        renderMathInElement: renderMathInElementSpy
+        renderFormulas: renderFormulasSpy
     };
 });
 
@@ -381,7 +380,7 @@ describe("Text content renderer", () => {
     });
 
     it("invokes KaTeX inline rendering when math-tex spans are present", async () => {
-        renderMathInElementSpy.mockClear();
+        renderFormulasSpy.mockClear();
         const contentEl = document.createElement("div");
         const note = buildNote({
             title: "Math note",
@@ -390,15 +389,13 @@ describe("Text content renderer", () => {
         await expect(renderText(note, $(contentEl))).resolves.toBeUndefined();
         // The math span is preserved through the rendering pass.
         expect(contentEl.querySelector("span.math-tex")).not.toBeNull();
-        // The conditional KaTeX auto-render branch ran: it was invoked exactly once
-        // with the rendered content element ($renderedContent[0]), the trust flag, and the
-        // shared MathLive→KaTeX macros (spread into a fresh object KaTeX may mutate).
-        expect(renderMathInElementSpy).toHaveBeenCalledTimes(1);
-        expect(renderMathInElementSpy).toHaveBeenCalledWith(contentEl, { trust: true, throwOnError: false, macros: { ...KATEX_MACROS } });
+        // The conditional KaTeX branch ran once, over the rendered content element.
+        expect(renderFormulasSpy).toHaveBeenCalledTimes(1);
+        expect(renderFormulasSpy).toHaveBeenCalledWith(contentEl);
     });
 
     it("does not invoke KaTeX inline rendering when no math-tex spans are present", async () => {
-        renderMathInElementSpy.mockClear();
+        renderFormulasSpy.mockClear();
         const contentEl = document.createElement("div");
         const note = buildNote({
             title: "Plain note",
@@ -407,7 +404,7 @@ describe("Text content renderer", () => {
         await expect(renderText(note, $(contentEl))).resolves.toBeUndefined();
         // The math branch is gated on the presence of a span.math-tex; with none
         // present the auto-render entry point must be left untouched.
-        expect(renderMathInElementSpy).not.toHaveBeenCalled();
+        expect(renderFormulasSpy).not.toHaveBeenCalled();
     });
 
     it("rewrites reference-link titles using the note title", async () => {

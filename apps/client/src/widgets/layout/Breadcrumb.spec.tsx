@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type NoteContext from "../../components/note_context";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import froca from "../../services/froca";
+import note_create from "../../services/note_create";
 import protectedSessionHolder from "../../services/protected_session_holder";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
@@ -168,6 +169,20 @@ describe("buildChildNoteItems", () => {
             }),
             expect.objectContaining({ title: "R&amp;D", titleIcon: undefined })
         ]);
+        vi.restoreAllMocks();
+    });
+
+    it("creates the new note protected when the note before the separator is", () => {
+        const createNote = vi.spyOn(note_create, "createNote").mockResolvedValue({ note: null, branch: undefined });
+        const parent = buildNote({ id: "lockedParent", title: "Locked" });
+        parent.isProtected = true;
+        for (const [ notePath, isProtected ] of [ [ "root/lockedParent", true ], [ "root/parent", false ] ] as const) {
+            const items = buildChildNoteItems([], { notePath, noteContext: undefined, hideArchivedNotes: false });
+            const create = items.at(-1) as MenuCommandItem<unknown>;
+            expect(create.title).toBe("breadcrumb.create_new_note");
+            create.handler?.(create, new MouseEvent("click"));
+            expect(createNote).toHaveBeenLastCalledWith(notePath, { activate: true, isProtected });
+        }
         vi.restoreAllMocks();
     });
 

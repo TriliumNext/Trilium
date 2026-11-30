@@ -1,7 +1,8 @@
 import "./NoteActions.css";
 
 import type {
-    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ToggleInParentResponse
+    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ConvertToHandwritingResponse,
+    ToggleInParentResponse
 } from "@triliumnext/commons";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
@@ -180,7 +181,8 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             >
                 {isMobile && viewStrip}
 
-                {(note.type === "code" || note.noteId === "_backendLog") && <CodeProperties note={note} />}
+                {((note.type === "code" && !note.isHandwriting()) || note.noteId === "_backendLog")
+                    && <CodeProperties note={note} />}
 
                 {isReadOnly && !isLocked && <>
                     <CommandItem icon="bx bx-pencil" text={t("read-only-info.edit-note")}
@@ -238,6 +240,10 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 {canBeConvertedToAttachment && !isInPopup && <ConvertToAttachment note={note} />}
                 {note.type === "file" && isConvertibleToText(note.mime) && isContentAvailable && !isInOptionsOrHelp &&
                     <ConvertDocumentToText note={note} />}
+                {note.type === "canvas" && isContentAvailable && !isInOptionsOrHelp &&
+                    <ConvertToHandwriting note={note} />}
+                {note.type === "file" && note.mime === "application/pdf" && isContentAvailable && !isInOptionsOrHelp &&
+                    <AnnotatePdf note={note} />}
                 {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-extension" text={t("note_actions.re_render_note")}
                 />}
 
@@ -517,6 +523,41 @@ function ConvertNoteFormat({ note }: { note: FNote }) {
                 }
             }}
         >{isMarkdown ? t("note_actions.convert_to_text") : t("note_actions.convert_to_markdown")}</FormListItem>
+    );
+}
+
+function ConvertToHandwriting({ note }: { note: FNote }) {
+    return (
+        <FormListItem
+            icon="bx bx-pencil"
+            onClick={async () => {
+                const { default: dialog } = await import("../../services/dialog");
+                const warning = <p className="pre-wrap-text">{t("note_actions.convert_to_handwriting_warning")}</p>;
+                if (!(await dialog.confirm(warning))) {
+                    return;
+                }
+
+                const { skippedElements } = await server.post<ConvertToHandwritingResponse>(
+                    `notes/${note.noteId}/convert-to-handwriting`);
+                await ws.waitForMaxKnownEntityChangeId();
+                toast.showMessage(t("note_actions.convert_to_handwriting_successful"));
+                if (skippedElements) {
+                    toast.showMessage(t("note_actions.convert_to_handwriting_skipped", { count: skippedElements }));
+                }
+            }}
+        >{t("note_actions.convert_to_handwriting")}</FormListItem>
+    );
+}
+
+function AnnotatePdf({ note }: { note: FNote }) {
+    return (
+        <FormListItem
+            icon="bx bx-pencil"
+            onClick={async () => {
+                const { annotatePdf } = await import("../type_widgets/handwriting/handwriting_files");
+                await annotatePdf(note);
+            }}
+        >{t("note_actions.annotate_pdf")}</FormListItem>
     );
 }
 

@@ -162,6 +162,11 @@ export interface RenderOptions {
      * Without it, that content is read-only.
      */
     noteEditor?: NoteEditor;
+    /**
+     * Shows an interactive collection read-only, whatever its note allows, and without the
+     * controls that switch its view and set its options.
+     */
+    isCollectionReadOnly?: boolean;
     /** Keeps the undo steps of the content on the undo stack of the text note that shows it. */
     histories?: EmbedHistories;
     /** The component a JSX render note mounts under, by default the one of the closest `.component` element. */
@@ -254,7 +259,7 @@ const PREVIEWED_TYPES = new Set([
     "book", "search", "text", "markdown", "code", "iconPack", "image", "canvas", "canvasDrawing",
     "mermaidDiagram",
     "mindMap", "spreadsheet", "office", "pdf", "audio", "video", "mermaid", "render", "doc",
-    "llmChat"
+    "llmChat", "handwriting"
 ]);
 
 /**
@@ -313,7 +318,7 @@ export async function getRenderedContent(
         // Render the live collection view (grid/table/board/calendar/map/presentation). The dashboard
         // view type is excluded: it's the only view that re-propagates `interactive` to its tiles, so
         // skipping it here is what keeps an embedded collection from recursing into itself.
-        await renderCollection(entity, $renderedContent);
+        await renderCollection(entity, $renderedContent, !!options.isCollectionReadOnly);
     } else if (type === "text" && options.interactive && options.noteEditor
         && entity instanceof FNote) {
         await renderEditableText(entity, $renderedContent, options);
@@ -331,7 +336,7 @@ export async function getRenderedContent(
         await renderSourceEmbed(entity, type, $renderedContent, options);
     } else if (type === "image" && options.mediaEnvironment === "embedded") {
         await renderImageViewer(entity, $renderedContent);
-    } else if (["image", "canvas", "mermaid", "mindMap", "spreadsheet"].includes(type)) {
+    } else if (["image", "canvas", "mermaid", "mindMap", "spreadsheet", "handwriting"].includes(type)) {
         await renderImage(entity, $renderedContent, options);
     } else if (!options.tooltip && type === "office") {
         await renderOffice(entity, $renderedContent, options);
@@ -1359,7 +1364,7 @@ const contentTargets = new WeakMap<
  * {@link RenderOptions.interactive}; every other context keeps the static fallback. Loaded lazily so
  * the collection views (and their dependencies) are only pulled in when a collection is embedded.
  */
-async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElement>) {
+async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElement>, isReadOnly: boolean) {
     const [ { EmbeddedNoteList }, { default: froca } ] = await Promise.all([
         import("../widgets/collections/NoteList"),
         import("./froca.js")
@@ -1374,17 +1379,25 @@ async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElemen
     const $container = $('<div class="rendered-collection">');
     const container = $container.get(0);
     if (container) {
-        await mountInteractiveWidget(h(EmbeddedNoteList, {
+        const list = h(EmbeddedNoteList, {
             note,
             notePath: note.getBestNotePathString(),
             ntxId: undefined,
             media: "screen",
             highlightedTokens: note.highlightedTokenInfos ?? note.highlightedTokens,
             // Search results get text-representation (highlighted snippets); books don't.
-            showTextRepresentation: note.type === "search"
-        }), container);
+            showTextRepresentation: note.type === "search",
+            isReadOnly
+        });
+        await mountInteractiveWidget(isReadOnly ? await withoutCollectionControls(list) : list, container);
     }
     $renderedContent.append($container);
+}
+
+/** Wraps `list` so that its bar has neither the view type switcher nor the settings. */
+async function withoutCollectionControls(list: JSX.Element) {
+    const { CollectionControls } = await import("../widgets/note_bars/CollectionProperties.js");
+    return h(CollectionControls.Provider, { value: { viewTypeSwitcher: false, viewOptions: false } }, list);
 }
 
 /**

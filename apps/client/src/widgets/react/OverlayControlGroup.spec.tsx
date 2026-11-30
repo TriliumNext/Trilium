@@ -175,10 +175,15 @@ describe("OverlayControlGroup", () => {
             </OverlayControlGroup>
         );
 
-        // Never flipped to a side, where the tooltip would cover the neighbouring buttons.
-        expect(tooltipFor("Zoom out")).toEqual({ title: "Zoom out", placement: "bottom", fallbackPlacements: [ "bottom" ] });
+        // Never flipped to a side, where the tooltip would cover the neighbouring buttons, and shown
+        // without a fade.
+        expect(tooltipFor("Zoom out")).toEqual({
+            title: "Zoom out", placement: "bottom", fallbackPlacements: [ "bottom" ], animation: false
+        });
         // A button placed unlike its neighbours overrides what the group hands down.
-        expect(tooltipFor("Elsewhere")).toEqual({ title: "Elsewhere", placement: "left", fallbackPlacements: [ "left" ] });
+        expect(tooltipFor("Elsewhere")).toEqual({
+            title: "Elsewhere", placement: "left", fallbackPlacements: [ "left" ], animation: false
+        });
     });
 
     it("names its shortcut in the tooltip, but not in the button's name", () => {
@@ -323,6 +328,27 @@ describe("OverlayControlDropdown", () => {
             expect(document.querySelector(".tn-popup li.dropdown-item")?.textContent?.trim()).toBe("Row");
         });
         await act(async () => toggle?.click());
+    });
+
+    it("marks the button as opening a menu only when asked", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlDropdown title="Insert" icon="bx-plus" menuIndicator>
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+                <OverlayControlDropdown title="More" icon="bx-chevron-down">
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        );
+
+        const [ marked, plain ] = container.querySelectorAll(".tn-overlay-control-dropdown > button");
+        expect(marked).toBeDefined();
+        expect(marked.getAttribute("aria-label")).toBe("Insert");
+        expect([ ...marked.querySelectorAll(".bx") ].map((mark) => [ ...mark.classList ].find((name) => name !== "bx")))
+            .toEqual([ "bx-plus", "bx-chevron-down" ]);
+        expect(plain.querySelector(".bx-chevron-down")).toBeNull();
+        expect(plain.classList.contains("bx-chevron-down")).toBe(true);
     });
 });
 

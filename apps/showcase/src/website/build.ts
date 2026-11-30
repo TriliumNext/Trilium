@@ -19,6 +19,7 @@ const WEBSITE_SHOTS: WebsiteShot[] = [
     { scene: "text", file: "type_text", area: "note" },
     { scene: "dark", file: "type_code", area: "note" },
     { scene: "canvas", file: "type_canvas", area: "note" },
+    { scene: "handwriting", file: "type_handwriting", area: "note" },
     { scene: "diagram", file: "type_mermaid", area: "note" },
     {
         scene: "mind-map", file: "type_mindmap", area: "note",

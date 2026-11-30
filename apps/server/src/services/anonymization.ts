@@ -7,6 +7,7 @@ import path from "path";
 
 import dataDir from "./data_dir.js";
 import sql from "./sql.js";
+import { getNativeBinding } from "./sqlite_binding.js";
 
 /** A copy is written under this name and renamed once it is scrubbed. The listing refuses it. */
 const STAGING_NAME = /^anonymizing-[0-9a-f]{12}\.tmp$/;
@@ -136,7 +137,7 @@ async function createAnonymizedCopy(type: "full" | "light") {
 }
 
 function runScript(databaseFile: string, script: string) {
-    const db = new Database(databaseFile);
+    const db = new Database(databaseFile, { nativeBinding: getNativeBinding() });
     try {
         // A rollback journal leaves no `-wal` file beside the copy, so the rename moves all of it.
         db.pragma("journal_mode = DELETE");

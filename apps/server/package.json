@@ -1,6 +1,6 @@
 {
   "name": "@triliumnext/server",
-  "version": "0.108.0-rc.1",
+  "version": "0.108.0",
   "description": "The server-side component of TriliumNext, which exposes the client via the web, allows for sync and provides a REST API for both internal and external use.",
   "private": true,
   "main": "./src/main.ts",
@@ -29,21 +29,21 @@
   },
   "dependencies": {
     "@agentclientprotocol/codex-acp": "2.9.0",
-    "@ai-sdk/anthropic": "4.0.107",
-    "@ai-sdk/deepseek": "3.0.89",
-    "@ai-sdk/google": "4.0.124",
-    "@ai-sdk/openai": "4.0.122",
+    "@ai-sdk/anthropic": "4.0.110",
+    "@ai-sdk/deepseek": "3.0.91",
+    "@ai-sdk/google": "4.0.128",
+    "@ai-sdk/openai": "4.0.125",
     "@anthropic-ai/claude-agent-sdk": "^0.3.207",
     "@hyzyla/pdfium": "3.0.0",
     "@modelcontextprotocol/sdk": "^1.12.1",
     "@openrouter/ai-sdk-provider": "3.1.0",
-    "ai": "7.0.179",
+    "ai": "7.0.183",
     "better-sqlite3": "13.2.0",
-    "i18next": "27.2.4",
+    "i18next": "27.2.9",
     "ipaddr.js": "^2.4.0",
     "js-yaml": "5.5.0",
     "nodemailer": "10.6.1",
-    "unpdf": "2.2.1"
+    "unpdf": "2.2.3"
   },
   "devDependencies": {
     "@braintree/sanitize-url": "7.1.2",
