@@ -27,8 +27,8 @@ export default function NotificationSettings() {
     return (
         <>
             <OptionsPageHeader helpUrl="Q2MCMjHbxohz" />
-            <AlertSettings />
             <CategorySettings />
+            <AlertSettings />
             <LazyComponent loader={() => import("./notification_channels/ChannelsCard")} />
         </>
     );
