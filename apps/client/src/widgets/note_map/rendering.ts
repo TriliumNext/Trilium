@@ -177,6 +177,9 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     let arrowheadsPainted = false;
     /** The part of the graph on screen in the frame being drawn, outside which nothing is painted. */
     let view: ViewBounds | undefined;
+    /** The size and the font of the labels of the notes in the frame being drawn, the same for every note. */
+    let labelFontSize = 0;
+    let labelFont = "";
     /** What {@link MapStats.drawTime} is the mean of. */
     let frameStartedAt = 0;
     let drawTimeTotal = 0;
@@ -344,15 +347,13 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             return;
         }
 
-        const fontSize = getLabelFontSize(LABEL_FONT_PX, zoomLevel);
-
         ctx.save();
         castLabelShadow(ctx);
         ctx.fillStyle = cssData.textColor;
-        ctx.font = `${fontSize}px ${cssData.fontFamily}`;
+        ctx.font = labelFont;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(getLabel(node, ctx, fontSize), x, y + radius + fontSize);
+        ctx.fillText(getLabel(node, ctx, labelFontSize), x, y + radius + labelFontSize);
         ctx.restore();
     }
 
@@ -430,6 +431,10 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         ctx.globalAlpha = 1;
         // `zoomLevel` is unset until the first zoom, and every margin below is measured from it.
         view = zoomLevel ? getView() : undefined;
+        if (zoomLevel) {
+            labelFontSize = getLabelFontSize(LABEL_FONT_PX, zoomLevel);
+            labelFont = `${labelFontSize}px ${cssData.fontFamily}`;
+        }
     }
 
     function getView(): ViewBounds {
@@ -446,8 +451,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     /** How far outside the view a note can stand and still reach into it, its label included. */
     function getNodeMargin(node: NoteMapNodeObject) {
         const radius = noteIdToSizeMap[node.id] * NODE_RADIUS_RATIO;
-        const fontSize = getLabelFontSize(LABEL_FONT_PX, zoomLevel);
-        return Math.max(MAX_LABEL_WIDTH_EMS * fontSize / 2, radius + 2 * fontSize);
+        return Math.max(MAX_LABEL_WIDTH_EMS * labelFontSize / 2, radius + 2 * labelFontSize);
     }
 
     function paintArrowheadsOnce(ctx: CanvasRenderingContext2D) {
