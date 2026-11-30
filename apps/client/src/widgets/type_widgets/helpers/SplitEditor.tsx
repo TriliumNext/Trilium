@@ -10,6 +10,7 @@ import { t } from "../../../services/i18n";
 import { DEFAULT_GUTTER_SIZE } from "../../../services/resizer";
 import utils, { isMobile } from "../../../services/utils";
 import { NoteAction } from "../../layout/NoteActionsCustom";
+import NoteContentSwitcher, { type NoteContentTemplate } from "../../layout/NoteContentSwitcher";
 import { ExtendedAdmonition } from "../../react/Admonition";
 import { Badge } from "../../react/Badge";
 import { ButtonGroup } from "../../react/Button";
@@ -33,7 +34,10 @@ export interface SplitEditorProps extends EditableCodeProps {
     forceReadOnly?: boolean;
     /** Replaces the default CodeMirror editor pane, e.g. for note types whose content shouldn't be shown in a code editor (large `file` notes). Implies read-only; combine with {@link forceReadOnly} so the preview is still fed from the blob. */
     editorContent?: ComponentChildren;
-    extraContent?: ComponentChildren;
+    /** Content offered under an empty note, each as a button that writes it to the note. */
+    samples?: NoteContentTemplate[];
+    /** The text before the {@link samples}. */
+    samplesLabel?: string;
     /** Keeps the display mode and orientation buttons out of the note toolbar, for an editor whose panes are not a source and its preview. */
     withoutNoteActions?: boolean;
 }
@@ -53,7 +57,7 @@ export interface SplitEditorProps extends EditableCodeProps {
  * - Can display errors to the user via {@link setError}.
  * - Horizontal or vertical orientation for the editor/preview split, adjustable via the switch split orientation button floating button.
  */
-export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, extraContent, withoutNoteActions, ...editorProps }: SplitEditorProps) {
+export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, samples, samplesLabel, withoutNoteActions, ...editorProps }: SplitEditorProps) {
     const splitEditorOrientation = useSplitOrientation(forceOrientation);
     const [ displayMode ] = useNoteLabel(note, "displayMode");
     const readOnly = useEffectiveReadOnly(note, noteContext) || Boolean(forceReadOnly);
@@ -95,7 +99,7 @@ export default function SplitEditor({ note, noteContext, error, previewStale, sp
                         {...editorProps}
                     />)}
             </div>
-            {extraContent}
+            {!!samples?.length && <NoteContentSwitcher text={samplesLabel ?? t("split_editor.samples")} note={note} templates={samples} />}
         </>
     );
 

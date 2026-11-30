@@ -47,6 +47,16 @@ export interface SvgSplitEditorProps {
     renderSvg(content: string): string | Promise<string>;
     /** The text an empty editor shows. */
     placeholder?: string;
+    /** Content offered under an empty note, each as a button that writes it to the note. */
+    samples?: NoteSample[];
+}
+
+/** Content that the user can start a note from. */
+export interface NoteSample {
+    /** The text of the button. */
+    name: string;
+    /** What the note contains once the user picks the sample. */
+    content: string;
 }
 
 /**

@@ -139,9 +139,10 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
 - A member that needs the note reads `PluginNoteContext`, which holds the `TypeWidgetProps` of
   the note. The plugin passes only its own props; `SvgSplitEditor` takes `renderSvg`,
   `placeholder` and `samples` and gets the note, its context and its parent component from there.
-- `samples` is a list of `{ name, content }` shown as buttons under an empty note, through
-  `NoteContentSwitcher`, as Mermaid shows its sample diagrams. The plugin supplies the names as
-  plain text: plugins have no translations yet.
+- `samples` is a list of `{ name, content }` shown as buttons under an empty note. It is the
+  `samples` prop of `SplitEditor` itself, which Mermaid passes its sample diagrams to, so both
+  go through one path. The plugin supplies the names as plain text: plugins have no
+  translations yet.
 - `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
   script notes. Reuse the script API's public types before declaring new ones.
 - Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that

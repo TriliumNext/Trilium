@@ -1665,7 +1665,8 @@
   "split_editor": {
     "render_error": "Unable to render the preview",
     "show_details": "Show details",
-    "last_valid_render": "Showing last valid render"
+    "last_valid_render": "Showing last valid render",
+    "samples": "Samples:"
   },
   "icon_pack": {
     "preview_title": "Icon pack preview",

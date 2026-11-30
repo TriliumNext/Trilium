@@ -9,7 +9,34 @@ vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
     useStaticTooltip: () => {}
 }));
 
-import { SplitEditorActions } from "./SplitEditor";
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../../layout/NoteContentSwitcher", () => ({
+    default: ({ text, templates }: { text: string, templates: { name: string }[] }) =>
+        <div className="fake-switcher">{`${text} ${templates.map((sample) => sample.name).join(", ")}`}</div>
+}));
+
+import SplitEditor, { SplitEditorActions } from "./SplitEditor";
+
+describe("SplitEditor samples", () => {
+    const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
+    const switcherText = (props: { samples?: typeof samples, samplesLabel?: string }) => {
+        const note = buildNote({ title: "Diagram", type: "mermaid" });
+        const container = renderInto(
+            <SplitEditor
+                note={note} ntxId="pane" noteContext={undefined} viewScope={undefined} parentComponent={undefined}
+                previewContent={null} {...props}
+            />
+        );
+        return container.querySelector(".fake-switcher")?.textContent;
+    };
+
+    it("offers the samples under the editor, with the given label or a general one", () => {
+        expect(switcherText({ samples, samplesLabel: "Sample diagrams:" })).toBe("Sample diagrams: Reel, Jig");
+        expect(switcherText({ samples })).toBe("split_editor.samples Reel, Jig");
+        expect(switcherText({ samples: [] })).toBeUndefined();
+        expect(switcherText({})).toBeUndefined();
+    });
+});
 
 describe("SplitEditorActions", () => {
     function renderActions(attributes: Record<string, string>, props: { forceReadOnly?: boolean, hasOrientation?: boolean } = {}) {

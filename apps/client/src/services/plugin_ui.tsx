@@ -28,7 +28,7 @@ const SVG_ATTACHMENT_TITLE = "plugin-export.svg";
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
-function SvgSplitEditor({ renderSvg, placeholder }: ui.SvgSplitEditorProps) {
+function SvgSplitEditor({ renderSvg, placeholder, samples }: ui.SvgSplitEditorProps) {
     const props = useTypeWidgetProps();
 
     return (
@@ -39,6 +39,7 @@ function SvgSplitEditor({ renderSvg, placeholder }: ui.SvgSplitEditorProps) {
                 renderSvg={renderSvg}
                 noteType="plugin"
                 placeholder={placeholder}
+                samples={samples}
             />
         </Suspense>
     );

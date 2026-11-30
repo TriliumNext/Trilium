@@ -64,14 +64,20 @@ describe("Plugin type widget", () => {
 
     it("gives the split editor the note and what the plugin component passes", async () => {
         const renderSvg = (content: string) => `drawn: ${content}`;
-        getPluginNoteType.mockResolvedValue(() => <pluginUi.SvgSplitEditor renderSvg={renderSvg} placeholder="Type ABC" />);
+        const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
+        getPluginNoteType.mockResolvedValue(() => (
+            <pluginUi.SvgSplitEditor
+                renderSvg={renderSvg} placeholder="Type ABC"
+                samples={samples}
+            />
+        ));
         const note = { noteId: "n1", mime: "text/vnd.abc" };
 
         await act(async () => render(<Plugin {...props(note)} />, container));
         await vi.waitFor(() => expect(container.querySelector(".fake-split-editor")).not.toBeNull());
 
         expect(splitEditorProps.at(-1)).toMatchObject({
-            note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", renderSvg, placeholder: "Type ABC"
+            note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", renderSvg, placeholder: "Type ABC", samples
         });
     });
 
