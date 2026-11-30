@@ -49,7 +49,12 @@ function Editor({ url }: { url: string }) {
         const onMessage = (event: MessageEvent) => {
             const frame = frameRef.current;
             if (!frame || event.source !== frame.contentWindow || typeof event.data !== "string") return;
-            if (parseMessage(event.data)?.event !== "init") return;
+            const message = parseMessage(event.data)?.event;
+            if (message === "configure") {
+                send(frame, url, { action: "configure", config: EDITOR_CONFIG });
+                return;
+            }
+            if (message !== "init") return;
 
             // The editor shows nothing until it is given a diagram. An empty one is a blank page.
             send(frame, url, { action: "load", xml: "" });
@@ -71,13 +76,23 @@ function Editor({ url }: { url: string }) {
     return (
         <iframe
             ref={frameRef}
-            // `stealth` keeps the editor from calling other servers.
-            src={`${url}?embed=1&proto=json&spin=1&stealth=1&dark=${loadedScheme === "dark" ? 1 : 0}`}
+            src={`${url}?embed=1&proto=json&configure=1&spin=1&dark=${loadedScheme === "dark" ? 1 : 0}`}
             title="draw.io"
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
     );
 }
+
+/**
+ * The configuration of the editor, which it asks for before it starts. It removes what the Help
+ * menu holds of the website of draw.io: the video, the desktop app, the support page and the
+ * search of the online help, which is not a menu item with a name and is hidden with a style,
+ * together with the separator under it.
+ */
+const EDITOR_CONFIG = {
+    hideMenuItems: [ "quickStart", "downloadDesktop", "support" ],
+    css: ".mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]), .mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]) + tr { display: none; }"
+};
 
 function send(frame: HTMLIFrameElement, url: string, message: object) {
     // The desktop app serves its pages from a scheme that has no origin to name.
