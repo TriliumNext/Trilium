@@ -403,8 +403,9 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
      * still painted after the lines and before the notes.
      */
     /** Called before each frame is drawn. */
-    function beginFrame() {
+    function beginFrame(ctx: CanvasRenderingContext2D) {
         arrowheadsPainted = false;
+        ctx.globalAlpha = 1;
         // `zoomLevel` is unset until the first zoom, and every margin below is measured from it.
         view = zoomLevel ? getView() : undefined;
     }
@@ -512,14 +513,11 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             if (view && node.x !== undefined && node.y !== undefined && !isInView(node.x, node.y, view, getNodeMargin(node))) {
                 return;
             }
-            // Every note keeps its own colour while one of them is hovered; what tells the note's
-            // own from the rest of the map is that the rest of it is faded back behind them.
-            ctx.save();
-            // Every note is drawn whole; the only thing that steps one back is the pointer resting on
-            // another note than it.
+            // A note keeps its color while another one is hovered and is faded back instead. The
+            // alpha is set for every note and not saved and restored around each, which took more
+            // time than painting the note; `beginFrame()` sets it back for the rest of the frame.
             ctx.globalAlpha = getFadedAlpha(nodeFocus.get(node));
             paintNode(node, getNodeColors(node, cssData).fill, ctx);
-            ctx.restore();
         })
         .onNodeHover((node) => setHoveredNode(node ?? null))
         .nodePointerAreaPaint((node, color, ctx) => {
@@ -557,7 +555,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         // the arrowhead at the end of it and the name along it are this map's.
         .linkCanvasObject((link, ctx) => paintLink(link, ctx))
         .linkCanvasObjectMode(() => "after")
-        .onRenderFramePre(() => beginFrame());
+        .onRenderFramePre((ctx) => beginFrame(ctx));
 
     // Forces
     const forces = getForceSettings(notesAndRelations.nodes.length, notesAndRelations.links.length);
