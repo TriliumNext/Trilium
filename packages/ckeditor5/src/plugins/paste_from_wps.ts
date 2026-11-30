@@ -5,13 +5,8 @@ import type { ViewDocumentClipboardInputEvent } from "ckeditor5";
 const SPACERUN_DECLARATION = /mso-spacerun\s*:[^;]*;?/gi;
 
 /**
- * Keeps the text of a paste from WPS Office.
- *
- * WPS puts HTML on the clipboard that passes for Microsoft Word, but it marks ordinary text runs
- * with `mso-spacerun`, which Word only puts on runs of spaces. `PasteFromOffice` replaces the
- * content of every such span with non-breaking spaces (ckeditor/ckeditor5#11738), so the pasted
- * text comes out blank. The plugin takes the marker off the spans that hold visible text before
- * `PasteFromOffice` reads the HTML, and leaves the runs of spaces to it.
+ * Takes `mso-spacerun` off the text spans of a WPS Office paste before `PasteFromOffice` fills
+ * them with spaces (ckeditor/ckeditor5#11738).
  */
 export default class PasteFromWps extends Plugin {
 
@@ -58,7 +53,7 @@ export function withoutSpacerunOnText(html: string): string | null {
     }
 
     for (const span of textSpans) {
-        const style = span.getAttribute("style")!.replace(SPACERUN_DECLARATION, "");
+        const style = (span.getAttribute("style") ?? "").replace(SPACERUN_DECLARATION, "");
         span.setAttribute("style", style.trim());
     }
 

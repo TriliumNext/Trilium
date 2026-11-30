@@ -42,8 +42,9 @@ function clipboard(html: string) {
 describe("PasteFromWps", () => {
     describe("withoutSpacerunOnText", () => {
         it("takes mso-spacerun off the spans that hold text, and keeps their other styles", () => {
-            const html = withoutSpacerunOnText(WPS_HTML)!;
-            const parsed = new DOMParser().parseFromString(html, "text/html");
+            const html = withoutSpacerunOnText(WPS_HTML);
+            expect(html).toBeTypeOf("string");
+            const parsed = new DOMParser().parseFromString(html ?? "", "text/html");
             const spans = parsed.querySelectorAll("span");
 
             expect([ ...spans ].map((span) => span.getAttribute("style"))).toEqual([
