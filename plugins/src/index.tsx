@@ -2,8 +2,10 @@ import type { PluginModule } from "@triliumnext/plugin-sdk";
 import { SvgSplitEditor } from "@triliumnext/plugin-sdk/ui";
 import { renderAbc } from "abcjs";
 
+import { SAMPLES } from "./samples";
+
 function MusicSheet() {
-    return <SvgSplitEditor renderSvg={renderSheet} placeholder={"X:1\nT:Title\nK:C\nCDEF GABc|"} />;
+    return <SvgSplitEditor renderSvg={renderSheet} placeholder={"X:1\nT:Title\nK:C\nCDEF GABc|"} samples={SAMPLES} />;
 }
 
 /** Draws the first tune of the ABC source as an SVG picture. */
