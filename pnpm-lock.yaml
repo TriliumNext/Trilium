@@ -1259,8 +1259,8 @@ importers:
         specifier: 1.0.0
         version: 1.0.0
       '@ssddanbrown/codemirror-lang-twig':
-        specifier: 1.0.0
-        version: 1.0.0
+        specifier: 1.1.1
+        version: 1.1.1
       '@triliumnext/commons':
         specifier: workspace:*
         version: link:../commons
@@ -4627,8 +4627,8 @@ packages:
   '@ssddanbrown/codemirror-lang-smarty@1.0.0':
     resolution: {integrity: sha512-F0ut1kmdbT3eORk3xVIKfQsGCZiQdh+6sLayBa0+FTex2gyIQlVQZRRA7bPSlchI3uZtWwNnqGNz5O/QLWRlFg==}
 
-  '@ssddanbrown/codemirror-lang-twig@1.0.0':
-    resolution: {integrity: sha512-7WIMIh8Ssc54TooGCY57WU2rKEqZZrcV2tZSVRPtd0gKYsrDEKCSLWpQjUWEx7bdgh3NKHUjq1O4ugIzI/+dwQ==}
+  '@ssddanbrown/codemirror-lang-twig@1.1.1':
+    resolution: {integrity: sha512-/to+T9n6oNxnDLaBYCuQfB2ed/2eY3mVjUci16bfAYlfU0TyyDoXqaQqJn/ZG+xUuoGNAq4A292EVb/SfPG13Q==}
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
@@ -15780,7 +15780,7 @@ snapshots:
 
   '@ssddanbrown/codemirror-lang-smarty@1.0.0': {}
 
-  '@ssddanbrown/codemirror-lang-twig@1.0.0':
+  '@ssddanbrown/codemirror-lang-twig@1.1.1':
     dependencies:
       '@codemirror/language': 6.13.1
       '@lezer/highlight': 1.2.5
