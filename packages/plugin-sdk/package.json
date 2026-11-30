@@ -1,0 +1,21 @@
+{
+  "name": "@triliumnext/plugin-sdk",
+  "version": "0.0.1",
+  "description": "Builds, checks and live-installs Trilium plugins.",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "bin": {
+    "trilium-plugin": "./src/cli.ts"
+  },
+  "scripts": {
+    "example:lint": "node src/cli.ts lint examples/hello-world",
+    "example:build": "node src/cli.ts build examples/hello-world",
+    "example:dev": "node src/cli.ts dev examples/hello-world"
+  },
+  "dependencies": {
+    "@triliumnext/commons": "workspace:*",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.3"
+  }
+}

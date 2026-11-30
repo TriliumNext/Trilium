@@ -1359,6 +1359,18 @@ importers:
         specifier: 3.4.0
         version: 3.4.0
 
+  packages/plugin-sdk:
+    dependencies:
+      '@triliumnext/commons':
+        specifier: workspace:*
+        version: link:../commons
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+
   packages/share-theme:
     dependencies:
       '@triliumnext/commons':
