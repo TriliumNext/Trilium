@@ -4394,6 +4394,8 @@
     "paper_ruled": "Ruled",
     "paper_grid": "Grid",
     "paper_dots": "Dots",
+    "paper_isometric_grid": "Isometric grid",
+    "paper_isometric_dots": "Isometric dots",
     "paper_blank": "Blank",
     "thicker": "Thicker",
     "thinner": "Thinner",

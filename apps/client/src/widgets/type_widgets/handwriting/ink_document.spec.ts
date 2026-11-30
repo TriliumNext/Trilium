@@ -263,6 +263,9 @@ describe("ink document", () => {
             expect(parseInkDocument(content)).toMatchObject({ paper: "ruled", layout: "pages", strokes: [], images: [], texts: [] });
         }
         expect(parseInkDocument(JSON.stringify({ paper: "plaid", objects: [] })).paper).toBe("ruled");
+        for (const paper of [ "isometric_grid", "isometric_dots" ]) {
+            expect(parseInkDocument(JSON.stringify({ paper, objects: [] })).paper).toBe(paper);
+        }
     });
 
     it("keeps the width of a saved stroke within the tools' range and drops strokes with bad points", () => {

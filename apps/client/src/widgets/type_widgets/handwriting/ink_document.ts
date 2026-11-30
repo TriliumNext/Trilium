@@ -6,7 +6,9 @@ import { getStroke, getStrokeOutlinePoints, type StrokePoint } from "perfect-fre
 
 import { randomString } from "../../../services/utils";
 
-export const PAPER_STYLES = [ "ruled", "grid", "dots", "blank" ] as const;
+export const PAPER_STYLES = [
+    "ruled", "grid", "dots", "isometric_grid", "isometric_dots", "blank"
+] as const;
 export type PaperStyle = (typeof PAPER_STYLES)[number];
 
 /** Whether the note is a column of pages, or a canvas without bounds. */

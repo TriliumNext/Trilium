@@ -172,7 +172,7 @@ The layout and the paper are set from the <span class="tn-icon bx bx-dots-vertic
 
 ### Paper
 
-The paper is _Ruled_, _Grid_, _Dots_ or _Blank_. The rules and the dots follow the theme's text color, and the grid is pale blue. None of them are part of the ink.
+The paper is _Ruled_, _Grid_, _Dots_, _Isometric grid_, _Isometric dots_ or _Blank_. The isometric papers lay their lines and dots on equilateral triangles with vertical sides, for sketching objects in three dimensions. The rules and the dots follow the theme's text color, and both grids are pale blue. None of them are part of the ink.
 
 ## Previews
 
@@ -239,7 +239,7 @@ To keep an RNote document as it is, as a <a class="reference-link" href="File.md
 
 A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of Xournal (a `.xoj` file), is imported as a handwriting note in the same way as an RNote document (see above), and the same option of the import dialog keeps it as a <a class="reference-link" href="File.md">File</a> note instead.
 
-*   The note uses the _Pages_ layout, with a sheet for each page of the document, at the size of that page. The paper is the one nearest to the background of the first page that has one: lined and staves become _Ruled_, graph _Grid_ and dotted _Dots_.
+*   The note uses the _Pages_ layout, with a sheet for each page of the document, at the size of that page. The paper is the one nearest to the background of the first page that has one: lined and staves become _Ruled_, graph _Grid_, dotted _Dots_, isometric graph _Isometric grid_ and isometric dotted _Isometric dots_.
 *   Pen strokes keep their position, color, thickness and pressure, and highlighter strokes become highlighter ink. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme.
 *   Images keep their position and size, and are saved as attachments of the note.
 *   Text becomes text boxes at the same place, keeping its size, line breaks and color, and is bold or italic when its font is. The text takes the font of the note, so its lines can break at other words than in Xournal++.
