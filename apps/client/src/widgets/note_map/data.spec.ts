@@ -48,11 +48,11 @@ describe("loadNotesAndRelations", () => {
         expect(noteIdToSizeMap).toEqual({ root: 8, linked: 4 + Math.sqrt(3), loose: 4 });
     });
 
-    it("asks for the connections of a note with the depth, and sizes them as a link map", async () => {
+    it("asks for the link map of a note with the depth, and sizes them as a link map", async () => {
         answerWith(response);
-        const connections = await loadNotesAndRelations("root", FILTERS, "connections");
-        expect(server.post).toHaveBeenCalledWith("note-map/root/connections", FILTERS);
-        expect(connections.noteIdToSizeMap).toEqual({ root: 8, linked: 4 + Math.sqrt(3), loose: 4 });
+        const rootLinks = await loadNotesAndRelations("root", FILTERS, "rootLinks");
+        expect(server.post).toHaveBeenCalledWith("note-map/root/rootLinks", FILTERS);
+        expect(rootLinks.noteIdToSizeMap).toEqual({ root: 8, linked: 4 + Math.sqrt(3), loose: 4 });
     });
 
     it("sizes a tree map by what hangs off each note rather than by what points at it", async () => {

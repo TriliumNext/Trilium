@@ -342,9 +342,9 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapShape", valueType: "text", hasUserValue: true },
     // The coordinates of an image map's top-left and bottom-right corners, as `x,y x,y`.
     { type: "label", name: "map:imageBounds", valueType: "text", hasUserValue: true },
-    // Which note map a note map note draws; anything but `tree` is read as `link`.
+    // Which view a note map note draws; anything but `rootLinks` or `tree` is read as `link`.
     { type: "label", name: "mapType", valueType: "select", hasUserValue: true, selectOptions: [
-        "link", "tree"
+        "rootLinks", "link", "tree"
     ] },
     // A built-in style's name, or the URL of a raster tileset. A tileset is switched off rather than
     // removed when the map goes back to a built-in style, so its URL is kept for switching back.

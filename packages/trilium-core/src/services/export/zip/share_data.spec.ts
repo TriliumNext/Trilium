@@ -78,6 +78,9 @@ describe("buildShareData", () => {
             "data/note-map/3.json",
             "data/note-map/4.json",
             "data/note-map/5.json",
+            "data/note-map/6.json",
+            "data/note-map/7.json",
+            "data/note-map/8.json",
             "data/relation-map/relations.json",
             "data/rows.json",
             "data/script/script.json"
@@ -106,8 +109,9 @@ describe("buildShareData", () => {
             .toEqual([ "event" ]);
         expect(Object.keys(rows.noteMaps).sort()).toEqual([
             "calendar/link?", "calendar/link?exclude=template&include=related",
-            "calendar/tree?", "calendar/tree?exclude=template&include=related", "siteRoot/link?",
-            "siteRoot/tree?"
+            "calendar/rootLinks?depth=4", "calendar/rootLinks?exclude=template&include=related&depth=2",
+            "calendar/tree?", "calendar/tree?exclude=template&include=related",
+            "siteRoot/link?", "siteRoot/rootLinks?depth=2", "siteRoot/tree?"
         ]);
         const treeMap = read(rows.noteMaps["calendar/tree?exclude=template&include=related"]);
         expect(treeMap.notes.map(([ noteId ]: [ string ]) => noteId).sort())

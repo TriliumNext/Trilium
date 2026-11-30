@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getFitPadding, getHopDistances, isInView, mixColors, rgb2hex, isRootedAtCurrentNote, toMapType, withAlpha
+    getFitPadding, getHopDistances, isInView, isRootedAtCurrentNote, mixColors, rgb2hex, toMapType, withAlpha
 } from "./utils";
 
 describe("getHopDistances", () => {
@@ -81,7 +81,8 @@ describe("withAlpha", () => {
 });
 
 describe("toMapType", () => {
-    it("only reads the tree map out of the label, the link map standing for anything else", () => {
+    it("reads the link map and the tree map out of the label, the subtree links standing for anything else", () => {
+        expect(toMapType("rootLinks")).toBe("rootLinks");
         expect(toMapType("tree")).toBe("tree");
         expect(toMapType("link")).toBe("link");
         expect(toMapType("nonsense")).toBe("link");

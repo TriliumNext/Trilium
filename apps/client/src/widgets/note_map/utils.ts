@@ -4,23 +4,24 @@
  */
 export type NoteMapWidgetMode = "sidebar" | "expanded" | "hoisted" | "type";
 
-/** How a section map draws the subtree of its root: by its branches or by its relations. */
-export type MapType = "tree" | "link";
-
-/** A map of a subtree, or the link map of a note: the note and its links, `depth` steps out. */
-export type MapKind = MapType | "connections";
+/**
+ * A view of a note map, by the value of its `mapType` label: `rootLinks` is the _Link map_ of the
+ * root note and the notes within `depth` links of it, `link` the _Subtree links_ between the notes
+ * of its subtree, and `tree` the _Tree map_ of that subtree.
+ */
+export type MapType = "rootLinks" | "link" | "tree";
 
 /**
- * Whether `widgetMode` draws a map of the note being read: its link map, or in the expanded view
- * also the tree map of its subtree. The other modes draw a map of a configured or hoisted root.
+ * Whether `widgetMode` draws a map of the note being read. The other modes draw a map of a
+ * configured or hoisted root.
  */
 export function isRootedAtCurrentNote(widgetMode: NoteMapWidgetMode) {
     return widgetMode === "sidebar" || widgetMode === "expanded";
 }
 
-/** The map a note asks to be drawn as through its `mapType` label, the link map standing for anything else. */
+/** The view a note map note asks for through its `mapType` label, the subtree links standing for anything else. */
 export function toMapType(labelValue: string | null | undefined): MapType {
-    return labelValue === "tree" ? "tree" : "link";
+    return labelValue === "rootLinks" || labelValue === "tree" ? labelValue : "link";
 }
 
 /** How much of the map's box is kept clear around the graph when the view is fitted to it. */

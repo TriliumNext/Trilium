@@ -3,8 +3,7 @@ import { LinkObject, NodeObject } from "force-graph";
 
 import froca from "../../services/froca";
 import type { NoteMapFilters } from "../../services/froca-interface";
-import server from "../../services/server";
-import type { MapKind } from "./utils";
+import type { MapType } from "./utils";
 
 /** How much larger the map root is drawn than its links or descendants alone would make it. */
 const ROOT_SIZE_SCALE = 1.5;
@@ -47,19 +46,17 @@ export interface NotesAndRelationsData {
 }
 
 /**
- * Loads the map of `mapRootNoteId`. A connections map follows `filters.depth` relations from the
- * note; a tree or link map draws its subtree and has no depth. The connections map goes to the
- * server directly: a shared page shows only note map notes, so `froca.getNoteMap()` never needs it.
+ * Loads the `mapType` view of the note map of `mapRootNoteId`. Only the link map follows
+ * `filters.depth`; the other views draw the subtree and are asked without it.
  */
 export async function loadNotesAndRelations(
-    mapRootNoteId: string, filters: NoteMapFilters & { depth: number }, mapKind: MapKind
+    mapRootNoteId: string, filters: NoteMapFilters, mapType: MapType
 ): Promise<NotesAndRelationsData> {
     const { depth, ...relationFilters } = filters;
-    const resp = mapKind === "connections"
-        ? await server.post<NoteMapPostResponse>(`note-map/${mapRootNoteId}/connections`, { ...relationFilters, depth })
-        : await froca.getNoteMap(mapRootNoteId, mapKind, relationFilters);
+    const resp = await froca.getNoteMap(
+        mapRootNoteId, mapType, mapType === "rootLinks" ? { ...relationFilters, depth } : relationFilters);
 
-    const noteIdToSizeMap = calculateNodeSizes(resp, mapKind === "tree" ? "tree" : "link", mapRootNoteId);
+    const noteIdToSizeMap = calculateNodeSizes(resp, mapType === "tree" ? "tree" : "link", mapRootNoteId);
     const links = getGroupedLinks(resp.links);
     const nodes = resp.notes.map(([noteId, title, type, color, icon]) => ({
         id: noteId,

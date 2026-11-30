@@ -14,6 +14,11 @@ describe("getNoteMapDataKey", () => {
             { excludeRelations: [ "a", "b" ], includeRelations: [ "c d" ] })).toBe(key);
         expect(getNoteMapDataKey("root", "tree", { excludeRelations: [], includeRelations: [] }))
             .toBe("root/tree?");
+        // Only the link map follows relations, so only its key holds the depth.
+        expect(getNoteMapDataKey("root", "rootLinks", { excludeRelations: [], includeRelations: [], depth: 3 }))
+            .toBe("root/rootLinks?depth=3");
+        expect(getNoteMapDataKey("root", "link", { excludeRelations: [], includeRelations: [], depth: 3 }))
+            .toBe("root/link?");
     });
 });
 

@@ -55,7 +55,7 @@ function buildDescendantCountMap(noteIdsToCount: string[], isCounted: (noteId: s
     return noteIdToCountMap;
 }
 
-/** The relations a link or connections map draws or leaves out, by name. */
+/** The relations a note map draws or leaves out, by name. */
 interface RelationFilters {
     excludeRelations: string[];
     /** The only relations drawn, or all of them when empty. */
@@ -66,8 +66,8 @@ function getLinkMap(req: Request<{ noteId: string }>) {
     return buildLinkMap(becca.getNoteOrThrow(req.params.noteId), toRelationFilters(req.body));
 }
 
-function getConnectionsMap(req: Request<{ noteId: string }>) {
-    return buildConnectionsMap(becca.getNoteOrThrow(req.params.noteId), {
+function getRootLinksMap(req: Request<{ noteId: string }>) {
+    return buildRootLinksMap(becca.getNoteOrThrow(req.params.noteId), {
         ...toRelationFilters(req.body),
         depth: toLinkMapDepth(req.body.depth)
     });
@@ -121,10 +121,10 @@ export function buildLinkMap(
 }
 
 /**
- * Returns the connections map of `note`: the note and the notes within `filters.depth` of the
+ * Returns the link map of `note`: the note and the notes within `filters.depth` of the
  * relations that `filters` draw, followed in either direction, and the relations between them.
  */
-export function buildConnectionsMap(note: BNote, filters: RelationFilters & { depth: number }) {
+export function buildRootLinksMap(note: BNote, filters: RelationFilters & { depth: number }) {
     const noteIds = new Set([ note.noteId, ...getNeighbors(note, filters) ]);
     return buildMapOfNotes(noteIds, filters, () => true);
 }
@@ -364,7 +364,7 @@ function getBacklinkCount(req: Request<{ noteId: string }>): BacklinkCountRespon
 
 export default {
     getLinkMap,
-    getConnectionsMap,
+    getRootLinksMap,
     getTreeMap,
     getBacklinks,
     getBacklinkCount

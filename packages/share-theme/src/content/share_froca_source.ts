@@ -51,10 +51,11 @@ export function createShareFrocaSource(links: Record<string, string>): ShareFroc
         getAttributeNames: (type, query) =>
             getJson(`api/attribute-names?${new URLSearchParams({ type, query })}`),
         lintSearch: (searchString) => getJson(`api/search/lint?${new URLSearchParams({ searchString })}`),
-        getNoteMap: (mapRootNoteId, mapType, { excludeRelations, includeRelations }) => {
+        getNoteMap: (mapRootNoteId, mapType, { excludeRelations, includeRelations, depth }) => {
             const params = new URLSearchParams([
                 ...excludeRelations.map((name) => [ "excludeRelation", name ]),
-                ...includeRelations.map((name) => [ "includeRelation", name ])
+                ...includeRelations.map((name) => [ "includeRelation", name ]),
+                ...(depth !== undefined ? [ [ "depth", String(depth) ] ] : [])
             ]);
             return getJson(`api/note-map/${encodeURIComponent(mapRootNoteId)}/${mapType}?${params}`);
         },

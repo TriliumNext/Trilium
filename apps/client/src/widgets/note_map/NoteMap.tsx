@@ -29,7 +29,7 @@ import {
 } from "./data";
 import { computeLayout, isLaidOutBeforeShown } from "./layout";
 import { CssData, type MapRendering, type MapStats, setupRendering } from "./rendering";
-import { isRootedAtCurrentNote, MapKind, MapType, NoteMapWidgetMode, rgb2hex, toMapType } from "./utils";
+import { isRootedAtCurrentNote, MapType, NoteMapWidgetMode, rgb2hex, toMapType } from "./utils";
 
 /** Maximum number of notes to render in the note map before showing a warning. */
 const MAX_NOTES_THRESHOLD = 4_000;
@@ -44,20 +44,20 @@ interface NoteMapProps {
     onOpenNote?: (noteId: string) => void;
     /** The note context the map is shown in, which can make a read-only note temporarily editable. */
     noteContext?: NoteContext;
+    /** Hides the depth menu, for a static export, which holds the link map at the saved depth only. */
+    depthFixed?: boolean;
 }
 
-export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext }: NoteMapProps) {
+export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext, depthFixed }: NoteMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const styleResolverRef = useRef<HTMLDivElement>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const isRootedAtNote = isRootedAtCurrentNote(widgetMode);
     const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
-    // The link map of the note being read is its connections; a section map draws a subtree.
-    const mapKind: MapKind = isRootedAtNote && mapType === "link" ? "connections" : mapType;
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
     const [ depth, setDepth ] = useMapDepth(note, isReadOnly);
-    /** The depth the map is loaded with, which only a connections map has. */
-    const loadedDepth = mapKind === "connections" ? depth : undefined;
+    /** The depth the map is loaded with, which only the link map has. */
+    const loadedDepth = mapType === "rootLinks" ? depth : undefined;
     const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
 
     const graphRef =
@@ -124,7 +124,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         const excludeRelations = labelValues("mapExcludeRelation");
         const includeRelations = labelValues("mapIncludeRelation");
         Promise.all([
-            loadNotesAndRelations(mapRootId, { excludeRelations, includeRelations, depth }, mapKind),
+            loadNotesAndRelations(mapRootId, { excludeRelations, includeRelations, depth: loadedDepth }, mapType),
             // Awaited alongside the notes rather than after them: a canvas asked to draw from a font
             // it does not have yet says nothing and draws tofu, and the map is painted the moment its
             // data lands. Every pack's font, since which of them the map wears is not known until the
@@ -146,6 +146,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             // Configure rendering properties.
             rendering = setupRendering(graph, {
                 mapRootId,
+                mapType,
                 noteIdToSizeMap: notesAndRelations.noteIdToSizeMap,
                 cssData,
                 notesAndRelations,
@@ -217,7 +218,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             graph._destructor();
             container.replaceChildren();
         };
-    }, [ note, mapKind, loadedDepth, ignoresLimit, themeStyle ]);
+    }, [ note, mapType, loadedDepth, ignoresLimit, themeStyle ]);
 
     useEffect(() => {
         const graph = graphRef.current;
@@ -254,7 +255,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             .width(containerSize.width)
             .height(containerSize.height)
             .resumeAnimation();
-    }, [ containerSize?.width, containerSize?.height, mapKind ]);
+    }, [ containerSize?.width, containerSize?.height, mapType ]);
 
     // Fixing nodes when dragged.
     useEffect(() => {
@@ -267,11 +268,11 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 node.fy = undefined;
             }
         });
-    }, [ fixNodes, mapKind ]);
+    }, [ fixNodes, mapType ]);
 
     useEffect(() => {
         setLimitOverride(undefined);
-    }, [ note, mapKind, loadedDepth ]);
+    }, [ note, mapType, loadedDepth ]);
 
     return (
         <div className="note-map-widget">
@@ -287,7 +288,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                             icon="bx-dots-vertical-rounded"
                             menuIndicator
                         >
-                            {mapKind === "connections" && (
+                            {mapType === "rootLinks" && !depthFixed && (
                                 <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem
@@ -427,7 +428,7 @@ function roundProgress(progress: number) {
 }
 
 /**
- * Which of the two maps to draw. A map of the note being read starts on its link map and keeps the
+ * Which view of the note map to draw. A map of the note being read starts on its link map and keeps the
  * reader's choice only while the note is shown, as the note is not a map of its own. A note map
  * note reads its `mapType` label; a read-only one keeps its label, so the reader's choice holds only
  * while the note is shown, as on a shared page.
@@ -439,7 +440,7 @@ function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: bool
     useEffect(() => setViewedMapType(undefined), [ note ]);
 
     if (isRootedAtCurrentNote(widgetMode)) {
-        return [ viewedMapType ?? "link", setViewedMapType ];
+        return [ viewedMapType ?? "rootLinks", setViewedMapType ];
     }
 
     return isReadOnly
@@ -448,9 +449,9 @@ function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: bool
 }
 
 /**
- * How many relations a connections map follows away from its note, read from the `mapDepth` label
- * of that note. A read-only note keeps its label, so the reader's choice holds only while the note
- * is shown, as with {@link useMapType}.
+ * How many relations the link map follows away from its root, read from the `mapDepth` label of the
+ * note the map belongs to. A read-only note keeps its label, so the reader's choice holds only while
+ * the note is shown, as with {@link useMapType}.
  */
 function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number) => void ] {
     const [ label, setLabel ] = useNoteLabelInt(note, "mapDepth");
@@ -463,13 +464,13 @@ function useMapDepth(note: FNote, isReadOnly: boolean): [ number, (depth: number
         : [ toLinkMapDepth(label), setLabel ];
 }
 
-/** The label of a connections map depth in the _Linked notes_ menu. */
+/** The label of a link map depth in the _Linked notes_ menu. */
 function getDepthLabel(depth: number) {
     if (depth === 1) return t("note_map.linked-notes-direct");
     return t("note_map.linked-notes-up-to", { count: depth });
 }
 
-/** The choice between the link map and the tree map, as buttons of an `OverlayControlGroup` over the map. */
+/** The choice between the views of the note map, as buttons of an `OverlayControlGroup` over the map. */
 function MapTypeOverlayButtons({ mapType, setMapType }: { mapType: MapType; setMapType: (mapType: MapType) => void }) {
     return MAP_TYPES.map(({ type, icon, text }) => (
         <OverlayControlButton
@@ -482,7 +483,8 @@ function MapTypeOverlayButtons({ mapType, setMapType }: { mapType: MapType; setM
 }
 
 const MAP_TYPES: { type: MapType; icon: string; text: string }[] = [
-    { type: "link", icon: "bx-network-chart", text: "note-map.button-link-map" },
+    { type: "rootLinks", icon: "bx-network-chart", text: "note-map.button-link-map" },
+    { type: "link", icon: "bx-shape-polygon", text: "note-map.button-subtree-links" },
     { type: "tree", icon: "bx-sitemap", text: "note-map.button-tree-map" }
 ];
 

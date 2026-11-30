@@ -5,7 +5,7 @@ import type BAttachment from "../becca/entities/battachment.js";
 import type BAttribute from "../becca/entities/battribute.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
-import { buildLinkMap, buildTreeMap } from "../routes/api/note_map.js";
+import { buildRootLinksMap, buildLinkMap, buildTreeMap } from "../routes/api/note_map.js";
 import { buildRelationMap } from "../routes/api/relation-map.js";
 import * as sanitize from "../services/sanitizer.js";
 import { decodeUtf8 } from "../services/utils/binary.js";
@@ -153,18 +153,18 @@ export function getBlobRow(entity: SNote | BNote | SAttachment | BAttachment) {
 export type IsVisibleNote = (noteId: string) => boolean;
 
 /**
- * The note map of `mapRoot` the app draws, as a tree or as its relations, with only the notes
- * `isVisible` accepts, the links between them, and descendant counts made of those notes alone.
+ * The `mapType` view of the note map of `mapRoot` the app draws, with only the notes `isVisible`
+ * accepts, the links between them, and descendant counts made of those notes alone.
  */
 export function buildVisibleNoteMap(
     mapRoot: BNote,
-    mapType: "tree" | "link",
-    filters: { excludeRelations: string[]; includeRelations: string[] },
+    mapType: "rootLinks" | "link" | "tree",
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth: number },
     isVisible: IsVisibleNote
 ) {
-    const map = mapType === "tree"
-        ? buildTreeMap(mapRoot, isVisible)
-        : buildLinkMap(mapRoot, filters, isVisible);
+    const map = mapType === "tree" ? buildTreeMap(mapRoot, isVisible)
+        : mapType === "link" ? buildLinkMap(mapRoot, filters, isVisible)
+            : buildRootLinksMap(mapRoot, filters);
     const notes = map.notes.filter(([ noteId ]) => isVisible(noteId));
     const noteIds = new Set(notes.map(([ noteId ]) => noteId));
     return {

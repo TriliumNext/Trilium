@@ -14,7 +14,7 @@ import {
     ANCHOR_RING_PX, getLabelFontSize, getNodeColors, isIconDrawn, isLabelDrawn, isNoteSquare, LABEL_FONT_PX, LABEL_SHADOW,
     MAX_LABEL_WIDTH_EMS, NODE_RADIUS_RATIO, SQUARE_HALF_SIDE_RATIO, truncateLabel
 } from "./nodes";
-import { getHopDistances, isInView, mixColors, NoteMapWidgetMode, ViewBounds, withAlpha } from "./utils";
+import { getHopDistances, isInView, MapType, mixColors, NoteMapWidgetMode, ViewBounds, withAlpha } from "./utils";
 
 /** How long a zoom step or a fit to the view takes to play out. */
 const ZOOM_ANIMATION_MS = 250;
@@ -48,6 +48,7 @@ interface RenderData {
     mapRootId: string;
     themeStyle: "light" | "dark";
     widgetMode: NoteMapWidgetMode;
+    mapType: MapType;
     notesAndRelations: NotesAndRelationsData;
     /** The element the graph's canvas lives in, watched for the user taking the view over. */
     container: HTMLElement;
@@ -83,7 +84,7 @@ export interface MapRendering {
     teardown(): void;
 }
 
-export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, { mapRootId, themeStyle, widgetMode, noteIdToSizeMap, notesAndRelations, cssData, container, iconGlyphs, onZoom }: RenderData): MapRendering {
+export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, { mapRootId, mapType, themeStyle, widgetMode, noteIdToSizeMap, notesAndRelations, cssData, container, iconGlyphs, onZoom }: RenderData): MapRendering {
     // What the map is showing of the note under the pointer: the note itself, the notes a relation
     // runs between it and, and those relations. Worked out once when the hover changes rather than
     // while painting, so that every note of a frame is painted knowing the same thing.
@@ -532,7 +533,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         graph.warmupTicks(0).cooldownTicks(0);
     }
 
-    const framing = setupFraming(graph, container, { widgetMode, notesAndRelations, hopDistances });
+    const framing = setupFraming(graph, container, { widgetMode, mapType, notesAndRelations, hopDistances });
 
 
     return {

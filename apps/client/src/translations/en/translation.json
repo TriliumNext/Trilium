@@ -779,7 +779,7 @@
     "map_exclude_relation": "Comma-delimited relation names to leave out of the note map.",
     "map_include_relation": "Comma-delimited relation names to draw in the note map.",
     "map_show_all_notes": "Draws the note map of this note however many notes it has, without first asking whether to.",
-    "map_depth": "How many links the link map of this note follows away from it, from 1 to 5 (2 by default).",
+    "map_depth": "How many links the link map follows away from its root note, from 1 to 5 (2 by default).",
     "sort_natural": "Sorts numbers in the child notes naturally rather than alphabetically, so that 2 comes before 10. Needs <code>#sorted</code>.",
     "sort_locale": "The language the natural sort follows, e.g. <code>de</code> or <code>zh-CN</code>. Only meaningful with <code>#sortNatural</code>.",
     "bottom": "Keeps this note at the bottom of its parent, which applies only while the parent is sorted.",
@@ -878,7 +878,7 @@
     "map_position": "The position of the note on an image map, as <code>x,y</code> in the map's coordinates: the pixels of the image, unless <code>map:imageBounds</code> names others.",
     "map_shape": "A shape the note is drawn as on an image map, in the same format as <code>geoShape</code> but with <code>x,y</code> points, e.g. <code>circle:400,300 50</code>.",
     "map_image_bounds": "The coordinates of an image map's top-left and bottom-right corners, as <code>x,y x,y</code>, e.g. <code>-512,-512 512,512</code>. Positions on the map are read and written in these coordinates instead of the image's pixels.",
-    "map_type": "Which note map is drawn: <code>link</code> for the relations between notes, or <code>tree</code> for the hierarchy.",
+    "map_type": "Which view of the note map is drawn: <code>rootLinks</code> for the link map of the root note, <code>link</code> for the subtree links, or <code>tree</code> for the tree map.",
     "map_style": "Which style a geo map is drawn in, chosen from the raster and vector styles offered in the collection properties.",
     "map_dark_style": "Tells a geo map that the custom style given in <code>map:style</code> is a dark one, so that the marker titles are drawn light over it. The styles offered in the collection properties say so for themselves and need no such label.",
     "map_scale": "Shows a scale bar on the geo map, or coordinate rulers along the edges of an image map.",
@@ -2620,6 +2620,7 @@
   },
   "note-map": {
     "button-link-map": "Link map",
+    "button-subtree-links": "Subtree links",
     "button-tree-map": "Tree map"
   },
   "tree-context-menu": {

@@ -267,19 +267,44 @@ describe("NoteMap", () => {
         expect(signal?.aborted).toBe(true);
     });
 
-    it("draws a section map of the subtree, with the map types and without the depth", async () => {
+    it("opens a note map note on its subtree links, with the three views and without the depth", async () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
         const parent = new Component();
         const container = await renderMap({ id: "sectionMap", title: "Map", type: "noteMap" }, parent);
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("link");
-        expect(container.querySelector("button[aria-label='note-map.button-tree-map']")).not.toBeNull();
+        for (const view of [ "link-map", "subtree-links", "tree-map" ]) {
+            expect(container.querySelector(`button[aria-label='note-map.button-${view}']`)).not.toBeNull();
+        }
         expect(await openNoteLimitToggle(container)).toBeDefined();
         expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
 
-        // A section map has no depth, so a `mapDepth` label does not load it again.
+        // Subtree links have no depth, so a `mapDepth` label does not load them again.
         const loads = vi.mocked(loadNotesAndRelations).mock.calls.length;
         await setLabel(parent, "sectionMap", "mapDepth", "1");
         expect(vi.mocked(loadNotesAndRelations).mock.calls.length).toBe(loads);
+    });
+
+    it("draws the link map of the root of a note map note, at the depth saved on that note", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
+        const container = await renderMap({
+            id: "rootLinksMap", title: "Map", type: "noteMap", "#mapType": "rootLinks", "#mapDepth": "3"
+        });
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "root", { excludeRelations: [], includeRelations: [], depth: 3 }, "rootLinks" ]);
+        await openNoteLimitToggle(container);
+        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+
+        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label='note-map.button-subtree-links']");
+        await act(async () => subtreeButton?.click());
+        expect(setLabel).toHaveBeenCalledWith("rootLinksMap", "mapType", "link");
+    });
+
+    it("offers no depth where it is fixed", async () => {
+        const container = await renderMap(
+            { id: "fixedDepthMap", title: "Map", type: "noteMap", "#mapType": "rootLinks" }, undefined, "type", true);
+        expect(await openNoteLimitToggle(container)).toBeDefined();
+        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
     });
 
     it("opens the expanded map on the link map of the note, and switches to its tree map for the view only", async () => {
@@ -287,7 +312,7 @@ describe("NoteMap", () => {
         const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
         const container = await renderMap({ id: "expandedMap", title: "Note" }, undefined, "expanded");
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
-            .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [], depth: 2 }, "connections" ]);
+            .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [], depth: 2 }, "rootLinks" ]);
         await openNoteLimitToggle(container);
         expect(findMenuItem("note_map.linked-notes")).toBeDefined();
 
@@ -300,13 +325,20 @@ describe("NoteMap", () => {
         expect(setLabel).not.toHaveBeenCalled();
         await openNoteLimitToggle(container);
         expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+
+        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label='note-map.button-subtree-links']");
+        await act(async () => subtreeButton?.click());
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [] }, "link" ]);
     });
 
     it("draws the link map of the note in the sidebar, without the map types", async () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
         const container = await renderMap({ id: "sidebarMap", title: "Note" }, undefined, "sidebar");
-        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("connections");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("rootLinks");
         expect(container.querySelector("button[aria-label='note-map.button-tree-map']")).toBeNull();
+        expect(container.querySelector("button[aria-label='note-map.button-subtree-links']")).toBeNull();
     });
 
     it("offers the linked notes from directly linked to five links away, and saves the choice", async () => {
@@ -389,7 +421,8 @@ function mapOf(count: number) {
 }
 
 async function renderMap(
-    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component(), widgetMode: NoteMapWidgetMode = "type"
+    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component(), widgetMode: NoteMapWidgetMode = "type",
+    depthFixed = false
 ) {
     buildNote({ id: "root", title: "root", children: [ noteDefinition ] });
     const note = froca.getNoteFromCache(noteDefinition.id ?? "");
@@ -400,7 +433,8 @@ async function renderMap(
         container = renderInto(
             <ParentComponent.Provider value={parent}>
                 <NoteMap
-                    note={note} widgetMode={widgetMode} parentRef={parentRef} defaultRootNoteId="root" />
+                    note={note} widgetMode={widgetMode} parentRef={parentRef} defaultRootNoteId="root"
+                    depthFixed={depthFixed} />
             </ParentComponent.Provider>
         );
     });

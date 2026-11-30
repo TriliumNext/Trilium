@@ -837,6 +837,8 @@ describe("share handlers", () => {
         buildNote({
             id: "mapRoot",
             type: "noteMap",
+            "~seeAlso": "mapReadable",
+            "~private": "mapLocked",
             children: [
                 { id: "mapReadable" }, { id: "mapLocked" }, { id: "mapUnshared" },
                 { id: "mapHidden", children: [ { id: "mapBelowHidden" } ] }
@@ -858,6 +860,10 @@ describe("share handlers", () => {
         const linkMap = noteMap("link",
             { excludeRelation: "imageLink", includeRelation: [ "author" ] });
         expect(JSON.parse(String(linkMap.body)).links).toEqual([]);
+        // The link map of the root follows its relations to the notes the caller can read only.
+        const rootLinks = JSON.parse(String(noteMap("rootLinks", { depth: "1" }).body));
+        expect(rootLinks.notes.map(([ noteId ]: [ string ]) => noteId).sort())
+            .toEqual([ "mapReadable", "mapRoot" ]);
         expect(noteMap("bogus").status).toBe(404);
 
         expect(readJson("/share/api/relation-map/:noteId", { params: { noteId: "relationMap" } })
