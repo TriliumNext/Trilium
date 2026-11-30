@@ -5,13 +5,15 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-or-later",
+  "main": "./src/index.ts",
   "bin": {
     "trilium-plugin": "./src/cli.ts"
   },
   "scripts": {
     "example:lint": "node src/cli.ts lint examples/hello-world",
     "example:build": "node src/cli.ts build examples/hello-world",
-    "example:dev": "node src/cli.ts dev examples/hello-world"
+    "example:dev": "node src/cli.ts dev examples/hello-world",
+    "example:note-type:dev": "node src/cli.ts dev examples/hello-note-type"
   },
   "dependencies": {
     "@triliumnext/commons": "workspace:*",
