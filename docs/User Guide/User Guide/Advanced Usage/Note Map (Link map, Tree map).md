@@ -54,7 +54,7 @@ The buttons in the top-left corner of the map switch between the three views:
 
 <img src="Note Map (Link map, Tree map)_image.png" width="1425" height="1093">
 
-The <span class="tn-icon bx bx-network-chart"></span> _Link map_ shows the root note and the notes connected to it through <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a>, in either direction: the notes it links to and the notes that link to it. Its place in the note tree plays no part, so a child note is only shown if it is linked.
+The <span class="tn-icon bx bx-network-chart"></span> _Link map_ shows the root note and the notes connected to it through <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a>, in either direction: the notes it links to and the notes that link to it. Its place in the note tree plays no part, so a child note is only shown if it is linked. Other note-taking applications call this view the local graph.
 
 The map follows the links up to two links away from the root note (one link away in the sidebar). In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
 
