@@ -6,13 +6,13 @@ The connections tab groups together all the information about the current note a
 > [!NOTE]
 > It's generally best to keep only the desired sections expanded as each of the sections have to retrieve additional data that might not otherwise be needed. While collapsed, the sections do not retrieve any additional data.
 
-## Note map
+## Link map
 
-The note map displays the connections map of the current note: the notes it links to and the notes that link to it, through links and [relations](../../../Advanced%20Usage/Attributes/Relations.md), up to two links away. Its place in the note tree plays no part, so its child notes are only shown if they are linked.
+The link map shows the notes the current note links to and the notes that link to it, through links and [relations](../../../Advanced%20Usage/Attributes/Relations.md), up to two links away. Its place in the note tree plays no part, so its child notes are only shown if they are linked.
 
-The map can also be expanded by pressing the <span class="tn-icon bx bx-expand-alt"></span> button in the top-right of the section. When expanded, the map is displayed in a separate dialog. Alternatively, all other sections can be collapsed, which will make the note map taller and the sidebar can be dragged to make for more lateral space.
+The map can also be expanded by pressing the <span class="tn-icon bx bx-expand-alt"></span> button in the top-right of the section. When expanded, the map is displayed in a separate dialog. Alternatively, all other sections can be collapsed, which will make the link map taller and the sidebar can be dragged to make for more lateral space.
 
-The note map view inside the sidebar is deliberately more compact in order to fit the space: the link strength and pin configuration buttons are not displayed here, and neither is the _Linked notes_ menu: set it on the expanded map instead, and the sidebar uses the same setting for that note.
+The link map inside the sidebar is deliberately more compact in order to fit the space: the link strength and pin configuration buttons are not displayed here, and neither is the _Linked notes_ menu: set it on the expanded map instead, and the sidebar uses the same setting for that note.
 
 See also:
 

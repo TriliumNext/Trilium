@@ -16,7 +16,7 @@ This feature is also well integrated with <a class="reference-link" href="../..
 *   A link followed in the popup opens its note in the popup. The <span class="tn-icon bx bx-left-arrow-alt"></span> button before the note's icon then returns to the previous note.
 *   The note's actions and its menu are shown in the header of the popup, as in the title row of a tab.
     *   When other notes link to the note, a button with a link icon lists the <a class="reference-link" href="../../Note%20Types/Text/Links/Backlinks.md">Backlinks</a>. Pressing one opens that note in the popup.
-    *   The menu items that only work in a tab are not shown: _Note map_, _Full width_ and _Convert into attachment_.
+    *   The menu items that only work in a tab are not shown: _Link map_, _Full width_ and _Convert into attachment_.
     *   _Find_ in the menu, or <kbd>Ctrl</kbd>+<kbd>F</kbd> on the desktop application, opens the <a class="reference-link" href="Search%20in%20note.md">Search in note</a> bar at the bottom of the popup. It searches the note in the popup, not the note in the tab behind it.
     *   A help page opened from the popup, such as through the help button of the note type, opens in a second popup on top of it. Closing that popup returns to the note being edited.
 *   The <a class="reference-link" href="../../Advanced%20Usage/Attributes/Promoted%20Attributes.md">Promoted Attributes</a> are also displayed.
