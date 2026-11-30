@@ -4588,8 +4588,11 @@
     "count_other": "{{count}} 個のアイコン"
   },
   "blob_stub": {
-    "not_synced": "このノートの内容はサイズが大きすぎるため、このデバイスに同期できません。代わりに同期サーバー上で開くことができます。",
-    "open_on_server": "サーバーで開く"
+    "not_synced": "このノートの内容はまだこのデバイスに届いておらず、同期サーバーからも取得できませんでした。代わりに同期サーバー上で開くことができます。",
+    "open_on_server": "サーバーで開く",
+    "downloading": "同期サーバーからこのノートの内容をダウンロードしています...",
+    "download_failed": "同期サーバーからこのノートの内容をダウンロードできませんでした。再試行するか、同期サーバー上で開いてみてください。",
+    "try_again": "再試行"
   },
   "keyboard_shortcut_keys": {
     "ctrl": "Ctrl",
@@ -5464,7 +5467,7 @@
     "layout_infinite": "無限キャンバス",
     "paper": "用紙",
     "paper_ruled": "罫線",
-    "paper_grid": "方眼",
+    "paper_grid": "グリッド",
     "paper_dots": "ドット",
     "paper_blank": "無地",
     "thicker": "太くする",
@@ -5514,6 +5517,8 @@
     "insert_note_self": "手書きノート自身を表示することはできません。",
     "annotate_failed": "PDF \"{{title}}\" を注釈用として開くことができませんでした。",
     "open_note_box": "新しいタブでノートを開く",
-    "delete_note_box": "ノートを削除"
+    "delete_note_box": "ノートを削除",
+    "paper_isometric_grid": "等角グリッド",
+    "paper_isometric_dots": "等角ドット"
   }
 }
