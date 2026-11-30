@@ -1,6 +1,6 @@
 import { createRef } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
 import FAttribute from "../../entities/fattribute";
@@ -10,6 +10,7 @@ import LoadResults from "../../services/load_results";
 import noteAttributeCache from "../../services/note_attribute_cache";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { preloadDropdownPopups } from "../react/Dropdown";
 import { ParentComponent } from "../react/react_utils";
 import { loadNotesAndRelations } from "./data";
 import NoteMap from "./NoteMap";
@@ -51,6 +52,8 @@ vi.mock("../../services/icon_glyphs", () => ({
     warmIconFonts: vi.fn(async () => {}),
     resolveIconGlyphs: vi.fn(() => new Map())
 }));
+
+beforeAll(() => preloadDropdownPopups());
 
 describe("NoteMap", () => {
     beforeEach(() => {
@@ -106,6 +109,33 @@ describe("NoteMap", () => {
         expect(container.querySelector(".note-map-too-many-notes")).not.toBeNull();
         expect(findButton(container, "note_map.show-anyway")).toBeDefined();
         expect(findButton(container, "note_map.always-show")).toBeUndefined();
+    });
+
+    it("turns the note limit off and back on from the menu", async () => {
+        const setBoolean = vi.spyOn(attributes, "setBooleanWithInheritance").mockResolvedValue();
+        const limited = await renderMap({ id: "limitedMap", title: "Map", type: "noteMap" });
+        const limitToggle = await openNoteLimitToggle(limited);
+        expect(limitToggle?.querySelector<HTMLInputElement>("input")?.checked).toBe(true);
+        await act(async () => limitToggle?.click());
+        expect(setBoolean).toHaveBeenLastCalledWith(
+            expect.objectContaining({ noteId: "limitedMap" }), "mapShowAllNotes", true);
+
+        const unlimited = await renderMap({
+            id: "unlimitedMap", title: "Map", type: "noteMap", "#mapShowAllNotes": ""
+        });
+        const unlimitedToggle = await openNoteLimitToggle(unlimited);
+        expect(unlimitedToggle?.querySelector<HTMLInputElement>("input")?.checked).toBe(false);
+        await act(async () => unlimitedToggle?.click());
+        expect(setBoolean).toHaveBeenLastCalledWith(
+            expect.objectContaining({ noteId: "unlimitedMap" }), "mapShowAllNotes", false);
+    });
+
+    it("offers the note limit on a tree map, without the depth", async () => {
+        const container = await renderMap({
+            id: "treeMap", title: "Map", type: "noteMap", "#mapType": "tree"
+        });
+        expect(await openNoteLimitToggle(container)).toBeDefined();
+        expect(findMenuItem("note_map.depth")).toBeUndefined();
     });
 
     it("draws the map once a lower depth brings it under the limit", async () => {
@@ -189,6 +219,22 @@ async function setLabel(parent: Component, noteId: string, name: string, value: 
         await parent.handleEvent("entitiesReloaded", { loadResults });
     });
     await settle();
+}
+
+/** Opens the map's [...] menu and returns its note limit row, if it has one. */
+async function openNoteLimitToggle(container: HTMLElement) {
+    const menuButton = container.querySelector<HTMLButtonElement>(
+        "button[aria-label='common.more_actions']");
+    expect(menuButton).not.toBeNull();
+    await act(async () => menuButton?.click());
+    await settle();
+    return findMenuItem("note_map.note-limit");
+}
+
+/** A row of the menu opened last, which is portaled onto the body, by the text it wears. */
+function findMenuItem(text: string) {
+    return [ ...document.body.querySelectorAll<HTMLElement>(".dropdown-item") ]
+        .findLast((item) => item.textContent?.includes(text));
 }
 
 function findButton(container: HTMLElement, text: string) {

@@ -14,7 +14,7 @@ import { resolveIconGlyphs, warmIconFonts } from "../../services/icon_glyphs";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
-import { FormDropdownSubmenu, FormListItem } from "../react/FormList";
+import { FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
 import { useNoteLabel, useNoteLabelBoolean, useNoteLabelInt } from "../react/hooks/note";
 import { useColorScheme, useTriliumOption } from "../react/hooks/options";
@@ -225,8 +225,12 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
                         <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />
-                        {mapType === "link" && (
-                            <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
+                        <OverlayControlDropdown
+                            title={t("common.more_actions")}
+                            icon="bx-dots-vertical-rounded"
+                            menuIndicator
+                        >
+                            {mapType === "link" && (
                                 <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.depth")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem
@@ -239,8 +243,17 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                                         </FormListItem>
                                     ))}
                                 </FormDropdownSubmenu>
-                            </OverlayControlDropdown>
-                        )}
+                            )}
+                            <FormListToggleableItem
+                                icon="bx bx-tachometer"
+                                title={t("note_map.note-limit")}
+                                helpTooltip={t("note_map.note-limit-description")}
+                                currentValue={!ignoresLimit}
+                                onChange={(limited) => (isReadOnly
+                                    ? setBypassLimit(!limited)
+                                    : setShowAllNotes(!limited))}
+                            />
+                        </OverlayControlDropdown>
                     </OverlayControlGroup>
 
                     <OverlayControlGroup className="note-map-layout-controls" placement="bottom-start" overCanvas>
@@ -289,7 +302,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             {tooManyNotes && !ignoresLimit && (
                 <NoItems
                     className="note-map-too-many-notes"
-                    icon="bx bxs-network-chart"
+                    icon="bx bx-tachometer"
                     text={t("note_map.too-many-notes", { count: tooManyNotes })}
                     size={widgetMode === "sidebar" ? "small" : "normal"}
                 >
