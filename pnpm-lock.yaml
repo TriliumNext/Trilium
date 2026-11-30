@@ -618,8 +618,8 @@ importers:
   apps/server:
     dependencies:
       '@agentclientprotocol/codex-acp':
-        specifier: 2.9.0
-        version: 2.9.0
+        specifier: 2.12.1
+        version: 2.12.1
       '@ai-sdk/anthropic':
         specifier: 4.0.110
         version: 4.0.110(zod@4.6.7)
@@ -1566,8 +1566,8 @@ packages:
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
 
-  '@agentclientprotocol/codex-acp@2.9.0':
-    resolution: {integrity: sha512-2w0hyqz/8a4N6U+4ysE9zeINfpZzrrRtBjusNkQ5gCx4j5GTknPlVcIhq/ULmFNmb8DIvfI0dDHVO8dSI4h+7Q==}
+  '@agentclientprotocol/codex-acp@2.12.1':
+    resolution: {integrity: sha512-4RGVK+bI2T7kkcfzj4hkmCtX1bVmoXB1nR2IXmzX9KVCXUY6cj9clHkyuGQBuIs2swr9Tf0AdWcY+5fQaYHpZQ==}
     hasBin: true
 
   '@agentclientprotocol/sdk@2.9.1':
@@ -11841,7 +11841,7 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@agentclientprotocol/codex-acp@2.9.0':
+  '@agentclientprotocol/codex-acp@2.12.1':
     dependencies:
       '@agentclientprotocol/sdk': 2.9.1(zod@4.6.7)
       cross-spawn: 7.0.6
