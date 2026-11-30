@@ -37,6 +37,10 @@ one of the pieces below over adding a new one.
   plugin displays the note. Plugins cannot add a `NoteType` of their own.
 - **The manifest declares, the script implements.** Titles, icons and MIME types are in the
   manifest, so menus never need plugin code.
+- **Trilium provides the UI runtime.** A plugin imports Preact, the hooks and JSX from
+  `@triliumnext/plugin-sdk/ui`, never from `preact`. The build leaves that module out of the
+  bundle and the app supplies it, so a plugin carries no framework and a Preact upgrade is handled
+  in one place. Other apps with in-page plugins (Grafana, the WordPress block editor) do the same.
 - **Safe mode loads no plugin.** `getInstalledPlugins()` returns nothing under `TRILIUM_SAFE_MODE`.
 
 ## The pieces
@@ -44,13 +48,15 @@ one of the pieces below over adding a new one.
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PluginModule`, `PluginNoteType`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
+| UI runtime | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports: a chosen part of Preact, the hooks, `componentNoteType()`. Every export is plugin API. Not in the commons index, which the backend loads |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
 | Client loader | `apps/client/src/services/plugins.ts` | `loadPlugins()`, `getPluginNoteType(mime)`, `pluginNoteTypeMappings` |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` mounts the note type, `Unsupported` is the placeholder |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
-| CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev instance), `index.ts` (types a plugin imports) |
+| CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev instance) |
+| What a plugin imports | `packages/plugin-sdk/src/`, `tsconfig.plugin.json` | `index.ts` (types), `ui.ts` and `jsx-runtime.ts` (types of the UI runtime), the `tsconfig` a plugin extends |
 | Examples | `packages/plugin-sdk/examples/` | `hello-world` logs at startup, `hello-note-type` is a note type |
 
 ## Package and manifest
@@ -78,29 +84,46 @@ one bundled ES module: `build` inlines every npm dependency of the plugin into i
 
 ## A note type
 
-The entry script exports `noteTypes`, keyed by the MIME type the manifest lists:
+The entry script exports `noteTypes`, keyed by the MIME type the manifest lists. The usual form
+is a component (`src/index.tsx`):
 
-```ts
-import type { PluginNoteType } from "@triliumnext/plugin-sdk";
+```tsx
+import { componentNoteType, useState } from "@triliumnext/plugin-sdk/ui";
 
-export const noteTypes: Record<string, PluginNoteType> = {
-    "text/vnd.abc": {
-        mount(element) {
-            element.textContent = "Music sheet goes here";
-            return () => { /* release what mount() acquired */ };
-        }
-    }
+function MusicSheet() {
+    return <p>Music sheet goes here</p>;
+}
+
+export const noteTypes = {
+    "text/vnd.abc": componentNoteType(MusicSheet)
 };
 ```
 
-- `mount()` receives an empty element that belongs to one note. The function it returns runs
-  before the element leaves the document, so `Plugin.tsx` uses a layout effect.
+- The contract underneath is `PluginNoteType.mount(element)`, which a plugin can also implement
+  by hand with plain DOM. `mount()` receives an empty element that belongs to one note. The
+  function it returns runs before the element leaves the document, so `Plugin.tsx` uses a layout
+  effect. `componentNoteType()` renders the component there and unmounts it on release.
 - A MIME type the manifest lists and the script does not export is logged to the console and
   skipped. It raises no toast and the plugin's other note types still register.
 - Plugin note types appear as a group of their own in the menus that create a note. They are
   `static`, so the note type switcher does not offer them: switching would hand the content of
   another type to the plugin.
 - A `plugin` note stores its content as text (`STRING_NOTE_TYPES`).
+
+## The UI runtime
+
+- `loadPlugins()` sets `globalThis.__triliumPluginRuntime` (`PLUGIN_RUNTIME_GLOBAL`) to
+  `{ ui, jsxRuntime }` before it imports a plugin, and only when a plugin is installed, so a
+  session without plugins loads none of it at startup.
+- `bundle.ts` compiles JSX with `jsxImportSource: "@triliumnext/plugin-sdk/ui"` and resolves
+  that module and its `jsx-runtime` to a stub that reads the global. A built `index.js` that
+  contains Preact means the plugin imported `preact` directly.
+- To expose something new to plugins, export it from `plugin_ui.ts`. The SDK's `ui.ts`
+  re-exports that file for types and the client passes the same module at run time, so the two
+  cannot drift. Removing or changing an export breaks installed plugins: that needs a new
+  `PLUGIN_API_VERSION`.
+- Host components (`Button`, `FormTextBox`) are not exposed yet. A plugin gets the app's look
+  through the theme's CSS variables and classes, which apply because it runs in the page.
 
 ## The unsupported screen
 
@@ -122,8 +145,9 @@ pnpm --filter @triliumnext/plugin-sdk example:note-type:dev  # hello-note-type
 node packages/plugin-sdk/src/cli.ts <lint|build|dev> <plugin directory>
 ```
 
-- `lint` validates the manifest, and runs `tsc --noEmit` only if the plugin has a
-  `tsconfig.json` and `tsc` is on the path.
+- `lint` validates the manifest. If the plugin has a `tsconfig.json`, it also typechecks with
+  the plugin's own `typescript` dependency and fails when that is missing. The in-repo examples
+  have no `tsconfig.json`; `pnpm typecheck` covers them through the SDK's.
 - `build` writes `dist/<id>-<version>.triliumplugin`.
 - `dev` starts a Trilium instance of its own, in-process from the server sources, modelled on
   `apps/script-deployer/src/dev.ts`. It needs no ETAPI token and no login
@@ -139,8 +163,9 @@ node packages/plugin-sdk/src/cli.ts <lint|build|dev> <plugin directory>
 
 `../trilium-plugin-music-sheet` is the reference. Its `package.json` depends on the SDK through
 `"@triliumnext/plugin-sdk": "link:../Notes/packages/plugin-sdk"`, which provides the
-`trilium-plugin` command, the API types and the schema path. `pnpm dev`, `pnpm build` and
-`pnpm lint` then work there. A library is added with `pnpm add` and an `import`; the build
+`trilium-plugin` command, the API types and the schema path. Its `tsconfig.json` extends
+`@triliumnext/plugin-sdk/tsconfig.plugin.json`, which sets up JSX, and it has `typescript` as a
+dev dependency. `pnpm dev`, `pnpm build` and `pnpm lint` then work there. A library is added with `pnpm add` and an `import`; the build
 inlines it. The link ties the repository to that relative path until the SDK is published.
 
 ## Traps already hit
@@ -170,6 +195,7 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 
 | Layer | Spec | Run |
 |---|---|---|
+| UI runtime | `packages/commons/src/lib/plugin_ui.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_ui --run` |
 | Manifest and schema | `packages/commons/src/lib/plugin_manifest.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_manifest --run` |
 | Install and list | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
 | ETAPI install | `apps/server/spec/etapi/install-plugin.spec.ts` | `pnpm --filter server test install-plugin` |
@@ -189,7 +215,7 @@ browser.
   plugin that declares no note types. This is needed before a plugin bundles a large library.
 - **Access to the note.** `mount()` gets only the element. The plan is a second argument with
   async `getContent()`, `setContent(text)` (through the debounced save the built-in editors use)
-  and `onContentChange(callback)`.
+  and `onContentChange(callback)`, offered to a component as hooks from the UI runtime.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
 - **Permissions.** Designed, not implemented: a note type plugin reaches only the note it

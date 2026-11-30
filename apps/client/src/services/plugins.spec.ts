@@ -48,6 +48,10 @@ describe("loadPlugins", () => {
         });
 
         expect(imported).toEqual([ "broken", "working" ]);
+        const runtime = (globalThis as Record<string, any>).__triliumPluginRuntime;
+        expect(runtime.ui.useState).toBeTypeOf("function");
+        expect(runtime.ui.componentNoteType).toBeTypeOf("function");
+        expect(runtime.jsxRuntime.jsx).toBeTypeOf("function");
         expect(revokeObjectURL.mock.calls).toEqual([ [ "blob:0" ], [ "blob:1" ] ]);
         expect(showError).toHaveBeenCalledTimes(1);
         expect(logged.mock.calls).toEqual([ [ "Plugin 'broken' failed to load", expect.any(Error) ] ]);

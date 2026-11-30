@@ -9,6 +9,13 @@ export const PLUGIN_ENTRY_FILE = "index.js";
 /** The version of the plugin API this build of Trilium implements. */
 export const PLUGIN_API_VERSION = 1;
 
+/**
+ * The global that holds what the app provides to plugin code: `ui` is the `plugin_ui.ts` module
+ * and `jsxRuntime` is the JSX runtime that goes with it. The plugin build reads both from it
+ * instead of bundling them.
+ */
+export const PLUGIN_RUNTIME_GLOBAL = "__triliumPluginRuntime";
+
 export interface PluginManifest {
     /** Identifies the plugin across versions: a lowercase letter, then lowercase letters, digits or underscores. */
     id: string;

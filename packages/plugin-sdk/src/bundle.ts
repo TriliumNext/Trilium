@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-    parsePluginManifest, PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, type PluginManifest
+    parsePluginManifest, PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, PLUGIN_RUNTIME_GLOBAL, type PluginManifest
 } from "@triliumnext/commons/src/lib/plugin_manifest.ts";
 import { context } from "esbuild";
 import { strToU8, zipSync } from "fflate";
@@ -26,6 +26,8 @@ export async function bundle(
         format: "esm",
         platform: "browser",
         target: "es2022",
+        jsx: "automatic",
+        jsxImportSource: UI_MODULE,
         minify: !watch,
         sourcemap: watch && "inline",
         write: false,
@@ -33,6 +35,16 @@ export async function bundle(
         plugins: [ {
             name: "trilium-plugin-package",
             setup(build) {
+                // The app provides these modules, so the bundle reads them from the app instead of holding a copy.
+                build.onResolve({ filter: /^@triliumnext\/plugin-sdk\/ui(\/jsx-runtime)?$/ }, ({ path }) => ({
+                    path: path === UI_MODULE ? "ui" : "jsxRuntime",
+                    namespace: "trilium-runtime"
+                }));
+                build.onLoad({ filter: /.*/, namespace: "trilium-runtime" }, ({ path }) => ({
+                    contents: `module.exports = globalThis.${PLUGIN_RUNTIME_GLOBAL}.${path};`,
+                    loader: "js"
+                }));
+
                 build.onEnd(async (result) => {
                     const script = result.outputFiles?.[0];
                     if (result.errors.length || !script) {
@@ -69,6 +81,8 @@ export async function bundle(
         await buildContext.dispose();
     }
 }
+
+const UI_MODULE = "@triliumnext/plugin-sdk/ui";
 
 export function readManifest(pluginDir: string) {
     return parsePluginManifest(JSON.parse(readFileSync(join(pluginDir, PLUGIN_MANIFEST_FILE), "utf8")));

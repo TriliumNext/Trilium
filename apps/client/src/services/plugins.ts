@@ -37,7 +37,12 @@ async function importPlugins(importModule: (url: string) => Promise<unknown>) {
     noteTypes.clear();
     pluginNoteTypeMappings.length = 0;
 
-    for (const { manifest, entryAttachmentId } of await server.get<InstalledPlugin[]>("plugins")) {
+    const plugins = await server.get<InstalledPlugin[]>("plugins");
+    if (plugins.length > 0) {
+        await provideRuntime();
+    }
+
+    for (const { manifest, entryAttachmentId } of plugins) {
         try {
             const { content } = await server.get<{ content: string }>(`attachments/${entryAttachmentId}/blob`);
             const url = URL.createObjectURL(new Blob([ content ], { type: "text/javascript" }));
@@ -62,4 +67,17 @@ async function importPlugins(importModule: (url: string) => Promise<unknown>) {
             toastService.showError(t("plugins.load-error", { name: manifest.name, message: e instanceof Error ? e.message : String(e) }));
         }
     }
+}
+
+/**
+ * Sets the global that plugin bundles read the app's modules from. The modules are imported here
+ * so that a session without plugins does not load them at startup.
+ */
+async function provideRuntime() {
+    const [ { PLUGIN_RUNTIME_GLOBAL }, ui, jsxRuntime ] = await Promise.all([
+        import("@triliumnext/commons/src/lib/plugin_manifest.js"),
+        import("@triliumnext/commons/src/lib/plugin_ui.js"),
+        import("preact/jsx-runtime")
+    ]);
+    Object.assign(globalThis, { [PLUGIN_RUNTIME_GLOBAL]: { ui, jsxRuntime } });
 }

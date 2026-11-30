@@ -1376,6 +1376,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      preact:
+        specifier: 11.2.0
+        version: 11.2.0(preact-render-to-string@6.8.3)
       tsx:
         specifier: 4.23.15
         version: 4.23.15

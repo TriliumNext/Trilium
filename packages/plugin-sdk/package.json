@@ -5,7 +5,13 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-or-later",
-  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui.ts",
+    "./ui/jsx-runtime": "./src/jsx-runtime.ts",
+    "./tsconfig.plugin.json": "./tsconfig.plugin.json",
+    "./manifest.schema.json": "./manifest.schema.json"
+  },
   "bin": {
     "trilium-plugin": "./src/cli.ts"
   },
@@ -21,6 +27,7 @@
     "@triliumnext/server": "workspace:*",
     "esbuild": "0.28.2",
     "fflate": "0.8.3",
+    "preact": "11.2.0",
     "tsx": "4.23.15"
   }
 }

@@ -8,7 +8,9 @@
     "types": [
       "node",
       "vite/client"
-    ]
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@triliumnext/plugin-sdk/ui"
   },
   "include": [
     "src",
