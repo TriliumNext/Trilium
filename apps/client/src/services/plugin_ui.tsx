@@ -6,6 +6,7 @@ import { createContext } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext } from "preact/hooks";
 
+import { useColorScheme } from "../widgets/react/hooks/options.js";
 import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
 
@@ -53,4 +54,4 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
 }
 
 /** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
-export const pluginUi: typeof ui = { ...ui, useNote, SvgSplitEditor };
+export const pluginUi: typeof ui = { ...ui, useNote, useColorScheme, SvgSplitEditor };

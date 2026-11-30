@@ -52,6 +52,7 @@ describe("loadPlugins", () => {
         const runtime = (globalThis as Record<string, any>).__triliumPluginRuntime;
         expect(runtime.ui.useState).toBeTypeOf("function");
         expect(runtime.ui.useNote).toBeTypeOf("function");
+        expect(runtime.ui.useColorScheme).toBeTypeOf("function");
         expect(runtime.ui.SvgSplitEditor).toBeTypeOf("function");
         expect(runtime.jsxRuntime.jsx).toBeTypeOf("function");
         expect(revokeObjectURL.mock.calls).toEqual([ [ "blob:0" ], [ "blob:1" ] ]);

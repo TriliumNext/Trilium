@@ -64,6 +64,12 @@ export interface PluginModule {
 /** The note that the calling note type component displays. */
 export declare function useNote(): ScriptFNote;
 
+/**
+ * Whether the theme of the app is light or dark at the moment. The component renders again when
+ * the user changes the theme, and when the system changes it for a theme that follows the system.
+ */
+export declare function useColorScheme(): "light" | "dark";
+
 export interface SvgSplitEditorProps {
     /**
      * Draws the content of the note. Called again each time the content changes.

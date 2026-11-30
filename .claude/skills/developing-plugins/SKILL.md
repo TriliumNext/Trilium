@@ -163,6 +163,10 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   button over the content itself. They show only while a picture is drawn.
 - `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
   script notes. Reuse the script API's public types before declaring new ones.
+- `useColorScheme()` is the host hook of the same name: `"light"` or `"dark"`, the theme of the
+  app in effect, and it renders the component again on a change. A plugin that embeds another
+  app passes it on (draw.io: `dark=1` or `dark=0` in the frame URL, which reloads the editor,
+  as it reads its theme only at load; `dark=0` holds against a dark system).
 - Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that
   loads with the first plugin, including a plugin that runs at startup or never shows an editor,
   and must not bring the code editor with it.
