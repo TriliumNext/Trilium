@@ -15,7 +15,7 @@ const USAGE = `Usage: trilium-plugin <command> [plugin directory]
          Reinstalls the plugin and reloads the app on every change. The instance
          keeps its data in .trilium-dev and listens on TRILIUM_PORT (default 37843).
   test   Runs the Playwright specs in e2e/ against a Trilium instance of its own that
-         holds the built plugin and starts from an empty database in .trilium-test.
+         holds the built plugin and starts from an empty database in .trilium-test/<port>.
          Arguments after the plugin directory go to Playwright, such as --ui, --headed
          or the name of a spec. The instance listens on TRILIUM_PORT (default 37844).
          Set CHROME_BIN to use a browser other than the one Playwright installs.`;
@@ -74,6 +74,11 @@ async function test() {
     const { id } = readManifest(pluginDir);
     const port = process.env.TRILIUM_PORT ?? "37844";
     const env = { TRILIUM_PORT: port, TRILIUM_PLUGIN_DIR: pluginDir };
+    // An instance already on the port would answer for the one started here, with another plugin or database.
+    if (await isListening(port)) {
+        console.error(`Port ${port} is in use, perhaps by another test run. Set TRILIUM_PORT to a free port.`);
+        process.exit(1);
+    }
     // The instance logs every request, which would bury the report of the test run.
     const logPath = join(pluginDir, "test-output", "server.log");
     mkdirSync(join(pluginDir, "test-output"), { recursive: true });
@@ -113,6 +118,15 @@ async function test() {
         server.kill();
         process.exit(code ?? 1);
     });
+}
+
+async function isListening(port: string) {
+    try {
+        await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) });
+        return true;
+    } catch (e) {
+        return (e as Error).name === "TimeoutError";
+    }
 }
 
 function lint() {

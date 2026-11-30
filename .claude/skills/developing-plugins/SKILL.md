@@ -272,8 +272,14 @@ that downloads the transcription models) fetches them when the user agrees to.
 - `plugin_ui.tsx` imports the dialog service on demand: it pulls in the keyboard shortcuts,
   which must not load with the UI runtime.
 - A test run keeps resources in `.trilium-test-resources` of the plugin, across runs.
-- The draw.io sample loads the editor from `embed.diagrams.net` until its resource is installed,
-  then from `<url>index.html`, with `stealth=1` so that it calls no other server.
+- The draw.io sample never loads the editor from another server: Trilium works offline, and a
+  remote editor is contacted before the user agreed to anything and is a second, unpinned
+  version. Until the resource is installed the note shows a button that calls `download()`;
+  then it loads `<url>index.html` with `stealth=1`, so that the editor calls no other server.
+  Where the status is `unsupported` it says that the note cannot be edited there.
+- The dialog's main button is Download, or Verify when the archive is already in place and only
+  its hash is checked, as after a copy by hand. `acceptResourceDownload()` of the test fixture
+  clicks either.
 
 ## When a plugin loads
 
@@ -343,9 +349,10 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
 ```
 
 - `trilium-plugin test` starts `dev.ts` with `TRILIUM_PLUGIN_TEST`: an empty database in
-  `.trilium-test` on every run, the plugin built once as `build` makes it (minified, no watch),
+  `.trilium-test/<port>` on every run, the plugin built once as `build` makes it (minified, no watch),
   port `TRILIUM_PORT` or 37844. The CLI waits until `GET /api/plugins` lists the plugin, since
-  the instance listens before it installs, then runs Playwright on the specs in `e2e/` with
+  the instance listens before it installs, and refuses to start when the port is in use, as the instance of another run would answer in
+  its place (set `TRILIUM_PORT` to run two at once). It then runs Playwright on the specs in `e2e/` with
   `src/test/playwright.config.ts`, and stops the instance. The instance logs to
   `test-output/server.log`; the report and traces of failed specs are in `test-output/` too.
 - A spec imports `test` and `expect` from `@triliumnext/plugin-sdk/test` and takes the

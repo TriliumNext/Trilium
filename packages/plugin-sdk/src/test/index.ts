@@ -110,8 +110,9 @@ export class Trilium {
      * it downloads in `.trilium-test-resources`, so only the first run downloads.
      */
     async acceptResourceDownload(timeout = 300_000) {
-        const dialog = this.page.locator(".modal.show", { has: this.page.locator(".modal-body") });
-        await dialog.getByRole("button", { name: "Download", exact: true }).click();
+        const dialog = this.page.locator(".modal.resource-download-dialog.show");
+        // Named Download, or Verify when the files are in place and only their hash is to be checked.
+        await dialog.locator(".btn-primary").click();
         await expect(dialog).toHaveCount(0, { timeout });
     }
 

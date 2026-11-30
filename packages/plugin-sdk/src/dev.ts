@@ -7,8 +7,9 @@ const pluginDir = resolve(process.argv[2] ?? ".");
 // `trilium-plugin test` sets this: the instance then starts from an empty database on every run,
 // and holds the plugin as `build` makes it, without watching its sources.
 const isTestRun = !!process.env.TRILIUM_PLUGIN_TEST;
-const dataDir = join(pluginDir, isTestRun ? ".trilium-test" : ".trilium-dev");
 const port = process.env.TRILIUM_PORT ?? "37843";
+// A test run has a directory for its port, so that two runs of a plugin at once, each on a port of its own, share no database.
+const dataDir = isTestRun ? join(pluginDir, ".trilium-test", port) : join(pluginDir, ".trilium-dev");
 if (isTestRun) {
     rmSync(dataDir, { recursive: true, force: true });
 }
