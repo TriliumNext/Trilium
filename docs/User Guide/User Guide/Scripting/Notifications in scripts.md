@@ -167,7 +167,7 @@ await api.notifications.dismiss("export-status");
 ```
 
 *   `update()` changes only the fields you pass. An empty string clears a text, as in `{ description: "" }`. It resolves to `null` when no notification has that ID.
-*   A notification always names the script that raised it, even after another script updates it.
+*   A notification always names the script that raised it, even after another script updates it. For a script that a <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> runs, it names the render note instead, and its link opens the render note.
 *   `getById(id)` returns the notification, or `null`.
 *   `getByTag(tag)` returns every notification with that `tag`, newest first. Several notifications can share a tag.
 

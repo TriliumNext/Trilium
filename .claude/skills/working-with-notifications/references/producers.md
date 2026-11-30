@@ -5,9 +5,13 @@ source of the notification. Only the raise writes it: an update, a handler's res
 the same generation and the replacement of a transient notification keep it, and the client store
 freezes what it holds. A later raise of the same `id` is a new generation with its own producer.
 
+A script is named by its start note, or by the render note that runs it: `getScriptSourceNoteId()`
+of commons takes the render note when its `~renderNote` points to the start note, which both
+script APIs pass as `originEntity`. The card's link then opens the render note.
+
 | | Built in | Backend script | Frontend script, client |
 | --- | --- | --- | --- |
-| `producer` value | `trilium:<area>` | `script:<noteId>` of the start note | `script:<noteId>` of the start note; `client` for a request that names no script |
+| `producer` value | `trilium:<area>` | `script:<noteId>` of the start note or the render note | `script:<noteId>` of the start note or the render note; `client` for a request that names no script |
 | IDs, tags, handlers starting with `trilium:` | allowed | `reserved-name` | `reserved-name` |
 | Raises and updates in a minute | 30; then raises are queued, updates still apply | 30, then `budget` | 30 per session, then `budget` |
 | All producers that are not built in, in a minute | not counted | 120 together | 120 together |
@@ -103,8 +107,9 @@ export function raiseReminder(note: BNote, dueMs: number) {
 
 `api.notifications` of a backend script is `createScriptNotificationApi()` of
 `services/notifications/script_api.ts`, with the start note as the producer
-(`script:<startNote.noteId>`). A function that a frontend script runs with `api.runOnBackend()`
-therefore counts as the frontend script's note, under the budgets of a script.
+(`script:<startNote.noteId>`), or the render note that runs the script. A function that a frontend
+script runs with `api.runOnBackend()` therefore counts as the frontend script's note, or its
+render note, under the budgets of a script.
 
 ```js
 api.notifications.create({
@@ -143,7 +148,8 @@ api.notifications.create({
 
 `api.notifications` of a frontend script is `createScriptNotifications()` in
 `apps/client/src/services/frontend_script_api.ts`: the client store behind the REST routes, bound
-to the start note. A raise and a transient notification send that note in the header
+to the start note, or to the render note that runs the script. A raise and a transient
+notification send that note in the header
 `trilium-script-note-id` (`NOTIFICATION_SCRIPT_HEADER`), and the backend records
 `script:<noteId>`, as for a backend script.
 

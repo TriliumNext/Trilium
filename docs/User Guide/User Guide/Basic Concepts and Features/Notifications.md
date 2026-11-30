@@ -68,4 +68,4 @@ Notifications sync between your devices. A notification you read or remove on on
 
 ## Notifications from scripts
 
-Scripts can raise notifications, give them buttons and show the progress of their work. Such a notification names the script that raised it, with a link to the script's note. See <a class="reference-link" href="../Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>.
+Scripts can raise notifications, give them buttons and show the progress of their work. Such a notification names the script that raised it, with a link to the script's note, or to the <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> that runs the script. See <a class="reference-link" href="../Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>.

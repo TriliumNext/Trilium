@@ -25,7 +25,7 @@ const TRANSIENT_ID_LENGTH = 16;
  * The notification API of a backend script. Each method works at once, inside the script's
  * transaction, and resolves to its result, so that a script reads as one of the frontend does.
  *
- * @param noteId the note of the script, which names it as the producer.
+ * @param noteId the note that names the script as the producer: see `getScriptSourceNoteId()`.
  */
 export function createScriptNotificationApi(noteId: string): NotificationApi {
     const producer: NotificationProducer = { kind: "script", noteId };

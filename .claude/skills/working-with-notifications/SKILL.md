@@ -31,7 +31,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `attentionLevel` | `low` counts on the bell. `medium` adds a 10-second toast and a sound. `high` adds a toast that stays, and channels forward it. |
 | `category` | `general`, `reminder`, `security` or `softwareUpdate`. A raise in a category that the user turned off stores nothing. |
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
-| producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script, or `client`. Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names and the built-in handlers. |
+| producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), or `client`. Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names and the built-in handlers. |
 | transient | A progress card of one backend. Never stored, never synced. |
 | channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 

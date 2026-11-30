@@ -282,6 +282,35 @@ describe("BackendScriptApi against the database", () => {
         }
     });
 
+    it("names the render note that runs the script, as runOnBackend() passes it", async () => {
+        const inContext = <T>(fn: () => T) => getContext().init(fn);
+        const { script, renderNote } = inContext(() => {
+            const api = makeApi();
+            const created = api.createNewNote({
+                parentNoteId: "root", title: "Dashboard script", type: "code", mime: "text/jsx",
+                content: ""
+            }).note;
+            const render = api.createNewNote({
+                parentNoteId: "root", title: "Dashboard", type: "render", content: ""
+            }).note;
+            render.setRelation("renderNote", created.noteId);
+            return { script: created, renderNote: render };
+        });
+        const raise = (originEntity: BNote, id: string) => inContext(() =>
+            new BackendScriptApi(script, { startNote: script, originEntity })
+                .notifications.create({ id, title: "From a render note" }));
+
+        try {
+            expect(await raise(renderNote, "spec:rendered"))
+                .toMatchObject({ producer: `script:${renderNote.noteId}` });
+            // A note that the script runs for without rendering it leaves the script's note.
+            expect(await raise(becca.getNoteOrThrow("root"), "spec:not-rendered"))
+                .toMatchObject({ producer: `script:${script.noteId}` });
+        } finally {
+            getNotificationService().stop();
+        }
+    });
+
     describe("createOrUpdateLauncher", () => {
         type LauncherOptions = Parameters<ReturnType<typeof makeApi>["createOrUpdateLauncher"]>[0];
         const base: LauncherOptions = {

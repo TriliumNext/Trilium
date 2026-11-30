@@ -1,5 +1,5 @@
 import {
-    type AttributeRow, dayjs, formatLogMessage, type NotificationApi,
+    type AttributeRow, dayjs, formatLogMessage, getScriptSourceNoteId, type NotificationApi,
     type NotificationChannelDelivery, type NotificationChannelPayload, type NotificationInput,
     type NotificationPatch, type TransientNotification, type TransientNotificationInput,
     type TriliumNotification
@@ -26,7 +26,7 @@ import type BAttachment from "../becca/entities/battachment.js";
 import type BAttribute from "../becca/entities/battribute.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BEtapiToken from "../becca/entities/betapi_token.js";
-import type BNote from "../becca/entities/bnote.js";
+import BNote from "../becca/entities/bnote.js";
 import type BOption from "../becca/entities/boption.js";
 import type BRevision from "../becca/entities/brevision.js";
 import appInfo from "./app_info.js";
@@ -577,7 +577,9 @@ function BackendScriptApi(
     this.runOutsideOfSync = syncMutex.doExclusively;
     this.backupNow = (name: string) => getBackup().backupNow(name);
     this.duplicateSubtree = noteService.duplicateSubtree;
-    this.notifications = createScriptNotificationApi(this.startNote?.noteId ?? currentNote.noteId);
+    this.notifications = createScriptNotificationApi(getScriptSourceNoteId(
+        this.startNote?.noteId ?? currentNote.noteId,
+        this.originEntity instanceof BNote ? this.originEntity : null));
     this.secrets = createScriptSecretsApi(secretRun);
 
     this.__private = {

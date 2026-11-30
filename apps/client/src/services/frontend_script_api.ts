@@ -2,7 +2,9 @@ import type {
     FrontendNotificationApi, NotificationChannelDelivery, NotificationChannelPayload,
     ToMarkdownResponse
 } from "@triliumnext/commons";
-import { BUILT_IN_NOTIFICATION_PREFIX } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    BUILT_IN_NOTIFICATION_PREFIX, getScriptSourceNoteId
+} from "@triliumnext/commons/src/lib/notifications.js";
 import type {
     FrontendApi as PublicFrontendApi, ScriptFNote as PublicScriptFNote,
     ScriptFrontendNotificationApi, ScriptLinkOptions
@@ -14,7 +16,7 @@ import appContext from "../components/app_context.js";
 import type Component from "../components/component.js";
 import type NoteContext from "../components/note_context.js";
 import type FBranch from "../entities/fbranch.js";
-import type FNote from "../entities/fnote.js";
+import FNote from "../entities/fnote.js";
 import BasicWidget, { ReactWrappedWidget } from "../widgets/basic_widget.js";
 import NoteContextAwareWidget from "../widgets/note_context_aware_widget.js";
 import RightPanelWidget from "../widgets/right_panel_widget.js";
@@ -540,7 +542,8 @@ function FrontendScriptApi(
     };
 
     this.preact = preactAPI;
-    this.notifications = createScriptNotifications(startNote.noteId);
+    this.notifications = createScriptNotifications(getScriptSourceNoteId(startNote.noteId,
+        originEntity instanceof FNote ? originEntity : null));
 
     if (params) {
         this.notification = params.notification;
@@ -563,6 +566,8 @@ const HANDLER_NAME = /^[A-Za-z0-9_.:-]{1,100}$/;
  * `api.notifications` of a script: the notification store, which names the script's note as the
  * producer of what the script raises, and refuses to register a handler under a name that a
  * notification cannot give or that belongs to built-in features.
+ *
+ * @param scriptNoteId the note that names the script: see `getScriptSourceNoteId()`.
  */
 function createScriptNotifications(scriptNoteId: string): FrontendNotificationApi {
     return {
