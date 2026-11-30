@@ -1461,8 +1461,8 @@ importers:
         specifier: 5.0.3
         version: 5.0.3
       docx:
-        specifier: 9.16.0
-        version: 9.16.0
+        specifier: 9.16.1
+        version: 9.16.1
       ejs:
         specifier: 7.0.2
         version: 7.0.2
@@ -6894,8 +6894,8 @@ packages:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
     engines: {node: '>=0.10.0'}
 
-  docx@9.16.0:
-    resolution: {integrity: sha512-fvAuqxV0705bEQ9OGPLt6onJqufGJTMS+b7PtRxNktea+iPWYgc1zO+OQBMW9ZmRLj9THTnOeiAoxTDz2ub0Fw==}
+  docx@9.16.1:
+    resolution: {integrity: sha512-AL6ECiw4TIz74jTk5/DpLCDNyhONelWLyLy35rKAbhihhpX28AuirWStdUsNn9DuTtzxCv+sT7Ta4WBlF7JixQ==}
     engines: {node: '>=16'}
 
   dom-serializer@2.0.0:
@@ -18698,7 +18698,7 @@ snapshots:
     dependencies:
       esutils: 2.0.3
 
-  docx@9.16.0:
+  docx@9.16.1:
     dependencies:
       '@types/node': 26.6.10
       fflate: 0.8.3
