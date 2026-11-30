@@ -99,6 +99,12 @@ describe("ReferenceLink", () => {
                     .toBe(`<p><a href="${escaped}">text</a></p>`);
             }
         });
+
+        it("keeps an anchor without an address and one whose address is not a URL", () => {
+            expect(paste(`<a name="top">text</a>`)).toBe("<p>text</p>");
+            expect(paste(`<a href="http://[bad#root/abc">text</a>`))
+                .toBe(`<p><a href="http://[bad#root/abc">text</a></p>`);
+        });
     });
 
     describe("anchored insertion during the title fetch (#10663)", () => {
