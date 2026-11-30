@@ -1,4 +1,4 @@
-import type { EntityChange } from "@triliumnext/commons";
+import type { EntityChange, EntityChangeRecord } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import consistencyChecksService from "../../services/consistency_checks";
@@ -10,6 +10,7 @@ import sqlInit from "../../services/sql_init";
 import syncService from "../../services/sync";
 import syncOptions from "../../services/sync_options";
 import syncUpdateService from "../../services/sync_update";
+import { encodeBase64 } from "../../services/utils/binary";
 import ws from "../../services/ws";
 import { CoreApiTester } from "../../test/api_tester";
 import { cleanUpPartialRequests } from "./sync";
@@ -393,6 +394,70 @@ describe("Sync API (core)", () => {
             sql.execute("DELETE FROM blobs WHERE blobId = 'routeblob1'");
         });
 
+        it("sends blob content as text only to a client that asks for it", async () => {
+            const sql = getSql();
+            const maxId = sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
+            sql.execute(
+                "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('routetextblob', '<p>héllo</p>', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')"
+            );
+            sql.execute(
+                `INSERT INTO entity_changes (id, entityName, entityId, hash, isErased, changeId, componentId, instanceId, isSynced, utcDateChanged)
+                 VALUES (?, 'blobs', 'routetextblob', 'texthash', 0, 'textchg', 'cmp', 'OTHER', 1, '2020-01-01T00:00:00.000Z')`,
+                [maxId + 1]
+            );
+
+            try {
+                type Resp = { entityChanges: EntityChangeRecord[] };
+                const pull = async (query: Record<string, string>) => (await api.get<Resp>("/api/sync/changed", {
+                    query: { instanceId: "CLIENTX", lastEntityChangeId: String(maxId), ...query }
+                })).body.entityChanges.find((r) => r.entityChange.entityId === "routetextblob");
+
+                expect(await pull({ contentAsText: "1" })).toMatchObject({ entity: { content: "<p>héllo</p>" }, contentEncoding: "utf8" });
+                const base64 = await pull({});
+                expect(base64?.entity?.content).toBe(encodeBase64("<p>héllo</p>"));
+                expect(base64?.contentEncoding).toBeUndefined();
+            } finally {
+                sql.execute("DELETE FROM entity_changes WHERE id = ?", [maxId + 1]);
+                sql.execute("DELETE FROM blobs WHERE blobId = 'routetextblob'");
+            }
+        });
+
+        it("defers blobs larger than deferBlobsOver, combined with maxBlobContentSize by the smaller limit", async () => {
+            const sql = getSql();
+            const maxId = sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
+
+            sql.execute(
+                "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('deferblob1', ?, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+                [ "d".repeat(100) ]
+            );
+            sql.execute(
+                `INSERT INTO entity_changes (id, entityName, entityId, hash, isErased, changeId, componentId, instanceId, isSynced, utcDateChanged)
+                 VALUES (?, 'blobs', 'deferblob1', 'deferhash', 0, 'deferchg', 'cmp', 'OTHER', 1, '2020-01-01T00:00:00.000Z')`,
+                [maxId + 1]
+            );
+
+            type Resp = { entityChanges: { entityChange: EntityChange; entity?: { content?: string } }[] };
+            const contentFor = async (query: Record<string, string>) => {
+                const res = await api.get<Resp>("/api/sync/changed", {
+                    query: { instanceId: "CLIENTX", lastEntityChangeId: String(maxId), ...query }
+                });
+                const record = res.body.entityChanges.find((r) => r.entityChange.entityId === "deferblob1");
+                expect(record?.entityChange.hash).toBe("deferhash");
+                return record?.entity?.content;
+            };
+
+            expect(await contentFor({ deferBlobsOver: "50" })).toBe("");
+            expect(await contentFor({ deferBlobsOver: "100" })).not.toBe("");
+            expect(await contentFor({ deferBlobsOver: "50", maxBlobContentSize: "200" })).toBe("");
+            expect(await contentFor({ deferBlobsOver: "200", maxBlobContentSize: "50" })).toBe("");
+            for (const bad of [ "0", "-1", "abc" ]) {
+                expect(await contentFor({ deferBlobsOver: bad })).not.toBe("");
+            }
+
+            sql.execute("DELETE FROM entity_changes WHERE id = ?", [maxId + 1]);
+            sql.execute("DELETE FROM blobs WHERE blobId = 'deferblob1'");
+        });
+
         it("getEntityChangeRecords stops accumulating once the response byte cap is reached", () => {
             const sql = getSql();
             const maxId = sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes");
@@ -415,6 +480,199 @@ describe("Sync API (core)", () => {
 
             sql.execute("DELETE FROM entity_changes WHERE id BETWEEN ? AND ?", [maxId + 1, maxId + 3]);
             for (let i = 0; i < 3; i++) sql.execute("DELETE FROM options WHERE name = ?", [`cap_opt_${i}`]);
+        });
+    });
+
+    describe("getBlob (GET /api/sync/blobs/:blobId)", () => {
+        it("returns the stored content as raw bytes, and 404 for a missing or empty blob", async () => {
+            const sql = getSql();
+            const binary = new Uint8Array([ 0, 1, 2, 250, 255 ]);
+            const insert = "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')";
+            sql.execute(insert, [ "rawblobtext", "héllo" ]);
+            sql.execute(insert, [ "rawblobbin", binary ]);
+            sql.execute(insert, [ "rawblobstub", "" ]);
+
+            try {
+                const text = await api.get<unknown>("/api/sync/blobs/rawblobtext");
+                expect(text.status).toBe(200);
+                expect(text.headers["Content-Type"]).toBe("application/octet-stream");
+                expect(Buffer.from(text.body as string).toString("utf8")).toBe("héllo");
+
+                const bin = await api.get<unknown>("/api/sync/blobs/rawblobbin");
+                expect(bin.status).toBe(200);
+                expect([ ...(bin.body as Uint8Array) ]).toEqual([ ...binary ]);
+                // A blobId is the hash of its content, so it is the ETag.
+                expect(bin.headers["ETag"]).toBe("W/\"rawblobbin\"");
+
+                expect((await api.get("/api/sync/blobs/rawblobstub")).status).toBe(404);
+                expect((await api.get("/api/sync/blobs/rawblobmissing")).status).toBe(404);
+            } finally {
+                sql.execute("DELETE FROM blobs WHERE blobId IN ('rawblobtext', 'rawblobbin', 'rawblobstub')");
+            }
+        });
+
+        it("forbids compressing a PNG blob, or one whose owner is protected or unknown", async () => {
+            const sql = getSql();
+            const date = "2020-01-01 00:00:00.000Z";
+            const blobIds = [ "cmpTextNote", "cmpPdfNote", "cmpPngAttachment", "cmpJpegRevision", "cmpProtectedText", "cmpOrphan" ];
+            for (const blobId of blobIds) {
+                sql.execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'content', ?, ?)", [ blobId, date, date ]);
+            }
+            const insertNote = (noteId: string, blobId: string, mime: string, isProtected: number) => sql.execute(
+                `INSERT INTO notes (noteId, title, isProtected, type, mime, blobId, isDeleted, dateCreated, dateModified, utcDateCreated, utcDateModified)
+                 VALUES (?, 'n', ?, 'text', ?, ?, 0, ?, ?, ?, ?)`, [ noteId, isProtected, mime, blobId, date, date, date, date ]);
+            insertNote("cmpNote1", "cmpTextNote", "text/html", 0);
+            insertNote("cmpNote2", "cmpProtectedText", "text/html", 1);
+            insertNote("cmpNote3", "cmpPdfNote", "application/pdf", 0);
+            sql.execute(
+                `INSERT INTO attachments (attachmentId, ownerId, role, mime, title, blobId, dateModified, utcDateModified, isDeleted)
+                 VALUES ('cmpAttachment1', 'cmpNote1', 'image', 'image/png', 'a.png', 'cmpPngAttachment', ?, ?, 0)`, [ date, date ]);
+            sql.execute(
+                `INSERT INTO revisions (revisionId, noteId, type, mime, title, blobId, utcDateLastEdited, utcDateCreated, utcDateModified, dateLastEdited, dateCreated)
+                 VALUES ('cmpRevision1', 'cmpNote1', 'image', 'image/jpeg', 'r', 'cmpJpegRevision', ?, ?, ?, ?, ?)`, [ date, date, date, date, date ]);
+
+            try {
+                const cacheControl = async (blobId: string) => (await api.get(`/api/sync/blobs/${blobId}`)).headers["Cache-Control"];
+                expect(await cacheControl("cmpTextNote")).toBeUndefined();
+                expect(await cacheControl("cmpPdfNote")).toBeUndefined();
+                expect(await cacheControl("cmpJpegRevision")).toBeUndefined();
+                expect(await cacheControl("cmpPngAttachment")).toBe("no-transform");
+                expect(await cacheControl("cmpProtectedText")).toBe("no-transform");
+                expect(await cacheControl("cmpOrphan")).toBe("no-transform");
+            } finally {
+                sql.execute("DELETE FROM notes WHERE noteId IN ('cmpNote1', 'cmpNote2', 'cmpNote3')");
+                sql.execute("DELETE FROM attachments WHERE attachmentId = 'cmpAttachment1'");
+                sql.execute("DELETE FROM revisions WHERE revisionId = 'cmpRevision1'");
+                sql.execute(`DELETE FROM blobs WHERE blobId IN (${blobIds.map(() => "?").join(",")})`, blobIds);
+            }
+        });
+    });
+
+    describe("downloadBlobNow (POST /api/sync/download-blob/:blobId)", () => {
+        it("answers whether the download of the blob started", async () => {
+            const download = vi.spyOn(syncService, "downloadBlobNow").mockReturnValue("downloading");
+
+            const res = await api.post<{ status: string }>("/api/sync/download-blob/someBlob");
+
+            expect(res.status).toBe(200);
+            expect(res.body).toEqual({ status: "downloading" });
+            expect(download).toHaveBeenCalledWith("someBlob");
+        });
+    });
+
+    describe("getBlobSizes (POST /api/sync/blob-sizes)", () => {
+        it("returns the stored size of each blob asked for, leaving out missing and empty ones", async () => {
+            const sql = getSql();
+            const insert = "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')";
+            sql.execute(insert, [ "sizeBinary", new Uint8Array(300) ]);
+            sql.execute(insert, [ "sizeText", "x".repeat(40) ]);
+            sql.execute(insert, [ "sizeStub", "" ]);
+
+            try {
+                const res = await api.post<Record<string, number>>("/api/sync/blob-sizes", {
+                    body: { blobIds: [ "sizeBinary", "sizeText", "sizeStub", "sizeMissing" ] }
+                });
+                expect(res.status).toBe(200);
+                expect(res.body).toEqual({ sizeBinary: 300, sizeText: 40 });
+
+                expect((await api.post("/api/sync/blob-sizes", { body: { blobIds: "nope" } })).status).toBe(400);
+                expect((await api.post("/api/sync/blob-sizes")).status).toBe(400);
+            } finally {
+                sql.execute("DELETE FROM blobs WHERE blobId IN ('sizeBinary', 'sizeText', 'sizeStub')");
+            }
+        });
+    });
+
+    describe("uploadBlob (PUT /api/sync/blobs/:blobId)", () => {
+        const upload = (blobId: string, pages: number[][], requestId = "up1") => Promise.all(pages.map((page, pageIndex) => api.put<{ message: string }>(`/api/sync/blobs/${blobId}`, {
+            headers: { pageCount: String(pages.length), pageIndex: String(pageIndex), requestId },
+            body: new Uint8Array(page)
+        })));
+        const push = (blobId: string, uploadId: string | null = "up1") => api.put<{ message: string }>("/api/sync/update", {
+            headers: { pageCount: "1", pageIndex: "0" },
+            body: {
+                entities: [ { entityChange: { entityName: "blobs", entityId: blobId }, entity: { blobId, content: null }, contentEncoding: "uploaded", uploadId: uploadId ?? undefined } ],
+                instanceId: "UPLOADER"
+            }
+        });
+
+        it("applies a pushed blob with the content uploaded before it, once", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+
+            expect((await upload("upBlob", [ [ 1, 2, 3 ], [ 4, 5 ] ])).map((res) => res.status)).toEqual([ 204, 204 ]);
+            expect((await push("upBlob")).status).toBe(204);
+
+            const [ records, instanceId ] = update.mock.calls[0] ?? [];
+            expect(instanceId).toBe("UPLOADER");
+            expect([ ...(records?.[0]?.entity?.content as Uint8Array) ]).toEqual([ 1, 2, 3, 4, 5 ]);
+            expect(records?.[0]?.contentEncoding).toBeUndefined();
+
+            // The content was used up by that push.
+            const again = await push("upBlob");
+            expect(again.status).toBe(400);
+            expect(update).toHaveBeenCalledTimes(1);
+        });
+
+        it("refuses a push naming a blob whose content was not uploaded, or not completely", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+            await api.put(`/api/sync/blobs/halfBlob`, { headers: { pageCount: "2", pageIndex: "0", requestId: "up2" }, body: new Uint8Array([ 1 ]) });
+
+            for (const [ blobId, uploadId ] of [ [ "neverUploaded", "up1" ], [ "halfBlob", "up2" ], [ "unnamedUpload", null ] ] as const) {
+                const res = await push(blobId, uploadId);
+                expect(res.status).toBe(400);
+                expect(res.body.message).toContain(blobId);
+            }
+            expect(update).not.toHaveBeenCalled();
+        });
+
+        it("drops uploaded content that no push names within 20 minutes, and keeps newer content", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+            let now = Date.now();
+            vi.spyOn(Date, "now").mockImplementation(() => now);
+            await upload("staleBlob", [ [ 9 ] ], "stale");
+
+            now += 21 * 60 * 1000;
+            await upload("freshBlob", [ [ 8 ] ], "fresh");
+            cleanUpPartialRequests();
+
+            expect((await push("staleBlob", "stale")).status).toBe(400);
+            expect(update).not.toHaveBeenCalled();
+            expect((await push("freshBlob", "fresh")).status).toBe(204);
+        });
+
+        it("keeps two uploads of the same blob apart, each used by the push that names it", async () => {
+            const update = vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {});
+            const page = (requestId: string, pageIndex: number) => api.put("/api/sync/blobs/sameBlob", {
+                headers: { pageCount: "2", pageIndex: String(pageIndex), requestId }, body: new Uint8Array([ pageIndex ])
+            });
+
+            for (const [ requestId, pageIndex ] of [ [ "devA", 0 ], [ "devB", 0 ], [ "devA", 1 ], [ "devB", 1 ] ] as const) {
+                expect((await page(requestId, pageIndex)).status).toBe(204);
+            }
+            expect((await push("sameBlob", "devA")).status).toBe(204);
+            expect((await push("sameBlob", "devB")).status).toBe(204);
+            expect(update).toHaveBeenCalledTimes(2);
+
+            // An upload serves only the blob it was made for.
+            await upload("otherBlob", [ [ 7 ] ], "devC");
+            expect((await push("sameBlob", "devC")).status).toBe(400);
+        });
+
+        it("refuses a page that does not follow the previous page of the same upload", async () => {
+            const page = (pageIndex: number, requestId: string) => api.put<{ message: string }>("/api/sync/blobs/gapBlob", {
+                headers: { pageCount: "3", pageIndex: String(pageIndex), requestId }, body: new Uint8Array([ pageIndex ])
+            });
+
+            expect((await page(1, "gap1")).status).toBe(400);
+            expect((await page(0, "gap1")).status).toBe(204);
+            expect((await page(2, "gap1")).status).toBe(400);
+            expect((await page(1, "gap2")).status).toBe(400);
+            expect((await page(1, "gap1")).status).toBe(204);
+        });
+
+        it("refuses a page that is not raw bytes", async () => {
+            const res = await api.put<{ message: string }>("/api/sync/blobs/textBlob", { headers: { pageCount: "1", pageIndex: "0", requestId: "up3" }, body: "text" });
+            expect(res.status).toBe(400);
         });
     });
 

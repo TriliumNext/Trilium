@@ -76,6 +76,20 @@ describe("sync_update service (real DB)", () => {
         expect(pullSpy).not.toHaveBeenCalled();
     });
 
+    it("reads the local entity change once for each pulled change", () => {
+        const noteId = createNote();
+        const sql = getSql();
+        const queries = [ vi.spyOn(sql, "getValue"), vi.spyOn(sql, "getRow"), vi.spyOn(sql, "getRowOrNull") ];
+
+        apply([{ entityChange: buildEC({ entityId: noteId, hash: "changed", changeId: "pulledChange" }), entity: rowWith(noteId, { title: "read-once" }) }]);
+
+        const entityChangeReads = queries
+            .flatMap((spy) => spy.mock.calls.map(([ query ]) => query))
+            .filter((query) => /FROM entity_changes/.test(query));
+        expect(entityChangeReads).toHaveLength(1);
+        expect(sql.getValue("SELECT title FROM notes WHERE noteId = ?", [ noteId ])).toBe("read-once");
+    });
+
     it("applies a newer remote note, signals a pull and emits ENTITY_CHANGE_SYNCED", () => {
         const pullSpy = vi.spyOn(ws, "syncPullInProgress");
         const emitSpy = vi.spyOn(events, "emit");
@@ -219,6 +233,39 @@ describe("sync_update service (real DB)", () => {
         expect(empty === "" || (empty && Buffer.from(empty as Uint8Array).length === 0)).toBeTruthy();
     });
 
+    it("keeps the content of a blob that a sync stub of it would replace, but not one NULL content replaces", () => {
+        const blobId = "su_blob_kept";
+        const nulledBlobId = "su_blob_nulled";
+        cls.init(() => {
+            const now = dateUtils.utcNowDateTime();
+            for (const id of [ blobId, nulledBlobId ]) {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, 'full content', ?, ?)", [ id, now, now ]);
+            }
+        });
+
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId }), entity: blobRow(blobId, "") },
+            { entityChange: buildEC({ entityName: "blobs", entityId: blobId, changeId: "su_blob_kept_utf8" }), entity: blobRow(blobId, ""), contentEncoding: "utf8" },
+            { entityChange: buildEC({ entityName: "blobs", entityId: nulledBlobId }), entity: blobRow(nulledBlobId, null) }
+        ]);
+
+        expect(String(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]))).toBe("full content");
+        expect(getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ nulledBlobId ])).toBeNull();
+    });
+
+    it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {
+        const text = "\uFEFF<p>héllo</p>";
+        apply([
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_text" }), entity: blobRow("su_blob_text", text), contentEncoding: "utf8" },
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_text_empty" }), entity: blobRow("su_blob_text_empty", ""), contentEncoding: "utf8" }
+        ]);
+
+        const stored = getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_text" ]);
+        expect([ ...(stored ?? []) ]).toEqual([ ...new TextEncoder().encode(text) ]);
+        const empty = getSql().getValue("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_text_empty" ]);
+        expect(empty === "" || (empty instanceof Uint8Array && empty.length === 0)).toBe(true);
+    });
+
     it("stores distinct content for sequential blobs of different sizes (decode pool reuse must not cross-contaminate)", () => {
         // The decode pool reuses one scratch buffer across blobs on platforms with an in-place
         // decoder. A longer blob followed by a shorter one exercises the case where stale bytes
@@ -278,15 +325,19 @@ describe("sync_update service (real DB)", () => {
 
     it("stores blob content that already arrives as bytes, and decodes blobs above the pool ceiling", () => {
         const hugeBase64 = "A".repeat(44_739_244);
+        // Three bytes per character would overflow the pool by one.
+        const hugeText = "a".repeat(11_184_811);
         apply([
             { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_bytes" }), entity: { ...blobRow("su_blob_bytes", ""), content: Uint8Array.of(1, 2, 3) } as unknown as EntityRow },
-            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge" }), entity: blobRow("su_blob_huge", hugeBase64) }
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge" }), entity: blobRow("su_blob_huge", hugeBase64) },
+            { entityChange: buildEC({ entityName: "blobs", entityId: "su_blob_huge_text" }), entity: blobRow("su_blob_huge_text", hugeText), contentEncoding: "utf8" }
         ]);
 
         const bytes = getSql().getValue<Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ "su_blob_bytes" ]);
         expect(Array.from(bytes)).toEqual([ 1, 2, 3 ]);
         expect(getSql().getValue("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ "su_blob_huge" ])).toBe(33_554_433);
-        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId = 'su_blob_huge'"));
+        expect(getSql().getValue("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ "su_blob_huge_text" ])).toBe(11_184_811);
+        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId IN ('su_blob_huge', 'su_blob_huge_text')"));
     }, 60_000);
 
     it("ignores option changes that have no entity row", () => {
@@ -415,7 +466,7 @@ function requeuedSince(id: number, entityName: string, entityId: string): boolea
     return !!getSql().getValue("SELECT 1 FROM entity_changes WHERE entityName = ? AND entityId = ? AND id > ?", [entityName, entityId, id]);
 }
 
-function blobRow(blobId: string, content: string): EntityRow {
+function blobRow(blobId: string, content: string | null): EntityRow {
     const now = dateUtils.utcNowDateTime();
     return { blobId, content, dateModified: now, utcDateModified: now } as unknown as EntityRow;
 }

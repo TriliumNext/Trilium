@@ -64,8 +64,14 @@ describe("convertXournal", () => {
             `<page width="600" height="300"><background type="solid" color="#ffffffff" style="${style}"/>`
             + `<layer>${stroke("0 0")}</layer></page>`
         )).document.paper;
-        expect([ "plain", "lined", "ruled", "staves", "graph", "isograph", "dotted", "isodotted", "other" ].map(paper))
-            .toEqual([ "blank", "ruled", "ruled", "ruled", "grid", "grid", "dots", "dots", "blank" ]);
+        const styles = [
+            "plain", "lined", "ruled", "staves", "graph", "isograph", "dotted", "isodotted", "other"
+        ];
+        expect(styles.map(paper))
+            .toEqual([
+                "blank", "ruled", "ruled", "ruled", "grid", "isometric_grid",
+                "dots", "isometric_dots", "blank"
+            ]);
     });
 
     it("lays each page of the PDF under the pages on its sheet, once the PDF is attached", () => {

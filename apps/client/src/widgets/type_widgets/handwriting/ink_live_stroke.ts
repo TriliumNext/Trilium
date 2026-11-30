@@ -143,6 +143,7 @@ export default class LiveStroke {
             this.addPoints(events.length ? events : [ e ]);
             const predicted: number[] = [];
             for (const event of e.getPredictedEvents?.() ?? []) {
+                if (isLifted(stroke, event)) continue;
                 const { x, y } = this.host.toWorld(event.clientX, event.clientY);
                 predicted.push(x, y, stroke.simulatePressure ? 0.5 : event.pressure);
             }
@@ -191,6 +192,7 @@ export default class LiveStroke {
 
         const minDistance = 0.5 / this.host.getZoom();
         for (const event of events) {
+            if (isLifted(stroke, event)) continue;
             const { x, y } = this.host.toWorld(event.clientX, event.clientY);
             const length = stroke.points.length;
             if (length >= 3
@@ -329,6 +331,14 @@ export default class LiveStroke {
         ctx.fillStyle = this.host.getInkColor(stroke.color);
         ctx.fill(outlineToPath(outline));
     }
+}
+
+/**
+ * Whether `event` is a sample of a pen above the screen. Android reports a few of them, away from
+ * the tip, among the coalesced samples of the first move of a stroke.
+ */
+function isLifted(stroke: Pick<Stroke, "simulatePressure">, event: PointerEvent) {
+    return !stroke.simulatePressure && event.pressure === 0;
 }
 
 /** A rectangle of the surface in whole device pixels. */

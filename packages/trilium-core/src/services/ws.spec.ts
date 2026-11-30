@@ -7,6 +7,7 @@ import { initMessaging } from "./messaging/index.js";
 import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
+import sqlInit from "./sql_init.js";
 import dateUtils from "./utils/date.js";
 import { randomString } from "./utils/index.js";
 import ws from "./ws.js";
@@ -263,6 +264,21 @@ describe("ws service (real DB)", () => {
         expect(change("wsLiveAtt")?.entity).toMatchObject({ attachmentId: "wsLiveAtt", title: "live" });
         expect(change("wsToken")?.entity).toBeUndefined();
         expect(message.data.entityChanges.find((c) => c.entityName === "note_reordering")?.positions).toEqual({});
+    });
+
+    it("neither builds nor sends a frontend-update while the database is not initialized", () => {
+        // No page holding froca loads before the first sync has converged.
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        const getManyRows = vi.spyOn(getSql(), "getManyRows");
+
+        const before = sentAll.length;
+        cls.init(() => {
+            cls.set("entityChangeIds", [ ecIds[0] ]);
+            ws.sendTransactionEntityChangesToAllClients();
+            expect(cls.getAndClearEntityChangeIds()).toEqual([]);
+        });
+        expect(getManyRows).not.toHaveBeenCalled();
+        expect(sentAll.length).toBe(before);
     });
 
     it("swallows errors thrown while filling in a single entity change", () => {

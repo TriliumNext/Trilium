@@ -1678,8 +1678,11 @@
     "enter_workspace": "Enter workspace {{title}}"
   },
   "blob_stub": {
-    "not_synced": "This note's content is too large to sync to this device. You can open it on the sync server instead.",
-    "open_on_server": "Open on server"
+    "not_synced": "This note's content has not reached this device, and the sync server could not provide it. You can open it on the sync server instead.",
+    "open_on_server": "Open on server",
+    "downloading": "Downloading this note's content from the sync server...",
+    "download_failed": "This note's content could not be downloaded from the sync server. You can try again, or open it on the sync server instead.",
+    "try_again": "Try again"
   },
   "file": {
     "file_preview_not_available": "File preview is not available for this file format.",
@@ -2251,10 +2254,10 @@
     "saturday": "Saturday",
     "sunday": "Sunday",
     "first-week-of-the-year": "First week of the year",
-    "first-week-contains-first-day": "First week contains first day of the year",
-    "first-week-contains-first-thursday": "First week contains first Thursday (ISO 8601)",
-    "first-week-has-minimum-days": "First week has minimum days",
-    "min-days-in-first-week": "Minimum days in first week",
+    "first-week-contains-first-day": "The week that contains January 1",
+    "first-week-contains-first-thursday": "The first week with at least 4 days in the new year (ISO 8601 when weeks start on Monday)",
+    "first-week-has-minimum-days": "The first week with at least a chosen number of days in the new year",
+    "min-days-in-first-week": "Minimum days in the new year",
     "first-week-warning": "Changing this may cause duplicates with existing Week Notes.",
     "formatting-locale": "Date & number format",
     "formatting-locale-auto": "Based on the application's language",
@@ -4394,6 +4397,8 @@
     "paper_ruled": "Ruled",
     "paper_grid": "Grid",
     "paper_dots": "Dots",
+    "paper_isometric_grid": "Isometric grid",
+    "paper_isometric_dots": "Isometric dots",
     "paper_blank": "Blank",
     "thicker": "Thicker",
     "thinner": "Thinner",

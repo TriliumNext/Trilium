@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import { EventEmitter } from "node:events";
+import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = (e: any) => void;
@@ -22,6 +23,10 @@ interface FakeRequest {
     triggerError(err: any): void;
     triggerAbort(err: any): void;
     triggerResponse(response: FakeResponse): void;
+    triggerFinish(): void;
+    /** How often the provider aborted the request. */
+    aborted: number;
+    abort(): void;
 }
 
 /**
@@ -82,7 +87,12 @@ const { state, fakeHttp, fakeHttps, makeResponse, HttpProxyAgent, HttpsProxyAgen
                 },
                 triggerError: (err) => handlers["error"]?.(err),
                 triggerAbort: (err) => handlers["abort"]?.(err),
-                triggerResponse: (response) => handlers["response"]?.(response)
+                triggerResponse: (response) => handlers["response"]?.(response),
+                triggerFinish: () => handlers["finish"]?.(undefined),
+                aborted: 0,
+                abort() {
+                    req.aborted++;
+                }
             };
             state.requests.push(req);
             return req;
@@ -182,6 +192,39 @@ describe("NodeRequestProvider.exec", () => {
         expect(sent.cache).toBe("no-store");
     });
 
+    it("reports the request as sent once it has been written, not when it is ended", async () => {
+        const onSent = vi.fn();
+        let ended = 0;
+        state.onEnd = () => { ended++; };
+        const result = provider.exec<{ ok: boolean }>(baseOpts({ onSent }));
+        await vi.waitFor(() => expect(ended).toBe(1));
+        const [ req ] = state.requests;
+        expect(onSent).not.toHaveBeenCalled();
+
+        req.triggerFinish();
+        expect(onSent).toHaveBeenCalledTimes(1);
+
+        const res = makeResponse(200, "OK");
+        req.triggerResponse(res);
+        res.emitData(Buffer.from('{"ok":true}'));
+        res.emitEnd();
+        await expect(result).resolves.toEqual({ ok: true });
+    });
+
+    it("sends a byte body as is, as application/octet-stream, on any page", async () => {
+        state.onEnd = (req) => {
+            const res = makeResponse(204, "No Content");
+            req.triggerResponse(res);
+            res.emitEnd();
+        };
+
+        await provider.exec(baseOpts({ method: "PUT", body: new Uint8Array([ 1, 2, 255 ]), paging: { pageIndex: 1, pageCount: 3, requestId: "r1" } }));
+
+        const [ req ] = state.requests;
+        expect(req.opts.headers["Content-Type"]).toBe("application/octet-stream");
+        expect([ ...(req.endPayload as unknown as Uint8Array) ]).toEqual([ 1, 2, 255 ]);
+    });
+
     it("selects the https client based on the URL scheme", async () => {
         state.onEnd = (req) => {
             const res = makeResponse(204, "No Content");
@@ -263,6 +306,177 @@ describe("NodeRequestProvider.exec", () => {
 
         await expect(provider.exec(baseOpts())).rejects.toThrow(/failed/);
         expect(getLogMock.error).toHaveBeenCalled();
+    });
+
+    it("asks for brotli or gzip and decodes either, for JSON and for bytes", async () => {
+        const json = Buffer.from(JSON.stringify({ hello: "x".repeat(2000) }));
+        const binary = Buffer.from([ 0, 255, 1, 254 ]);
+        const answer = (encoding: string, body: Buffer) => {
+            state.onEnd = (req) => {
+                const res = makeResponse(200, "OK", { "content-encoding": encoding });
+                req.triggerResponse(res);
+                res.emitData(body);
+                res.emitEnd();
+            };
+        };
+
+        answer("br", zlib.brotliCompressSync(json));
+        expect(await provider.exec(baseOpts())).toEqual({ hello: "x".repeat(2000) });
+        expect((fakeHttp.request.mock.calls[0][0] as any).headers["Accept-Encoding"]).toBe("br, gzip");
+
+        answer("gzip", zlib.gzipSync(json));
+        expect(await provider.exec(baseOpts())).toEqual({ hello: "x".repeat(2000) });
+
+        answer("br", zlib.brotliCompressSync(binary));
+        expect([ ...await provider.exec<Uint8Array>(baseOpts({ responseType: "bytes" })) ]).toEqual([ ...binary ]);
+
+        answer("compress", json);
+        await expect(provider.exec(baseOpts())).rejects.toThrow(/Unsupported Content-Encoding 'compress'/);
+    });
+
+    it("leaves the body to a client that decodes it itself, and asks for no encoding", async () => {
+        class DecodingProvider extends NodeRequestProvider {
+            protected override decodesContentEncoding() {
+                return true;
+            }
+        }
+        state.onEnd = (req) => {
+            const res = makeResponse(200, "OK", { "content-encoding": "br" });
+            req.triggerResponse(res);
+            res.emitData(Buffer.from('{"decoded":true}'));
+            res.emitEnd();
+        };
+
+        expect(await new DecodingProvider().exec(baseOpts())).toEqual({ decoded: true });
+        expect((fakeHttp.request.mock.calls[0][0] as any).headers).not.toHaveProperty("Accept-Encoding");
+    });
+
+    it("decompresses the body on the thread pool as it arrives, and rejects a corrupt one", async () => {
+        const json = Buffer.from(JSON.stringify({ hello: "x".repeat(20_000) }));
+        const answer = (encoding: string, body: Buffer) => {
+            state.onEnd = (req) => {
+                const res = makeResponse(200, "OK", { "content-encoding": encoding });
+                req.triggerResponse(res);
+                const third = Math.ceil(body.length / 3);
+                for (let start = 0; start < body.length; start += third) {
+                    res.emitData(body.subarray(start, start + third));
+                }
+                res.emitEnd();
+            };
+        };
+        const syncDecoders = [ vi.spyOn(zlib, "brotliDecompressSync"), vi.spyOn(zlib, "gunzipSync"), vi.spyOn(zlib, "inflateSync") ];
+
+        for (const [ encoding, body ] of [ [ "br", zlib.brotliCompressSync(json) ], [ "gzip", zlib.gzipSync(json) ], [ "deflate", zlib.deflateSync(json) ] ] as const) {
+            answer(encoding, body);
+            expect(await provider.exec(baseOpts())).toEqual({ hello: "x".repeat(20_000) });
+        }
+        for (const decoder of syncDecoders) {
+            expect(decoder).not.toHaveBeenCalled();
+        }
+
+        answer("br", Buffer.from("not brotli"));
+        await expect(provider.exec(baseOpts())).rejects.toThrow(/^Request to GET http:\/\/sync\.example\.com:8080\/api\/sync failed/);
+    });
+
+    it("resolves raw bytes for 200 and null for 404 in bytes mode, and still rejects other statuses", async () => {
+        const answer = (status: number, message: string, body: Buffer) => {
+            state.onEnd = (req) => {
+                const res = makeResponse(status, message);
+                req.triggerResponse(res);
+                res.emitData(body.subarray(0, 2));
+                res.emitData(body.subarray(2));
+                res.emitEnd();
+            };
+        };
+
+        answer(200, "OK", Buffer.from([ 0, 255, 123, 34 ]));
+        const bytes = await provider.exec<Uint8Array>(baseOpts({ responseType: "bytes" }));
+        expect([ ...bytes ]).toEqual([ 0, 255, 123, 34 ]);
+
+        answer(404, "Not Found", Buffer.from("missing"));
+        expect(await provider.exec(baseOpts({ responseType: "bytes" }))).toBeNull();
+
+        answer(500, "Internal Server Error", Buffer.from('{"message":"boom"}'));
+        await expect(provider.exec(baseOpts({ responseType: "bytes" }))).rejects.toThrow(/500 Internal Server Error boom/);
+    });
+
+    it("rejects an unwanted status with a RequestStatusError that carries it", async () => {
+        state.onEnd = (req) => {
+            const res = makeResponse(502, "Bad Gateway");
+            req.triggerResponse(res);
+            res.emitData(Buffer.from('{"message":"upstream down"}'));
+            res.emitEnd();
+        };
+
+        await expect(provider.exec(baseOpts({ responseType: "bytes" }))).rejects.toMatchObject({
+            name: "RequestStatusError",
+            status: 502,
+            message: expect.stringMatching(/502 Bad Gateway upstream down/)
+        });
+    });
+
+    describe("idleTimeout", () => {
+        beforeEach(() => vi.useFakeTimers());
+        afterEach(() => vi.useRealTimers());
+
+        it("lets a body take longer than the idle timeout while data keeps arriving", async () => {
+            let res: FakeResponse | undefined;
+            state.onEnd = (req) => {
+                res = makeResponse(200, "OK");
+                req.triggerResponse(res);
+            };
+
+            const promise = provider.exec<Uint8Array>(baseOpts({ responseType: "bytes", idleTimeout: 1000 }));
+            await vi.advanceTimersByTimeAsync(0);
+            for (const byte of [ 1, 2, 3 ]) {
+                await vi.advanceTimersByTimeAsync(900);
+                res?.emitData(Buffer.from([ byte ]));
+            }
+            res?.emitEnd();
+
+            expect([ ...await promise ]).toEqual([ 1, 2, 3 ]);
+            expect(state.requests[0].aborted).toBe(0);
+        });
+
+        it("rejects with a RequestStallError and tears the request down once the body stops arriving", async () => {
+            let res: FakeResponse | undefined;
+            state.onEnd = (req) => {
+                res = makeResponse(200, "OK");
+                req.triggerResponse(res);
+            };
+
+            const promise = provider.exec(baseOpts({ responseType: "bytes", idleTimeout: 1000 }));
+            const rejection = expect(promise).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(500);
+            res?.emitData(Buffer.from([ 1 ]));
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+            expect(state.requests[0].aborted).toBe(1);
+        });
+
+        it("counts the wait for the response headers as a stall too", async () => {
+            state.onEnd = () => {};
+
+            const promise = provider.exec(baseOpts({ idleTimeout: 1000 }));
+            const rejection = expect(promise).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+            expect(state.requests[0].aborted).toBe(1);
+        });
+
+        it("destroys a stalled request that has no abort(), as Node's ClientRequest prefers", async () => {
+            const destroy = vi.fn();
+            state.onEnd = (req) => Object.assign(req, { abort: undefined, destroy });
+
+            const promise = provider.exec(baseOpts({ idleTimeout: 1000 }));
+            const rejection = expect(promise).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+            expect(destroy).toHaveBeenCalledOnce();
+        });
     });
 
     it("rejects non-2xx responses using the JSON error message", async () => {

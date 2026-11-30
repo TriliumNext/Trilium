@@ -6,6 +6,7 @@ import { getLog } from "./log.js";
 import protectedSessionService from "./protected_session.js";
 import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
+import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
@@ -176,6 +177,12 @@ function buildFrontendUpdateMessage(entityChangeIds: number[]): WebSocketMessage
 function sendTransactionEntityChangesToAllClients() {
     if (messagingProvider) {
         const entityChangeIds = cls.getAndClearEntityChangeIds();
+        // No page holding froca loads before the first sync has converged, and one that loads
+        // afterwards reads the database, so an initial sync builds no update for each pulled chunk.
+        if (entityChangeIds.length > 0 && !sqlInit.isDbInitialized()) {
+            return;
+        }
+
         const message = buildFrontendUpdateMessage(entityChangeIds);
 
         if (message) {

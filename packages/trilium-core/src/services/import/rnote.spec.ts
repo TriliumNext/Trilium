@@ -85,8 +85,9 @@ describe("convertRnote", () => {
         const paper = (pattern: unknown) => convert(rnote(
             [ brush([ [ 0, 0, 1 ] ]) ], undefined, { document: { config: { background: { pattern } } } }
         )).document.paper;
-        expect([ "none", "lines", "dots", "isometric_grid", undefined ].map(paper))
-            .toEqual([ "blank", "ruled", "dots", "grid", "blank" ]);
+        expect([ "none", "lines", "dots", "isometric_grid", "isometric_dots", undefined ]
+            .map(paper))
+            .toEqual([ "blank", "ruled", "dots", "isometric_grid", "isometric_dots", "blank" ]);
         // RNote also saves the background next to the layout, outside a `config`.
         const unwrapped = (pattern: string) => convert(rnote(
             [ brush([ [ 0, 0, 1 ] ]) ], undefined, { document: { background: { pattern }, layout: "continuous_vertical" } }
