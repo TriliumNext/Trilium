@@ -350,16 +350,21 @@ function browserPaste(
     };
 }
 
-async function pasteFromClipboard(
+/**
+ * Pastes the clipboard `read` returns at the selection of `editor`, or, without one, types its
+ * text into the editable around `element`.
+ */
+export async function pasteFromClipboard(
     editor: CKTextEditor | null,
     element: Element | null | undefined,
-    asPlainText: boolean
+    asPlainText: boolean,
+    read: () => Promise<{ html: string; text: string }> = readClipboard
 ) {
     // Pinned before the read, which can wait on a permission prompt, so the paste lands where the
     // menu was opened.
     const pasteTarget = editor?.capturePasteTarget();
     try {
-        const { html, text } = await readClipboard();
+        const { html, text } = await read();
 
         // The editor's clipboard pipeline, so a paste lands the way a native one does — a table
         // pasted into a multi-cell selection merges into it.
