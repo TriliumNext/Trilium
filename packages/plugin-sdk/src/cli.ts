@@ -8,7 +8,8 @@ import { bundle, readManifest } from "./bundle.ts";
 
 const USAGE = `Usage: trilium-plugin <command> [plugin directory]
 
-  lint   Checks the manifest and, if the plugin has a tsconfig.json, its types.
+  lint   Checks the manifest and, if the plugin has a tsconfig.json, its types
+         with the plugin's own TypeScript.
   build  Writes dist/<id>-<version>.triliumplugin.
   dev    Starts a Trilium instance of its own, with no login, that holds the plugin.
          Reinstalls the plugin and reloads the app on every change. The instance
@@ -50,7 +51,13 @@ switch (command) {
 function lint() {
     const manifest = readManifest(pluginDir);
     if (existsSync(join(pluginDir, "tsconfig.json"))) {
-        const { status } = spawnSync("tsc", [ "--noEmit", "-p", pluginDir ], { stdio: "inherit", shell: true });
+        const tsc = join(pluginDir, "node_modules/typescript/bin/tsc");
+        if (!existsSync(tsc)) {
+            console.error("The plugin has a tsconfig.json but no TypeScript to check it with. Add 'typescript' to its devDependencies.");
+            process.exit(1);
+        }
+
+        const { status } = spawnSync(process.execPath, [ tsc, "--noEmit", "-p", pluginDir ], { stdio: "inherit" });
         if (status !== 0) {
             process.exit(status ?? 1);
         }
