@@ -327,14 +327,15 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
 - The specs share one instance and one set of open tabs, so they run in one worker. Each spec
   creates the notes it needs.
 - The plugin's `tsconfig.json` includes `e2e`, so `lint` typechecks the specs.
-- `../trilium-plugin-music-sheet/e2e` is the reference. Sound is not tested: playback
+- `../trilium-plugin-music-sheet/music-sheet/e2e` is the reference. Sound is not tested: playback
   downloads a soundfont.
 - The examples in `packages/plugin-sdk/examples` have no specs yet.
 
 ## A plugin in its own repository
 
-`../trilium-plugin-music-sheet` is the reference. Its `package.json` depends on the SDK through
-`"@triliumnext/plugin-sdk": "link:../Notes/packages/plugin-sdk"`, which provides the
+`../trilium-plugin-music-sheet` is the reference: a pnpm workspace with one plugin per directory
+(`music-sheet`, `drawio`), each run from its own directory. A plugin's `package.json` depends on the SDK through
+`"@triliumnext/plugin-sdk": "link:../../Notes/packages/plugin-sdk"`, which provides the
 `trilium-plugin` command, the API types and the schema path. Its `tsconfig.json` extends
 `@triliumnext/plugin-sdk/tsconfig.plugin.json`, which sets up JSX, and it has `typescript` as a
 dev dependency. `pnpm dev`, `pnpm build`, `pnpm lint` and `pnpm test` then work there. A library is added with `pnpm add` and an `import`; the build
