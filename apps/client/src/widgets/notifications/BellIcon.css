@@ -8,6 +8,8 @@
     width: 1em;
     height: 1em;
     fill: currentColor;
+    /* The shake swings the slash of the silent bell past the box. */
+    overflow: visible;
 
     .bell-icon-fill {
         /* The visible interior spans 5 to 17 units of the view box. */
@@ -24,12 +26,12 @@
 
     .bell-icon-fill,
     .bell-icon-body {
-        --bell-icon-swing-angle: 5deg;
+        --bell-icon-swing-angle: 8deg;
     }
 
     .bell-icon-clapper {
-        /* The swings stay within 8° of each other, so the clapper clears the rim and the slash. */
-        --bell-icon-swing-angle: -3deg;
+        /* At each turn the clapper is 12° from the bell and touches the rim. */
+        --bell-icon-swing-angle: -4deg;
     }
 
     &.is-shaking :is(.bell-icon-fill, .bell-icon-body, .bell-icon-clapper) {
