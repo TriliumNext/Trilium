@@ -1,0 +1,15 @@
+{
+  "name": "trilium-plugin-music-sheet",
+  "version": "0.0.1",
+  "description": "A Trilium note type that displays sheet music written in ABC notation.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "trilium-plugin dev",
+    "build": "trilium-plugin build",
+    "lint": "trilium-plugin lint"
+  },
+  "devDependencies": {
+    "@triliumnext/plugin-sdk": "link:../packages/plugin-sdk"
+  }
+}

@@ -1,0 +1,10 @@
+lockfileVersion: '6.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+devDependencies:
+  '@triliumnext/plugin-sdk':
+    specifier: link:../packages/plugin-sdk
+    version: link:../packages/plugin-sdk

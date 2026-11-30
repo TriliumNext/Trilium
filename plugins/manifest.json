@@ -1,0 +1,14 @@
+{
+    "$schema": "./node_modules/@triliumnext/plugin-sdk/manifest.schema.json",
+    "id": "music_sheet",
+    "name": "Music Sheet",
+    "version": "0.0.1",
+    "apiVersion": 1,
+    "noteTypes": [
+        {
+            "mime": "text/vnd.abc",
+            "title": "Music Sheet",
+            "icon": "bx-music"
+        }
+    ]
+}
