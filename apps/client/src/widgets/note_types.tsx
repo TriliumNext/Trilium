@@ -69,7 +69,8 @@ export const TYPE_MAPPINGS: Record<ExtendedNoteType, NoteTypeMapping> = {
     },
     unsupported: {
         view: () => import("./type_widgets/Plugin").then(({ Unsupported }) => Unsupported),
-        className: "note-detail-unsupported"
+        className: "note-detail-unsupported",
+        isFullHeight: true
     },
     book: {
         view: () => import("./type_widgets/Book"),

@@ -53,24 +53,29 @@ describe("loadPlugins", () => {
         expect(logged.mock.calls).toEqual([ [ "Plugin 'broken' failed to load", expect.any(Error) ] ]);
     });
 
-    it("registers the note types a plugin exports, and reports one it does not", async () => {
+    it("registers the note types a plugin exports, and logs one it does not without failing the plugin", async () => {
         const scriptOf = install([
             { id: "provider", noteTypes: [ { mime: MIME, title: "<b>Example</b>" } ] },
-            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten" } ] }
+            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten" }, { mime: "application/x-kept", title: "Kept" } ] }
         ]);
         const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-        vi.spyOn(toastService, "showError").mockImplementation(() => {});
+        const showError = vi.spyOn(toastService, "showError").mockImplementation(() => {});
         vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
         const noteType = { mount() {} };
-        const importModule = async (url: string) => (await scriptOf(url) === "provider" ? { noteTypes: { [MIME]: noteType } } : {});
+        const kept = { mount() {} };
+        const importModule = async (url: string) => (await scriptOf(url) === "provider"
+            ? { noteTypes: { [MIME]: noteType } }
+            : { noteTypes: { "application/x-kept": kept } });
 
         await loadPlugins(importModule);
         expect(await getPluginNoteType(MIME)).toBe(noteType);
         expect(await getPluginNoteType("application/x-forgotten")).toBeUndefined();
-        expect(logged.mock.calls.map(([ message ]) => message)).toEqual([ "Plugin 'forgetful' failed to load" ]);
+        expect(await getPluginNoteType("application/x-kept")).toBe(kept);
+        expect(logged.mock.calls).toEqual([ [ expect.stringContaining("'forgetful' lists 'application/x-forgotten'") ] ]);
+        expect(showError).not.toHaveBeenCalled();
 
         const mapping = { type: "plugin" as const, mime: MIME, title: "<b>Example</b>", icon: "bx-plug", static: true };
-        expect(pluginNoteTypeMappings).toEqual([ mapping ]);
+        expect(pluginNoteTypeMappings).toEqual([ mapping, expect.objectContaining({ mime: "application/x-kept" }) ]);
         expect(findNoteTypeMapping("plugin", MIME)).toEqual(mapping);
         expect(findNoteTypeMapping("plugin", "application/x-missing")?.reserved).toBe(true);
         expect(isCurrentNoteType(mapping, { type: "plugin", mime: MIME } as FNote)).toBe(true);

@@ -25,7 +25,7 @@ export default function Plugin({ note }: TypeWidgetProps) {
                 dispose = noteType?.mount(container);
             }
         }).catch((e) => {
-            console.error(`The plugin note type '${mime}' failed to display note '${noteId}'`, e);
+            console.error(`The plugin for '${mime}' failed to display note '${noteId}'`, e);
             toastService.showError(t("plugins.note-type-error", { mime, message: e instanceof Error ? e.message : String(e) }));
         });
 
@@ -48,5 +48,5 @@ export function Unsupported({ note }: TypeWidgetProps) {
         ? t("unsupported_note.missing-plugin", { mime: note.mime })
         : t("unsupported_note.unknown-type", { type: note.type });
 
-    return <NoItems className="note-detail-unsupported" icon="bx bx-plug" text={text} />;
+    return <NoItems className="note-detail-unsupported" icon="bx bx-unlink" text={text} />;
 }

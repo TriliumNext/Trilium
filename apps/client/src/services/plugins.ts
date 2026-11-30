@@ -51,7 +51,8 @@ async function importPlugins(importModule: (url: string) => Promise<unknown>) {
             for (const { mime, title, icon } of manifest.noteTypes ?? []) {
                 const noteType = module?.noteTypes?.[mime];
                 if (typeof noteType?.mount !== "function") {
-                    throw new Error(`The entry script exports no note type '${mime}'.`);
+                    console.error(`Plugin '${manifest.id}' lists '${mime}' in its manifest, but its entry script exports no note type for it.`);
+                    continue;
                 }
                 noteTypes.set(mime, noteType);
                 pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-plug", static: true });
