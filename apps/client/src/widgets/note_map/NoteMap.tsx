@@ -3,7 +3,7 @@ import "./NoteMap.css";
 import { LINK_MAP_DEPTHS, toLinkMapDepth } from "@triliumnext/commons/src/lib/server_api.js";
 import ForceGraph from "force-graph";
 import { RefObject } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
 import type NoteContext from "../../components/note_context";
@@ -193,10 +193,15 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         graphRef.current.graphData(notesAndRelationsRef.current);
     }, [ linkDistance, mapType ]);
 
-    // React to container size
-    useEffect(() => {
+    // Setting the canvas size clears it, and Firefox can paint it blank before the graph's next
+    // animation frame. `resumeAnimation()` redraws at once, and the layout effect runs before paint.
+    useLayoutEffect(() => {
         if (!containerSize || !graphRef.current) return;
-        graphRef.current.width(containerSize.width).height(containerSize.height);
+        graphRef.current
+            .pauseAnimation()
+            .width(containerSize.width)
+            .height(containerSize.height)
+            .resumeAnimation();
     }, [ containerSize?.width, containerSize?.height, mapType ]);
 
     // Fixing nodes when dragged.

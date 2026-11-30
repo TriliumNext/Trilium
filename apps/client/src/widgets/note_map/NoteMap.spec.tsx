@@ -16,12 +16,20 @@ import { loadNotesAndRelations } from "./data";
 import NoteMap from "./NoteMap";
 import { setupRendering } from "./rendering";
 
-/** The data each graph built so far was given, in the order the graphs were built. */
-const { graphDataCalls } = vi.hoisted(() => ({ graphDataCalls: [] as unknown[][] }));
+/**
+ * The data each graph built so far was given, in the order the graphs were built, the names of the
+ * other graph methods called, in order, and the setter of the size the map is measured at.
+ */
+const { graphDataCalls, graphCalls, sizeControl } = vi.hoisted(() => ({
+    graphDataCalls: [] as unknown[][],
+    graphCalls: [] as string[],
+    sizeControl: { set: undefined as ((size: DOMRect) => void) | undefined }
+}));
 
 vi.mock("force-graph", () => ({
     // Every setter of the graph returns the graph, so a proxy that answers each with itself stands
-    // in for the whole chainable API. `graphData()` records what the graph is given to draw.
+    // in for the whole chainable API. `graphData()` records what the graph is given to draw, and
+    // every other method its name.
     default: class {
         constructor() {
             const received: unknown[] = [];
@@ -34,7 +42,11 @@ vi.mock("force-graph", () => ({
                             return graph;
                         };
                     }
-                    return key in target ? Reflect.get(target, key) : () => graph;
+                    if (key in target) return Reflect.get(target, key);
+                    return () => {
+                        graphCalls.push(String(key));
+                        return graph;
+                    };
                 }
             });
             return graph;
@@ -42,6 +54,17 @@ vi.mock("force-graph", () => ({
     }
 }));
 vi.mock("./data", () => ({ loadNotesAndRelations: vi.fn() }));
+vi.mock("../react/hooks/dom", async (importOriginal) => {
+    const { useState } = await import("preact/hooks");
+    return {
+        ...await importOriginal<object>(),
+        useElementSize: () => {
+            const [ size, setSize ] = useState<DOMRect | undefined>(undefined);
+            sizeControl.set = setSize;
+            return size;
+        }
+    };
+});
 // i18next is never initialized for these tests, so each string is its key and its parameters.
 vi.mock("../../services/i18n", () => ({
     t: (key: string, params?: Record<string, unknown>) =>
@@ -63,6 +86,7 @@ describe("NoteMap", () => {
     afterEach(() => {
         vi.mocked(setupRendering).mockClear();
         graphDataCalls.length = 0;
+        graphCalls.length = 0;
         vi.restoreAllMocks();
     });
 
@@ -136,6 +160,15 @@ describe("NoteMap", () => {
         });
         expect(await openNoteLimitToggle(container)).toBeDefined();
         expect(findMenuItem("note_map.depth")).toBeUndefined();
+    });
+
+    it("redraws the map in the same task that resizes its canvas", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        await renderMap({ id: "resizedMap", title: "Map", type: "noteMap" });
+        graphCalls.length = 0;
+
+        act(() => sizeControl.set?.(DOMRect.fromRect({ width: 500, height: 400 })));
+        expect(graphCalls).toEqual([ "pauseAnimation", "width", "height", "resumeAnimation" ]);
     });
 
     it("draws the map once a lower depth brings it under the limit", async () => {
