@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NoteMapNodeObject, NotesAndRelationsData } from "./data";
 import {
     createFade,
+    createGesturePause,
     CssData,
     getArrowOutline,
     getArrowChevron,
@@ -369,6 +370,47 @@ describe("createFade", () => {
         hovered = false;
         atTime(10_080);
         expect(fade.get("other")).toBeCloseTo(-0.5);
+    });
+});
+
+describe("createGesturePause", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("pauses once for a gesture and resumes a while after it has ended", () => {
+        vi.useFakeTimers();
+        const pause = vi.fn();
+        const resume = vi.fn();
+        const gesture = createGesturePause({ pause, resume });
+
+        // The end of a gesture that never moved the view, as a click is, resumes nothing.
+        gesture.ended();
+        vi.advanceTimersByTime(1000);
+        expect(resume).not.toHaveBeenCalled();
+
+        gesture.moved();
+        gesture.moved();
+        expect(pause).toHaveBeenCalledTimes(1);
+
+        // An animated zoom ends and starts again on every frame, which keeps it paused.
+        gesture.ended();
+        vi.advanceTimersByTime(100);
+        gesture.moved();
+        vi.advanceTimersByTime(1000);
+        expect(resume).not.toHaveBeenCalled();
+        expect(pause).toHaveBeenCalledTimes(1);
+
+        gesture.ended();
+        vi.advanceTimersByTime(149);
+        expect(resume).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(resume).toHaveBeenCalledTimes(1);
+
+        // Stopped before the delay has run out, it does not resume.
+        gesture.moved();
+        gesture.ended();
+        gesture.stop();
+        vi.advanceTimersByTime(1000);
+        expect(resume).toHaveBeenCalledTimes(1);
     });
 });
 

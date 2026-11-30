@@ -38,6 +38,9 @@ const DIMMED_ALPHA = 0.15;
 /** How long the map takes to answer the pointer coming to rest on a note, or leaving one. */
 const HOVER_FADE_MS = 160;
 
+/** How long after a pan or a zoom has ended the note under the pointer is looked for again. */
+const POINTER_RESUME_MS = 150;
+
 /** What a relation is drawn with, and what one of the hovered note's own grows to. */
 const LINK_WIDTH = 0.4;
 const HIGHLIGHT_LINK_WIDTH = 3;
@@ -504,6 +507,23 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         }
     }
 
+    // The graph finds the note under the pointer on a second, hidden canvas, which it repaints
+    // with every note and relation while the view moves. That stalls a pan or a zoom of a large map
+    // several times a second, so it is switched off for the length of the gesture.
+    const gesture = createGesturePause({
+        pause: () => graph.enablePointerInteraction(false),
+        resume: () => {
+            // The graph forgot what was hovered without saying so, and says so again on the next
+            // frame if the pointer is still on it. That frame also repaints the hidden canvas.
+            if (hoverNode) {
+                setHoveredNode(null);
+            }
+            graph.enablePointerInteraction(true);
+            keepPaintingThroughFade();
+        }
+    });
+    graph.onZoomEnd(() => gesture.ended());
+
     graph
         .d3AlphaDecay(0.01)
         .d3VelocityDecay(0.08)
@@ -535,6 +555,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         .nodeLabel((node) => getTooltip(node))
         .onZoom((zoom) => {
             zoomLevel = zoom.k;
+            gesture.moved();
             onZoom?.(zoom.k);
         });
 
@@ -586,6 +607,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         teardown() {
             clearTimeout(fadeTimer);
             framing.stop();
+            gesture.stop();
         }
     };
 }
@@ -912,6 +934,42 @@ export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number
     }
 
     ctx.closePath();
+}
+
+/**
+ * Calls `pause` when a gesture first moves the view and `resume` once no gesture has moved it for
+ * `POINTER_RESUME_MS` after one ended. An animated zoom ends and starts on every frame, and the
+ * delay keeps it one pause.
+ */
+export function createGesturePause({ pause, resume }: { pause: () => void; resume: () => void }) {
+    let paused = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    return {
+        /** To call whenever the view is moved. */
+        moved() {
+            clearTimeout(timer);
+            if (!paused) {
+                paused = true;
+                pause();
+            }
+        },
+        /** To call when a gesture ends, whether or not it moved the view. */
+        ended() {
+            if (!paused) {
+                return;
+            }
+
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                paused = false;
+                resume();
+            }, POINTER_RESUME_MS);
+        },
+        stop() {
+            clearTimeout(timer);
+        }
+    };
 }
 
 /**
