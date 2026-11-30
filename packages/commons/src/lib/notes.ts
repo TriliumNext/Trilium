@@ -11,7 +11,7 @@ export const NOTE_TYPE_ICONS = {
     file: "bx bx-file",
     image: "bx bx-image",
     code: "bx bx-code",
-    render: "bx bx-extension",
+    render: "bx bx-detail",
     search: "bx bx-file-find",
     relationMap: "bx bx-shape-polygon",
     book: "bx bx-book",

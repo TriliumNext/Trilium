@@ -56,7 +56,7 @@ export const NOTE_TYPES: NoteTypeMapping[] = [
 
     // Misc note types
     { type: "llmChat", mime: "application/json", title: t("note_types.llm-chat"), icon: "bx-message-square-dots" },
-    { type: "render", mime: "", title: t("note_types.render-note"), icon: "bx-extension" },
+    { type: "render", mime: "", title: t("note_types.render-note"), icon: "bx-detail" },
     { type: "search", title: t("note_types.saved-search"), icon: "bx-file-find", static: true },
     { type: "webView", mime: "", title: t("note_types.web-view"), icon: "bx-globe-alt" },
 

@@ -244,7 +244,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     <ConvertToHandwriting note={note} />}
                 {note.type === "file" && note.mime === "application/pdf" && isContentAvailable && !isInOptionsOrHelp &&
                     <AnnotatePdf note={note} />}
-                {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-extension" text={t("note_actions.re_render_note")}
+                {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-detail" text={t("note_actions.re_render_note")}
                 />}
 
                 {hasCollectionProperties && <CommandItem icon="bx bx-cog"
