@@ -243,7 +243,9 @@ it and the script implements it:
   for it too, or it shows the default `bx-extension` icon until its next refresh.
 - **A plugin note shows the icon of its manifest entry.** `FNote.getIcon()` passes it to
   `getNoteIcon()` as `pluginIcon`, which ranks it after an `#iconClass` label and the workspace
-  icon. A note whose plugin is not installed, and the server, fall back to `bx-extension`.
+  icon. On the server, `BNote.getIcon()` and `SNote.getIcon()` pass the same icon, which
+  `getPluginNoteTypeIcon()` in core `plugins.ts` reads from the manifests, so shared pages and
+  exports show it too. A note whose plugin is not installed falls back to `bx-extension`.
 - **A plugin that provides note types is imported the first time one of its notes is
   displayed**, by `getPluginNoteType()`, which `getExtendedWidgetType()` calls. A plugin can
   therefore bundle a large library at no cost to startup.

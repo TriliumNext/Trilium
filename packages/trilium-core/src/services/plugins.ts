@@ -86,6 +86,32 @@ export function getInstalledPlugins(): InstalledPlugin[] {
     return plugins;
 }
 
+/**
+ * The icon classes that an installed plugin gives to notes of type `plugin` and the given MIME
+ * type, if a manifest names one. A note entity reads it for every plugin note it gives an icon to,
+ * so the manifests are parsed once and again only after a plugin is installed or changed.
+ */
+export function getPluginNoteTypeIcon(mime: string) {
+    const pluginNotes = becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? [];
+    const version = pluginNotes.map((note) => `${note.noteId}:${note.blobId}`).join(",");
+    if (noteTypeIcons?.version !== version) {
+        const icons = new Map<string, string>();
+        for (const note of pluginNotes) {
+            try {
+                for (const { mime, icon } of parsePluginManifest(JSON.parse(String(note.getContent()))).noteTypes ?? []) {
+                    if (icon) icons.set(mime, `bx ${icon}`);
+                }
+            } catch {
+                // The note does not hold a valid manifest, so it is not a plugin.
+            }
+        }
+        noteTypeIcons = { version, icons };
+    }
+    return noteTypeIcons.icons.get(mime);
+}
+
+let noteTypeIcons: { version: string, icons: Map<string, string> } | undefined;
+
 function readManifest(file: Uint8Array | undefined) {
     if (!file) {
         throw new ValidationError(`The plugin package has no '${PLUGIN_MANIFEST_FILE}'.`);

@@ -7,7 +7,8 @@ import { CoreApiTester } from "../test/api_tester";
 import { getContext } from "./context.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import { getPlatform } from "./platform.js";
-import { installPlugin } from "./plugins.js";
+import noteService from "./notes.js";
+import { getPluginNoteTypeIcon, installPlugin } from "./plugins.js";
 
 function buildPackage(manifest: object | null, files: Record<string, string>) {
     return zipSync({
@@ -46,6 +47,25 @@ describe("plugins", () => {
 
         vi.spyOn(getPlatform(), "getEnv").mockImplementation((key) => (key === "TRILIUM_SAFE_MODE" ? "1" : undefined));
         expect((await api.get<InstalledPlugin[]>("/api/plugins")).body).toEqual([]);
+    });
+
+    it("gives a plugin note the icon of its plugin's manifest, also after the plugin changes", async () => {
+        const install = (icon: string) => getContext().init(() => installPlugin(buildPackage({
+            ...MANIFEST, id: "icon_plugin",
+            noteTypes: [ { mime: "text/x-with-icon", title: "With", icon }, { mime: "text/x-without-icon", title: "Without" } ]
+        }, { "index.js": "" })));
+        const iconOf = (mime: string) => getContext().init(() => noteService.createNewNote({
+            parentNoteId: "root", title: "Plugin note", type: "plugin", mime, content: ""
+        }).note.getIcon());
+
+        await install("bx-music");
+        expect(getPluginNoteTypeIcon("text/x-with-icon")).toBe("bx bx-music");
+        expect(iconOf("text/x-with-icon")).toBe("tn-icon bx bx-music");
+        expect(iconOf("text/x-without-icon")).toBe("tn-icon bx bx-extension");
+        expect(iconOf("text/x-not-installed")).toBe("tn-icon bx bx-extension");
+
+        await install("bx-star");
+        expect(iconOf("text/x-with-icon")).toBe("tn-icon bx bx-star");
     });
 
     it("rejects a package without a valid manifest or entry script", async () => {

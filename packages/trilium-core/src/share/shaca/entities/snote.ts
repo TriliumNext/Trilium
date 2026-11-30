@@ -1,4 +1,5 @@
 import { BlobRow, getNoteIcon, NoteType } from "@triliumnext/commons";
+import { getPluginNoteTypeIcon } from "../../../services/plugins.js";
 import { decodeUtf8 } from "../../../services/utils/binary.js";
 
 import becca from "../../../becca/becca.js";
@@ -542,7 +543,8 @@ class SNote extends AbstractShacaEntity {
             workspaceIconClass: undefined,
             iconClass,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
 
         return `tn-icon ${icon}`;
