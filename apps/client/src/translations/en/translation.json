@@ -1470,6 +1470,10 @@
     "too-many-notes_other": "There are {{count}} notes here. Showing them all may slow things down.",
     "show-anyway": "Show map",
     "layout-progress": "Arranging the notes ({{percent}}%)",
+    "technical_info_drawing": "Map drawing: {{time}} ms",
+    "technical_info_notes": "Notes: {{count}}",
+    "technical_info_relations": "Relations: {{count}}",
+    "technical_info_zoom": "Zoom: {{zoom}}",
     "always-show": "Always show",
     "always-show-title": "Always show the map of this note, however many notes it has.",
     "note-limit": "Note limit",
@@ -4451,13 +4455,9 @@
     "open_note_box": "Open note in a new tab",
     "delete_note_box": "Remove note",
     "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
-    "technical_info": "Technical information",
-    "technical_info_fps": "{{fps}} frames per second",
-    "technical_info_slowest_frame": "Slowest frame: {{time}} ms",
     "technical_info_stroke": "Stroke drawing: {{time}} ms",
     "technical_info_strokes": "Strokes: {{count}}",
-    "technical_info_tiles": "Tiles: {{count}}",
-    "technical_info_surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
+    "technical_info_tiles": "Tiles: {{count}}"
   },
   "mind-map": {
     "addChild": "Add child",
@@ -5618,5 +5618,11 @@
   },
   "scroll_rail": {
     "show_highlights": "Highlights"
+  },
+  "technical_info": {
+    "title": "Technical information",
+    "fps": "{{fps}} frames per second",
+    "slowest_frame": "Slowest frame: {{time}} ms",
+    "surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
   }
 }

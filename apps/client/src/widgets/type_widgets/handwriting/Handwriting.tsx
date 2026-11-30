@@ -20,6 +20,7 @@ import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../
 import OverlayControlGroup, {
     OverlayControlButton, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
+import TechnicalInfo, { type TechnicalFigures, useTechnicalInfoShown } from "../../react/TechnicalInfo";
 import { TypeWidgetProps } from "../type_widget";
 import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
@@ -37,7 +38,6 @@ import {
     DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes, showLayerView } from "./NoteBoxLayer";
-import TechnicalInfo, { useTechnicalInfoShown } from "./TechnicalInfo";
 import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
 
 /** The view of each note left in this session, which reopening the note shows again. */
@@ -484,7 +484,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 />
             )}
 
-            {showsTechnicalInfo && <TechnicalInfo surfaceRef={surfaceRef} />}
+            {showsTechnicalInfo && (
+                <TechnicalInfo
+                    className="handwriting-technical-info"
+                    getFigures={() => getInkFigures(surfaceRef.current)} />
+            )}
 
             {isNewer && (
                 <div className="handwriting-toolbar">
@@ -608,6 +612,22 @@ function getInkCursor(tool: NoteTool, size: number, zoom: number) {
         `<circle cx='${center}' cy='${center}' r='${diameter / 2}' fill='none' stroke='${color}' stroke-width='${strokeWidth}'/>`;
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${box}' height='${box}'>${ring("white", 3)}${ring("black", 1)}</svg>`;
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${center} ${center}, crosshair`;
+}
+
+/** What `TechnicalInfo` shows of a handwriting note, once its surface exists. */
+export function getInkFigures(surface: Pick<InkSurface, "getStats"> | undefined): TechnicalFigures | undefined {
+    const stats = surface?.getStats();
+    if (!stats) return undefined;
+    const { width, height, dpr, strokeDrawTime } = stats;
+    return {
+        width, height, dpr,
+        lines: [
+            strokeDrawTime !== undefined
+                && t("handwriting.technical_info_stroke", { time: strokeDrawTime.toFixed(2) }),
+            t("handwriting.technical_info_strokes", { count: stats.strokes }),
+            t("handwriting.technical_info_tiles", { count: stats.tiles })
+        ]
+    };
 }
 
 /**

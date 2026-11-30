@@ -14,7 +14,7 @@ import { preloadDropdownPopups } from "../react/Dropdown";
 import { ParentComponent } from "../react/react_utils";
 import { loadNotesAndRelations } from "./data";
 import { computeLayout } from "./layout";
-import NoteMap from "./NoteMap";
+import NoteMap, { getMapFigures } from "./NoteMap";
 import { setupRendering } from "./rendering";
 
 /**
@@ -82,6 +82,23 @@ vi.mock("../../services/icon_glyphs", () => ({
 }));
 
 beforeAll(() => preloadDropdownPopups());
+
+describe("getMapFigures", () => {
+    it("gives the lines and the size of the canvas, with the drawing time only if the map was drawn", () => {
+        const stats = { notes: 4010, relations: 9223, zoom: 0.2345, drawTime: undefined as number | undefined, width: 800, height: 600, dpr: 2 };
+
+        expect(getMapFigures(undefined)).toBeUndefined();
+        expect(getMapFigures(stats)).toEqual({
+            width: 800, height: 600, dpr: 2,
+            lines: [
+                false, "note_map.technical_info_notes {\"count\":4010}",
+                "note_map.technical_info_relations {\"count\":9223}", "note_map.technical_info_zoom {\"zoom\":\"0.23\"}"
+            ]
+        });
+        stats.drawTime = 2.26;
+        expect(getMapFigures(stats)?.lines[0]).toBe("note_map.technical_info_drawing {\"time\":\"2.3\"}");
+    });
+});
 
 describe("NoteMap", () => {
     beforeEach(() => {

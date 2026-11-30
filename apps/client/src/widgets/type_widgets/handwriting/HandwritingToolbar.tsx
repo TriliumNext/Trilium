@@ -8,6 +8,7 @@ import { t } from "../../../services/i18n";
 import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../../react/FormList";
 import FormTextBox from "../../react/FormTextBox";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
+import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
 import { DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, PAPER_STYLES } from "./ink_document";
 import type InkSurface from "./ink_surface";
 import type { InkSurfaceState, SurfaceTool } from "./ink_surface";
@@ -158,12 +159,7 @@ export default function HandwritingToolbar({
                         </FormListItem>
                     )}
                     <FormDropdownDivider />
-                    <FormListToggleableItem
-                        icon="bx bx-chip"
-                        title={t("handwriting.technical_info")}
-                        currentValue={showsTechnicalInfo}
-                        onChange={onTechnicalInfoChange}
-                    />
+                    <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={onTechnicalInfoChange} />
                 </OverlayControlDropdown>
             </OverlayControlGroup>
         </div>

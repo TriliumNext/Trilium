@@ -4,7 +4,8 @@
 }
 
 .note-map-widget {
-    .tn-overlay-control-group {
+    .tn-overlay-control-group,
+    .technical-info {
         z-index: 10;
     }
 

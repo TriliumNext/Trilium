@@ -14,7 +14,7 @@ import { resolveIconGlyphs, warmIconFonts } from "../../services/icon_glyphs";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
-import { FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
+import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
 import { useNoteLabel, useNoteLabelBoolean, useNoteLabelInt } from "../react/hooks/note";
 import { useColorScheme, useTriliumOption } from "../react/hooks/options";
@@ -22,13 +22,14 @@ import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown, ZoomControls } from "../react/OverlayControlGroup";
 import Slider from "../react/Slider";
+import TechnicalInfo, { type TechnicalFigures, TechnicalInfoToggle, useTechnicalInfoShown } from "../react/TechnicalInfo";
 import { ZOOM_STEP } from "../react/zoom_pan";
 import {
     loadNotesAndRelations, NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData
 } from "./data";
 import { computeLayout, isLaidOutBeforeShown } from "./layout";
 import { MapTypeOverlayButtons } from "./MapTypeSwitcher";
-import { CssData, type MapRendering, setupRendering } from "./rendering";
+import { CssData, type MapRendering, type MapStats, setupRendering } from "./rendering";
 import {
     isRootedAtCurrentNote, MapType, NOTE_MAP_TYPE_OPTION, NoteMapWidgetMode, rgb2hex, toMapType,
     usesReaderPreference
@@ -56,6 +57,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
     const [ depth, setDepth ] = useMapDepth(note, isReadOnly);
+    const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
 
     const graphRef =
         useRef<ForceGraph<NoteMapNodeObject, NoteMapLinkObject> | undefined>(undefined);
@@ -295,6 +297,8 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                                     ? setBypassLimit(!limited)
                                     : setShowAllNotes(!limited))}
                             />
+                            <FormDropdownDivider />
+                            <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={setShowsTechnicalInfo} />
                         </OverlayControlDropdown>
                     </OverlayControlGroup>
 
@@ -341,6 +345,10 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             </div>
             <div ref={containerRef} className="note-map-container" />
 
+            {showsTechnicalInfo && widgetMode !== "sidebar" && (
+                <TechnicalInfo getFigures={() => getMapFigures(renderingRef.current?.getStats())} />
+            )}
+
             {layoutProgress !== null && (
                 <NoItems
                     className="note-map-layout-progress"
@@ -377,6 +385,21 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             )}
         </div>
     );
+}
+
+/** What `TechnicalInfo` shows of a map, once it is drawn. */
+export function getMapFigures(stats: MapStats | undefined): TechnicalFigures | undefined {
+    if (!stats) return undefined;
+    const { width, height, dpr, drawTime } = stats;
+    return {
+        width, height, dpr,
+        lines: [
+            drawTime !== undefined && t("note_map.technical_info_drawing", { time: drawTime.toFixed(1) }),
+            t("note_map.technical_info_notes", { count: stats.notes }),
+            t("note_map.technical_info_relations", { count: stats.relations }),
+            t("note_map.technical_info_zoom", { zoom: stats.zoom.toFixed(2) })
+        ]
+    };
 }
 
 /** The progress in steps of 5%, so that the map is not rendered again for every slice of the layout. */

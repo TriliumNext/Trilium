@@ -144,11 +144,25 @@ interface RenderData {
 }
 
 /** What the map's controls drive the drawn graph through. */
+export interface MapStats {
+    notes: number;
+    relations: number;
+    zoom: number;
+    /** The mean time the script took to draw a frame of the map, in ms, if one was drawn. */
+    drawTime: number | undefined;
+    /** The size of the canvas, in device pixels. */
+    width: number;
+    height: number;
+    dpr: number;
+}
+
 export interface MapRendering {
     /** Fits the view to the notes the map is framed on as it loads, and stops following the layout. */
     fitToView(): void;
     /** Frames the view at once, as it is framed while a map settles. */
     frame(): void;
+    /** What `TechnicalInfo` shows of the map. Each call starts the mean of `drawTime` again. */
+    getStats(): MapStats;
     /** Zooms the view by `factor` around its middle, and stops following the layout. */
     zoomBy(factor: number): void;
     /** Undoes the setup, to call when the graph is discarded. */
@@ -163,6 +177,10 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
     let arrowheadsPainted = false;
     /** The part of the graph on screen in the frame being drawn, outside which nothing is painted. */
     let view: ViewBounds | undefined;
+    /** What {@link MapStats.drawTime} is the mean of. */
+    let frameStartedAt = 0;
+    let drawTimeTotal = 0;
+    let framesDrawn = 0;
     let neighbours = new Set<NoteMapNodeObject>();
     let highlightLinks = new Set<NoteMapLinkObject>();
     let zoomLevel: number;
@@ -407,6 +425,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
      */
     /** Called before each frame is drawn. */
     function beginFrame(ctx: CanvasRenderingContext2D) {
+        frameStartedAt = performance.now();
         arrowheadsPainted = false;
         ctx.globalAlpha = 1;
         // `zoomLevel` is unset until the first zoom, and every margin below is measured from it.
@@ -576,7 +595,11 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         // the arrowhead at the end of it and the name along it are this map's.
         .linkCanvasObject((link, ctx) => paintLink(link, ctx))
         .linkCanvasObjectMode(() => "after")
-        .onRenderFramePre((ctx) => beginFrame(ctx));
+        .onRenderFramePre((ctx) => beginFrame(ctx))
+        .onRenderFramePost(() => {
+            drawTimeTotal += performance.now() - frameStartedAt;
+            framesDrawn++;
+        });
 
     // Forces
     const forces = getForceSettings(notesAndRelations.nodes.length, notesAndRelations.links.length);
@@ -599,6 +622,21 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         },
         frame() {
             framing.fit(0);
+        },
+        getStats() {
+            const canvas = container.querySelector("canvas");
+            const drawTime = framesDrawn ? drawTimeTotal / framesDrawn : undefined;
+            drawTimeTotal = 0;
+            framesDrawn = 0;
+            return {
+                notes: notesAndRelations.nodes.length,
+                relations: notesAndRelations.links.length,
+                zoom: graph.zoom(),
+                drawTime,
+                width: canvas?.width ?? 0,
+                height: canvas?.height ?? 0,
+                dpr: window.devicePixelRatio
+            };
         },
         zoomBy(factor) {
             framing.release();

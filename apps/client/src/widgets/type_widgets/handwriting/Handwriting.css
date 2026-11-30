@@ -355,3 +355,22 @@
         stroke-dashoffset: -10;
     }
 }
+
+.handwriting-container {
+    .handwriting-technical-info {
+        @media (max-width: 991px) {
+            top: 68px;
+        }
+    }
+
+    &:fullscreen,
+    &.handwriting-page-fullscreen {
+        .handwriting-technical-info {
+            top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+
+            @media (max-width: 991px) {
+                top: calc(68px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+            }
+        }
+    }
+}
