@@ -9,15 +9,13 @@ import { SAMPLES } from "./samples";
 function MusicSheet() {
     const playback = usePlayback();
     const { setTune } = playback;
-    const renderSvg = useCallback((abc: string) => {
-        const { svg, tune } = renderSheet(abc);
-        setTune(tune);
-        return svg;
+    const renderPreview = useCallback((element: HTMLElement, abc: string) => {
+        setTune(renderSheet(element, abc));
     }, [ setTune ]);
 
     return (
         <SvgSplitEditor
-            renderSvg={renderSvg}
+            renderPreview={renderPreview}
             previewActions={[ playback.state === "stopped"
                 ? { icon: "bx-play", title: "Play", onClick: playback.play }
                 : { icon: "bx-stop", title: "Stop", onClick: playback.stop, active: playback.state === "playing" }
@@ -30,13 +28,18 @@ function MusicSheet() {
     );
 }
 
-/** Draws the first tune of the ABC source as an SVG picture, and returns it with the tune that abcjs read. */
-function renderSheet(abc: string): { svg: string, tune?: TuneObject } {
+/**
+ * Draws the first tune of the ABC source into `element`, and returns the tune that abcjs read.
+ * The tune refers to the elements drawn, which is how the playback marks the notes it plays.
+ */
+function renderSheet(element: HTMLElement, abc: string): TuneObject | undefined {
     if (!abc.trim()) {
-        return { svg: "" };
+        element.replaceChildren();
+        return undefined;
     }
 
-    // abcjs measures text as it draws, which needs an element that is in the document.
+    // abcjs sizes the element it draws into and measures text as it draws, so it gets an element
+    // of its own in the document, outside the zoom of the preview.
     const stage = document.createElement("div");
     stage.style.cssText = "position: absolute; visibility: hidden; left: -10000px; top: 0;";
     document.body.appendChild(stage);
@@ -44,7 +47,8 @@ function renderSheet(abc: string): { svg: string, tune?: TuneObject } {
         const [ tune ] = renderAbc(stage, abc);
         const svg = stage.querySelector("svg");
         if (!svg) {
-            return { svg: "" };
+            element.replaceChildren();
+            return undefined;
         }
 
         // The preview scales the picture to its pane, which needs a viewBox and no fixed size.
@@ -53,7 +57,9 @@ function renderSheet(abc: string): { svg: string, tune?: TuneObject } {
         svg.removeAttribute("width");
         svg.removeAttribute("height");
         svg.removeAttribute("style");
-        return { svg: new XMLSerializer().serializeToString(svg), tune };
+        // Moved, not copied, so that the elements of the tune are the ones on screen.
+        element.replaceChildren(svg);
+        return tune;
     } finally {
         stage.remove();
     }
