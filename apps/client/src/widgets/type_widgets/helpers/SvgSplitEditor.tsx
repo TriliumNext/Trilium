@@ -39,6 +39,11 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
      * @param content the content of the note, in plain text.
      */
     renderSvg(content: string): string | Promise<string>;
+    /**
+     * Makes `currentColor` in the picture follow the color scheme of the page that shows the saved
+     * picture as an image, where it is otherwise black. For a picture drawn in `currentColor`.
+     */
+    followsColorScheme?: boolean;
 }
 
 /**
@@ -52,8 +57,12 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
  * - Automatically saves the SVG attachment.
  *
  */
-export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, ...props }: SvgSplitEditorProps) {
-    const { svg, error, render, reset } = useSvgRender(renderSvg);
+export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, followsColorScheme, ...props }: SvgSplitEditorProps) {
+    const renderPicture = useCallback(async (content: string) => {
+        const picture = await renderSvg(content);
+        return followsColorScheme ? themeCurrentColor(picture) : picture;
+    }, [ renderSvg, followsColorScheme ]);
+    const { svg, error, render, reset } = useSvgRender(renderPicture);
     const zoom = useSvgZoom(note.noteId);
     const [ previewEl, setPreviewEl ] = useState<HTMLDivElement | null>(null);
 
@@ -162,6 +171,18 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
         />
     );
 }
+
+/**
+ * Adds a style to `svg` that sets its `currentColor` from the color scheme: black, or the light
+ * shade that `DRAWING_DARK_FILTER` of canvas pictures makes of black. `svg:root` matches only
+ * where the SVG is a document of its own, so the style does nothing in the preview pane, where
+ * `currentColor` is the text color of the page already.
+ */
+export function themeCurrentColor(svg: string) {
+    return svg.replace(/<svg\b[^>]*>/, (tag) => (tag.endsWith("/>") ? tag : tag + CURRENT_COLOR_STYLE));
+}
+
+const CURRENT_COLOR_STYLE = "<style>svg:root { color: #000; } @media (prefers-color-scheme: dark) { svg:root { color: #ededed; } }</style>";
 
 /**
  * The SVG that `renderSvg` makes of the content passed to `render()`. While the content fails to

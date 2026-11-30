@@ -166,6 +166,14 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   included notes). A plugin note without it, as a note type that does not use the editor has
   none, answers 404 and shows its icon. Plugin notes are not in `PREVIEWED_TYPES`, which is
   read synchronously, so an embed box of one starts compact.
+- **A picture drawn in `currentColor` is black wherever it is shown as an image**, since an
+  image has no surrounding text color. `followsColorScheme` on `SvgSplitEditor` (the host one
+  and the plugin one) adds a style to the picture that sets the color from the color scheme;
+  `themeCurrentColor()` writes it with `svg:root`, which matches only in an SVG document, so the
+  preview pane is unaffected. It is opt-in: Mermaid bakes its theme in at draw time and uses
+  `currentColor` for some strokes, so turning it on there needs its previews checked in both
+  themes. Canvas (`followColorScheme()` in `canvas/persistence.ts`) and handwriting
+  (`ink_thumbnail.ts`) use the same mechanism with a filter instead, as they have fixed colors.
 
 ## Toolbar actions
 

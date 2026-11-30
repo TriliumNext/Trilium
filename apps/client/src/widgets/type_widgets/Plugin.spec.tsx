@@ -68,7 +68,7 @@ describe("Plugin type widget", () => {
         const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
         getPluginNoteType.mockResolvedValue(() => (
             <pluginUi.SvgSplitEditor
-                renderSvg={renderSvg} placeholder="Type ABC"
+                renderSvg={renderSvg} placeholder="Type ABC" followsColorScheme
                 samples={samples} highlight={highlight}
             />
         ));
@@ -80,9 +80,7 @@ describe("Plugin type widget", () => {
         expect(splitEditorProps.at(-1)).toMatchObject({
             note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", placeholder: "Type ABC", samples
         });
-        // The picture goes through the plugin's function, then is made to follow the theme.
-        const drawn = await (splitEditorProps.at(-1)?.renderSvg as (content: string) => Promise<string>)("<svg></svg>");
-        expect(drawn).toMatch(/^drawn: <svg><style>svg:root .*<\/style><\/svg>$/);
+        expect(splitEditorProps.at(-1)).toMatchObject({ renderSvg, followsColorScheme: true });
 
         const setStreamLanguage = vi.fn();
         (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)({ setStreamLanguage });

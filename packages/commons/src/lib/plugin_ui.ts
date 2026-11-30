@@ -47,6 +47,12 @@ export interface SvgSplitEditorProps {
     renderSvg(content: string): string | Promise<string>;
     /** The text an empty editor shows. */
     placeholder?: string;
+    /**
+     * Set this for a picture drawn in `currentColor`. Where the picture is shown as an image (a
+     * note list, a tooltip, an exported file) that color is then black in a light theme and
+     * near-white in a dark one, instead of always black.
+     */
+    followsColorScheme?: boolean;
     /** Content offered under an empty note, each as a button that writes it to the note. */
     samples?: NoteSample[];
     /**

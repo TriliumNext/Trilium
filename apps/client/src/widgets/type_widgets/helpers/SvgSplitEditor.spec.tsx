@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import server from "../../../services/server";
 import type { SplitEditorProps } from "./SplitEditor";
-import SvgSplitEditor from "./SvgSplitEditor";
+import SvgSplitEditor, { themeCurrentColor } from "./SvgSplitEditor";
 
 // react-zoom-pan-pinch measures its boxes, which happy-dom cannot do. This fake keeps the parts the
 // controls drive: `zoomIn`/`zoomOut` add their step to the current scale and clamp it to the given
@@ -154,6 +154,30 @@ describe("SvgSplitEditor", () => {
 
         unmount();
         container.remove();
+    });
+
+    it("gives the picture a style for its currentColor only when asked to follow the color scheme", async () => {
+        const style = "<style>svg:root { color: #000; } @media (prefers-color-scheme: dark) { svg:root { color: #ededed; } }</style>";
+        const nested = `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor"><svg><path/></svg></svg>`;
+        expect(themeCurrentColor(nested))
+            .toBe(`<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor">${style}<svg><path/></svg></svg>`);
+        expect(themeCurrentColor("")).toBe("");
+        expect(themeCurrentColor("<svg/>")).toBe("<svg/>");
+
+        const pictureStyles = async (followsColorScheme: boolean) => {
+            const container = document.createElement("div");
+            document.body.appendChild(container);
+            await act(async () => {
+                render(<SvgSplitEditor {...svgSplitEditorProps(SVG_MARKUP)} followsColorScheme={followsColorScheme} />, container);
+            });
+            await vi.waitFor(() => expect(container.querySelector(".render-container svg")).not.toBeNull());
+            const count = container.querySelectorAll(".render-container svg > style").length;
+            act(() => render(null, container));
+            container.remove();
+            return count;
+        };
+        expect(await pictureStyles(false)).toBe(0);
+        expect(await pictureStyles(true)).toBe(1);
     });
 
     it("saves the picture of content that the note gets from elsewhere, and of no content at all", async () => {
