@@ -362,6 +362,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 <span class="style-resolver-background" />
                 <span class="style-resolver-anchor" />
                 <span class="style-resolver-anchor-icon" />
+                <span class="style-resolver-accent" />
             </div>
             <div ref={containerRef} className="note-map-container" />
 
@@ -492,6 +493,7 @@ function getCssData(container: HTMLElement, styleResolver: HTMLElement): CssData
         mutedTextColor: rgb2hex(window.getComputedStyle(styleResolver).color),
         backgroundColor: colorOf(".style-resolver-background"),
         anchorColor: colorOf(".style-resolver-anchor"),
-        anchorIconColor: colorOf(".style-resolver-anchor-icon")
+        anchorIconColor: colorOf(".style-resolver-anchor-icon"),
+        accentColor: colorOf(".style-resolver-accent")
     };
 }

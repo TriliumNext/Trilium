@@ -43,7 +43,8 @@ describe("loadNotesAndRelations", () => {
 
         // A note of a link map is drawn the larger the more is pointed at it, counting every relation
         // rather than the one drawn for them.
-        expect(noteIdToSizeMap).toEqual({ root: 4, linked: 4 + Math.sqrt(3), loose: 4 });
+        // The map root is drawn half as large again, and at least twice the size of a plain note.
+        expect(noteIdToSizeMap).toEqual({ root: 8, linked: 4 + Math.sqrt(3), loose: 4 });
     });
 
     it("drops the notes nothing links to only where it is asked to, and only from a link map", async () => {
@@ -56,7 +57,7 @@ describe("loadNotesAndRelations", () => {
         answerWith(response);
         const treeMap = await loadNotesAndRelations("root", FILTERS, "tree", true);
         expect(treeMap.nodes.map((node) => node.id)).toEqual([ "root", "linked", "loose" ]);
-        expect(treeMap.noteIdToSizeMap).toEqual({ root: 4 + 1 + Math.round(Math.log(4) / Math.log(1.5)), linked: 4 });
+        expect(treeMap.noteIdToSizeMap).toEqual({ root: 1.5 * (4 + 1 + Math.round(Math.log(4) / Math.log(1.5))), linked: 4 });
     });
 });
 

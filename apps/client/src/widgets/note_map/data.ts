@@ -5,6 +5,11 @@ import { LinkObject, NodeObject } from "force-graph";
 
 type MapType = "tree" | "link";
 
+/** How much larger the map root is drawn than its links or descendants alone would make it. */
+const ROOT_SIZE_SCALE = 1.5;
+/** The smallest size of the map root: twice that of a note nothing points at. */
+const ROOT_MIN_SIZE = 8;
+
 interface GroupedLink {
     id: string;
     sourceNoteId: string;
@@ -51,7 +56,7 @@ export interface NotesAndRelationsData {
 export async function loadNotesAndRelations(mapRootNoteId: string, filters: NoteMapFilters, mapType: MapType, hideUnlinkedNotes = false): Promise<NotesAndRelationsData> {
     const resp = await froca.getNoteMap(mapRootNoteId, mapType, filters);
 
-    const noteIdToSizeMap = calculateNodeSizes(resp, mapType);
+    const noteIdToSizeMap = calculateNodeSizes(resp, mapType, mapRootNoteId);
     const links = getGroupedLinks(resp.links);
     let nodes = resp.notes.map(([noteId, title, type, color, icon]) => ({
         id: noteId,
@@ -92,7 +97,7 @@ export function dropUnlinkedNotes<T extends { id: string }>(nodes: T[], links: G
     return kept.length > 0 ? kept : nodes;
 }
 
-function calculateNodeSizes(resp: NoteMapPostResponse, mapType: MapType) {
+function calculateNodeSizes(resp: NoteMapPostResponse, mapType: MapType, mapRootNoteId: string) {
     const noteIdToSizeMap: Record<string, number> = {};
 
     if (mapType === "tree") {
@@ -121,6 +126,11 @@ function calculateNodeSizes(resp: NoteMapPostResponse, mapType: MapType) {
                 noteIdToSizeMap[noteId] += Math.min(Math.pow(noteIdToLinkCount[noteId], 0.5), 15);
             }
         }
+    }
+
+    const rootSize = noteIdToSizeMap[mapRootNoteId];
+    if (rootSize !== undefined) {
+        noteIdToSizeMap[mapRootNoteId] = Math.max(ROOT_MIN_SIZE, rootSize * ROOT_SIZE_SCALE);
     }
 
     return noteIdToSizeMap;

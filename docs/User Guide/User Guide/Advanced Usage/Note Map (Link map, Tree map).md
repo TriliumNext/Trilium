@@ -20,7 +20,7 @@ The note map comes into multiple flavors:
 *   Each note is represented as a _node_ in the graph, with the title displayed underneath.
     *   When the map is zoomed out, the title can still be viewed by hovering over the node.
     *   The [icon and color](../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md) of the note are respected.
-*   The root node is the reference point for which the relations and hierarchical structure are displayed.
+*   The root node is the reference point for which the relations and hierarchical structure are displayed. It is drawn larger than the other nodes, in the accent color of the theme and with its title in bold. A root note with a color of its own keeps it, with a ring in the accent color around it.
     *   When accessing the note map through the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, the root node is the current note.
     *   When using a dedicated <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a> note, the root note can be either the parent note, the currently [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md) note or a specific note. See the note type documentation for more information.
 

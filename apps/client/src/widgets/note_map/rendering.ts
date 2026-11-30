@@ -30,13 +30,13 @@ export interface CssData {
      */
     backgroundColor: string;
     /**
-     * What a note's icon is drawn on and in beside the title of the note being read, which the map
-     * draws the very same note in — so that the middle of the map and the note it is about are
-     * plainly one thing. The second doubles as the ring that picks it out: on a dark theme the badge
-     * is a dark circle, which a map of light notes would otherwise swallow.
+     * The badge colours of a note's icon beside its title: `--note-icon-background-color` and
+     * `--note-icon-color`.
      */
     anchorColor: string;
     anchorIconColor: string;
+    /** What the map root is drawn in, unless it has a `color` label of its own: `--link-color`. */
+    accentColor: string;
 }
 
 interface RenderData {
@@ -151,7 +151,8 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             return;
         }
 
-        highlightColor = normalizeColor(getNodeColors(hoverNode, cssData).fill);
+        const hoverColors = getNodeColors(hoverNode, cssData, hoverNode.id === mapRootId);
+        highlightColor = normalizeColor(hoverColors.fill);
         litLinkColor = withAlpha(highlightColor, getFadedAlpha(1));
         ({ neighbours, highlightLinks } = getHoveredNeighbourhood(hoverNode, notesAndRelations.links));
     }
@@ -238,6 +239,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         const size = noteIdToSizeMap[node.id];
 
         const radius = size * NODE_RADIUS_RATIO;
+        const isRoot = node.id === mapRootId;
 
         ctx.fillStyle = color;
         if (notesAreSquare) {
@@ -250,14 +252,12 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             ctx.fill();
         }
 
-        // The note the map is drawn around wears a ring, which is what picks it out of the notes
-        // around it: it is drawn as its icon is drawn beside its title, and on a dark theme that is a
-        // dark circle — the quietest thing on a map whose notes are the light ones. The ring is in
-        // the colour of the icon within it, so it is of the badge rather than something laid over it.
-        if (node.id === mapRootId) {
+        // A map root with its own `color` label keeps that fill, so a ring in the accent colour
+        // marks it.
+        if (isRoot && node.color) {
             const width = ANCHOR_RING_PX / zoomLevel;
 
-            ctx.strokeStyle = cssData.anchorIconColor;
+            ctx.strokeStyle = cssData.accentColor;
             ctx.lineWidth = width;
             ctx.beginPath();
             ctx.arc(x, y, radius + width / 2, 0, 2 * Math.PI, false);
@@ -273,7 +273,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         ctx.save();
         castLabelShadow(ctx);
         ctx.fillStyle = cssData.textColor;
-        ctx.font = labelFont;
+        ctx.font = isRoot ? `bold ${labelFont}` : labelFont;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(getLabel(node, ctx, labelFontSize), x, y + radius + labelFontSize);
@@ -333,7 +333,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             return;
         }
 
-        ctx.fillStyle = getNodeColors(node, cssData).icon;
+        ctx.fillStyle = getNodeColors(node, cssData, node.id === mapRootId).icon;
         // The pack's own font rather than one font for the map: a note may wear an icon from a pack
         // the user brought along, whose characters are numbered as the built-in one's are.
         ctx.font = `${size}px ${glyph.fontFamily}`;
@@ -488,7 +488,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             // alpha is set for every note and not saved and restored around each, which took more
             // time than painting the note; `beginFrame()` sets it back for the rest of the frame.
             ctx.globalAlpha = getFadedAlpha(nodeFocus.get(node));
-            paintNode(node, getNodeColors(node, cssData).fill, ctx);
+            paintNode(node, getNodeColors(node, cssData, node.id === mapRootId).fill, ctx);
         })
         .onNodeHover((node) => setHoveredNode(node ?? null))
         .nodePointerAreaPaint((node, color, ctx) => {
