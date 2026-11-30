@@ -264,7 +264,7 @@
   "hidden-subtree": {
     "root-title": "Hidden Notes",
     "search-history-title": "Search History",
-    "note-map-title": "Note Map",
+    "note-map-title": "Global Note Map",
     "sql-console-history-title": "SQL Console History",
     "llm-chat-history-title": "AI Chat History",
     "shared-notes-title": "Shared Notes",
