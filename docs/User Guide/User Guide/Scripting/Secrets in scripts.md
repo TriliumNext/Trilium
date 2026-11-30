@@ -7,10 +7,12 @@ Backend scripts must be turned on first; see <a class="reference-link" href="Sec
 
 1.  Create a <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note of the type _JavaScript (Trilium backend)_.
 2.  Add the `#secret=apiToken` [label](../Advanced%20Usage/Attributes/Labels.md) to the note. The label names a secret that the script uses.
-3.  Paste this code into the note:
+3.  Paste this code into the note. A backend script can use `await` only inside an `async` function. The last line shows its errors in the log.
     
     ```javascript
-    api.log(await api.secrets.has("apiToken"));
+    (async () => {
+        api.log(await api.secrets.has("apiToken"));
+    })().catch((error) => api.log(error.message));
     ```
 4.  Go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Advanced_. In the _Secrets of scripts_ card, press <span class="tn-icon bx bx-edit"></span> _Set..._ beside `apiToken`. Enter the value and press _Save_. Trilium never shows it again.
 5.  Press <span class="tn-icon bx bx-show"></span> _Review_ to read the code. Then press _Approve..._ and confirm. See <a class="reference-link" href="../Advanced%20Usage/Keyring.md">Keyring</a> for how to confirm.
@@ -19,15 +21,17 @@ Backend scripts must be turned on first; see <a class="reference-link" href="Sec
 Now the script can use the secret in a request. Replace the code with the one below, and the URL with the address of your service. The changed code needs a new approval, as in step 5.
 
 ```javascript
-const token = await api.secrets.get("apiToken");
-if (token === null) {
-    throw new Error("Set the apiToken secret in Options → Advanced.");
-}
+(async () => {
+    const token = await api.secrets.get("apiToken");
+    if (token === null) {
+        throw new Error("Set the apiToken secret in Options → Advanced.");
+    }
 
-const response = await fetch("https://api.example.com/v1/items", {
-    headers: { Authorization: `Bearer ${token}` }
-});
-api.log(response.status);
+    const response = await fetch("https://api.example.com/v1/items", {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+    api.log(response.status);
+})().catch((error) => api.log(error.message));
 ```
 
 `api.secrets` also has `has()`, `getNames()`, `set()` and `delete()`. See the <a class="reference-link" href="Script%20API/Backend%20API.md">Backend API</a>.
@@ -53,13 +57,15 @@ A secret can be tied to one service. Then `api.secrets.fetch()` sends requests t
 Then send requests like this:
 
 ```javascript
-const response = await api.secrets.fetch("apiToken", {
-    path: "/v1/items",
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: "Sent from Trilium" })
-});
-api.log(response.status, response.body);
+(async () => {
+    const response = await api.secrets.fetch("apiToken", {
+        path: "/v1/items",
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Sent from Trilium" })
+    });
+    api.log(response.status, response.body);
+})().catch((error) => api.log(error.message));
 ```
 
 *   `fetch()` refuses a request to another origin, outside the path prefix, or with another method. It doesn't follow redirects.

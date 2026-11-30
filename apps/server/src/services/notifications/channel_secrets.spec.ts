@@ -251,6 +251,44 @@ describe("the copy in memory", () => {
             expect(getItem("channelReset")).toMatchObject({ entry: { text: "back" } });
         });
 
+    it("takes the installation that the keyring opens with, and refuses a read that another "
+        + "installation crosses", async () => {
+        addRecord("channelOpen");
+        await changeItem("channelOpen", "spec", versionOf(0), () => ({ v: 1, text: "x" }));
+        clearItems();
+        // The keyring names a temporary installation until its first call answers.
+        let isOpening = true;
+        const getStatus = keyring.getStatus.bind(keyring);
+        vi.spyOn(keyring, "getStatus").mockImplementation(() =>
+            (isOpening ? { ...getStatus(), installation: "temporary" } : getStatus()));
+        const getNames = keyring.getNames.bind(keyring);
+        vi.spyOn(keyring, "getNames").mockImplementation((owner) => {
+            isOpening = false;
+            return getNames(owner);
+        });
+        const getRevision = keyring.getRevision.bind(keyring);
+        vi.spyOn(keyring, "getRevision").mockImplementation((owner, name) => {
+            isOpening = false;
+            return getRevision(owner, name);
+        });
+
+        expect((await readItem("channelOpen", "spec")).version).toBe(versionOf(1));
+        isOpening = true;
+        await loadItems();
+        expect(isReadable()).toBe(true);
+        expect(getItem("channelOpen")).toMatchObject({ entry: { text: "x" } });
+
+        // A restore starts another installation while the items are read.
+        const get = keyring.get.bind(keyring);
+        vi.spyOn(keyring, "get").mockImplementationOnce((owner, name) => {
+            void keyring.setDocument(null);
+            void keyring.setDocument("documentA");
+            return get(owner, name);
+        });
+        await expect(loadItems()).rejects.toMatchObject({ code: "stale-revision" });
+        expect(getItem("channelOpen")).toBe("unknown");
+    });
+
     it("tries a read that fails again a minute later, while the keyring is open and the same",
         async () => {
             vi.useFakeTimers();

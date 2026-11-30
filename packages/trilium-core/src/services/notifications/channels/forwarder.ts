@@ -2303,8 +2303,9 @@ interface BatchPlan {
 /**
  * What a batch of sync will commit of the channels: each `activation` row that wins by the
  * comparison of `updateNormalEntity()` at `nowMs`, of a channel that the database holds or the
- * batch brings; the sequences of those that lose; the revocations; the channels that the batch
- * deletes; and, for a channel that arrives, the activation that the database holds for it.
+ * batch brings; the sequences of those that lose; the revocations; the channels whose deletion
+ * wins by the same comparison; and, for a channel that arrives, the activation that the database
+ * holds for it.
  */
 function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPlan {
     const plan: BatchPlan = { switchings: [], seen: [], revocations: [], ended: [] };
@@ -2320,7 +2321,11 @@ function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPla
                 noteId?: string; name?: string; type?: string; isDeleted?: number;
             };
             if (row.type === "label" && row.name === "notificationChannel" && row.noteId) {
-                (row.isDeleted ? deletedChannels : arrivingChannels).add(row.noteId);
+                if (!row.isDeleted) {
+                    arrivingChannels.add(row.noteId);
+                } else if (isChangeTaken(entityChange, now)) {
+                    deletedChannels.add(row.noteId);
+                }
             }
             continue;
         }
@@ -2337,9 +2342,9 @@ function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPla
             }
         } else if (row.kind === "channel") {
             const content = parseChannelRecord("channel", row.content);
-            if (content?.isDeleted) {
+            if (content?.isDeleted && isChangeTaken(entityChange, now)) {
                 deletedChannels.add(row.channelId);
-            } else if (content) {
+            } else if (content && !content.isDeleted) {
                 arrivingChannels.add(row.channelId);
             }
         } else if (row.kind === "activation") {
@@ -2347,13 +2352,7 @@ function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPla
             if (!content) {
                 continue;
             }
-            const localEC = getSql().getRowOrNull<{ utcDateChanged: string; isErased: number }>(
-                /*sql*/`SELECT utcDateChanged, isErased FROM entity_changes
-                WHERE entityName = 'notification_channel_records' AND entityId = ?`,
-            [ entityChange.entityId ]);
-            const isAlreadyApplied = !!entityChange.changeId && !!getSql().getValue(
-                "SELECT 1 FROM entity_changes WHERE changeId = ?", [ entityChange.changeId ]);
-            if (!isAlreadyApplied && isIncomingChangeTaken(localEC, entityChange, now)) {
+            if (isChangeTaken(entityChange, now)) {
                 activations.set(row.channelId, content);
             } else {
                 plan.seen.push({ channelId: row.channelId, sequence: content.sequence });
@@ -2381,6 +2380,16 @@ function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPla
         }
     }
     return plan;
+}
+
+/** Whether `updateNormalEntity()` applies an incoming change: it is new here and wins by date. */
+function isChangeTaken(entityChange: EntityChangeRecord["entityChange"], now: string) {
+    const localEC = getSql().getRowOrNull<{ utcDateChanged: string }>(
+        /*sql*/`SELECT utcDateChanged FROM entity_changes WHERE entityName = ? AND entityId = ?`,
+        [ entityChange.entityName, entityChange.entityId ]);
+    const isAlreadyApplied = !!entityChange.changeId && !!getSql().getValue(
+        "SELECT 1 FROM entity_changes WHERE changeId = ?", [ entityChange.changeId ]);
+    return !isAlreadyApplied && isIncomingChangeTaken(localEC, entityChange, now);
 }
 
 function toSwitching(

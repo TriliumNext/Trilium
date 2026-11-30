@@ -713,6 +713,38 @@ describe("switchings in the delivery record", () => {
         expect(sends).toHaveLength(2);
     });
 
+    it("keeps channels live when a peer's older deletion loses to a local change", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const noteId = createFrontendChannel();
+        await enableScript(noteId);
+        const label = becca.getNoteOrThrow(noteId).getOwnedLabel("notificationChannel");
+        if (!label) {
+            throw new Error("No label.");
+        }
+
+        const older = formatUtcDateTime(Date.now() - MINUTE);
+        await pushDefinition(CHANNEL, {
+            v: 1, type: "spechook", title: "Pager", config: {}, isDeleted: true
+        }, older);
+        await applyPeerBatch([ {
+            entityChange: {
+                entityName: "attributes", entityId: label.attributeId, hash: "peerHash",
+                isErased: false, utcDateChanged: older, isSynced: true,
+                changeId: `peer${label.attributeId}`, instanceId: "peer"
+            },
+            entity: { ...label.getPojo(), isDeleted: 1, deleteId: "peerDelete" }
+        } ] as unknown as EntityChangeRecord[]);
+
+        expect(getDefinition(CHANNEL)?.isDeleted).toBeUndefined();
+        expect(becca.getNoteOrThrow(noteId).hasOwnedLabel("notificationChannel")).toBe(true);
+        expect(recordState().channels.get(CHANNEL)?.isLive).toBe(true);
+        expect(recordState().channels.get(noteId)?.isLive).toBe(true);
+        raise({ id: "after-lost-deletion" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toHaveLength(1);
+    });
+
     it("numbers an enabling that overlaps another after it", async () => {
         await forwarder.start();
         port.isWriteHeld = true;
@@ -1959,8 +1991,11 @@ function addressOf(configurationId: string): ChannelAddressState {
 }
 
 /** Applies a peer's `channel` record through the delivery record and sync. */
-async function pushDefinition(channelId: string, content: ChannelDefinition) {
-    const utcDateChanged = formatUtcDateTime(Date.now() + MINUTE);
+async function pushDefinition(
+    channelId: string,
+    content: ChannelDefinition,
+    utcDateChanged = formatUtcDateTime(Date.now() + MINUTE)
+) {
     const entity = {
         recordId: channelId, channelId, kind: "channel", content: JSON.stringify(content),
         utcDateCreated: AT, utcDateModified: utcDateChanged
@@ -1973,6 +2008,11 @@ async function pushDefinition(channelId: string, content: ChannelDefinition) {
         },
         entity
     } ] as unknown as EntityChangeRecord[];
+    await applyPeerBatch(records);
+}
+
+/** Applies a batch of a peer through the delivery record and sync. */
+async function applyPeerBatch(records: EntityChangeRecord[]) {
     const nowMs = Date.now();
     await forwarder.takeSyncBatch(records, nowMs, () => cls.init(() => getSql().transactional(
         () => syncUpdateService.updateEntities(records, "peer", nowMs))));
@@ -1993,9 +2033,7 @@ async function pushActivation(content: ActivationRecord, utcDateChanged: string)
         },
         entity
     } ] as unknown as EntityChangeRecord[];
-    const nowMs = Date.now();
-    await forwarder.takeSyncBatch(records, nowMs, () => cls.init(() => getSql().transactional(
-        () => syncUpdateService.updateEntities(records, "peer", nowMs))));
+    await applyPeerBatch(records);
 }
 
 function createFrontendChannel() {

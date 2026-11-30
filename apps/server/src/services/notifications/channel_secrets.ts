@@ -100,7 +100,8 @@ export function startItemReloads() {
  * Reads every item into memory, as the channels start. A read that fails while the keyring is
  * open is tried again a minute later.
  *
- * @throws NotificationError with the code of the keyring's refusal.
+ * @throws NotificationError with the code of the keyring's refusal, or `stale-revision` when
+ *         another installation starts during the read.
  */
 export async function loadItems(): Promise<void> {
     try {
@@ -310,22 +311,29 @@ export function clearItems() {
 }
 
 /**
- * Reads every item into memory in the installation that the read starts in, and removes the
- * items of deleted channels after it.
+ * Reads every item into memory in one installation, and removes the items of deleted channels
+ * after it.
  *
  * @returns the channels of the last copy and of the new one.
+ * @throws NotificationError `stale-revision` when another installation starts during the read,
+ *         and the code of the keyring's refusal.
  */
 async function readAll(): Promise<Set<string>> {
     const keyring = getKeyring();
+    const names = await withKeyringCodes(() => keyring.getNames(SECRETS_OWNER));
+    // Every call of the keyring waits for it to open, which can change the installation.
     const installation = keyring.getStatus().installation;
     const items = new Map<string, ChannelItem>();
-    for (const channelId of await withKeyringCodes(() => keyring.getNames(SECRETS_OWNER))) {
+    for (const channelId of names) {
         const revision = await withKeyringCodes(
             () => keyring.getRevision(SECRETS_OWNER, channelId));
         const text = await withKeyringCodes(() => keyring.get(SECRETS_OWNER, channelId));
         if (text !== null) {
             items.set(channelId, toItem(parseValue(text), revision));
         }
+    }
+    if (keyring.getStatus().installation !== installation) {
+        throw new NotificationError("stale-revision");
     }
     const notified = new Set([ ...lastChannels, ...items.keys() ]);
     copy = { installation, items };
@@ -341,8 +349,8 @@ async function readAll(): Promise<Set<string>> {
 /** The item of a channel in the keyring, its revision and the version that a change names. */
 async function readState(channelId: string, type: string) {
     const keyring = getKeyring();
-    const installation = keyring.getStatus().installation;
     const revision = await withKeyringCodes(() => keyring.getRevision(SECRETS_OWNER, channelId));
+    const installation = keyring.getStatus().installation;
     const text = await withKeyringCodes(() => keyring.get(SECRETS_OWNER, channelId));
     const item = text === null ? null : toItem(parseValue(text), revision);
     const number = itemTypes.get(type)?.getVersionNumber?.(item, revision) ?? revision;

@@ -7,6 +7,9 @@
  * is written before what it allows, so that a restart allows no new try. The counts of a few
  * minutes (conversations, connections, tests and checks) live in memory. The copy in memory
  * decides.
+ *
+ * The counts survive a keyring reset: the next `write()` saves the copy in memory to a new item.
+ * A restore runs before the counts are loaded, so `load()` reads the restored item.
  */
 import { getKeyring, getLog } from "@triliumnext/core";
 import crypto from "crypto";

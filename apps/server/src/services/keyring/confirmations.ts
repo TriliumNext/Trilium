@@ -273,10 +273,10 @@ export function createConsoleAuthority(directory: string,
             }
             ticket.fileName = fileName;
             write([
-                "Keyring: a change waits for confirmation.",
-                `  Change:  ${ticket.operation.summary}`,
-                `  Review:  ${fileName}`,
-                `  Code:    ${ticket.code}`,
+                t("keyring.confirm-console-heading"),
+                `  ${t("keyring.confirm-console-change", { summary: ticket.operation.summary })}`,
+                `  ${t("keyring.confirm-console-review", { fileName })}`,
+                `  ${t("keyring.confirm-console-code", { code: ticket.code })}`,
                 ""
             ].join("\n"));
         },
@@ -379,7 +379,7 @@ export function describeApproval(subject: ApprovalSubject, revision: number,
         revision,
         installation,
         text,
-        summary: `approve the code of ${subject.owner}`,
+        summary: t("keyring.confirm-summary-approve", { owner: subject.owner }),
         hasProtectedNote: subject.hasProtectedNote
     };
 }
@@ -394,7 +394,7 @@ export function describeReset(installation: string,
         kind: "reset",
         installation,
         text: [ t("keyring.confirm-reset-heading"), removal ].join("\n"),
-        summary: "reset the keyring"
+        summary: t("keyring.confirm-summary-reset")
     };
 }
 
