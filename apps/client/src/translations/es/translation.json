@@ -203,7 +203,10 @@
     "result_single_html": "Un único archivo HTML. Las imágenes y los adjuntos se incrustan en él.",
     "result_single_markdown": "Un único archivo Markdown (.md).",
     "preparing_export": "Preparando la exportación…",
-    "export_in_progress_with_total": "Se han exportado {{progressCount}} notas de {{totalCount}}"
+    "export_in_progress_with_total": "Se han exportado {{progressCount}} notas de {{totalCount}}",
+    "format_docx_name": "Documento de Word",
+    "format_docx_description": "Se abre en Word, Google Docs y LibreOffice",
+    "result_single_docx": "Un documento de Word (.docx) que conserva colores, tablas, listas e imágenes. Se omiten los diagramas y las notas incrustadas."
   },
   "help": {
     "noteNavigation": "Navegación de notas",
@@ -297,7 +300,8 @@
     "extracting": "Se han extraído {{progress}} elementos de {{total}}",
     "processing": "Se han procesado {{progress}} notas de {{total}}",
     "throttled": "El servicio está limitando la frecuencia de las solicitudes; la importación está esperando a que se reanude el acceso…",
-    "throttled-with-total": "Se han importado {{progress}} de {{total}} notas; el servicio está limitando la frecuencia de las solicitudes. Esperando a que se reanude el acceso…"
+    "throttled-with-total": "Se han importado {{progress}} de {{total}} notas; el servicio está limitando la frecuencia de las solicitudes. Esperando a que se reanude el acceso…",
+    "drawingImportedAsHandwriting": "Importar los dibujos de RNote y Xournal++ como notas manuscritas en lugar de como archivos"
   },
   "include_note": {
     "dialog_title": "Incluir nota",
@@ -704,7 +708,8 @@
     "calendar_hide_routine_events": "Oculta de las vistas Mes, Año y Lista los eventos con hora que se repiten {{days}} días o más a la semana. Se aplica sea cual sea su valor.",
     "exclude_from_llm": "Oculta esta nota del chat de IA y del servidor MCP. Haga que la etiqueta sea heredable para ocultar también las notas que hay debajo.",
     "bookmark_open_mode": "Dónde se abre la nota al hacer clic en su botón de la barra de inicio: <code>currentTab</code> (el valor predeterminado), <code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> o <code>quickEdit</code>. Se aplica a los marcadores, a las notas soltadas en la barra de inicio y a las notas de una carpeta de marcadores.",
-    "vim_mode": "Activa el modo Vim en esta nota de texto o lo desactiva con el valor <code>false</code>, independientemente de lo que indique la opción de modo Vim de este dispositivo."
+    "vim_mode": "Activa el modo Vim en esta nota de texto o lo desactiva con el valor <code>false</code>, independientemente de lo que indique la opción de modo Vim de este dispositivo.",
+    "docx_template": "Documento de Word (una nota de tipo Archivo) en el que se escribe la nota al exportarla como documento de Word, tomando sus estilos, encabezados, pies de página y configuración de página. Normalmente se marca como heredable."
   },
   "attribute_editor": {
     "help_text_body1": "Para añadir una etiqueta, solo tiene que escribir, por ejemplo, <code>#rock</code> o, si también desea añadir un valor, por ejemplo, <code>#year = 2020</code>",
@@ -817,7 +822,8 @@
     "convert_confirm": "¿Está seguro de que desea convertir el archivo adjunto '{{title}}' en una nota separada?",
     "convert_success": "El archivo adjunto '{{title}}' se ha convertido en una nota.",
     "enter_new_name": "Introduzca el nombre del nuevo archivo adjunto",
-    "rename_attachment_title": "Cambiar nombre del archivo adjunto"
+    "rename_attachment_title": "Cambiar nombre del archivo adjunto",
+    "annotate_pdf": "Anotar a mano"
   },
   "calendar": {
     "mon": "Lun",
@@ -1002,7 +1008,14 @@
     "search_in_note_short": "Buscar",
     "note_attachments_short": "Adjuntos",
     "note_settings": "Configuración de la nota",
-    "convert_block_references_changed": "Referencias a bloques de esta nota que ya no funcionan: {{lost}} perdidas y {{moved}} que apuntan a otro bloque. La revisión guardada antes de la conversión conserva la nota tal como estaba."
+    "convert_block_references_changed": "Referencias a bloques de esta nota que ya no funcionan: {{lost}} perdidas y {{moved}} que apuntan a otro bloque. La revisión guardada antes de la conversión conserva la nota tal como estaba.",
+    "annotate_pdf": "Anotar a mano",
+    "convert_to_handwriting": "Convertir en nota manuscrita...",
+    "convert_to_handwriting_warning": "Se conservan los trazos a mano alzada, el texto y las imágenes del lienzo, con sus colores y tamaños. Las formas, líneas y flechas se convierten en imágenes, que se pueden mover pero ya no editar. Los demás elementos se eliminan, y el texto y las imágenes pierden su rotación.\n\nAntes se guardará una revisión de la nota actual para que pueda restaurar el lienzo. ¿Desea continuar?",
+    "convert_to_handwriting_successful": "La nota se ha convertido en una nota manuscrita.",
+    "convert_to_handwriting_skipped_one": "Se ha omitido {{count}} elemento que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba.",
+    "convert_to_handwriting_skipped_other": "Se han omitido {{count}} elementos que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba.",
+    "convert_to_handwriting_skipped_many": "Se han omitido {{count}} elementos que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba."
   },
   "onclick_button": {
     "no_click_handler": "El widget de botón '{{componentId}}' no tiene un controlador de clics definido"
@@ -1694,10 +1707,10 @@
     "sunday": "Domingo",
     "monday": "Lunes",
     "first-week-of-the-year": "Primera semana del año",
-    "first-week-contains-first-day": "La primera semana contiene el primer día del año",
-    "first-week-contains-first-thursday": "La primera semana contiene el primer jueves (ISO 8601)",
-    "first-week-has-minimum-days": "La primera semana tiene un número mínimo de días",
-    "min-days-in-first-week": "Días mínimos en la primera semana",
+    "first-week-contains-first-day": "La semana que contiene el 1 de enero",
+    "first-week-contains-first-thursday": "La primera semana con al menos 4 días del nuevo año (ISO 8601 cuando las semanas empiezan en lunes)",
+    "first-week-has-minimum-days": "La primera semana con al menos un número de días elegido del nuevo año",
+    "min-days-in-first-week": "Número mínimo de días del nuevo año",
     "first-week-warning": "Cambiar esto puede causar duplicados con las Notas semanales existentes.",
     "formatting-locale": "Fecha y formato de número",
     "tuesday": "Martes",
@@ -2064,7 +2077,8 @@
     "note-types": "Tipos de nota",
     "built-in-templates": "Plantillas integradas",
     "more": "Más",
-    "widget-preset-sample": "Hola desde un widget"
+    "widget-preset-sample": "Hola desde un widget",
+    "handwriting": "Escritura a mano"
   },
   "protect_note": {
     "toggle-on": "Proteger la nota"
@@ -4041,8 +4055,11 @@
     "count_other": "{{count}} iconos"
   },
   "blob_stub": {
-    "not_synced": "El contenido de esta nota es demasiado grande para sincronizarlo con este dispositivo. Puede abrirlo en el servidor de sincronización en su lugar.",
-    "open_on_server": "Abrir en el servidor"
+    "not_synced": "El contenido de esta nota no ha llegado a este dispositivo y el servidor de sincronización no ha podido proporcionarlo. Puede abrirla en el servidor de sincronización.",
+    "open_on_server": "Abrir en el servidor",
+    "downloading": "Descargando el contenido de esta nota desde el servidor de sincronización...",
+    "download_failed": "No se ha podido descargar el contenido de esta nota desde el servidor de sincronización. Puede volver a intentarlo o abrirla en el servidor de sincronización.",
+    "try_again": "Volver a intentarlo"
   },
   "desktop": {
     "web_placeholder": "Estas opciones solo se aplican a las compilaciones de escritorio."
@@ -5586,7 +5603,7 @@
     "badge_on_tooltip": "Modo Vim activado para esta nota. Haga clic para desactivarlo.",
     "badge_off_tooltip": "Modo Vim desactivado para esta nota. Haga clic para activarlo.",
     "menu_note": "Modo Vim",
-    "menu_settings": "Configuración",
+    "menu_settings": "Opciones",
     "menu_help": "Ayuda",
     "menu_note_description": "Se aplica solo a esta nota.",
     "menu_note_description_subtree": "Se aplica a esta nota y a las notas situadas debajo."
@@ -5606,5 +5623,81 @@
   },
   "scroll_rail": {
     "show_highlights": "Resaltados"
+  },
+  "handwriting": {
+    "pen": "Lápiz",
+    "highlighter": "Rotulador",
+    "eraser": "Borrador",
+    "eraser_stroke": "Borrar trazos completos",
+    "eraser_partial": "Borrar partes de los trazos",
+    "finger_drawing": "Dibujo con el dedo",
+    "pressure_sensitivity": "Sensibilidad a la presión",
+    "pressure_off": "Desactivada",
+    "pressure_low": "Baja",
+    "pressure_normal": "Normal",
+    "pressure_high": "Alta",
+    "pressure_maximum": "Máxima",
+    "pressure_custom": "Personalizada",
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "zoom_to_fit": "Ajustar a la ventana",
+    "layout": "Disposición",
+    "layout_pages": "Páginas",
+    "layout_infinite": "Lienzo infinito",
+    "paper": "Papel",
+    "paper_ruled": "Rayado",
+    "paper_grid": "Cuadrícula",
+    "paper_dots": "Punteado",
+    "paper_blank": "En blanco",
+    "thicker": "Más grueso",
+    "thinner": "Más fino",
+    "reset_thickness": "Restablecer el grosor",
+    "size_fine": "Fino",
+    "size_medium": "Medio",
+    "size_bold": "Grueso",
+    "color_text": "Color del texto",
+    "color_red": "Rojo",
+    "color_blue": "Azul",
+    "color_green": "Verde",
+    "color_purple": "Morado",
+    "color_yellow": "Amarillo",
+    "color_pink": "Rosa",
+    "color_cyan": "Cian",
+    "color_orange": "Naranja",
+    "color_custom": "Color personalizado...",
+    "color_light_green": "Verde claro",
+    "color_aquamarine": "Aguamarina",
+    "color_light_blue": "Azul claro",
+    "page_counter": "{{current}} / {{total}}",
+    "pan": "Desplazar",
+    "select": "Seleccionar",
+    "insert": "Insertar",
+    "insert_image": "Imagen...",
+    "insert_pdf": "PDF...",
+    "insert_note": "Nota...",
+    "insert_note_title": "Mostrar una nota sobre el papel",
+    "insert_note_self": "Una nota manuscrita no puede mostrarse a sí misma.",
+    "remove_pdf": "Quitar el PDF",
+    "pdf_number": "PDF {{number}}",
+    "pdf_failed": "No se ha podido añadir el PDF «{{name}}».",
+    "image_failed": "No se ha podido añadir la imagen «{{name}}».",
+    "annotate_failed": "No se ha podido abrir el PDF «{{title}}» para anotarlo.",
+    "text": "Texto",
+    "text_box_empty": "Haga doble clic para escribir",
+    "delete_text_box": "Quitar el cuadro de texto",
+    "open_note_box": "Abrir la nota en una pestaña nueva",
+    "delete_note_box": "Quitar la nota",
+    "duplicate_selection": "Duplicar",
+    "delete_selection": "Eliminar",
+    "paper_isometric_grid": "Cuadrícula isométrica",
+    "paper_isometric_dots": "Puntos isométricos",
+    "newer_version": "Esta nota se guardó con una versión más reciente de Trilium. Para editarla, actualice Trilium en este dispositivo.",
+    "technical_info": "Información técnica",
+    "technical_info_fps": "{{fps}} fotogramas por segundo",
+    "technical_info_slowest_frame": "Fotograma más lento: {{time}} ms",
+    "technical_info_stroke": "Dibujo de trazos: {{time}} ms",
+    "technical_info_strokes": "Trazos: {{count}}",
+    "technical_info_tiles": "Teselas: {{count}}",
+    "technical_info_surface": "Superficie: {{width}}×{{height}} a {{ratio}}×"
   }
 }
