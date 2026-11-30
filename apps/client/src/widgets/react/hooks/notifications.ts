@@ -23,6 +23,17 @@ export function useNotificationCount() {
     };
 }
 
+/**
+ * What the bell passes to its icon: the highest progress of the notifications, or -1 when none
+ * has one, and whether one has an indeterminate progress.
+ */
+export function useNotificationProgress() {
+    return {
+        progress: notificationStore.progress.value,
+        hasIndeterminateProgress: notificationStore.hasIndeterminateProgress.value
+    };
+}
+
 /** The transient notifications of the backend, oldest first. */
 export function useTransientNotifications() {
     return notificationStore.transients.value;

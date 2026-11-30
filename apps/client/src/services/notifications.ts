@@ -71,6 +71,15 @@ export class NotificationStore implements NotificationApi {
         : this.counts.value?.unread ?? 0));
     /** The transient notifications of the backend, oldest first. */
     readonly transients = signal<readonly TransientNotification[]>([]);
+    /**
+     * The highest progress of the notifications and the transient ones, or -1 when none has a
+     * progress from 0 to 1.
+     */
+    readonly progress = computed(() => Math.max(-1,
+        ...this.getProgresses().filter((progress) => progress >= 0)));
+    /** Whether a notification or a transient one has an indeterminate (negative) progress. */
+    readonly hasIndeterminateProgress = computed(() =>
+        this.getProgresses().some((progress) => progress < 0));
     /** The handlers of actions by their names, which a component reads to show its buttons. */
     readonly actionHandlers = signal<ReadonlyMap<string, NotificationActionHandler>>(new Map());
 
@@ -581,6 +590,13 @@ export class NotificationStore implements NotificationApi {
 
     private countNotifications(isCounted: (state: NotificationState) => boolean) {
         return this.notifications.value.filter(({ state }) => isCounted(state)).length;
+    }
+
+    /** The progress of each notification and transient notification that has one. */
+    private getProgresses() {
+        return [ ...this.notifications.value, ...this.transients.value ]
+            .map(({ progress }) => progress)
+            .filter((progress) => progress !== undefined);
     }
 
 }

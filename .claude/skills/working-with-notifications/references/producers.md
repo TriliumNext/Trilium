@@ -185,7 +185,9 @@ import { useNotificationCount, useNotifications } from "./react/hooks/notificati
 - The store module loads at startup. The store starts after the tabs load, loads the view in pages
   of 200 and follows the entity changes that `froca_updater.ts` hands it.
 - Signals: `notifications` (newest first), `counts`, `isLoaded`, `pendingCount`, `unreadCount`,
-  `transients`, `actionHandlers`. Hooks: `useNotifications()`, `useNotificationCount()`,
+  `transients`, `progress` (the highest progress from 0 to 1 of the stored and transient
+  notifications, or -1), `hasIndeterminateProgress`, `actionHandlers`. Hooks:
+  `useNotifications()`, `useNotificationCount()`, `useNotificationProgress()`,
   `useTransientNotifications()`, `useNotificationActionHandler(name)`.
 - Beyond `NotificationApi`: `markSeen()` and `markRead()` (the view shows the mark at once, the
   requests go out after 500 ms, and a failure reloads the view), `markAllAsRead()`, `clearAll()`

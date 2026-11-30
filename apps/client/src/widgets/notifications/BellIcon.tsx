@@ -5,6 +5,10 @@ import clsx from "clsx";
 interface BellIconProps {
     /** Draws the bell struck through, for a silent device. */
     silent?: boolean;
+    /** The highest progress of the notifications, from 0 to 1, or -1 when none has one. */
+    progress?: number;
+    /** Whether a notification has an indeterminate progress. */
+    hasIndeterminateProgress?: boolean;
 }
 
 /**

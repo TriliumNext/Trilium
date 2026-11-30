@@ -316,6 +316,33 @@ describe("NotificationStore", () => {
             `notifications?after=${encodeURIComponent(view[999].notificationId)}`);
     });
 
+    it("takes the highest progress of the notifications and the transient ones", () => {
+        const store = new NotificationStore();
+        const transient = (progress: number): TransientNotification => ({
+            id: "import", type: "transient", producer: "client",
+            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", progress
+        });
+        expect(store.progress.value).toBe(-1);
+        expect(store.hasIndeterminateProgress.value).toBe(false);
+
+        store.notifications.value = [
+            makeNotification("quarter", 1, { progress: 0.25 }), makeNotification("plain", 2)
+        ];
+        store.transients.value = [ transient(0.5) ];
+        expect(store.progress.value).toBe(0.5);
+        expect(store.hasIndeterminateProgress.value).toBe(false);
+
+        // A negative progress sets the flag and does not count toward the highest progress.
+        store.notifications.value = [ makeNotification("started", 3, { progress: 0 }) ];
+        store.transients.value = [ transient(-0.5) ];
+        expect(store.progress.value).toBe(0);
+        expect(store.hasIndeterminateProgress.value).toBe(true);
+
+        store.notifications.value = [];
+        expect(store.progress.value).toBe(-1);
+        expect(store.hasIndeterminateProgress.value).toBe(true);
+    });
+
     it("keeps what a change told it over a page that was made before the change", async () => {
         const erased = makeNotification("erased", 1);
         const marked = makeNotification("marked", 2);

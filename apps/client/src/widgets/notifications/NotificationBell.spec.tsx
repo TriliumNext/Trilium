@@ -14,12 +14,17 @@ vi.mock("./NotificationPanel", () => ({
 vi.mock("../../menus/launcher_button_context_menu", () => ({
     showLauncherContextMenu: launcherMenu.show
 }));
+// Wraps the real icon in a spy, so a spec can read the props that the bell passes to it.
+vi.mock("./BellIcon", async (importOriginal) => ({
+    default: vi.fn((await importOriginal<typeof import("./BellIcon")>()).default)
+}));
 
 import notificationStore from "../../services/notifications";
 import options from "../../services/options";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { LaunchBarContext } from "../launch_bar/launch_bar_widgets";
+import BellIcon from "./BellIcon";
 import NotificationBell, { NotificationLauncher } from "./NotificationBell";
 
 function withStates(...states: TriliumNotification["state"][]) {
@@ -51,6 +56,7 @@ async function renderBell() {
 
 afterEach(() => {
     notificationStore.notifications.value = [];
+    notificationStore.transients.value = [];
     notificationStore.isLoaded.value = false;
     notificationStore.counts.value = null;
     options.set("notificationsSilent", "false");
@@ -97,6 +103,22 @@ describe("NotificationBell", () => {
         options.set("notificationsSilent", "true");
         const silentIcon = (await renderBell()).querySelector("svg.bell-icon");
         expect(silentIcon?.classList).toContain("is-silent");
+    });
+
+    it("passes the highest progress to its icon, and whether one has no known end", async () => {
+        const getIconProps = () => vi.mocked(BellIcon).mock.lastCall?.[0];
+        await renderBell();
+        expect(getIconProps()).toMatchObject({ progress: -1, hasIndeterminateProgress: false });
+
+        await act(async () => {
+            notificationStore.notifications.value = withStates("read")
+                .map((notification) => ({ ...notification, progress: 0.5 }));
+            notificationStore.transients.value = [ {
+                id: "import", type: "transient", producer: "client",
+                createdAt: "2026-11-27 10:00:00.000Z", progress: -1
+            } ];
+        });
+        expect(getIconProps()).toMatchObject({ progress: 0.5, hasIndeterminateProgress: true });
     });
 
     it("loads the panel when it first opens", async () => {
