@@ -1,5 +1,5 @@
 import type { EntityChange, EntityChangeRecord } from "@triliumnext/commons";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import entityConstructor from "../becca/entity_constructor.js";
@@ -10,13 +10,13 @@ import entityChangesService from "./entity_changes.js";
 import getInstanceId from "./instance_id.js";
 import notes from "./notes.js";
 import options from "./options.js";
-import { getPlatform } from "./platform.js";
+import { getPlatform, initPlatform, type PlatformProvider } from "./platform.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
-import { type ExecOpts, initRequest, type RequestProvider } from "./request.js";
+import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, RequestStatusError } from "./request.js";
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
 import sqlInit from "./sql_init.js";
-import syncService, { estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, serializeSyncRequestBody } from "./sync.js";
+import syncService, { DEFERRED_BLOB_CONCURRENCY, DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES, DEFERRED_BLOB_RETRY_DELAY, DEFERRED_BLOB_THRESHOLD, estimateEntityChangeRecordSize, MAX_SECTOR_RESYNC_ATTEMPTS, MAX_SYNC_ROUNDS, forgetVerifiedState, resetBlobSyncSessionForTests, serializeSyncRequestBody } from "./sync.js";
 import syncOptions from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { encodeBase64 } from "./utils/binary.js";
@@ -34,18 +34,26 @@ interface CheckResponse {
 }
 
 interface FakeConfig {
-    login?: { instanceId: string; maxEntityChangeId: number } | null;
+    login?: { instanceId: string; maxEntityChangeId: number; blobUploads?: boolean } | null;
     loginThrows?: Error;
     changed?: ChangesResponse[];
     check?: CheckResponse[];
     onCheck?: (callIndex: number) => void;
+    /** Sends and answers a `/api/sync/check` call; without it, the call is sent and answered at once. */
+    checkTransport?: (onSent: () => void) => Promise<void>;
     onChanged?: (callIndex: number) => void;
+    /** Sends and answers a `/api/sync/changed` call; without it, the call is sent and answered at once. */
+    changedTransport?: (callIndex: number, onSent: () => void) => Promise<void>;
+    /** Raw content served by `/api/sync/blobs/:blobId`, or what it fails with; a blob absent here answers 404. */
+    blobs?: Record<string, Uint8Array | Error | string>;
+    /** The answer of `/api/sync/blob-sizes`, or what it fails with. */
+    blobSizes?: Record<string, number> | null | Error | string;
 }
 
 let config: FakeConfig = {};
 let changedIdx = 0;
 let checkIdx = 0;
-const requestLog: Array<{ method: string; url: string; body?: ExecOpts["body"] }> = [];
+const requestLog: Array<Pick<ExecOpts, "method" | "url" | "body" | "responseType" | "timeout" | "idleTimeout" | "paging" | "proxy">> = [];
 
 /** The entity IDs actually sent to the sync server, across every push of the run. */
 const pushedEntityIds = () => requestLog
@@ -56,10 +64,19 @@ const pushedEntityIds = () => requestLog
 
 const fakeRequest: RequestProvider = fakeRequestProvider({
     exec: (<T,>(opts: ExecOpts): Promise<T> => {
-        requestLog.push({ method: opts.method, url: opts.url, body: opts.body });
+        const { method, url: requestUrl, body, responseType, timeout, idleTimeout, paging, proxy } = opts;
+        requestLog.push({ method, url: requestUrl, body, responseType, timeout, idleTimeout, paging, proxy });
         const url = opts.url;
         const reply = (value: unknown) => Promise.resolve(value as T);
 
+        if (url.includes("/api/sync/blobs/") && method === "GET") {
+            const blob = config.blobs?.[url.split("/api/sync/blobs/")[1]];
+            return blob instanceof Error || typeof blob === "string" ? Promise.reject(blob) : reply(blob ?? null);
+        }
+        if (url.includes("/api/sync/blob-sizes")) {
+            const sizes = config.blobSizes;
+            return sizes instanceof Error || typeof sizes === "string" ? Promise.reject(sizes) : reply(sizes === undefined ? {} : sizes);
+        }
         if (url.includes("/api/login/sync")) {
             if (config.loginThrows) return Promise.reject(config.loginThrows);
             if (config.login === null) return reply(undefined);
@@ -68,14 +85,25 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
         if (url.includes("/api/sync/changed")) {
             config.onChanged?.(changedIdx);
             const seq = config.changed ?? [{ entityChanges: [], lastEntityChangeId: 0, outstandingPullCount: 0 }];
-            return reply(seq[Math.min(changedIdx++, seq.length - 1)]);
+            const callIndex = changedIdx++;
+            const answer = seq[Math.min(callIndex, seq.length - 1)];
+            if (config.changedTransport) {
+                return config.changedTransport(callIndex, () => opts.onSent?.()).then(() => answer as T);
+            }
+            opts.onSent?.();
+            return reply(answer);
         }
         if (url.includes("/api/sync/check-entity-changes")) return reply({});
         if (url.includes("/api/sync/queue-sector")) return reply({});
         if (url.includes("/api/sync/check")) {
             config.onCheck?.(checkIdx);
             const seq = config.check ?? [{ maxEntityChangeId: 0, entityHashes: {} }];
-            return reply(seq[Math.min(checkIdx++, seq.length - 1)]);
+            const answer = seq[Math.min(checkIdx++, seq.length - 1)];
+            if (config.checkTransport) {
+                return config.checkTransport(() => opts.onSent?.()).then(() => answer as T);
+            }
+            opts.onSent?.();
+            return reply(answer);
         }
         // /api/sync/update, /api/sync/finished, /api/setup/*
         return reply({});
@@ -100,6 +128,8 @@ describe("sync service", () => {
         // Default: content hashes converge so the do/while loop terminates. Tests
         // that want a divergence override this.
         vi.spyOn(contentHashService, "checkContentHashes").mockReturnValue([]);
+        vi.spyOn(contentHashService, "getEntityHashes").mockReturnValue({});
+        forgetVerifiedState();
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -130,60 +160,29 @@ describe("sync service", () => {
         expect(urls.some((u) => u.includes("/api/sync/check"))).toBe(true);
     });
 
-    it("prefetches the next chunk before applying the current batch (download/apply pipelining)", async () => {
-        const events: string[] = [];
-        // The first chunk's estimated size (content length) exceeds the batch budget, so the
-        // batch closes after one chunk and the next chunk must be prefetched before the apply.
-        const bigChange = { entityChange: { entityName: "notes", entityId: "pf1" }, entity: { content: "x".repeat(33 * 1024 * 1024) } };
-        const smallChange = { entityChange: { entityName: "notes", entityId: "pf2" }, entity: { content: "y" } };
-        config.changed = [
-            { entityChanges: [bigChange], lastEntityChangeId: 1, outstandingPullCount: 1 },
-            { entityChanges: [smallChange], lastEntityChangeId: 2, outstandingPullCount: 0 },
-            { entityChanges: [], lastEntityChangeId: 2, outstandingPullCount: 0 }
-        ];
-        config.onChanged = (i) => events.push(`fetch:${i}`);
-        vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {
-            events.push("apply");
-        });
-
-        await expect(runSync()).resolves.toEqual({ success: true });
-
-        // The request for chunk 1 is fired before batch 0 (the big chunk) is applied, so the
-        // download overlaps the SQL work; both batches are still applied, in order.
-        expect(events.indexOf("fetch:1")).toBeGreaterThan(events.indexOf("fetch:0"));
-        expect(events.indexOf("apply")).toBeGreaterThan(events.indexOf("fetch:1"));
-        expect(events.filter((e) => e === "apply")).toHaveLength(2);
-        expect(events.indexOf("fetch:2")).toBeGreaterThan(events.indexOf("apply"));
-    });
-
-    it("sizes pull batches for desktop, the standalone build and a mobile blob size limit", async () => {
-        const content = "x".repeat(6 * 1024 * 1024);
+    it("applies each pulled chunk in its own transaction once the next one is requested", async () => {
         const platform = getPlatform();
         const wasStandalone = platform.isStandalone;
         const realGetOptionOrNull = options.getOptionOrNull.bind(options);
 
-        /** Pulls four 6 MB chunks and returns how many chunks each applied batch held. */
-        async function pullBatchSizes(isStandalone: boolean, maxBlobContentSize: string) {
+        /** Pulls three chunks and returns the requests and applies in order, with the cursor stored at each apply. */
+        async function pull(isStandalone: boolean, maxBlobContentSize: string) {
             Object.assign(platform, { isStandalone });
             vi.spyOn(options, "getOptionOrNull").mockImplementation((name) =>
                 name === "syncMaxBlobContentSize" ? maxBlobContentSize : realGetOptionOrNull(name));
+            cls.init(() => options.setOption("lastSyncedPull", "0"));
             changedIdx = 0;
-            config.changed = [ 0, 1, 2, 3 ].map((i) => ({
-                entityChanges: [ { entityChange: { entityName: "notes", entityId: `batch${i}` }, entity: { content } } ],
+            config.changed = [ 0, 1, 2 ].map((i) => ({
+                entityChanges: [ { entityChange: { entityName: "notes", entityId: `chunk${i}` }, entity: { content: "x" } } ],
                 lastEntityChangeId: i + 1,
-                outstandingPullCount: 3 - i
+                outstandingPullCount: 2 - i
             }));
-            config.changed.push({ entityChanges: [], lastEntityChangeId: 4, outstandingPullCount: 0 });
-            const sizes: number[] = [];
-            let lastWasApply = false;
-            config.onChanged = () => { lastWasApply = false; };
-            vi.spyOn(syncUpdateService, "updateEntities").mockImplementation(() => {
-                if (lastWasApply) {
-                    sizes[sizes.length - 1]++;
-                } else {
-                    sizes.push(1);
-                }
-                lastWasApply = true;
+            config.changed.push({ entityChanges: [], lastEntityChangeId: 3, outstandingPullCount: 0 });
+            const events: string[] = [];
+            config.onChanged = (i) => events.push(`fetch:${i}`);
+            vi.spyOn(syncUpdateService, "updateEntities").mockImplementation((changes) => {
+                const { entityId } = (changes[0] as EntityChangeRecord).entityChange;
+                events.push(`apply:${entityId}@${options.getOption("lastSyncedPull")}`);
             });
 
             try {
@@ -191,12 +190,67 @@ describe("sync service", () => {
             } finally {
                 Object.assign(platform, { isStandalone: wasStandalone });
             }
-            return sizes;
+            return events.slice(0, 7);
         }
 
-        expect(await pullBatchSizes(false, "0")).toEqual([ 4 ]);
-        expect(await pullBatchSizes(true, "0")).toEqual([ 3, 1 ]);
-        expect(await pullBatchSizes(true, "1048576")).toEqual([ 1, 1, 1, 1 ]);
+        // Each chunk is requested before the one before it is applied, so the server prepares it
+        // during the apply, and the cursor of every applied chunk is committed before the next apply.
+        const expected = [ "fetch:0", "fetch:1", "apply:chunk0@0", "fetch:2", "apply:chunk1@1", "fetch:3", "apply:chunk2@2" ];
+        expect(await pull(false, "0")).toEqual(expected);
+        expect(await pull(true, "0")).toEqual(expected);
+        expect(await pull(true, "1048576")).toEqual(expected);
+    });
+
+    it("applies a pulled chunk once the next request is sent, before it is answered", async () => {
+        config.changed = [ 0, 1 ].map((i) => ({
+            entityChanges: [ { entityChange: { entityName: "notes", entityId: `chunk${i}` }, entity: { content: "x" } } ],
+            lastEntityChangeId: i + 1,
+            outstandingPullCount: 1 - i
+        }));
+        config.changed.push({ entityChanges: [], lastEntityChangeId: 2, outstandingPullCount: 0 });
+        const events: string[] = [];
+        let markChunk0Applied = () => {};
+        const chunk0Applied = new Promise<void>((resolve) => { markChunk0Applied = resolve; });
+        config.changedTransport = async (callIndex, onSent) => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            events.push(`sent:${callIndex}`);
+            onSent();
+            if (callIndex === 1) {
+                // A pull that waits for this answer before applying chunk 0 gets it after 200 ms.
+                await Promise.race([ chunk0Applied, new Promise((resolve) => setTimeout(resolve, 200)) ]);
+            }
+            events.push(`answer:${callIndex}`);
+        };
+        vi.spyOn(syncUpdateService, "updateEntities").mockImplementation((changes) => {
+            const { entityId } = (changes[0] as EntityChangeRecord).entityChange;
+            events.push(`apply:${entityId}`);
+            if (entityId === "chunk0") {
+                markChunk0Applied();
+            }
+        });
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(events.slice(0, 5)).toEqual([ "sent:0", "answer:0", "sent:1", "apply:chunk0", "answer:1" ]);
+    });
+
+    it("computes the local content hashes while the sync server computes its own", async () => {
+        const events: string[] = [];
+        config.checkTransport = async (onSent) => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            events.push("sent");
+            onSent();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            events.push("answered");
+        };
+        vi.spyOn(contentHashService, "getEntityHashes").mockImplementation(() => {
+            events.push("local hashes");
+            return {};
+        });
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(events.slice(0, 3)).toEqual([ "sent", "local hashes", "answered" ]);
     });
 
     it("broadcasts pull progress after each applied batch", async () => {
@@ -432,6 +486,8 @@ describe("sync service", () => {
         const changedUrls = requestLog.filter((r) => r.url.includes("/api/sync/changed")).map((r) => r.url);
         expect(changedUrls.length).toBeGreaterThan(0);
         expect(changedUrls.every((u) => u.includes("maxBlobContentSize=1048576"))).toBe(true);
+        expect(changedUrls.some((u) => u.includes("deferBlobsOver"))).toBe(false);
+        expect(changedUrls.every((u) => u.includes("contentAsText=1"))).toBe(true);
 
         cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
     });
@@ -448,6 +504,400 @@ describe("sync service", () => {
         const changedUrls = requestLog.filter((r) => r.url.includes("/api/sync/changed")).map((r) => r.url);
         expect(changedUrls.length).toBeGreaterThan(0);
         expect(changedUrls.some((u) => u.includes("maxBlobContentSize"))).toBe(false);
+        expect(changedUrls.every((u) => u.includes(`deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`))).toBe(true);
+        expect(changedUrls.every((u) => u.includes("contentAsText=1"))).toBe(true);
+    });
+
+    describe("deferred blobs", () => {
+        const stubIds = [ "deferredA", "deferredB", "deferredC", "deferredD", "deferredE", "deferredGone" ];
+        const servedIds = stubIds.filter((blobId) => blobId !== "deferredGone");
+        const blobRequests = () => requestLog.filter((r) => r.url.includes("/api/sync/blobs/"));
+        const storedContent = (blobId: string) =>
+            getSql().getValue<string | Uint8Array>("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]);
+
+        beforeEach(() => {
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
+            for (const blobId of stubIds) {
+                getSql().execute(
+                    "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+                    [ blobId ]
+                );
+            }
+        });
+
+        afterEach(() => {
+            getSql().execute(`DELETE FROM blobs WHERE blobId IN (${stubIds.map(() => "?").join(",")})`, stubIds);
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
+        });
+
+        it("downloads them as bytes, a few at a time, after a converged sync, skipping one the server no longer has", async () => {
+            let inFlight = 0;
+            let maxInFlight = 0;
+            config.blobs = Object.fromEntries(servedIds.map((blobId, index) => [ blobId, new Uint8Array([ index, 255 ]) ]));
+            const exec = fakeRequest.exec;
+            vi.spyOn(fakeRequest, "exec").mockImplementation(async <T,>(opts: ExecOpts) => {
+                if (!opts.url.includes("/api/sync/blobs/")) {
+                    return exec<T>(opts);
+                }
+                maxInFlight = Math.max(maxInFlight, ++inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                inFlight--;
+                return exec<T>(opts);
+            });
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests()).toHaveLength(stubIds.length));
+            await vi.waitFor(() => expect(servedIds.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                .toEqual(servedIds.map((_, index) => [ index, 255 ])));
+            expect(storedContent("deferredGone")).toBe("");
+            expect(blobRequests().every((r) => r.method === "GET" && r.responseType === "bytes")).toBe(true);
+            expect(maxInFlight).toBe(DEFERRED_BLOB_CONCURRENCY);
+        });
+
+        it("asks again for a blob the server lacked, once the retry delay has passed", async () => {
+            // A sync peer that still holds a stub answers 404, and fills it later without an entity change.
+            const laterId = "deferredLater";
+            getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')", [ laterId ]);
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId = ?", [ laterId ]); });
+            const requestsOfLater = () => blobRequests().filter((r) => r.url.endsWith(`/${laterId}`)).length;
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 1 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await vi.waitFor(() => expect(requestsOfLater()).toBe(1));
+
+            config.blobs = { ...config.blobs, [laterId]: new Uint8Array([ 5 ]) };
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(requestsOfLater()).toBe(1);
+
+            const now = Date.now();
+            vi.spyOn(Date, "now").mockReturnValue(now + DEFERRED_BLOB_RETRY_DELAY + 1);
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await vi.waitFor(() => expect([ ...storedContent(laterId) as Uint8Array ]).toEqual([ 5 ]));
+        });
+
+        it("writes a downloaded blob once no asynchronous transaction holds the database", async () => {
+            const platform = getPlatform();
+            const writes: (string | Uint8Array)[] = [];
+            const whenDatabaseFree = vi.fn(<T,>(fn: () => T) => {
+                const result = fn();
+                writes.push(storedContent("deferredA"));
+                return result;
+            });
+            initPlatform(Object.assign(Object.create(platform) as PlatformProvider, { whenDatabaseFree }));
+            onTestFinished(() => initPlatform(platform));
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 6 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(writes.map((content) => [ ...content as Uint8Array ])).toContainEqual([ 6 ]));
+        });
+
+        it("limits a download by its progress, with the sync timeout, rather than by its total time", async () => {
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 1 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests().length).toBeGreaterThan(0));
+            expect(blobRequests().every((r) => r.idleTimeout === 2000 && r.timeout === 0)).toBe(true);
+        });
+
+        it("downloads the smallest blobs first, by the sizes the server reports", async () => {
+            config.blobSizes = { deferredA: 500, deferredB: 100, deferredC: 400, deferredD: 200, deferredE: 300 };
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 1 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests().filter((r) => servedIds.some((id) => r.url.endsWith(id)))).toHaveLength(5));
+            const order = blobRequests().map((r) => r.url.split("/").pop()).filter((id) => id !== "deferredGone");
+            expect(order).toEqual([ "deferredB", "deferredD", "deferredE", "deferredC", "deferredA" ]);
+            const sizeRequest = requestLog.find((r) => r.url.endsWith("/api/sync/blob-sizes"));
+            expect(sizeRequest?.method).toBe("POST");
+            expect(JSON.parse(sizeRequest?.body as string).blobIds).toEqual(expect.arrayContaining(servedIds));
+        });
+
+        it.each([
+            [ "fails", new RequestStatusError("Request to POST /api/sync/blob-sizes failed, error: 404 Not Found", 404) ],
+            [ "fails with a value that is not an Error", "offline" ],
+            [ "answers nothing", null ]
+        ])("downloads them in stored order when the size request %s", async (_, blobSizes) => {
+            config.blobSizes = blobSizes;
+            config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 7 ]) ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(servedIds.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                .toEqual(servedIds.map(() => [ 7 ])));
+        });
+
+        it("moves past blobs that fail or stall, and retries them in the next pass", async () => {
+            const failing = [ "deferredA", "deferredB", "deferredC", "deferredD" ];
+            const status = (blobId: string) => new RequestStatusError(`Request to GET /api/sync/blobs/${blobId} failed, error: 500 Internal Server Error`, 500);
+            const stall = (blobId: string) => new RequestStallError(`Request to GET /api/sync/blobs/${blobId} failed, error: no data for 2000ms`);
+            // Every download of the first wave fails, so none of them can let the last blob through.
+            config.blobSizes = { deferredA: 1, deferredB: 2, deferredC: 3, deferredD: 4, deferredE: 5 };
+            config.blobs = {
+                deferredA: status("deferredA"), deferredB: stall("deferredB"),
+                deferredC: status("deferredC"), deferredD: stall("deferredD"),
+                deferredE: new Uint8Array([ 3 ])
+            };
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect([ ...storedContent("deferredE") as Uint8Array ]).toEqual([ 3 ]));
+            expect(failing.map(storedContent)).toEqual([ "", "", "", "" ]);
+
+            config.blobs = Object.fromEntries(failing.map((blobId) => [ blobId, new Uint8Array([ 4 ]) ]));
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(failing.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                .toEqual(failing.map(() => [ 4 ])));
+        });
+
+        it("stops the pass once downloads keep failing in a row, but not while some succeed", async () => {
+            const manyIds = Array.from({ length: 3 * DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES }, (_, index) => `deferredMany${index}`);
+            for (const blobId of manyIds) {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')", [ blobId ]);
+            }
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId LIKE 'deferredMany%'"); });
+            const badGateway = (blobId: string) => new RequestStatusError(`Request to GET /api/sync/blobs/${blobId} failed, error: 502 Bad Gateway`, 502);
+            const allIds = [ ...servedIds, ...manyIds ];
+
+            // A server answering 502 to every blob.
+            config.blobs = Object.fromEntries(allIds.map((blobId) => [ blobId, badGateway(blobId) ]));
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await vi.waitFor(() => expect(blobRequests().length).toBeGreaterThanOrEqual(DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(blobRequests().length).toBeLessThan(DEFERRED_BLOB_MAX_CONSECUTIVE_FAILURES + DEFERRED_BLOB_CONCURRENCY);
+
+            // A failure in every other download never adds up to a run, so every blob is tried.
+            requestLog.length = 0;
+            config.blobs = Object.fromEntries(allIds.map((blobId, index) => [ blobId, index % 2 === 0 ? badGateway(blobId) : new Uint8Array([ 1 ]) ]));
+            await expect(runSync()).resolves.toEqual({ success: true });
+            await vi.waitFor(() => expect(allIds.filter((blobId) => !blobRequests().some((r) => r.url.endsWith(`/${blobId}`)))).toEqual([]));
+        });
+
+        it.each([
+            [ "an error", new Error("Request to GET /api/sync/blobs failed, error: connect ECONNREFUSED") ],
+            [ "a value that is not an Error", "ECONNREFUSED" ]
+        ])("stops the pass at a connection-level failure with %s and leaves the other stubs for the next run", async (_, failure) => {
+            config.blobs = Object.fromEntries(stubIds.map((blobId) => [ blobId, failure ]));
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await vi.waitFor(() => expect(blobRequests().length).toBeGreaterThan(0));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(blobRequests().length).toBeLessThanOrEqual(DEFERRED_BLOB_CONCURRENCY);
+            expect(stubIds.map(storedContent)).toEqual(stubIds.map(() => ""));
+        });
+
+        describe("downloading one now", () => {
+            const blobMessages = (send: ReturnType<typeof vi.spyOn>) => send.mock.calls
+                .map(([ message ]) => message as { type: string; blobId?: string; outcome?: string })
+                .filter((message) => message.type === "blob-download");
+
+            it("downloads a stub at once, also on a device with a blob size limit, and tells the clients", async () => {
+                cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+                const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+                config.blobs = { deferredA: new Uint8Array([ 4, 2 ]) };
+
+                expect(syncService.downloadBlobNow("deferredA")).toBe("downloading");
+
+                await vi.waitFor(() => expect([ ...storedContent("deferredA") as Uint8Array ]).toEqual([ 4, 2 ]));
+                expect(blobMessages(send)).toEqual([ { type: "blob-download", blobId: "deferredA", outcome: "downloaded" } ]);
+                expect(blobRequests().map((r) => r.url.split("/").pop())).toEqual([ "deferredA" ]);
+            });
+
+            it("starts nothing for a blob with content, or without a sync server", () => {
+                getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('nowFull', 'x', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')");
+                onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId = 'nowFull'"); });
+
+                expect(syncService.downloadBlobNow("nowFull")).toBe("downloaded");
+                expect(syncService.downloadBlobNow("nowMissing")).toBe("downloaded");
+                vi.spyOn(syncOptions, "isSyncSetup").mockReturnValue(false);
+                expect(syncService.downloadBlobNow("deferredA")).toBe("unavailable");
+                expect(blobRequests()).toHaveLength(0);
+            });
+
+            it("tells the clients when the server has no content for it, or the download fails", async () => {
+                const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+                config.blobs = { deferredB: new RequestStatusError("Request to GET /api/sync/blobs/deferredB failed, error: 500", 500) };
+
+                syncService.downloadBlobNow("deferredGone");
+                syncService.downloadBlobNow("deferredB");
+
+                await vi.waitFor(() => expect(blobMessages(send)).toHaveLength(2));
+                expect(blobMessages(send)).toEqual(expect.arrayContaining([
+                    { type: "blob-download", blobId: "deferredGone", outcome: "unavailable" },
+                    { type: "blob-download", blobId: "deferredB", outcome: "failed" }
+                ]));
+            });
+
+            it("logs in for the first download in a process that has not synced yet", async () => {
+                cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+                resetBlobSyncSessionForTests();
+                config.blobs = { deferredD: new Uint8Array([ 8 ]) };
+
+                syncService.downloadBlobNow("deferredD");
+
+                await vi.waitFor(() => expect([ ...storedContent("deferredD") as Uint8Array ]).toEqual([ 8 ]));
+                expect(requestLog.map((r) => r.url.split("/api/")[1])).toEqual([ "login/sync", "sync/blobs/deferredD" ]);
+            });
+
+            it("logs in again once the sync session has expired", async () => {
+                // A blob size limit keeps the background pass from downloading the stubs too.
+                cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+                await expect(runSync()).resolves.toEqual({ success: true });
+                let answers = 0;
+                const exec = fakeRequest.exec;
+                vi.spyOn(fakeRequest, "exec").mockImplementation(async <T,>(opts: ExecOpts) => {
+                    if (opts.url.endsWith("/api/sync/blobs/deferredC") && answers++ === 0) {
+                        requestLog.push({ method: opts.method, url: opts.url, proxy: opts.proxy, timeout: opts.timeout });
+                        throw new RequestStatusError("Request to GET /api/sync/blobs/deferredC failed, error: 401", 401);
+                    }
+                    return exec<T>(opts);
+                });
+                config.blobs = { deferredC: new Uint8Array([ 3 ]) };
+                requestLog.length = 0;
+
+                syncService.downloadBlobNow("deferredC");
+
+                await vi.waitFor(() => expect([ ...storedContent("deferredC") as Uint8Array ]).toEqual([ 3 ]));
+                expect(requestLog.map((r) => r.url.split("/api/")[1])).toEqual([ "sync/blobs/deferredC", "login/sync", "sync/blobs/deferredC" ]);
+            });
+
+            it("shares a download with the background pass, which announces each blob it fills", async () => {
+                const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+                config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 9 ]) ]));
+                const exec = fakeRequest.exec;
+                // The pass starts downloading once the sizes arrive: deferredE is filled by then, and
+                // deferredA is still downloading.
+                const delays: Record<string, number> = { "blob-sizes": 20, deferredA: 50 };
+                vi.spyOn(fakeRequest, "exec").mockImplementation(async <T,>(opts: ExecOpts) => {
+                    const last = opts.url.split("/").pop() ?? "";
+                    if (opts.url.includes("/api/sync/blob") || last in delays) {
+                        await new Promise((resolve) => setTimeout(resolve, delays[last] ?? 5));
+                    }
+                    return exec<T>(opts);
+                });
+
+                await expect(runSync()).resolves.toEqual({ success: true });
+                syncService.downloadBlobNow("deferredA");
+                syncService.downloadBlobNow("deferredE");
+
+                await vi.waitFor(() => expect(servedIds.map((blobId) => [ ...storedContent(blobId) as Uint8Array ]))
+                    .toEqual(servedIds.map(() => [ 9 ])));
+                expect(blobRequests().filter((r) => r.url.endsWith("/deferredA") || r.url.endsWith("/deferredE"))).toHaveLength(2);
+                expect(blobMessages(send).map((message) => message.blobId).sort()).toEqual([ ...servedIds ].sort());
+            });
+        });
+
+        it("leaves them alone on a device with a blob size limit, whose stubs stay stubs", async () => {
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+            config.blobs = { deferredA: new Uint8Array([ 1 ]) };
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(blobRequests()).toHaveLength(0);
+            expect(storedContent("deferredA")).toBe("");
+        });
+    });
+
+    describe("pushing large blobs", () => {
+        const bigId = "pushBigBlob";
+        const smallId = "pushSmallBlob";
+        const textId = "pushBigText";
+        const big = new Uint8Array(1_500_000).map((_, index) => index % 251);
+        const text = "<p>é</p>".repeat(5_000);
+        /** The records of every push, its pages joined. */
+        const pushedRecords = () => {
+            const bodies = new Map<string, string>();
+            for (const r of requestLog.filter((r) => r.url.includes("/api/sync/update"))) {
+                const requestId = r.paging?.requestId ?? "";
+                bodies.set(requestId, (bodies.get(requestId) ?? "") + (r.body as string));
+            }
+            return [ ...bodies.values() ].flatMap((body) => (JSON.parse(body).entities ?? []) as EntityChangeRecord[]);
+        };
+        const uploads = (blobId = bigId) => requestLog.filter((r) => r.method === "PUT" && r.url.endsWith(`/api/sync/blobs/${blobId}`));
+
+        beforeEach(() => {
+            cls.init(() => {
+                options.setOption("lastSyncedPush", String(syncService.getMaxEntityChangeId()));
+                const now = dateUtils.utcNowDateTime();
+                for (const [ blobId, content ] of [ [ bigId, big ], [ smallId, "small" ], [ textId, text ] ] as const) {
+                    getSql().execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, ?, ?)", [ blobId, content, now, now ]);
+                    entityChangesService.putEntityChange({ entityName: "blobs", entityId: blobId, hash: "h", isErased: false, utcDateChanged: now, isSynced: true } as EntityChange);
+                }
+            });
+        });
+
+        afterEach(() => {
+            getSql().execute("DELETE FROM blobs WHERE blobId IN (?, ?, ?)", [ bigId, smallId, textId ]);
+            getSql().execute("DELETE FROM entity_changes WHERE entityName = 'blobs' AND entityId IN (?, ?, ?)", [ bigId, smallId, textId ]);
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "0"));
+        });
+
+        it("uploads the content of a large blob in raw pages before the push that names it", async () => {
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 0, blobUploads: true };
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            const pages = uploads().map((r) => r.body as Uint8Array);
+            expect(pages.map((page) => page.length)).toEqual([ 1_000_000, 500_000 ]);
+            expect([ ...pages.flatMap((page) => [ ...page ]) ]).toEqual([ ...big ]);
+            expect(requestLog.indexOf(uploads()[1])).toBeLessThan(requestLog.findIndex((r) => r.url.includes("/api/sync/update")));
+
+            const records = pushedRecords();
+            expect(records.find((r) => r.entityChange.entityId === bigId)).toMatchObject({
+                entity: { content: null }, contentEncoding: "uploaded", uploadId: uploads()[0]?.paging?.requestId
+            });
+            expect(new Set(uploads().map((r) => r.paging?.requestId)).size).toBe(1);
+            expect(records.find((r) => r.entityChange.entityId === smallId)?.entity?.content).toBe(encodeBase64("small"));
+
+            // Text content, as a text note's is stored, goes as its UTF-8 bytes.
+            expect(uploads(textId).map((r) => new TextDecoder().decode(r.body as Uint8Array))).toEqual([ text ]);
+            expect(records.find((r) => r.entityChange.entityId === textId)).toMatchObject({ contentEncoding: "uploaded" });
+        });
+
+        it("uploads through the proxy, or the direct connection, that the push takes", async () => {
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 0, blobUploads: true };
+            const pushFrom = options.getOption("lastSyncedPush");
+            const proxiesOfRun = async () => {
+                requestLog.length = 0;
+                cls.init(() => options.setOption("lastSyncedPush", pushFrom));
+                await expect(runSync()).resolves.toEqual({ success: true });
+                const push = requestLog.find((r) => r.url.includes("/api/sync/update"));
+                expect(uploads().map((r) => r.proxy)).toEqual([ push?.proxy, push?.proxy ]);
+                return push?.proxy;
+            };
+
+            const first = await proxiesOfRun();
+            // A failed sync switches between the sync proxy and a direct connection.
+            config.loginThrows = new Error("Request to POST /api/login/sync failed, error: connect ECONNREFUSED");
+            await expect(runSync()).resolves.toMatchObject({ success: false });
+            delete config.loginThrows;
+            const second = await proxiesOfRun();
+
+            expect(new Set([ first, second ])).toEqual(new Set([ null, "" ]));
+        });
+
+        it("pushes the content inline to a server that does not take uploads, and from a device with a blob size limit", async () => {
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(uploads()).toHaveLength(0);
+            expect(pushedRecords().find((r) => r.entityChange.entityId === bigId)?.entity?.content).toBe(encodeBase64(big));
+
+            requestLog.length = 0;
+            cls.init(() => {
+                options.setOption("lastSyncedPush", "0");
+                options.setOption("syncMaxBlobContentSize", "1048576");
+            });
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 0, blobUploads: true };
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(uploads()).toHaveLength(0);
+            expect(pushedRecords().find((r) => r.entityChange.entityId === bigId)?.entity?.content).toBe(encodeBase64(big));
+        });
     });
 
     it("re-runs the content check while the server reports outstanding pulls", async () => {
@@ -456,6 +906,49 @@ describe("sync service", () => {
             { maxEntityChangeId: 0, entityHashes: {} } // converged
         ];
         await expect(runSync()).resolves.toEqual({ success: true });
+    });
+
+    describe("skipping the content check", () => {
+        const checkCount = () => requestLog.filter((r) => r.url.endsWith("/api/sync/check")).length;
+
+        it("skips it for a sync that changed nothing since the last passing check", async () => {
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(checkCount()).toBe(1);
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(checkCount()).toBe(1);
+            expect(requestLog.filter((r) => r.url.endsWith("/api/sync/finished"))).toHaveLength(2);
+        });
+
+        it("runs it once the sync server has a new change, or this instance pushed one", async () => {
+            await runSync();
+
+            // Another client pushed to the sync server.
+            config.login = { instanceId: "REMOTE_INSTANCE", maxEntityChangeId: 3 };
+            config.check = [ { maxEntityChangeId: 3, entityHashes: {} } ];
+            config.changed = [ { entityChanges: [], lastEntityChangeId: 3, outstandingPullCount: 0 } ];
+            await runSync();
+            expect(checkCount()).toBe(2);
+            await runSync();
+            expect(checkCount()).toBe(2);
+
+            cls.init(() => notes.createNewNote({ parentNoteId: "root", title: "pushed", content: "<p>x</p>", type: "text" }));
+            await runSync();
+            expect(checkCount()).toBe(3);
+        });
+
+        it("runs it again after a check that found a difference, even with nothing changed", async () => {
+            vi.spyOn(consistencyChecks, "runEntityChangesChecks").mockImplementation(() => {});
+            vi.spyOn(entityChangesService, "addEntityChangesForSector").mockImplementation(() => {});
+            vi.spyOn(ws, "syncHashCheckFailed").mockImplementation(() => {});
+            vi.mocked(contentHashService.checkContentHashes).mockReturnValue([ { entityName: "notes", sector: "c" } ]);
+            await expect(runSync()).resolves.toMatchObject({ success: false });
+            const checksAfterFailure = checkCount();
+
+            vi.mocked(contentHashService.checkContentHashes).mockReturnValue([]);
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(checkCount()).toBe(checksAfterFailure + 1);
+        });
     });
 
     it("re-queues failed sectors when content hashes diverge", async () => {
@@ -505,6 +998,33 @@ describe("sync service", () => {
 
     // The server edited the note and dropped the client's blob in `deleteBlobIfNotUsed()`. The
     // client's later row wins the pull, so the push must carry the blob that row points at.
+    it("never pushes a sync stub, whose empty content would replace the sync server's copy", async () => {
+        const stubId = "pushStubBlob";
+        const fullId = "pushFullBlob";
+        cls.init(() => {
+            const sql = getSql();
+            const now = dateUtils.utcNowDateTime();
+            options.setOption("lastSyncedPush", String(syncService.getMaxEntityChangeId()));
+            for (const [ blobId, content ] of [ [ stubId, "" ], [ fullId, "full" ] ]) {
+                sql.execute("INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, ?, ?)", [ blobId, content, now, now ]);
+            }
+            // As `addEntityChangesForSector()` re-queues them, the stub last.
+            for (const blobId of [ fullId, stubId ]) {
+                entityChangesService.putEntityChange({ entityName: "blobs", entityId: blobId, hash: blobId, isErased: false, utcDateChanged: now, isSynced: true } as EntityChange);
+            }
+        });
+        onTestFinished(() => {
+            getSql().execute("DELETE FROM blobs WHERE blobId IN (?, ?)", [ stubId, fullId ]);
+            getSql().execute("DELETE FROM entity_changes WHERE entityName = 'blobs' AND entityId IN (?, ?)", [ stubId, fullId ]);
+        });
+
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        expect(pushedEntityIds()).toContain(fullId);
+        expect(pushedEntityIds()).not.toContain(stubId);
+        expect(Number(options.getOption("lastSyncedPush"))).toBe(Number(syncService.getMaxEntityChangeId()));
+    });
+
     it("pushes the blob of a local note that wins against an older server edit", async () => {
         const { noteId, clientBlobId } = cls.init(() => {
             const { note } = notes.createNewNote({ parentNoteId: "root", title: "local-wins", content: "<p>client text</p>", type: "text" });
@@ -597,7 +1117,8 @@ describe("sync service", () => {
             vi.mocked(contentHashService.checkContentHashes).mockReturnValue([]);
             await expect(runSync()).resolves.toEqual({ success: true });
 
-            // A divergence that comes back after a healthy sync is worth reporting again.
+            // A divergence that comes back with a later change is worth reporting again.
+            cls.init(() => notes.createNewNote({ parentNoteId: "root", title: "later change", content: "<p>x</p>", type: "text" }));
             vi.mocked(contentHashService.checkContentHashes).mockReturnValue([{ entityName: "notes", sector: "b" }]);
             await expect(runSync()).resolves.toMatchObject({ success: false });
             expect(notifySpy).toHaveBeenCalledTimes(2);
@@ -789,6 +1310,21 @@ describe("sync service", () => {
             expect(reorder[0]?.entity).toBeTypeOf("object");
         });
 
+        it("sends the NULL content of a blob as it is, even past a size limit", () => {
+            cls.init(() => {
+                getSql().execute(
+                    "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES ('sync_null_blob', NULL, ?, ?)",
+                    [dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime()]
+                );
+            });
+            try {
+                const records = syncService.getEntityChangeRecords([ec({ entityName: "blobs", entityId: "sync_null_blob" })], undefined, 1);
+                expect(records[0]?.entity).toMatchObject({ blobId: "sync_null_blob", content: null });
+            } finally {
+                getSql().execute("DELETE FROM blobs WHERE blobId = 'sync_null_blob'");
+            }
+        });
+
         it("does not stub oversized blob content when no size limit is passed (push path)", () => {
             // getEntityChangeRecords is shared with the push path, which must never stub: a mobile
             // device that creates a large blob has to push its full content, not an empty stub.
@@ -812,6 +1348,151 @@ describe("sync service", () => {
             const [record] = syncService.getEntityChangeRecords([ec({ entityName: "blobs", entityId: "sync_stub_blob" })], undefined, 100);
             expect(record?.entity?.content).toBe("");
             expect(record?.entityChange.hash).toBe("remote"); // the ec hash is left untouched
+        });
+
+        it("reads the rows of each table in one query and keeps the order of the changes", () => {
+            const noteIds = getSql().getColumn<string>("SELECT noteId FROM notes WHERE isDeleted = 0 ORDER BY noteId LIMIT 3");
+            const branchIds = getSql().getColumn<string>("SELECT branchId FROM branches WHERE isDeleted = 0 ORDER BY branchId LIMIT 2");
+            expect(noteIds).toHaveLength(3);
+            expect(branchIds).toHaveLength(2);
+            const changes = [
+                ec({ entityName: "notes", entityId: noteIds[2] }),
+                ec({ entityName: "branches", entityId: branchIds[0] }),
+                ec({ entityName: "notes", entityId: noteIds[0] }),
+                ec({ entityName: "branches", entityId: branchIds[1] }),
+                ec({ entityName: "notes", entityId: noteIds[1] })
+            ];
+            const getRow = vi.spyOn(getSql(), "getRow");
+            const getRows = vi.spyOn(getSql(), "getRows");
+
+            const records = syncService.getEntityChangeRecords(changes);
+
+            expect(records.map(({ entityChange, entity }) => {
+                const row = entity as Record<string, unknown> | undefined;
+                return [ entityChange.entityId, row?.[entityChange.entityName === "notes" ? "noteId" : "branchId"] ];
+            })).toEqual(changes.map(({ entityId }) => [ entityId, entityId ]));
+            expect(getRow).not.toHaveBeenCalled();
+            expect(getRows).toHaveBeenCalledTimes(2);
+        });
+
+        /** Inserts binary blobs of the given sizes, `sync_bin_<size>`, removed after the spec. */
+        function insertBinaryBlobs(...sizes: number[]) {
+            cls.init(() => {
+                for (const size of sizes) {
+                    getSql().execute(
+                        "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, zeroblob(?), ?, ?)",
+                        [ `sync_bin_${size}`, size, dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime() ]
+                    );
+                }
+            });
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId LIKE 'sync_bin_%'"); });
+            return sizes.map((size) => ec({ entityName: "blobs", entityId: `sync_bin_${size}` }));
+        }
+
+        /**
+         * Records the size of every binary content a read of the SQL layer returns, checked as each
+         * read returns, since the record is built by changing the row that was read.
+         */
+        function watchContentReads() {
+            const sizesRead = new Set<number>();
+            const sql = getSql();
+            for (const method of [ "getRow", "getRows", "getValue", "getMap" ] as const) {
+                const read = sql[method].bind(sql) as (...args: unknown[]) => unknown;
+                vi.spyOn(sql, method).mockImplementation(((...args: unknown[]) => {
+                    const value = read(...args);
+                    const items = Array.isArray(value) ? value : method === "getMap" ? Object.values(value as object) : [ value ];
+                    for (const item of items) {
+                        const content = item instanceof Uint8Array ? item : (item as { content?: unknown } | undefined)?.content;
+                        if (content instanceof Uint8Array) {
+                            sizesRead.add(content.byteLength);
+                        }
+                    }
+                    return value;
+                }) as never);
+            }
+            return sizesRead;
+        }
+
+        it("stubs a binary blob over the limit without reading its content, and sends it in full without one", () => {
+            const [ change ] = insertBinaryBlobs(500);
+            const sizesRead = watchContentReads();
+
+            const [ stubbed ] = syncService.getEntityChangeRecords([ change ], undefined, 100);
+            expect(stubbed?.entity?.content).toBe("");
+            expect(sizesRead.has(500)).toBe(false);
+
+            // A limit of 0 means none, as it does for the client.
+            for (const limit of [ undefined, 0 ]) {
+                const [ full ] = syncService.getEntityChangeRecords([ change ], undefined, limit);
+                expect(full?.entity?.content).toBe(encodeBase64(new Uint8Array(500)));
+            }
+            expect(sizesRead.has(500)).toBe(true);
+            expect(getSql().getValue).not.toHaveBeenCalled();
+        });
+
+        it("reads the content of only the blobs within the response size cap", () => {
+            const changes = insertBinaryBlobs(500, 501, 502);
+
+            // Each record counts about 970 bytes: the second one crosses the cap and is the last.
+            for (const limit of [ undefined, 1_000_000 ]) {
+                const sizesRead = watchContentReads();
+                const records = syncService.getEntityChangeRecords(changes, 1000, limit);
+                expect(records.map(({ entityChange }) => entityChange.entityId)).toEqual([ "sync_bin_500", "sync_bin_501" ]);
+                expect([ ...sizesRead ].sort()).toEqual([ 500, 501 ]);
+                vi.restoreAllMocks();
+            }
+        });
+
+        it("sends content that is valid UTF-8 as text when asked to, and other content as base64", () => {
+            const text = "<p class=\"x\">héllo \\ wörld</p>";
+            const withBom = new Uint8Array([ 0xef, 0xbb, 0xbf, 0x61 ]);
+            const invalid = new Uint8Array([ 0x61, 0xff, 0xfe ]);
+            cls.init(() => {
+                const insert = "INSERT INTO blobs (blobId, content, dateModified, utcDateModified) VALUES (?, ?, ?, ?)";
+                for (const [ blobId, content ] of [ [ "sync_txt_text", text ], [ "sync_txt_bytes", new TextEncoder().encode(text) ], [ "sync_txt_bom", withBom ], [ "sync_txt_invalid", invalid ] ] as const) {
+                    getSql().execute(insert, [ blobId, content, dateUtils.utcNowDateTime(), dateUtils.utcNowDateTime() ]);
+                }
+            });
+            onTestFinished(() => { getSql().execute("DELETE FROM blobs WHERE blobId LIKE 'sync_txt_%'"); });
+            const changes = [ "sync_txt_text", "sync_txt_bytes", "sync_txt_bom", "sync_txt_invalid" ].map((entityId) => ec({ entityName: "blobs", entityId }));
+
+            const asText = syncService.getEntityChangeRecords(changes, undefined, undefined, true);
+            expect(asText.map(({ entity, contentEncoding }) => [ entity?.content, contentEncoding ])).toEqual([
+                [ text, "utf8" ],
+                [ text, "utf8" ],
+                [ "\uFEFFa", "utf8" ],
+                [ encodeBase64(invalid), undefined ]
+            ]);
+
+            const asBase64 = syncService.getEntityChangeRecords(changes);
+            expect(asBase64.map(({ entity, contentEncoding }) => [ entity?.content, contentEncoding ])).toEqual([
+                [ encodeBase64(text), undefined ],
+                [ encodeBase64(text), undefined ],
+                [ encodeBase64(withBom), undefined ],
+                [ encodeBase64(invalid), undefined ]
+            ]);
+        });
+
+        it("leaves the content of blobs over the upload threshold out, marked as uploaded, and counts it toward the cap", () => {
+            const changes = insertBinaryBlobs(500, 501, 50);
+            const sizesRead = watchContentReads();
+
+            const records = syncService.getEntityChangeRecords(changes, 1000, undefined, false, 100);
+
+            expect(records.map(({ entity, contentEncoding }) => [ entity?.content, contentEncoding ])).toEqual([
+                [ null, "uploaded" ],
+                [ null, "uploaded" ]
+            ]);
+            expect([ ...sizesRead ]).toEqual([]);
+        });
+
+        it("throws for a change of an unknown entity only once the change is reached", () => {
+            const [ blob ] = insertBinaryBlobs(500);
+            const unknown = ec({ entityName: "unknown_entities" as EntityChange["entityName"], entityId: "x" });
+
+            expect(syncService.getEntityChangeRecords([ blob, unknown ], 100).map(({ entityChange }) => entityChange.entityId))
+                .toEqual([ "sync_bin_500" ]);
+            expect(() => syncService.getEntityChangeRecords([ blob, unknown ])).toThrow(/unknown_entities/);
         });
 
         it("throws when an entity type has no primary key", () => {

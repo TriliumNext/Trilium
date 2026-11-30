@@ -89,6 +89,34 @@ async function processEntityChanges(changes: EntityChange[]) {
     }
 }
 
+/**
+ * Reloads the content of the notes and attachments whose blob `blobId` the backend has just
+ * downloaded from the sync server. Filling a stub changes no entity, so no entity change reports it.
+ */
+async function processDownloadedBlob(blobId: string) {
+    const loadResults = new LoadResults([]);
+    const noteIds: string[] = [];
+
+    for (const note of Object.values(froca.notes)) {
+        if (note.blobId === blobId) {
+            delete froca.blobPromises[`notes-${note.noteId}`];
+            loadResults.addNoteContent(note.noteId, "");
+            noteIds.push(note.noteId);
+        }
+    }
+    for (const attachment of Object.values(froca.attachments)) {
+        if (attachment.blobId === blobId) {
+            delete froca.blobPromises[`attachments-${attachment.attachmentId}`];
+            noteIds.push(attachment.ownerId);
+        }
+    }
+
+    invalidateNoteImages(noteIds);
+    if (!loadResults.isEmpty()) {
+        await appContext.triggerEvent("entitiesReloaded", { loadResults });
+    }
+}
+
 function processNoteChange(loadResults: LoadResults, ec: EntityChange) {
     const note = froca.notes[ec.entityId];
 
@@ -379,5 +407,6 @@ function getImageNoteIds(entityChanges: EntityChange[]) {
 }
 
 export default {
-    processEntityChanges
+    processEntityChanges,
+    processDownloadedBlob
 };
