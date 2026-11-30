@@ -10,8 +10,14 @@ const SLICE_MS = 12;
 
 /** The simulation stops once its alpha, which starts at 1, has decayed below `ALPHA_MIN`. */
 const ALPHA_MIN = 0.001;
-const ALPHA_DECAY = 0.0228;
+const ALPHA_DECAY = 0.05;
 const VELOCITY_DECAY = 0.4;
+
+/**
+ * How coarsely the charge force groups distant notes into one, d3's default being 0.9. A step
+ * takes half the time at 1.5. At 2, the dense middle of a large map gets a sharp curved edge.
+ */
+const CHARGE_THETA = 1.5;
 
 /**
  * Whether a map of `noteCount` notes is laid out by {@link computeLayout} before it is shown. A
@@ -56,7 +62,7 @@ export async function computeLayout(data: NotesAndRelationsData, { linkDistance,
 
     const simulation = forceSimulation(data.nodes)
         .force("link", link)
-        .force("charge", forceManyBody().strength(chargeStrength).distanceMax(chargeDistanceMax))
+        .force("charge", forceManyBody().strength(chargeStrength).distanceMax(chargeDistanceMax).theta(CHARGE_THETA))
         .force("center", forceCenter().strength(centerStrength))
         .alphaMin(ALPHA_MIN)
         .alphaDecay(ALPHA_DECAY)
