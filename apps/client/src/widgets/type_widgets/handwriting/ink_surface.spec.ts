@@ -206,6 +206,26 @@ describe("ink surface input", () => {
         expect(JSON.parse(surface.serialize()).objects[0]).toEqual(first);
     });
 
+    it("leaves out the samples of a pen that is not touching the screen", () => {
+        const sample = (y: number, x: number, pressure: number) => new PointerEvent("pointermove", {
+            pointerId: 1, pointerType: "pen", clientX: x, clientY: y, buttons: pressure ? 1 : 0, pressure
+        });
+        pointer("pointerdown", "pen", 1, 100);
+        const move = new PointerEvent("pointermove", {
+            pointerId: 1, pointerType: "pen", clientX: 50, clientY: 120, button: 0, buttons: 1, pressure: 0.5, bubbles: true
+        });
+        const coalesced = [ sample(110, 80, 0), sample(110, 50, 0.6), sample(120, 50, 0.5) ];
+        Object.assign(move, { getCoalescedEvents: () => coalesced });
+        container.dispatchEvent(move);
+        pointer("pointermove", "pen", 1, 140);
+        pointer("pointerup", "pen", 1, 140);
+
+        const [ stroke ] = parseInkDocument(surface.serialize()).strokes;
+        expect(stroke.bounds.maxX - stroke.bounds.minX).toBe(2 * stroke.size);
+        const pressures = stroke.points.filter((_, index) => index % 3 === 2).map((pressure) => Math.round(pressure * 10) / 10);
+        expect(pressures).toEqual([ 0.5, 0.6, 0.5, 0.5 ]);
+    });
+
     it("pans with a pen or a mouse while space is held or the pan tool is picked", async () => {
         const strokeCount = () => parseInkDocument(surface.serialize()).strokes.length;
         surface.spacePanning = true;
