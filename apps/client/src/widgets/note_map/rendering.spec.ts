@@ -5,6 +5,7 @@ import {
     createFade,
     CssData,
     getArrowOutline,
+    getArrowRounding,
     getFadedAlpha,
     getHoveredNeighbourhood,
     getLabelFontSize,
@@ -164,6 +165,15 @@ describe("getArrowOutline", () => {
     });
 });
 
+describe("getArrowRounding", () => {
+    it("rounds the corners from a zoom of 1 up, and keeps them sharp below it", () => {
+        expect(getArrowRounding(10, 0.99)).toBe(0);
+        expect(getArrowRounding(10, 0.2)).toBe(0);
+        expect(getArrowRounding(10, 1)).toBeCloseTo(1.2);
+        expect(getArrowRounding(5, 4)).toBeCloseTo(0.6);
+    });
+});
+
 describe("traceRoundedPath", () => {
     it("rounds every corner by drawing an arc between the middles of the edges meeting at it", () => {
         const ctx = { beginPath: vi.fn(), moveTo: vi.fn(), arcTo: vi.fn(), closePath: vi.fn() };
@@ -190,7 +200,7 @@ describe("paintArrowheads", () => {
         const fills: string[] = [];
         const ctx = {
             fillStyle: "",
-            save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), arcTo: vi.fn(), closePath: vi.fn(),
+            save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), arcTo: vi.fn(), closePath: vi.fn(),
             fill: vi.fn(() => fills.push(ctx.fillStyle))
         };
         return { ctx, fills };
@@ -219,6 +229,17 @@ describe("paintArrowheads", () => {
         expect(ctx.arcTo).toHaveBeenCalledTimes(12);
         expect(ctx.save).toHaveBeenCalledTimes(1);
         expect(ctx.restore).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the corners sharp at a rounding of 0", () => {
+        const { ctx } = fakeContext();
+
+        paintArrowheads(ctx as unknown as CanvasRenderingContext2D, [ link("ab", node("a", 0), node("b", 100)) ], {
+            getColor: () => "#111111", getTargetRadius: () => 10, length: 10, rounding: 0
+        });
+
+        expect(ctx.arcTo).not.toHaveBeenCalled();
+        expect(ctx.lineTo).toHaveBeenCalledTimes(4);
     });
 });
 

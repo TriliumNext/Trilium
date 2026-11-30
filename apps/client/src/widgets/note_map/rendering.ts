@@ -57,6 +57,13 @@ const ARROW_SWEEP = 0.28;
  */
 const ARROW_ROUNDING = 0.12;
 
+/**
+ * The zoom below which arrowheads have sharp corners. An arrowhead is then shorter than
+ * `ARROW_LENGTH_PX` on screen, so its rounding is under about a pixel and cannot be seen, while
+ * rounded corners take about twice as long to draw. A large map fitted to the view is drawn below it.
+ */
+const ROUNDED_ARROWHEADS_MIN_ZOOM = 1;
+
 /** How large a note's label is drawn on screen where the map is neither zoomed in nor out. */
 const LABEL_FONT_PX = 11;
 
@@ -378,7 +385,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             getColor: getLinkColor,
             getTargetRadius: (target) => noteIdToSizeMap[target.id] * NODE_RADIUS_RATIO,
             length,
-            rounding: length * ARROW_ROUNDING
+            rounding: getArrowRounding(length, zoomLevel)
         });
     }
 
@@ -585,6 +592,14 @@ export function getLabelFontSize(screenPx: number, zoomLevel: number) {
 }
 
 /**
+ * How much each corner of an arrowhead of `length` is rounded off at `zoomLevel`: not at all below
+ * {@link ROUNDED_ARROWHEADS_MIN_ZOOM}.
+ */
+export function getArrowRounding(length: number, zoomLevel: number) {
+    return zoomLevel < ROUNDED_ARROWHEADS_MIN_ZOOM ? 0 : length * ARROW_ROUNDING;
+}
+
+/**
  * Whether a note of the given size has its label drawn under it as the map stands: the smaller the
  * note, the further in the map has to be zoomed before its name is worth the clutter.
  */
@@ -681,7 +696,7 @@ export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLin
     /** The radius of the dot an arrowhead stops at, as the map draws it. */
     getTargetRadius: (target: NoteMapNodeObject) => number;
     length: number;
-    /** How much of each corner to round off. */
+    /** How much of each corner to round off; `0` keeps the corners sharp. */
     rounding: number;
 }) {
     ctx.save();
@@ -716,7 +731,8 @@ export function paintArrowheads(ctx: CanvasRenderingContext2D, links: NoteMapLin
  * lets one call round all of them however sharp each turns out to be — the tip of an arrowhead being
  * a good deal sharper than its tail.
  *
- * @param radius how much of each corner to round off, in the units the points are given in.
+ * @param radius how much of each corner to round off, in the units the points are given in; `0`
+ *               keeps the corners sharp.
  */
 export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number, number ][], radius: number) {
     const middleOf = (from: [ number, number ], to: [ number, number ]) => [ (from[0] + to[0]) / 2, (from[1] + to[1]) / 2 ] as const;
@@ -726,6 +742,10 @@ export function traceRoundedPath(ctx: CanvasRenderingContext2D, points: [ number
 
     for (let i = 0; i < points.length; i++) {
         const corner = points[i];
+        if (radius <= 0) {
+            ctx.lineTo(corner[0], corner[1]);
+            continue;
+        }
         const [ towardsX, towardsY ] = middleOf(corner, points[(i + 1) % points.length]);
         ctx.arcTo(corner[0], corner[1], towardsX, towardsY, radius);
     }
