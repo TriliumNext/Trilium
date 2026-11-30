@@ -1,4 +1,5 @@
 import {
+    NOTIFICATION_SCRIPT_HEADER,
     NOTIFICATION_SOUND_MAX_BYTES,
     NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCreateResponse,
@@ -99,6 +100,36 @@ describe("notification routes", () => {
         expect(body.changeId).toBeGreaterThan(0);
         expect(body.next).toBeUndefined();
         expect((await list(notification.notificationId)).body.notifications).toEqual([]);
+    });
+
+    it("record the frontend script that the header names, and refuse one it cannot", async () => {
+        const named = { [NOTIFICATION_SCRIPT_HEADER]: "spec0front" };
+        const created = await api.post<NotificationCreateResponse>("/api/notifications",
+            { body: { id: "spec:named", title: "Title" }, headers: named });
+        expect(created.body.notification?.producer).toBe("script:spec0front");
+
+        const patched = await api.patch<NotificationCreateResponse>(
+            "/api/notifications/spec:named", {
+                body: { patch: { title: "Changed", producer: "client" } },
+                headers: { [NOTIFICATION_SCRIPT_HEADER]: "spec0other" }
+            });
+        expect(patched.body.notification).toMatchObject({
+            title: "Changed", producer: "script:spec0front"
+        });
+
+        await api.put("/api/notifications/transient/spec-named",
+            { body: { notification: { title: "Run" } }, headers: named });
+        expect((await list()).body.transients?.map(({ producer }) => producer))
+            .toEqual([ "script:spec0front" ]);
+
+        // Not a note ID, too short, too long for a producer, and sent twice.
+        for (const value of [ "has spaces", "abc", "x".repeat(94), [ "spec0a", "spec0b" ] ]) {
+            const refused = await api.post("/api/notifications",
+                { body: { title: "Title" }, headers: { [NOTIFICATION_SCRIPT_HEADER]: value } });
+            expect(refused, String(value)).toMatchObject({
+                status: 400, body: { code: "invalid-input" }
+            });
+        }
     });
 
     it("answer a refusal with its code alone", async () => {

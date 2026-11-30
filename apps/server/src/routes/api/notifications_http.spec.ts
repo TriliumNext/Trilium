@@ -1,4 +1,4 @@
-import { NOTIFICATION_SOUND_MAX_BYTES } from "@triliumnext/commons";
+import { NOTIFICATION_SCRIPT_HEADER, NOTIFICATION_SOUND_MAX_BYTES } from "@triliumnext/commons";
 import {
     app_info as appInfo,
     date_utils as dateUtils,
@@ -65,6 +65,9 @@ describe("notification routes over HTTP", () => {
             .send({ id: "spec:http", title: "With a token" });
         expect(created.status).toBe(200);
         expect(created.body.notification).toMatchObject({ id: "spec:http", producer: "client" });
+        const named = await agent.post("/api/notifications").set("x-csrf-token", csrfToken)
+            .set(NOTIFICATION_SCRIPT_HEADER, "spec0front").send({ title: "From a script" });
+        expect(named.body.notification).toMatchObject({ producer: "script:spec0front" });
     });
 
     it("refuse an upload of the sound past 1 MiB, also without a declared length", async () => {

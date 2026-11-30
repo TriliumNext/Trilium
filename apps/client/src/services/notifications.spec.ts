@@ -2,6 +2,7 @@ import type {
     NotificationCounts, NotificationListResponse, TransientNotification,
     TransientNotificationPutRequest, TriliumNotification, WebSocketMessage
 } from "@triliumnext/commons";
+import { NOTIFICATION_SCRIPT_HEADER } from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EntityChange } from "../server_types.js";
@@ -223,6 +224,39 @@ describe("NotificationView", () => {
         view.applyMark("missing", "read");
         view.applyPrivateText({ notificationId: "missing", revision: "r" });
         expect(view.toArray()).toHaveLength(1);
+    });
+
+    it("freezes every object it holds, with its actions", () => {
+        const view = new NotificationView();
+        const notification = makeNotification("frozen", 1, {
+            producer: "script:spec0front", actions: [ { id: "go", caption: "Go" } ]
+        });
+        view.put(notification);
+        view.applyMark(notification.notificationId, "seen");
+        view.applyPrivateText({ notificationId: notification.notificationId, revision: "r2" });
+
+        const held = view.getCurrent("frozen");
+        const actions = held?.actions;
+        if (!held || !actions) {
+            throw new Error("The view holds no notification with actions.");
+        }
+        expect(() => {
+            held.producer = "script:spec0other";
+        }).toThrow(TypeError);
+        expect(() => actions.push({ id: "more", caption: "More" })).toThrow(TypeError);
+        expect(() => {
+            actions[0].caption = "Changed";
+        }).toThrow(TypeError);
+        expect(held).toMatchObject({
+            producer: "script:spec0front", state: "seen", revision: "r2",
+            actions: [ { id: "go", caption: "Go" } ]
+        });
+
+        view.applyMark(notification.notificationId, "sensitive");
+        const hidden = view.getCurrent("frozen");
+        expect(hidden?.sensitive).toBe(true);
+        expect(Object.isFrozen(hidden)).toBe(true);
+        expect(Object.isFrozen(hidden?.actions?.[0])).toBe(true);
     });
 
     it("applies the changes of the four tables", () => {
@@ -523,6 +557,12 @@ describe("NotificationStore", () => {
 
         expect(await store.create({ title: "New" })).toBe(tagged);
         expect(ws.waitForMaxKnownEntityChangeId).toHaveBeenCalled();
+        expect(server.postWithSilentErrors).toHaveBeenLastCalledWith("notifications",
+            { title: "New" }, undefined, undefined);
+        // A script names its note, which the backend records as the producer.
+        expect(await store.create({ title: "Named" }, "spec0front")).toBe(tagged);
+        expect(server.postWithSilentErrors).toHaveBeenLastCalledWith("notifications",
+            { title: "Named" }, undefined, { [NOTIFICATION_SCRIPT_HEADER]: "spec0front" });
         refusals.notifications = "category-off";
         expect(await store.create({ title: "Off" })).toBeNull();
         refusals.notifications = "budget";
@@ -691,6 +731,8 @@ describe("transient notifications and handlers", () => {
             send(message(5, [ transientOf("b", "B") ]));
             await vi.waitFor(() => expect(store.isLoaded.value).toBe(true));
             expect(idsOf(store)).toEqual([ "a", "b" ]);
+            expect(store.transients.value.every((transient) => Object.isFrozen(transient)))
+                .toBe(true);
 
             send(message(5, [ transientOf("b", "Older") ]));
             send(message(6, [ transientOf("a", "Changed") ], [ "b" ]));
@@ -766,7 +808,8 @@ describe("transient notifications and handlers", () => {
             const { put, remove } = serveHandles();
             const store = new NotificationStore();
 
-            const handle = store.createTransientNotification({ title: "Import", progress: 0 });
+            const handle = store.createTransientNotification(
+                { title: "Import", progress: 0 }, "spec0front");
             const path = `notifications/transient/${handle.id}`;
             expect(handle.id).toMatch(/^[A-Za-z0-9]{16}$/);
             expect(store.getOwnTransient(handle.id)).toBe(handle);
@@ -775,7 +818,9 @@ describe("transient notifications and handlers", () => {
             expect(token).toMatch(/^[A-Za-z0-9]{32}$/);
             expect(put).toHaveBeenCalledExactlyOnceWith(path,
                 { notification: { title: "Import", progress: 0 }, token }, undefined,
-                expect.anything());
+                expect.objectContaining({
+                    headers: { [NOTIFICATION_SCRIPT_HEADER]: "spec0front" }
+                }));
 
             for (let step = 1; step <= 10; step++) {
                 handle.setProgress(step / 10);

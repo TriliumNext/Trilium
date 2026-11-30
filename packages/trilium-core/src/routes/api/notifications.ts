@@ -4,13 +4,17 @@
  * The notification routes. The body of a refusal is its code alone. Every route refuses on a
  * database that has not opened: during a first sync the middleware lets every request pass.
  */
-import type { NotificationErrorBody, NotificationErrorCode } from "@triliumnext/commons";
+import {
+    NOTIFICATION_SCRIPT_HEADER, type NotificationErrorBody, type NotificationErrorCode
+} from "@triliumnext/commons";
 
 import type { Request, Response } from "../../http_interface";
 import { getLog } from "../../services/log.js";
 import { getNotificationService } from "../../services/notifications/index.js";
 import { NotificationError } from "../../services/notifications/model.js";
-import type { NotificationProducer } from "../../services/notifications/service.js";
+import {
+    isScriptNoteId, type NotificationProducer
+} from "../../services/notifications/service.js";
 import {
     readCustomSound, resetCustomSound, saveCustomSound
 } from "../../services/notifications/sound.js";
@@ -128,9 +132,21 @@ function getSound(req: Request, res: Response) {
     });
 }
 
-/** All clients are one producer, and each session has a budget of its own. */
+/**
+ * The producer of a request: its session, which has a budget of its own, and the note of the
+ * frontend script that sends it, named by a header. A raise records that note as its producer.
+ *
+ * @throws NotificationError `invalid-input` for a header that names no note.
+ */
 function getClientProducer(req: Request): NotificationProducer {
-    return { kind: "client", sessionId: req.sessionID };
+    const scriptNoteId = req.headers[NOTIFICATION_SCRIPT_HEADER];
+    if (scriptNoteId === undefined) {
+        return { kind: "client", sessionId: req.sessionID };
+    }
+    if (!isScriptNoteId(scriptNoteId)) {
+        throw new NotificationError("invalid-input");
+    }
+    return { kind: "client", sessionId: req.sessionID, scriptNoteId };
 }
 
 /**

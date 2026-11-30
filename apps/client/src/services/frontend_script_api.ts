@@ -540,7 +540,7 @@ function FrontendScriptApi(
     };
 
     this.preact = preactAPI;
-    this.notifications = scriptNotifications;
+    this.notifications = createScriptNotifications(startNote.noteId);
 
     if (params) {
         this.notification = params.notification;
@@ -560,27 +560,32 @@ export default FrontendScriptApi as any as {
 const HANDLER_NAME = /^[A-Za-z0-9_.:-]{1,100}$/;
 
 /**
- * `api.notifications`: the notification store, which refuses to register a handler under a name
- * that a notification cannot give or that belongs to built-in features.
+ * `api.notifications` of a script: the notification store, which names the script's note as the
+ * producer of what the script raises, and refuses to register a handler under a name that a
+ * notification cannot give or that belongs to built-in features.
  */
-const scriptNotifications: FrontendNotificationApi = {
-    create: (input) => notificationStore.create(input),
-    update: (target, patch) => notificationStore.update(target, patch),
-    dismiss: (target) => notificationStore.dismiss(target),
-    getById: (id) => notificationStore.getById(id),
-    getByTag: (tag) => notificationStore.getByTag(tag),
-    createTransientNotification: (input) => notificationStore.createTransientNotification(input),
-    registerActionHandler: (name, handler) => {
-        if (typeof name !== "string" || !HANDLER_NAME.test(name) || typeof handler !== "function") {
-            throw new NotificationRequestError("invalid-input");
-        }
-        if (name.startsWith(BUILT_IN_NOTIFICATION_PREFIX)) {
-            throw new NotificationRequestError("reserved-name");
-        }
-        notificationStore.registerActionHandler(name, handler);
-    },
-    getActionHandler: (name) => notificationStore.getActionHandler(name)
-};
+function createScriptNotifications(scriptNoteId: string): FrontendNotificationApi {
+    return {
+        create: (input) => notificationStore.create(input, scriptNoteId),
+        update: (target, patch) => notificationStore.update(target, patch),
+        dismiss: (target) => notificationStore.dismiss(target),
+        getById: (id) => notificationStore.getById(id),
+        getByTag: (tag) => notificationStore.getByTag(tag),
+        createTransientNotification: (input) =>
+            notificationStore.createTransientNotification(input, scriptNoteId),
+        registerActionHandler: (name, handler) => {
+            if (typeof name !== "string" || !HANDLER_NAME.test(name)
+                || typeof handler !== "function") {
+                throw new NotificationRequestError("invalid-input");
+            }
+            if (name.startsWith(BUILT_IN_NOTIFICATION_PREFIX)) {
+                throw new NotificationRequestError("reserved-name");
+            }
+            notificationStore.registerActionHandler(name, handler);
+        },
+        getActionHandler: (name) => notificationStore.getActionHandler(name)
+    };
+}
 
 /** Sets the owned attribute of a type and name, or adds one, and waits until froca holds it. */
 async function setOwnedAttribute(

@@ -199,6 +199,8 @@ export interface FrontendNotificationApi extends NotificationApi {
 
 /** The prefix of the IDs, handlers, tags and producers that only built-in producers use. */
 export const BUILT_IN_NOTIFICATION_PREFIX = "trilium:";
+/** The request header that names the note of the frontend script that sends the request. */
+export const NOTIFICATION_SCRIPT_HEADER = "trilium-script-note-id";
 /** The number of notifications in a page of `GET /api/notifications`. */
 export const NOTIFICATION_PAGE_SIZE = 200;
 /** The most refs that one request of the state or dismiss route takes. */

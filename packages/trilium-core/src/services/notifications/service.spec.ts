@@ -38,6 +38,9 @@ const AT = formatUtcDateTime(NOW);
 const DATA_KEY = Uint8Array.from({ length: 16 }, (_, index) => 100 + index);
 const OTHER_DATA_KEY = Uint8Array.from({ length: 16 }, (_, index) => 200 + index);
 const CLIENT: NotificationProducer = { kind: "client", sessionId: "session-a" };
+const FRONTEND_SCRIPT: NotificationProducer = {
+    kind: "client", sessionId: "session-a", scriptNoteId: "spec0front"
+};
 const SCRIPT: NotificationProducer = { kind: "script", noteId: "spec0script" };
 const BUILT_IN: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
 const TABLES = [
@@ -241,6 +244,8 @@ describe("create", () => {
     it("writes the producer and keeps the built-in names for built-in producers", () => {
         expect(createStored({ id: "spec:client" }).producer).toBe("client");
         expect(createStored({ id: "spec:script" }, SCRIPT).producer).toBe("script:spec0script");
+        expect(createStored({ id: "spec:frontend" }, FRONTEND_SCRIPT).producer)
+            .toBe("script:spec0front");
         const builtIn = createStored(
             { id: "trilium:spec:a", tag: "trilium:spec", handler: "trilium:spec" }, BUILT_IN);
         expect(builtIn).toMatchObject({ producer: "trilium:spec", tag: "trilium:spec" });
@@ -337,6 +342,24 @@ describe("state and dismissal", () => {
     });
 });
 
+describe("the producer", () => {
+    it("stays the raise's through updates, a patch that names one and the same raise again", () => {
+        const raised = createStored({ id: "spec:sealed", raisedAt: AT }, FRONTEND_SCRIPT);
+        vi.advanceTimersByTime(SECOND);
+        update("spec:sealed", { title: "By a handler" }, raised.revision, SCRIPT);
+        update("spec:sealed", { description: "By a client" });
+        update("spec:sealed", { title: "Named", producer: "trilium:spec" }, undefined, BUILT_IN);
+        expect(create({ id: "spec:sealed", raisedAt: AT }, SCRIPT).notification?.producer)
+            .toBe("script:spec0front");
+
+        expect(getById("spec:sealed")).toMatchObject({
+            title: "Named", description: "By a client", producer: "script:spec0front"
+        });
+        expect(getSql().getValue("SELECT producer FROM notifications WHERE id = ?",
+            [ "spec:sealed" ])).toBe("script:spec0front");
+    });
+});
+
 describe("what the result of a handler applies to", () => {
     it("leaves a generation raised again, and drops an update once the content changed", () => {
         const given = createStored({ id: "spec:handler" });
@@ -372,13 +395,16 @@ describe("what the result of a handler applies to", () => {
 describe("transient notifications", () => {
     it("are on the first page with their counter, and a client's end after a minute", () => {
         const token = service.putTransient("spec-client", { title: "Import" }, CLIENT);
+        service.putTransient("spec-front", { title: "Front" }, FRONTEND_SCRIPT);
         service.putTransient("spec-script", { title: "Script" }, SCRIPT);
-        expect(service.putTransient("spec-client", { title: "Import", progress: 0.5 }, CLIENT,
-            token)).toBe(token);
+        // A replacement keeps the producer of the creation.
+        expect(service.putTransient("spec-client", { title: "Import", progress: 0.5 },
+            FRONTEND_SCRIPT, token)).toBe(token);
 
         const first = service.getPage();
         expect(first.transients?.map(({ id, producer }) => [ id, producer ])).toEqual([
-            [ "spec-client", "client" ], [ "spec-script", "script:spec0script" ]
+            [ "spec-client", "client" ], [ "spec-front", "script:spec0front" ],
+            [ "spec-script", "script:spec0script" ]
         ]);
         expect(first.transientSeq).toBe(0);
         vi.advanceTimersByTime(300);
@@ -396,6 +422,8 @@ describe("transient notifications", () => {
             service.putTransient(`spec-a-${index}`, { title: "A" }, CLIENT);
         }
         expect(codeOf(() => service.putTransient("spec-a-10", { title: "A" }, CLIENT)))
+            .toBe("transient-limit");
+        expect(codeOf(() => service.putTransient("spec-a-11", { title: "A" }, FRONTEND_SCRIPT)))
             .toBe("transient-limit");
         expect(codeOf(() => service.putTransient("spec-b", { title: "B" }, other))).toBeNull();
         expect(codeOf(() => service.putTransient("trilium:spec", { title: "B" }, other)))
@@ -541,17 +569,29 @@ describe("budgets", () => {
 
     it("drops a raise over the budget, with one log line and one toast a minute", () => {
         const logError = vi.spyOn(getLog(), "error");
+        // The frontend scripts of a session draw from its budget, whichever note they name.
+        const named = (index: number): NotificationProducer =>
+            ({ kind: "client", sessionId: "session-a", scriptNoteId: `spec0front${index}` });
         for (let index = 0; index < 30; index++) {
-            create({ id: `spec:budget:${index}` });
+            create({ id: `spec:budget:${index}` }, named(index));
         }
 
-        expect(codeOf(() => create({ id: "spec:budget:over" }))).toBe("budget");
+        expect(codeOf(() => create({ id: "spec:budget:over" }, named(30)))).toBe("budget");
         expect(codeOf(() => create({ id: "spec:budget:over2" }))).toBe("budget");
         expect(codeOf(() => update("spec:budget:0", { title: "x" }))).toBe("budget");
         expect(countOf("toast")).toBe(1);
-        expect(logError).toHaveBeenCalledTimes(1);
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+            "Dropped notifications of client over its budget. Code: budget.");
         expect(create({ id: "spec:other-session" }, { kind: "client", sessionId: "b" }).outcome)
             .toBe("new");
+
+        // Without sessions, as in standalone, the frontend scripts share one budget.
+        const solo = (index: number): NotificationProducer =>
+            ({ kind: "client", scriptNoteId: `spec0solo${index}` });
+        for (let index = 0; index < 30; index++) {
+            create({ id: `spec:solo:${index}` }, solo(index));
+        }
+        expect(codeOf(() => create({ id: "spec:solo:over" }, solo(30)))).toBe("budget");
 
         vi.advanceTimersByTime(MINUTE);
         expect(create({ id: "spec:budget:later" }).outcome).toBe("new");

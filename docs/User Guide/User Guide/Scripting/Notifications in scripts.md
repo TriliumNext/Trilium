@@ -16,7 +16,7 @@ await api.notifications.create({
 });
 ```
 
-The bell counts the notification as new. Open the bell to find it at the top of the list, marked as coming from a frontend script. Unless _Silent_ is on, a toast shows it too.
+The bell counts the notification as new. Open the bell to find it at the top of the list, marked as coming from your script, with a link to the script's note. Unless _Silent_ is on, a toast shows it too.
 
 ### Step 2: Point to a note and add buttons
 
@@ -78,7 +78,7 @@ The notification now shows _Write now_ and _Skip today_. Clicking the notificati
 The handler receives an object with two fields:
 
 *   `action` is the button that was pressed, with its `id`, or `null` for a click on the notification itself.
-*   `notification` is the notification, with all its fields.
+*   `notification` is the notification, with all its fields. It is read-only: to change the notification, return `{ update: … }`.
 
 Once a handler is registered, a click on the notification no longer opens its note by itself: the handler decides, as the `action === null` branch shows. What the handler returns decides what happens to the notification:
 
@@ -167,6 +167,7 @@ await api.notifications.dismiss("export-status");
 ```
 
 *   `update()` changes only the fields you pass. An empty string clears a text, as in `{ description: "" }`. It resolves to `null` when no notification has that ID.
+*   A notification always names the script that raised it, even after another script updates it.
 *   `getById(id)` returns the notification, or `null`.
 *   `getByTag(tag)` returns every notification with that `tag`, newest first. Several notifications can share a tag.
 

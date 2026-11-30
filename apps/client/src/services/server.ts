@@ -93,10 +93,14 @@ async function postWithSilentInternalServerError<T>(url: string, data?: unknown,
 
 /**
  * Posts without an error toast for a 400, 404, 409 or 500, for a caller that handles the failure.
+ *
+ * @param headers headers added to the default ones.
  */
-async function postWithSilentErrors<T>(url: string, data?: unknown, componentId?: string) {
+async function postWithSilentErrors<T>(
+    url: string, data?: unknown, componentId?: string, headers?: Record<string, string>
+) {
     return await call<T>("POST", url, componentId, {
-        data, silentBadRequest: true, silentNotFound: true, silentConflict: true,
+        data, headers, silentBadRequest: true, silentNotFound: true, silentConflict: true,
         silentInternalServerError: true
     });
 }
@@ -122,14 +126,15 @@ async function postWithTimeout<T>(
 }
 
 /**
- * @param silence suppresses the error toast for a 400, a 404 or a 409, for a caller that
- * handles the failure itself.
+ * @param options suppresses the error toast for a 400, a 404 or a 409, for a caller that
+ * handles the failure itself, and adds headers to the default ones.
  */
 async function put<T>(
     url: string, data?: unknown, componentId?: string,
-    silence?: Pick<CallOptions, "silentBadRequest" | "silentNotFound" | "silentConflict">
+    options?: Pick<CallOptions,
+        "silentBadRequest" | "silentNotFound" | "silentConflict" | "headers">
 ) {
-    return await call<T>("PUT", url, componentId, { data, ...silence });
+    return await call<T>("PUT", url, componentId, { data, ...options });
 }
 
 /**

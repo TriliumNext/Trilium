@@ -1194,7 +1194,7 @@ function isBoolean(value: unknown): value is boolean {
     return typeof value === "boolean";
 }
 
-function isNoteId(value: unknown): value is string {
+export function isNoteId(value: unknown): value is string {
     return typeof value === "string" && isValidEntityId(value);
 }
 
