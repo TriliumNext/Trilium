@@ -22,6 +22,10 @@ vi.mock("../../services/utils", async (importOriginal) => ({
 }));
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
+vi.mock("../../services/plugins", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../services/plugins")>(),
+    isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc"
+}));
 vi.mock("../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 
 // The rows are read by their keys.
@@ -206,6 +210,10 @@ describe("NoteContextMenu", () => {
         expect(await isPrintEnabled(buildNote({ title: "Search", type: "search" }))).toBe(true);
         expect(await isPrintEnabled(buildNote({ title: "Search list", type: "search", "#viewType": "list" }))).toBe(true);
         expect(await isPrintEnabled(buildNote({ title: "Search grid", type: "search", "#viewType": "grid" }))).toBe(false);
+
+        // The manifest of its plugin says whether a plugin note prints.
+        expect(await isPrintEnabled(buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" }))).toBe(true);
+        expect(await isPrintEnabled(buildNote({ title: "Other", type: "plugin", mime: "application/x-other" }))).toBe(false);
     });
 
     it("draws the actions that look into the note as a strip of tiles, or a row where one is left", async () => {

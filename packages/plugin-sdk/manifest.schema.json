@@ -50,6 +50,10 @@
                         "description": "A Boxicons class without the 'bx ' prefix, for example bx-extension.",
                         "type": "string",
                         "pattern": "^bx[sl]?-[a-z0-9-]+$"
+                    },
+                    "printable": {
+                        "description": "Whether a note of this type can be printed and exported as PDF. It prints what the 'print' export of the entry script draws for this MIME type, or else the picture that the note type saves of the note.",
+                        "type": "boolean"
                     }
                 }
             }

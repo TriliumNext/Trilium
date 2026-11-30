@@ -213,6 +213,27 @@ nothing about a plugin note. A widget that shows the note can publish its own in
   to be done type by type.
 - Plugins cannot publish actions of their own yet: the hook is not in the UI runtime.
 
+## Printing
+
+Printing belongs to the note type, not to a component it happens to use. The manifest declares
+it and the script implements it:
+
+- `"printable": true` on a manifest note type enables the print and PDF entry of the note menu
+  (`isPluginNoteTypePrintable()`, read by `NoteActions.tsx`). It is known without importing the
+  plugin.
+- The entry script can export `print`: a `PluginNotePrinter` for each MIME type, called by the
+  print page (`printPluginNote()` in `print.tsx`) with `{ element, note, content }`. The print
+  page captures the note once the function returns or its promise resolves; a throw becomes the
+  print error report. `element` is attached and as wide as the page, so the plugin can measure.
+- **Without a `print` entry the saved picture is printed**, through `getRenderedContent()`, with
+  no plugin code. That is one image, which a page break can cut, so a note type whose content
+  runs over a page draws several elements in `print` (abcjs: `oneSvgPerLine` with
+  `responsive: "resize"`, and `break-inside: avoid` on each line).
+- The print page loads no theme, so `currentColor` is black there.
+- A plugin note inside a printed collection shows its saved picture, not what `print` draws.
+- A first version mounted the note type component on the print page and had `SvgSplitEditor`
+  turn into the picture there. It was dropped: it made printing a feature of the editor.
+
 ## When a plugin loads
 
 - `whenPluginsListed()` makes one request at startup, `GET /api/plugins`, and fills
@@ -309,6 +330,7 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 | Install and list | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
 | ETAPI install | `apps/server/spec/etapi/install-plugin.spec.ts` | `pnpm --filter server test install-plugin` |
 | Loader and mappings | `apps/client/src/services/plugins.spec.ts` | `pnpm --filter client test services/plugins.spec` |
+| Print page | `apps/client/src/print.spec.tsx` | `pnpm --filter client test src/print.spec` |
 | Widgets and UI runtime | `apps/client/src/widgets/type_widgets/Plugin.spec.tsx` | `pnpm --filter client test type_widgets/Plugin.spec` |
 | Routing | `apps/client/src/widgets/NoteDetail.spec.ts` | `pnpm --filter client test widgets/NoteDetail.spec` |
 

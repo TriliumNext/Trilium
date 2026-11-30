@@ -33,6 +33,12 @@ export interface PluginNoteTypeManifest {
     title: string;
     /** A Boxicons class without the `bx ` prefix, for example `bx-extension`. */
     icon?: string;
+    /**
+     * Whether a note of this type can be printed and exported as PDF. It prints what the `print`
+     * export of the entry script draws for this MIME type, or else the picture that the note
+     * type saves of the note.
+     */
+    printable?: boolean;
 }
 
 /** An installed plugin, as `GET /api/plugins` lists it. */
@@ -88,7 +94,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, printable } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -101,7 +107,10 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         if (icon !== undefined && (typeof icon !== "string" || !PLUGIN_ICON_PATTERN.test(icon))) {
             throw new Error(`The note type '${mime}' in the plugin manifest needs an 'icon' such as 'bx-extension'.`);
         }
-        noteTypes.push({ mime, title, ...(icon !== undefined && { icon }) });
+        if (printable !== undefined && typeof printable !== "boolean") {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'printable' to be true or false.`);
+        }
+        noteTypes.push({ mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }) });
     }
     return noteTypes;
 }

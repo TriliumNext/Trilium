@@ -17,6 +17,8 @@ type ModuleImporter = (url: string) => Promise<unknown>;
  */
 export const pluginNoteTypeMappings: NoteTypeMapping[] = [];
 
+/** The MIME types whose manifest entry is marked `printable`. */
+const printableMimes = new Set<string>();
 /** The plugin that provides each MIME type. */
 const pluginsByMime = new Map<string, InstalledPlugin>();
 /** The entry script of each plugin imported so far, by plugin ID. A plugin that failed to load has none. */
@@ -60,28 +62,46 @@ export function getPluginNoteTypeIcon(mime: string) {
     return icon && `bx ${icon}`;
 }
 
+/** Whether an installed plugin marks notes of type `plugin` and the given MIME type as printable. */
+export function isPluginNoteTypePrintable(mime: string) {
+    return printableMimes.has(mime);
+}
+
 /**
  * The component that an installed plugin provides for notes of type `plugin` and the given MIME
  * type. Imports the plugin if this is the first of its notes to be displayed.
  */
 export async function getPluginNoteType(mime: string) {
-    await whenPluginsListed();
-
-    const plugin = pluginsByMime.get(mime);
-    if (!plugin) return undefined;
-
-    const module = await importPlugin(plugin);
+    const { plugin, module } = await importPluginOfMime(mime);
     const noteType = module?.noteTypes?.[mime];
-    if (module && typeof noteType !== "function") {
+    if (plugin && module && typeof noteType !== "function") {
         console.error(`Plugin '${plugin.manifest.id}' lists '${mime}' in its manifest, but its entry script exports no note type for it.`);
         return undefined;
     }
     return noteType;
 }
 
+/**
+ * The function that an installed plugin provides to draw notes of type `plugin` and the given
+ * MIME type for paper, if it has one. Imports the plugin if needed.
+ */
+export async function getPluginNotePrinter(mime: string) {
+    const { module } = await importPluginOfMime(mime);
+    const printer = module?.print?.[mime];
+    return typeof printer === "function" ? printer : undefined;
+}
+
+async function importPluginOfMime(mime: string) {
+    await whenPluginsListed();
+
+    const plugin = pluginsByMime.get(mime);
+    return { plugin, module: plugin && await importPlugin(plugin) };
+}
+
 async function listPlugins() {
     pluginNoteTypeMappings.length = 0;
     pluginsByMime.clear();
+    printableMimes.clear();
     modules.clear();
 
     let plugins: InstalledPlugin[];
@@ -96,8 +116,9 @@ async function listPlugins() {
     const startupPlugins: InstalledPlugin[] = [];
     for (const plugin of plugins) {
         const noteTypes = plugin.manifest.noteTypes ?? [];
-        for (const { mime, title, icon } of noteTypes) {
+        for (const { mime, title, icon, printable } of noteTypes) {
             pluginsByMime.set(mime, plugin);
+            if (printable) printableMimes.add(mime);
             pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-extension", static: true });
         }
         if (noteTypes.length === 0) {

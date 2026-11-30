@@ -39,6 +39,9 @@ describe("parsePluginManifest", () => {
         expect(parse([ noteType, noteType ])).toThrow("more than once");
         expect(parse([ { ...noteType, title: "" } ])).toThrow("'title'");
         expect(parse([ { ...noteType, icon: "bx bx-extension" } ])).toThrow("'icon'");
+        expect(parse([ { ...noteType, printable: "yes" } ])).toThrow("'printable'");
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, printable: true } ] }).noteTypes)
+            .toEqual([ { ...noteType, printable: true } ]);
     });
 
     it("agrees with the JSON schema of the plugin SDK", () => {
@@ -48,7 +51,7 @@ describe("parsePluginManifest", () => {
         expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
         expect(schema.properties.id.pattern).toBe(PLUGIN_ID_PATTERN.source);

@@ -28,10 +28,37 @@ export {
 /** A component that displays a note. It takes no props and reads the note through {@link useNote}. */
 export type PluginNoteType = ComponentType;
 
+/**
+ * Draws a note for paper into `job.element`. Printing starts once it returns, or once the
+ * promise that it returns resolves.
+ *
+ * @throws when the note cannot be drawn; the message is shown to the user and nothing is printed.
+ */
+export type PluginNotePrinter = (job: PluginPrintJob) => void | Promise<void>;
+
+/** What a {@link PluginNotePrinter} draws, and where. */
+export interface PluginPrintJob {
+    /**
+     * The element to draw into. It is in the document and as wide as the page, so text can be
+     * measured. Draw content that can be longer than a page as several elements, such as one
+     * `<svg>` per line of music, so that a page break falls between two of them.
+     */
+    element: HTMLElement;
+    note: ScriptFNote;
+    /** The content of the note. */
+    content: string;
+}
+
 /** What the entry script of a plugin exports. */
 export interface PluginModule {
     /** The note types named in the manifest, by MIME type. */
     noteTypes?: Record<string, PluginNoteType>;
+    /**
+     * How the note types that the manifest marks `printable` are drawn for paper, by MIME type.
+     * A printable note type without an entry prints the picture that it saves of the note, as
+     * `SvgSplitEditor` does, which is a single picture that a page break can cut.
+     */
+    print?: Record<string, PluginNotePrinter>;
 }
 
 /** The note that the calling note type component displays. */

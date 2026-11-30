@@ -15,6 +15,7 @@ import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import branches from "../../services/branches";
 import { t } from "../../services/i18n";
+import { isPluginNoteTypePrintable } from "../../services/plugins";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { isElectron as getIsElectron, isMobile as getIsMobile } from "../../services/utils";
@@ -100,6 +101,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
     const isPrintable = isContentAvailable && (
         ["text", "code", "spreadsheet", "llmChat"].includes(noteType) ||
         (noteType === "render" && !!renderNote) ||
+        (noteType === "plugin" && isPluginNoteTypePrintable(note.mime)) ||
         (noteType === "book" && ["presentation", "list", "table"].includes(viewType ?? "")) ||
         (noteType === "search" && ["list", "searchPreview"].includes(resolveViewType(note, viewType) ?? "")) ||
         (noteType === "file" && note.mime === "application/pdf")

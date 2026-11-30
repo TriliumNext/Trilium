@@ -1,15 +1,16 @@
+import type { PluginNoteTypeManifest } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../entities/fnote.js";
 import { findNoteTypeMapping, isCurrentNoteType } from "./note_types.js";
-import { getPluginNoteType, getPluginNoteTypeIcon, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
+import { getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
 const MIME = "application/x-example";
 
 /** Serves `plugins` as the installed ones, each with its ID as its entry script. */
-function install(plugins: { id: string, noteTypes?: { mime: string, title: string, icon?: string }[] }[]) {
+function install(plugins: { id: string, noteTypes?: PluginNoteTypeManifest[] }[]) {
     vi.spyOn(server, "get").mockImplementation(async (url: string) => {
         if (url === "plugins") {
             return plugins.map(({ id, noteTypes }) => ({
@@ -61,7 +62,7 @@ describe("loadPlugins", () => {
     it("lists the note types from the manifests and imports a plugin when its note type is first asked for", async () => {
         const scriptOf = install([
             { id: "provider", noteTypes: [ { mime: MIME, title: "<b>Example</b>" } ] },
-            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten" }, { mime: "application/x-kept", title: "Kept", icon: "bx-music" } ] },
+            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten" }, { mime: "application/x-kept", title: "Kept", icon: "bx-music", printable: true } ] },
             { id: "broken", noteTypes: [ { mime: "application/x-broken", title: "Broken" } ] }
         ]);
         const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -69,12 +70,13 @@ describe("loadPlugins", () => {
         vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
         const noteType = () => null;
         const kept = () => null;
+        const printKept = () => {};
         const imported: string[] = [];
         const importModule = async (url: string) => {
             const script = await scriptOf(url);
             imported.push(script);
             if (script === "broken") throw new Error("boom");
-            return script === "provider" ? { noteTypes: { [MIME]: noteType } } : { noteTypes: { "application/x-kept": kept } };
+            return script === "provider" ? { noteTypes: { [MIME]: noteType } } : { noteTypes: { "application/x-kept": kept }, print: { "application/x-kept": printKept } };
         };
 
         await loadPlugins(importModule);
@@ -89,6 +91,7 @@ describe("loadPlugins", () => {
         expect(getPluginNoteTypeIcon(MIME)).toBe("bx bx-extension");
         expect(getPluginNoteTypeIcon("application/x-kept")).toBe("bx bx-music");
         expect(getPluginNoteTypeIcon("application/x-missing")).toBeUndefined();
+        expect([ MIME, "application/x-kept", "application/x-missing" ].map(isPluginNoteTypePrintable)).toEqual([ false, true, false ]);
 
         // Each plugin is imported once, by the first request for one of its note types.
         expect(await Promise.all([ getPluginNoteType(MIME), getPluginNoteType(MIME) ])).toEqual([ noteType, noteType ]);
@@ -99,6 +102,9 @@ describe("loadPlugins", () => {
         // A note type the script does not export is logged, and the plugin's other note types work.
         expect(await getPluginNoteType("application/x-forgotten")).toBeUndefined();
         expect(await getPluginNoteType("application/x-kept")).toBe(kept);
+        expect(await getPluginNotePrinter("application/x-kept")).toBe(printKept);
+        expect(await getPluginNotePrinter("application/x-forgotten")).toBeUndefined();
+        expect(await getPluginNotePrinter("application/x-missing")).toBeUndefined();
         expect(imported).toEqual([ "provider", "forgetful" ]);
         expect(logged.mock.calls).toEqual([ [ expect.stringContaining("'forgetful' lists 'application/x-forgotten'") ] ]);
         expect(showError).not.toHaveBeenCalled();
