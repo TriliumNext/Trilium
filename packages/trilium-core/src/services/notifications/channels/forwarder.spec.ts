@@ -615,6 +615,10 @@ describe("the pause after a restore, a move or a rollback", () => {
         await vi.advanceTimersByTimeAsync(SECOND);
         expect(sends).toHaveLength(1);
         expect(notices.shown.has("trilium:forwarding:paused")).toBe(false);
+        expect(recordState().mark).toBe(getEntityChangeMark());
+
+        await restart();
+        expect(forwarder.isPaused()).toBe(false);
     });
 
     it("skips what was due with the choice to skip, also after a restart", async () => {

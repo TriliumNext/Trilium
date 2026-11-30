@@ -450,6 +450,10 @@ export default class NotificationForwarder {
             if (confirmed.includes("move")) {
                 cls.init(() => this.takeDatabase(draft, true));
             }
+            if (confirmed.includes("restore")) {
+                // The restored database is the new baseline, so the next start does not pause.
+                draft.mark = getEntityChangeMark();
+            }
             if (confirmed.includes("rollback")) {
                 draft.confirmedCursor = {
                     cursor: this.highestCursor,
