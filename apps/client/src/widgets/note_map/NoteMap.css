@@ -15,6 +15,19 @@
     .note-map-link-distance .slider {
         width: 150px;
     }
+
+    .note-map-too-many-notes {
+        position: absolute;
+        inset: 0;
+        height: auto;
+    }
+
+    .note-map-too-many-notes-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.5em;
+    }
 }
 
 /*

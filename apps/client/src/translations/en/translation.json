@@ -777,6 +777,7 @@
     "map_root_note_id": "The note the note map is drawn from. Defaults to the special value <code>hoisted</code>.",
     "map_exclude_relation": "Comma-delimited relation names to leave out of the note map.",
     "map_include_relation": "Comma-delimited relation names to draw in the note map.",
+    "map_show_all_notes": "Draws the note map of this note however many notes it has, without first asking whether to.",
     "map_depth": "How many links the link map follows away from its root note, from 1 to 5 (2 by default).",
     "sort_natural": "Sorts numbers in the child notes naturally rather than alphabetically, so that 2 comes before 10. Needs <code>#sorted</code>.",
     "sort_locale": "The language the natural sort follows, e.g. <code>de</code> or <code>zh-CN</code>. Only meaningful with <code>#sortNatural</code>.",
@@ -1467,7 +1468,9 @@
     "depth-level_other": "{{count}} links away",
     "too-many-notes_one": "There is {{count}} note here. Showing it may slow things down.",
     "too-many-notes_other": "There are {{count}} notes here. Showing them all may slow things down.",
-    "show-anyway": "Show map"
+    "show-anyway": "Show map",
+    "always-show": "Always show",
+    "always-show-title": "Always show the map of this note, however many notes it has. Sets the #mapShowAllNotes label."
   },
   "note_picker": {
     "title": "Choose a note",

@@ -96,6 +96,7 @@ export const ATTR_HELP: AttrHelpMap = {
         mapExcludeRelation: t("attribute_detail.map_exclude_relation"),
         mapIncludeRelation: t("attribute_detail.map_include_relation"),
         mapDepth: t("attribute_detail.map_depth"),
+        mapShowAllNotes: t("attribute_detail.map_show_all_notes"),
         sortNatural: t("attribute_detail.sort_natural"),
         sortLocale: t("attribute_detail.sort_locale"),
         bottom: t("attribute_detail.bottom"),

@@ -16,7 +16,7 @@ import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
 import { FormDropdownSubmenu, FormListItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
-import { useNoteLabel, useNoteLabelInt } from "../react/hooks/note";
+import { useNoteLabel, useNoteLabelBoolean, useNoteLabelInt } from "../react/hooks/note";
 import { useColorScheme, useTriliumOption } from "../react/hooks/options";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
@@ -68,6 +68,8 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const [ linkDistance, setLinkDistance ] = useState(40);
     const [ tooManyNotes, setTooManyNotes ] = useState<number | null>(null);
     const [ bypassLimit, setBypassLimit ] = useState(false);
+    const [ showAllNotes, setShowAllNotes ] = useNoteLabelBoolean(note, "mapShowAllNotes");
+    const ignoresLimit = bypassLimit || showAllNotes;
     const notesAndRelationsRef = useRef<NotesAndRelationsData | undefined>(undefined);
     const renderingRef = useRef<MapRendering | undefined>(undefined);
     const [ canZoomIn, setCanZoomIn ] = useState(true);
@@ -119,7 +121,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             if (disposed || !containerRef.current || !styleResolverRef.current) return;
 
             // Guard against rendering too many notes which would freeze the browser.
-            if (notesAndRelations.nodes.length > MAX_NOTES_THRESHOLD && !bypassLimit) {
+            if (notesAndRelations.nodes.length > MAX_NOTES_THRESHOLD && !ignoresLimit) {
                 setTooManyNotes(notesAndRelations.nodes.length);
                 return;
             }
@@ -180,7 +182,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             graph._destructor();
             container.replaceChildren();
         };
-    }, [ note, mapType, depth, bypassLimit, themeStyle ]);
+    }, [ note, mapType, depth, ignoresLimit, themeStyle ]);
 
     useEffect(() => {
         if (!graphRef.current || !notesAndRelationsRef.current) return;
@@ -210,22 +212,6 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     useEffect(() => {
         setBypassLimit(false);
     }, [ note, mapType, depth ]);
-
-    if (tooManyNotes && !bypassLimit) {
-        return (
-            <NoItems
-                icon="bx bxs-network-chart"
-                text={t("note_map.too-many-notes", { count: tooManyNotes })}
-            >
-                <Button
-                    text={t("note_map.show-anyway")}
-                    kind="primary"
-                    size="small"
-                    onClick={() => setBypassLimit(true)}
-                />
-            </NoItems>
-        );
-    }
 
     return (
         <div className="note-map-widget">
@@ -296,6 +282,32 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 <span class="style-resolver-anchor-icon" />
             </div>
             <div ref={containerRef} className="note-map-container" />
+
+            {tooManyNotes && !ignoresLimit && (
+                <NoItems
+                    className="note-map-too-many-notes"
+                    icon="bx bxs-network-chart"
+                    text={t("note_map.too-many-notes", { count: tooManyNotes })}
+                    size={widgetMode === "sidebar" ? "small" : "normal"}
+                >
+                    <div className="note-map-too-many-notes-actions">
+                        <Button
+                            text={t("note_map.show-anyway")}
+                            kind="primary"
+                            size="small"
+                            onClick={() => setBypassLimit(true)}
+                        />
+                        {!isReadOnly && (
+                            <Button
+                                text={t("note_map.always-show")}
+                                size="small"
+                                title={t("note_map.always-show-title")}
+                                onClick={() => setShowAllNotes(true)}
+                            />
+                        )}
+                    </div>
+                </NoItems>
+            )}
         </div>
     );
 }
