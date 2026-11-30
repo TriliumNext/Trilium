@@ -907,8 +907,8 @@ importers:
         specifier: 27.2.9
         version: 27.2.9(typescript@6.0.3)
       i18next-http-backend:
-        specifier: 4.1.0
-        version: 4.1.0
+        specifier: 4.1.2
+        version: 4.1.2
       jquery:
         specifier: 4.1.0
         version: 4.1.0
@@ -7914,8 +7914,8 @@ packages:
   i18next-fs-backend@2.7.3:
     resolution: {integrity: sha512-VEiKwfe4CYKh2LCOtdEWAIS63Z2Gyus22HDHzuiRzeTqArewBXNOJrX5G8WOZxm9qE1BNj0ejiqPirQoST8DtQ==}
 
-  i18next-http-backend@4.1.0:
-    resolution: {integrity: sha512-OY3KA8s6WUfUCviw+6VA79148bYaws+FEOZD6MNeZ8Tw1ocfu1j1Qp3ROYNMikzNv1gyTBgzHbWMP/rfZDSp1g==}
+  i18next-http-backend@4.1.2:
+    resolution: {integrity: sha512-AwcMCsyzucO7puxbqlGARIkmV4DD4wjC6hOEBq6u8x1f+3CGT5kQGmXPIYsV/r48WCBAyWT+TK4gmCz0bx3lNg==}
     engines: {node: '>=18'}
 
   i18next@27.2.9:
@@ -20133,7 +20133,7 @@ snapshots:
 
   i18next-fs-backend@2.7.3: {}
 
-  i18next-http-backend@4.1.0: {}
+  i18next-http-backend@4.1.2: {}
 
   i18next@27.2.9(typescript@6.0.3):
     optionalDependencies:
