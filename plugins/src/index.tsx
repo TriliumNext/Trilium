@@ -120,8 +120,13 @@ function ignoreDrags(svg: SVGSVGElement, tune: TuneObject) {
 const printSheet: PluginNotePrinter = ({ element, content }) => {
     if (!content.trim()) return;
 
-    renderAbc(element, content, { oneSvgPerLine: true, responsive: "resize" });
-    for (const line of element.children) {
+    const sheet = document.createElement("div");
+    element.replaceChildren(sheet);
+    renderAbc(sheet, content, { oneSvgPerLine: true, responsive: "resize" });
+    // abcjs makes the element it draws into an inline block that hides its overflow. A page
+    // cannot break inside one, so the whole tune would start on a new page and be cut at its end.
+    sheet.removeAttribute("style");
+    for (const line of sheet.children) {
         if (line instanceof HTMLElement) line.style.breakInside = "avoid";
     }
 };
