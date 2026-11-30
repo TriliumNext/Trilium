@@ -5728,6 +5728,7 @@
     "review_description": "Every note of the channel with its attributes and content, as text. Invisible and bidirectional control characters are shown as [U+XXXX].",
     "review_changes": "What changed",
     "review_changes_description": "Only these attributes of the channel note changed since it was enabled.",
+    "review_no_changes": "No attributes changed.",
     "attribute_added": "Added",
     "attribute_changed": "Changed",
     "attribute_removed": "Removed",

@@ -30,6 +30,7 @@ import FormSelect from "../../../react/FormSelect";
 import FormToggle from "../../../react/FormToggle";
 import LoadingSpinner from "../../../react/LoadingSpinner";
 import Modal from "../../../react/Modal";
+import NoItems from "../../../react/NoItems";
 import { ControlledTimeSelector, type TimeSelectorScale } from "../components/TimeSelector";
 import { formatAttributeChange, getRefusalCode, getRefusalMessage } from "./channel_messages";
 
@@ -318,16 +319,24 @@ function ReviewCard({ review }: { review: NotificationChannelReview }) {
                 description={t("notification_channels.review_changes_description")}
             >
                 <CardSection>
-                    <ul className="notification-channel-changes">
-                        {review.changes.map((change, index) => (
-                            <li key={index}>
-                                <span className="notification-channel-change-kind">
-                                    {t(`notification_channels.attribute_${change.change}`)}
-                                </span>
-                                <code>{formatAttributeChange(change)}</code>
-                            </li>
-                        ))}
-                    </ul>
+                    {review.changes.length > 0 ? (
+                        <ul className="notification-channel-changes">
+                            {review.changes.map((change, index) => (
+                                <li key={index}>
+                                    <span className="notification-channel-change-kind">
+                                        {t(`notification_channels.attribute_${change.change}`)}
+                                    </span>
+                                    <code>{formatAttributeChange(change)}</code>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <NoItems
+                            icon="bx bx-history"
+                            text={t("notification_channels.review_no_changes")}
+                            size="small"
+                        />
+                    )}
                 </CardSection>
             </Card>
         );
