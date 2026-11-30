@@ -1,7 +1,7 @@
 import "./ChannelsCard.css";
 
 import type {
-    EntityChange, NotificationChannelListResponse, NotificationChannelState,
+    EntityChange, NotificationChannelListResponse,
     NotificationChannelStatus, NotificationChannelTestResponse, NotificationChannelTypeView,
     NotificationChannelView, NotificationForwardingState, WebSocketMessage
 } from "@triliumnext/commons";
@@ -36,10 +36,10 @@ import ChannelDialog from "./ChannelDialog";
 const RELOAD_DELAY_MS = 500;
 /** The attributes that make a note a channel, or name the settings widget of one. */
 const CHANNEL_ATTRIBUTE_NAMES = new Set([ "notificationChannel", "configWidget" ]);
-const STATE_ICONS: Record<NotificationChannelState, string> = {
-    found: "bx bx-search",
-    enabled: "bx bx-check",
-    changed: "bx bx-error"
+/** The name of a script channel's type, by where it runs: the name its note's badge shows. */
+const SCRIPT_TYPE_KEYS: Record<NotificationChannelView["runsOn"], string> = {
+    frontend: "active_content_badges.type_frontend_script",
+    backend: "active_content_badges.type_backend_script"
 };
 /** The page of the advanced options, with the keyring's cards. */
 const ADVANCED_OPTIONS_LINK = "#root/_hidden/_options/_optionsAdvanced";
@@ -210,21 +210,12 @@ interface ForwardingSectionsProps {
     onResume(sendDue: boolean): void;
 }
 
-/** Which instance forwards, and why this one does not forward. */
+/** The warnings that say why this instance does not forward. */
 function ForwardingSections({ forwarding, onResume }: ForwardingSectionsProps) {
     const { off, pause, isRecordReadable, recordName } = forwarding;
     const isKeyringLocked = forwarding.isForwardingInstance && forwarding.isKeyringLocked;
 
     return <>
-        <CardSection className="notification-forwarding">
-            <Icon icon={forwarding.isForwardingInstance ? "bx bx-server" : "bx bx-devices"} />
-            <span>
-                {forwarding.isForwardingInstance
-                    ? t("notification_channels.forwarding_here")
-                    : t("notification_channels.forwarding_elsewhere")}
-            </span>
-        </CardSection>
-
         {off && (
             <CardSection className="notification-forwarding-off">
                 <Admonition type="caution">{t(`notification_channels.off.${off}`)}</Admonition>
@@ -314,12 +305,14 @@ function ChannelRow(props: ChannelRowProps) {
                     <span className="notification-channel-name">
                         {markBidiControls(channel.title)}
                     </span>
-                    <Badge
-                        className={`notification-channel-state ${state}`}
-                        icon={STATE_ICONS[state]}
-                        text={t(`notification_channels.states.${state}`)}
-                        outline
-                    />
+                    {state === "changed" && (
+                        <Badge
+                            className="notification-channel-changed"
+                            icon="bx bx-error"
+                            text={t("notification_channels.states.changed")}
+                            outline
+                        />
+                    )}
                 </span>
             }
             description={getStatusLines(props).join("\n")}
@@ -550,9 +543,7 @@ function concernsChannels(change: EntityChange, channelIds: Set<string>) {
 /** The status lines of a channel's row, below its title. */
 function getStatusLines({ channel, isForwarding, addressChangedAt, isSignedOut }: ChannelRowProps) {
     const { kind, runsOn, state, recordHold, status } = channel;
-    const lines = [ runsOn === "backend"
-        ? t("notification_channels.status_runs_on_backend")
-        : t("notification_channels.status_runs_on_frontend") ];
+    const lines = [ getTypeLine(channel) ];
 
     if (recordHold === "pending") {
         lines.push(state === "found"
@@ -609,6 +600,17 @@ function getStatusLines({ channel, isForwarding, addressChangedAt, isSignedOut }
         }));
     }
     return lines;
+}
+
+/** The name of a channel's type and where it runs. A type that the card lacks has no name. */
+function getTypeLine({ kind, type, runsOn }: NotificationChannelView) {
+    const typeKey = kind === "script"
+        ? SCRIPT_TYPE_KEYS[runsOn]
+        : getBuiltInChannelType(type)?.nameKey;
+    const runsOnText = runsOn === "backend"
+        ? t("notification_channels.status_runs_on_backend")
+        : t("notification_channels.status_runs_on_frontend");
+    return typeKey ? `${t(typeKey)} • ${runsOnText}` : runsOnText;
 }
 
 /** The line of the last error, with the status that the receiver or mail server answered. */

@@ -299,10 +299,11 @@ describe("the channel routes", () => {
         expect((await api.delete(`/api/notification-channels/${channelId}`)).status).toBe(204);
         expect((await list()).channels.map((channel) => channel.channelId))
             .not.toContain(channelId);
-        expect((await list()).types).toContainEqual(
-            { type: "webhook", title: "Webhook", icon: "bx bx-link-external", isAvailable: false });
-        expect((await list()).types).toContainEqual(
-            { type: "email", title: "Email", icon: "bx bx-envelope", isAvailable: false });
+        const types = (await list()).types;
+        expect(types.filter(({ type }) => type === "email" || type === "webhook")).toEqual([
+            { type: "email", title: "Email", icon: "bx bx-envelope", isAvailable: false },
+            { type: "webhook", title: "Webhook", icon: "bx bx-broadcast", isAvailable: false }
+        ]);
     });
 
     it("says on the forwarding instance whether its keyring is locked", async () => {

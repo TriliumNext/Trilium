@@ -36,7 +36,7 @@ export const webhookChannelType: NotificationChannelType = {
     get title() {
         return t("notifications.channel-type-webhook");
     },
-    icon: "bx bx-link-external",
+    icon: "bx bx-broadcast",
     isAvailable: () => true,
     checkConfig,
     getAddressState(channelId) {

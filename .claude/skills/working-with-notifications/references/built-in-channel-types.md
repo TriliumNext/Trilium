@@ -47,7 +47,7 @@ export interface NotificationChannelType {
   `policy`.
 - **`title`**: the list route reads `notifications.channel-type-<type>` of the server catalogue
   first, with `title` as the default; a getter over `t()` works too (the webhook's does).
-- **`icon`**: a class such as `bx bx-link-external`.
+- **`icon`**: a class such as `bx bx-broadcast`.
 - **`reportsHandoff`**: the attempt counts from `delivery.startHandoff()` instead of its start.
   See _The handoff_ below.
 - **`isAvailable()`**: `false` where the runtime cannot keep the type's policy. Creating or

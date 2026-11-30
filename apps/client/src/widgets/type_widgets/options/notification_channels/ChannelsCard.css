@@ -1,22 +1,8 @@
 :where(:root) {
-    --notification-channel-enabled-color: var(--admonition-tip-accent-color, #40c025);
     --notification-channel-changed-color: var(--admonition-warning-accent-color, #e2aa03);
-    --notification-channel-found-color: var(--muted-text-color);
-    --notification-forwarding-icon-color: var(--muted-text-color);
 }
 
 .notification-channels {
-    .notification-forwarding {
-        display: flex;
-        align-items: center;
-        gap: .5em;
-
-        .tn-icon {
-            color: var(--notification-forwarding-icon-color);
-            font-size: 1.2em;
-        }
-    }
-
     :is(.notification-forwarding-off, .notification-forwarding-record,
         .notification-forwarding-keyring, .notification-forwarding-pause) .admonition {
         margin-bottom: 0;
@@ -52,18 +38,8 @@
         overflow-wrap: anywhere;
     }
 
-    .notification-channel-state {
-        &.enabled {
-            --color: var(--notification-channel-enabled-color);
-        }
-
-        &.changed {
-            --color: var(--notification-channel-changed-color);
-        }
-
-        &.found {
-            --color: var(--notification-channel-found-color);
-        }
+    .notification-channel-changed {
+        --color: var(--notification-channel-changed-color);
     }
 
     .notification-channel-notice {

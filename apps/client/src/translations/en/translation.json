@@ -5700,8 +5700,6 @@
     "no_channels": "No channels yet. Add an email channel or a webhook, or give a JavaScript note the label #notificationChannel.",
     "add_webhook": "Add webhook...",
     "webhooks_need_sync_server": "Webhooks need a sync server.",
-    "forwarding_here": "This instance forwards the notifications of all devices: it has no sync server.",
-    "forwarding_elsewhere": "The sync server forwards notifications. This device runs only the frontend channels, in its tabs.",
     "off": {
       "sync-disabled": "Channels are off: the sync server host is set to disabled, as for a copy of production data.",
       "safe-mode": "Channels are off: Trilium runs in safe mode.",
@@ -5717,8 +5715,6 @@
     "send_due": "Send what is due",
     "skip_due": "Skip what is due",
     "states": {
-      "found": "Found, not enabled",
-      "enabled": "Enabled",
       "changed": "Changed since it was enabled"
     },
     "send_test": "Send test notification",
@@ -5734,8 +5730,8 @@
     "template_unbound": "The body template changed since the credentials of the address were entered, so the webhook sends nothing.",
     "enter_credentials": "Enter credentials...",
     "test_result": "Test notification: {{outcome}}",
-    "status_runs_on_backend": "Runs in the backend of the forwarding instance.",
-    "status_runs_on_frontend": "Runs in a tab of every device.",
+    "status_runs_on_backend": "Runs in backend",
+    "status_runs_on_frontend": "Runs in frontend",
     "record_pending_disable": "The disabling does not yet hold against a restore: the delivery record of this instance waits to be written.",
     "record_pending_enable": "Waits for the delivery record of this instance, and runs nothing here until the record is written.",
     "record_full": "The delivery record of this instance holds 1,000 enabled channels, so this one runs nothing here.",
@@ -5985,7 +5981,11 @@
       "network": "The provider could not be reached.",
       "keyring": "The keyring of this device did not take the sign-in."
     },
-    "not_signed_in": "Not signed in."
+    "not_signed_in": "Not signed in.",
+    "types": {
+      "webhook": "Webhook",
+      "email": "Email channel"
+    }
   },
   "keyring": {
     "plain_http_notice": "This page doesn't use HTTPS, so what you type here is sent unencrypted.",

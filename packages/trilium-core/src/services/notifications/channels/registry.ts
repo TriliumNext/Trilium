@@ -19,11 +19,12 @@ export type AddressListener = (channelId: string, change: AddressChange) => void
 
 /**
  * The Node-only types where no host registers them: in standalone and on mobile the page cannot
- * keep to their policy, so they are listed and not available.
+ * keep to their policy, so they are listed and not available. A host's type takes the place of
+ * its placeholder, so this order is the order of the add buttons in the settings.
  */
 const PLACEHOLDERS: NotificationChannelType[] = [
-    createUnavailableType("webhook", "Webhook", "bx bx-link-external"),
-    createUnavailableType("email", "Email", "bx bx-envelope")
+    createUnavailableType("email", "Email", "bx bx-envelope"),
+    createUnavailableType("webhook", "Webhook", "bx bx-broadcast")
 ];
 
 const types = new Map<string, NotificationChannelType>(

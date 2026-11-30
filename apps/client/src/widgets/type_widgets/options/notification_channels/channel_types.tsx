@@ -1,9 +1,9 @@
 /**
  * @module
  *
- * The built-in types of channel that the channels card knows: per type, its add button, its hint
- * where it cannot run, its sentences about the address, and its dialog. A channel of a type that
- * this table lacks comes from a newer version, and the card offers no dialog for it.
+ * The built-in types of channel that the channels card knows: per type, its name, its add button,
+ * its hint where it cannot run, its sentences about the address, and its dialog. A channel of a
+ * type that this table lacks comes from a newer version, and the card offers no dialog for it.
  */
 import type { NotificationChannelView, NotificationForwardingState } from "@triliumnext/commons";
 import type { ComponentType } from "preact";
@@ -31,6 +31,8 @@ export interface AddressDetails {
 
 /** What the card knows of a built-in type. The texts are keys of the translation catalogue. */
 export interface BuiltInChannelType {
+    /** The name of the type, in the first status line of a channel's row. */
+    nameKey: string;
     /** The `name` of the type's add button. */
     addButtonName: string;
     /** The icon class of the type's add button, `bx` prefix included. */
@@ -49,8 +51,9 @@ export interface BuiltInChannelType {
 
 const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
     [ "webhook", {
+        nameKey: "notification_channels.types.webhook",
         addButtonName: "add-webhook",
-        addIcon: "bx bx-git-repo-forked bx-rotate-90",
+        addIcon: "bx bx-broadcast",
         addLabelKey: "notification_channels.add_webhook",
         unavailableKey: "notification_channels.webhooks_need_sync_server",
         addressUnsetKey: "notification_channels.address_unset",
@@ -61,6 +64,7 @@ const BUILT_IN_CHANNEL_TYPES = new Map<string, BuiltInChannelType>([
         Dialog: WebhookDialog
     } ],
     [ "email", {
+        nameKey: "notification_channels.types.email",
         addButtonName: "add-email",
         addIcon: "bx bx-envelope",
         addLabelKey: "notification_channels.add_email",
