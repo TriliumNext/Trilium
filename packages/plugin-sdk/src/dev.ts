@@ -24,6 +24,8 @@ Object.assign(process.env, {
     // A test run starts from an empty database, but keeps what it downloaded, which is verified by hash.
     ...(isTestRun && { TRILIUM_RESOURCES_DIR: join(pluginDir, ".trilium-test-resources") }),
     TRILIUM_RESOURCE_DIR: resolve(import.meta.dirname, "../../../apps/server/src"),
+    // Without authentication, the instance must not be reachable from other machines.
+    TRILIUM_HOST: "127.0.0.1",
     TRILIUM_GENERAL_NOAUTHENTICATION: "true",
     TRILIUM_ENV: "dev",
     NODE_ENV: "development"
