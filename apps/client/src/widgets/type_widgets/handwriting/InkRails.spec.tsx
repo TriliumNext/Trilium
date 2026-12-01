@@ -1,28 +1,42 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
+import type { InkTool } from "./ink_document";
 import {
     DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, parseInkSettings, useInkSettings
 } from "./InkRails";
-import type { InkTool } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
-const option = vi.hoisted(() => ({
-    save: vi.fn(),
-    /** Changes the saved value, as a save elsewhere does. */
-    set: undefined as ((value: string) => void) | undefined
-}));
+/** The `handwritingInkSettings` option, shared by every note of the window as the options service is. */
+const option = vi.hoisted(() => {
+    const listeners = new Set<(value: string) => void>();
+    const store = {
+        value: "{}",
+        save: vi.fn(),
+        listeners,
+        /** Changes the saved value for every note, as a save does. */
+        set(value: string) {
+            store.value = value;
+            for (const listener of listeners) listener(value);
+        }
+    };
+    return store;
+});
+vi.mock("../../../services/options", () => ({ default: { get: () => option.value } }));
 vi.mock("../../react/hooks/options", () => ({
     useTriliumOption: () => {
-        const [ value, setValue ] = useState("{}");
-        option.set = setValue;
+        const [ value, setValue ] = useState(option.value);
+        useEffect(() => {
+            option.listeners.add(setValue);
+            return () => void option.listeners.delete(setValue);
+        }, []);
         return [ value, async (next: string) => {
             option.save(next);
-            setValue(next);
+            option.set(next);
         } ];
     }
 }));
@@ -126,46 +140,71 @@ describe("InkRail", () => {
 });
 
 describe("useInkSettings", () => {
-    const host = document.createElement("div");
-    document.body.append(host);
+    const hosts = [ document.createElement("div"), document.createElement("div") ];
+    document.body.append(...hosts);
     afterEach(() => {
-        act(() => render(null, host));
+        for (const host of hosts) act(() => render(null, host));
         option.save.mockReset();
+        option.value = "{}";
         vi.useRealTimers();
+    });
+
+    type Update = (tool: InkTool, changes: Partial<InkSettings>) => void;
+    /** Renders `useInkSettings()` in `host`, as a handwriting note would. */
+    function renderNote(host: HTMLElement) {
+        const note = { settings: DEFAULT_INK_SETTINGS, update: (() => {}) as Update };
+        function Probe() {
+            [ note.settings, note.update ] = useInkSettings();
+            return null;
+        }
+        act(() => render(<Probe />, host));
+        return note;
+    }
+    const settingsWith = (changes: Partial<Record<InkTool, Partial<InkSettings>>>) => JSON.stringify({
+        pen: { ...DEFAULT_INK_SETTINGS.pen, ...changes.pen },
+        highlighter: { ...DEFAULT_INK_SETTINGS.highlighter, ...changes.highlighter }
+    });
+    const advance = () => act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
     });
 
     it("shows a change at once, saves the latest one spaced out and when closed, and takes on one saved elsewhere", async () => {
         vi.useFakeTimers();
-        let settings = DEFAULT_INK_SETTINGS;
-        let setSettings: (next: Record<InkTool, InkSettings>) => void = () => {};
-        function Probe() {
-            [ settings, setSettings ] = useInkSettings();
-            return null;
-        }
-        const withPen = (size: number) => ({ ...DEFAULT_INK_SETTINGS, pen: { ...DEFAULT_INK_SETTINGS.pen, size } });
-        act(() => render(<Probe />, host));
+        const note = renderNote(hosts[0]);
 
-        act(() => setSettings(withPen(8)));
-        expect(settings.pen.size).toBe(8);
+        act(() => note.update("pen", { size: 8 }));
+        expect(note.settings.pen.size).toBe(8);
         expect(option.save).not.toHaveBeenCalled();
 
         // The save of 8 lands after 10 was picked, and must not put 8 back.
         await act(async () => {
             await vi.advanceTimersByTimeAsync(500);
-            setSettings(withPen(10));
+            note.update("pen", { size: 10 });
         });
-        expect(option.save).toHaveBeenCalledExactlyOnceWith(JSON.stringify(withPen(8)));
-        expect(settings.pen.size).toBe(10);
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(500);
-        });
-        expect(option.save).toHaveBeenLastCalledWith(JSON.stringify(withPen(10)));
+        expect(option.save).toHaveBeenCalledExactlyOnceWith(settingsWith({ pen: { size: 8 } }));
+        expect(note.settings.pen.size).toBe(10);
+        await advance();
+        expect(option.save).toHaveBeenLastCalledWith(settingsWith({ pen: { size: 10 } }));
 
-        act(() => option.set?.(JSON.stringify(withPen(2))));
-        expect(settings.pen.size).toBe(2);
+        act(() => option.set(settingsWith({ pen: { size: 2 } })));
+        expect(note.settings.pen.size).toBe(2);
 
-        act(() => setSettings(withPen(4)));
-        await act(async () => render(null, host));
-        expect(option.save).toHaveBeenLastCalledWith(JSON.stringify(withPen(4)));
+        act(() => note.update("pen", { size: 4 }));
+        await act(async () => render(null, hosts[0]));
+        expect(option.save).toHaveBeenLastCalledWith(settingsWith({ pen: { size: 4 } }));
+    });
+
+    it("keeps a change not saved yet when another note saves one of its own", async () => {
+        vi.useFakeTimers();
+        const [ first, second ] = hosts.map(renderNote);
+
+        act(() => first.update("pen", { color: "#123456" }));
+        act(() => second.update("highlighter", { size: 6 }));
+        await advance();
+
+        const both = settingsWith({ pen: { color: "#123456" }, highlighter: { size: 6 } });
+        expect(option.value).toBe(both);
+        expect(first.settings).toEqual(JSON.parse(both));
+        expect(second.settings).toEqual(JSON.parse(both));
     });
 });

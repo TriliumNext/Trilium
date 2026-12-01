@@ -266,7 +266,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
 
     function updateInk(changes: Partial<InkSettings>, target = inkTool) {
         if (!target) return;
-        setInkSettings({ ...inkSettings, [target]: { ...inkSettings[target], ...changes } });
+        setInkSettings(target, changes);
     }
 
     /** Restyles the selected strokes, and keeps a color picked for them as their tool's custom color. */

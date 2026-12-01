@@ -4,6 +4,7 @@ import type { CSSProperties } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import options from "../../../services/options";
 import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
 import { useSpacedUpdate } from "../../react/hooks/dom";
 import { useTriliumOption } from "../../react/hooks/options";
@@ -176,34 +177,43 @@ export function EraserRail({ mode, onChange }: EraserRailProps) {
 /**
  * The color and the thickness of each tool, kept in the `handwritingInkSettings` option of this
  * device. A change shows at once, and is saved at most twice a second and when the note closes.
+ * Only the changes made here are kept until then, over the latest saved settings, so a save by
+ * another handwriting note open beside this one does not undo them.
  */
-export function useInkSettings(): [ Record<InkTool, InkSettings>, (settings: Record<InkTool, InkSettings>) => void ] {
+export function useInkSettings(): [ Record<InkTool, InkSettings>, (tool: InkTool, changes: Partial<InkSettings>) => void ] {
     const [ saved, save ] = useTriliumOption("handwritingInkSettings");
-    const [ current, setCurrent ] = useState(saved);
-    const settings = useMemo(() => parseInkSettings(current), [ current ]);
-    const lastSaved = useRef(saved);
+    const [ pending, setPending ] = useState<InkChanges>({});
+    const pendingRef = useRef(pending);
+    const settings = useMemo(() => withChanges(parseInkSettings(saved), pending), [ saved, pending ]);
     const spacedUpdate = useSpacedUpdate(() => {
-        lastSaved.current = current;
-        return save(current);
+        const changes = pendingRef.current;
+        pendingRef.current = {};
+        setPending(pendingRef.current);
+        const latest = parseInkSettings(options.get("handwritingInkSettings"));
+        return save(JSON.stringify(withChanges(latest, changes)));
     }, SAVE_INTERVAL);
 
-    // Takes on a value saved elsewhere, such as by another handwriting note open beside this one,
-    // but not the echo of this hook's own save, which can trail a newer change.
-    useEffect(() => {
-        if (saved === lastSaved.current) return;
-        lastSaved.current = saved;
-        setCurrent(saved);
-    }, [ saved ]);
     useEffect(() => () => void spacedUpdate.updateNowIfNecessary(), [ spacedUpdate ]);
 
-    return [ settings, (next) => {
-        setCurrent(JSON.stringify(next));
+    return [ settings, (tool, changes) => {
+        pendingRef.current = { ...pendingRef.current, [tool]: { ...pendingRef.current[tool], ...changes } };
+        setPending(pendingRef.current);
         spacedUpdate.scheduleUpdate();
     } ];
 }
 
 /** How often, in milliseconds, a tool's color or thickness is saved while it keeps changing. */
 const SAVE_INTERVAL = 500;
+
+/** Changes to the settings of some of the tools. */
+type InkChanges = Partial<Record<InkTool, Partial<InkSettings>>>;
+
+function withChanges(settings: Record<InkTool, InkSettings>, changes: InkChanges): Record<InkTool, InkSettings> {
+    return {
+        pen: { ...settings.pen, ...changes.pen },
+        highlighter: { ...settings.highlighter, ...changes.highlighter }
+    };
+}
 
 /**
  * Reads the `handwritingInkSettings` option: the color and the thickness of each tool, with
