@@ -10,13 +10,20 @@ import { getPluginOfMime, loadPluginScript } from "./plugins.js";
 /** What a plugin frame can do beyond showing a page: run scripts, and save a file that the user asks for. */
 export const FRAME_SANDBOX = "allow-scripts allow-downloads";
 
+/**
+ * What the page delegates to a plugin frame: to start a sound without a click in the frame, once
+ * the user has clicked in the page. The buttons of a plugin are drawn in the page, and the frame
+ * of a split editor is not seen, so no click ever lands in it.
+ */
+export const FRAME_ALLOW = "autoplay";
+
 /** The longest source, in characters, that is sent to a highlighter on each change. */
 const MAX_HIGHLIGHTED_LENGTH = 200_000;
 
 /**
  * The document of a plugin frame: a frame that only holds a policy, around the frame that runs
- * `runtime`. The policy allows no request but for the pages under `resourceRoots`, and the inner
- * frame inherits it. As the policy of its parent, it also stops the inner frame from loading
+ * `runtime`. The policy allows no request but for the files under `resourceRoots`, which the
+ * plugin can frame, read and play, and the inner frame inherits it. As the policy of its parent, it also stops the inner frame from loading
  * another page in its own place, which no policy of the inner frame itself could.
  */
 export function buildFrameDocument(runtime: string, resourceRoots: string[]) {
@@ -26,6 +33,7 @@ export function buildFrameDocument(runtime: string, resourceRoots: string[]) {
         "style-src 'unsafe-inline'",
         "img-src blob: data:",
         `frame-src ${resourceRoots.length ? resourceRoots.join(" ") : "'none'"}`,
+        ...(resourceRoots.length ? [ `connect-src ${resourceRoots.join(" ")}`, `media-src ${resourceRoots.join(" ")}` ] : []),
         "form-action 'none'",
         "base-uri 'none'"
     ].join("; ");
@@ -35,7 +43,7 @@ export function buildFrameDocument(runtime: string, resourceRoots: string[]) {
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
         + `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(policy)}">`
         + "<style>html, body, iframe { display: block; width: 100%; height: 100%; margin: 0; border: 0; }</style></head>"
-        + `<body><iframe sandbox="${FRAME_SANDBOX}" srcdoc="${escapeAttribute(inner)}"></iframe></body></html>`;
+        + `<body><iframe sandbox="${FRAME_SANDBOX}" allow="${FRAME_ALLOW}" srcdoc="${escapeAttribute(inner)}"></iframe></body></html>`;
 }
 
 function escapeAttribute(value: string) {

@@ -12,7 +12,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "p
 
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugin_frame";
 import { t } from "../../services/i18n";
-import { buildFrameDocument, FRAME_SANDBOX, usePluginHighlighting } from "../../services/plugin_sandbox";
+import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../services/plugin_sandbox";
 import { PluginNoteContext, pluginUi } from "../../services/plugin_ui";
 import { loadPluginScript } from "../../services/plugins";
 import { useNoteProperty } from "../react/hooks/note";
@@ -356,6 +356,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
                     className="plugin-frame"
                     title={manifest.name}
                     sandbox={FRAME_SANDBOX}
+                    allow={FRAME_ALLOW}
                     srcdoc={frameDocument.html}
                     hidden={isFailureShown}
                     onLoad={onLoad}
@@ -412,7 +413,7 @@ function usePreviewPicture() {
     return preview;
 }
 
-/** The addresses under which the files of the plugin's resources are served, which the plugin can frame. */
+/** The addresses under which the files of the plugin's resources are served, which are all that the plugin can request. */
 function getResourceRoots({ manifest }: InstalledPlugin) {
     return (manifest.resources ?? []).map(({ id }) => new URL(`api/plugins/${manifest.id}/resources/${id}/`, document.baseURI).href);
 }

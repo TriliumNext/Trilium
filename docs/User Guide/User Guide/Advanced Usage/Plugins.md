@@ -60,7 +60,9 @@ Plugins do not run in <a class="reference-link" href="Safe%20mode.md">Safe mode
 A sandboxed plugin runs isolated from the rest of the application. It can:
 
 *   read and change the note that it displays (its title and its content), and save a picture of it;
-*   ask to download the additional files that it declares, which Trilium asks you to confirm.
+*   read the additional files that come with it, such as the sounds of an instrument;
+*   ask to download the additional files that it declares, which Trilium asks you to confirm;
+*   play sound once you have clicked somewhere in Trilium.
 
 It cannot read any other note, use the session of the logged-in user or reach any server on the internet. The files that a plugin downloads, such as an editor that it embeds, are isolated in the same way.
 

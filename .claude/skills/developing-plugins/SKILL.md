@@ -284,8 +284,10 @@ is the reference; its specs pass but for the two that need the editor to keep it
   access to the page, and `fetch`, an image, a frame and a navigation of itself or of the top are
   all refused.
 - **The policy** is `default-src 'none'`, inline and `blob:` scripts, inline styles, `blob:` and
-  `data:` images, and `frame-src` limited to the resource URLs of the plugin. A manifest entry for
-  network hosts would be enforced here; none exists yet.
+  `data:` images, and `frame-src`, `connect-src` and `media-src` limited to the resource URLs of
+  the plugin, so its own files are all that it can frame, read or play. A request to those URLs
+  reaches only the server of Trilium, which serves a file or a 404. A manifest entry for network
+  hosts would be enforced here; none exists yet.
 - **The plugin bundle is the same as in the page.** The frame sets `__triliumPluginRuntime` to
   its own implementation, then imports the script from a `blob:` URL made of the text that the
   page sent. `importPlugin()` returns `undefined` for a sandboxed plugin, which is what keeps its
@@ -331,11 +333,18 @@ is the reference; its specs pass but for the two that need the editor to keep it
     frame sends `icon`, `title`, `active` and `disabled` with the `splitEditor` message, and the
     page builds each button from those four alone (an icon must match `PLUGIN_ICON_PATTERN`).
     A click goes back as `previewAction` with the title, and the frame calls the `onClick` of
-    the action that has it. The click therefore happens in the page: the frame gets no user
-    activation from it, which a plugin that starts audio needs.
-  - The play button of the music sheet shows and reaches the plugin, but plays nothing: the
-    policy of the frame refuses the download of the soundfont (`connect-src`). It needs the
-    soundfont as a resource, or a manifest entry for network hosts.
+    the action that has it.
+  - **A frame can start sound without a click in it.** The click on a button of the plugin
+    happens in the page, so the frame gets no user activation from it. Both frames carry
+    `allow="autoplay"` (`FRAME_ALLOW`), which lets the frame start audio once the user has
+    clicked anywhere in the page. Without it the play button of the music sheet stays on
+    "loading" (run red that way). A highlighter frame is not given it.
+  - **The music sheet ships its sounds** as the bundled resource `soundfont`: the 88 piano
+    notes of FluidR3_GM (CC BY 3.0, 1.9 MiB), built by its `vendor/build.ts` from a pinned
+    commit of the soundfont that abcjs would download, into an archive whose SHA-256
+    `vendor/soundfont.json` records. It passes `useResource("soundfont").url` as the
+    `soundFontUrl` of abcjs, and the play button is disabled where the resource is not
+    `installed` (standalone, mobile). A tune that names another instrument stays silent.
   - Not done in the frame: `print`, which falls back to the saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
   sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
@@ -616,8 +625,8 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
 - The specs share one instance and one set of open tabs, so they run in one worker. Each spec
   creates the notes it needs.
 - The plugin's `tsconfig.json` includes `e2e`, so `lint` typechecks the specs.
-- `../trilium-plugin-music-sheet/music-sheet/e2e` is the reference. Sound is not tested: playback
-  downloads a soundfont.
+- `../trilium-plugin-music-sheet/music-sheet/e2e` is the reference. Its playback spec checks that
+  the tune reaches the playing state and that each sound came from Trilium, not that it is heard.
 - The examples in `packages/plugin-sdk/examples` have no specs yet.
 
 ## A plugin in its own repository

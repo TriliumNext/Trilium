@@ -61,6 +61,16 @@ describe("plugin sandbox", () => {
         const inner = outer.querySelector("iframe");
         expect(inner?.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
         expect(inner?.getAttribute("srcdoc")).toContain("<script>a<\\/script>\"&<\\!--</script>");
+
+        // The files of its resources are all that a plugin can frame, read or play.
+        const roots = [ "http://trilium.test/api/plugins/sheet/resources/sounds/", "http://trilium.test/api/plugins/sheet/resources/editor/" ];
+        const withResources = buildFrameDocument("", roots);
+        for (const directive of [ "frame-src", "connect-src", "media-src" ]) {
+            expect(withResources).toContain(`${directive} ${roots.join(" ")};`);
+            expect(html).not.toContain(directive === "frame-src" ? "frame-src http" : directive);
+        }
+        // A click in the page lets the frame start a sound, as the buttons of a plugin are in the page.
+        expect(new DOMParser().parseFromString(withResources, "text/html").querySelector("iframe")?.getAttribute("allow")).toBe("autoplay");
     });
 
     it("runs the highlight script of a note type in one hidden frame, which is given only the source", async () => {
