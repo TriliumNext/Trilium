@@ -1495,6 +1495,39 @@ describe("attribute handling on import", () => {
             `relation:disabled:renderNote=${importedNote.noteId}`
         ]);
     });
+
+    it("keeps a disabled child: attribute from reaching the notes created under it", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost3",
+                title: "Child Attr Host",
+                type: "text",
+                mime: "text/html",
+                format: "html",
+                dataFileName: "Child Attr Host.html",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "child:run", value: "frontendStartup" },
+                    { type: "label", name: "child:child:widget", value: "" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Child Attr Host.html": "<p>x</p>" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-child", { textImportedAsText: true, safeImport: true });
+        const { note: child } = getContext().init(() => noteService.createNewNote({
+            parentNoteId: importedNote.noteId,
+            title: "Created later",
+            content: "",
+            type: "code",
+            mime: "application/javascript;env=frontend"
+        }));
+
+        expect(child.getOwnedAttributes().map((a) => a.name)).toEqual([]);
+        expect(importedNote.getOwnedAttributes().map((a) => a.name).sort()).toEqual([ "disabled:child:child:widget", "disabled:child:run" ]);
+    });
 }, 60_000);
 
 describe("link and image rewriting on import", () => {
