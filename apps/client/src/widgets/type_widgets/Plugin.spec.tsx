@@ -459,6 +459,46 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "splitEditor", options });
         expect(editorProps()).toMatchObject({ placeholder: "X:1", samples: options.samples });
 
+        // The preview is mounted in every display mode, as the frame also colors the source.
+        expect(editorProps().previewAlwaysMounted).toBe(true);
+
+        // The tokenizer of the plugin runs in the frame: the page sends each version of the source
+        // and colors it with the tokens that come back, but for the ones of an older version.
+        let source = "T: tune";
+        const onUpdate: ((update: { docChanged: boolean }) => void)[] = [];
+        const codeEditor = {
+            getText: () => source,
+            setTokenRanges: vi.fn(),
+            addUpdateListener: vi.fn((listener: (update: { docChanged: boolean }) => void) => {
+                onUpdate.push(listener);
+                return () => void onUpdate.splice(onUpdate.indexOf(listener), 1);
+            })
+        };
+        const tokenizes = () => received.filter((message) => message.type === "tokenize");
+        await act(async () => editorProps().editorRef(codeEditor));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        // Not asked of a plugin that passes no tokenizer.
+        expect(tokenizes()).toEqual([]);
+        await sendFromFrame({ type: "splitEditor", options: { ...options, highlights: true } });
+        await vi.waitFor(() => expect(tokenizes()).toMatchObject([ { text: "T: tune" } ]));
+
+        source = "T: tune!";
+        onUpdate[0]({ docChanged: false });
+        onUpdate[0]({ docChanged: true });
+        await vi.waitFor(() => expect(tokenizes()).toMatchObject([ { text: "T: tune" }, { text: "T: tune!" } ]));
+        await sendFromFrame({ type: "tokens", id: tokenizes()[0].id, ranges: [ { from: 0, to: 7, style: "error" } ] });
+        expect(codeEditor.setTokenRanges).not.toHaveBeenCalled();
+        const ranges = [ { from: 0, to: 2, style: "keyword" } ];
+        await sendFromFrame({ type: "tokens", id: tokenizes()[1].id, ranges });
+        expect(codeEditor.setTokenRanges).toHaveBeenCalledExactlyOnceWith(ranges);
+
+        // A source too long to send whole on each change loses its colors.
+        source = "x".repeat(200_001);
+        onUpdate[0]({ docChanged: true });
+        expect(codeEditor.setTokenRanges).toHaveBeenLastCalledWith(null);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(tokenizes()).toHaveLength(2);
+
         // The picture comes back as markup, colored for where it is shown as an image.
         await sendFromFrame({ type: "drawn", id: draws()[0].id, picture: "<svg/>" });
         expect(await early).toBe("themed:<svg/>");

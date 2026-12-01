@@ -320,8 +320,18 @@ is the reference; its specs pass but for the two that need the editor to keep it
   - The page colors the picture (`themeCurrentColor()`) in its `renderSvg`, not through the
     `followsColorScheme` prop: the code editor keeps the `onContentChanged` that it was first
     given, which is from before the frame's options arrived.
-  - Not done in the frame: zoom and pan of the preview, `previewActions`, `highlight` (planned:
-    tokenize in the frame, send ranges back), and `print`, which falls back to the saved picture.
+  - `highlight` runs in the frame, never in the page. The page sends the whole source on each
+    change (`tokenize`), `tokenize()` in `plugin_frame_tokens.ts` walks it with a token stream
+    of its own, and the page applies the `tokens` of the latest request with
+    `CodeMirror.setTokenRanges()` (`packages/codemirror/src/token_ranges.ts`). That field maps
+    its decorations through edits, so text keeps its colors until the next answer, and gives
+    each style the class of the theme through the same name-to-tag pairs as `StreamLanguage`.
+    A source over `MAX_HIGHLIGHTED_LENGTH` is not colored. A grammar as data was rejected: it
+    changes the plugin API and runs the plugin's regular expressions in the page.
+  - The preview is mounted in every display mode (`previewAlwaysMounted`), hidden in source
+    mode, as the frame colors the source there too.
+  - Not done in the frame: zoom and pan of the preview, `previewActions`, and `print`, which
+    falls back to the saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
   sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without

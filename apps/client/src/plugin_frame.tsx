@@ -16,6 +16,8 @@ import { render } from "preact";
 import { useEffect, useErrorBoundary, useMemo, useRef, useState } from "preact/hooks";
 import * as jsxRuntime from "preact/jsx-runtime";
 
+import { type TokenRange, tokenize } from "./plugin_frame_tokens.js";
+
 /** What the frame knows of the note and of the app, which the page keeps up to date. */
 export interface FrameState {
     note: ui.PluginNote;
@@ -47,10 +49,15 @@ export type HostMessage =
     | { type: "getContent", id: number }
     | { type: "downloaded", id: number, installed: boolean }
     /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
-    | { type: "draw", id: number, content: string };
+    | { type: "draw", id: number, content: string }
+    /** Asks for the tokens of the source, by the `highlight` of the split editor, which `tokens` answers. */
+    | { type: "tokenize", id: number, text: string };
 
 /** What the `SvgSplitEditor` of a plugin passes that the page shows itself. */
-export type SplitEditorOptions = Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme">;
+export interface SplitEditorOptions extends Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme"> {
+    /** Whether the plugin passes a `highlight`, which the page then asks the tokens from. */
+    highlights?: boolean;
+}
 
 export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
@@ -63,7 +70,8 @@ export type FrameMessage =
      * The picture that the split editor drew, as SVG markup, or why it could not. Neither is
      * given for a draw that a newer one replaced before it started.
      */
-    | { type: "drawn", id: number, picture?: string, error?: string };
+    | { type: "drawn", id: number, picture?: string, error?: string }
+    | { type: "tokens", id: number, ranges: TokenRange[] };
 
 let port: MessagePort | undefined;
 let state: FrameState;
@@ -144,6 +152,17 @@ async function receive(message: HostMessage) {
             waitingDraw = message;
             void drawWaiting();
             break;
+        case "tokenize": {
+            const highlight = splitEditor?.props.current.highlight;
+            let ranges: TokenRange[] = [];
+            try {
+                if (highlight) ranges = tokenize(message.text, highlight);
+            } catch (e) {
+                console.error("The note type failed to highlight its source", e);
+            }
+            send({ type: "tokens", id: message.id, ranges });
+            break;
+        }
     }
 }
 
@@ -304,11 +323,12 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     const elementRef = useRef<HTMLDivElement>(null);
 
     const { placeholder, followsColorScheme } = props;
+    const highlights = !!props.highlight;
     // Compared by value, as a plugin can build the list anew on each render.
     const samples = JSON.stringify(props.samples);
     useEffect(() => {
-        send({ type: "splitEditor", options: { placeholder, followsColorScheme, samples: samples && JSON.parse(samples) } });
-    }, [ placeholder, followsColorScheme, samples ]);
+        send({ type: "splitEditor", options: { placeholder, followsColorScheme, highlights, samples: samples && JSON.parse(samples) } });
+    }, [ placeholder, followsColorScheme, highlights, samples ]);
 
     useEffect(() => {
         if (!elementRef.current) return;

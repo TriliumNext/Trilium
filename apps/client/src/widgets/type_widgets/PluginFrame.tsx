@@ -1,5 +1,6 @@
 import "./PluginFrame.css";
 
+import type CodeMirror from "@triliumnext/codemirror";
 import type { InstalledPlugin } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
@@ -16,6 +17,9 @@ import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
 import { resolveDisplayMode } from "./helpers/split_editor_mode";
+
+/** The longest source, in characters, that is sent to the frame for its tokens on each change. */
+const MAX_HIGHLIGHTED_LENGTH = 200_000;
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
 const CONTENT_TIMEOUT = 30_000;
@@ -113,8 +117,15 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
     // The latest content asked for while the frame could not draw it.
     const waitingDraw = useRef<Draw | undefined>(undefined);
 
+    // The tokens asked for last, which are the only ones for the document as it is.
+    const [ editor, setEditor ] = useState<CodeMirror | null>(null);
+    const editorRef = useRef(editor);
+    editorRef.current = editor;
+    const tokensRequest = useRef(0);
+
     const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
         if (message.type === "splitEditor") setOptions(message.options);
+        if (message.type === "tokens" && message.id === tokensRequest.current) editorRef.current?.setTokenRanges(message.ranges);
         if (message.type === "drawn") {
             const draw = draws.current.get(message.id);
             draws.current.delete(message.id);
@@ -140,6 +151,28 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
             waitingDraw.current = undefined;
         }
     }, [ canDraw, sendDraw ]);
+
+    // The tokenizer of the plugin runs in the frame, which is asked for the tokens of each
+    // version of the source. A long source is left without colors, as each version is sent whole.
+    const { highlights } = options;
+    useEffect(() => {
+        if (!editor || !frame.isConnected || !highlights) return;
+        const request = () => {
+            const text = editor.getText();
+            const id = ++tokensRequest.current;
+            if (text.length > MAX_HIGHLIGHTED_LENGTH) editor.setTokenRanges(null);
+            else post({ type: "tokenize", id, text });
+        };
+        request();
+        const stop = editor.addUpdateListener((update) => {
+            if (update.docChanged) request();
+        });
+        return () => {
+            stop();
+            tokensRequest.current++;
+            editor.setTokenRanges(null);
+        };
+    }, [ editor, frame.isConnected, highlights, post ]);
 
     const renderSvg = useCallback(async (content: string) => {
         const picture = await new Promise<string>((resolve, reject) => {
@@ -167,6 +200,8 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
                 noteType="plugin"
                 renderSvg={renderSvg}
                 preview={frame.element}
+                previewAlwaysMounted
+                editorRef={setEditor}
                 placeholder={options.placeholder}
                 samples={options.samples}
             />
