@@ -4,6 +4,7 @@
     "name": "Draw.io",
     "version": "0.0.1",
     "apiVersion": 1,
+    "sandbox": true,
     "noteTypes": [
         {
             "mime": "application/vnd.jgraph.mxfile",

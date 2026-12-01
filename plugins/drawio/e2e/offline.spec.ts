@@ -17,8 +17,8 @@ test("a note offers to download the editor, then runs it, and the editor calls n
     });
 
     await trilium.openNote(await trilium.createNote());
-    const frame = trilium.note.locator("iframe");
-    const offer = trilium.note.getByRole("button", { name: "Download the editor..." });
+    const frame = trilium.pluginFrame.locator("iframe");
+    const offer = trilium.pluginFrame.getByRole("button", { name: "Download the editor..." });
     await expect(frame.or(offer)).toBeVisible();
 
     if (await offer.isVisible()) {
@@ -27,7 +27,7 @@ test("a note offers to download the editor, then runs it, and the editor calls n
         await trilium.acceptResourceDownload();
     }
     await expect(offer).toHaveCount(0);
-    await expect(frame).toHaveAttribute("src", /\/api\/plugins\/drawio\/resources\/editor\/[0-9a-f]{12}\/index\.html\?/);
+    await expect(frame).toHaveAttribute("src", /\/api\/plugins\/drawio\/resources\/editor\/[0-9a-f]{32}\/[\w-]+\/index\.html\?/);
 
     const editor = frame.contentFrame().locator("body");
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });

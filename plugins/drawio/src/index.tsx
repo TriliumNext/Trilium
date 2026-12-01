@@ -1,6 +1,6 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    ImageViewer, type PluginResource, useColorScheme, useEffect, useLanguage, useNote, useNoteContent, useNotePreview,
+    Button, ImageViewer, type PluginResource, useColorScheme, useEffect, useLanguage, useNote, useNoteContent, useNotePreview,
     useRef, useResource, useState
 } from "@triliumnext/plugin-sdk/ui";
 
@@ -26,9 +26,7 @@ function Preview({ resource }: { resource: PluginResource }) {
     if (preview.status === "checking") return null;
 
     const canDownload = resource.status === "missing";
-    const downloadButton = (
-        <button type="button" className="btn btn-primary" onClick={() => void resource.download()}>Download the editor...</button>
-    );
+    const downloadButton = <Button primary text="Download the editor..." onClick={() => void resource.download()} />;
 
     if (!preview.url) {
         return (
@@ -85,7 +83,7 @@ function Editor({ url }: { url: string }) {
         onContentChange(content) {
             contentRef.current = content;
             if (frameRef.current && isReadyRef.current) {
-                loadDiagram(frameRef.current, url, content, readOnlyRef.current);
+                loadDiagram(frameRef.current, content, readOnlyRef.current);
             }
         },
         async getContent() {
@@ -93,7 +91,7 @@ function Editor({ url }: { url: string }) {
             if (!frame || !isReadyRef.current) return undefined;
             const content = contentRef.current;
             if (content === undefined) return undefined;
-            const preview = await exportPicture(frame, url, exportsRef.current);
+            const preview = await exportPicture(frame, exportsRef.current);
             return { content, preview };
         }
     });
@@ -109,13 +107,13 @@ function Editor({ url }: { url: string }) {
             const message = parseMessage(event.data);
             switch (message?.event) {
                 case "configure":
-                    send(frame, url, { action: "configure", config: EDITOR_CONFIG });
+                    send(frame, { action: "configure", config: EDITOR_CONFIG });
                     break;
                 case "init":
-                    loadDiagram(frame, url, contentRef.current ?? "", readOnlyRef.current);
+                    loadDiagram(frame, contentRef.current ?? "", readOnlyRef.current);
                     isReadyRef.current = true;
                     if (colorSchemeRef.current !== loadedScheme) {
-                        sendColorScheme(frame, url, colorSchemeRef.current);
+                        sendColorScheme(frame, colorSchemeRef.current);
                     }
                     break;
                 case "autosave":
@@ -123,14 +121,14 @@ function Editor({ url }: { url: string }) {
                     // Some controls of the editor still change a read-only diagram (the table
                     // button of the toolbar), so the change is undone and never kept or saved.
                     if (readOnlyRef.current) {
-                        loadDiagram(frame, url, contentRef.current ?? "", true);
+                        loadDiagram(frame, contentRef.current ?? "", true);
                         break;
                     }
                     contentRef.current = message.xml;
                     scheduleSaveRef.current();
                     // Trilium saves the change and guards it until then. While `modified` is set,
                     // the editor asks whether to leave on every reload of the page.
-                    send(frame, url, { action: "status", modified: false });
+                    send(frame, { action: "status", modified: false });
                     break;
                 case "export": {
                     const id = message.message?.requestId;
@@ -146,14 +144,14 @@ function Editor({ url }: { url: string }) {
 
     useEffect(() => {
         if (frameRef.current && isReadyRef.current) {
-            sendColorScheme(frameRef.current, url, colorScheme);
+            sendColorScheme(frameRef.current, colorScheme);
         }
     }, [ url, colorScheme ]);
 
     // `load` is the only message that switches the editor between viewing and editing.
     useEffect(() => {
         if (frameRef.current && isReadyRef.current) {
-            loadDiagram(frameRef.current, url, contentRef.current ?? "", readOnly);
+            loadDiagram(frameRef.current, contentRef.current ?? "", readOnly);
         }
     }, [ url, readOnly ]);
 
@@ -197,8 +195,8 @@ interface EditorMessage {
 let nextRequestId = 0;
 
 /** Shows `xml` in the editor, an empty page when it is empty, and reports each change of it. */
-function loadDiagram(frame: HTMLIFrameElement, url: string, xml: string, readOnly: boolean) {
-    send(frame, url, { action: "load", xml, autosave: 1, readOnly: readOnly ? 1 : 0 });
+function loadDiagram(frame: HTMLIFrameElement, xml: string, readOnly: boolean) {
+    send(frame, { action: "load", xml, autosave: 1, readOnly: readOnly ? 1 : 0 });
 }
 
 /**
@@ -206,7 +204,7 @@ function loadDiagram(frame: HTMLIFrameElement, url: string, xml: string, readOnl
  *
  * @returns the picture as SVG markup, or `undefined` when the editor does not answer in time.
  */
-function exportPicture(frame: HTMLIFrameElement, url: string, pending: Map<number, PictureRequest>) {
+function exportPicture(frame: HTMLIFrameElement, pending: Map<number, PictureRequest>) {
     const requestId = nextRequestId++;
     return new Promise<string | undefined>((resolve) => {
         const timer = setTimeout(() => settle(undefined), EXPORT_TIMEOUT);
@@ -216,7 +214,7 @@ function exportPicture(frame: HTMLIFrameElement, url: string, pending: Map<numbe
             resolve(svg);
         }
         pending.set(requestId, settle);
-        send(frame, url, { action: "export", format: "svg", asText: true, requestId });
+        send(frame, { action: "export", format: "svg", asText: true, requestId });
     });
 }
 
@@ -244,15 +242,14 @@ function toDrawioLanguage(tag: string) {
     return lower === "zh-tw" || lower === "pt-br" ? lower : lower.split("-")[0];
 }
 
-function send(frame: HTMLIFrameElement, url: string, message: object) {
-    // The desktop app serves its pages from a scheme that has no origin to name.
-    const { origin } = new URL(url);
-    frame.contentWindow?.postMessage(JSON.stringify(message), origin === "null" ? "*" : origin);
+function send(frame: HTMLIFrameElement, message: object) {
+    // Trilium serves the editor as a sandboxed page, which has no origin to name.
+    frame.contentWindow?.postMessage(JSON.stringify(message), "*");
 }
 
 /** Runs the action behind the Light or Dark item of the Appearance menu of the editor. */
-function sendColorScheme(frame: HTMLIFrameElement, url: string, colorScheme: ColorScheme) {
-    send(frame, url, { action: "invokeAction", actionName: colorScheme === "dark" ? "darkMode" : "lightMode" });
+function sendColorScheme(frame: HTMLIFrameElement, colorScheme: ColorScheme) {
+    send(frame, { action: "invokeAction", actionName: colorScheme === "dark" ? "darkMode" : "lightMode" });
 }
 
 function parseMessage(data: string): EditorMessage | undefined {

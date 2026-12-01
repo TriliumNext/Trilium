@@ -4,7 +4,7 @@ test("the menus keep what works on the device and leave out the website of draw.
     test.setTimeout(360_000);
     await trilium.openNote(await trilium.createNote());
     const offer = trilium.note.getByRole("button", { name: "Download the editor..." });
-    const frame = trilium.note.locator("iframe");
+    const frame = trilium.pluginFrame.locator("iframe");
     await expect(frame.or(offer)).toBeVisible();
     if (await offer.isVisible()) {
         await offer.click();
@@ -45,7 +45,7 @@ test("the menus keep what works on the device and leave out the website of draw.
 
 test("the interface can be picked under Extras, and the editor keeps it", async ({ trilium, page }) => {
     await trilium.openNote(await trilium.createNote());
-    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
     await expect(editor).toHaveClass(/geClassic/);
 

@@ -5,7 +5,7 @@ import { expect, test } from "@triliumnext/plugin-sdk/test";
 test("the editor follows the theme of Trilium, without loading again when it changes", async ({ trilium, page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await trilium.openNote(await trilium.createNote());
-    const frame = trilium.note.locator("iframe");
+    const frame = trilium.pluginFrame.locator("iframe");
     const editor = frame.contentFrame().locator("body");
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
     await expect(editor).not.toHaveClass(/geDarkMode/);
@@ -25,7 +25,7 @@ test("the editor follows the theme of Trilium, without loading again when it cha
 test("the editor opens in the theme of Trilium, whatever theme it was last switched to", async ({ trilium, page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await trilium.openNote(await trilium.createNote());
-    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
     await expect(editor).toHaveClass(/geDarkMode/);
 

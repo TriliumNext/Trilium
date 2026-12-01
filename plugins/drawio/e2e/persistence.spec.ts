@@ -11,7 +11,7 @@ const diagram = (label: string) => `<mxfile><diagram id="page" name="Page-1"><mx
 test("a diagram loads from the note, saves each change with its picture, and loads again", async ({ trilium, page }) => {
     const note = await trilium.createNote({ content: diagram("First box") });
     await trilium.openNote(note);
-    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
     const canvas = editor.locator(".geDiagramContainer");
     await expect(canvas).toBeVisible({ timeout: 45_000 });
     await expect(canvas.getByText("First box")).toBeVisible();
@@ -47,7 +47,7 @@ test("a diagram loads from the note, saves each change with its picture, and loa
 test("a diagram saved elsewhere replaces the one shown", async ({ trilium, request }) => {
     const note = await trilium.createNote({ content: diagram("Before") });
     await trilium.openNote(note);
-    const canvas = trilium.note.locator("iframe").contentFrame().locator(".geDiagramContainer");
+    const canvas = trilium.pluginFrame.locator("iframe").contentFrame().locator(".geDiagramContainer");
     await expect(canvas.getByText("Before")).toBeVisible({ timeout: 45_000 });
 
     const response = await request.put(`/etapi/notes/${note.noteId}/content`, {
@@ -62,7 +62,7 @@ test("switching to another diagram keeps the editor and saves each diagram to it
     const first = await trilium.createNote({ content: diagram("First note") });
     const second = await trilium.createNote({ content: diagram("Second note") });
     await trilium.openNote(first);
-    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
     const canvas = editor.locator(".geDiagramContainer");
     await expect(canvas.getByText("First note")).toBeVisible({ timeout: 45_000 });
     // A mark on the document of the editor, which a reload would lose.
@@ -89,7 +89,7 @@ test("a read-only diagram cannot be changed until the badge makes it editable", 
     const note = await trilium.createNote({ content: diagram("Locked box") });
     await trilium.addLabel(note, "readOnly");
     await trilium.openNote(note);
-    const canvas = trilium.note.locator("iframe").contentFrame().locator(".geDiagramContainer");
+    const canvas = trilium.pluginFrame.locator("iframe").contentFrame().locator(".geDiagramContainer");
     await expect(canvas.getByText("Locked box")).toBeVisible({ timeout: 45_000 });
     await expect(trilium.readOnlyBadge).toHaveClass(/read-only-badge/);
 
@@ -115,18 +115,18 @@ test("what gets past the lock of a read-only diagram is undone, and editing once
     const note = await trilium.createNote({ content: diagram("Locked box") });
     await trilium.addLabel(note, "readOnly");
     await trilium.openNote(note);
-    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
     const canvas = editor.locator(".geDiagramContainer");
     await expect(canvas.getByText("Locked box")).toBeVisible({ timeout: 45_000 });
 
     // The table button of the toolbar stays enabled in a read-only editor, which draw.io does not lock.
     await editor.locator(".geToolbar a.geButton[title='Table']").click();
     await editor.locator(".mxPopupMenu td").first().click();
-    await expect.poll(() => liveDiagram(trilium.note.locator("iframe")), { timeout: 10_000 }).not.toContain("shape=table");
+    await expect.poll(() => liveDiagram(trilium.pluginFrame.locator("iframe")), { timeout: 10_000 }).not.toContain("shape=table");
 
     await trilium.readOnlyBadge.click();
     await expect(trilium.readOnlyBadge).toHaveClass(/temporarily-editable-badge/);
-    expect(await liveDiagram(trilium.note.locator("iframe"))).not.toContain("shape=table");
+    expect(await liveDiagram(trilium.pluginFrame.locator("iframe"))).not.toContain("shape=table");
     await editor.locator(".geToolbar a.geButton[title='Table']").click();
     await editor.locator(".mxPopupMenu td").first().click();
     await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).toContain("shape=table");
@@ -136,7 +136,7 @@ test("what gets past the lock of a read-only diagram is undone, and editing once
     await trilium.readOnlyBadge.click();
     await expect(trilium.readOnlyBadge).toHaveClass(/read-only-badge/);
     await page.waitForTimeout(1_000);
-    expect(await liveDiagram(trilium.note.locator("iframe"))).toContain("shape=table");
+    expect(await liveDiagram(trilium.pluginFrame.locator("iframe"))).toContain("shape=table");
     expect(await trilium.savedContent(note)).toContain("shape=table");
 });
 
