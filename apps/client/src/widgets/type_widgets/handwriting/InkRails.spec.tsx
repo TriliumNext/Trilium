@@ -3,7 +3,9 @@ import { act } from "preact/test-utils";
 import { useState } from "preact/hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_INK_SETTINGS, EraserRail, type InkSettings, MAX_SIZE, parseInkSettings, useInkSettings } from "./InkRails";
+import {
+    DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, parseInkSettings, useInkSettings
+} from "./InkRails";
 import type { InkTool } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -62,6 +64,58 @@ describe("parseInkSettings", () => {
 
         for (const raw of [ "", "{}", "not json", "null", "[]", "\"pen\"", JSON.stringify({ pen: null, highlighter: [] }) ]) {
             expect(parseInkSettings(raw)).toEqual(DEFAULT_INK_SETTINGS);
+        }
+
+        expect(parseInkSettings(JSON.stringify({
+            pen: { customColor: "#123456" },
+            highlighter: { customColor: 7 }
+        }))).toEqual({ pen: { ...pen, customColor: "#123456" }, highlighter });
+    });
+});
+
+describe("InkRail", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => {
+        act(() => render(null, host));
+        vi.restoreAllMocks();
+    });
+
+    function renderRail(color: string, customColor: string | undefined) {
+        const onChange = vi.fn();
+        act(() => render(<InkRail tool="pen" color={color} size={4} customColor={customColor} onChange={onChange} />, host));
+        const swatch = host.querySelector(".handwriting-swatch-custom")?.closest("button");
+        const picker = host.querySelector<HTMLInputElement>("input[type=color]");
+        if (!swatch || !picker) throw new Error("The custom color swatch or its picker is missing.");
+        const openPicker = vi.spyOn(picker, "click").mockImplementation(() => {});
+        return { onChange, swatch, picker, openPicker };
+    }
+
+    it("keeps the custom color on its swatch while another color is used, and picks it again", () => {
+        const { onChange, swatch, openPicker } = renderRail(DEFAULT_INK_SETTINGS.pen.color, "#123456");
+        expect(swatch.classList.contains("active")).toBe(false);
+        expect(swatch.querySelector<HTMLElement>(".handwriting-swatch")?.style.getPropertyValue("--swatch-color")).toBe("#123456");
+
+        act(() => swatch.click());
+        expect(onChange).toHaveBeenCalledExactlyOnceWith({ color: "#123456" });
+        expect(openPicker).not.toHaveBeenCalled();
+    });
+
+    it("opens the picker from the swatch in use or before there is a custom color, and keeps what it picks", () => {
+        const cases: [ string, string | undefined ][] = [ [ "#123456", "#123456" ], [ DEFAULT_INK_SETTINGS.pen.color, undefined ] ];
+        for (const [ color, customColor ] of cases) {
+            const { onChange, swatch, picker, openPicker } = renderRail(color, customColor);
+            act(() => swatch.click());
+            expect(openPicker).toHaveBeenCalledOnce();
+            expect(onChange).not.toHaveBeenCalled();
+            expect(picker.value).toBe(customColor ?? "#000000");
+
+            picker.value = "#abcdef";
+            act(() => {
+                picker.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            expect(onChange).toHaveBeenLastCalledWith({ color: "#abcdef", customColor: "#abcdef" });
+            vi.restoreAllMocks();
         }
     });
 });

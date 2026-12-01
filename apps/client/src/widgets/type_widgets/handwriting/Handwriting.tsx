@@ -264,9 +264,15 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         }
     }
 
-    function updateInk(changes: Partial<InkSettings>) {
-        if (!inkTool) return;
-        setInkSettings({ ...inkSettings, [inkTool]: { ...inkSettings[inkTool], ...changes } });
+    function updateInk(changes: Partial<InkSettings>, target = inkTool) {
+        if (!target) return;
+        setInkSettings({ ...inkSettings, [target]: { ...inkSettings[target], ...changes } });
+    }
+
+    /** Restyles the selected strokes, and keeps a color picked for them as their tool's custom color. */
+    function restyleSelection(changes: Partial<InkSettings>, selectionTool: InkTool) {
+        surfaceRef.current?.restyleSelection(changes);
+        if (changes.customColor) updateInk({ customColor: changes.customColor }, selectionTool);
     }
 
     /** Puts the selected strokes and images on the clipboard of `e`; `cut` removes them. */
@@ -505,7 +511,13 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             )}
 
             {!isReadOnly && inkTool && (
-                <InkRail tool={inkTool} color={color} size={size} onChange={updateInk} />
+                <InkRail
+                    tool={inkTool}
+                    color={color}
+                    size={size}
+                    customColor={inkSettings[inkTool].customColor}
+                    onChange={(changes) => updateInk(changes)}
+                />
             )}
             {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} onChange={setEraserMode} />}
             {selectionStyle && (
@@ -513,7 +525,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     tool={selectionStyle.tool}
                     color={selectionStyle.color}
                     size={selectionStyle.size}
-                    onChange={(changes) => surfaceRef.current?.restyleSelection(changes)}
+                    customColor={inkSettings[selectionStyle.tool].customColor}
+                    onChange={(changes) => restyleSelection(changes, selectionStyle.tool)}
                 />
             )}
 

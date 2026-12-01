@@ -14,6 +14,8 @@ import { ERASER_MODES, type EraserMode } from "./ink_surface";
 export interface InkSettings {
     color: string;
     size: number;
+    /** The color last picked in the browser's color picker, which the custom color swatch keeps. */
+    customColor?: string;
 }
 
 /** The names of the hues of `DEFAULT_COLOR_PALETTE`, the colors that a note can be given. */
@@ -48,18 +50,21 @@ interface InkRailProps {
     /** The color, or `undefined` for strokes of several colors, which marks none. */
     color: string | undefined;
     size: number;
+    customColor: string | undefined;
     onChange(changes: Partial<InkSettings>): void;
 }
 
 /**
  * The color and the thickness of the pen or the highlighter, on a rail down the side of the note:
- * steps and the value of the thickness, its three presets, then the colors.
+ * steps and the value of the thickness, its three presets, then the colors. The custom color
+ * swatch applies `customColor`, and opens the color picker when that color is in use or unset.
  */
-export function InkRail({ tool, color, size, onChange }: InkRailProps) {
+export function InkRail({ tool, color, size, customColor, onChange }: InkRailProps) {
     const customInputRef = useRef<HTMLInputElement>(null);
     const presets = INK_PRESETS[tool];
     const isCustomColor = color !== undefined
         && !presets.colors.some((preset) => preset.color === color);
+    const swatchColor = isCustomColor ? color : customColor;
     const setSize = (newSize: number) => onChange({ size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, newSize)) });
 
     return (
@@ -110,9 +115,12 @@ export function InkRail({ tool, color, size, onChange }: InkRailProps) {
                 ))}
                 <OverlayControlButton
                     title={t("handwriting.color_custom")}
-                    text={<span className="handwriting-swatch handwriting-swatch-custom" style={isCustomColor && color ? swatchStyle(color) : undefined} />}
+                    text={<span className="handwriting-swatch handwriting-swatch-custom" style={swatchColor ? swatchStyle(swatchColor) : undefined} />}
                     active={isCustomColor}
-                    onClick={() => customInputRef.current?.click()}
+                    onClick={() => {
+                        if (customColor && !isCustomColor) onChange({ color: customColor });
+                        else customInputRef.current?.click();
+                    }}
                 />
             </OverlayControlGroup>
 
@@ -121,8 +129,8 @@ export function InkRail({ tool, color, size, onChange }: InkRailProps) {
                 ref={customInputRef}
                 type="color"
                 className="handwriting-custom-color"
-                value={isCustomColor && color?.startsWith("#") ? color : "#000000"}
-                onChange={(e) => onChange({ color: e.currentTarget.value })}
+                value={swatchColor?.startsWith("#") ? swatchColor : "#000000"}
+                onChange={(e) => onChange({ color: e.currentTarget.value, customColor: e.currentTarget.value })}
                 tabIndex={-1}
                 aria-hidden="true"
             />
@@ -212,10 +220,11 @@ export function parseInkSettings(raw: string): Record<InkTool, InkSettings> {
         const defaults = DEFAULT_INK_SETTINGS[tool];
         const value = isRecord(saved) ? saved[tool] : undefined;
         if (!isRecord(value)) return defaults;
-        const { color, size } = value;
+        const { color, size, customColor } = value;
         return {
             color: typeof color === "string" && color ? color : defaults.color,
-            size: typeof size === "number" && size >= MIN_SIZE && size <= MAX_SIZE ? size : defaults.size
+            size: typeof size === "number" && size >= MIN_SIZE && size <= MAX_SIZE ? size : defaults.size,
+            ...(typeof customColor === "string" && customColor && { customColor })
         };
     };
     return { pen: read("pen"), highlighter: read("highlighter") };
