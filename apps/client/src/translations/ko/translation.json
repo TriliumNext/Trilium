@@ -279,7 +279,8 @@
     "other": "기타",
     "quickSearch": "빠른 검색 입력창으로 포커스 이동",
     "inPageSearch": "페이지 내 검색",
-    "openAiAssistant": "선택한 내용으로 AI 어시스턴트 열기"
+    "openAiAssistant": "선택한 내용으로 AI 어시스턴트 열기",
+    "moveActiveTab": "활성 탭을 왼쪽/오른쪽으로 이동"
   },
   "import": {
     "importIntoNote": "노트로 가져오기",
@@ -906,7 +907,9 @@
     "exclude_from_llm": "이 노트를 AI 채팅과 MCP 서버에서 숨깁니다. 하위 노트도 숨기려면 라벨을 상속 가능하도록 설정하세요.",
     "bookmark_open_mode": "런치바에서 노트 버튼을 클릭했을 때 노트가 열리는 위치를 지정합니다: <code>currentTab</code>(기본값), <code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> 또는 <code>quickEdit</code>. 북마크, 런치바에 드래그하여 추가한 노트, 북마크 폴더에 있는 노트에 적용됩니다.",
     "vim_mode": "이 기기의 Vim 모드 설정과 관계없이 이 텍스트 노트에서 Vim 모드를 켜거나, 끄려면 값 <code>false</code>, 즉 거짓 값을 사용합니다.",
-    "docx_template": "노트를 Word 문서로 내보낼 때 사용되는 Word 문서(파일 노트)로, 해당 문서의 스타일, 머리글, 바닥글 및 페이지 설정이 적용됩니다. 일반적으로 상속 가능하도록 설정합니다."
+    "docx_template": "노트를 Word 문서로 내보낼 때 사용되는 Word 문서(파일 노트)로, 해당 문서의 스타일, 머리글, 바닥글 및 페이지 설정이 적용됩니다. 일반적으로 상속 가능하도록 설정합니다.",
+    "map_show_all_notes": "노트 수에 관계없이, 확인을 요청하지 않고 이 노트의 노트 맵을 그립니다.",
+    "map_depth": "링크 맵이 루트 노트에서부터 따라갈 링크 단계 수로, 1~5까지 설정할 수 있습니다 (기본값 2)."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -1422,7 +1425,19 @@
     "too-many-notes_other": "여기에 노트가 {{count}}개 있습니다. 모두 표시하면 속도가 느려질 수 있습니다.",
     "show-anyway": "맵 표시",
     "expand": "맵 펼치기",
-    "fit-to-view": "화면에 맞추기"
+    "fit-to-view": "화면에 맞추기",
+    "depth": "깊이",
+    "layout-progress": "노트 배치 중 ({{percent}}%)",
+    "technical_info_drawing": "맵 그리기: {{time}} ms",
+    "technical_info_notes": "노트: {{count}}",
+    "technical_info_relations": "관계: {{count}}",
+    "technical_info_zoom": "확대 배율: {{zoom}}",
+    "always-show": "항상 표시",
+    "always-show-title": "노트 수에 관계없이, 이 노트의 맵을 항상 표시합니다.",
+    "note-limit": "노트 수 제한",
+    "note-limit-description": "4,000개를 초과하는 노트의 맵은 애플리케이션 속도를 저하시킬 수 있으므로, 그리기 전에 확인을 요청합니다.",
+    "depth-level_one": "{{count}} link away",
+    "depth-level_other": "{{count}}개 링크 거리"
   },
   "note_paths": {
     "title": "노트 경로",
@@ -5515,6 +5530,13 @@
     "technical_info_strokes": "획: {{count}}",
     "technical_info_tiles": "타일: {{count}}",
     "paper_isometric_grid": "등각 격자",
-    "paper_isometric_dots": "등각 점 격자"
+    "paper_isometric_dots": "등각 점 격자",
+    "paper_always_light": "항상 밝게"
+  },
+  "technical_info": {
+    "title": "기술 정보",
+    "fps": "초당 {{fps}}프레임",
+    "slowest_frame": "가장 느린 프레임: {{time}} ms",
+    "surface": "렌더링 영역: {{width}}×{{height}} 배율 {{ratio}}×"
   }
 }
