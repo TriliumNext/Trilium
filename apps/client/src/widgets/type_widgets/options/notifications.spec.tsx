@@ -182,9 +182,12 @@ describe("the alerts card", () => {
         expect(button(refusing, "browse-notification-sound-button")).not.toBeNull();
     });
 
-    it("plays the default sound or the custom one, and resets it to the default one", async () => {
+    it("shakes the bell and plays the default sound or the custom one, and resets it", async () => {
         const unset = await open();
+        const bell = testButton(unset).querySelector("svg.bell-icon");
+        expect(bell?.classList).not.toContain("is-shaking");
         await act(async () => testButton(unset).click());
+        expect(bell?.classList).toContain("is-shaking");
         expect(FakeAudio.instances.map(({ src }) => src)).toEqual([ "notification-sound.mp3" ]);
 
         withCustomSound("ID3");

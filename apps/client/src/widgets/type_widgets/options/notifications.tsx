@@ -40,11 +40,13 @@ export default function NotificationSettings() {
 function AlertSettings() {
     const [ isSoundEnabled, setIsSoundEnabled ] = useTriliumOptionBool("notificationSoundEnabled");
     const customSound = useCustomSound();
+    const [ shakes, setShakes ] = useState(0);
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
     useEffect(() => () => audioRef.current?.pause(), []);
 
-    function play() {
+    function ring() {
+        setShakes((count) => count + 1);
         audioRef.current?.pause();
         const url = customSound ? getCustomSoundUrl(customSound.blobId) : defaultSoundUrl;
         const audio = new Audio(url);
@@ -65,9 +67,9 @@ function AlertSettings() {
                 description={t("notification_settings.sound_description")}
                 actions={(
                     <ActionButton
-                        icon={<BellIcon />}
+                        icon={<BellIcon shakes={shakes} />}
                         text={t("notification_settings.test_sound")}
-                        onClick={play}
+                        onClick={ring}
                     />
                 )}
                 subSectionsVisible={isSoundEnabled}
