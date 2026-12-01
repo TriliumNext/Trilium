@@ -47,6 +47,9 @@ describe("parsePluginManifest", () => {
             .toEqual([ { ...noteType, printable: true } ]);
         expect(parse([ { ...noteType, readOnly: 1 } ])).toThrow("'readOnly'");
         expect(parse([ { ...noteType, fullWidth: "yes" } ])).toThrow("'fullWidth'");
+        expect(parse([ { ...noteType, editor: "whole" } ])).toThrow("'editor'");
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, editor: "split" } ] }).noteTypes)
+            .toEqual([ { ...noteType, editor: "split" } ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, fullWidth: true } ] }).noteTypes)
             .toEqual([ { ...noteType, fullWidth: true } ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, readOnly: false } ] }).noteTypes)
@@ -120,7 +123,7 @@ describe("parsePluginManifest", () => {
         expect(schema.properties.sandbox.type).toBe("boolean");
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
         const [ resourceSchema, bundledSchema ] = schema.properties.resources.items.oneOf;

@@ -73,7 +73,10 @@ export class Trilium {
         this.manifest = parsePluginManifest(JSON.parse(readFileSync(join(PLUGIN_DIR, PLUGIN_MANIFEST_FILE), "utf8")));
         this.note = page.locator(".note-split:not(.hidden-ext) .note-detail");
         this.source = this.note.locator(".note-detail-split-editor .cm-content");
-        this.preview = this.note.locator(".svg-preview-root .render-container");
+        // A sandboxed plugin draws the picture in its frame, which is the preview pane.
+        this.preview = this.manifest.sandbox
+            ? this.pluginFrame.locator(".tn-split-preview")
+            : this.note.locator(".svg-preview-root .render-container");
         this.printout = page.locator("body > div > main");
     }
 

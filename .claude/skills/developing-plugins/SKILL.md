@@ -305,9 +305,23 @@ is the reference; its specs pass but for the two that need the editor to keep it
   is sent as the custom properties that the app's stylesheets declare, read at `body`
   (`readThemeVariables()`, without `--ck-*`), with the font. Web fonts do not load in the frame.
 - **Host components are reimplemented, not shared.** `Button` and `ImageViewer` are plain
-  elements in the frame (no zoom and pan yet). `SvgSplitEditor` throws there. The plan for it:
-  the source editor stays in the page, the frame is the preview pane, and `highlight` runs in
-  the frame with the tokens sent back as ranges.
+  elements in the frame (no zoom and pan yet).
+- **The split editor is split between the two sides.** A note type whose manifest entry sets
+  `"editor": "split"` gets the page's own `SvgSplitEditor` (`SplitEditorFrame` in
+  `PluginFrame.tsx`), with the frame as its `preview`. The manifest says so because the page
+  places the frame before the plugin loads, and moving an iframe reloads it. The source editor,
+  the samples, the error card and the saving of the content and of the picture are the page's.
+  The frame's `SvgSplitEditor` fills the frame with the element that `renderPreview` draws
+  into (or the markup of `renderSvg`), sends `placeholder`, `samples` and `followsColorScheme`
+  as a `splitEditor` message, and answers each `draw` message with the picture as `drawn`.
+  The music sheet sample runs this way.
+  - Draws are sent only while the frame is connected and the preview shows: a frame that is
+    not shown has no layout, and abcjs measures. The latest content waits.
+  - The page colors the picture (`themeCurrentColor()`) in its `renderSvg`, not through the
+    `followsColorScheme` prop: the code editor keeps the `onContentChanged` that it was first
+    given, which is from before the frame's options arrived.
+  - Not done in the frame: zoom and pan of the preview, `previewActions`, `highlight` (planned:
+    tokenize in the frame, send ranges back), and `print`, which falls back to the saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
   sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without

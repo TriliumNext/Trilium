@@ -1,16 +1,21 @@
 import "./PluginFrame.css";
 
 import type { InstalledPlugin } from "@triliumnext/commons";
+import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import type { PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type { ComponentChildren } from "preact";
+import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { FrameInit, FrameMessage, FrameState, HostMessage } from "../../plugin_frame";
+import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugin_frame";
 import { t } from "../../services/i18n";
 import { PluginNoteContext, pluginUi } from "../../services/plugin_ui";
 import { loadPluginScript } from "../../services/plugins";
-import { useNoteProperty } from "../react/hooks/note";
+import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
+import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
+import { resolveDisplayMode } from "./helpers/split_editor_mode";
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
 const CONTENT_TIMEOUT = 30_000;
@@ -26,16 +31,172 @@ interface Failure {
  * origin: it has no session, reaches no server, and learns of the note only what this component
  * sends it. `plugin_frame.tsx` is the script of the frame, and the other end of the port.
  *
- * The frame stays from one note to the next, as the component of a plugin in the page does.
+ * The frame is the whole note, or the preview of a split editor for a note type whose manifest
+ * entry sets `editor` to `split`. It stays from one note to the next, as the component of a
+ * plugin in the page does.
  */
 export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
+    const { note } = usePluginNote();
+    const editor = plugin.manifest.noteTypes?.find((noteType) => noteType.mime === note.mime)?.editor;
+    return editor === "split" ? <SplitEditorFrame plugin={plugin} /> : <NoteFrame plugin={plugin} />;
+}
+
+function usePluginNote() {
     const props = useContext(PluginNoteContext);
     if (!props) throw new Error("A plugin frame displays a note.");
-    const { note } = props;
+    return props;
+}
+
+/** A frame that draws the whole note, and keeps the content that the page loads and saves. */
+function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
+    const frameRef = useRef<Frame | undefined>(undefined);
+
+    // The content and its saving stay with the page: the frame is asked for what to save.
+    const contentRef = useRef<string | undefined>(undefined);
+    const contentRequests = useRef(new Map<number, (toSave: FrameMessage & { type: "content" }) => void>());
+    const nextRequestId = useRef(0);
+    const { scheduleSave, readOnly } = pluginUi.useNoteContent({
+        onContentChange(content) {
+            contentRef.current = content;
+            frameRef.current?.post({ type: "content", content });
+        },
+        getContent() {
+            const frame = frameRef.current;
+            if (!frame?.isConnected) return undefined;
+            const id = nextRequestId.current++;
+            return new Promise((resolve) => {
+                const timer = setTimeout(() => settle(undefined), CONTENT_TIMEOUT);
+                const settle = (answer: (FrameMessage & { type: "content" }) | undefined) => {
+                    clearTimeout(timer);
+                    contentRequests.current.delete(id);
+                    resolve(answer?.toSave);
+                };
+                contentRequests.current.set(id, settle);
+                frame.post({ type: "getContent", id });
+            });
+        }
+    });
+    const scheduleSaveRef = useRef(scheduleSave);
+    scheduleSaveRef.current = scheduleSave;
+
+    const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
+        if (message.type === "scheduleSave") scheduleSaveRef.current();
+        if (message.type === "content") contentRequests.current.get(message.id)?.(message);
+    }, []));
+    frameRef.current = frame;
+    useEffect(() => {
+        if (frame.isConnected && contentRef.current !== undefined) frame.post({ type: "content", content: contentRef.current });
+    }, [ frame.isConnected ]);
+
+    return frame.element;
+}
+
+// Loaded on demand, as the split editor brings in the code editor.
+const LazySvgSplitEditor = lazy(() => import("./helpers/SvgSplitEditor"));
+
+/**
+ * A frame that is the preview of a split editor. The source editor, the samples and the saving of
+ * the content and of the picture are the page's own: the frame is sent the content to draw, and
+ * answers with the picture.
+ */
+function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
+    const props = usePluginNote();
+    const { note, noteContext } = props;
+    const readOnly = useEffectiveReadOnly(note, noteContext);
+    const [ options, setOptions ] = useState<SplitEditorOptions>({});
+    const optionsRef = useRef(options);
+    optionsRef.current = options;
+
+    type Draw = { content: string, resolve: (picture: string) => void, reject: (error: Error) => void };
+    const draws = useRef(new Map<number, Draw>());
+    const nextDrawId = useRef(0);
+    // The latest content asked for while the frame could not draw it.
+    const waitingDraw = useRef<Draw | undefined>(undefined);
+
+    const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
+        if (message.type === "splitEditor") setOptions(message.options);
+        if (message.type === "drawn") {
+            const draw = draws.current.get(message.id);
+            draws.current.delete(message.id);
+            if (message.error !== undefined) draw?.reject(new Error(message.error));
+            else draw?.resolve(message.picture ?? "");
+        }
+    }, []));
+
+    // A frame that is not shown has no layout, and a note type can need one to measure what it draws.
+    const [ displayMode ] = useNoteLabel(note, "displayMode");
+    const canDraw = frame.isConnected && resolveDisplayMode(displayMode, readOnly) !== "source";
+    const canDrawRef = useRef(canDraw);
+    canDrawRef.current = canDraw;
+    const { post } = frame;
+    const sendDraw = useCallback((draw: Draw) => {
+        const id = nextDrawId.current++;
+        draws.current.set(id, draw);
+        post({ type: "draw", id, content: draw.content });
+    }, [ post ]);
+    useEffect(() => {
+        if (canDraw && waitingDraw.current) {
+            sendDraw(waitingDraw.current);
+            waitingDraw.current = undefined;
+        }
+    }, [ canDraw, sendDraw ]);
+
+    const renderSvg = useCallback(async (content: string) => {
+        const picture = await new Promise<string>((resolve, reject) => {
+            const draw = { content, resolve, reject };
+            if (canDrawRef.current) {
+                sendDraw(draw);
+            } else {
+                // Replaced by this one, which the editor now waits for in its place.
+                waitingDraw.current?.resolve("");
+                waitingDraw.current = draw;
+            }
+        });
+        // Done here, not by the editor: the code editor keeps the callback that it was first
+        // given, which is from before the frame said how its picture is colored.
+        if (!optionsRef.current.followsColorScheme) return picture;
+        const { themeCurrentColor } = await import("./helpers/SvgSplitEditor");
+        return themeCurrentColor(picture);
+    }, [ sendDraw ]);
+
+    return (
+        <Suspense fallback={null}>
+            <LazySvgSplitEditor
+                {...props}
+                attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
+                noteType="plugin"
+                renderSvg={renderSvg}
+                preview={frame.element}
+                placeholder={options.placeholder}
+                samples={options.samples}
+            />
+        </Suspense>
+    );
+}
+
+/** The frame of a plugin, as the component that places it uses it. */
+interface Frame {
+    /** The frame, or the failure of the plugin in its place. */
+    element: ComponentChildren;
+    /** Whether the frame has loaded and has been given the port, so that {@link post} reaches it. */
+    isConnected: boolean;
+    post(message: HostMessage): void;
+}
+
+/**
+ * Creates the frame of a plugin, tells it what every note type knows (the note, the theme, the
+ * language, its resources and the saved picture) and handles its downloads and failures.
+ *
+ * @param readOnly whether the note is read-only, which the caller knows by its own means.
+ * @param onMessage receives each message of the frame. It must not change between renders.
+ */
+function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (message: FrameMessage) => void): Frame {
+    const { note } = usePluginNote();
     const { manifest } = plugin;
 
     const portRef = useRef<MessagePort | undefined>(undefined);
     const post = useCallback((message: HostMessage) => portRef.current?.postMessage(message), []);
+    const [ isConnected, setConnected ] = useState(false);
     const [ failure, setFailure ] = useState<Failure>();
     const [ frameDocument, setFrameDocument ] = useState<{ html: string, script: string }>();
 
@@ -52,6 +213,7 @@ export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
             stale = true;
             portRef.current?.close();
             portRef.current = undefined;
+            setConnected(false);
         };
     }, [ plugin ]);
 
@@ -70,35 +232,7 @@ export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
     useFrameState("colorScheme", colorScheme);
     useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ colorScheme ]));
     useFrameState("language", pluginUi.useLanguage());
-
-    // The content and its saving stay with the page: the frame is asked for what to save.
-    const contentRef = useRef<string | undefined>(undefined);
-    const contentRequests = useRef(new Map<number, (toSave: FrameMessage & { type: "content" }) => void>());
-    const nextRequestId = useRef(0);
-    const { scheduleSave, readOnly } = pluginUi.useNoteContent({
-        onContentChange(content) {
-            contentRef.current = content;
-            post({ type: "content", content });
-        },
-        getContent() {
-            if (!portRef.current) return undefined;
-            const id = nextRequestId.current++;
-            return new Promise((resolve) => {
-                const timer = setTimeout(() => settle(undefined), CONTENT_TIMEOUT);
-                const settle = (answer: (FrameMessage & { type: "content" }) | undefined) => {
-                    clearTimeout(timer);
-                    contentRequests.current.delete(id);
-                    resolve(answer?.toSave);
-                };
-                contentRequests.current.set(id, settle);
-                post({ type: "getContent", id });
-            });
-        }
-    });
     useFrameState("readOnly", readOnly);
-    const scheduleSaveRef = useRef(scheduleSave);
-    scheduleSaveRef.current = scheduleSave;
-
     useFrameState("preview", usePreviewPicture());
 
     const resourceHandles = useRef(new Map<string, PluginResource>());
@@ -118,25 +252,22 @@ export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
                 console.error(`The sandboxed plugin '${manifest.id}' failed`, message.message);
                 setFailure({ message: message.message, noteId: message.noteId });
                 break;
-            case "scheduleSave":
-                scheduleSaveRef.current();
-                break;
-            case "content":
-                contentRequests.current.get(message.id)?.(message);
-                break;
             case "download": {
                 const installed = await resourceHandles.current.get(message.resourceId)?.download() ?? false;
                 post({ type: "downloaded", id: message.id, installed });
                 break;
             }
+            default:
+                onMessage(message);
         }
-    }, [ manifest.id, post ]);
+    }, [ manifest.id, post, onMessage ]);
 
     const onLoad = useCallback((event: Event) => {
         // The document of the frame loads once. A second load means that it went elsewhere.
         if (portRef.current) {
             portRef.current.close();
             portRef.current = undefined;
+            setConnected(false);
             setFrameDocument(undefined);
             setFailure({ message: t("plugins.frame-left") });
             return;
@@ -150,14 +281,14 @@ export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
         const init: FrameInit = { type: "init", script: frameDocument.script, mime: note.mime, state: stateRef.current as FrameState };
         // The frame has no origin to name. The window is the one this component created.
         pluginWindow.postMessage(init, "*", [ port2 ]);
-        if (contentRef.current !== undefined) post({ type: "content", content: contentRef.current });
-    }, [ frameDocument, note.mime, post, receive ]);
+        setConnected(true);
+    }, [ frameDocument, note.mime, receive ]);
 
     // The component of the plugin is rendered again for the next note, so its failure goes with the note.
     useEffect(() => setFailure((known) => (known?.noteId === undefined ? known : undefined)), [ note.noteId ]);
 
     const isFailureShown = !!failure && (failure.noteId === undefined || failure.noteId === note.noteId);
-    return (
+    const element = (
         <>
             {(manifest.resources ?? []).map(({ id }) => <ResourceLink key={id} id={id} report={reportResource} />)}
             {isFailureShown && <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime: note.mime, message: failure.message })} />}
@@ -173,6 +304,7 @@ export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
             )}
         </>
     );
+    return useMemo(() => ({ element, isConnected, post }), [ element, isConnected, post ]);
 }
 
 /** What a plugin frame can do beyond showing a page: run scripts, and save a file that the user asks for. */

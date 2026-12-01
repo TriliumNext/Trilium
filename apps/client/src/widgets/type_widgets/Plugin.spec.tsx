@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const {
     getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript, requireResources, splitEditorProps,
-    spacedUpdates, readOnly, language
+    spacedUpdates, readOnly, language, displayMode
 } = vi.hoisted(() => ({
+    displayMode: { value: null as string | null },
     getPluginNoteType: vi.fn(),
     getSandboxedPluginOfMime: vi.fn(),
     loadPluginScript: vi.fn(),
@@ -34,6 +35,10 @@ vi.mock("../react/hooks/editor", () => ({
     }
 }));
 vi.mock("../react/hooks/note_context", () => ({ useEffectiveReadOnly: () => readOnly.value }));
+vi.mock("../react/hooks/note", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../react/hooks/note")>(),
+    useNoteLabel: () => [ displayMode.value, vi.fn() ]
+}));
 vi.mock("../react/ImageViewer", () => ({
     default: ({ src, alt, shortcutHints }: { src: string, alt: string, shortcutHints: unknown[] }) =>
         <img src={src} alt={alt} data-hints={shortcutHints.length} />
@@ -41,8 +46,14 @@ vi.mock("../react/ImageViewer", () => ({
 vi.mock("./helpers/SvgSplitEditor", () => ({
     default: (props: Record<string, unknown>) => {
         splitEditorProps.push(props);
-        return <div className="fake-split-editor">{props.previewControls as ComponentChildren}</div>;
-    }
+        return (
+            <div className="fake-split-editor">
+                {props.previewControls as ComponentChildren}
+                {props.preview as ComponentChildren}
+            </div>
+        );
+    },
+    themeCurrentColor: (svg: string) => svg && `themed:${svg}`
 }));
 
 import Component from "../../components/component";
@@ -400,6 +411,73 @@ describe("Plugin type widget", () => {
         expect(container.querySelector("iframe")).toBeNull();
         expect(container.textContent).toContain("plugins.frame-left");
         expect(pluginWindow.postMessage).toHaveBeenCalledTimes(1);
+        port.close();
+    });
+
+    it("makes the frame of a sandboxed plugin the preview of the split editor, and asks it for each picture", async () => {
+        const mime = "application/x-sheet";
+        const plugin = {
+            manifest: { id: "sheets", name: "Sheets", sandbox: true, noteTypes: [ { mime, title: "Sheet", editor: "split" } ] },
+            entryAttachmentId: "e1"
+        };
+        getSandboxedPluginOfMime.mockReturnValue(plugin);
+        loadPluginScript.mockResolvedValue("export const noteTypes = {};");
+        displayMode.value = null;
+        const editorsBefore = spacedUpdates.length;
+        const host = new Component();
+        const show = () => act(async () => render((
+            <ParentComponent.Provider value={host}>
+                <Plugin {...props({ noteId: "n1", title: "Tune", type: "plugin", mime, getAttachments: async () => [] } as unknown as Partial<FNote>)} />
+            </ParentComponent.Provider>
+        ), container));
+        const editorProps = () => splitEditorProps.at(-1) as Record<string, any>;
+
+        await show();
+        // The frame is inside the editor of the page, which is given the note and where to save the picture.
+        const frame = await vi.waitFor(() => container.querySelector<HTMLIFrameElement>(".fake-split-editor iframe") ?? expect.unreachable());
+        expect(editorProps()).toMatchObject({ attachmentTitle: "plugin-export.svg", noteType: "plugin", note: { noteId: "n1" } });
+        // The page's own editor loads and saves the content: the frame is not asked for it.
+        expect(spacedUpdates).toHaveLength(editorsBefore);
+
+        // A picture asked for before the frame has loaded waits for it.
+        const early = editorProps().renderSvg("X:0") as Promise<string>;
+        const pluginWindow = { postMessage: vi.fn() };
+        Object.defineProperty(frame, "contentWindow", { value: [ pluginWindow ], configurable: true });
+        await act(async () => void frame.dispatchEvent(new Event("load")));
+        const [ , , [ port ] ] = pluginWindow.postMessage.mock.calls[0] as [ unknown, string, MessagePort[] ];
+        const received: Record<string, any>[] = [];
+        port.onmessage = ({ data }) => received.push(data);
+        const draws = () => received.filter((message) => message.type === "draw");
+        const sendFromFrame = (message: object) => act(async () => {
+            port.postMessage(message);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+        await vi.waitFor(() => expect(draws()).toMatchObject([ { content: "X:0" } ]));
+
+        // What the plugin passes to its split editor reaches the editor of the page as data.
+        const options = { placeholder: "X:1", samples: [ { name: "Scale", content: "CDEF" } ], followsColorScheme: true };
+        await sendFromFrame({ type: "splitEditor", options });
+        expect(editorProps()).toMatchObject({ placeholder: "X:1", samples: options.samples });
+
+        // The picture comes back as markup, colored for where it is shown as an image.
+        await sendFromFrame({ type: "drawn", id: draws()[0].id, picture: "<svg/>" });
+        expect(await early).toBe("themed:<svg/>");
+        const failing = expect(editorProps().renderSvg("X:bad")).rejects.toThrow("No such key");
+        await vi.waitFor(() => expect(draws()).toHaveLength(2));
+        await sendFromFrame({ type: "drawn", id: draws()[1].id, error: "No such key" });
+        await failing;
+
+        // A frame that is not shown cannot measure, so it is sent the latest content once it shows.
+        displayMode.value = "source";
+        await show();
+        const replaced = editorProps().renderSvg("X:2") as Promise<string>;
+        void editorProps().renderSvg("X:3");
+        expect(await replaced).toBe("");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(draws()).toHaveLength(2);
+        displayMode.value = "split";
+        await show();
+        await vi.waitFor(() => expect(draws().map(({ content }) => content)).toEqual([ "X:0", "X:bad", "X:3" ]));
         port.close();
     });
 

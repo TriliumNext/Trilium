@@ -66,6 +66,10 @@
                     "fullWidth": {
                         "description": "Whether a note of this type takes the full width of the content, as canvas and Mermaid notes do, instead of the width that the user set for text.",
                         "type": "boolean"
+                    },
+                    "editor": {
+                        "description": "The editor that Trilium draws around the note type of a sandboxed plugin. With 'split', the source of the note is in the code editor of Trilium and the plugin draws the preview next to it. A note type that leaves it out draws the whole note.",
+                        "enum": [ "split" ]
                     }
                 }
             }

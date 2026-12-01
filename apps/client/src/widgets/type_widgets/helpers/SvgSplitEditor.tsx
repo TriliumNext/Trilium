@@ -51,6 +51,12 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
     /** Buttons of the note type over the picture, placed before the zoom buttons. */
     previewControls?: ComponentChildren;
     /**
+     * Shown in the preview pane in place of the picture, by a caller that displays the picture
+     * itself, such as in a frame. {@link renderSvg} then gives the picture to save and to export,
+     * which is not shown here, and the zoom is the caller's.
+     */
+    preview?: ComponentChildren;
+    /**
      * Makes `currentColor` in the picture follow the color scheme of the page that shows the saved
      * picture as an image, where it is otherwise black. For a picture drawn in `currentColor`.
      */
@@ -68,7 +74,7 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
  * - Automatically saves the SVG attachment.
  *
  */
-export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, renderPreview, previewControls, followsColorScheme, ...props }: SvgSplitEditorProps) {
+export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, renderPreview, previewControls, preview, followsColorScheme, ...props }: SvgSplitEditorProps) {
     const [ displayMode ] = useNoteLabel(note, "displayMode");
     const readOnly = useEffectiveReadOnly(note, props.noteContext);
     const mode = resolveDisplayMode(displayMode, readOnly);
@@ -205,7 +211,7 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
             onContentChanged={render}
             dataSaved={onSave}
             placeholder={t("mermaid.placeholder")}
-            previewContent={(
+            previewContent={preview ?? (
                 // The transform sits on an ancestor of the diagram, so it survives a re-render of
                 // the same note. Keying it on the note drops it when a different one opens.
                 <SvgPreview
@@ -213,7 +219,7 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
                     pictureRef={renderPreview ? setPictureEl : undefined}
                 />
             )}
-            previewButtons={!!svg && (
+            previewButtons={!!svg && !preview && (
                 <SvgZoomControls zoom={zoom}>
                     {previewControls}
                     {/* At the leading end of the group rather than in the corner opposite, which the

@@ -121,6 +121,14 @@ export interface PluginNoteTypeManifest {
      * notes do, instead of the width that the user set for text.
      */
     fullWidth?: boolean;
+    /**
+     * The editor that Trilium draws around the note type of a sandboxed plugin. With `split`, the
+     * source of the note is in the code editor of Trilium, and the frame of the plugin is the
+     * preview next to it, which the `SvgSplitEditor` of the plugin draws. A note type that leaves
+     * it out draws the whole note. The frame cannot ask for it once it runs, as Trilium places
+     * the frame before the plugin loads.
+     */
+    editor?: "split";
 }
 
 /** An installed plugin, as `GET /api/plugins` lists it. */
@@ -259,7 +267,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable, readOnly, fullWidth } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, printable, readOnly, fullWidth, editor } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -281,9 +289,13 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         if (fullWidth !== undefined && typeof fullWidth !== "boolean") {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'fullWidth' to be true or false.`);
         }
+        if (editor !== undefined && editor !== "split") {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'editor' to be 'split', or left out.`);
+        }
         noteTypes.push({
             mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
-            ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth })
+            ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth }),
+            ...(editor !== undefined && { editor })
         });
     }
     return noteTypes;

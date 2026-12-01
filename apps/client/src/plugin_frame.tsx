@@ -45,14 +45,25 @@ export type HostMessage =
     /** The content of the note, once it loads and each time it changes elsewhere. */
     | { type: "content", content: string }
     | { type: "getContent", id: number }
-    | { type: "downloaded", id: number, installed: boolean };
+    | { type: "downloaded", id: number, installed: boolean }
+    /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
+    | { type: "draw", id: number, content: string };
+
+/** What the `SvgSplitEditor` of a plugin passes that the page shows itself. */
+export type SplitEditorOptions = Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme">;
 
 export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
     | { type: "failed", message: string, noteId?: string }
     | { type: "scheduleSave" }
     | { type: "content", id: number, toSave?: ui.NoteContentToSave }
-    | { type: "download", id: number, resourceId: string };
+    | { type: "download", id: number, resourceId: string }
+    | { type: "splitEditor", options: SplitEditorOptions }
+    /**
+     * The picture that the split editor drew, as SVG markup, or why it could not. Neither is
+     * given for a draw that a newer one replaced before it started.
+     */
+    | { type: "drawn", id: number, picture?: string, error?: string };
 
 let port: MessagePort | undefined;
 let state: FrameState;
@@ -63,6 +74,12 @@ const listeners = new Set<() => void>();
 /** The content of the note as the page last sent it or the editor last saved it. */
 let content: string | undefined;
 let contentEditor: ui.NoteContentEditor | undefined;
+
+/** The split editor that the plugin renders, with the element that it draws into. */
+let splitEditor: { props: { current: ui.SvgSplitEditorProps }, element: HTMLElement } | undefined;
+/** The draw that waits for the split editor to render, or for the draw before it. */
+let waitingDraw: (HostMessage & { type: "draw" }) | undefined;
+let isDrawing = false;
 
 let nextRequestId = 0;
 const downloads = new Map<number, (installed: boolean) => void>();
@@ -121,7 +138,39 @@ async function receive(message: HostMessage) {
             downloads.get(message.id)?.(message.installed);
             downloads.delete(message.id);
             break;
+        case "draw":
+            // Only the latest content is worth drawing.
+            if (waitingDraw) send({ type: "drawn", id: waitingDraw.id });
+            waitingDraw = message;
+            void drawWaiting();
+            break;
     }
+}
+
+/** Draws the content that waits, one draw at a time, as they share the element that they draw into. */
+async function drawWaiting() {
+    if (isDrawing || !splitEditor) return;
+    isDrawing = true;
+    while (waitingDraw && splitEditor) {
+        const { id, content: source } = waitingDraw;
+        waitingDraw = undefined;
+        const { props, element } = splitEditor;
+        try {
+            let picture: string;
+            if (props.current.renderPreview) {
+                await props.current.renderPreview(element, source);
+                const drawn = element.querySelector("svg");
+                picture = drawn ? new XMLSerializer().serializeToString(drawn) : "";
+            } else {
+                picture = await props.current.renderSvg?.(source) ?? "";
+                element.innerHTML = picture;
+            }
+            send({ type: "drawn", id, picture });
+        } catch (e) {
+            send({ type: "drawn", id, error: toMessage(e) });
+        }
+    }
+    isDrawing = false;
 }
 
 function send(message: FrameMessage) {
@@ -245,8 +294,33 @@ function ImageViewer({ src, alt }: ui.ImageViewerProps) {
     return <img className="tn-image-viewer" src={src} alt={alt} />;
 }
 
-function SvgSplitEditor(): never {
-    throw new Error("The split editor is not available to a sandboxed plugin yet.");
+/**
+ * The preview of the split editor, which fills the frame. The source editor, the samples and the
+ * saving of the picture are in the page, which sends the content to draw.
+ */
+function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
+    const propsRef = useRef(props);
+    propsRef.current = props;
+    const elementRef = useRef<HTMLDivElement>(null);
+
+    const { placeholder, followsColorScheme } = props;
+    // Compared by value, as a plugin can build the list anew on each render.
+    const samples = JSON.stringify(props.samples);
+    useEffect(() => {
+        send({ type: "splitEditor", options: { placeholder, followsColorScheme, samples: samples && JSON.parse(samples) } });
+    }, [ placeholder, followsColorScheme, samples ]);
+
+    useEffect(() => {
+        if (!elementRef.current) return;
+        const registered = { props: propsRef, element: elementRef.current };
+        splitEditor = registered;
+        void drawWaiting();
+        return () => {
+            if (splitEditor === registered) splitEditor = undefined;
+        };
+    }, []);
+
+    return <div className="tn-split-preview" ref={elementRef} />;
 }
 
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
@@ -276,4 +350,6 @@ body { background: transparent; color: var(--main-text-color); }
 .tn-button:disabled { opacity: var(--cmd-button-disabled-opacity); cursor: default; }
 .tn-button:focus-visible { outline: 2px solid var(--input-focus-outline-color); }
 .tn-image-viewer { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tn-split-preview { width: 100%; height: 100%; }
+.tn-split-preview > svg { display: block; width: 100%; height: 100%; }
 `;
