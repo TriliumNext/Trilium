@@ -28,10 +28,10 @@ describe("ink paper", () => {
         const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "dots" });
         expect([ ...new Set(dots.map(({ x }) => x)) ]).toEqual(columns);
         expect([ ...new Set(dots.map(({ y }) => y)) ]).toEqual(rows.map(({ y }) => y));
-        for (const dot of dots) expect([ dot.fillStyle, dot.alpha ]).toEqual([ "rgb(0, 0, 0)", 0.3 ]);
+        for (const dot of dots) expect([ dot.fillStyle, dot.alpha ]).toEqual([ "rgb(0, 130, 255)", 0.3 ]);
 
         // Rules 32 apart, below a header of 80 pt, as in Xournal++.
-        const rules = inPaperColor("ruled", "rgb(0, 0, 0)", 0.16).map(({ y }) => y);
+        const rules = inPaperColor("ruled", "rgb(0, 130, 255)", 0.2).map(({ y }) => y);
         expect([ ...new Set(rules) ]).toEqual([ 107, 139, 171, 203, 235, 267, 299 ]);
 
         // A sheet of 400 by 250 is centered on the middle of an A4 sheet, so spans 250 to 650
@@ -39,7 +39,7 @@ describe("ink paper", () => {
         const small = new PageLayout([ { width: 400, height: 250 } ]);
         const sheets = paperLines("blank", small).filter(({ width }) => width === 400);
         expect(sheets.map(({ x, y, height }) => [ x, y, height ])).toEqual([ [ 250, 0, 250 ] ]);
-        const smallRules = inPaperColor("ruled", "rgb(0, 0, 0)", 0.16, small);
+        const smallRules = inPaperColor("ruled", "rgb(0, 130, 255)", 0.2, small);
         expect([ ...new Set(smallRules.map(({ y }) => y)) ]).toEqual([ 107, 139 ]);
         for (const { x, width } of smallRules) expect([ x, width ]).toEqual([ 250, 400 ]);
         const smallGrid = inPaperColor("grid", "rgb(0, 130, 255)", 0.2, small).filter(({ width }) => width === 1);
@@ -120,8 +120,8 @@ describe("ink paper", () => {
             drawPaper(ctx, 0, 0, 400, 400, infinite(paper, scale));
             return [ ...new Set(fillRects.slice(1).map(({ alpha }) => alpha)) ];
         };
-        expect(lineAlphas("ruled", 1)).toEqual([ 0.16 ]);
-        expect(lineAlphas("ruled", 0.25)).toEqual([ 0.08 ]);
+        expect(lineAlphas("ruled", 1)).toEqual([ 0.2 ]);
+        expect(lineAlphas("ruled", 0.25)).toEqual([ 0.1 ]);
         expect(lineAlphas("grid", 0.25)).toEqual([ 0.1 ]);
         expect(lineAlphas("grid", 0.1)).toEqual([]);
     });

@@ -28,9 +28,13 @@ const PAPER_STEP = 32;
 /** The ruled paper as Xournal++ draws it: below a header of 80 pt and above a footer of 60 pt. */
 const RULED_HEADER = 80 * 96 / 72;
 const RULED_FOOTER = 60 * 96 / 72;
-/** The grid in a pale blue, which is RNote's `#cce6ff` over white and tints a dark background blue. */
-const GRID_COLOR = "rgb(0, 130, 255)";
-const GRID_ALPHA = 0.2;
+/**
+ * Every paper in a pale blue, as RNote draws its patterns in one color: `#cce6ff` over white, which
+ * tints a dark background blue.
+ */
+const PAPER_COLOR = "rgb(0, 130, 255)";
+/** The opacity of the paper's lines over the background. */
+const PAPER_LINE_ALPHA = 0.2;
 /**
  * The isometric papers are made of equilateral triangles with vertical sides of `PAPER_STEP`, as
  * in Xournal++ and RNote. Columns of corners lie `ISOMETRIC_COLUMN` sides apart.
@@ -39,11 +43,9 @@ const ISOMETRIC_COLUMN = Math.sqrt(3) / 2;
 const ISOMETRIC_SLOPE = 1 / Math.sqrt(3);
 /** How close to the edge of a page a line of the grid or a dot can be, in world units. */
 const PAPER_EDGE_CLEARANCE = 0.5;
-/** The opacity of the paper's lines over the background, in the text color. */
-const PAPER_LINE_ALPHA = 0.16;
 /**
- * The dots, in the text color: 2 world units across, which keeps them between 1.5 and 4 pixels of
- * the screen, and stronger than the lines to show about as much.
+ * The dots: 2 world units across, which keeps them between 1.5 and 4 pixels of the screen, and
+ * stronger than the lines to show about as much.
  */
 const DOT_DIAMETER = 2;
 const DOT_MIN_DIAMETER = 1.5;
@@ -176,7 +178,7 @@ function drawPattern(
     };
 
     if (scene.paper === "ruled") {
-        ctx.fillStyle = scene.textColor;
+        ctx.fillStyle = PAPER_COLOR;
         ctx.globalAlpha = PAPER_LINE_ALPHA * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         const rules = page
@@ -186,8 +188,8 @@ function drawPattern(
             ctx.fillRect(x, py, width, thickness);
         }
     } else if (scene.paper === "grid") {
-        ctx.fillStyle = GRID_COLOR;
-        ctx.globalAlpha = GRID_ALPHA * fade(PAPER_STEP);
+        ctx.fillStyle = PAPER_COLOR;
+        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         for (const py of gridLines(originY, y, height, page?.height ?? 0, PAPER_STEP)) {
             ctx.fillRect(x, py, width, thickness);
@@ -197,15 +199,15 @@ function drawPattern(
         }
     } else if (scene.paper === "isometric_grid") {
         const column = PAPER_STEP * ISOMETRIC_COLUMN;
-        ctx.fillStyle = GRID_COLOR;
-        ctx.globalAlpha = GRID_ALPHA * fade(column);
+        ctx.fillStyle = PAPER_COLOR;
+        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(column);
         if (!ctx.globalAlpha) return;
         for (const px of gridLines(originX, x, width, page?.width ?? 0, column)) {
             ctx.fillRect(px, y, thickness, height);
         }
         drawIsometricDiagonals(ctx, x, y, width, height, originX, originY, scale, thickness);
     } else {
-        ctx.fillStyle = scene.textColor;
+        ctx.fillStyle = PAPER_COLOR;
         ctx.globalAlpha = DOT_ALPHA * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         ctx.beginPath();
@@ -243,7 +245,7 @@ function drawIsometricDiagonals(
     ctx.beginPath();
     ctx.rect(x, y, width, height);
     ctx.clip();
-    ctx.strokeStyle = GRID_COLOR;
+    ctx.strokeStyle = PAPER_COLOR;
     ctx.lineWidth = thickness;
     ctx.beginPath();
     for (const slope of [ ISOMETRIC_SLOPE, -ISOMETRIC_SLOPE ]) {
