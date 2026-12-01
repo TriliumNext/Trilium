@@ -57,4 +57,8 @@ test("the interface can be picked under Extras, and the editor keeps it", async 
     await page.reload();
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
     await expect(editor).toHaveClass(/geSimple/);
+    expect(JSON.parse((await trilium.pluginOptions()).synced[".drawio-config"] ?? "{}")).toMatchObject({ ui: "simple" });
+
+    // The specs after this one share the settings of the plugin, and expect the Classic interface.
+    await trilium.setPluginOption("synced", ".drawio-config", "");
 });

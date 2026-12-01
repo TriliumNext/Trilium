@@ -50,6 +50,55 @@ const RULES: [ RegExp, "keep" | "drop" | "language" ][] = [
 ];
 
 const PRE_CONFIG = "js/PreConfig.js";
+
+/**
+ * Added to `PreConfig.js`, which runs before the code of the editor reads its settings. Trilium
+ * serves the editor as a sandboxed page, which has no `localStorage`, so the editor kept no
+ * setting. This store takes its place: the plugin passes `{ items, language }` as the name of
+ * the frame, and each change is posted to the plugin, which saves it as an option of the plugin.
+ *
+ * `language`, given while the user has picked none, becomes `window.mxLanguage`, which the
+ * editor takes when it is set. The `lang` parameter would do the same, but embed mode hides the
+ * Language menu while the URL has it.
+ */
+const STORAGE = `// Added by Trilium: settings kept by the plugin, as the sandboxed page has no localStorage.
+(function () {
+    var data = {};
+    try { data = JSON.parse(window.name) || {}; } catch (e) { data = {}; }
+    window.name = "";
+    var items = data.items || {};
+    if (typeof data.language === "string") window.mxLanguage = data.language;
+    function createStorage(report) {
+        var store = {};
+        var storage = {
+            getItem: function (key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null; },
+            setItem: function (key, value) {
+                key = String(key); value = String(value);
+                if (store[key] === value) return;
+                store[key] = value;
+                if (report) report(key, value);
+            },
+            removeItem: function (key) {
+                key = String(key);
+                if (!Object.prototype.hasOwnProperty.call(store, key)) return;
+                delete store[key];
+                if (report) report(key, null);
+            },
+            clear: function () { Object.keys(store).forEach(storage.removeItem); },
+            key: function (index) { var keys = Object.keys(store); return index < keys.length ? keys[index] : null; }
+        };
+        Object.defineProperty(storage, "length", { get: function () { return Object.keys(store).length; } });
+        return { storage: storage, store: store };
+    }
+    var local = createStorage(function (key, value) {
+        parent.postMessage(JSON.stringify({ event: "trilium-storage", key: key, value: value }), "*");
+    });
+    Object.keys(items).forEach(function (key) { local.store[key] = String(items[key]); });
+    Object.defineProperty(window, "localStorage", { value: local.storage, configurable: true });
+    Object.defineProperty(window, "sessionStorage", { value: createStorage(null).storage, configurable: true });
+    isLocalStorage = true;
+})();
+`;
 const NOTICE = "TRILIUM-NOTICE.txt";
 const LICENSE = "LICENSE.txt";
 
@@ -78,7 +127,7 @@ if (unmatched.length) {
 }
 
 const files: OutputFile[] = kept.map((entry) => (entry.name === PRE_CONFIG
-    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n`)
+    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}`)
     : copiedFile(war, entry)));
 files.push(storedFile(LICENSE, readFileSync(join(vendorDir, "LICENSE.txt"), "utf8")));
 files.push(storedFile(NOTICE, notice()));
@@ -172,7 +221,8 @@ function notice() {
         "  (WEB-INF, META-INF), the bundles and pages for other hosts, the unminified sources,",
         "  source maps and the service worker;",
         `- removed the translations other than English and ${LANGUAGES.join(", ")};`,
-        `- added to ${PRE_CONFIG} the list of those languages, for the Language menu;`,
+        `- added to ${PRE_CONFIG} the list of those languages, for the Language menu, and a`,
+        "  replacement for localStorage, which keeps the settings of the editor in Trilium;",
         `- added ${LICENSE} and this notice.`,
         ""
     ].join("\n");

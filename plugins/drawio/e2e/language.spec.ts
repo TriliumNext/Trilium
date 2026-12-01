@@ -11,13 +11,30 @@ test("the editor is in the language of Trilium, not of the browser, while its la
     await expect(editor.locator(".geMenubar > a.geItem").first()).toHaveText("File");
 });
 
-test("a language picked in the editor wins over the language of Trilium", async ({ trilium, page }) => {
-    const note = await trilium.createNote();
-    await trilium.openNote(note);
-    // What the editor saves when the user picks Deutsch in its Language menu.
-    await page.evaluate(() => localStorage.setItem(".drawio-config", JSON.stringify({ language: "de" })));
-    await page.reload();
+test("a language picked in the editor is kept, and Automatic follows Trilium again", async ({ trilium, page }) => {
+    await trilium.openNote(await trilium.createNote());
     const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
+    const menus = editor.locator(".geMenubar > a.geItem");
+    const items = editor.locator(".mxPopupMenu").last().locator("tr.mxPopupMenuItem");
+    const pick = async (menu: RegExp, submenu: RegExp, item: RegExp) => {
+        await menus.filter({ hasText: menu }).click();
+        await editor.locator(".mxPopupMenu tr.mxPopupMenuItem", { hasText: submenu }).hover();
+        await items.filter({ hasText: item }).click();
+    };
+    const language = async () => JSON.parse((await trilium.pluginOptions()).synced[".drawio-config"] ?? "{}").language ?? "";
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
-    await expect(editor.locator(".geMenubar > a.geItem").first()).toHaveText("Datei");
+    await expect(menus.first()).toHaveText("File");
+
+    await pick(/^Extras$/, /^Language/, /^Deutsch$/);
+    await expect(menus.first()).toHaveText("Datei");
+    await expect.poll(language).toBe("de");
+    await page.reload();
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(menus.first()).toHaveText("Datei");
+
+    await pick(/^Extras$/, /^Sprache/, /^Automatisch$/);
+    await expect.poll(language).toBe("");
+    await page.reload();
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(menus.first()).toHaveText("File");
 });

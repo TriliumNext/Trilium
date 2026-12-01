@@ -1,7 +1,7 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    Button, ImageViewer, type PluginResource, useColorScheme, useEffect, useLanguage, useNote, useNoteContent, useNotePreview,
-    useRef, useResource, useState
+    Button, ImageViewer, type PluginOptions, type PluginResource, useColorScheme, useEffect, useLanguage, useNote,
+    useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState
 } from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
@@ -12,9 +12,14 @@ type ColorScheme = ReturnType<typeof useColorScheme>;
  */
 function Drawio() {
     const resource = useResource("editor");
+    // The settings of the editor follow the user to each device, as they are preferences.
+    const settings = usePluginOptions("synced");
 
-    // The resource is the web application of draw.io, whose page is at its root.
-    if (resource.url) return <Editor url={`${resource.url}index.html`} />;
+    // The resource is the web application of draw.io, whose page is at its root. The editor
+    // reads its settings as it starts, so it waits for them.
+    if (resource.url) {
+        return settings.status === "ready" ? <Editor url={`${resource.url}index.html`} settings={settings} /> : null;
+    }
     if (resource.status === "checking") return null;
     return <Preview resource={resource} />;
 }
@@ -64,14 +69,22 @@ function Preview({ resource }: { resource: PluginResource }) {
  * asked for as the note saves: the XML of that `export` is compressed, which search and the
  * revisions of the note cannot read, so the content is the one of the last `autosave`.
  */
-function Editor({ url }: { url: string }) {
+function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
     const frameRef = useRef<HTMLIFrameElement>(null);
     const colorScheme = useColorScheme();
     // The editor loads in the theme of the moment. A later change is sent to it, which keeps the
     // diagram, where a new URL would load the editor again.
     const [ loadedScheme ] = useState(colorScheme);
     const language = useLanguage();
-    const [ languageParam ] = useState(() => (hasChosenLanguage() ? "" : `&lang=${toDrawioLanguage(language)}`));
+    // The editor reads its settings, and the language of Trilium while the user has picked none,
+    // from the name of its frame, which the stand-in for its `localStorage` that
+    // `vendor/build.ts` adds to `PreConfig.js` takes over. A later change does not reload it.
+    const [ frameName ] = useState(() => JSON.stringify({
+        items: settings.values,
+        language: hasChosenLanguage(settings.values) ? undefined : toDrawioLanguage(language)
+    }));
+    const settingsRef = useRef(settings);
+    settingsRef.current = settings;
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const isReadyRef = useRef(false);
@@ -130,6 +143,15 @@ function Editor({ url }: { url: string }) {
                     // the editor asks whether to leave on every reload of the page.
                     send(frame, { action: "status", modified: false });
                     break;
+                case "trilium-storage": {
+                    const { key, value } = message;
+                    if (typeof key !== "string" || (typeof value !== "string" && value !== null)) break;
+                    // An empty value removes the option.
+                    settingsRef.current.set(key, value ?? "").catch((e: unknown) => {
+                        console.warn(`The draw.io setting '${key}' cannot be kept`, e);
+                    });
+                    break;
+                }
                 case "export": {
                     const id = message.message?.requestId;
                     const resolve = typeof id === "number" ? exportsRef.current.get(id) : undefined;
@@ -160,8 +182,9 @@ function Editor({ url }: { url: string }) {
     return (
         <iframe
             ref={frameRef}
-            src={`${url}?embed=1&proto=json&configure=1&spin=1&themes=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}${languageParam}`}
+            src={`${url}?embed=1&proto=json&configure=1&spin=1&themes=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}`}
             title="draw.io"
+            name={frameName}
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
     );
@@ -188,6 +211,9 @@ interface EditorMessage {
     event?: string;
     xml?: unknown;
     data?: unknown;
+    /** A setting that the editor changed, which `trilium-storage` reports, `null` once removed. */
+    key?: unknown;
+    value?: unknown;
     /** The request that an `export` answers. */
     message?: { requestId?: unknown };
 }
@@ -221,12 +247,11 @@ function exportPicture(frame: HTMLIFrameElement, pending: Map<number, PictureReq
 /**
  * Whether the user picked a language in the Language menu of the editor, which keeps it in its
  * settings. Its "Automatic" entry clears it, and then the editor takes the language of Trilium,
- * which the `lang` parameter passes. That parameter also wins over a picked language, so it is
- * passed only when none is. The editor is on the origin of Trilium, so its settings are readable.
+ * which the plugin passes only while none is picked, as it would win over the one picked.
  */
-function hasChosenLanguage() {
+function hasChosenLanguage(values: Record<string, string>) {
     try {
-        const settings = JSON.parse(localStorage.getItem(".drawio-config") ?? "null") as { language?: unknown } | null;
+        const settings = JSON.parse(values[".drawio-config"] ?? "null") as { language?: unknown } | null;
         return typeof settings?.language === "string" && settings.language !== "";
     } catch {
         return false;
