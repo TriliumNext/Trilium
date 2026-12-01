@@ -8,7 +8,8 @@
         {
             "mime": "application/vnd.jgraph.mxfile",
             "title": "Draw.io",
-            "icon": "bx-sitemap"
+            "icon": "bx-sitemap",
+            "readOnly": true
         }
     ],
     "resources": [

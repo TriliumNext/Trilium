@@ -9,7 +9,8 @@
             "mime": "text/vnd.abc",
             "title": "Music Sheet",
             "icon": "bx-music",
-            "printable": true
+            "printable": true,
+            "readOnly": true
         }
     ]
 }
