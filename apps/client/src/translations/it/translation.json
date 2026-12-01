@@ -2489,7 +2489,9 @@
     "note_is_always_editable": "La nota è sempre modificabile, indipendentemente dalla sua lunghezza."
   },
   "note-map": {
-    "button-link-map": "Mappa dei collegamenti",
+    "button-link-map_one": "Mappa dei collegamenti",
+    "button-link-map_many": "",
+    "button-link-map_other": "",
     "button-tree-map": "Mappa degli alberi"
   },
   "note_types": {
