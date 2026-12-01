@@ -5,6 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "vendor": "node vendor/build.ts",
     "dev": "trilium-plugin dev",
     "build": "trilium-plugin build",
     "lint": "trilium-plugin lint",

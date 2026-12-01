@@ -4,3 +4,5 @@ dist
 .trilium-test
 test-output
 .trilium-test-resources
+drawio/vendor/.cache
+drawio/vendor/dist

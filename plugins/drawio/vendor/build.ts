@@ -1,0 +1,275 @@
+/**
+ * Builds the draw.io editor that the plugin ships, from the web application that draw.io
+ * publishes (`draw.war`), into `vendor/dist/drawio-<version>.zip`.
+ *
+ * The archive is reproducible: the compressed data of each kept file is copied from the WAR
+ * unchanged, the one file that is changed is stored uncompressed, and the entries are sorted and
+ * dated 1980-01-01. The result depends only on the WAR and on the rules below, so its SHA-256 is
+ * recorded in `drawio.json` and checked on every build.
+ *
+ *     node vendor/build.ts            builds the archive and checks its SHA-256
+ *     node vendor/build.ts --update   builds it and records its SHA-256
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { crc32, inflateRawSync } from "node:zlib";
+
+const vendorDir = dirname(fileURLToPath(import.meta.url));
+const configPath = join(vendorDir, "drawio.json");
+
+/**
+ * The languages of Trilium's interface, by their code in draw.io. Its English is `dia.txt`.
+ * Hindi is left out: the WAR has `dia_hi.txt`, but `mxLanguageMap` does not list it, so the
+ * editor never loads it.
+ */
+const LANGUAGES = [
+    "cs", "da", "de", "es", "fr", "id", "it", "ja", "ko", "pl", "pt", "pt-br", "ro", "ru", "tr", "uk", "vi", "zh", "zh-tw"
+];
+
+/**
+ * What happens to each file of the WAR, by the first rule that matches its path. A file that no
+ * rule matches stops the build, so that a new release cannot add one unnoticed.
+ */
+const RULES: [ RegExp, "keep" | "drop" | "language" ][] = [
+    // The Java server of draw.io.
+    [ /^(WEB-INF|META-INF)\//, "drop" ],
+    // Bundles for other hosts: Confluence and Jira, and the viewer that exported HTML loads from draw.io.
+    [ /^js\/(integrate|viewer|viewer-static)\.min\.js$/, "drop" ],
+    // The unminified sources, which only `dev=1` loads.
+    [ /^(js\/diagramly|js\/grapheditor|mxgraph\/src)\//, "drop" ],
+    // The offline cache of the website, source maps, and pages for other hosts.
+    [ /\.map$|^service-worker\.js$|^workbox-[^/]+\.js$/, "drop" ],
+    [ /^connect\/|^(teams|onedrive3|clear|export3|vsdxImporter)\.html$|^monday-app-association\.json$/, "drop" ],
+    [ /^resources\/dia(_[a-z0-9-]+)?\.txt$/, "language" ],
+    [ /^resources\/[A-Z]+\.md$/, "drop" ],
+    [ /^(index|open)\.html$|^(favicon\.ico|shortcuts\.svg|export-fonts\.css)$/, "keep" ],
+    [ /^(js|styles|mxgraph|math4|images|img|templates|shapes|stencils|plugins)\//, "keep" ]
+];
+
+const PRE_CONFIG = "js/PreConfig.js";
+const NOTICE = "TRILIUM-NOTICE.txt";
+const LICENSE = "LICENSE.txt";
+
+const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+    version: string;
+    url: string;
+    sha256: string;
+    archiveSha256: string;
+};
+const war = await getWar();
+const entries = readZip(war);
+
+const kept: ZipEntry[] = [];
+const unmatched: string[] = [];
+for (const entry of entries) {
+    if (entry.name.endsWith("/")) continue;
+    const rule = RULES.find(([ pattern ]) => pattern.test(entry.name));
+    if (!rule) {
+        unmatched.push(entry.name);
+    } else if (rule[1] === "keep" || (rule[1] === "language" && isKeptLanguage(entry.name))) {
+        kept.push(entry);
+    }
+}
+if (unmatched.length) {
+    throw new Error(`No rule says what to do with these files of the WAR:\n${unmatched.join("\n")}`);
+}
+
+const files: OutputFile[] = kept.map((entry) => (entry.name === PRE_CONFIG
+    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n`)
+    : copiedFile(war, entry)));
+files.push(storedFile(LICENSE, readFileSync(join(vendorDir, "LICENSE.txt"), "utf8")));
+files.push(storedFile(NOTICE, notice()));
+files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+const archive = writeZip(files);
+const sha256 = createHash("sha256").update(archive).digest("hex");
+const outputPath = join(vendorDir, "dist", `drawio-${config.version}.zip`);
+mkdirSync(dirname(outputPath), { recursive: true });
+writeFileSync(outputPath, archive);
+console.log(`${outputPath}\n${files.length} files, ${(archive.length / 1048576).toFixed(2)} MiB, SHA-256 ${sha256}`);
+
+if (process.argv.includes("--update")) {
+    writeFileSync(configPath, `${JSON.stringify({ ...config, archiveSha256: sha256 }, null, 4)}\n`);
+} else if (sha256 !== config.archiveSha256) {
+    throw new Error(`The archive does not match drawio.json (${config.archiveSha256 || "none recorded"}). `
+        + "Run with --update after a change to the WAR or to the rules.");
+}
+
+interface ZipEntry {
+    name: string;
+    method: number;
+    crc: number;
+    compressedSize: number;
+    size: number;
+    dataOffset: number;
+}
+
+interface OutputFile {
+    name: string;
+    method: number;
+    crc: number;
+    size: number;
+    data: Buffer;
+}
+
+/** The WAR, from the cache or downloaded, once its SHA-256 matches `drawio.json`. */
+async function getWar() {
+    const cachePath = join(vendorDir, ".cache", `draw-${config.version}.war`);
+    let data = existsSync(cachePath) ? readFileSync(cachePath) : undefined;
+    if (!data) {
+        console.log(`Downloading ${config.url}`);
+        const response = await fetch(config.url);
+        if (!response.ok) throw new Error(`The download failed: ${response.status} ${response.statusText}`);
+        data = Buffer.from(await response.arrayBuffer());
+    }
+    const actual = createHash("sha256").update(data).digest("hex");
+    if (actual !== config.sha256) {
+        throw new Error(`The WAR has the SHA-256 ${actual}, where drawio.json expects ${config.sha256}.`);
+    }
+    mkdirSync(dirname(cachePath), { recursive: true });
+    writeFileSync(cachePath, data);
+    return data;
+}
+
+function isKeptLanguage(name: string) {
+    const code = /^resources\/dia(?:_([a-z0-9-]+))?\.txt$/.exec(name)?.[1];
+    return code === undefined || LANGUAGES.includes(code);
+}
+
+/**
+ * The Language menu of the editor lists `window.mxLanguageMap`, which `PreConfig.js` runs before
+ * the editor sets its own, so the menu offers only the languages kept. The names are draw.io's.
+ */
+function languageMap(war: Buffer, entries: ZipEntry[]) {
+    const app = entries.find((entry) => entry.name === "js/app.min.js");
+    if (!app) throw new Error("The WAR has no js/app.min.js.");
+    const source = entryText(war, app);
+    const start = source.indexOf("mxLanguageMap=window.mxLanguageMap||{");
+    if (start < 0) throw new Error("js/app.min.js no longer defines mxLanguageMap as expected.");
+    const body = source.slice(source.indexOf("{", start) + 1, source.indexOf("}", start));
+    const names = new Map<string, string>();
+    for (const [ , key, name ] of body.matchAll(/"?([a-z-]+|i18n)"?:"([^"]*)"/g)) names.set(key, name);
+    const map: Record<string, string> = {};
+    for (const [ key, name ] of names) {
+        if (key === "en" || LANGUAGES.includes(key)) map[key] = name;
+    }
+    const missing = LANGUAGES.filter((code) => !(code in map));
+    if (missing.length || !("en" in map)) throw new Error(`draw.io has no name for: ${missing.join(", ") || "en"}`);
+    return `// Added by Trilium: the languages that this copy of the editor contains.\nwindow.mxLanguageMap = ${JSON.stringify(map)};`;
+}
+
+function notice() {
+    return [
+        `This is draw.io ${config.version}, the web application published at`,
+        config.url,
+        `(SHA-256 ${config.sha256}), under the Apache License 2.0 in ${LICENSE}.`,
+        "",
+        "Trilium changed it as follows, with vendor/build.ts of its draw.io plugin:",
+        "- removed the files that the editor does not load when it is embedded: the Java server",
+        "  (WEB-INF, META-INF), the bundles and pages for other hosts, the unminified sources,",
+        "  source maps and the service worker;",
+        `- removed the translations other than English and ${LANGUAGES.join(", ")};`,
+        `- added to ${PRE_CONFIG} the list of those languages, for the Language menu;`,
+        `- added ${LICENSE} and this notice.`,
+        ""
+    ].join("\n");
+}
+
+function readZip(data: Buffer): ZipEntry[] {
+    const end = data.lastIndexOf(Buffer.from([ 0x50, 0x4b, 0x05, 0x06 ]));
+    if (end < 0) throw new Error("The WAR is not a ZIP archive.");
+    const count = data.readUInt16LE(end + 10);
+    let offset = data.readUInt32LE(end + 16);
+    const result: ZipEntry[] = [];
+    for (let i = 0; i < count; i++) {
+        if (data.readUInt32LE(offset) !== 0x02014b50) throw new Error("The central directory of the WAR is damaged.");
+        const flags = data.readUInt16LE(offset + 8);
+        const method = data.readUInt16LE(offset + 10);
+        const nameLength = data.readUInt16LE(offset + 28);
+        const extraLength = data.readUInt16LE(offset + 30);
+        const commentLength = data.readUInt16LE(offset + 32);
+        const localOffset = data.readUInt32LE(offset + 42);
+        const name = data.toString("utf8", offset + 46, offset + 46 + nameLength);
+        if (flags & 1) throw new Error(`${name} is encrypted.`);
+        if (method !== 0 && method !== 8) throw new Error(`${name} uses the compression method ${method}.`);
+        const localNameLength = data.readUInt16LE(localOffset + 26);
+        const localExtraLength = data.readUInt16LE(localOffset + 28);
+        result.push({
+            name,
+            method,
+            crc: data.readUInt32LE(offset + 16),
+            compressedSize: data.readUInt32LE(offset + 20),
+            size: data.readUInt32LE(offset + 24),
+            dataOffset: localOffset + 30 + localNameLength + localExtraLength
+        });
+        offset += 46 + nameLength + extraLength + commentLength;
+    }
+    return result;
+}
+
+function entryData(war: Buffer, entry: ZipEntry) {
+    return war.subarray(entry.dataOffset, entry.dataOffset + entry.compressedSize);
+}
+
+function entryText(war: Buffer, entry: ZipEntry) {
+    const data = entryData(war, entry);
+    const content = entry.method === 8 ? inflateRawSync(data) : data;
+    if (crc32(content) !== entry.crc) throw new Error(`${entry.name} does not match its CRC.`);
+    return content.toString("utf8");
+}
+
+function copiedFile(war: Buffer, entry: ZipEntry): OutputFile {
+    return { name: entry.name, method: entry.method, crc: entry.crc, size: entry.size, data: entryData(war, entry) };
+}
+
+function storedFile(name: string, text: string): OutputFile {
+    const data = Buffer.from(text, "utf8");
+    return { name, method: 0, crc: crc32(data), size: data.length, data };
+}
+
+/** A ZIP archive of `files`, in their order, with no timestamps, attributes or extra fields. */
+function writeZip(files: OutputFile[]) {
+    const DOS_DATE_1980_01_01 = 0x21;
+    const parts: Buffer[] = [];
+    const central: Buffer[] = [];
+    let offset = 0;
+    for (const file of files) {
+        const name = Buffer.from(file.name, "utf8");
+        const version = file.method === 8 ? 20 : 10;
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(version, 4);
+        local.writeUInt16LE(file.method, 8);
+        local.writeUInt16LE(DOS_DATE_1980_01_01, 12);
+        local.writeUInt32LE(file.crc, 14);
+        local.writeUInt32LE(file.data.length, 18);
+        local.writeUInt32LE(file.size, 22);
+        local.writeUInt16LE(name.length, 26);
+        parts.push(local, name, file.data);
+
+        const header = Buffer.alloc(46);
+        header.writeUInt32LE(0x02014b50, 0);
+        header.writeUInt16LE(version, 4);
+        header.writeUInt16LE(version, 6);
+        header.writeUInt16LE(file.method, 10);
+        header.writeUInt16LE(DOS_DATE_1980_01_01, 14);
+        header.writeUInt32LE(file.crc, 16);
+        header.writeUInt32LE(file.data.length, 20);
+        header.writeUInt32LE(file.size, 24);
+        header.writeUInt16LE(name.length, 28);
+        header.writeUInt32LE(offset, 42);
+        central.push(header, name);
+        offset += local.length + name.length + file.data.length;
+    }
+    const centralSize = central.reduce((size, part) => size + part.length, 0);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(files.length, 8);
+    end.writeUInt16LE(files.length, 10);
+    end.writeUInt32LE(centralSize, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([ ...parts, ...central, end ]);
+}

@@ -1,4 +1,4 @@
 {
   "extends": "@triliumnext/plugin-sdk/tsconfig.plugin.json",
-  "include": [ "src", "e2e" ]
+  "include": [ "src", "e2e", "vendor" ]
 }
