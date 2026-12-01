@@ -5684,6 +5684,7 @@
       "security": "Security notice",
       "softwareUpdate": "Software update"
     },
+    "copy-message": "Copy notification message",
     "remove": "Remove",
     "dismiss-anyway": "Dismiss anyway",
     "dismiss-anyway-confirm": "This notification waits for an action of the script that raised it. Dismiss it anyway?",

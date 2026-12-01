@@ -12,8 +12,8 @@ vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
 
 import appContext from "../components/app_context.js";
 import {
-    getNotificationIcon, getNotificationText, getReferencedNoteId, getShownActions, hasPlaceToOpen,
-    markBidiControls, openNotification, runNotificationAction
+    getNotificationIcon, getNotificationMessage, getNotificationText, getReferencedNoteId,
+    getShownActions, hasPlaceToOpen, markBidiControls, openNotification, runNotificationAction
 } from "./notification_display.js";
 import notificationStore, {
     type ClientTransientHandle, NotificationRequestError, NotificationView
@@ -99,6 +99,26 @@ describe("getNotificationText", () => {
         session.isAvailable = true;
         expect(getNotificationText({ ...sensitive, description: "Public" }, "Dentist"))
             .toEqual({ title: "Dentist", description: "Public" });
+    });
+
+    it("gives the message to copy: the title, then the description, as the card shows them", () => {
+        expect(getNotificationMessage(
+            makeNotification("a", { description: "Due \u{202E}today" }), undefined))
+            .toBe("Title of a\n\nDue [U+202E]today");
+        expect(getNotificationMessage(makeNotification("a", { title: undefined }), "Note"))
+            .toBe("Note");
+
+        // A sensitive one gives its public text, without the hint, until it has its private text.
+        const sensitive = makeNotification("s", {
+            title: "A note reminder is due", description: "Public", sensitive: true
+        });
+        expect(getNotificationMessage({ ...sensitive, description: undefined }, "Dentist"))
+            .toBe("A note reminder is due");
+        expect(getNotificationMessage(sensitive, "Dentist"))
+            .toBe("A note reminder is due\n\nPublic");
+        expect(getNotificationMessage({
+            ...sensitive, protectedTitle: "Dentist at 10", protectedDescription: "Call first"
+        }, "Dentist")).toBe("Dentist at 10\n\nCall first");
     });
 
     it("takes the icon of the category, and opens only a link or a note", () => {

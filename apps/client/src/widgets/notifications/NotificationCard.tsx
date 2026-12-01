@@ -8,12 +8,14 @@ import { useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
 import contextMenu, { type MenuItem } from "../../menus/context_menu";
+import { copyTextWithToast } from "../../services/clipboard_ext";
 import { dayjs } from "../../services/dayjs";
+import froca from "../../services/froca";
 import { t } from "../../services/i18n";
 import {
-    getActionCaption, getNotificationIcon, getNotificationText, getReferencedNoteId,
-    getRunnableHandler, getShownActions, isClickable, markBidiControls, runNotificationAction,
-    type ShownNotification
+    getActionCaption, getNotificationIcon, getNotificationMessage, getNotificationText,
+    getReferencedNoteId, getRunnableHandler, getShownActions, isClickable, markBidiControls,
+    runNotificationAction, type ShownNotification
 } from "../../services/notification_display";
 import notificationStore from "../../services/notifications";
 import { formatDateTime } from "../../utils/formatters";
@@ -37,9 +39,9 @@ interface NotificationCardProps {
 
 /**
  * One notification of the panel: its icon, title, time, description and progress, its actions,
- * its info line, and the dot of an unread one, which marks it read. Its context menu removes a
- * standard notification, or dismisses a persistent one anyway, which the card asks to confirm. A
- * persistent one without a handler on this client offers that at once.
+ * its info line, and the dot of an unread one, which marks it read. Its context menu copies its
+ * message, and removes a standard notification or dismisses a persistent one anyway, which the
+ * card asks to confirm. A persistent one without a handler on this client offers that at once.
  */
 export default function NotificationCard({ notification, nowMs, onOpened }: NotificationCardProps) {
     const [ isConfirmingDismissal, setConfirmingDismissal ] = useState(false);
@@ -289,7 +291,10 @@ function DismissalConfirmation({ onConfirm, onCancel }: {
     );
 }
 
-/** "Remove" for a standard notification, "Dismiss anyway" for a persistent one. */
+/**
+ * "Copy notification message", then "Remove" for a standard notification or "Dismiss anyway" for a
+ * persistent one.
+ */
 function openCardMenu(
     e: MouseEvent,
     notification: TriliumNotification,
@@ -298,6 +303,13 @@ function openCardMenu(
     e.preventDefault();
     e.stopPropagation();
 
+    const noteId = getReferencedNoteId(notification);
+    const noteTitle = noteId ? froca.getNoteFromCache(noteId)?.title : undefined;
+    const copyItem: MenuItem<never> = {
+        title: t("notifications.copy-message"),
+        uiIcon: "bx bx-copy",
+        handler: () => void copyTextWithToast(getNotificationMessage(notification, noteTitle))
+    };
     const item: MenuItem<never> = notification.type === "persistent"
         ? {
             title: t("notifications.dismiss-anyway"),
@@ -312,7 +324,7 @@ function openCardMenu(
     contextMenu.show({
         x: e.pageX,
         y: e.pageY,
-        items: [ item ],
+        items: [ copyItem, { kind: "separator" }, item ],
         selectMenuItemHandler: () => {}
     });
 }

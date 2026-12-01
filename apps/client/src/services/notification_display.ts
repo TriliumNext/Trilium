@@ -54,6 +54,44 @@ export function getNotificationText(
     notification: ShownNotification,
     noteTitle: string | undefined
 ): { title: string; description?: string } {
+    const { title, description, isPrivateTextHidden } = readText(notification, noteTitle);
+    return {
+        title,
+        description: isPrivateTextHidden
+            ? description || t("notifications.enter-protected-session")
+            : description
+    };
+}
+
+/**
+ * The text that the context menu of a card copies: the title, a blank line and the description,
+ * with bidi formatting characters marked as the card shows them.
+ *
+ * @param noteTitle the title of the note that the notification refers to, from froca.
+ */
+export function getNotificationMessage(
+    notification: ShownNotification,
+    noteTitle: string | undefined
+) {
+    const { title, description } = readText(notification, noteTitle);
+    return markBidiControls(description ? `${title}\n\n${description}` : title);
+}
+
+/** The icon of a notification: its own, or the one of its category. */
+export function getNotificationIcon(notification: ShownNotification) {
+    return notification.icon
+        ?? CATEGORY_ICONS[getCategory(notification)]
+        ?? CATEGORY_ICONS.general;
+}
+
+/**
+ * The title and the description of a notification, without a hint. `isPrivateTextHidden` is true
+ * for a sensitive notification without its private text while no protected session is open.
+ */
+function readText(
+    notification: ShownNotification,
+    noteTitle: string | undefined
+): { title: string; description?: string; isPrivateTextHidden?: boolean } {
     const { title, description, protectedTitle, protectedDescription } = notification;
     const genericTitle = getCategoryTitle(getCategory(notification));
     if (!notification.sensitive) {
@@ -68,17 +106,7 @@ export function getNotificationText(
     if (protectedSessionHolder.isProtectedSessionAvailable()) {
         return { title: noteTitle || title || genericTitle, description };
     }
-    return {
-        title: title || genericTitle,
-        description: description || t("notifications.enter-protected-session")
-    };
-}
-
-/** The icon of a notification: its own, or the one of its category. */
-export function getNotificationIcon(notification: ShownNotification) {
-    return notification.icon
-        ?? CATEGORY_ICONS[getCategory(notification)]
-        ?? CATEGORY_ICONS.general;
+    return { title: title || genericTitle, description, isPrivateTextHidden: true };
 }
 
 function getCategoryTitle(category: NotificationCategory) {

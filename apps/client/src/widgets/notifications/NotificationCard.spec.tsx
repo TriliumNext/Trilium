@@ -3,8 +3,10 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const opened = vi.hoisted(() => ({ result: true, runNotificationAction: vi.fn() }));
+const copyTextWithToast = vi.hoisted(() => vi.fn());
 
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../../services/clipboard_ext", () => ({ copyTextWithToast }));
 // The real i18n is not initialized under test; the stub renders the components that it wires in.
 vi.mock("react-i18next", () => ({
     Trans: ({ i18nKey, components }: {
@@ -285,18 +287,31 @@ describe("NotificationCard", () => {
         expect(offer()).toBeUndefined();
     });
 
-    it("removes a standard one, and dismisses a persistent one anyway, from its menu", async () => {
+    it("copies its message, and removes or dismisses it anyway, from its menu", async () => {
         const remove = vi.spyOn(notificationStore, "remove").mockResolvedValue();
-        const standard = makeNotification();
-        const [ removeItem ] = openMenu(await renderCard(standard));
+        const note = buildNote({ title: "Dentist" });
+        const standard = makeNotification({
+            title: undefined, noteId: note.noteId, description: "At 10"
+        });
+        const card = await renderCard(standard);
+        await vi.waitFor(() => expect(card.querySelector(".notification-card-title")?.textContent)
+            .toBe("Dentist"));
+        const [ copyItem, separator, removeItem ] = openMenu(card);
+        expect(copyItem.title).toBe("notifications.copy-message");
+        expect(copyItem.uiIcon).toBe("bx bx-copy");
+        copyItem.handler?.(copyItem, new MouseEvent("click"));
+        expect(copyTextWithToast).toHaveBeenCalledWith("Dentist\n\nAt 10");
+        expect(separator).toEqual({ kind: "separator" });
         expect(removeItem.title).toBe("notifications.remove");
         removeItem.handler?.(removeItem, new MouseEvent("click"));
         expect(remove).toHaveBeenCalledWith(standard);
 
         const persistent = await renderCard(makeNotification({ type: "persistent" }));
         const items = openMenu(persistent);
-        expect(items.map(({ title }) => title)).toEqual([ "notifications.dismiss-anyway" ]);
-        await act(async () => items[0].handler?.(items[0], new MouseEvent("click")));
+        expect(items.map(({ title }) => title)).toEqual([
+            "notifications.copy-message", undefined, "notifications.dismiss-anyway"
+        ]);
+        await act(async () => items[2].handler?.(items[2], new MouseEvent("click")));
         expect(persistent.querySelector(".notification-card-confirmation")).not.toBeNull();
     });
 });
