@@ -271,7 +271,8 @@
     "newTabNoteLink": "在新标签页开启链接",
     "editShortcuts": "编辑键盘快捷键",
     "toggleArchivedNotes": "显示/隐藏已归档笔记",
-    "openAiAssistant": "对选中内容打开 AI 助手"
+    "openAiAssistant": "对选中内容打开 AI 助手",
+    "moveActiveTab": "向左/向右移动当前标签页"
   },
   "import": {
     "importIntoNote": "导入到笔记",
@@ -715,7 +716,9 @@
     "exclude_from_llm": "对 AI 聊天和 MCP 服务器隐藏此笔记。将标签设为可继承，即可一并隐藏其下方的笔记。",
     "bookmark_open_mode": "点击启动栏中笔记的按钮时，笔记的打开方式：<code>当前标签页</code>（默认）、<code>新建标签页</code>、<code>新建分栏</code>、<code>新建窗口</code> 或 <code>快速编辑</code>。适用于书签、拖放到启动栏的笔记以及书签文件夹中的笔记。",
     "vim_mode": "在这篇文本笔记中开启 Vim 模式；将值设为 <code>false</code> 则关闭，将无视本设备的 Vim 模式选项如何设置。",
-    "docx_template": "将该笔记导出为 Word 文档时，内容会写入其中的 Word 文档（一篇文件笔记），并沿用它的样式、页眉、页脚和页面设置。通常设为可继承。"
+    "docx_template": "将该笔记导出为 Word 文档时，内容会写入其中的 Word 文档（一篇文件笔记），并沿用它的样式、页眉、页脚和页面设置。通常设为可继承。",
+    "map_show_all_notes": "无论涉及多少篇笔记，都直接绘制这篇笔记的笔记图谱，不先询问是否要绘制。",
+    "map_depth": "链接图谱从根笔记出发追随多少层链接，取值为 1 到 5（默认为 2）。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -1149,7 +1152,19 @@
     "too-many-notes_other": "这里有 {{count}} 条笔记。全部显示可能会导致运行变慢。",
     "show-anyway": "显示地图",
     "expand": "展开地图",
-    "fit-to-view": "适应视图"
+    "fit-to-view": "适应视图",
+    "depth": "深度",
+    "depth-level_one": "{{count}} link away",
+    "depth-level_other": "相隔 {{count}} 层链接",
+    "layout-progress": "正在排列笔记（{{percent}}%）",
+    "technical_info_drawing": "笔记图谱绘制：{{time}} 毫秒",
+    "technical_info_notes": "笔记数：{{count}}",
+    "technical_info_relations": "关系数：{{count}}",
+    "technical_info_zoom": "缩放：{{zoom}}",
+    "always-show": "始终显示",
+    "always-show-title": "无论涉及多少篇笔记，都始终显示这篇笔记的笔记图谱。",
+    "note-limit": "笔记数量上限",
+    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。"
   },
   "note_paths": {
     "title": "笔记路径",
@@ -4604,8 +4619,11 @@
     "count_other": "{{count}} 个图标"
   },
   "blob_stub": {
-    "not_synced": "此笔记的内容过大，无法同步到此设备。你可以改为在同步服务器上打开它。",
-    "open_on_server": "在服务器上打开"
+    "not_synced": "此笔记的内容尚未到达此设备，同步服务器也无法提供。你可以改为在同步服务器上打开它。",
+    "open_on_server": "在服务器上打开",
+    "downloading": "正在从同步服务器下载此笔记的内容…",
+    "download_failed": "无法从同步服务器下载此笔记的内容。你可以重试，或改为在同步服务器上打开它。",
+    "try_again": "重试"
   },
   "keyboard_shortcut_keys": {
     "ctrl": "Ctrl",
@@ -5510,6 +5528,15 @@
     "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
     "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
     "technical_info_strokes": "笔画数：{{count}}",
-    "technical_info_tiles": "图块数：{{count}}"
+    "technical_info_tiles": "图块数：{{count}}",
+    "paper_isometric_grid": "等距网格",
+    "paper_isometric_dots": "等距点阵",
+    "paper_always_light": "始终浅色"
+  },
+  "technical_info": {
+    "title": "技术信息",
+    "fps": "每秒 {{fps}} 帧",
+    "slowest_frame": "最慢一帧：{{time}} 毫秒",
+    "surface": "绘图面：{{width}}×{{height}}，倍率 {{ratio}}×"
   }
 }
