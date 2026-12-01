@@ -2,6 +2,7 @@ import type { ResourceDownloadProgress, ResourcesStatusResponse } from "@trilium
 import { ValidationError } from "@triliumnext/core";
 import type { Request, Response } from "express";
 import mimeTypes from "mime-types";
+import { extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import {
@@ -78,7 +79,7 @@ async function getPluginResourceFile(
         return;
     }
 
-    res.setHeader("Content-Type", mimeTypes.contentType(filePath.split("/").at(-1) ?? "") || "application/octet-stream");
+    res.setHeader("Content-Type", mimeTypes.contentType(extname(filePath)) || "application/octet-stream");
     res.setHeader("Content-Length", file.size);
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
     res.setHeader("Content-Security-Policy", getPluginResourcePolicy(`${root}api/plugins/${pluginId}/resources/${resourceId}/`));

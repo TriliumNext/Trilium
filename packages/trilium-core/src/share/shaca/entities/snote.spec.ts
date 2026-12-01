@@ -206,6 +206,9 @@ describe("SNote", () => {
         expect(parent.getAttachmentByTitle("Missing")).toBeUndefined();
         expect(parent.getIcon()).toBe("tn-icon bx bx-star");
         expect(parent.getIcon([ "tn-icon" ])).toBe("tn-icon tn-icon-x");
+        // A plugin note takes the icon of its plugin, and the generic one where no plugin provides it.
+        expect(buildShareNote({ id: "pluginNote", type: "plugin", mime: "text/x-not-installed" }).getIcon())
+            .toBe("tn-icon bx bx-extension");
 
         const pojo = parent.getPojo();
         expect(pojo).toMatchObject({

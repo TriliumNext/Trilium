@@ -123,6 +123,11 @@ describe("resources API", () => {
         });
         expect(found.headers).not.toHaveProperty("x-frame-options");
 
+        pluginResources.findPluginResourceFile.mockResolvedValueOnce({ size: 2, open: async () => Readable.from([ "ab" ]) });
+        const unknown = response();
+        await resourcesRoute.getPluginResourceFile({ params: { ...params, path: [ "data.unknown-type" ] } } as unknown as Request<Params>, unknown.res);
+        expect(unknown.headers["content-type"]).toBe("application/octet-stream");
+
         pluginResources.findPluginResourceFile.mockResolvedValueOnce(null);
         const missing = response();
         await resourcesRoute.getPluginResourceFile(request, missing.res);
@@ -139,7 +144,7 @@ describe("resources API", () => {
         await resourcesRoute.getPluginResourceFile(
             { params: { ...params, root: encode("https://evil.example.com/; script-src *") } } as unknown as Request<Params>, forged.res);
         expect(forged.status).toEqual([ 404 ]);
-        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledTimes(2);
+        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledTimes(3);
     });
 });
 

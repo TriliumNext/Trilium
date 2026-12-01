@@ -10,6 +10,8 @@ const core = vi.hoisted(() => ({
     plugins: [] as InstalledPlugin[],
     /** Stands for the content of the plugin notes, which a change of plugin changes. */
     blobId: "b0",
+    /** Whether the hidden note that holds the plugins exists. */
+    hasPluginsNote: true,
     errors: [] as string[],
     /** The files of the plugin package, by their path, as `getPluginFile()` finds them. */
     files: new Map<string, { blobId: string, getContent(): Uint8Array }>()
@@ -18,7 +20,7 @@ const core = vi.hoisted(() => ({
 vi.mock("@triliumnext/core", async (importOriginal) => ({
     ...await importOriginal<typeof import("@triliumnext/core")>(),
     getInstalledPlugins: () => core.plugins,
-    becca: { getNote: () => ({ getChildNotes: () => [ { noteId: "_plugin_x", blobId: core.blobId } ] }) },
+    becca: { getNote: () => (core.hasPluginsNote ? { getChildNotes: () => [ { noteId: "_plugin_x", blobId: core.blobId } ] } : null) },
     getLog: () => ({ info() {}, error: (message: string) => core.errors.push(message) }),
     getPluginFile: (pluginId: string, file: string) => (pluginId === "my_plugin" ? core.files.get(file) ?? null : null)
 }));
@@ -47,6 +49,7 @@ beforeEach(async () => {
         size: archive.length, sha256: createHash("sha256").update(archive).digest("hex")
     };
     core.errors = [];
+    core.hasPluginsNote = true;
     setPlugins([ resource ]);
 });
 
@@ -81,6 +84,44 @@ describe("plugin resources", () => {
         setPlugins([]);
         syncPluginResources(manager);
         expect((await manager.getStatus()).resources).toEqual([]);
+    });
+
+    it("offers the resources of plugins whatever else their manifests leave out, and registers each once", async () => {
+        core.hasPluginsNote = false;
+        core.plugins = [];
+        syncPluginResources(manager);
+        expect((await manager.getStatus()).resources).toEqual([]);
+
+        core.hasPluginsNote = true;
+        const manifest = { name: "Plain", version: "1.0.0", apiVersion: 1 };
+        core.plugins = [
+            { entryAttachmentId: "a", manifest: { ...manifest, id: "no_resources" } },
+            { entryAttachmentId: "b", manifest: { ...manifest, id: "no_note_types", resources: [ resource ] } }
+        ];
+        core.blobId = "b100";
+        const register = vi.spyOn(manager, "register");
+        syncPluginResources(manager);
+        expect((await manager.getStatus()).resources.map(({ id, icon }) => [ id, icon ]))
+            .toEqual([ [ "plugin.no-note-types.big-editor", "bx bx-extension" ] ]);
+
+        // Another plugin note changed, and this resource did not: it stays registered as it was.
+        core.blobId = "b101";
+        syncPluginResources(manager);
+        expect(register).toHaveBeenCalledTimes(1);
+        expect((await manager.getStatus()).resources).toHaveLength(1);
+    });
+
+    it("reports an installed archive that cannot be read, on every request for a file of it", async () => {
+        archive = Buffer.from("not a zip archive");
+        resource = { ...resource, size: archive.length, sha256: createHash("sha256").update(archive).digest("hex") };
+        setPlugins([ resource ]);
+        await install();
+        const root = "https://notes.example.com/trilium/";
+        const key = getPluginResourceKey("my_plugin", resource.id, resource.sha256, root);
+        const find = () => findPluginResourceFile("my_plugin", resource.id, key, root, "index.html", manager);
+
+        await expect(find()).rejects.toThrow();
+        await expect(find()).rejects.toThrow();
     });
 
     it("serves the files of an installed archive, under the key of that archive only", async () => {

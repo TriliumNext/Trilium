@@ -2474,7 +2474,8 @@
     "note_is_always_editable": "یادداشت صرف‌نظر از طولش همیشه قابل ویرایش است."
   },
   "note-map": {
-    "button-link-map": "نقشه پیوند",
+    "button-link-map_one": "نقشه پیوند",
+    "button-link-map_other": "",
     "button-tree-map": "نقشه درخت"
   },
   "tree-context-menu": {

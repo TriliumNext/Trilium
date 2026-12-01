@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    getPluginManifestWarnings, getPluginScriptFile, getPluginScriptSources, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    getPluginManifestWarnings, getPluginResourceId, getPluginScriptFile, getPluginScriptSources, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
     PLUGIN_RESOURCE_FILE_PATTERN, PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SCRIPT_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
@@ -167,5 +167,12 @@ describe("parsePluginManifest", () => {
         expect(schema.properties.id.pattern).toBe(PLUGIN_ID_PATTERN.source);
         expect(schema.properties.apiVersion.const).toBe(PLUGIN_API_VERSION);
         expect(parsePluginManifest({ $schema: "./manifest.schema.json", ...valid })).toEqual(valid);
+    });
+});
+
+describe("getPluginResourceId", () => {
+    it("names a resource with the hyphens that the resource manager takes for underscores", () => {
+        expect(getPluginResourceId("music_sheet", "sound_font")).toBe("plugin.music-sheet.sound-font");
+        expect(getPluginResourceId("drawio", "editor")).toBe("plugin.drawio.editor");
     });
 });

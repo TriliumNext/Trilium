@@ -804,7 +804,9 @@
     "note_is_always_editable": "A nota é sempre editável, independentemente do seu tamanho."
   },
   "note-map": {
-    "button-link-map": "Mapa de Links",
+    "button-link-map_one": "Mapa de Links",
+    "button-link-map_many": "",
+    "button-link-map_other": "",
     "button-tree-map": "Mapa em Árvore"
   },
   "tree-context-menu": {

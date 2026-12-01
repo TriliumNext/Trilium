@@ -170,6 +170,6 @@ function readManifest(file: Uint8Array | undefined) {
     try {
         return parsePluginManifest(JSON.parse(decodeUtf8(file)));
     } catch (e) {
-        throw new ValidationError(e instanceof Error ? e.message : String(e));
+        throw new ValidationError((e as Error).message);
     }
 }

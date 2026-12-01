@@ -1317,7 +1317,9 @@
     "note_is_always_editable": "Poznámka je vždy editovatelná, bez ohledu na její délku."
   },
   "note-map": {
-    "button-link-map": "Mapa odkazů",
+    "button-link-map_one": "Mapa odkazů",
+    "button-link-map_few": "",
+    "button-link-map_other": "",
     "button-tree-map": "Mapa stromu"
   },
   "tree-context-menu": {
