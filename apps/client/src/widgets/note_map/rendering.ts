@@ -1,6 +1,5 @@
 import type ForceGraph from "force-graph";
 
-import type FNote from "../../entities/fnote";
 import type { IconGlyph } from "../../services/icon_glyphs";
 import { escapeHtml } from "../../services/utils";
 import { NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData } from "./data";
@@ -15,7 +14,7 @@ import {
     ANCHOR_RING_PX, getLabelFontSize, getNodeColors, isIconDrawn, isLabelDrawn, isNoteSquare, LABEL_FONT_PX, LABEL_SHADOW,
     MAX_LABEL_WIDTH_EMS, NODE_RADIUS_RATIO, SQUARE_HALF_SIDE_RATIO, truncateLabel
 } from "./nodes";
-import { getHopDistances, isInView, mixColors, NoteMapWidgetMode, ViewBounds, withAlpha } from "./utils";
+import { getHopDistances, isInView, MapType, mixColors, NoteMapWidgetMode, ViewBounds, withAlpha } from "./utils";
 
 /** How long a zoom step or a fit to the view takes to play out. */
 const ZOOM_ANIMATION_MS = 250;
@@ -30,17 +29,16 @@ export interface CssData {
      */
     backgroundColor: string;
     /**
-     * What a note's icon is drawn on and in beside the title of the note being read, which the map
-     * draws the very same note in — so that the middle of the map and the note it is about are
-     * plainly one thing. The second doubles as the ring that picks it out: on a dark theme the badge
-     * is a dark circle, which a map of light notes would otherwise swallow.
+     * The badge colours of a note's icon beside its title: `--note-icon-background-color` and
+     * `--note-icon-color`.
      */
     anchorColor: string;
     anchorIconColor: string;
+    /** What the map root is drawn in, unless it has a `color` label of its own: `--link-color`. */
+    accentColor: string;
 }
 
 interface RenderData {
-    note: FNote;
     noteIdToSizeMap: Record<string, number>;
     cssData: CssData;
     /**
@@ -50,6 +48,7 @@ interface RenderData {
     mapRootId: string;
     themeStyle: "light" | "dark";
     widgetMode: NoteMapWidgetMode;
+    mapType: MapType;
     notesAndRelations: NotesAndRelationsData;
     /** The element the graph's canvas lives in, watched for the user taking the view over. */
     container: HTMLElement;
@@ -85,7 +84,7 @@ export interface MapRendering {
     teardown(): void;
 }
 
-export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, { note, mapRootId, themeStyle, widgetMode, noteIdToSizeMap, notesAndRelations, cssData, container, iconGlyphs, onZoom }: RenderData): MapRendering {
+export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkObject>, { mapRootId, mapType, themeStyle, widgetMode, noteIdToSizeMap, notesAndRelations, cssData, container, iconGlyphs, onZoom }: RenderData): MapRendering {
     // What the map is showing of the note under the pointer: the note itself, the notes a relation
     // runs between it and, and those relations. Worked out once when the hover changes rather than
     // while painting, so that every note of a frame is painted knowing the same thing.
@@ -151,7 +150,8 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             return;
         }
 
-        highlightColor = normalizeColor(getNodeColors(hoverNode, cssData).fill);
+        const hoverColors = getNodeColors(hoverNode, cssData, hoverNode.id === mapRootId);
+        highlightColor = normalizeColor(hoverColors.fill);
         litLinkColor = withAlpha(highlightColor, getFadedAlpha(1));
         ({ neighbours, highlightLinks } = getHoveredNeighbourhood(hoverNode, notesAndRelations.links));
     }
@@ -238,6 +238,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         const size = noteIdToSizeMap[node.id];
 
         const radius = size * NODE_RADIUS_RATIO;
+        const isRoot = node.id === mapRootId;
 
         ctx.fillStyle = color;
         if (notesAreSquare) {
@@ -250,14 +251,12 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             ctx.fill();
         }
 
-        // The note the map is drawn around wears a ring, which is what picks it out of the notes
-        // around it: it is drawn as its icon is drawn beside its title, and on a dark theme that is a
-        // dark circle — the quietest thing on a map whose notes are the light ones. The ring is in
-        // the colour of the icon within it, so it is of the badge rather than something laid over it.
-        if (node.id === mapRootId) {
+        // A map root with its own `color` label keeps that fill, so a ring in the accent colour
+        // marks it.
+        if (isRoot && node.color) {
             const width = ANCHOR_RING_PX / zoomLevel;
 
-            ctx.strokeStyle = cssData.anchorIconColor;
+            ctx.strokeStyle = cssData.accentColor;
             ctx.lineWidth = width;
             ctx.beginPath();
             ctx.arc(x, y, radius + width / 2, 0, 2 * Math.PI, false);
@@ -273,7 +272,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         ctx.save();
         castLabelShadow(ctx);
         ctx.fillStyle = cssData.textColor;
-        ctx.font = labelFont;
+        ctx.font = isRoot ? `bold ${labelFont}` : labelFont;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(getLabel(node, ctx, labelFontSize), x, y + radius + labelFontSize);
@@ -333,7 +332,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             return;
         }
 
-        ctx.fillStyle = getNodeColors(node, cssData).icon;
+        ctx.fillStyle = getNodeColors(node, cssData, node.id === mapRootId).icon;
         // The pack's own font rather than one font for the map: a note may wear an icon from a pack
         // the user brought along, whose characters are numbered as the built-in one's are.
         ctx.font = `${size}px ${glyph.fontFamily}`;
@@ -488,7 +487,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
             // alpha is set for every note and not saved and restored around each, which took more
             // time than painting the note; `beginFrame()` sets it back for the rest of the frame.
             ctx.globalAlpha = getFadedAlpha(nodeFocus.get(node));
-            paintNode(node, getNodeColors(node, cssData).fill, ctx);
+            paintNode(node, getNodeColors(node, cssData, node.id === mapRootId).fill, ctx);
         })
         .onNodeHover((node) => setHoveredNode(node ?? null))
         .nodePointerAreaPaint((node, color, ctx) => {
@@ -534,7 +533,7 @@ export function setupRendering(graph: ForceGraph<NoteMapNodeObject, NoteMapLinkO
         graph.warmupTicks(0).cooldownTicks(0);
     }
 
-    const framing = setupFraming(graph, container, { note, widgetMode, notesAndRelations, hopDistances });
+    const framing = setupFraming(graph, container, { widgetMode, mapType, notesAndRelations, hopDistances });
 
 
     return {

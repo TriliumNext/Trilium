@@ -38,7 +38,12 @@ class SAttachment extends AbstractShacaEntity {
         return this.shaca.notes[this.ownerId];
     }
 
+    /** The attachment's content, empty when `shaca.canReadContent()` refuses its owner note. */
     getContent(silentNotFoundError = false) {
+        if (!this.shaca.canReadContent(this.note)) {
+            return this.hasStringContent() ? "" : new Uint8Array();
+        }
+
         const row = sql.getRow<Pick<BlobRow, "content">>(/*sql*/`SELECT content FROM blobs WHERE blobId = ?`, [this.blobId]);
 
         if (!row) {

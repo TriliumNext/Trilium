@@ -179,7 +179,7 @@ function writeNoteMaps(
         includeRelations: note.getLabels("mapIncludeRelation").map((label) => label.value),
         depth: toLinkMapDepth(note.getLabelValue("mapDepth"))
     };
-    for (const mapType of [ "tree", "link" ] as const) {
+    for (const mapType of [ "tree", "link", "rootLinks" ] as const) {
         const key = getNoteMapDataKey(mapRoot.noteId, mapType, filters);
         if (noteMaps[key]) {
             continue;

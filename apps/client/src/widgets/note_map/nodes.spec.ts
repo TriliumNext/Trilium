@@ -14,6 +14,11 @@ describe("getNodeColors", () => {
         // A note is free to ask for a colour CSS knows by name rather than by number.
         expect(getNodeColors({ color: "rebeccapurple" }, cssData).fill).toBe("rebeccapurple");
     });
+
+    it("draws the map root in the accent colour, unless it asks for a colour of its own", () => {
+        expect(getNodeColors({ color: null }, cssData, true)).toEqual({ fill: "#0076af", icon: "#ffffff" });
+        expect(getNodeColors({ color: "#ff0000" }, cssData, true)).toEqual({ fill: "#ff0000", icon: "#ffffff" });
+    });
 });
 
 describe("isNoteSquare", () => {
@@ -93,5 +98,6 @@ const cssData: CssData = {
     mutedTextColor: "#888888",
     backgroundColor: "#ffffff",
     anchorColor: "#eeeeee",
-    anchorIconColor: "#333333"
+    anchorIconColor: "#333333",
+    accentColor: "#0076af"
 };

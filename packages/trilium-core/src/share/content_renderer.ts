@@ -336,12 +336,16 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
         const templateNote = templateId && shaca.getNote(templateId);
 
         // Make sure the note type is correct
-        if (templateNote && templateNote.type === "code" && templateNote.mime === "application/x-ejs") {
+        if (templateNote && shaca.canReadContent(templateNote)
+            && templateNote.type === "code" && templateNote.mime === "application/x-ejs") {
             // EJS caches the result of this so we don't need to pre-cache
             const includer = (path: string) => {
                 const childNote = templateNote.children.find((n) => path === n.title);
                 if (!childNote) throw new Error(`Unable to find child note: ${path}.`);
                 if (childNote.type !== "code" || childNote.mime !== "application/x-ejs") throw new Error("Incorrect child note type.");
+                if (!shaca.canReadContent(childNote)) {
+                    throw new Error(`Unable to read child note: ${path}.`);
+                }
 
                 const template = childNote.getContent();
                 if (typeof template !== "string") throw new Error("Invalid template content type.");

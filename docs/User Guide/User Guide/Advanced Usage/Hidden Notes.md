@@ -28,8 +28,8 @@ Here is a brief summary of all the notes within the hidden tree:
     </thead>
     <tbody>
         <tr>
-            <td><a class="reference-link" href="#root/_hidden/_globalNoteMap">Note Map</a></td>
-            <td><p>This note is actually opened when the&nbsp;<a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a>&nbsp;feature that is accessed from the&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>.</p><p>It is possible to create any child notes in it without any additional meaning. For example, it can be used to store a list of note maps which can be linked to from other notes or <a href="../Basic%20Concepts%20and%20Features/Navigation/Bookmarks.md">bookmarked</a>.</p></td>
+            <td><a class="reference-link" href="#root/_hidden/_globalNoteMap">Global Note Map</a></td>
+            <td><p>This&nbsp;<a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a>&nbsp;note is opened by the <em>Global Note Map</em> button of the&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>.</p><p>It is possible to create any child notes in it without any additional meaning. For example, it can be used to store a list of note maps which can be linked to from other notes or <a href="../Basic%20Concepts%20and%20Features/Navigation/Bookmarks.md">bookmarked</a>.</p></td>
         </tr>
         <tr>
             <td><a class="reference-link" href="#root/_hidden/_sqlConsole">SQL Console History</a></td>

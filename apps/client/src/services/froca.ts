@@ -480,7 +480,7 @@ class FrocaImpl implements Froca {
         return this.source.getAttributeNames(type, query);
     }
 
-    getNoteMap(mapRootNoteId: string, mapType: "tree" | "link", filters: NoteMapFilters) {
+    getNoteMap(mapRootNoteId: string, mapType: "rootLinks" | "link" | "tree", filters: NoteMapFilters) {
         return this.source.getNoteMap(mapRootNoteId, mapType, filters);
     }
 

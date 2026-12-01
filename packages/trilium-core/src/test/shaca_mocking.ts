@@ -69,10 +69,7 @@ export function buildShareNote(noteDef: NoteDefinition) {
     // Handle content: an explicitly empty content is still a content, as note types that keep
     // everything in their attributes (web view) have nothing else to return.
     if (noteDef.content !== undefined) {
-        note.getContent = () => {
-            if (noteDef.isProtected) return undefined;
-            return noteDef.content;
-        };
+        Object.assign(note, { readBlob: () => noteDef.content });
     }
 
     // Handle attachments.
@@ -138,12 +135,9 @@ export function buildShareNote(noteDef: NoteDefinition) {
             ]);
         }
 
-        if (!attribute) {
-            continue;
+        if (attribute) {
+            position++;
         }
-
-        shaca.attributes[attributeId] = attribute;
-        position++;
     }
     return note;
 }

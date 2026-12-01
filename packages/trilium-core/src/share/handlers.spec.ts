@@ -6,6 +6,7 @@ import BAttribute from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import { getContext } from "../services/context.js";
 import { getCrypto } from "../services/encryption/crypto.js";
+import { getLog } from "../services/log.js";
 import noteService from "../services/notes.js";
 import scriptService from "../services/script.js";
 import SearchResult from "../services/search/search_result.js";
@@ -461,6 +462,51 @@ describe("share handlers", () => {
         expect(authorized).not.toContain("include-note-forbidden");
     });
 
+    it("leaves out the ~shareHtml snippets and ~shareTemplate the request cannot read", () => {
+        vi.spyOn(getShareProvider(), "isScriptingEnabled").mockReturnValue(true);
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+        const html = { type: "code", mime: "text/html" };
+        const ejs = { type: "code", mime: "application/x-ejs" };
+        const locked = { "#shareCredentials": "root:hunter2" };
+        buildShareTree([
+            { "id": "snippetHost", "content": "<p>host</p>", "~shareHtml": "lockedSnippet" },
+            { ...html, ...locked, id: "lockedSnippet", content: "<meta name=snippet-secret>" },
+            { "id": "protectedHost", "content": "<p>host</p>", "~shareHtml": "protectedSnippet" },
+            { ...html, id: "protectedSnippet", content: "ciphertext", isProtected: true },
+            { "id": "templateHost", "content": "<p>host</p>", "~shareTemplate": "lockedTemplate" },
+            { ...ejs, ...locked, id: "lockedTemplate", content: "<main>template secret</main>" },
+            { "id": "partHost", "content": "<p>host</p>", "~shareTemplate": "partTemplate" },
+            {
+                ...ejs,
+                id: "partTemplate",
+                content: `<main><%- include("part") %></main>`,
+                children: [ { ...ejs, ...locked, title: "part", content: "<i>part secret</i>" } ]
+            }
+        ]);
+        const page = (shareId: string, authorization?: string) => String(request(
+            "/share/:shareId",
+            { params: { shareId }, headers: authorization ? { authorization } : {} }
+        ).body);
+        const authorization = `Basic ${encodeBase64("root:hunter2")}`;
+
+        expect(page("snippetHost")).not.toContain("snippet-secret");
+        expect(page("snippetHost", authorization)).toContain("snippet-secret");
+        expect(page("protectedHost")).not.toContain("ciphertext");
+
+        for (const [ shareId, secret, authorized ] of [
+            [ "templateHost", "template secret", "<main>template secret</main>" ],
+            [ "partHost", "part secret", "<main><i>part secret</i></main>" ]
+        ]) {
+            const anonymous = page(shareId);
+            expect(anonymous).not.toContain(secret);
+            expect(anonymous).toContain("<p>host</p>");
+            expect(page(shareId, authorization)).toBe(authorized);
+        }
+        expect(logError.mock.calls.map(([ message ]) => String(message))).toStrictEqual([
+            expect.stringContaining("Unable to read child note: part.")
+        ]);
+    });
+
     it("refuses credentials that are not Basic or that the decoder rejects", () => {
         buildShareTree([
             { "id": "lockedNote", "content": "<p>classified</p>", "#shareCredentials": "root:hunter2" }
@@ -848,6 +894,8 @@ describe("share handlers", () => {
         buildNote({
             id: "mapRoot",
             type: "noteMap",
+            "~seeAlso": "mapReadable",
+            "~private": "mapLocked",
             children: [
                 { id: "mapReadable" }, { id: "mapLocked" }, { id: "mapUnshared" },
                 { id: "mapHidden", children: [ { id: "mapBelowHidden" } ] }
@@ -869,6 +917,13 @@ describe("share handlers", () => {
         const linkMap = noteMap("link",
             { excludeRelation: "imageLink", includeRelation: [ "author" ] });
         expect(JSON.parse(String(linkMap.body)).links).toEqual([]);
+        // The link map of the root follows its relations to the notes the caller can read only.
+        const rootLinks = JSON.parse(String(noteMap("rootLinks", { depth: "1" }).body));
+        expect(rootLinks.notes.map(([ noteId ]: [ string ]) => noteId).sort())
+            .toEqual([ "mapReadable", "mapRoot" ]);
+        // Counted from the notes the caller can read: the hidden note and its child, not the locked
+        // or unshared ones.
+        expect(rootLinks.noteIdToDescendantCountMap).toEqual({ mapRoot: 3, mapReadable: 0 });
         expect(noteMap("bogus").status).toBe(404);
 
         expect(readJson("/share/api/relation-map/:noteId", { params: { noteId: "relationMap" } })

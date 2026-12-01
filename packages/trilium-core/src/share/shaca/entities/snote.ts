@@ -31,6 +31,9 @@ class SNote extends AbstractShacaEntity {
     children: SNote[];
     ownedAttributes: SAttribute[];
     private __attributeCache: SAttribute[] | null;
+    /** The note's own `#shareCredentials` labels, kept out of every attribute list and cache. */
+    #credentialLabels: SAttribute[] = [];
+    #credentialCache: SAttribute[] | null = null;
     targetRelations: SAttribute[];
     attachments: SAttachment[];
 
@@ -94,7 +97,16 @@ class SNote extends AbstractShacaEntity {
         return this.getVisibleChildNotes().length > 0;
     }
 
+    /** The note's content, empty when `shaca.canReadContent()` refuses the note. */
     getContent(silentNotFoundError = false) {
+        if (!this.shaca.canReadContent(this)) {
+            return this.hasStringContent() ? "" : new Uint8Array();
+        }
+
+        return this.readBlob(silentNotFoundError);
+    }
+
+    protected readBlob(silentNotFoundError: boolean) {
         const row = sql.getRow<Pick<BlobRow, "content">>(/*sql*/`SELECT content FROM blobs WHERE blobId = ?`, [this.blobId]);
 
         if (!row) {
@@ -129,13 +141,27 @@ class SNote extends AbstractShacaEntity {
         }
 
         if (type && name) {
-            return attributeCache.filter((attr) => attr.type === type && attr.name === name && !isCredentials(attr));
+            return attributeCache.filter((attr) => attr.type === type && attr.name === name);
         } else if (type) {
-            return attributeCache.filter((attr) => attr.type === type && !isCredentials(attr));
+            return attributeCache.filter((attr) => attr.type === type);
         } else if (name) {
-            return attributeCache.filter((attr) => attr.name === name && !isCredentials(attr));
+            return attributeCache.filter((attr) => attr.name === name);
         }
-        return attributeCache.filter((attr) => !isCredentials(attr));
+        return attributeCache.slice();
+    }
+
+    /**
+     * Files `attribute` under the note: a `#shareCredentials` label among the credentials only
+     * `getCredentials()` reads, any other attribute in `ownedAttributes` and `shaca.attributes`.
+     */
+    addOwnedAttribute(attribute: SAttribute) {
+        if (isCredentials(attribute)) {
+            this.#credentialLabels.push(attribute);
+            return;
+        }
+
+        this.ownedAttributes.push(attribute);
+        this.shaca.attributes[attribute.attributeId] = attribute;
     }
 
     /**
@@ -145,7 +171,7 @@ class SNote extends AbstractShacaEntity {
      */
     getCredentials(): { value: string }[] {
         return [
-            ...this.__getAttributes([]).filter(isCredentials),
+            ...this.#getCredentialLabels([]),
             ...becca.getNote(this.noteId)?.getLabels(CREDENTIALS) ?? []
         ];
     }
@@ -198,6 +224,37 @@ class SNote extends AbstractShacaEntity {
         }
 
         return this.__attributeCache;
+    }
+
+    /** Resolves the `#shareCredentials` labels as `__getAttributes()` resolves the others. */
+    #getCredentialLabels(path: string[]): SAttribute[] {
+        if (path.includes(this.noteId)) {
+            return [];
+        }
+
+        if (!this.#credentialCache) {
+            const newPath = [ ...path, this.noteId ];
+            const labels = this.#credentialLabels.slice();
+
+            if (this.noteId !== "root") {
+                for (const parentNote of this.parents) {
+                    const parentLabels = parentNote.#getCredentialLabels(newPath);
+                    labels.push(...parentLabels.filter((label) => label.isInheritable));
+                }
+            }
+
+            for (const relation of this.getAttributes(RELATION)) {
+                const templateNote = [ "template", "inherit" ].includes(relation.name)
+                    && this.shaca.notes[relation.value];
+                if (templateNote) {
+                    labels.push(...templateNote.#getCredentialLabels(newPath));
+                }
+            }
+
+            this.#credentialCache = [ ...new Set(labels) ];
+        }
+
+        return this.#credentialCache;
     }
 
     __getInheritableAttributes(path: string[]) {

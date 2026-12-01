@@ -404,11 +404,6 @@ export type CommandMappings = {
          * at the tab and shouldn't reflow the content around it. An already docked pane stays docked.
          */
         peek?: boolean;
-        /**
-         * The id of a widget of that tab (see `RightPanelWidget`) to expand, so that an entry point
-         * aimed at one widget doesn't land on it collapsed.
-         */
-        expandWidgetId?: string;
     };
     printActiveNote: CommandData;
     exportAsPdf: CommandData;

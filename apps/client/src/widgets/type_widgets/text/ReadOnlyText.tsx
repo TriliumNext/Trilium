@@ -27,6 +27,7 @@ import { t } from "../../../services/i18n";
 import { applyNoteImageVersions } from "../../../services/image_urls";
 import { applyLinkEmbeds } from "../../../services/link_embed";
 import { trackPendingRender } from "../../../services/pending_renders";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import { formatCodeBlocks } from "../../../services/syntax_highlight";
 import { isContentRightToLeft } from "../../../utils/formatters";
@@ -77,11 +78,12 @@ export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent
     useSearchTermsConsumer(note, noteContext, ntxId);
     useScrollRailHighlights(noteContext, note.noteId, !!isVisible,
         () => readOnlyContentRef.current);
+    const html = useMemo(() => sanitizeNoteContentHtml(blob?.content ?? ""), [ blob?.content ]);
 
     return (
         <>
             <ReadOnlyTextContent
-                html={blob?.content ?? ""}
+                html={html}
                 blobId={blob?.blobId}
                 noteId={note.noteId}
                 ntxId={ntxId}

@@ -3,6 +3,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
+import NoteContext from "../../components/note_context";
 import FAttribute from "../../entities/fattribute";
 import attributes from "../../services/attributes";
 import froca from "../../services/froca";
@@ -16,6 +17,7 @@ import { loadNotesAndRelations } from "./data";
 import { computeLayout } from "./layout";
 import NoteMap, { getMapFigures } from "./NoteMap";
 import { setupRendering } from "./rendering";
+import type { NoteMapWidgetMode } from "./utils";
 
 /**
  * The data each graph built so far was given, in the order the graphs were built, the names of the
@@ -262,14 +264,163 @@ describe("NoteMap", () => {
         await settle();
         expect(signal?.aborted).toBe(false);
 
-        await setLabel(parent, "relaidMap", "mapDepth", "1");
+        await setLabel(parent, "relaidMap", "mapType", "tree");
         expect(signal?.aborted).toBe(true);
     });
 
-    it("offers no depth where it is fixed", async () => {
-        const container = await renderMap({ id: "fixedDepthMap", title: "Map", type: "noteMap" }, undefined, true);
+    it("opens a note map note on its subtree links, with the three views and without the depth", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const parent = new Component();
+        const container = await renderMap({ id: "sectionMap", title: "Map", type: "noteMap" }, parent);
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("link");
+        for (const view of [ "link-map", "subtree-links", "tree-map" ]) {
+            expect(container.querySelector(`button[aria-label^='note-map.button-${view} ']`)).not.toBeNull();
+        }
         expect(await openNoteLimitToggle(container)).toBeDefined();
-        expect(findMenuItem("note_map.depth")).toBeUndefined();
+        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+
+        // Subtree links have no depth, so a `mapDepth` label does not load them again.
+        const loads = vi.mocked(loadNotesAndRelations).mock.calls.length;
+        await setLabel(parent, "sectionMap", "mapDepth", "1");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.length).toBe(loads);
+    });
+
+    it("draws the link map of the root of a note map note, at the depth saved on that note", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
+        const container = await renderMap({
+            id: "rootLinksMap", title: "Map", type: "noteMap", "#mapType": "rootLinks", "#mapDepth": "3"
+        });
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "root", { excludeRelations: [], includeRelations: [], depth: 3 }, "rootLinks" ]);
+        await openNoteLimitToggle(container);
+        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+
+        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-subtree-links ']");
+        expect(subtreeButton?.getAttribute("aria-label")).toBe('note-map.button-subtree-links {"title":"root"}');
+        expect(container.querySelector("button[aria-label^='note-map.button-link-map ']")?.getAttribute("aria-label"))
+            .toBe('note-map.button-link-map {"title":"root","count":3}');
+        await act(async () => subtreeButton?.click());
+        expect(setLabel).toHaveBeenCalledWith("rootLinksMap", "mapType", "link");
+    });
+
+    it("offers no depth where it is fixed", async () => {
+        const container = await renderMap(
+            { id: "fixedDepthMap", title: "Map", type: "noteMap", "#mapType": "rootLinks" }, undefined, "type", true);
+        expect(await openNoteLimitToggle(container)).toBeDefined();
+        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+    });
+
+    it("opens the expanded map on the link map of the note, and switches to its tree map for the view only", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
+        const container = await renderMap({ id: "expandedMap", title: "Note" }, undefined, "expanded");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [], depth: 2 }, "rootLinks" ]);
+        await openNoteLimitToggle(container);
+        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+
+        const treeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-tree-map ']");
+        expect(treeButton?.getAttribute("aria-label")).toBe('note-map.button-tree-map {"title":"Note"}');
+        await act(async () => treeButton?.click());
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[2]).toBe("tree");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("expandedMap");
+        expect(setLabel).not.toHaveBeenCalled();
+        await openNoteLimitToggle(container);
+        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+
+        const subtreeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-subtree-links ']");
+        await act(async () => subtreeButton?.click());
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [] }, "link" ]);
+    });
+
+    it("draws a note map note again from its new parent once it is moved, and from the note its label names", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        buildNote({ id: "root", title: "root", children: [
+            { id: "parentA", title: "A", children: [ { id: "movedMap", title: "Map", type: "noteMap" } ] },
+            { id: "parentB", title: "B" },
+            { id: "parentC", title: "C" },
+            { id: "namedRoot", title: "Named" }
+        ] });
+        const note = froca.getNoteFromCache("movedMap");
+        if (!note) throw new Error("the map note was not built");
+        const noteContext = new NoteContext("movedMapContext");
+        noteContext.notePath = "root/parentA/movedMap";
+        noteContext.noteId = "movedMap";
+        noteContext.parentNoteId = "parentA";
+        const parent = new Component();
+        act(() => {
+            renderInto(
+                <ParentComponent.Provider value={parent}>
+                    <NoteMap note={note} widgetMode="type" parentRef={createRef()} noteContext={noteContext} />
+                </ParentComponent.Provider>
+            );
+        });
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("parentA");
+
+        note.parents = [ "parentB" ];
+        noteContext.notePath = "root/parentB/movedMap";
+        noteContext.parentNoteId = "parentB";
+        await act(async () => {
+            await parent.handleEvent("noteSwitched", { noteContext, notePath: noteContext.notePath });
+        });
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("parentB");
+
+        // A drag in the tree moves the note without switching its note context to the new path.
+        note.parents = [ "parentC" ];
+        const branchRow = {
+            branchId: "parentC_movedMap", noteId: "movedMap", parentNoteId: "parentC", notePosition: 10,
+            prefix: null, isExpanded: false, isDeleted: false
+        };
+        const loadResults = new LoadResults([ {
+            entityName: "branches", entityId: branchRow.branchId, entity: branchRow,
+            hash: "", isSynced: true, isErased: false
+        } ]);
+        loadResults.addBranch(branchRow.branchId, "someOtherComponent");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await settle();
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("parentC");
+
+        await setLabel(parent, "movedMap", "mapRootNoteId", "namedRoot");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("namedRoot");
+    });
+
+    it("draws the link map of the note in the sidebar, directly linked by default, without the map types", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const container = await renderMap({ id: "sidebarMap", title: "Note" }, undefined, "sidebar");
+        expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
+            .toEqual([ "sidebarMap", { excludeRelations: [], includeRelations: [], depth: 1 }, "rootLinks" ]);
+        expect(container.querySelector("button[aria-label^='note-map.button-tree-map ']")).toBeNull();
+        expect(container.querySelector("button[aria-label^='note-map.button-subtree-links ']")).toBeNull();
+    });
+
+    it("offers the linked notes from directly linked to five links away, and saves the choice", async () => {
+        vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
+        const container = await renderMap({ id: "linkedNotesMap", title: "Note" }, undefined, "expanded");
+        await openNoteLimitToggle(container);
+
+        const submenu = findMenuItem("note_map.linked-notes");
+        expect(submenu).toBeDefined();
+        await act(async () => submenu?.click());
+        await settle();
+        const choices = [ ...document.body.querySelectorAll<HTMLElement>(".dropdown-item") ]
+            .map((item) => item.textContent ?? "")
+            .filter((text) => text.startsWith("note_map.linked-notes-"));
+        expect(choices).toEqual([
+            "note_map.linked-notes-direct",
+            ...[ 2, 3, 4, 5 ].map((count) => `note_map.linked-notes-up-to {"count":${count}}`)
+        ]);
+
+        await act(async () => findMenuItem("note_map.linked-notes-direct")?.click());
+        expect(setLabel).toHaveBeenCalledWith("linkedNotesMap", "mapDepth", "1");
     });
 
     it("offers the note limit on a tree map, without the depth", async () => {
@@ -277,7 +428,7 @@ describe("NoteMap", () => {
             id: "treeMap", title: "Map", type: "noteMap", "#mapType": "tree"
         });
         expect(await openNoteLimitToggle(container)).toBeDefined();
-        expect(findMenuItem("note_map.depth")).toBeUndefined();
+        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
     });
 
     it("redraws the map in the same task that resizes its canvas", async () => {
@@ -293,7 +444,7 @@ describe("NoteMap", () => {
         vi.mocked(loadNotesAndRelations)
             .mockImplementation(async (_root, { depth }) => mapOf(depth === 1 ? 10 : 4_001));
         const parent = new Component();
-        const container = await renderMap({ id: "deepMap", title: "Map", type: "noteMap" }, parent);
+        const container = await renderMap({ id: "deepMap", title: "Note" }, parent, "expanded");
         expect(container.querySelector(".note-map-too-many-notes")).not.toBeNull();
 
         await setLabel(parent, "deepMap", "mapDepth", "1");
@@ -310,7 +461,7 @@ describe("NoteMap", () => {
         expect(graphDataCalls.at(-1)).toHaveLength(1);
 
         const linkMapButton = container.querySelector<HTMLButtonElement>(
-            "button[aria-label='note-map.button-link-map']");
+            "button[aria-label^='note-map.button-link-map ']");
         expect(linkMapButton).not.toBeNull();
         await act(async () => linkMapButton?.click());
         await settle();
@@ -330,7 +481,8 @@ function mapOf(count: number) {
 }
 
 async function renderMap(
-    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component(), depthFixed = false
+    noteDefinition: Parameters<typeof buildNote>[0], parent = new Component(), widgetMode: NoteMapWidgetMode = "type",
+    depthFixed = false
 ) {
     buildNote({ id: "root", title: "root", children: [ noteDefinition ] });
     const note = froca.getNoteFromCache(noteDefinition.id ?? "");
@@ -341,7 +493,7 @@ async function renderMap(
         container = renderInto(
             <ParentComponent.Provider value={parent}>
                 <NoteMap
-                    note={note} widgetMode="type" parentRef={parentRef} defaultRootNoteId="root"
+                    note={note} widgetMode={widgetMode} parentRef={parentRef} defaultRootNoteId="root"
                     depthFixed={depthFixed} />
             </ParentComponent.Provider>
         );
