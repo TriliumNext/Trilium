@@ -336,8 +336,10 @@ export default defineConfig(() => ({
         }
     },
     css: {
-        transformer: 'lightningcss',
-        devSourcemap: isDev
+        transformer: 'lightningcss'
+    },
+    dev: {
+        sourcemap: { css: isDev }
     },
     publicDir: join(__dirname, 'public'),
     resolve: {
