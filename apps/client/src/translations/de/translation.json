@@ -1639,7 +1639,8 @@
     "note_is_always_editable": "Die Notiz kann immer bearbeitet werden, unabhängig von ihrer Länge."
   },
   "note-map": {
-    "button-link-map": "Linkkarte",
+    "button-link-map_one": "Linkkarte",
+    "button-link-map_other": "",
     "button-tree-map": "Baumkarte"
   },
   "tree-context-menu": {
