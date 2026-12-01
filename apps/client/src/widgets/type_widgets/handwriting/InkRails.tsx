@@ -1,10 +1,12 @@
 import "./InkRails.css";
 
 import type { CSSProperties } from "preact";
-import { useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
+import { useSpacedUpdate } from "../../react/hooks/dom";
+import { useTriliumOption } from "../../react/hooks/options";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import { AUTO_COLOR, type InkTool } from "./ink_document";
 import { ERASER_MODES, type EraserMode } from "./ink_surface";
@@ -161,4 +163,64 @@ export function EraserRail({ mode, onChange }: EraserRailProps) {
             </OverlayControlGroup>
         </div>
     );
+}
+
+/**
+ * The color and the thickness of each tool, kept in the `handwritingInkSettings` option of this
+ * device. A change shows at once, and is saved at most twice a second and when the note closes.
+ */
+export function useInkSettings(): [ Record<InkTool, InkSettings>, (settings: Record<InkTool, InkSettings>) => void ] {
+    const [ saved, save ] = useTriliumOption("handwritingInkSettings");
+    const [ current, setCurrent ] = useState(saved);
+    const settings = useMemo(() => parseInkSettings(current), [ current ]);
+    const lastSaved = useRef(saved);
+    const spacedUpdate = useSpacedUpdate(() => {
+        lastSaved.current = current;
+        return save(current);
+    }, SAVE_INTERVAL);
+
+    // Takes on a value saved elsewhere, such as by another handwriting note open beside this one,
+    // but not the echo of this hook's own save, which can trail a newer change.
+    useEffect(() => {
+        if (saved === lastSaved.current) return;
+        lastSaved.current = saved;
+        setCurrent(saved);
+    }, [ saved ]);
+    useEffect(() => () => void spacedUpdate.updateNowIfNecessary(), [ spacedUpdate ]);
+
+    return [ settings, (next) => {
+        setCurrent(JSON.stringify(next));
+        spacedUpdate.scheduleUpdate();
+    } ];
+}
+
+/** How often, in milliseconds, a tool's color or thickness is saved while it keeps changing. */
+const SAVE_INTERVAL = 500;
+
+/**
+ * Reads the `handwritingInkSettings` option: the color and the thickness of each tool, with
+ * `DEFAULT_INK_SETTINGS` in place of any that is missing or unusable.
+ */
+export function parseInkSettings(raw: string): Record<InkTool, InkSettings> {
+    let saved: unknown;
+    try {
+        saved = JSON.parse(raw);
+    } catch {
+        saved = undefined;
+    }
+    const read = (tool: InkTool): InkSettings => {
+        const defaults = DEFAULT_INK_SETTINGS[tool];
+        const value = isRecord(saved) ? saved[tool] : undefined;
+        if (!isRecord(value)) return defaults;
+        const { color, size } = value;
+        return {
+            color: typeof color === "string" && color ? color : defaults.color,
+            size: typeof size === "number" && size >= MIN_SIZE && size <= MAX_SIZE ? size : defaults.size
+        };
+    };
+    return { pen: read("pen"), highlighter: read("highlighter") };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
 }

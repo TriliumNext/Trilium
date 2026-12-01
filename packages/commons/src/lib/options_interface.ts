@@ -363,6 +363,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * parts of strokes it covers, on this device.
      */
     handwritingEraserMode: "stroke" | "partial";
+    /**
+     * The color and the thickness of the pen and the highlighter of handwriting notes on this
+     * device, as JSON keyed by tool. A tool missing from it uses its default.
+     */
+    handwritingInkSettings: string;
     /** Whether the notice that explains Vim mode was shown when it was first turned on. */
     textNoteVimModeNoticeShown: boolean;
     /** Whether six more Ctrl keys of Insert mode, such as `Ctrl+V`, follow Vim. */

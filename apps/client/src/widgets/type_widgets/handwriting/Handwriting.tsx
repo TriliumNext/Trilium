@@ -35,7 +35,7 @@ import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
 import {
-    DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
+    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes, showLayerView } from "./NoteBoxLayer";
 import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
@@ -79,7 +79,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const noteLayerRef = useRef<HTMLDivElement>(null);
     const textLayerRef = useRef<HTMLDivElement>(null);
     const textMeasurerRef = useRef(new TextBoxMeasurer(() => textLayerRef.current));
-    const [ inkSettings, setInkSettings ] = useState(DEFAULT_INK_SETTINGS);
+    const [ inkSettings, setInkSettings ] = useInkSettings();
     const inkTool: InkTool | undefined = tool === "pen" || tool === "highlighter" ? tool : undefined;
     const imageInputRef = useRef<HTMLInputElement>(null);
     const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -266,7 +266,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
 
     function updateInk(changes: Partial<InkSettings>) {
         if (!inkTool) return;
-        setInkSettings((current) => ({ ...current, [inkTool]: { ...current[inkTool], ...changes } }));
+        setInkSettings({ ...inkSettings, [inkTool]: { ...inkSettings[inkTool], ...changes } });
     }
 
     /** Puts the selected strokes and images on the clipboard of `e`; `cut` removes them. */
