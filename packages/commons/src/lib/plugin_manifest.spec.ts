@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    getPluginManifestWarnings, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
     PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
@@ -43,6 +43,25 @@ describe("parsePluginManifest", () => {
         expect(parse([ { ...noteType, printable: "yes" } ])).toThrow("'printable'");
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, printable: true } ] }).noteTypes)
             .toEqual([ { ...noteType, printable: true } ]);
+        expect(parse([ { ...noteType, readOnly: 1 } ])).toThrow("'readOnly'");
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, readOnly: false } ] }).noteTypes)
+            .toEqual([ { ...noteType, readOnly: false } ]);
+    });
+
+    it("warns about a note type that does not say whether it can be read-only", () => {
+        const manifest = parsePluginManifest({
+            ...valid,
+            noteTypes: [
+                { mime: "application/x-silent", title: "Silent" },
+                { mime: "application/x-editable", title: "Editable", readOnly: false },
+                { mime: "application/x-lockable", title: "Lockable", readOnly: true }
+            ]
+        });
+        expect(getPluginManifestWarnings(manifest)).toEqual([
+            expect.stringContaining("'application/x-silent'")
+        ]);
+        expect(getPluginManifestWarnings(manifest)[0]).toContain("'readOnly'");
+        expect(getPluginManifestWarnings(parsePluginManifest(valid))).toEqual([]);
     });
 
     const resource = {
@@ -84,7 +103,7 @@ describe("parsePluginManifest", () => {
         expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
         const resourceSchema = schema.properties.resources.items;

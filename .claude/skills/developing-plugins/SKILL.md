@@ -83,6 +83,15 @@ one bundled ES module: `build` inlines every npm dependency of the plugin into i
 }
 ```
 
+- **Read-only.** `"readOnly": true` on a manifest note type says that its notes honour `#readOnly`.
+  `isPluginNoteTypeReadOnlyCapable(mime)` (client `plugins.ts`) reads it, and both gates ask it:
+  `NoteContext.isReadOnlyIfKnown()`, which shows the badge and the menu entry that unlock the
+  note, and `useEffectiveReadOnly()`, which the host editors (`SvgSplitEditor`, `SplitEditor`,
+  `useNoteContent()`) read. Without it a plugin note is always editable and ignores the label,
+  as a lock that a note type ignores, or a lock with no badge to open it, are both worse. Auto
+  read-only by size does not apply to plugin notes. The field is optional so installed plugins
+  keep loading; `lint` warns about a note type that leaves it out (`getPluginManifestWarnings()`
+  in `plugin_manifest.ts`, which the CLI prints without failing).
 - `id` allows only lowercase letters, digits and underscores, because it becomes part of a note
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
@@ -178,9 +187,8 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   be async; `preview` is SVG markup saved as `NOTE_TYPE_IMAGE_ATTACHMENTS.plugin` in the same
   save, so the note gets the preview that `SvgSplitEditor` would give it. It returns
   `{ scheduleSave(), readOnly }`; `scheduleSave()` does nothing on a read-only note.
-  `readOnly` follows `#readOnly` and the badge that unlocks the note for the view: `plugin` is in
-  `READ_ONLY_CAPABLE_TYPES` (`note_context.ts`), without which the note is read-only with no
-  badge to unlock it. Auto read-only by size does not apply to plugin notes.
+  `readOnly` follows `#readOnly` and the badge that unlocks the note for the view, where the
+  manifest marks the note type `readOnly` (see "Read-only").
 - The draw.io sample loads with `{ action: "load", xml, autosave: 1, readOnly }` (again on a
   change from elsewhere, and when `readOnly` changes) and keeps the XML of each `autosave`
   message as the content. The picture comes from `{ action: "export", format: "svg", asText:

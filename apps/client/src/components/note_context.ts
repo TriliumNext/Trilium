@@ -11,6 +11,7 @@ import {
 import options from "../services/options.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
+import { isPluginNoteTypeReadOnlyCapable } from "../services/plugins.js";
 import { shouldRedirectPinnedNavigation } from "../services/tab_pinning.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
@@ -50,8 +51,7 @@ const READ_ONLY_CAPABLE_TYPES: string[] = [
     "spreadsheet",
     "noteMap",
     "relationMap",
-    "render",
-    "plugin"
+    "render"
 ];
 
 /**
@@ -460,7 +460,8 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         const isPdf = this.note.type === "file" && this.note.mime === "application/pdf";
         const isReadOnlyCapableCollection = this.note.type === "book"
             && READ_ONLY_CAPABLE_VIEW_TYPES.includes(this.note.getLabelValue("viewType") ?? "");
-        if (!isPdf && !isReadOnlyCapableCollection
+        const isReadOnlyCapablePlugin = this.note.type === "plugin" && isPluginNoteTypeReadOnlyCapable(this.note.mime);
+        if (!isPdf && !isReadOnlyCapableCollection && !isReadOnlyCapablePlugin
                 && !READ_ONLY_CAPABLE_TYPES.includes(this.note.type)) {
             return false;
         }

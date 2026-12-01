@@ -79,6 +79,12 @@ export interface PluginNoteTypeManifest {
      * type saves of the note.
      */
     printable?: boolean;
+    /**
+     * Whether a note of this type honours `#readOnly`, which also shows the read-only badge that
+     * unlocks the note for the view. A note type that leaves it out is always editable, and
+     * `trilium-plugin lint` warns about it.
+     */
+    readOnly?: boolean;
 }
 
 /** An installed plugin, as `GET /api/plugins` lists it. */
@@ -178,6 +184,20 @@ function parseResources(value: unknown): PluginResourceManifest[] {
     return resources;
 }
 
+/**
+ * What a valid manifest leaves out that its author most likely meant to give, for
+ * `trilium-plugin lint`. Leaving it out is not an error, so that installed plugins keep loading.
+ */
+export function getPluginManifestWarnings(manifest: PluginManifest): string[] {
+    const warnings: string[] = [];
+    for (const { mime, readOnly } of manifest.noteTypes ?? []) {
+        if (readOnly === undefined) {
+            warnings.push(`The note type '${mime}' does not set 'readOnly', so its notes ignore #readOnly. Set it to true if the note type honours it, or to false.`);
+        }
+    }
+    return warnings;
+}
+
 function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
     if (!Array.isArray(value)) {
         throw new Error("The plugin manifest needs 'noteTypes' to be a list.");
@@ -185,7 +205,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, printable, readOnly } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -201,7 +221,13 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         if (printable !== undefined && typeof printable !== "boolean") {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'printable' to be true or false.`);
         }
-        noteTypes.push({ mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }) });
+        if (readOnly !== undefined && typeof readOnly !== "boolean") {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'readOnly' to be true or false.`);
+        }
+        noteTypes.push({
+            mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
+            ...(readOnly !== undefined && { readOnly })
+        });
     }
     return noteTypes;
 }

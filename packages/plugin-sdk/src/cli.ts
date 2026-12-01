@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { getPluginManifestWarnings } from "@triliumnext/commons/src/lib/plugin_manifest.ts";
+
 import { bundle, readManifest } from "./bundle.ts";
 
 const USAGE = `Usage: trilium-plugin <command> [plugin directory]
@@ -143,5 +145,11 @@ function lint() {
             process.exit(status ?? 1);
         }
     }
-    console.log(`${manifest.id} ${manifest.version}: no problems found.`);
+    const warnings = getPluginManifestWarnings(manifest);
+    for (const warning of warnings) {
+        console.warn(`Warning: ${warning}`);
+    }
+    console.log(warnings.length
+        ? `${manifest.id} ${manifest.version}: ${warnings.length} warning(s).`
+        : `${manifest.id} ${manifest.version}: no problems found.`);
 }

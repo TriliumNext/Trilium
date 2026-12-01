@@ -54,6 +54,10 @@
                     "printable": {
                         "description": "Whether a note of this type can be printed and exported as PDF. It prints what the 'print' export of the entry script draws for this MIME type, or else the picture that the note type saves of the note.",
                         "type": "boolean"
+                    },
+                    "readOnly": {
+                        "description": "Whether a note of this type honours #readOnly, which also shows the read-only badge that unlocks the note for the view. A note type that leaves it out is always editable, and 'trilium-plugin lint' warns about it.",
+                        "type": "boolean"
                     }
                 }
             }

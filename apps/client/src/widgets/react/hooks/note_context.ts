@@ -10,6 +10,7 @@ import type { NoteContextDataMap } from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import type { ViewScope } from "../../../services/link";
 import options from "../../../services/options";
+import { isPluginNoteTypeReadOnlyCapable } from "../../../services/plugins";
 import protected_session_holder from "../../../services/protected_session_holder";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import type { ReactWrappedWidget } from "../../basic_widget";
@@ -207,7 +208,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
  * Synchronous effective read-only state for widgets that honor the `#readOnly` label
  * (mermaid, canvas, mind map, spreadsheet). Combines the label with the temporary
  * "enable editing" toggle (driven by `readOnlyTemporarilyDisabled`) so clicking the
- * read-only badge unlocks the widget.
+ * read-only badge unlocks the widget. A plugin note honours the label only where its manifest
+ * marks the note type `readOnly`, as it shows no badge otherwise.
  */
 export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext: NoteContext | undefined) {
     const [ readOnlyLabel ] = useNoteLabelBoolean(note, "readOnly");
@@ -223,6 +225,7 @@ export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext
         }
     });
 
+    if (note?.type === "plugin" && !isPluginNoteTypeReadOnlyCapable(note.mime)) return false;
     return readOnlyLabel && !tempDisabled;
 }
 
