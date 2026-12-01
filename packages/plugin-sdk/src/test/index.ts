@@ -15,6 +15,7 @@ import { type APIRequestContext, expect, type FrameLocator, type Locator, type P
 import {
     parsePluginManifest, PLUGIN_MANIFEST_FILE, type PluginManifest
 } from "@triliumnext/commons/src/lib/plugin_manifest.ts";
+import type { PluginOptionScope, PluginOptionValues } from "@triliumnext/commons/src/lib/plugin_options.ts";
 
 export { expect };
 export type { Locator, Page };
@@ -145,7 +146,10 @@ export class Trilium {
                     // Refused, as it should be.
                 }
             };
-            attempt("storage", () => localStorage.length);
+            // The storage of the origin. A page can put an object of its own in place of
+            // `localStorage`, as the draw.io editor does, which keeps nothing in the origin.
+            attempt("storage", () => (
+                localStorage instanceof Storage ? localStorage.length : indexedDB.open(marker)));
             attempt("cookie", () => document.cookie);
             attempt("page", () => window.top?.document.title);
 
@@ -251,6 +255,32 @@ export class Trilium {
         await this.page.keyboard.press("ControlOrMeta+a");
         await this.page.keyboard.press("Delete");
         await this.page.keyboard.insertText(text);
+    }
+
+    /** The options of the plugin, as the server holds them. */
+    async pluginOptions() {
+        const response = await this.request.get(`/api/plugins/${this.manifest.id}/options`);
+        expect(response.status()).toBe(200);
+        return await response.json() as PluginOptionValues;
+    }
+
+    /**
+     * Writes an option of the plugin, as `usePluginOptions()` does. An empty value removes it.
+     * The specs share one instance, so a spec that changes a setting can put it back.
+     */
+    async setPluginOption(scope: PluginOptionScope, key: string, value: string) {
+        const path = `api/plugins/${this.manifest.id}/options/${scope}/${encodeURIComponent(key)}`;
+        // The internal API wants the CSRF token of the page, which it reads from `glob`.
+        const status = await this.page.evaluate(async ({ path, value }) => {
+            const { csrfToken } = (window as unknown as { glob: { csrfToken: string } }).glob;
+            const response = await fetch(path, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+                body: JSON.stringify({ value })
+            });
+            return response.status;
+        }, { path, value });
+        expect(status).toBe(204);
     }
 
     /** The content of the note as the server holds it. */

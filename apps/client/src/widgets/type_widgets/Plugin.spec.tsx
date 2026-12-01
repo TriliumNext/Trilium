@@ -414,6 +414,65 @@ describe("Plugin type widget", () => {
         port.close();
     });
 
+    it("reads and writes the options of a sandboxed plugin for its frame, once it asks", async () => {
+        const mime = "application/x-boxed";
+        const plugin = { manifest: { id: "boxed", name: "Boxed", sandbox: true }, entryAttachmentId: "e1" };
+        getSandboxedPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("export const noteTypes = {};");
+        const stored = { synced: { ".drawio-config": "{}" }, local: { zoom: "2" } };
+        const get = vi.spyOn(server, "get").mockImplementation(async () => structuredClone(stored));
+        const put = vi.spyOn(server, "put").mockImplementation(async (url: string) => {
+            if (url.endsWith("/refused")) throw new Error("The key is too long.");
+        });
+        const host = new Component();
+        await act(async () => render((
+            <ParentComponent.Provider value={host}>
+                <Plugin {...props({ noteId: "n1", title: "Box", type: "plugin", mime, getAttachments: async () => [] } as unknown as Partial<FNote>)} />
+            </ParentComponent.Provider>
+        ), container));
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+        const pluginWindow = { postMessage: vi.fn() };
+        Object.defineProperty(frame, "contentWindow", { value: [ pluginWindow ], configurable: true });
+        await act(async () => void frame.dispatchEvent(new Event("load")));
+        const [ init, , [ port ] ] = pluginWindow.postMessage.mock.calls[0] as [ Record<string, any>, string, MessagePort[] ];
+        const received: Record<string, any>[] = [];
+        port.onmessage = ({ data }) => received.push(data);
+        const known = () => received.findLast((message) => message.type === "state" && "options" in message.state)?.state.options
+            ?? init.state.options;
+        const sendFromFrame = (message: object) => act(async () => {
+            port.postMessage(message);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+
+        // Nothing is fetched for a plugin that never reads its options.
+        expect(init.state.options).toEqual({});
+        expect(get).not.toHaveBeenCalledWith("plugins/boxed/options");
+
+        await sendFromFrame({ type: "watchOptions", scope: "synced" });
+        await vi.waitFor(() => expect(known()).toEqual({ synced: { ".drawio-config": "{}" } }));
+        // A scope that does not exist is ignored: nothing more is fetched or told.
+        const fetches = () => get.mock.calls.filter(([ url ]) => url === "plugins/boxed/options").length;
+        expect(fetches()).toBe(1);
+        await sendFromFrame({ type: "watchOptions", scope: "shared" });
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(fetches()).toBe(1);
+        expect(Object.keys(known())).toEqual([ "synced" ]);
+
+        await sendFromFrame({ type: "setOption", id: 3, scope: "synced", key: "ui", value: "min" });
+        expect(put).toHaveBeenCalledWith("plugins/boxed/options/synced/ui", { value: "min" });
+        await vi.waitFor(() => expect(received).toContainEqual({ type: "optionSet", id: 3 }));
+        await vi.waitFor(() => expect(known()).toEqual({ synced: { ".drawio-config": "{}", ui: "min" } }));
+
+        // A write that fails, and one to a scope that the frame does not read, answer with why.
+        await sendFromFrame({ type: "setOption", id: 4, scope: "synced", key: "refused", value: "x" });
+        await vi.waitFor(() => expect(received).toContainEqual({ type: "optionSet", id: 4, error: "The key is too long." }));
+        await sendFromFrame({ type: "setOption", id: 5, scope: "local", key: "zoom", value: "3" });
+        await vi.waitFor(() => expect(received).toContainEqual(expect.objectContaining({ type: "optionSet", id: 5, error: expect.stringContaining("local") })));
+        expect(put).toHaveBeenCalledTimes(2);
+        port.close();
+    });
+
     it("makes the frame of a sandboxed plugin the preview of the split editor, and asks it for each picture", async () => {
         const mime = "application/x-sheet";
         const plugin = {

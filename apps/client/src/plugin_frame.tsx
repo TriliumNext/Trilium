@@ -28,6 +28,8 @@ export interface FrameState {
     preview: { status: ui.NotePreview["status"], picture?: Blob };
     /** The resources of the manifest, by ID. */
     resources: Record<string, Pick<ui.PluginResource, "status" | "url" | "size">>;
+    /** The options of the plugin in each scope that it reads, once they have loaded. */
+    options: Partial<Record<ui.PluginOptionScope, Record<string, string>>>;
     /** The custom properties of the theme, as CSS declarations. */
     themeVariables: string;
 }
@@ -48,6 +50,8 @@ export type HostMessage =
     | { type: "content", content: string }
     | { type: "getContent", id: number }
     | { type: "downloaded", id: number, installed: boolean }
+    /** Answers {@link FrameMessage} `setOption`, with why the option could not be written. */
+    | { type: "optionSet", id: number, error?: string }
     /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
     | { type: "draw", id: number, content: string }
     /** Asks for the tokens of the source, by the `highlight` of the split editor, which `tokens` answers. */
@@ -65,6 +69,9 @@ export type FrameMessage =
     | { type: "scheduleSave" }
     | { type: "content", id: number, toSave?: ui.NoteContentToSave }
     | { type: "download", id: number, resourceId: string }
+    /** Asks the page to read the options of the plugin in a scope, and to keep them up to date. */
+    | { type: "watchOptions", scope: ui.PluginOptionScope }
+    | { type: "setOption", id: number, scope: ui.PluginOptionScope, key: string, value: string }
     | { type: "splitEditor", options: SplitEditorOptions }
     /**
      * The picture that the split editor drew, as SVG markup, or why it could not. Neither is
@@ -91,6 +98,7 @@ let isDrawing = false;
 
 let nextRequestId = 0;
 const downloads = new Map<number, (installed: boolean) => void>();
+const optionWrites = new Map<number, { resolve(): void, reject(error: Error): void }>();
 
 const themeStyle = document.createElement("style");
 
@@ -146,6 +154,13 @@ async function receive(message: HostMessage) {
             downloads.get(message.id)?.(message.installed);
             downloads.delete(message.id);
             break;
+        case "optionSet": {
+            const write = optionWrites.get(message.id);
+            optionWrites.delete(message.id);
+            if (message.error === undefined) write?.resolve();
+            else write?.reject(new Error(message.error));
+            break;
+        }
         case "draw":
             // Only the latest content is worth drawing.
             if (waitingDraw) send({ type: "drawn", id: waitingDraw.id });
@@ -343,8 +358,21 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     return <div className="tn-split-preview" ref={elementRef} />;
 }
 
-function usePluginOptions(): ui.PluginOptions {
-    throw new Error("A sandboxed plugin cannot read or write its options yet.");
+function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
+    useEffect(() => send({ type: "watchOptions", scope }), [ scope ]);
+    const values = useFrameValue(() => state.options?.[scope]);
+
+    return useMemo(() => ({
+        status: values ? "ready" : "loading",
+        values: values ?? {},
+        set(key: string, value: string) {
+            const id = nextRequestId++;
+            return new Promise<void>((resolve, reject) => {
+                optionWrites.set(id, { resolve, reject });
+                send({ type: "setOption", id, scope, key, value });
+            });
+        }
+    }), [ scope, values ]);
 }
 
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */

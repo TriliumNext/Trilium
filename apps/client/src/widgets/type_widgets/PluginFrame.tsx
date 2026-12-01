@@ -1,10 +1,11 @@
 import "./PluginFrame.css";
 
 import type CodeMirror from "@triliumnext/codemirror";
-import type { InstalledPlugin } from "@triliumnext/commons";
+import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
-import type { PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
+import type { PluginOptions, PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -281,8 +282,37 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     }, []);
     useFrameState("resources", resources);
 
+    // The scopes of options that the plugin reads, which are fetched only once it asks.
+    const [ optionScopes, setOptionScopes ] = useState<PluginOptionScope[]>([]);
+    const optionHandles = useRef(new Map<PluginOptionScope, PluginOptions>());
+    const [ options, setOptions ] = useState<FrameState["options"]>({});
+    const reportOptions = useCallback((scope: PluginOptionScope, handle: PluginOptions) => {
+        optionHandles.current.set(scope, handle);
+        const values = handle.status === "ready" ? handle.values : undefined;
+        setOptions((known) => ({ ...known, [scope]: values }));
+    }, []);
+    useFrameState("options", options);
+
     const receive = useCallback(async (message: FrameMessage) => {
         switch (message.type) {
+            case "watchOptions":
+                if (!isPluginOptionScope(message.scope)) break;
+                setOptionScopes((known) => (
+                    known.includes(message.scope) ? known : [ ...known, message.scope ]));
+                break;
+            case "setOption": {
+                const { id, scope, key, value } = message;
+                const handle = isPluginOptionScope(scope) ? optionHandles.current.get(scope) : null;
+                try {
+                    if (!handle) throw new Error(`No options are read in the scope '${scope}'.`);
+                    await handle.set(key, value);
+                    post({ type: "optionSet", id });
+                } catch (e) {
+                    const error = e instanceof Error ? e.message : String(e);
+                    post({ type: "optionSet", id, error });
+                }
+                break;
+            }
             case "failed":
                 console.error(`The sandboxed plugin '${manifest.id}' failed`, message.message);
                 setFailure({ message: message.message, noteId: message.noteId });
@@ -326,6 +356,9 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     const element = (
         <>
             {(manifest.resources ?? []).map(({ id }) => <ResourceLink key={id} id={id} report={reportResource} />)}
+            {optionScopes.map((scope) => (
+                <OptionsLink key={scope} scope={scope} report={reportOptions} />
+            ))}
             {isFailureShown && <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime: note.mime, message: failure.message })} />}
             {frameDocument && (
                 <iframe
@@ -349,6 +382,19 @@ const FRAME_SANDBOX = "allow-scripts allow-downloads";
 function ResourceLink({ id, report }: { id: string, report: (id: string, resource: PluginResource) => void }) {
     const resource = pluginUi.useResource(id);
     useEffect(() => report(id, resource), [ id, resource, report ]);
+    return null;
+}
+
+/**
+ * Follows the options of the plugin in one scope, which the frame cannot read or write itself.
+ * They are the options of the plugin of the note, so a frame reaches no other plugin's.
+ */
+function OptionsLink({ scope, report }: {
+    scope: PluginOptionScope,
+    report: (scope: PluginOptionScope, handle: PluginOptions) => void
+}) {
+    const handle = pluginUi.usePluginOptions(scope);
+    useEffect(() => report(scope, handle), [ scope, handle, report ]);
     return null;
 }
 
