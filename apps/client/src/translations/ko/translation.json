@@ -1426,7 +1426,6 @@
     "show-anyway": "맵 표시",
     "expand": "맵 펼치기",
     "fit-to-view": "화면에 맞추기",
-    "depth": "깊이",
     "layout-progress": "노트 배치 중 ({{percent}}%)",
     "technical_info_drawing": "맵 그리기: {{time}} ms",
     "technical_info_notes": "노트: {{count}}",
@@ -1435,9 +1434,7 @@
     "always-show": "항상 표시",
     "always-show-title": "노트 수에 관계없이, 이 노트의 맵을 항상 표시합니다.",
     "note-limit": "노트 수 제한",
-    "note-limit-description": "4,000개를 초과하는 노트의 맵은 애플리케이션 속도를 저하시킬 수 있으므로, 그리기 전에 확인을 요청합니다.",
-    "depth-level_one": "{{count}} link away",
-    "depth-level_other": "{{count}}개 링크 거리"
+    "note-limit-description": "4,000개를 초과하는 노트의 맵은 애플리케이션 속도를 저하시킬 수 있으므로, 그리기 전에 확인을 요청합니다."
   },
   "note_paths": {
     "title": "노트 경로",
