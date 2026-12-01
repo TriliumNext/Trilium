@@ -4,7 +4,6 @@ import {
 } from "@triliumnext/commons/src/lib/notifications.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import type FBlob from "../../../entities/fblob";
 import { t } from "../../../services/i18n";
 import {
     defaultSoundUrl, getCustomSoundUrl, resetCustomSound, uploadCustomSound
@@ -40,15 +39,20 @@ export default function NotificationSettings() {
 function AlertSettings() {
     const [ isSoundEnabled, setIsSoundEnabled ] = useTriliumOptionBool("notificationSoundEnabled");
     const customSound = useCustomSound();
+    // Whether the last upload or reset set a custom sound, until froca brings the change.
+    const [ requested, setRequested ] = useState<boolean>();
+    const isCustomSoundSet = requested ?? !!customSound;
     const [ shakes, setShakes ] = useState(0);
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
+    useEffect(() => setRequested(undefined), [ customSound ]);
     useEffect(() => () => audioRef.current?.pause(), []);
 
     function ring() {
         setShakes((count) => count + 1);
         audioRef.current?.pause();
-        const url = customSound ? getCustomSoundUrl(customSound.blobId) : defaultSoundUrl;
+        // `customSound` is null until froca loads an uploaded sound, so the URL has no version.
+        const url = isCustomSoundSet ? getCustomSoundUrl(customSound?.blobId) : defaultSoundUrl;
         const audio = new Audio(url);
         audioRef.current = audio;
         audio.play().catch((e: unknown) => {
@@ -73,7 +77,9 @@ function AlertSettings() {
                     />
                 )}
                 subSectionsVisible={isSoundEnabled}
-                subSections={<CustomSoundSection stored={customSound} />}
+                subSections={
+                    <CustomSoundSection isSet={isCustomSoundSet} onChange={setRequested} />
+                }
             >
                 <FormToggle currentValue={isSoundEnabled} onChange={setIsSoundEnabled} />
             </OptionCardSection>
@@ -82,20 +88,19 @@ function AlertSettings() {
 }
 
 /** "Browse..." while no custom sound is set, "Reset to default" once one is. */
-function CustomSoundSection({ stored }: { stored: FBlob | null }) {
-    // What the last request here made of the sound, until froca brings the change.
-    const [ requested, setRequested ] = useState<boolean>();
+function CustomSoundSection({ isSet, onChange }: {
+    isSet: boolean;
+    /** Called with whether a custom sound is set after an upload or a reset succeeds. */
+    onChange: (isSet: boolean) => void;
+}) {
     const [ isBusy, setIsBusy ] = useState(false);
-    const isSet = requested ?? !!stored;
     const maxSize = formatSize(NOTIFICATION_SOUND_MAX_BYTES);
-
-    useEffect(() => setRequested(undefined), [ stored ]);
 
     async function change(request: () => Promise<void>, isSetAfter: boolean) {
         setIsBusy(true);
         try {
             await request();
-            setRequested(isSetAfter);
+            onChange(isSetAfter);
         } catch (e) {
             toast.showError(getFailureMessage(e, isSetAfter, maxSize));
         } finally {

@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../../../services/notification_sound", () => ({
     defaultSoundUrl: "notification-sound.mp3",
-    getCustomSoundUrl: (version?: string) => `api/notifications/sound?v=${version}`,
+    getCustomSoundUrl: (version?: string) =>
+        `api/notifications/sound${version ? `?v=${version}` : ""}`,
     uploadCustomSound: mocks.upload,
     resetCustomSound: mocks.reset
 }));
@@ -205,6 +206,20 @@ describe("the alerts card", () => {
         await act(async () => button(page, "reset-notification-sound-button")?.click());
         expect(mocks.reset).toHaveBeenCalled();
         expect(button(page, "browse-notification-sound-button")).not.toBeNull();
+    });
+
+    it("plays the sound of the last upload or reset before froca brings the change", async () => {
+        const unset = await open();
+        await pick(unset, new File([ "ID3" ], "chime.mp3", { type: "audio/mpeg" }));
+        await act(async () => testButton(unset).click());
+
+        withCustomSound("ID3");
+        const set = await open();
+        await act(async () => button(set, "reset-notification-sound-button")?.click());
+        await act(async () => testButton(set).click());
+
+        expect(FakeAudio.instances.map(({ src }) => src))
+            .toEqual([ "api/notifications/sound", "notification-sound.mp3" ]);
     });
 
     it("says when the sound does not play, and not when a press interrupts it", async () => {

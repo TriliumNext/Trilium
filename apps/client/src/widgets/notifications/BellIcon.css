@@ -9,7 +9,6 @@
     width: 1em;
     height: 1em;
     fill: currentColor;
-    /* The shake swings the slash of the silent bell past the box. */
     overflow: visible;
 
     .bell-icon-fill {
@@ -35,6 +34,10 @@
 
         path {
             animation: bell-icon-segment 1500ms linear infinite;
+
+            @media (prefers-reduced-motion: reduce) {
+                animation: none;
+            }
         }
     }
 
@@ -45,7 +48,6 @@
     }
 
     .bell-icon-clapper {
-        /* At each turn the clapper is 12° from the bell and touches the rim. */
         --bell-icon-swing-angle: -4deg;
     }
 
