@@ -224,7 +224,7 @@ export default function Menu<T>({ id, className, anchor, placement, bottomSheet,
     applyHoverRef.current = applyHover;
     const hoverSubmenu = (level: number, rowId?: string, anchor?: HTMLElement) => {
         const standing = open[level];
-        if (!standing || standing.id === rowId || !isInView(standing, shownSubmenus)) {
+        if (!standing || standing.id === rowId || (rowId && anchor) || !isInView(standing, shownSubmenus)) {
             dropHeldChange();
             applyHover(level, rowId, anchor);
             return;
