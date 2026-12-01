@@ -6,24 +6,23 @@
  * `transient-notifications` message, at most one in 300 ms.
  */
 import {
-    type NotificationContent,
     TRANSIENT_NOTIFICATION_EXPIRY_MS,
     TRANSIENT_NOTIFICATION_LIMIT,
     TRANSIENT_NOTIFICATION_PRODUCER_LIMIT,
     type TransientNotification
 } from "@triliumnext/commons";
-
-import { randomString } from "../utils/index.js";
 import {
     checkTransientInput,
-    compactContent,
-    formatUtcDateTime,
+    type HeldTransientNotification,
     isReservedName,
     isToken,
     makeTextPrivate,
-    NotificationError,
-    type PrivateText
-} from "./model.js";
+    splitTransientText,
+    toTransientView
+} from "@triliumnext/commons/src/lib/notification_rules.js";
+
+import { randomString } from "../utils/index.js";
+import { formatUtcDateTime, NotificationError } from "./model.js";
 import type { NotificationTransport } from "./service.js";
 
 /** At most one `transient-notifications` message goes out in this time. */
@@ -50,15 +49,9 @@ export interface TransientDependencies {
     isProtectedSessionOpen(): boolean;
 }
 
-interface TransientEntry {
-    id: string;
+interface TransientEntry extends Omit<HeldTransientNotification, "producer"> {
     token: string;
     producer: TransientProducer;
-    createdAt: string;
-    noteId: string | null;
-    content: NotificationContent;
-    privateText: PrivateText;
-    isSensitive: boolean;
     expiresAtMs: number | null;
 }
 
@@ -91,6 +84,9 @@ export default class TransientNotifications {
             throw new NotificationError("reserved-name");
         }
         const checked = checkTransientInput(input, producer.isBuiltIn);
+        if (typeof checked === "string") {
+            throw new NotificationError(checked);
+        }
 
         const nowMs = Date.now();
         this.sweep(nowMs);
@@ -105,18 +101,13 @@ export default class TransientNotifications {
         const owner = existing?.producer ?? producer;
         const isSensitive = !!existing?.isSensitive || checked.isNamedSensitive
             || (checked.noteId !== null && this.dependencies.isNoteSensitive(checked.noteId));
-        // Root text that comes without private text is not trusted for a sensitive one.
-        const made = isSensitive && !checked.privateText
-            ? makeTextPrivate(checked.content)
-            : { content: checked.content, text: {} };
         const entry: TransientEntry = {
             id,
             token: existing?.token ?? token ?? randomString(TOKEN_LENGTH),
             producer: owner,
             createdAt: existing?.createdAt ?? formatUtcDateTime(nowMs),
             noteId: checked.noteId,
-            content: made.content,
-            privateText: checked.privateText ?? made.text,
+            ...splitTransientText(checked, isSensitive),
             isSensitive,
             expiresAtMs: owner.expires ? nowMs + TRANSIENT_NOTIFICATION_EXPIRY_MS : null
         };
@@ -286,25 +277,5 @@ function isOwnerToken(value: unknown): value is string {
 
 /** A transient notification as the clients get it, its private text in a protected session. */
 function toView(entry: TransientEntry, isSessionOpen: boolean): TransientNotification {
-    const { v: _version, ...fields } = compactContent(entry.content);
-    const view: TransientNotification = {
-        id: entry.id,
-        type: "transient",
-        producer: entry.producer.name,
-        createdAt: entry.createdAt,
-        ...fields
-    };
-    if (entry.noteId !== null) {
-        view.noteId = entry.noteId;
-    }
-    if (entry.isSensitive) {
-        view.sensitive = true;
-        if (isSessionOpen && entry.privateText.title) {
-            view.protectedTitle = entry.privateText.title;
-        }
-        if (isSessionOpen && entry.privateText.description) {
-            view.protectedDescription = entry.privateText.description;
-        }
-    }
-    return view;
+    return toTransientView({ ...entry, producer: entry.producer.name }, isSessionOpen);
 }

@@ -7,7 +7,7 @@ description: Use when code or a script raises, changes, reads or dismisses notif
 
 The bell and its panel show notifications. A **stored notification** is a synced row that every
 device shows. A **transient notification** is a progress card that lives in the memory of one
-backend. A **channel** forwards `high` notifications outside Trilium.
+backend, or of one window. A **channel** forwards `high` notifications outside Trilium.
 
 This skill is the consumer side: how a built-in feature, client code or a script raises, changes,
 reads and dismisses notifications, gives them buttons, shows progress, and how to write a custom
@@ -32,7 +32,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `category` | `general`, `reminder`, `security` or `softwareUpdate`. A raise in a category that the user turned off stores nothing. |
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
 | producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), or `client`. Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names and the built-in handlers. |
-| transient | A progress card of one backend. Never stored, never synced. |
+| transient | A progress card, never stored, never synced. In the `shared` scope the backend keeps it and all its windows show it; in the `window` scope one window keeps and shows it. |
 | channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 
 ## Pick the surface
@@ -43,7 +43,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | A backend script | `api.notifications` | [producers](references/producers.md) |
 | A frontend script | `api.notifications`, with `registerActionHandler()` | [producers](references/producers.md), [action handlers](references/action-handlers.md) |
 | Client UI | `notificationStore` and the hooks of `widgets/react/hooks/notifications.ts` | [producers](references/producers.md) |
-| Progress of an operation | `createTransientNotification()` | [transient notifications](references/transient-notifications.md) |
+| Progress of an operation | `createTransientNotification()`, with `{ scope: "window" }` for one window only | [transient notifications](references/transient-notifications.md) |
 | Buttons on a notification | `actions`, `handler` and a registered handler | [action handlers](references/action-handlers.md) |
 | A notification about a protected note | `noteId`, `protectedTitle`, `sensitive` | [sensitive notifications](references/sensitive-notifications.md) |
 | Forwarding with a script | a code note with `#notificationChannel` | [channel scripts](references/channel-scripts.md) |
@@ -62,8 +62,9 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 - [references/sensitive-notifications.md](references/sensitive-notifications.md): what makes a
   notification sensitive, what stays public, the private text and the protected session, what a
   card and a channel show.
-- [references/transient-notifications.md](references/transient-notifications.md): the handle, its
-  limits and lifetime, and how a backend handle and a frontend handle differ on a refusal.
+- [references/transient-notifications.md](references/transient-notifications.md): the two scopes,
+  the handle, its limits and lifetime, and how a backend handle and the frontend handles differ on
+  a refusal.
 - [references/action-handlers.md](references/action-handlers.md): when buttons show, registering
   a handler, the default action, results, built-in handlers.
 - [references/channel-scripts.md](references/channel-scripts.md): writing a backend or a frontend
@@ -105,7 +106,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
    ([action handlers](references/action-handlers.md))
 8. **A backend script's methods return promises but act at once**, and a refusal rejects, so add
    `.catch()`. Its transient handle throws synchronously instead. A frontend transient handle never
-   throws, and keeps a refused value, so every later send fails until a setter replaces it.
+   throws, and keeps a refused value, so every later change fails until a setter replaces it.
    ([transient notifications](references/transient-notifications.md))
 9. **A frontend channel runs once per browser profile on every device**, never retries, and skips a
    delivery while no window is open. Make the receiver ignore repeats of `api.notification.key`.
@@ -131,7 +132,8 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `packages/commons/src/lib/script_api.ts` | the `Script*` types of the script API reference, drift-guarded against the above |
 | `packages/trilium-core/src/services/notifications/index.ts` | `getNotificationService()`, the built-in notices |
 | `packages/trilium-core/src/services/notifications/service.ts` | raises, updates, dismissals, budgets, alerts, housekeeping |
-| `packages/trilium-core/src/services/notifications/model.ts` | the checks (`checkInput()`, `checkPatch()`, `checkTransientInput()`), `NotificationError` |
+| `packages/commons/src/lib/notification_rules.ts` | the rules that a backend and a window share: the checks of fields, `makeTextPrivate()`, and `checkTransientInput()`, `readTransientScope()`, `splitTransientText()` and `toTransientView()` of transient notifications |
+| `packages/trilium-core/src/services/notifications/model.ts` | the checks (`checkInput()`, `checkPatch()`), `NotificationError` |
 | `packages/trilium-core/src/services/notifications/script_api.ts` | `api.notifications` of backend scripts |
 | `packages/trilium-core/src/services/notifications/transients.ts` | the transient notifications of a backend |
 | `packages/trilium-core/src/services/notifications/channels/` | channel types and registry, script channels, payload, body template, forwarder |

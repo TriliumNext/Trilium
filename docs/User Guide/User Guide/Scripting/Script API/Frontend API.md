@@ -1134,7 +1134,7 @@ A split/tab context as seen by frontend scripts (subset of `NoteContext`).
         </tr>
         <tr>
             <td><code>createTransientNotification</code></td>
-            <td><pre><code class="language-application-typescript">createTransientNotification(input: TransientNotificationInput): TransientNotificationHandle</code></pre><p>Shows a transient notification, and returns its handle at once.</p></td>
+            <td><pre><code class="language-application-typescript">createTransientNotification(input: TransientNotificationInput, options?: TransientNotificationOptions): TransientNotificationHandle</code></pre><p>Shows a transient notification, and returns its handle at once. With <code>{ scope: "window" }</code>, only the window that runs the script shows it. Throws <code>invalid-input</code> for another scope.</p></td>
         </tr>
         <tr>
             <td><code>registerActionHandler</code></td>
@@ -1500,11 +1500,19 @@ One generation of a notification: what a handler was given.
 
 ### <a id="type-TransientNotificationInput"></a>`TransientNotificationInput`
 
-A notification of an ongoing operation, which is never stored. Its backend holds it in memory and shows it to its own clients only, pinned at the top of the panel and without a toast. At most 2 KiB.
+A notification of an ongoing operation, which is never stored or synced. It shows pinned at the top of the panel, without a toast, in the windows of one server or desktop app. At most 2 KiB.
 
 ```typescript
 type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">
 ```
+
+### <a id="type-TransientNotificationOptions"></a>`TransientNotificationOptions`
+
+Where a transient notification of a frontend script shows.
+
+| Property | Description |
+| --- | --- |
+| `scope`  <br>_optional_ | `"shared" \| "window"`  <br>`shared` by default: every window connected to the same server or desktop app shows the notification. `window`: only the window that runs the script shows it, and it ends with `dismiss()` or when that window reloads or closes. |
 
 ### <a id="type-NotificationActionHandler"></a>`NotificationActionHandler`
 

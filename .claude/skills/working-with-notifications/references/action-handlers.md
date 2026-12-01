@@ -117,9 +117,9 @@ When the raise passed no private text, the captions are not public: the buttons 
   handler that writes must tolerate a repeat: check the state it is about to change first.
 - **A handler registered in one window only**: other windows show the card without buttons, and a
   persistent notification offers _Dismiss anyway_ there.
-- **A transient notification's buttons show in every window of its backend** that has the handler.
-  Give the handler a name unique to the window when only the owner should act
-  ([transient-notifications.md](transient-notifications.md)).
+- **A `shared` transient notification's buttons show in every window of its backend** that has the
+  handler. When only the owner should act, create it in the `window` scope, or give the handler a
+  name unique to the window ([transient-notifications.md](transient-notifications.md)).
 - **A handler that only navigates** and returns nothing marks a standard notification read. An
   empty `{ update: {} }` leaves it unread, but still rewrites the row, which syncs and draws from
   the client's budget. A notification that must stay until it is answered is better persistent.

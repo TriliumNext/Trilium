@@ -271,23 +271,41 @@ Good to know:
 *   `progress` goes from `0` to `1`. A negative value, such as `-1`, shows a moving bar for work of unknown length. Without `progress`, no bar shows.
 *   The handle has a setter for each field: `setTitle()`, `setDescription()`, `setIcon()`, `setProgress()`, `setProgressLabel()` and `setActions()`. An empty string clears a text.
 *   You can call the setters as often as you need. Trilium groups the changes and sends a few updates a second at most.
-*   A transient notification shows in every window connected to the same server or desktop app as the script, and nowhere else.
+*   A transient notification shows in every window connected to the same server or desktop app as the script, and nowhere else. A frontend script can also show it in its own window only, as described below.
 *   It ends when the script calls `dismiss()`. If a frontend script's window closes first, it ends about a minute later. A backend script's ends when the server or the desktop app restarts.
+
+### Progress in one window only
+
+When a frontend script runs in several windows at once, for example a script with `#run=frontendStartup`, every window shows the progress cards of all of them. To show a card only in the window that runs the script, pass `{ scope: "window" }` as the second argument:
+
+```javascript
+const progress = api.notifications.createTransientNotification({
+    title: "Preparing the journal summary",
+    progress: 0
+}, { scope: "window" });
+```
+
+*   The other windows don't show the card.
+*   The card ends when the script calls `dismiss()`, or when its window reloads or closes.
+*   Without the second argument, the scope is `"shared"`: every window shows the card.
+*   Only frontend scripts can use the `window` scope, since a backend script has no window.
 
 ### A Cancel button
 
-A transient notification can have buttons too. Its handler can sit in the same script, since the notification lives only while the script runs. The script below works even when it runs several times at once. One handler serves all the runs of a window, and finds the run to stop by the ID of the notification. Its name is unique to the window: other windows connected to the same server show the progress card too, but the Cancel button appears only in the window that started the run.
+A transient notification can have buttons too. Its handler can sit in the same script, since the notification lives only while the script runs. The script below uses the `window` scope, so the progress card and its Cancel button show only in the window that started the run. It works even when it runs several times at once: one handler serves all the runs of a window, and finds the run to stop by the ID of the notification.
 
 ```javascript
-// The handler name of this window, and the cancel functions of its runs in progress, by
-// notification ID. Both are kept on `window`, so that every run in this window shares them.
-const { handler, cancels } = window.guideProgressDemo ??= {
-    handler: `guide:progress:${api.randomString(12)}`,
-    cancels: new Map()
-};
-api.notifications.registerActionHandler(handler, ({ action, notification }) => {
-    if (action?.id === "cancel") {
-        cancels.get(notification.id)?.();
+// The cancel functions of the runs in progress, by notification ID. They are kept on
+// `window`, so that every run in this window shares them.
+if (!window.guideCancels) {
+    window.guideCancels = new Map();
+}
+const cancels = window.guideCancels;
+
+api.notifications.registerActionHandler("guide:progress", ({ action, notification }) => {
+    const cancel = cancels.get(notification.id);
+    if (action && action.id === "cancel" && cancel) {
+        cancel();
     }
 });
 
@@ -295,8 +313,8 @@ const progress = api.notifications.createTransientNotification({
     title: "Preparing the journal summary",
     progress: 0,
     actions: [ { id: "cancel", caption: "Cancel", icon: "bx bx-x" } ],
-    handler
-});
+    handler: "guide:progress"
+}, { scope: "window" });
 
 let isCancelled = false;
 cancels.set(progress.id, () => {
@@ -365,7 +383,7 @@ See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/P
 
 *   A backend script can raise or update 30 notifications a minute, and 500 a day. All frontend scripts share one such budget. When a script reaches its daily limit, the list says so.
 *   A notification can hold up to 8 KiB of text and actions.
-*   A server or a desktop app shows up to 20 transient notifications at once, each up to 2 KiB. Up to 10 of them can come from one backend script, or from all frontend scripts together.
+*   A server or a desktop app shows up to 20 transient notifications at once, each up to 2 KiB. Up to 10 of them can come from one backend script, or from all frontend scripts together. Besides these, each window shows up to 10 transient notifications of the `window` scope.
 *   When the user has turned off the category of a notification, `create()` resolves to `null` and nothing is stored.
 
 `create()`, `update()` and `dismiss()` reject with an error whose message is a short code:

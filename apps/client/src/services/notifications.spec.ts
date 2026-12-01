@@ -35,6 +35,7 @@ vi.mock("./ws.js", () => {
 vi.mock("./notification_alerts.js", () => alerts);
 vi.mock("./notification_channels.js", () => channels);
 
+import froca from "./froca.js";
 import {
     NotificationRequestError, NotificationStore, NotificationView
 } from "./notifications.js";
@@ -835,7 +836,7 @@ describe("transient notifications and handlers", () => {
             const store = new NotificationStore();
 
             const handle = store.createTransientNotification(
-                { title: "Import", progress: 0 }, "spec0front");
+                { title: "Import", progress: 0 }, { scope: "shared" }, "spec0front");
             const path = `notifications/transient/${handle.id}`;
             expect(handle.id).toMatch(/^[A-Za-z0-9]{16}$/);
             expect(store.getOwnTransient(handle.id)).toBe(handle);
@@ -918,6 +919,322 @@ describe("transient notifications and handlers", () => {
             handle.setTitle("Again");
             await vi.advanceTimersByTimeAsync(250);
             expect(put).toHaveBeenCalledTimes(2);
+        });
+
+    it("show a handle of the window scope without a request, its changes merged", async () => {
+        vi.useFakeTimers({ now: BASE_MS });
+        const { put, remove } = serveHandles();
+        const store = new NotificationStore();
+        const published: number[] = [];
+        store.transients.subscribe((transients) => published.push(transients.length));
+
+        const handle = store.createTransientNotification(
+            { title: "Index" }, { scope: "window" }, "spec0front");
+        handle.setProgress(0);
+        expect(handle.id).toMatch(/^[A-Za-z0-9]{16}$/);
+        expect(store.getOwnTransient(handle.id)).toBe(handle);
+        await settle();
+        expect(store.transients.value).toEqual([ {
+            id: handle.id, type: "transient", producer: "script:spec0front",
+            createdAt: "2026-11-27 10:00:00.000Z", title: "Index", progress: 0
+        } ]);
+        expect(Object.isFrozen(store.transients.value[0])).toBe(true);
+
+        // The changes of one task show as one, and keep the time of the creation.
+        vi.setSystemTime(BASE_MS + 5000);
+        handle.setProgress(0.5);
+        handle.setProgressLabel("Half");
+        handle.setDescription("Second step");
+        handle.setIcon("bx bx-run");
+        handle.setActions([ { id: "stop", caption: "Stop" } ]);
+        await settle();
+        expect(store.transients.value).toEqual([ {
+            id: handle.id, type: "transient", producer: "script:spec0front",
+            createdAt: "2026-11-27 10:00:00.000Z", title: "Index", description: "Second step",
+            icon: "bx bx-run", progress: 0.5, progressLabel: "Half",
+            actions: [ { id: "stop", caption: "Stop" } ]
+        } ]);
+        expect(store.progress.value).toBe(0.5);
+        expect(published).toEqual([ 0, 1, 1 ]);
+
+        // A second dismissal and a later setter do nothing.
+        handle.dismiss();
+        handle.dismiss();
+        handle.setTitle("Late");
+        await settle();
+        expect(store.transients.value).toEqual([]);
+        expect(store.getOwnTransient(handle.id)).toBeUndefined();
+        expect(published).toEqual([ 0, 1, 1, 0 ]);
+
+        // Without a script, the producer is the client.
+        store.createTransientNotification({ title: "Plain" }, { scope: "window" });
+        await settle();
+        expect(idsOf(store)).toHaveLength(1);
+        expect(store.transients.value[0].producer).toBe("client");
+
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(idsOf(store)).toHaveLength(1);
+        expect(put).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("keep those of the window scope over the lists and the messages of the backend",
+        async () => {
+            vi.useFakeTimers({ now: BASE_MS + 60_000, toFake: [ "Date" ] });
+            const { served, get } = serveTransients({
+                transients: [ transientOf("a", "A") ], transientSeq: 4
+            });
+            const store = new NotificationStore();
+            store.start();
+            await vi.waitFor(() => expect(store.isLoaded.value).toBe(true));
+            const send = (sent: WebSocketMessage) => ws.messageHandlers[0](sent);
+
+            const handle = store.createTransientNotification({ title: "W" }, { scope: "window" });
+            await settle();
+            // Oldest first: the backend created "a" a minute earlier, and "z" five minutes later.
+            const later = { ...transientOf("z", "Z"), createdAt: "2026-11-27 10:05:00.000Z" };
+            send(message(5, [ later ]));
+            expect(idsOf(store)).toEqual([ "a", handle.id, "z" ]);
+
+            send(message(6, [], [ "a", "z" ]));
+            expect(idsOf(store)).toEqual([ handle.id ]);
+
+            // A backend that restarted has none of its own, and never had this one.
+            served.list = { transients: [], transientSeq: 0 };
+            get.mockClear();
+            ws.reconnectListeners[0]();
+            await vi.waitFor(() => expect(get).toHaveBeenCalledOnce());
+            await settle();
+            expect(idsOf(store)).toEqual([ handle.id ]);
+        });
+
+    it("refuse options without a valid scope", () => {
+        const store = new NotificationStore();
+        for (const options of [ { scope: "tab" }, { scope: null }, "window", null ]) {
+            let code: string | undefined;
+            try {
+                store.createTransientNotification({ title: "Index" }, options as never);
+            } catch (e) {
+                code = e instanceof NotificationRequestError ? e.code : `thrown: ${e}`;
+            }
+            expect(code, JSON.stringify(options)).toBe("invalid-input");
+        }
+        expect(store.transients.value).toEqual([]);
+    });
+
+    it("log an input that the window scope refuses by its code, and keep what it showed",
+        async () => {
+            const refusal = (code: string) =>
+                `A transient notification of the window scope was refused: ${code}.`;
+            const store = new NotificationStore();
+            const handle = store.createTransientNotification(
+                { title: "Index" }, { scope: "window" });
+            await settle();
+            handle.setProgress(5);
+            await settle();
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(refusal("invalid-input"));
+            expect(store.transients.value).toEqual([ expect.objectContaining({ title: "Index" }) ]);
+            expect(store.transients.value[0]).not.toHaveProperty("progress");
+
+            // The refused value stays in the handle until a setter replaces it.
+            handle.setProgressLabel("Soon");
+            await settle();
+            expect(ws.logError).toHaveBeenCalledTimes(2);
+            expect(store.transients.value[0]).not.toHaveProperty("progressLabel");
+            handle.setProgress(0.5);
+            await settle();
+            expect(store.transients.value).toEqual([
+                expect.objectContaining({ title: "Index", progress: 0.5, progressLabel: "Soon" })
+            ]);
+
+            // The changes of one task are one input: the title alone could not be cleared.
+            handle.setTitle("");
+            handle.setProtectedTitle("Bank");
+            await settle();
+            expect(ws.logError).toHaveBeenCalledTimes(2);
+            expect(store.transients.value[0]).toEqual(expect.objectContaining({ sensitive: true }));
+            expect(store.transients.value[0]).not.toHaveProperty("title");
+
+            handle.setDescription("d".repeat(3000));
+            await settle();
+            expect(ws.logError).toHaveBeenLastCalledWith(refusal("too-large"));
+            expect(store.transients.value[0]).not.toHaveProperty("description");
+            handle.dismiss();
+
+            // An input that fails at the creation shows once a change makes it pass.
+            ws.logError.mockClear();
+            const untitled = store.createTransientNotification(
+                { icon: "bx bx-run" }, { scope: "window" });
+            await settle();
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(refusal("invalid-input"));
+            expect(store.transients.value).toEqual([]);
+            untitled.setTitle("Titled");
+            await settle();
+            expect(store.transients.value).toEqual([
+                expect.objectContaining({ title: "Titled", icon: "bx bx-run" })
+            ]);
+            untitled.dismiss();
+
+            // A script cannot name a handler of a built-in feature.
+            store.createTransientNotification(
+                { title: "Sync", handler: "trilium:sync" }, { scope: "window" });
+            await settle();
+            expect(ws.logError).toHaveBeenLastCalledWith(refusal("reserved-name"));
+            expect(ws.logError).toHaveBeenCalledTimes(2);
+            expect(store.transients.value).toEqual([]);
+        });
+
+    it("show ten of the window scope at most, and the next one once a place is free",
+        async () => {
+            const store = new NotificationStore();
+            const handles = Array.from({ length: 10 }, (_, index) =>
+                store.createTransientNotification({ title: `Run ${index}` }, { scope: "window" }));
+            await settle();
+            expect(store.transients.value).toHaveLength(10);
+            expect(ws.logError).not.toHaveBeenCalled();
+
+            const eleventh = store.createTransientNotification(
+                { title: "Late" }, { scope: "window" });
+            await settle();
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(
+                "A transient notification of the window scope was refused: transient-limit.");
+            expect(store.transients.value).toHaveLength(10);
+            // One that is shown still changes while the window has its limit.
+            handles[0].setTitle("Changed");
+            await settle();
+            expect(store.transients.value.map(({ title }) => title)).toContain("Changed");
+
+            handles[1].dismiss();
+            eleventh.setProgress(0.1);
+            await settle();
+            expect(store.transients.value).toHaveLength(10);
+            expect(store.transients.value)
+                .toContainEqual(expect.objectContaining({ title: "Late", progress: 0.1 }));
+            expect(ws.logError).toHaveBeenCalledOnce();
+        });
+
+    it("keep the text of a sensitive one of the window scope for a protected session",
+        async () => {
+            const uncheckedGlob = window.glob as { isProtectedSessionAvailable?: boolean };
+            serveTransients({ transients: [], transientSeq: 0 });
+            const store = new NotificationStore();
+            store.start();
+            await vi.waitFor(() => expect(store.isLoaded.value).toBe(true));
+            // A sensitive one shows no title, so the spec finds each by its handler.
+            const withHandler = (handler: string) =>
+                store.transients.value.find((transient) => transient.handler === handler);
+
+            store.createTransientNotification({
+                title: "Bank", description: "Statement", progressLabel: "Half", sensitive: true,
+                handler: "named"
+            }, { scope: "window" });
+            const withPublicText = store.createTransientNotification({
+                title: "Public", protectedTitle: "Secret", handler: "both"
+            }, { scope: "window" });
+            await settle();
+            expect(withHandler("named")).toEqual(expect.objectContaining({ sensitive: true }));
+            expect(withHandler("both")).toEqual(expect.objectContaining({
+                title: "Public", sensitive: true
+            }));
+            expect(JSON.stringify(store.transients.value))
+                .not.toMatch(/Bank|Statement|Half|Secret/);
+
+            // Nothing makes it plain again: the root text of a later change is private as well.
+            withPublicText.setProtectedTitle("");
+            withPublicText.setTitle("Plain now");
+            await settle();
+            expect(withHandler("both")).toEqual(expect.objectContaining({ sensitive: true }));
+            expect(withHandler("both")).not.toHaveProperty("title");
+            expect(JSON.stringify(store.transients.value)).not.toContain("Plain now");
+
+            // The session of the backend opens, whichever window entered the password.
+            ws.messageHandlers[0]({ type: "protectedSessionLogin" });
+            expect(withHandler("named")).toEqual(expect.objectContaining({
+                sensitive: true, protectedTitle: "Bank", protectedDescription: "Statement"
+            }));
+            expect(withHandler("named")).not.toHaveProperty("title");
+            expect(withHandler("both")).toEqual(expect.objectContaining({
+                sensitive: true, protectedTitle: "Plain now"
+            }));
+
+            // With a private text of its own, the root text stays public as written.
+            const backup = store.createTransientNotification(
+                { title: "Backup", handler: "own" }, { scope: "window" });
+            backup.setProtectedDescription("Of the bank notes");
+            await settle();
+            expect(withHandler("own")).toEqual(expect.objectContaining({
+                title: "Backup", sensitive: true, protectedDescription: "Of the bank notes"
+            }));
+
+            // A page that loads during a protected session shows the private text from the start.
+            uncheckedGlob.isProtectedSessionAvailable = true;
+            try {
+                const loadedInSession = new NotificationStore();
+                loadedInSession.createTransientNotification(
+                    { title: "Bank", sensitive: true }, { scope: "window" });
+                await settle();
+                expect(loadedInSession.transients.value[0])
+                    .toEqual(expect.objectContaining({ sensitive: true, protectedTitle: "Bank" }));
+            } finally {
+                delete uncheckedGlob.isProtectedSessionAvailable;
+            }
+        });
+
+    it("wait for the note of one of the window scope, which makes it sensitive when protected",
+        async () => {
+            const notes: Record<string, { isProtected: boolean } | null> = {
+                spec0plain: { isProtected: false }, spec0protected: { isProtected: true },
+                spec0missing: null
+            };
+            let release = () => {};
+            const isHeld = new Promise<void>((resolve) => (release = resolve));
+            vi.spyOn(froca, "getNote").mockImplementation(async (noteId) => {
+                if (noteId === "spec0failing") {
+                    throw new Error("The backend is down.");
+                }
+                await isHeld;
+                return notes[noteId] as never;
+            });
+            const store = new NotificationStore();
+            const create = (noteId: string) => store.createTransientNotification(
+                { noteId, title: `About ${noteId}` }, { scope: "window" });
+            const aboutNote = (noteId: string) =>
+                store.transients.value.find((transient) => transient.noteId === noteId);
+
+            const plain = create("spec0plain");
+            create("spec0protected");
+            create("spec0missing");
+            create("spec0failing");
+            const dismissed = create("spec0plain");
+            // Nothing shows before froca has the note, and a change meanwhile is kept.
+            plain.setProgress(0.3);
+            dismissed.dismiss();
+            await vi.waitFor(() => expect(store.transients.value).toHaveLength(1));
+            await settle();
+            expect(store.transients.value.map(({ noteId }) => noteId)).toEqual([ "spec0failing" ]);
+            expect(froca.getNote).toHaveBeenCalledWith("spec0plain", true);
+
+            release();
+            await vi.waitFor(() => expect(store.transients.value).toHaveLength(4));
+            await settle();
+            expect(store.transients.value).toHaveLength(4);
+            expect(aboutNote("spec0plain")).toEqual(expect.objectContaining({
+                title: "About spec0plain", progress: 0.3
+            }));
+            expect(aboutNote("spec0plain")).not.toHaveProperty("sensitive");
+            for (const noteId of [ "spec0protected", "spec0missing", "spec0failing" ]) {
+                expect(aboutNote(noteId), noteId).toEqual(expect.objectContaining({
+                    sensitive: true
+                }));
+                expect(aboutNote(noteId), noteId).not.toHaveProperty("title");
+            }
+
+            // A note ID that fails the check is never asked for.
+            create("no note");
+            await settle();
+            expect(froca.getNote).not.toHaveBeenCalledWith("no note", true);
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(
+                "A transient notification of the window scope was refused: invalid-input.");
         });
 
     it("register handlers, and dismiss a notification for the user or anyway", async () => {

@@ -19,6 +19,7 @@ import {
     type NotificationChannelView,
     type NotificationDeliveryErrorCode
 } from "@triliumnext/commons";
+import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
 import { t } from "i18next";
 
 import type { Request } from "../../http_interface";
@@ -60,7 +61,6 @@ import { getNotificationForwarder } from "../../services/notifications/index.js"
 import {
     type ActivationRecord,
     CHANNEL_RECORD_MAX_BYTES,
-    isToken,
     NotificationError,
     parseSettings
 } from "../../services/notifications/model.js";

@@ -125,12 +125,25 @@ export type NotificationPatch = Partial<Pick<NotificationInput,
     "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "progress"
     | "progressLabel" | "actions" | "sensitive">>;
 
-/** A notification of an ongoing operation. Its backend holds it in memory and never stores it. */
+/** A notification of an ongoing operation. Its backend or its window keeps it in memory only. */
 export type TransientNotificationInput = Pick<NotificationInput,
     "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId"
     | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
 
-/** A transient notification as its backend gives it to its clients. */
+/**
+ * Where a transient notification shows. `shared`: the backend keeps it, and all its windows show
+ * it. `window`: the window that created it keeps it, and no other window shows it.
+ */
+export const TRANSIENT_NOTIFICATION_SCOPES = [ "shared", "window" ] as const;
+export type TransientNotificationScope = typeof TRANSIENT_NOTIFICATION_SCOPES[number];
+
+/** What a frontend caller passes after the input of a transient notification. */
+export interface TransientNotificationOptions {
+    /** `shared` by default. */
+    scope?: TransientNotificationScope;
+}
+
+/** A transient notification as a window shows it. */
 export interface TransientNotification extends TransientNotificationInput {
     id: string;
     /** Tells a transient notification apart from a stored one, whose type is never this. */
@@ -191,8 +204,11 @@ export type NotificationActionHandler = (
     context: NotificationActionContext
 ) => NotificationActionResult | Promise<NotificationActionResult>;
 
-/** `api.notifications` of frontend scripts: the API and the handlers of actions. */
+/** `api.notifications` of frontend scripts: the API, the scopes and the handlers of actions. */
 export interface FrontendNotificationApi extends NotificationApi {
+    createTransientNotification(
+        input: TransientNotificationInput, options?: TransientNotificationOptions
+    ): TransientNotificationHandle;
     registerActionHandler(name: string, handler: NotificationActionHandler): void;
     getActionHandler(name: string): NotificationActionHandler | undefined;
 }
@@ -213,6 +229,8 @@ export const NOTIFICATION_LIVE_LIMIT_FOR_OTHERS = 800;
 export const TRANSIENT_NOTIFICATION_LIMIT = 20;
 /** The transient notifications of one producer that a backend holds at most. */
 export const TRANSIENT_NOTIFICATION_PRODUCER_LIMIT = 10;
+/** The limit of transient notifications of the `window` scope in one window. */
+export const WINDOW_TRANSIENT_NOTIFICATION_LIMIT = 10;
 /** The size of a transient notification, written out as JSON, at most. */
 export const TRANSIENT_NOTIFICATION_MAX_BYTES = 2 * 1024;
 /** A transient notification of a client ends this long after its last update. */
@@ -260,7 +278,7 @@ export const NOTIFICATION_ERROR_CODES = [
     "stale-revision",
     /** The ID has no current generation. */
     "not-found",
-    /** The backend holds 20 transient notifications, or the producer 10. */
+    /** The backend has 20 transient notifications, the producer 10, or a window 10 of its own. */
     "transient-limit",
     /** The owner token of a transient notification is missing or wrong. */
     "not-owner",

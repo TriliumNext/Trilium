@@ -358,6 +358,43 @@ describe("runNotificationAction", () => {
             undefined, expect.anything());
         handle.dismiss();
     });
+
+    it("applies the results of a handler to a notification of the window scope", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        const handle = notificationStore.createTransientNotification(
+            { title: "Index", handler: "spec:handler" }, { scope: "window" });
+        const findShown = () => notificationStore.transients.value
+            .find((transient) => transient.id === handle.id);
+        // The handle shows the changes of a task in a microtask.
+        const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+        const handler = registerResults([
+            { update: { title: "Paused", progress: 0.5 } },
+            // One field at a time, the empty title is refused and the old title stays public.
+            { update: { title: "", protectedTitle: "Bank" } },
+            { dismiss: true }
+        ]);
+        const press = async () => {
+            const shown = findShown();
+            expect(shown).toBeDefined();
+            if (shown) {
+                await runNotificationAction(shown, action);
+                expect(handler).toHaveBeenLastCalledWith({ action, notification: shown });
+            }
+            await settle();
+        };
+
+        await settle();
+        await press();
+        expect(findShown()).toEqual(expect.objectContaining({ title: "Paused", progress: 0.5 }));
+        await press();
+        expect(findShown()).toEqual(expect.objectContaining({ sensitive: true, progress: 0.5 }));
+        expect(findShown()).not.toHaveProperty("title");
+        await press();
+        expect(findShown()).toBeUndefined();
+        expect(handler).toHaveBeenCalledTimes(3);
+        expect(notificationStore.getOwnTransient(handle.id)).toBeUndefined();
+        expect(put).not.toHaveBeenCalled();
+    });
 });
 
 describe("getShownActions", () => {

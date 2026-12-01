@@ -5,7 +5,6 @@
  * view, the history, and the checks that every row passes, written locally or brought by sync.
  */
 import {
-    BUILT_IN_NOTIFICATION_PREFIX,
     getNotificationState,
     NOTIFICATION_ATTENTION_LEVELS,
     NOTIFICATION_CATEGORIES,
@@ -16,8 +15,6 @@ import {
     NOTIFICATION_MAX_REFS,
     NOTIFICATION_PROTECTED_NOTES_SETTINGS,
     NOTIFICATION_TYPES,
-    TRANSIENT_NOTIFICATION_MAX_BYTES,
-    type NotificationAction,
     type NotificationAttentionLevel,
     type NotificationCategory,
     type NotificationChannelConfig,
@@ -32,6 +29,21 @@ import {
     type NotificationState,
     type NotificationType
 } from "@triliumnext/commons";
+import {
+    compactContent,
+    copyAction,
+    isActionList,
+    isIcon,
+    isLineText,
+    isNoteId,
+    isProgress,
+    isReservedName,
+    isText,
+    isToken,
+    makeTextPrivate,
+    type PrivateText,
+    toPrivateText
+} from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import { encodeUtf8 } from "../utils/binary.js";
 import dateUtils from "../utils/date.js";
@@ -46,7 +58,6 @@ export const CONTENT_MAX_BYTES = 8 * 1024;
 export const PLAIN_PRIVATE_TEXT_MAX_BYTES = 8 * 1024;
 export const PRIVATE_CONTENT_MAX_BYTES = 11 * 1024;
 export const CHANNEL_RECORD_MAX_BYTES = 32 * 1024;
-export const MAX_ACTIONS = 5;
 const CHANNEL_TITLE_MAX_LENGTH = 200;
 /** The settings records that one change of the settings can name as read. */
 const SETTINGS_MAX_READS = 100;
@@ -65,17 +76,10 @@ const MARK_LETTERS: Record<NotificationMarkKind, string> = { seen: "s", read: "r
 const TRIM_ORDER: Record<NotificationState, number> = { read: 0, seen: 1, pending: 2 };
 
 const NOTIFICATION_ID = /^[A-Za-z0-9]{12}[0-9a-z]{9}$/;
-/** IDs, tags, producers, handlers and action IDs. */
-const TOKEN = /^[A-Za-z0-9_.:-]{1,100}$/;
-/** The charset of class names. */
-const ICON = /^[A-Za-z0-9 _-]{1,100}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const UTC_DATE_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** An SMTP reply code, and the enhanced status code of RFC 3463 where one was sent. */
 const SMTP_STATUS = /^[2-5]\d\d( [245]\.\d{1,3}\.\d{1,3})?$/;
-const LINE_TEXT = /^[^\u{0}-\u{1F}\u{7F}-\u{9F}]*$/u;
-/** Text with line feeds, and no other control character. */
-const TEXT = /^[^\u{0}-\u{9}\u{B}-\u{1F}\u{7F}-\u{9F}]*$/u;
 /** What `encodeURIComponent()` writes, and the `:` of a block range. */
 const LINK_VALUE = /^[A-Za-z0-9\-_.!~*'()%:]*$/;
 /** The parameters that `calculateHash()` of the client writes. */
@@ -322,44 +326,6 @@ function isAboutSensitiveNote(
     return noteId !== null && isNoteSensitive(noteId);
 }
 
-/** The title and the description that a write moves to the private text, or `""` to clear one. */
-export interface PrivateText {
-    title?: string;
-    description?: string;
-}
-
-/**
- * Takes the text out of a content: the title and the description, which a write can move to the
- * private text, the progress label and the captions of the actions. A link keeps its note path,
- * since its parameters can hold text that the user wrote.
- */
-export function makeTextPrivate(
-    content: NotificationContent
-): { content: NotificationContent; text: PrivateText } {
-    const { link, actions } = content;
-    const publicContent = compactContent({
-        v: 1,
-        icon: content.icon,
-        progress: content.progress,
-        handler: content.handler,
-        link: link === undefined ? undefined : getLinkPath(link),
-        actions: actions?.map(({ id, icon }) =>
-            (icon === undefined ? { id, caption: "" } : { id, caption: "", icon }))
-    });
-    const text = toPrivateText(content.title, content.description) ?? {};
-    return { content: publicContent, text };
-}
-
-/** A link hash without its parameters: `#` and the note path. */
-export function getLinkPath(link: string) {
-    return splitOnce(link, "?")[0];
-}
-
-/** Whether a name is one of those that only built-in producers use. */
-export function isReservedName(name: string | undefined | null) {
-    return typeof name === "string" && name.startsWith(BUILT_IN_NOTIFICATION_PREFIX);
-}
-
 /** A raise as `checkInput()` returns it, with the defaults filled in. */
 export interface CheckedInput {
     /** `undefined` when the caller passed none, and the service generates one. */
@@ -481,59 +447,6 @@ export function checkPatch(patch: unknown): NotificationPatch {
     return checked;
 }
 
-/** A transient notification as `checkTransientInput()` returns it. */
-export interface CheckedTransientInput {
-    noteId: string | null;
-    /** The public fields as the caller gave them, the root text included. */
-    content: NotificationContent;
-    /** The private text that the caller passed, or `null`. */
-    privateText: PrivateText | null;
-    /** Whether the caller names it sensitive, by `sensitive: true` or by passing private text. */
-    isNamedSensitive: boolean;
-}
-
-/**
- * Checks what a caller passes for a transient notification: the fields of a raise that it takes,
- * at most 2 KiB as JSON. An empty text counts as absent.
- *
- * @throws NotificationError with the code of the first check that fails.
- */
-export function checkTransientInput(input: unknown, isBuiltIn: boolean): CheckedTransientInput {
-    if (!isPlainObject(input)) {
-        throw new NotificationError("invalid-input");
-    }
-
-    const { title, description, protectedTitle, protectedDescription, icon, noteId } = input;
-    const { progress, progressLabel, actions, handler, sensitive } = input;
-    if (!isOptional(title, isLineText) || !isOptional(description, isText)
-        || !isOptional(protectedTitle, isLineText) || !isOptional(protectedDescription, isText)
-        || !isOptional(icon, isIcon) || !isOptional(noteId, isNoteId)
-        || !isOptional(progress, isProgress) || !isOptional(progressLabel, isLineText)
-        || !isOptional(actions, isActionList) || !isOptional(handler, isToken)
-        || !isOptional(sensitive, isBoolean)) {
-        throw new NotificationError("invalid-input");
-    }
-    if (!isBuiltIn && isReservedName(handler)) {
-        throw new NotificationError("reserved-name");
-    }
-
-    const privateText = toPrivateText(protectedTitle, protectedDescription);
-    const isNamedSensitive = sensitive === true || privateText !== null;
-    if (!title && noteId === undefined && !isNamedSensitive) {
-        throw new NotificationError("invalid-input");
-    }
-
-    const content = compactContent({
-        v: 1, title, description, icon, progress, progressLabel, handler,
-        actions: actions?.map(copyAction)
-    });
-    const written = JSON.stringify({ content, noteId, privateText });
-    if (encodeUtf8(written).byteLength > TRANSIENT_NOTIFICATION_MAX_BYTES) {
-        throw new NotificationError("too-large");
-    }
-    return { noteId: noteId ?? null, content, privateText, isNamedSensitive };
-}
-
 /** A generation that a request names, with its time. */
 export interface CheckedRef {
     id: string;
@@ -559,17 +472,6 @@ export function checkRefs(refs: unknown): CheckedRef[] {
     });
 }
 
-/** Drops the fields of a content that are absent or empty text. */
-export function compactContent(content: NotificationContent): NotificationContent {
-    const compact: Record<string, unknown> = {};
-    for (const [ key, value ] of Object.entries(content)) {
-        if (value !== undefined && value !== "") {
-            compact[key] = value;
-        }
-    }
-    return compact as unknown as NotificationContent;
-}
-
 /** @throws NotificationError `too-large` for a content over 8 KiB as stored. */
 export function checkContentSize(content: NotificationContent) {
     if (encodeUtf8(JSON.stringify(content)).byteLength > CONTENT_MAX_BYTES) {
@@ -583,26 +485,6 @@ export function checkPlainPrivateTextSize(text: PrivateText) {
     if (encodeUtf8(plain).byteLength > PLAIN_PRIVATE_TEXT_MAX_BYTES) {
         throw new NotificationError("too-large");
     }
-}
-
-/** The non-empty text of the two fields, or `null` when both are empty. */
-function toPrivateText(title: string | undefined, description: string | undefined) {
-    if (!title && !description) {
-        return null;
-    }
-
-    const text: PrivateText = {};
-    if (title) {
-        text.title = title;
-    }
-    if (description) {
-        text.description = description;
-    }
-    return text;
-}
-
-function copyAction({ id, caption, icon }: NotificationAction): NotificationAction {
-    return icon === undefined ? { id, caption } : { id, caption, icon };
 }
 
 export interface HistoryEntry {
@@ -1181,11 +1063,6 @@ function isNullOr<T>(value: unknown, check: (value: unknown) => value is T): val
     return value === null || check(value);
 }
 
-/** Whether a value has the charset and length of an ID, a tag, a handler or a producer. */
-export function isToken(value: unknown): value is string {
-    return typeof value === "string" && TOKEN.test(value);
-}
-
 function isString(value: unknown): value is string {
     return typeof value === "string";
 }
@@ -1194,41 +1071,12 @@ function isBoolean(value: unknown): value is boolean {
     return typeof value === "boolean";
 }
 
-export function isNoteId(value: unknown): value is string {
-    return typeof value === "string" && isValidEntityId(value);
-}
-
-function isIcon(value: unknown): value is string {
-    return typeof value === "string" && ICON.test(value);
-}
-
-function isLineText(value: unknown): value is string {
-    return typeof value === "string" && LINE_TEXT.test(value);
-}
-
-function isText(value: unknown): value is string {
-    return typeof value === "string" && TEXT.test(value);
-}
-
 function isBase64(value: unknown): value is string {
     return typeof value === "string" && BASE64.test(value);
 }
 
 function isLink(value: unknown): value is string {
     return typeof value === "string" && getLinkNoteId(value) !== null;
-}
-
-function isProgress(value: unknown): value is number {
-    return typeof value === "number" && Number.isFinite(value) && value <= 1;
-}
-
-function isActionList(value: unknown): value is NotificationAction[] {
-    return Array.isArray(value) && value.length <= MAX_ACTIONS && value.every(isAction);
-}
-
-function isAction(value: unknown): value is NotificationAction {
-    return isPlainObject(value) && isToken(value.id) && isLineText(value.caption)
-        && isOptional(value.icon, isIcon);
 }
 
 /** Splits at the first separator. The second part is `null` when the text has none. */

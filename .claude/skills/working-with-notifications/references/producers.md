@@ -133,7 +133,8 @@ api.notifications.create({
   button and `api.runOnBackend()` run a script in a transaction, so a throw after `create()`
   leaves no notification.
 - `createTransientNotification()` and the setters of its handle throw synchronously
-  ([transient-notifications.md](transient-notifications.md)).
+  ([transient-notifications.md](transient-notifications.md)). It creates the `shared` scope only,
+  and throws `invalid-input` for `{ scope: "window" }`.
 - There is no `registerActionHandler()`: a frontend script registers the handler of the buttons of
   a backend notification.
 - Backend scripts run only with `backendScriptingEnabled` on.
@@ -170,8 +171,10 @@ notification send that note in the header
 - `registerActionHandler(name, handler)` throws `NotificationRequestError` synchronously for a
   name that is not a token (`invalid-input`) and for one that starts with `trilium:`
   (`reserved-name`) ([action-handlers.md](action-handlers.md)).
-- `createTransientNotification()` returns its handle at once and never throws
-  ([transient-notifications.md](transient-notifications.md)).
+- `createTransientNotification(input, options)` returns its handle at once. With
+  `{ scope: "window" }`, only the window of the script shows the card, and no request is sent. It
+  throws `NotificationRequestError` (`invalid-input`) for options without a valid scope, and
+  nothing else ([transient-notifications.md](transient-notifications.md)).
 
 ## Client code
 
@@ -200,9 +203,10 @@ import { useNotificationCount, useNotifications } from "./react/hooks/notificati
   use. A static import of one of them from a module that loads at startup adds requests that
   `pnpm dev:check-startup` reports (measure-startup-requests skill); import them with `import()`.
 - **Client code raises as `client`**, unless it passes the note of the script that calls it:
-  `create(input, scriptNoteId)` and `createTransientNotification(input, scriptNoteId)`. It cannot
-  use `trilium:` IDs, and its notifications never run a built-in handler. When the user starts a
-  built-in feature in the client, the feature's own route raises its notifications in core.
+  `create(input, scriptNoteId)` and `createTransientNotification(input, options, scriptNoteId)`.
+  It cannot use `trilium:` IDs, and its notifications never run a built-in handler. When the user
+  starts a built-in feature in the client, the feature's own route raises its notifications in
+  core.
 - A built-in handler registers on the store itself; the store does not check the prefix, the
   script API does ([action-handlers.md](action-handlers.md)).
 - For a request of your own to a notification route, pass `SILENT_REFUSALS` (exported by the store
@@ -232,7 +236,8 @@ A request can name the note of the frontend script that sends it in the header
 `trilium-script-note-id`. A raise and a new transient notification record it as
 `script:<noteId>`, and the budgets stay the session's. A note ID whose `script:<noteId>` is longer
 than 100 characters is recorded as `client`, and a value that is not a note ID is refused with
-`invalid-input`.
+`invalid-input`. The two transient routes serve the `shared` scope: a transient notification of
+the `window` scope sends no request.
 
 `refs` holds at most 500 `{ id, raisedAt }` pairs. The channel routes are in
 `routes/api/notification_channels.ts`; [built-in-channel-types.md](built-in-channel-types.md) lists
@@ -248,7 +253,7 @@ component reads the store, never the socket.
 | --- | --- |
 | `notification-alert` | Show the toast of one generation, and play the sound in one tab of each browser profile. |
 | `notifications-due` | A row dated ahead came within the hour; the store loads the view again. |
-| `transient-notifications` | Changed and ended transient notifications, with a `seq`; a gap loads the list again. |
+| `transient-notifications` | Changed and ended transient notifications of the `shared` scope, with a `seq`; a gap loads the list again. |
 | `notification-forward` | A delivery of a frontend channel that a tab can claim. |
 
 ## Edge cases

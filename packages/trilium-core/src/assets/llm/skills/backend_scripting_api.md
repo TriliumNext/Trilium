@@ -884,7 +884,7 @@ interface NotificationRef {
     raisedAt: string;
 }
 
-/** A notification of an ongoing operation, which is never stored. */
+/** A notification of an ongoing operation, which is never stored or synced. */
 type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
 
 /** Where `api.secrets.fetch()` sends a secret, fixed when the secret is set: a new destination needs the secret to be set again. */

@@ -25,6 +25,14 @@ import {
     type TriliumNotification,
     type WebSocketMessage
 } from "@triliumnext/commons";
+import {
+    compactContent,
+    isNoteId,
+    isReservedName,
+    isToken,
+    makeTextPrivate,
+    type PrivateText
+} from "@triliumnext/commons/src/lib/notification_rules.js";
 import { t } from "i18next";
 
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -40,23 +48,17 @@ import {
     checkPatch,
     checkPlainPrivateTextSize,
     checkRefs,
-    compactContent,
     describeRow,
     formatUtcDateTime,
     getLinkNoteId,
     getNotificationId,
     getReferencedNoteId,
     getTimeOfNotificationId,
-    isNoteId,
     isNotificationId,
-    isReservedName,
     isShownRow,
-    isToken,
-    makeTextPrivate,
     NotificationError,
     parseContent,
     parseUtcDateTime,
-    type PrivateText,
     type RaiseOutcome,
     resolveView,
     type ViewContext,

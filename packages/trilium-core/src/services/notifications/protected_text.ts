@@ -5,11 +5,12 @@
  * the seal of each field, and `openPrivateText()`. No key is stored or kept beyond a call.
  */
 import type { NotificationPrivateContent } from "@triliumnext/commons";
+import type { PrivateText } from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import { getCrypto } from "../encryption/crypto.js";
 import { getDataKey } from "../protected_session.js";
 import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "../utils/binary.js";
-import { parsePrivateContent, type PrivateText } from "./model.js";
+import { parsePrivateContent } from "./model.js";
 
 export const NOTIFICATION_KEY_LABEL = "trilium:notification-key:v1";
 export const NOTIFICATION_MAC_LABEL = "trilium:notification-mac:v1";

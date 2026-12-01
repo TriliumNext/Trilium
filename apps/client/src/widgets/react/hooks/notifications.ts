@@ -39,7 +39,7 @@ export function useBellShakes() {
     return notificationStore.bellShakes.value;
 }
 
-/** The transient notifications of the backend, oldest first. */
+/** The transient notifications of the backend and of this window, oldest first. */
 export function useTransientNotifications() {
     return notificationStore.transients.value;
 }

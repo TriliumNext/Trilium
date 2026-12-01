@@ -1137,13 +1137,22 @@ export type ScriptNotificationPatch = Partial<Pick<ScriptNotificationInput,
     | "progressLabel" | "actions" | "sensitive">>;
 
 /**
- * A notification of an ongoing operation, which is never stored. Its backend holds it in memory
- * and shows it to its own clients only, pinned at the top of the panel and without a toast. At
- * most 2 KiB.
+ * A notification of an ongoing operation, which is never stored or synced. It shows pinned at the
+ * top of the panel, without a toast, in the windows of one server or desktop app. At most 2 KiB.
  */
 export type ScriptTransientNotificationInput = Pick<ScriptNotificationInput,
     "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId"
     | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
+
+/** Where a transient notification of a frontend script shows. */
+export interface ScriptTransientNotificationOptions {
+    /**
+     * `shared` by default: every window connected to the same server or desktop app shows the
+     * notification. `window`: only the window that runs the script shows it, and it ends with
+     * `dismiss()` or when that window reloads or closes.
+     */
+    scope?: "shared" | "window";
+}
 
 /** A transient notification, as an action handler gets it. */
 export interface ScriptTransientNotification extends ScriptTransientNotificationInput {
@@ -1328,6 +1337,13 @@ export interface ScriptSecretsApi {
 
 /** `api.notifications` of frontend scripts, with the handlers of actions. */
 export interface ScriptFrontendNotificationApi extends ScriptNotificationApi {
+    /**
+     * Shows a transient notification, and returns its handle at once. With `{ scope: "window" }`,
+     * only the window that runs the script shows it. Throws `invalid-input` for another scope.
+     */
+    createTransientNotification(
+        input: ScriptTransientNotificationInput, options?: ScriptTransientNotificationOptions
+    ): ScriptTransientNotificationHandle;
     /**
      * Registers the handler of the notifications whose `handler` is `name`, such as
      * `myscript:reminder`. The cards of the panel show their buttons as soon as it is registered.
