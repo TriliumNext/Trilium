@@ -22,9 +22,12 @@ import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
 import notificationStore from "../../services/notifications";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { formatDateTime } from "../../utils/formatters";
 import NotificationCard, { TransientNotificationCard } from "./NotificationCard";
 
 const NOW_MS = Date.UTC(2026, 10, 27, 10, 5, 0);
+/** The `raisedAt` of `makeNotification()`. */
+const RAISED_AT = new Date(Date.UTC(2026, 10, 27, 10, 0, 0));
 
 function makeNotification(overrides: Partial<TriliumNotification> = {}): TriliumNotification {
     return {
@@ -56,6 +59,22 @@ async function renderCard(notification: TriliumNotification, onOpened = vi.fn())
     return card;
 }
 
+async function renderTransientCard(overrides: Partial<TransientNotification> = {}) {
+    const transient: TransientNotification = {
+        id: "spec-transient", type: "transient", producer: "client",
+        createdAt: "2026-11-27 10:00:00.000Z", title: "Importing", progress: 0.25, ...overrides
+    };
+    let container: HTMLElement | undefined;
+    await act(async () => {
+        container = renderInto(<TransientNotificationCard notification={transient} />);
+    });
+    const card = container?.querySelector<HTMLElement>(".notification-card.is-transient");
+    if (!card) {
+        throw new Error("The card was not rendered");
+    }
+    return card;
+}
+
 beforeEach(() => {
     opened.result = true;
     opened.runNotificationAction.mockReset();
@@ -81,7 +100,8 @@ function openMenu(card: HTMLElement) {
 describe("NotificationCard", () => {
     it("shows the icon, the title, the time and the description with its line breaks", async () => {
         const card = await renderCard(makeNotification({
-            description: "First line\nsecond line", attentionLevel: "high", icon: "bx bx-check"
+            description: "First line\nsecond line", attentionLevel: "high", icon: "bx bx-check",
+            category: "reminder"
         }));
 
         expect(card.classList).toContain("is-pending");
@@ -94,7 +114,14 @@ describe("NotificationCard", () => {
         const time = card.querySelector(".notification-card-time");
         expect(time?.textContent).toBe("5 minutes ago");
         expect(time?.getAttribute("title")).toBeTruthy();
-        // A notification that is not built in names where it came from.
+
+        // The info line of a built-in notification has its date and time and its category.
+        expect(card.querySelector(".notification-card-info")?.textContent)
+            .toBe(`${formatDateTime(RAISED_AT)} • notification_settings.categories.reminder`);
+        expect(card.querySelector(".notification-card-info .notification-card-date .bx-time"))
+            .not.toBeNull();
+        expect(card.querySelector(".notification-card-info .notification-card-category")
+            ?.getAttribute("title")).toBe("notifications.category-tooltip");
         expect(card.querySelector(".notification-card-source")).toBeNull();
     });
 
@@ -164,6 +191,9 @@ describe("NotificationCard", () => {
         const fromClient = await renderCard(makeNotification({ producer: "client" }));
         expect(fromClient.querySelector(".notification-card-source")?.textContent)
             .toBe("notifications.source-client");
+        expect(fromClient.querySelector(".notification-card-info")?.textContent).toBe(
+            `${formatDateTime(RAISED_AT)} • notification_settings.categories.general`
+            + " • notifications.source-client");
     });
 
     it("shows a progress bar, which moves without end for a negative progress", async () => {
@@ -273,23 +303,17 @@ describe("NotificationCard", () => {
 
 describe("TransientNotificationCard", () => {
     it("shows an operation with its progress, without a time or a dot", async () => {
-        const transient: TransientNotification = {
-            id: "spec-transient", type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Importing", progress: 0.25
-        };
-        let container: HTMLElement | undefined;
-        await act(async () => {
-            container = renderInto(<TransientNotificationCard notification={transient} />);
-        });
-        const card = container?.querySelector<HTMLElement>(".notification-card.is-transient");
-        expect(card?.dataset.transientId).toBe("spec-transient");
-        expect(card?.querySelector(".notification-card-title")?.textContent).toBe("Importing");
-        expect(card?.querySelector(".tn-progress-bar")?.getAttribute("aria-valuenow"))
+        const card = await renderTransientCard();
+        expect(card.dataset.transientId).toBe("spec-transient");
+        expect(card.querySelector(".notification-card-title")?.textContent).toBe("Importing");
+        expect(card.querySelector(".tn-progress-bar")?.getAttribute("aria-valuenow"))
             .toBe("0.25");
-        expect(card?.querySelector(".notification-card-time")).toBeNull();
-        expect(card?.querySelector(".notification-read-dot")).toBeNull();
-        // Raised by a client, so it names where it came from.
-        expect(card?.querySelector(".notification-card-source")?.textContent)
+        expect(card.querySelector(".notification-card-time")).toBeNull();
+        expect(card.querySelector(".notification-read-dot")).toBeNull();
+        // Its info line has only its source, and a built-in one has no info line.
+        expect(card.querySelector(".notification-card-info")?.textContent)
             .toBe("notifications.source-client");
+        const builtIn = await renderTransientCard({ producer: "trilium:import" });
+        expect(builtIn.querySelector(".notification-card-info")).toBeNull();
     });
 });

@@ -123,9 +123,19 @@
         font-size: 0.9em;
     }
 
-    .notification-card-source {
+    .notification-card-info {
         color: var(--notification-card-muted-text-color);
         font-size: 0.8em;
+
+        .notification-card-date,
+        .notification-card-category {
+            white-space: nowrap;
+        }
+
+        .notification-card-date .tn-icon {
+            vertical-align: -0.1em;
+            margin-inline-end: 0.25em;
+        }
     }
 
     .notification-read-dot,

@@ -3,7 +3,7 @@ import "./NotificationCard.css";
 import type { TransientNotification, TriliumNotification } from "@triliumnext/commons";
 import { isBuiltInNotificationProducer } from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
-import type { ComponentChildren } from "preact";
+import type { ComponentChild, ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
@@ -23,6 +23,7 @@ import { useNote, useNoteProperty } from "../react/hooks/note";
 import Icon from "../react/Icon";
 import NoteLink from "../react/NoteLink";
 import ProgressBar from "../react/ProgressBar";
+import { joinElements } from "../react/react_utils";
 
 const SCRIPT_PRODUCER_PREFIX = "script:";
 
@@ -36,9 +37,9 @@ interface NotificationCardProps {
 
 /**
  * One notification of the panel: its icon, title, time, description and progress, its actions,
- * the source of one that is not built in, and the dot of an unread one, which marks it read. Its
- * context menu removes a standard notification, or dismisses a persistent one anyway, which the
- * card asks to confirm. A persistent one without a handler on this client offers that at once.
+ * its info line, and the dot of an unread one, which marks it read. Its context menu removes a
+ * standard notification, or dismisses a persistent one anyway, which the card asks to confirm. A
+ * persistent one without a handler on this client offers that at once.
  */
 export default function NotificationCard({ notification, nowMs, onOpened }: NotificationCardProps) {
     const [ isConfirmingDismissal, setConfirmingDismissal ] = useState(false);
@@ -143,14 +144,14 @@ function CardMain({ notification, time, onOpened, children }: CardMainProps) {
                 )}
                 <NotificationProgress notification={notification} />
                 <NotificationActions notification={notification}>{children}</NotificationActions>
-                <NotificationSource producer={notification.producer} />
+                <NotificationInfo notification={notification} />
             </div>
         </div>
     );
 }
 
 function RaisedAt({ raisedAt, nowMs }: { raisedAt: string; nowMs: number }) {
-    const date = new Date(raisedAt.replace(" ", "T"));
+    const date = parseUtcDateTime(raisedAt);
     // A raise dated after `nowMs` by a backend clock that runs ahead shows as just now.
     const fromMs = Math.max(nowMs, date.getTime());
     return (
@@ -206,14 +207,40 @@ function NotificationActions({ notification, children }: {
     );
 }
 
-/** Names what raised a notification that is not built in: a script note, or a client. */
-function NotificationSource({ producer }: { producer: string }) {
-    if (isBuiltInNotificationProducer(producer)) {
+/**
+ * The date and time and the category of a stored notification, and the source of one that is not
+ * built in, separated by bullets.
+ */
+function NotificationInfo({ notification }: { notification: ShownNotification }) {
+    const parts: ComponentChild[] = [];
+    if (notification.type !== "transient") {
+        parts.push(
+            <span className="notification-card-date">
+                <Icon icon="bx bx-time" />
+                {formatDateTime(parseUtcDateTime(notification.raisedAt))}
+            </span>,
+            <span
+                className="notification-card-category"
+                title={t("notifications.category-tooltip")}
+            >
+                {t(`notification_settings.categories.${notification.category}`)}
+            </span>
+        );
+    }
+    if (!isBuiltInNotificationProducer(notification.producer)) {
+        parts.push(<NotificationSource producer={notification.producer} />);
+    }
+    if (parts.length === 0) {
         return null;
     }
 
+    return <div className="notification-card-info">{joinElements(parts, " • ")}</div>;
+}
+
+/** Names what raised a notification that is not built in: a script note, or a client. */
+function NotificationSource({ producer }: { producer: string }) {
     return (
-        <div className="notification-card-source">
+        <span className="notification-card-source">
             {producer.startsWith(SCRIPT_PRODUCER_PREFIX)
                 ? <Trans
                     i18nKey="notifications.source-script"
@@ -225,7 +252,7 @@ function NotificationSource({ producer }: { producer: string }) {
                     }}
                 />
                 : t("notifications.source-client")}
-        </div>
+        </span>
     );
 }
 
@@ -288,4 +315,9 @@ function openCardMenu(
         items: [ item ],
         selectMenuItemHandler: () => {}
     });
+}
+
+/** Parses a UTC date and time as the backend writes it, such as `2026-11-27 10:00:00.000Z`. */
+function parseUtcDateTime(value: string) {
+    return new Date(value.replace(" ", "T"));
 }
