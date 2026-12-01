@@ -277,6 +277,17 @@ describe("handleLinkContextMenuItem", () => {
         expect(mocks.triggerCommand).toHaveBeenLastCalledWith("openNewNoteSplit",
             expect.objectContaining({ ntxId: "ntx-from-dom" }));
 
+        // A map's event carries the DOM event that reached the pane as `originalEvent`.
+        const pane = document.createElement("div");
+        const mapEvent = { originalEvent: { target: pane } } as unknown as ContextMenuEvent;
+        linkContextMenu.handleLinkContextMenuItem("openNoteInNewSplit", mapEvent, "root/n1");
+        expect(mocks.getClosestNtxId).toHaveBeenLastCalledWith(pane);
+        const bareMapEvent = { originalEvent: undefined } as unknown as ContextMenuEvent;
+        linkContextMenu.handleLinkContextMenuItem("openNoteInNewSplit", bareMapEvent, "root/n1");
+        expect(mocks.getClosestNtxId).toHaveBeenCalledTimes(2);
+        expect(mocks.triggerCommand).toHaveBeenLastCalledWith("openNewNoteSplit",
+            expect.objectContaining({ ntxId: "ntx-active" }));
+
         // Outside any note-context DOM (e.g. the mobile sidebar) the active context stands in.
         mocks.getClosestNtxId.mockReturnValue(null);
         linkContextMenu.handleLinkContextMenuItem("openNoteInNewSplit", event, "root/n1");

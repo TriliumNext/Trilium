@@ -11,7 +11,7 @@ vi.mock("../services/i18n.js", () => ({ t: (key: string) => key }));
 vi.mock("../services/options.js", () => ({ default: { get: () => "" } }));
 vi.mock("../services/server.js", () => ({ default: { post: vi.fn() } }));
 vi.mock("../services/utils.js", () => ({
-    default: { escapeHtml: (s: string) => s, isMac: () => false },
+    default: { escapeHtml: (s: string) => s, isMac: vi.fn(() => false) },
     reuseAcrossHotReloads: <T>(_hot: unknown, create: () => T) => create()
 }));
 vi.mock("../services/tree.js", () => ({ default: {}, NOTE_PATH_TITLE_SEPARATOR: " › " }));
@@ -32,9 +32,11 @@ vi.mock("./text_editor_context_menu.js", async (importOriginal) => ({
     buildSortSelectionMenuItem: vi.fn(() => null)
 }));
 
+import utils from "../services/utils.js";
 import { setEditorNoteId } from "../widgets/react/NoteStore.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
 import electronContextMenu from "./electron_context_menu.js";
+import { buildTableContextMenuSections } from "./table_context_menu.js";
 
 /** The path GNOME Files offers as `text/plain` for a copied file, which Chromium withholds. */
 const FILE_PATH = "/home/user/NetNumbers.txt";
@@ -106,14 +108,31 @@ describe("plain-text paste on Electron", () => {
         return event;
     }
 
-    async function plainTextRow(element: Element) {
+    /** Right-clicks `element` with Chromium reporting `params`; returns the options shown. */
+    async function rightClick(element: Element, params: Partial<ElectronContextMenuParams> = {}) {
         vi.spyOn(document, "elementFromPoint").mockReturnValue(element);
+        expect(onContextMenu).toBeDefined();
         await onContextMenu?.({
             x: 0, y: 0, linkURL: "", linkText: "", mediaType: "none", isEditable: true,
             selectionText: "", misspelledWord: "", dictionarySuggestions: [],
-            editFlags: { canCut: false, canCopy: false, canPaste: true }
+            editFlags: { canCut: false, canCopy: false, canPaste: true },
+            ...params
         } as unknown as ElectronContextMenuParams);
-        const items: MenuItem<any>[] = vi.mocked(contextMenu.show).mock.calls[0][0].items;
+        return vi.mocked(contextMenu.show).mock.calls.at(-1)?.[0];
+    }
+
+    function findRow(items: MenuItem<any>[], title: string) {
+        const row = items.find((item) => "title" in item && item.title === title);
+        expect(row).toBeDefined();
+        return row as MenuCommandItem<any>;
+    }
+
+    function pick(row: MenuCommandItem<any>) {
+        return row.handler?.(row, {} as never);
+    }
+
+    async function plainTextRow(element: Element) {
+        const items: MenuItem<any>[] = (await rightClick(element))?.items ?? [];
         const paste = items.find((item) => "title" in item
             && item.title === "electron_context_menu.paste") as MenuCommandItem<any> | undefined;
         const row = paste?.items?.find((item) => "title" in item
@@ -169,5 +188,108 @@ describe("plain-text paste on Electron", () => {
         document.body.appendChild(input);
         (await plainTextRow(input))();
         expect(webContentsAction).toHaveBeenCalledWith("pasteAndMatchStyle");
+    });
+
+    it("wires every row to the main process, and commits suggestions through it", async () => {
+        const input = document.createElement("input");
+        document.body.appendChild(input);
+        const eApi = window.electronApi;
+        vi.mocked(eApi?.clipboard.readHTML ?? vi.fn()).mockResolvedValue("<b>html</b>");
+
+        const options = await rightClick(input, {
+            x: 30, y: 40, misspelledWord: "teh", dictionarySuggestions: [ "the" ],
+            selectionText: "hello world",
+            editFlags: { canCut: true, canCopy: true, canPaste: true } as never
+        });
+        expect(options).toMatchObject({ x: 30, y: 40 });
+        const items = options?.items ?? [];
+
+        expect(findRow(items, "the")).toMatchObject({
+            command: "replaceMisspelling", spellingSuggestion: "the"
+        });
+        options?.selectMenuItemHandler(
+            { command: "replaceMisspelling", spellingSuggestion: "the" } as never, {} as never);
+        expect(webContentsAction).toHaveBeenCalledWith("insertText", "the");
+        webContentsAction.mockClear();
+        options?.selectMenuItemHandler({ command: "replaceMisspelling" } as never, {} as never);
+        options?.selectMenuItemHandler(
+            { command: "other", spellingSuggestion: "x" } as never, {} as never);
+        expect(webContentsAction).not.toHaveBeenCalled();
+
+        pick(findRow(items, "electron_context_menu.add-term-to-dictionary"));
+        expect(eApi?.spellcheck.addWordToDictionary).toHaveBeenCalledWith("teh");
+
+        const cut = findRow(items, "electron_context_menu.cut");
+        expect(cut.enabled).toBe(true);
+        pick(cut);
+        pick(findRow(items, "electron_context_menu.copy"));
+        pick(findRow(items, "electron_context_menu.paste"));
+        expect(webContentsAction.mock.calls).toEqual([ [ "cut" ], [ "copy" ], [ "paste" ] ]);
+
+        pick(findRow(items, "electron_context_menu.search_online"));
+        expect(eApi?.shell.openExternal)
+            .toHaveBeenCalledWith(expect.stringContaining("hello%20world"));
+
+        const host = vi.mocked(buildTableContextMenuSections).mock.calls.at(-1)?.[1];
+        expect(await host?.read?.()).toEqual({ html: "<b>html</b>", text: FILE_PATH });
+    });
+
+    it("shows no menu where no row applies", async () => {
+        const div = document.createElement("div");
+        document.body.appendChild(div);
+
+        expect(await rightClick(div, { isEditable: false })).toBeUndefined();
+        expect(contextMenu.show).not.toHaveBeenCalled();
+    });
+
+    it("installs nothing outside Electron", () => {
+        disposePlainTextPaste();
+        onContextMenu = undefined;
+        window.electronApi = undefined;
+
+        electronContextMenu.setupContextMenu();
+        const dispose = electronContextMenu.setupPlainTextPaste();
+        const code = document.createElement("div");
+        code.setAttribute("contenteditable", "true");
+        code.tabIndex = 0;
+        document.body.appendChild(code);
+
+        expect(onContextMenu).toBeUndefined();
+        expect(pressPasteAsPlainText(code).defaultPrevented).toBe(false);
+        dispose();
+    });
+
+    it("matches only the plain-text paste shortcut of the platform", async () => {
+        const code = document.createElement("div");
+        code.setAttribute("contenteditable", "true");
+        code.tabIndex = 0;
+        document.body.appendChild(code);
+        const press = (init: KeyboardEventInit) => {
+            code.focus();
+            const event = new KeyboardEvent("keydown",
+                { bubbles: true, cancelable: true, ...init });
+            code.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+
+        expect(press({ key: "v", code: "KeyV", ctrlKey: true })).toBe(false);
+        expect(press({ key: "V", code: "KeyV", ctrlKey: true, shiftKey: true, altKey: true }))
+            .toBe(false);
+        expect(press({ key: "B", code: "KeyB", ctrlKey: true, shiftKey: true })).toBe(false);
+
+        vi.mocked(utils.isMac).mockReturnValue(true);
+        try {
+            expect(press({ key: "V", code: "KeyV", ctrlKey: true, shiftKey: true })).toBe(false);
+            expect(press({ key: "V", code: "KeyV", metaKey: true, ctrlKey: true, shiftKey: true }))
+                .toBe(false);
+            expect(press({ key: "V", code: "KeyV", metaKey: true, shiftKey: true })).toBe(true);
+            expect(press({ key: "◊", code: "KeyV", metaKey: true, altKey: true, shiftKey: true }))
+                .toBe(true);
+            expect(press({ key: "V", code: "KeyB", metaKey: true, altKey: true, shiftKey: true }))
+                .toBe(false);
+        } finally {
+            vi.mocked(utils.isMac).mockReturnValue(false);
+        }
+        await vi.waitFor(() => expect(execCommand).toHaveBeenCalledTimes(2));
     });
 });

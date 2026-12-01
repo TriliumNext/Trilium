@@ -104,6 +104,20 @@ describe("NoteColorPicker", () => {
         const container = await renderNotePicker("missing");
 
         expect(cells(container).every((cell) => cell.classList.contains("disabled-color-cell"))).toBe(true);
+
+        // A custom colour the input still reports has no note to land on.
+        const input = container
+            .querySelector<HTMLInputElement>(".custom-color-cell input[type=color]");
+        expect(input).not.toBeNull();
+        await act(async () => {
+            if (input) {
+                input.value = "#123456";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(setLabelMock).not.toHaveBeenCalled();
+        expect(removeOwnedLabelByNameMock).not.toHaveBeenCalled();
         getNote.mockRestore();
     });
 
