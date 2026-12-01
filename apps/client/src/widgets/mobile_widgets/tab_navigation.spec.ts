@@ -78,6 +78,11 @@ describe("tab navigation", () => {
         expect(getStackedTreeStack("folder-open", "root/folder", "root")).toBe(folderStack);
         expect(getStackedTreeStack("folder-open", "root/folder/inner", "root")).toEqual([ "root", "root/folder" ]);
         expect(getStackedTreeStack("other", "root/folder", "root")).toEqual([ "root" ]);
+
+        const hoistedStack = [ "folder", "folder/inner" ];
+        setTabTree("hoisted-open", { notePath: "folder/inner", hoistedNoteId: "folder", stack: hoistedStack });
+        expect(getStackedTreeStack("hoisted-open", "root/folder/inner", "folder")).toBe(hoistedStack);
+        expect(getStackedTreeStack("hoisted-open", "root/folder/inner/leaf", "folder")).toEqual([ "folder", "folder/inner" ]);
     });
 
     it("keeps a tab's screen beside its tree and forgets both once the tab closes", () => {

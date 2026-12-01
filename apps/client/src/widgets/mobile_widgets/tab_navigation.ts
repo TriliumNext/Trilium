@@ -62,9 +62,8 @@ export function getParentStack(notePath: string | null | undefined, hoistedNoteI
 }
 
 /**
- * The stack a phone's tree stands on while the note is shown: if the tab already saved a stack for
- * this `notePath` and `hoistedNoteId` (for instance when the user opened a folder from its own
- * column), keep it so back returns to that column; otherwise stand on the column listing the note.
+ * Returns the saved stack when `notePath` and `hoistedNoteId` match;
+ * otherwise returns the stack for the note's parent column.
  */
 export function getStackedTreeStack(
     tabId: string | null | undefined,
@@ -72,10 +71,18 @@ export function getStackedTreeStack(
     hoistedNoteId: string
 ) {
     const saved = getTabNavigation(tabId)?.tree;
-    if (saved && saved.notePath === notePath && saved.hoistedNoteId === hoistedNoteId) {
+    if (saved && saved.hoistedNoteId === hoistedNoteId
+        && clampNotePath(saved.notePath, hoistedNoteId) === clampNotePath(notePath, hoistedNoteId)) {
         return saved.stack;
     }
     return getParentStack(notePath, hoistedNoteId);
+}
+
+function clampNotePath(notePath: string | null | undefined, hoistedNoteId: string) {
+    if (!notePath) return notePath;
+    const segments = notePath.split("/");
+    const start = segments.indexOf(hoistedNoteId);
+    return start > 0 ? segments.slice(start).join("/") : notePath;
 }
 
 /**
