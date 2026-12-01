@@ -46,7 +46,7 @@ The cursor is a ring as wide as the line that the tool draws.
 *   With a mouse, scroll to move up and down, hold <kbd>Shift</kbd> while scrolling to move sideways, and hold <kbd>Ctrl</kbd> while scrolling to zoom. Dragging with the middle button also moves the page, as does a pen button that the tablet maps to it.
 *   To move the page with a pen or a mouse, select the <span class="tn-icon bx bxs-hand"></span> _Hand (panning tool)_ and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
 *   With the _Pages_ layout, the buttons beside undo and redo show which page is on screen and the number of pages. The <span class="tn-icon bx bx-chevron-up"></span> and <span class="tn-icon bx bx-chevron-down"></span> buttons, or <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, go to the top of the previous or next page without changing the zoom.
-*   The buttons in the bottom-right corner zoom in and out, between 25% and 800%. Pressing the percentage goes back to 100%.
+*   The buttons in the bottom-right corner zoom in and out, between 25% and 800%, as do <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> while the note has the focus. Pressing the percentage, or <kbd>Ctrl</kbd>+<kbd>0</kbd>, goes back to 100%.
 *   To see the whole width of the page, press the <span class="tn-icon bx bx-target-lock"></span> _Zoom to fit_ button. On an infinite canvas, it fits the width of the ink instead. Either way, the part of the note on screen stays in view.
 *   To give the note the whole screen, press the <span class="tn-icon bx bx-fullscreen"></span> button. Press it again or <kbd>Esc</kbd> to go back.
 
@@ -206,6 +206,8 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection. |
 | <kbd>Space</kbd> (held) | Move the page by dragging with the pen or the mouse. |
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
+| <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom the note in or out, instead of the whole application. |
+| <kbd>Ctrl</kbd>+<kbd>0</kbd> | Zoom the note back to 100%. |
 | <kbd>Esc</kbd> | Let go of the selection, or leave fullscreen. |
 
 ## Converting a canvas note

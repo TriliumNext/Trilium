@@ -312,6 +312,14 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             e.stopPropagation();
             return;
         }
+        const keyboardZoom = getKeyboardZoom(e);
+        if (keyboardZoom) {
+            if (keyboardZoom === "reset") surfaceRef.current?.resetZoom();
+            else surfaceRef.current?.zoomBy(keyboardZoom);
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         if (isReadOnly) return;
         const key = e.key.toLowerCase();
         const modifier = e.ctrlKey || e.metaKey;
@@ -578,8 +586,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             <OverlayControlGroup placement="bottom-end" className="handwriting-zoom">
                 <ZoomControls
                     percent={Math.round(state.zoom * 100)}
-                    onZoomIn={() => surfaceRef.current?.zoomBy(1.25)}
-                    onZoomOut={() => surfaceRef.current?.zoomBy(0.8)}
+                    onZoomIn={() => surfaceRef.current?.zoomBy(ZOOM_STEP)}
+                    onZoomOut={() => surfaceRef.current?.zoomBy(1 / ZOOM_STEP)}
                     onReset={() => surfaceRef.current?.resetZoom()}
                 />
                 <OverlayControlButton
@@ -592,6 +600,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         </div>
     );
 }
+
+/** What one press of the zoom buttons, or of Ctrl+= and Ctrl+-, multiplies the zoom by. */
+export const ZOOM_STEP = 1.25;
 
 /** Cursors browsers show reliably are at most 128 px wide; this leaves room for the outline. */
 const MAX_CURSOR_DIAMETER = 120;
@@ -638,5 +649,19 @@ export function getInkFigures(surface: Pick<InkSurface, "getStats"> | undefined)
 export function keepFocusOnSurface(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest("button") && !isInTextBox(e.target)) {
         e.preventDefault();
+    }
+}
+
+/**
+ * The zoom that the application's zoom chords (Ctrl+=, Ctrl+- and Ctrl+0) ask of the note: a factor,
+ * `"reset"`, or `undefined` for any other key, which is left to the application.
+ */
+export function getKeyboardZoom(e: { key: string, ctrlKey: boolean, metaKey: boolean, altKey: boolean }) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return undefined;
+    switch (e.key) {
+        case "=": case "+": return ZOOM_STEP;
+        case "-": return 1 / ZOOM_STEP;
+        case "0": return "reset";
+        default: return undefined;
     }
 }
