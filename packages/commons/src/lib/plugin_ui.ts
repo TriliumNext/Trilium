@@ -25,7 +25,12 @@ export {
     useMemo, useReducer, useRef, useState
 } from "preact/hooks";
 
-/** A component that displays a note. It takes no props and reads the note through {@link useNote}. */
+/**
+ * A component that displays a note. It takes no props and reads the note through {@link useNote}.
+ *
+ * It stays mounted when the user opens another note of the same MIME type, as Trilium's own
+ * editors do, so state that belongs to one note must follow {@link useNote}.
+ */
 export type PluginNoteType = ComponentType;
 
 /**

@@ -59,6 +59,31 @@ describe("Plugin type widget", () => {
         await vi.waitFor(() => expect(container.textContent).toBe("application/x-two shows n2"));
     });
 
+    it("keeps the component of a MIME type mounted from one note to the next, and clears its error", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        let mounts = 0;
+        getPluginNoteType.mockResolvedValue(function NoteType() {
+            const { noteId } = pluginUi.useNote();
+            pluginUi.useEffect(() => {
+                mounts++;
+            }, []);
+            if (noteId === "broken") throw new Error("boom");
+            return <p>{`shows ${noteId}`}</p>;
+        });
+        const show = (noteId: string) => act(async () => render(<Plugin {...props({ noteId, mime: "application/x-one" })} />, container));
+
+        await show("n1");
+        await vi.waitFor(() => expect(container.textContent).toBe("shows n1"));
+        await show("n2");
+        expect(container.textContent).toBe("shows n2");
+        expect(mounts).toBe(1);
+
+        await show("broken");
+        expect(container.textContent).toContain("boom");
+        await show("n3");
+        expect(container.textContent).toBe("shows n3");
+    });
+
     it("shows the error of a component that fails, and of one that reads the note outside a note type", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         getPluginNoteType.mockResolvedValue(() => {

@@ -112,6 +112,13 @@ export const noteTypes: PluginModule["noteTypes"] = {
 - `Plugin.tsx` renders the component in Trilium's tree, so context, hooks and host components
   work as in a built-in type widget. A component that throws shows its message in place of the
   note; it does not take the app down.
+- **The component stays mounted from one note to the next** of the same MIME type, as a
+  built-in type widget does: the error boundary is not keyed on the note, so an editor in an
+  iframe (draw.io) does not load again. An error shows only for the note it happened on
+  (`PluginErrorBoundary` records the note), and the next note renders the component again.
+  State that belongs to one note must follow `useNote()`; `useNoteContent()` already does.
+  End-to-end specs switch notes through `treeNote()`: `openNote()` changes the URL, and the
+  note then shows in a second note view, next to the first, which stays mounted.
 - A MIME type the manifest lists and the script does not export is logged to the console and
   skipped. It raises no toast and the plugin's other note types still register.
 - Plugin note types appear as a group of their own in the menus that create a note. They are

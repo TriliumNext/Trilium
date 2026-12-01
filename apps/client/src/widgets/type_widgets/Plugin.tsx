@@ -1,6 +1,6 @@
 import type { PluginNoteType } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
-import { useEffect, useErrorBoundary, useState } from "preact/hooks";
+import { useEffect, useErrorBoundary, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { PluginNoteContext } from "../../services/plugin_ui";
@@ -29,7 +29,7 @@ export default function Plugin(props: TypeWidgetProps) {
     const NoteType = noteType;
     return (
         <PluginNoteContext.Provider value={props}>
-            <PluginErrorBoundary key={noteId} mime={mime}>
+            <PluginErrorBoundary noteId={noteId} mime={mime}>
                 <NoteType />
             </PluginErrorBoundary>
         </PluginNoteContext.Provider>
@@ -48,10 +48,25 @@ export function Unsupported({ note }: TypeWidgetProps) {
     return <NoItems className="note-detail-unsupported" icon="bx bx-unlink" text={text} />;
 }
 
-/** Shows the error of a plugin component that failed to render, so that it does not take the app down with it. */
-function PluginErrorBoundary({ mime, children }: { mime: string, children: ComponentChildren }) {
-    const [ error ] = useErrorBoundary((e) => console.error(`The plugin for '${mime}' failed to display a note`, e));
-    if (!error) return <>{children}</>;
+/**
+ * Shows the error of a plugin component that failed to render, so that it does not take the app
+ * down with it. The component stays mounted from one note to the next, as a built-in type widget
+ * does, and is rendered again for the next note after an error.
+ */
+function PluginErrorBoundary({ noteId, mime, children }: { noteId: string, mime: string, children: ComponentChildren }) {
+    const noteIdRef = useRef(noteId);
+    noteIdRef.current = noteId;
+    // The note that the component failed on, which is the only one that shows the error.
+    const failedNoteIdRef = useRef<string | undefined>(undefined);
+    const [ error, resetError ] = useErrorBoundary((e) => {
+        failedNoteIdRef.current = noteIdRef.current;
+        console.error(`The plugin for '${mime}' failed to display a note`, e);
+    });
+    const isErrorShown = !!error && failedNoteIdRef.current === noteId;
+    useEffect(() => {
+        if (error && !isErrorShown) resetError();
+    }, [ error, isErrorShown, resetError ]);
+    if (!isErrorShown) return <>{children}</>;
 
     const message = error instanceof Error ? error.message : String(error);
     return <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime, message })} />;
