@@ -1,4 +1,4 @@
-import type { PluginModule, PluginNotePrinter } from "@triliumnext/plugin-sdk";
+import type { PluginModule } from "@triliumnext/plugin-sdk";
 import { SvgSplitEditor, useCallback, useRef, useResource, useState } from "@triliumnext/plugin-sdk/ui";
 import { renderAbc, type TuneObject } from "abcjs";
 
@@ -76,28 +76,6 @@ function renderSheet(abc: string): { picture: string, sheet?: SVGSVGElement, tun
     }
 }
 
-/**
- * Draws the first tune of the note for paper: one picture for the title and one per line of
- * music, each as wide as the page, so that a page break falls between two lines.
- */
-const printSheet: PluginNotePrinter = ({ element, content }) => {
-    if (!content.trim()) return;
-
-    const sheet = document.createElement("div");
-    element.replaceChildren(sheet);
-    renderAbc(sheet, content, { oneSvgPerLine: true, responsive: "resize" });
-    // abcjs makes the element it draws into an inline block that hides its overflow. A page
-    // cannot break inside one, so the whole tune would start on a new page and be cut at its end.
-    sheet.removeAttribute("style");
-    for (const line of sheet.children) {
-        if (line instanceof HTMLElement) line.style.breakInside = "avoid";
-    }
-};
-
 export const noteTypes: PluginModule["noteTypes"] = {
     "text/vnd.abc": MusicSheet
-};
-
-export const print: PluginModule["print"] = {
-    "text/vnd.abc": printSheet
 };

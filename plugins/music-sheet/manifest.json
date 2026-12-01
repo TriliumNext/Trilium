@@ -10,10 +10,10 @@
             "mime": "text/vnd.abc",
             "title": "Music Sheet",
             "icon": "bx-music",
-            "printable": true,
             "readOnly": true,
             "editor": "split",
-            "highlight": "src/highlight.ts"
+            "highlight": "src/highlight.ts",
+            "print": "src/print.ts"
         }
     ],
     "resources": [
