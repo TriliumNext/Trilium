@@ -75,6 +75,12 @@ export declare function useNote(): ScriptFNote;
  */
 export declare function useColorScheme(): "light" | "dark";
 
+/**
+ * The language that Trilium displays, as a BCP 47 tag such as `de`, `zh-CN` or `pt-BR`. A change
+ * of language reloads the app, so it does not change while a component is mounted.
+ */
+export declare function useLanguage(): string;
+
 /** How a note type that draws its own editor loads the content of the note and saves it. */
 export interface NoteContentEditor {
     /**

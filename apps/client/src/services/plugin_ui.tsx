@@ -1,4 +1,5 @@
 import type { ResourcesStatusResponse } from "@triliumnext/commons";
+import { toLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { getPluginResourceId } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import type { ScriptFNote } from "@triliumnext/commons/src/lib/script_api.js";
@@ -14,6 +15,7 @@ import { useEffectiveReadOnly } from "../widgets/react/hooks/note_context.js";
 import { useColorScheme } from "../widgets/react/hooks/options.js";
 import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
+import { getCurrentLanguage } from "./i18n.js";
 import { getNoteImageUrl } from "./image_urls.js";
 import { getPluginManifestOfMime } from "./plugins.js";
 import server from "./server.js";
@@ -104,6 +106,10 @@ function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
     return useMemo(() => ({ scheduleSave, readOnly }), [ scheduleSave, readOnly ]);
 }
 
+function useLanguage() {
+    return toLanguageTag(getCurrentLanguage());
+}
+
 function useNotePreview(): ui.NotePreview {
     const { note } = useTypeWidgetProps();
     const [ preview, setPreview ] = useState<ui.NotePreview>({ status: "checking" });
@@ -173,5 +179,6 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
 
 /** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 export const pluginUi: typeof ui = {
-    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useResource, SvgSplitEditor
+    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
+    SvgSplitEditor
 };

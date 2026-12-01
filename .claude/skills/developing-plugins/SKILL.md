@@ -54,7 +54,7 @@ one of the pieces below over adding a new one.
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/services/plugin_ui.tsx` | `pluginUi`, the object plugins receive, and `PluginNoteContext`, through which its members reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
@@ -204,6 +204,13 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   that move between the images of a folder. The draw.io sample shows the preview in it, under a
   strip with the download button, where the editor is `missing` or `unsupported`; a note
   without a preview keeps the centered offer.
+- `useLanguage()` is the display language of Trilium as a BCP 47 tag (`toLanguageTag()` of the
+  locale ID: `cn` is `zh-CN`, `pt_br` is `pt-BR`), so a plugin never learns Trilium's IDs.
+  A change of language reloads the client, so it is fixed for a page. The draw.io sample passes
+  it as `lang` (`zh-tw` and `pt-br` keep their region, other tags only the language) **only
+  while the user has not picked a language in the editor**: `lang` wins over the `language`
+  in the editor's `.drawio-config` (same origin, so readable from the plugin), which would make
+  the Language menu useless, and with `lang` set the menu checks it instead of "Automatic".
 - `useColorScheme()` is the host hook of the same name: `"light"` or `"dark"`, the theme of the
   app in effect, and it renders the component again on a change. A plugin that embeds another
   app passes it on. The draw.io sample puts `dark=1` or `dark=0` in the frame URL for the theme
@@ -486,7 +493,7 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.

@@ -2,18 +2,24 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { getPluginNoteType, getPluginManifestOfMime, requireResources, splitEditorProps, spacedUpdates, readOnly } = vi.hoisted(() => ({
+const {
+    getPluginNoteType, getPluginManifestOfMime, requireResources, splitEditorProps, spacedUpdates, readOnly, language
+} = vi.hoisted(() => ({
     getPluginNoteType: vi.fn(),
     getPluginManifestOfMime: vi.fn(),
     requireResources: vi.fn(),
     splitEditorProps: [] as Record<string, unknown>[],
     spacedUpdates: [] as { options: Record<string, any>, scheduleUpdate: ReturnType<typeof vi.fn> }[],
-    readOnly: { value: false }
+    readOnly: { value: false },
+    language: { id: "en" }
 }));
 
 vi.mock("../../services/plugins", () => ({ getPluginNoteType, getPluginManifestOfMime }));
 vi.mock("../../services/dialog", () => ({ requireResources }));
-vi.mock("../../services/i18n", () => ({ t: (key: string, params: object) => `${key} ${JSON.stringify(params)}` }));
+vi.mock("../../services/i18n", () => ({
+    t: (key: string, params: object) => `${key} ${JSON.stringify(params)}`,
+    getCurrentLanguage: () => language.id
+}));
 vi.mock("../react/hooks/editor", () => ({
     useEditorSpacedUpdate: (options: Record<string, any>) => {
         const spacedUpdate = { options, scheduleUpdate: vi.fn() };
@@ -263,6 +269,20 @@ describe("Plugin type widget", () => {
         expect(image.getAttribute("alt")).toBe("the diagram");
         // Only the zoom and pan keys: a plugin note has no folder of images to move through.
         expect(image.dataset.hints).toBe(String(ZOOM_PAN_HINTS.length));
+    });
+
+    it("tells a note type the language of Trilium as a standard language tag", async () => {
+        getPluginNoteType.mockResolvedValue(() => <p>{pluginUi.useLanguage()}</p>);
+        const shown: string[] = [];
+        for (const id of [ "de", "cn", "tw", "pt_br", "en-GB", "en_rtl" ]) {
+            language.id = id;
+            await act(async () => render(null, container));
+            await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-one" })} />, container));
+            await vi.waitFor(() => expect(container.textContent).not.toBe(""));
+            shown.push(container.textContent ?? "");
+        }
+        language.id = "en";
+        expect(shown).toEqual([ "de", "zh-CN", "zh-TW", "pt-BR", "en-GB", "en" ]);
     });
 
     it("says why a note cannot be displayed", async () => {
