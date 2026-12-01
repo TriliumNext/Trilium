@@ -1477,7 +1477,8 @@
     "note_is_always_editable": "नोट हमेशा एडिट किया जा सकता है, चाहे वो कितना भी लंबा हो।"
   },
   "note-map": {
-    "button-link-map": "लिंक मैप (Link Map)",
+    "button-link-map_one": "लिंक मैप (Link Map)",
+    "button-link-map_other": "",
     "button-tree-map": "ट्री मैप (Tree map)"
   },
   "tree-context-menu": {
