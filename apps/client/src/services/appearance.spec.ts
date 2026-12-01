@@ -77,6 +77,16 @@ describe("applyAppearance", () => {
         expect(mocks.applyCustomFontsFromOptions).toHaveBeenCalled();
     });
 
+    it("falls back to the minimum content width and a left-to-right direction", () => {
+        options.set("maxContentWidth", "");
+        options.set("locale", "en");
+        applyAppearance();
+
+        expect(document.body.style.getPropertyValue("--preferred-max-content-width")).toBe("640px");
+        expect(document.body.lang).toBe("en");
+        expect(document.body.dir).toBe("ltr");
+    });
+
     it("marks iOS, and turns the backdrop effects off on other mobile devices", () => {
         mocks.isMobile.mockReturnValue(true);
         applyAppearance();

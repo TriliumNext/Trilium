@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyFontCss, createFontStylesheet, quoteFamily } from "./font.js";
+import { applyFontCss, createFontPreloadLink, createFontStylesheet, quoteFamily } from "./font.js";
 
 function fontStylesheets() {
     return Array.from(document.head.querySelectorAll<HTMLStyleElement>("style[data-font-stylesheet]"));
@@ -35,6 +35,15 @@ describe("font options stylesheet", () => {
         expect(fontStylesheets().map((style) => style.textContent)).toEqual([
             "html:root {--main-font-family: Arial;}"
         ]);
+    });
+
+    it("preloads a font file in the CORS mode the font load uses", () => {
+        const link = createFontPreloadLink("fonts/inter.woff2");
+        expect(link.rel).toBe("preload");
+        expect(link.getAttribute("as")).toBe("font");
+        expect(link.type).toBe("font/woff2");
+        expect(link.getAttribute("crossorigin")).toBe("anonymous");
+        expect(link.getAttribute("href")).toBe("fonts/inter.woff2");
     });
 });
 

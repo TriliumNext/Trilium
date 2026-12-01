@@ -98,9 +98,11 @@ vi.mock("@triliumnext/commons/src/lib/scroll_fade.js", async (importOriginal) =>
 import renderText, {
     applyInlineMermaid,
     emptyUnknownEmbeds,
+    loadReferenceLink,
     postProcessRichContent,
     renderChildrenList,
     renderTextContent,
+    replaceWithEmbedBox,
     rewriteMermaidDiagramsInContainer
 } from "./content_renderer_text";
 
@@ -768,6 +770,17 @@ describe("Code blocks as static code previews", () => {
         expect(renderCodeNotePreview).not.toHaveBeenCalled();
     });
 
+    it("leaves a code block as it is when the preview has no content", async () => {
+        renderCodeNotePreview.mockResolvedValueOnce(document.createElement("pre"));
+        const note = buildNote({ title: "Empty preview", content: codeBlock });
+        const contentEl = document.createElement("div");
+
+        await renderText(note, $(contentEl));
+
+        expect(contentEl.querySelector("pre.code-block-preview")).toBeNull();
+        expect(contentEl.querySelector("pre > code")?.textContent).toBe("a {}");
+    });
+
     it("leaves the code blocks to the embed boxes of a box", async () => {
         const mountBox = vi.spyOn(content_renderer, "mountInteractiveWidget")
             .mockImplementation(async () => {});
@@ -1176,6 +1189,19 @@ describe("applyInlineMermaid", () => {
         error.mockRestore();
     });
 
+    it("surfaces an error thrown as a plain value", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const container = makeContainer(["graph STRING"]);
+        mermaidRenderImpl = () => {
+            throw "plain failure";
+        };
+        await applyInlineMermaid(container);
+        const node = container.querySelector("div.rendered-mermaid-diagram");
+        expect(node?.classList.contains("mermaid-error")).toBe(true);
+        expect(node?.textContent).toContain("plain failure");
+        error.mockRestore();
+    });
+
     it("surfaces the error on a failed re-render even when a previous render exists", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         const container = makeContainer(["graph V1"]);
@@ -1199,6 +1225,53 @@ describe("applyInlineMermaid", () => {
         expect(node.classList.contains("mermaid-error")).toBe(false);
         expect(node.innerHTML).toBe("<svg>graph FIXED</svg>");
         error.mockRestore();
+    });
+});
+
+describe("replaceWithEmbedBox", () => {
+    it("replaces the element, or its captioned figure with the caption moved into the box", () => {
+        const container = document.createElement("div");
+        container.innerHTML = `<section id="plain"></section>`
+            + `<figure class="captioned-content-embed"><section id="captioned"></section>`
+            + `<figcaption>Caption</figcaption></figure>`
+            + `<figure class="captioned-content-embed"><section id="uncaptioned"></section></figure>`;
+        const ids = [ "plain", "captioned", "uncaptioned" ];
+        const boxes = ids.map((id) => {
+            const box = document.createElement("div");
+            box.id = `box-${id}`;
+            return box;
+        });
+
+        for (const [ index, id ] of ids.entries()) {
+            const element = container.querySelector(`#${id}`);
+            expect(element).not.toBeNull();
+            if (element) replaceWithEmbedBox(element, boxes[index]);
+        }
+
+        expect([ ...container.children ].map((child) => child.id))
+            .toEqual([ "box-plain", "box-captioned", "box-uncaptioned" ]);
+        expect(boxes[1].querySelector(":scope > figcaption")?.textContent).toBe("Caption");
+        expect(boxes[2].children).toHaveLength(0);
+        expect(container.querySelector("figure")).toBeNull();
+    });
+});
+
+describe("loadReferenceLink", () => {
+    it("passes no stored title when the link has no text content", async () => {
+        const loadTitle = vi.spyOn(link, "loadReferenceLinkTitle").mockResolvedValue(undefined);
+        const referenceLink = document.createElement("a");
+        referenceLink.setAttribute("href", "#root/abc");
+        Object.defineProperty(referenceLink, "textContent", { value: null, configurable: true });
+
+        try {
+            await loadReferenceLink(referenceLink, "host");
+
+            expect(loadTitle).toHaveBeenCalledWith(
+                expect.anything(), "#root/abc", "host", undefined);
+            expect(referenceLink.firstElementChild?.tagName).toBe("SPAN");
+        } finally {
+            loadTitle.mockRestore();
+        }
     });
 });
 

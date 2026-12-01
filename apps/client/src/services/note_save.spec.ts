@@ -92,6 +92,57 @@ describe("NoteSaver", () => {
         expect(getLatestBlob(note.noteId, "b0")).toBe("b1");
     });
 
+    it("saves without a base as is, and keeps its base over an answer without a blob", async () => {
+        const note = buildNote({ title: "Unread" });
+        const saver = new NoteSaver<SaveData>(createEditor());
+        put.mockResolvedValueOnce(undefined);
+
+        expect(await saver.saveNote(note, { content: "<p>1</p>" })).toStrictEqual({ content: "<p>1</p>" });
+        expect(put).toHaveBeenCalledExactlyOnceWith(
+            `notes/${note.noteId}/data`, { content: "<p>1</p>" }, "editor");
+
+        const { saver: based } = createSaver(note);
+        put.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ blobId: "b1" });
+        await based.saveNote(note, { content: "<p>2</p>" });
+        expect(based.getBase(note.noteId)).toMatchObject({ blobId: "b0" });
+        await based.saveNote(note, { content: "<p>3</p>" });
+        expect(based.getBase(note.noteId)).toMatchObject({ blobId: "b1" });
+    });
+
+    it("rethrows an error that is not a conflict", async () => {
+        const note = buildNote({ title: "Offline" });
+        const { saver } = createSaver(note);
+        put.mockRejectedValueOnce("offline");
+
+        await expect(saver.saveNote(note, { content: "<p>1</p>" })).rejects.toBe("offline");
+        expect(getQuestion()).toBeUndefined();
+    });
+
+    it("saves an attachment over the other version once the user keeps this one", async () => {
+        const note = buildNote({ title: "Kept attachment" });
+        const { saver } = createSaver(note);
+        note.getAttachments = vi.fn(async () => []);
+        const row = { role: "file", mime: "text/plain", title: "kept.txt", content: "mine" };
+        post.mockRejectedValueOnce(JSON.stringify({
+            reason: "version", message: "", blobId: "noteBlob", type: "text", mime: "text/html",
+            isVersioned: true
+        })).mockResolvedValueOnce(undefined);
+
+        const saving = saver.saveAttachment(note, row);
+        await answer(0);
+        expect(await saving).toStrictEqual(row);
+        expect(post).toHaveBeenLastCalledWith(
+            `notes/${note.noteId}/attachments`, { ...row, keepOther: true }, "editor", PUT_OPTIONS);
+
+        // The attachment the server answers with is the one the next save replaces.
+        post.mockResolvedValueOnce({ attachmentId: "att1", title: "kept.txt", blobId: "ab1" })
+            .mockResolvedValueOnce(undefined);
+        await saver.saveAttachment(note, row);
+        await saver.saveAttachment(note, row);
+        expect(post).toHaveBeenLastCalledWith(`notes/${note.noteId}/attachments`,
+            { ...row, attachmentId: "att1", blobId: "ab1" }, "editor", PUT_OPTIONS);
+    });
+
     it("pauses a save on a version conflict, until the user keeps this version", async () => {
         const note = buildNote({ title: "Kept" });
         const { saver, editor } = createSaver(note);

@@ -529,6 +529,43 @@ describe("buildLocationTree", () => {
     it("returns nothing for no items", () => {
         expect(buildLocationTree([])).toEqual([]);
     });
+
+    it("groups a folder of items next to an item under their common ancestor", () => {
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [ { id: "area", title: "Area", children: [
+                { id: "folder", title: "Folder", children: [
+                    { id: "deepA", title: "Deep A" },
+                    { id: "deepB", title: "Deep B" }
+                ] },
+                { id: "near", title: "Near" }
+            ] } ]
+        });
+
+        expect(outline(buildLocationTree(itemsOf("deepA", "deepB", "near")))).toEqual([
+            "Area (group)",
+            "  Folder (group)",
+            "    Deep A",
+            "    Deep B",
+            "  Near"
+        ]);
+    });
+
+    it("lifts the items of a folder froca has not loaded, and keeps an item without a path", () => {
+        const first = buildNote({ id: "first", title: "First" });
+        const second = buildNote({ id: "second", title: "Second" });
+        const pathless = buildNote({ id: "pathless", title: "Pathless" });
+        vi.spyOn(first, "getBestNotePath").mockReturnValue([ "unloaded", "first" ]);
+        vi.spyOn(second, "getBestNotePath").mockReturnValue([ "unloaded", "second" ]);
+        vi.spyOn(pathless, "getSortedNotePathRecords").mockReturnValue([]);
+
+        expect(outline(buildLocationTree([ first, second, pathless ]))).toEqual([
+            "First",
+            "Second",
+            "Pathless"
+        ]);
+    });
 });
 
 describe("getDisplayedBranchId", () => {
@@ -576,6 +613,13 @@ describe("getDisplayedBranchId", () => {
         const note = buildTree();
 
         note.parentToBranch["shallowParent"] = "virt-something";
+
+        expect(getDisplayedBranchId(note)).toBeUndefined();
+    });
+
+    it("finds no branch for a note without a path", () => {
+        const note = buildNote({ title: "Detached" });
+        vi.spyOn(note, "getSortedNotePathRecords").mockReturnValue([]);
 
         expect(getDisplayedBranchId(note)).toBeUndefined();
     });

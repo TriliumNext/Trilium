@@ -454,6 +454,7 @@ function decimate(profile: GpxElevationSample[]): GpxElevationSample[] {
             if (highest < 0 || profile[i].elevation > profile[highest].elevation) highest = i;
         }
 
+        /* v8 ignore else -- every bucket holds a sample: decimation starts above two per bucket */
         if (lowest >= 0) {
             for (const index of lowest === highest ? [ lowest ] : [ Math.min(lowest, highest), Math.max(lowest, highest) ]) {
                 out.push(profile[index]);

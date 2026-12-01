@@ -234,6 +234,24 @@ describe("renderIconImage", () => {
         glyphStylesheet.loaded = Promise.resolve();
     });
 
+    it("draws at the display's density, or at 1 where the window reports none", async () => {
+        answerWith({ "bx bx-dense": { content: `"${FILE_GLYPH}"`, fontFamily: "boxicons" } });
+        const { context } = answerWithCanvas();
+        answerWithFonts(() => Promise.resolve([]));
+        const originalRatio = window.devicePixelRatio;
+        try {
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 });
+            await renderIconImage("bx bx-dense", { size: 20 });
+            expect(context.scale).toHaveBeenLastCalledWith(3, 3);
+
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 0 });
+            await renderIconImage("bx bx-dense", { size: 20 });
+            expect(context.scale).toHaveBeenLastCalledWith(1, 1);
+        } finally {
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: originalRatio });
+        }
+    });
+
     it("keeps an icon it could not draw, rather than trying it again per frame", async () => {
         const resolve = answerWith({ "bx bx-missing": { content: "none", fontFamily: "boxicons" } });
 

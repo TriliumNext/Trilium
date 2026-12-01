@@ -385,6 +385,11 @@ describe("activateNeighbouringNotePath (via deleteNotes navigation)", () => {
         setNote = confirmDeletion(["root", p, "selB"]);
         await branches.deleteNotes([`${p}_selB`]);
         expect(setNote).toHaveBeenCalledWith(`root/${p}/selC`);
+
+        // The active path runs through a parent froca has not loaded, so it has no siblings to offer.
+        setNote = confirmDeletion(["root", "unloadedParent", "selC"]);
+        await branches.deleteNotes([`${p}_selC`]);
+        expect(setNote).toHaveBeenCalledWith("root/unloadedParent");
     });
 
     it("treats a clone of a deleted note as gone only when all clones are deleted", async () => {

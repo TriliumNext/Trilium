@@ -5,7 +5,7 @@ import { buildNote } from "../test/easy-froca";
 import branchService from "./branches.js";
 import clipboard from "./clipboard.js";
 import froca from "./froca.js";
-import { pasteNotes } from "./note_paste.js";
+import { pasteNotes, pasteNotesMenuItem } from "./note_paste.js";
 import toastService from "./toast.js";
 
 vi.mock("./clipboard_ext.js", () => ({ copyHtml: vi.fn(async () => true) }));
@@ -70,6 +70,30 @@ describe("pasteNotes", () => {
 
         vi.stubGlobal("navigator", {});
         expect(await pasteNotes(map)).toEqual([ "first" ]);
+    });
+
+    it("takes each flavor from the first clipboard item that has it", async () => {
+        vi.stubGlobal("navigator", { clipboard: { read: async () => [
+            clipboardItem({ "text/plain": "#root/first" }),
+            clipboardItem({ "text/html": `<a href="#root/second">S</a>`, "text/plain": "#root/first" }),
+            clipboardItem({ "text/html": `<a href="#root/first">F</a>` })
+        ] } });
+        expect(await pasteNotes(map)).toEqual([ "second" ]);
+    });
+});
+
+describe("pasteNotesMenuItem", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("binds the handler and shows the platform's paste shortcut", () => {
+        const handler = vi.fn();
+        vi.stubGlobal("navigator", { platform: "MacIntel" });
+        expect(pasteNotesMenuItem(handler)).toMatchObject({ uiIcon: "bx bx-paste", shortcut: "Meta+V", handler });
+
+        vi.stubGlobal("navigator", { platform: "Win32" });
+        expect(pasteNotesMenuItem(handler).shortcut).toBe("Ctrl+V");
     });
 });
 

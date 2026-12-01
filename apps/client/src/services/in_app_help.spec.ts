@@ -56,6 +56,12 @@ describe("getHelpUrlForNote", () => {
         expect(getHelpUrlForNote(note)).toBe("6RM1Q7ppFVoj");
     });
 
+    it("returns the handwriting help id for a handwriting code note", () => {
+        const note = buildNote({ title: "Ink", type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(note.isHandwriting()).toBe(true);
+        expect(getHelpUrlForNote(note)).toBe("BJCquOdYNvni");
+    });
+
     it("returns the per-note-type help id when one is defined", () => {
         const note = buildNote({ title: "Mermaid", type: "mermaid" });
         expect(getHelpUrlForNote(note)).toBe(byNoteType.mermaid);

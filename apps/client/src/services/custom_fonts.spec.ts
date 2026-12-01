@@ -10,7 +10,8 @@ vi.mock("./froca.js", () => ({ default: { getNote: async (noteId: string) => moc
 vi.mock("./ws.js", () => ({ logError: vi.fn() }));
 vi.mock("./server.js", () => ({ default: { get: vi.fn() } }));
 
-const { applyCustomFontsFromOptions, hasCustomFontContentChanged, registerFontNote } = await import("./custom_fonts.js");
+const { applyCustomFontsFromOptions, getCustomFonts, hasCustomFontContentChanged, registerFontNote } = await import("./custom_fonts.js");
+const { default: server } = await import("./server.js");
 const { default: LoadResults } = await import("./load_results.js");
 
 /** The faces `document.fonts` holds, as the stub below sees them. */
@@ -148,6 +149,40 @@ describe("applyCustomFontsFromOptions", () => {
         expect(families()).toEqual([ "trilium-font-fontNoteG7" ]);
     });
 
+    it("drops the extra face when a concurrent load registers the same file first", async () => {
+        mocks.options = { mainFontFamily: "customFont:fontNoteI9" };
+        mocks.notes = { fontNoteI9: { blobId: "blobI" } };
+        const release = holdNextFetch();
+
+        const slower = applyCustomFontsFromOptions();
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        await applyCustomFontsFromOptions();
+        const firstFace = [ ...registeredFaces ][0];
+
+        release();
+        await slower;
+
+        expect([ ...registeredFaces ]).toEqual([ firstFace ]);
+    });
+
+    it("installs nothing for a load still in flight when the font stops being named", async () => {
+        mocks.options = { mainFontFamily: "customFont:fontNoteJ1" };
+        mocks.notes = { fontNoteJ1: {} as { blobId: string } };
+        const release = holdNextFetch();
+
+        const inFlight = applyCustomFontsFromOptions();
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        mocks.options = {};
+        await applyCustomFontsFromOptions();
+
+        release();
+        await inFlight;
+
+        // A note without a blob is fetched under an empty version.
+        expect(String(fetchMock.mock.calls[0][0])).toMatch(/open\?v=$/);
+        expect(families()).toEqual([]);
+    });
+
     it("carries on where the note is gone or its file will not load", async () => {
         mocks.options = { mainFontFamily: "customFont:goneNote001" };
         await expect(applyCustomFontsFromOptions()).resolves.toBeUndefined();
@@ -157,6 +192,15 @@ describe("applyCustomFontsFromOptions", () => {
         fetchMock.mockResolvedValue(new Response(new Uint8Array([ 0xff, 0xff ])));
         await expect(applyCustomFontsFromOptions()).resolves.toBeUndefined();
         expect(families()).toEqual([]);
+    });
+});
+
+describe("getCustomFonts", () => {
+    it("lists the user fonts the server reports", async () => {
+        vi.mocked(server.get).mockResolvedValue([ { noteId: "x" } ] as never);
+
+        expect(await getCustomFonts()).toEqual([ { noteId: "x" } ]);
+        expect(server.get).toHaveBeenCalledWith("options/user-fonts");
     });
 });
 
@@ -182,3 +226,16 @@ describe("hasCustomFontContentChanged", () => {
         expect(hasCustomFontContentChanged(reloadOf())).toBe(false);
     });
 });
+
+/** Holds the next fetch open until the returned function is called. */
+function holdNextFetch() {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    fetchMock.mockImplementationOnce(async () => {
+        await held;
+        return new Response(new Uint8Array([ 0x00, 0x01, 0x00, 0x00 ]));
+    });
+    return release;
+}

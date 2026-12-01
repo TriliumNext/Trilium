@@ -422,9 +422,10 @@ describe("markdown conversion", () => {
     it("markdownToHtml renders to HTML locally without hitting the server", async () => {
         const post = vi.spyOn(server, "post");
 
-        const html = await makeApi().markdownToHtml("This is **bold**.");
+        const html = await makeApi().markdownToHtml("This is **bold**, see [[abc123]].");
 
         expect(html).toContain("<strong>bold</strong>");
+        expect(html).toContain("href=\"#root/abc123\"");
         // The conversion runs entirely in the browser — no server round-trip.
         expect(post).not.toHaveBeenCalled();
     });

@@ -13,6 +13,7 @@ import {
 } from './vite-plugins.mjs';
 
 const assets = [ "assets", "stylesheets", "fonts" ];
+const FULL_COVERAGE = { lines: 100, functions: 100, branches: 100, statements: 100 };
 
 const isDev = process.env.NODE_ENV === "development";
 let plugins: any = [];
@@ -199,7 +200,14 @@ export default defineConfig(() => ({
             include: ["src/**/*.{ts,tsx}"],
             // Benchmarks are measured by `vitest bench`, which the test run never invokes, so a
             // `*.bench.ts` left in scope reports as wholly uncovered source.
-            exclude: ["**/*.{test,spec}.{ts,mts,cts,tsx,js,jsx}", "**/*.bench.{ts,mts,cts,tsx}", "**/*.d.ts"]
+            exclude: [
+                "**/*.{test,spec}.{ts,mts,cts,tsx,js,jsx}", "**/*.bench.{ts,mts,cts,tsx}", "**/*.d.ts",
+                // Devtools-console instrumentation that no shipped code calls.
+                "src/services/debug_perf.ts"
+            ],
+            thresholds: {
+                "src/services/**": FULL_COVERAGE
+            }
         },
     },
     commonjsOptions: {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { parseGpxStats, readTrackLines } from "./gpx";
 
@@ -45,6 +45,12 @@ describe("readTrackLines", () => {
             { name: undefined, lines: [ [ [ 2, 2 ] ] ] },
             { name: "Planned", lines: [ [ [ 3, 3 ] ] ] }
         ]);
+    });
+
+    it("skips points without a position, and falls back to points outside any track", () => {
+        expect(read(`<trk><trkseg><trkpt lon="1"/><trkpt lat="1"/></trkseg></trk>`)).toEqual([]);
+        expect(read(`<trkpt lat="0" lon="0"/><rtept lat="0" lon="0.01"/>`))
+            .toEqual([ { lines: [ [ [ 0, 0 ], [ 0.01, 0 ] ] ] } ]);
     });
 });
 
@@ -240,5 +246,21 @@ describe("parseGpxStats", () => {
     it("returns zeroed stats for well-formed XML with no points, and null for junk", () => {
         expect(parseGpxStats(gpx(""))).toMatchObject({ pointCount: 0, waypoints: [], distance: 0 });
         expect(parseGpxStats("this is not xml at all <")).toBeNull();
+        expect(parseGpxStats(gpx(`<trk><trkseg><trkpt lat="1"/></trkseg></trk>`))).toMatchObject({ pointCount: 0 });
+    });
+
+    it("returns null when the parser throws", () => {
+        const parse = vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(() => {
+            throw new Error("boom");
+        });
+        expect(parseGpxStats(gpx(""))).toBeNull();
+        parse.mockRestore();
+    });
+
+    it("keeps a single sample for a flat bucket", () => {
+        const points = Array.from({ length: 600 }, (_, i) => `<trkpt lat="0" lon="${i * 0.0001}"><ele>100</ele></trkpt>`).join("");
+        const profile = parseGpxStats(gpx(`<trk><trkseg>${points}</trkseg></trk>`))?.elevation?.profile ?? [];
+        // One sample per bucket, plus the first and the last.
+        expect(profile).toHaveLength(252);
     });
 });

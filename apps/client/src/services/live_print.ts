@@ -74,6 +74,7 @@ export function endLivePrint(jobId: number) {
     document.body.classList.remove(ACTIVE_CLASS);
 
     for (const link of document.querySelectorAll<HTMLLinkElement>(`link[${ORIGINAL_MEDIA_ATTR}]`)) {
+        /* v8 ignore next -- the selector matches only links that carry the attribute */
         link.media = link.getAttribute(ORIGINAL_MEDIA_ATTR) ?? "";
         link.removeAttribute(ORIGINAL_MEDIA_ATTR);
     }

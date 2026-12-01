@@ -39,6 +39,10 @@ describe("renderOfficeToHtml", () => {
 
         serverGet.mockRejectedValueOnce("<html>not json</html>");
         await expect(renderOfficeToHtml("notes", "n1")).rejects.toBe("<html>not json</html>");
+
+        // JSON that is not an object is no refusal either.
+        serverGet.mockRejectedValueOnce("null");
+        await expect(renderOfficeToHtml("notes", "n1")).rejects.toBe("null");
     });
 
     it("asks for a blob, and turns the refusal of another one into an OfficePreviewChangedError",

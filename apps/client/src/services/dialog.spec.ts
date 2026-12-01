@@ -5,7 +5,7 @@ import $ from "jquery";
 
 // Spies are created via vi.hoisted so the vi.mock factories (which are also
 // hoisted) can safely reference them.
-const { modalShow, modalHide, getOrCreateInstance, triggerCommand, saveFocusedElement, focusSavedElement, updateDisplayedShortcuts } = vi.hoisted(() => {
+const { modalShow, modalHide, getOrCreateInstance, triggerCommand, saveFocusedElement, focusSavedElement, updateDisplayedShortcuts, serverGet } = vi.hoisted(() => {
     const modalShow = vi.fn();
     const modalHide = vi.fn();
     return {
@@ -15,7 +15,8 @@ const { modalShow, modalHide, getOrCreateInstance, triggerCommand, saveFocusedEl
         triggerCommand: vi.fn(),
         saveFocusedElement: vi.fn(),
         focusSavedElement: vi.fn(),
-        updateDisplayedShortcuts: vi.fn()
+        updateDisplayedShortcuts: vi.fn(),
+        serverGet: vi.fn()
     };
 });
 
@@ -29,6 +30,16 @@ vi.mock("../components/app_context.js", () => ({
 
 vi.mock("./focus.js", () => ({ saveFocusedElement, focusSavedElement }));
 
+// `test/setup.ts` has already loaded the real Bootstrap through this module.
+vi.mock("../widgets/react/hooks/tooltip.js", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    loadBootstrap: async () => await import("bootstrap")
+}));
+
+vi.mock("./server.js", () => ({
+    default: { get: serverGet }
+}));
+
 vi.mock("./keyboard_actions.js", () => ({
     default: { updateDisplayedShortcuts }
 }));
@@ -36,7 +47,7 @@ vi.mock("./keyboard_actions.js", () => ({
 // Imports AFTER vi.mock calls.
 import { Modal } from "bootstrap";
 
-import { setBootstrapModal } from "../widgets/react/modal_focustrap.js";
+import { getBootstrapModal, setBootstrapModal } from "../widgets/react/modal_focustrap.js";
 import dialogService, { closeActiveDialog, openDialog } from "./dialog.js";
 
 // `test/setup.ts` hands over the real `Modal`, which it imports before the mock applies.
@@ -85,6 +96,17 @@ describe("dialog service", () => {
             expect(modalShow).toHaveBeenCalledTimes(1);
             expect(updateDisplayedShortcuts).toHaveBeenCalledWith($dialog);
             expect(result).toBe($dialog);
+        });
+
+        it("loads Bootstrap's Modal first when no component has handed it over yet", async () => {
+            setBootstrapModal(undefined as unknown as typeof Modal);
+
+            const $dialog = makeDialog();
+            await openDialog($dialog, false);
+
+            expect(getOrCreateInstance).toHaveBeenCalledWith($dialog[0], undefined);
+            expect(modalShow).toHaveBeenCalledTimes(1);
+            expect(getBootstrapModal()).toBe(Modal);
         });
 
         it("does not close or replace the active dialog when closeActDialog is false", async () => {
@@ -455,6 +477,20 @@ describe("dialog service", () => {
             expect(backdrop.style.zIndex).toBe("");
         });
 
+        it("moves and restores a dialog that has no backdrop on its own", async () => {
+            const { map, shell, $dialog, backdrop } = buildPage();
+            backdrop.remove();
+            setFullscreenElement(map);
+
+            await openDialog($dialog, true, { backdrop: false });
+            expect($dialog[0].parentElement).toBe(map);
+            expect(map.querySelector(".modal-backdrop")).toBeNull();
+
+            $dialog.trigger("hidden.bs.modal");
+            expect($dialog[0].parentElement).toBe(shell);
+            expect(document.querySelector(".modal-backdrop")).toBeNull();
+        });
+
         it("sends the dialog home the moment the screen is given back under it", async () => {
             const { map, shell, $dialog } = buildPage();
             setFullscreenElement(map);
@@ -599,6 +635,34 @@ describe("dialog service", () => {
             expect(data.title).toBe("Name?");
             expect(data.defaultValue).toBe("x");
             expect(typeof data.callback).toBe("function");
+        });
+
+        it("chooseNote and pickSingleItem trigger their pickers and resolve with the pick", async () => {
+            triggerCommand.mockImplementation((_name, data: any) => data.callback("picked"));
+
+            await expect(dialogService.chooseNote()).resolves.toBe("picked");
+            await expect(dialogService.pickSingleItem({ groups: [] } as any)).resolves.toBe("picked");
+
+            expect(triggerCommand.mock.calls[0][0]).toBe("showNotePickerDialog");
+            expect(triggerCommand.mock.calls[1][0]).toBe("showItemPickerDialog");
+            expect(triggerCommand.mock.calls[1][1].groups).toEqual([]);
+        });
+
+        it("requireResources asks only when a resource is missing", async () => {
+            serverGet.mockResolvedValueOnce({ resources: [ { id: "a b", installed: true } ] });
+            await expect(dialogService.requireResources([ "a b" ])).resolves.toBe(true);
+            expect(serverGet).toHaveBeenCalledWith("resources?ids=a%20b");
+            expect(triggerCommand).not.toHaveBeenCalled();
+
+            const status = { resources: [ { id: "x", installed: true }, { id: "y", installed: false } ] };
+            serverGet.mockResolvedValueOnce(status);
+            triggerCommand.mockImplementation((_name, data: any) => data.callback(false));
+            await expect(dialogService.requireResources([ "x", "y" ])).resolves.toBe(false);
+            expect(serverGet).toHaveBeenLastCalledWith("resources?ids=x,y");
+            const [ name, data ] = triggerCommand.mock.calls[0];
+            expect(name).toBe("showResourceDownloadDialog");
+            expect(data.ids).toEqual([ "x", "y" ]);
+            expect(data.status).toBe(status);
         });
     });
 });

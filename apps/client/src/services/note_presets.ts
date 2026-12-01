@@ -52,10 +52,12 @@ interface NotePreset {
     content?: () => string;
 }
 
+type NotePresetOptions = Pick<CreateNoteOpts, "type" | "mime" | "content" | "attributes">;
+
 /** What `createNote` is given to make a note of the preset, or nothing without one. */
-export function notePresetOptions(
-    id: NotePresetId | undefined
-): Pick<CreateNoteOpts, "type" | "mime" | "content" | "attributes"> {
+export function notePresetOptions(id: NotePresetId): Required<NotePresetOptions>;
+export function notePresetOptions(id: NotePresetId | undefined): NotePresetOptions;
+export function notePresetOptions(id: NotePresetId | undefined): NotePresetOptions {
     if (!id) return {};
     const preset: NotePreset = NOTE_PRESETS[id];
     return {
@@ -71,7 +73,7 @@ export async function applyNotePreset(noteId: string, id: NotePresetId) {
     const { mime, content, attributes } = notePresetOptions(id);
     await server.put(`notes/${noteId}/type`, { type: "code", mime });
     if (content) await server.put(`notes/${noteId}/data`, { content });
-    for (const { name, value } of attributes ?? []) {
+    for (const { name, value } of attributes) {
         await setLabel(noteId, name, value);
     }
 }

@@ -248,7 +248,7 @@ async function streamChatOverMessages(
     callbacks: StreamCallbacks,
     abortSignal?: AbortSignal
 ): Promise<void> {
-    let resolveEnd: () => void = () => undefined;
+    let resolveEnd: () => void;
     const ended = new Promise<void>((resolve) => { resolveEnd = resolve; });
     // Handlers are dispatched without being awaited, so nothing else keeps the
     // chunks in order: each is chained onto the one before it.

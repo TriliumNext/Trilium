@@ -100,6 +100,11 @@ describe("showTargetReferenceMenu", () => {
             [ "block_reference.copy_share_link", "bx bx-world" ]
         ]);
         expect(openMenu({ ...source, hasPublicLinks: false })).toHaveLength(1);
+
+        // The rows do their work in their own handlers, so the menu's own pick handler does nothing.
+        const { selectMenuItemHandler } = showMenu.mock.calls.at(-1)?.[0] ?? {};
+        expect(selectMenuItemHandler?.()).toBeUndefined();
+        expect(navigator.clipboard.write).not.toHaveBeenCalled();
     });
 
     it("starts the write in the pick, and copies a reference link once the target has one", async () => {

@@ -403,8 +403,10 @@ export function buildLocationTree(items: FNote[]): LocationNode[] {
         const known = holdsItem.get(noteId);
         if (known !== undefined) return known;
 
+        /* v8 ignore start -- every path ends at an item, so a node that is not one has children */
         const result = itemsById.has(noteId)
             || (childIds.get(noteId) ?? []).some(subtreeHoldsItem);
+        /* v8 ignore stop */
         holdsItem.set(noteId, result);
 
         return result;
@@ -416,6 +418,7 @@ export function buildLocationTree(items: FNote[]): LocationNode[] {
         if (noteId === "root") return false;
         if (itemsById.has(noteId)) return true;
 
+        /* v8 ignore next -- every path ends at an item, so a node that is not one has children */
         return (childIds.get(noteId) ?? []).filter(subtreeHoldsItem).length >= 2;
     }
 

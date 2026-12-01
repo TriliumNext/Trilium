@@ -579,6 +579,12 @@ describe("froca_updater - attribute changes", () => {
         // ... and the load results stay empty, so no event fires.
         expect(triggerSpy).not.toHaveBeenCalled();
     });
+
+    it("passes an erased blob through unchanged, since froca holds no blob rows", async () => {
+        await process([ec({ entityName: "blobs", entityId: "erased-blob", isErased: true, entity: undefined })]);
+        expect(reloadSpy).not.toHaveBeenCalled();
+        expect(triggerSpy).not.toHaveBeenCalled();
+    });
 });
 
 describe("froca_updater - attachment changes", () => {

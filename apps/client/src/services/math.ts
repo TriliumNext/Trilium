@@ -16,7 +16,7 @@ export default math;
 export function renderMathInElement(container: HTMLElement, options?: RenderMathInElementOptions) {
     const formulas = [ container, ...container.querySelectorAll<HTMLElement>("span.math-tex") ]
         .filter((element) => element.matches("span.math-tex") && !element.querySelector(".katex"))
-        .map((element) => ({ element, tex: stripDelimiters(element.textContent ?? "") }));
+        .map((element) => ({ element, tex: stripDelimiters(element.textContent) }));
     autoRender(container, { ...options, output: "html" });
     for (const { element, tex } of formulas) {
         labelFormula(element, tex);
