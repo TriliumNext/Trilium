@@ -308,13 +308,19 @@ is the reference; its specs pass but for the two that need the editor to keep it
   elements in the frame (no zoom and pan yet). `SvgSplitEditor` throws there. The plan for it:
   the source editor stays in the page, the frame is the preview pane, and `highlight` runs in
   the frame with the tokens sent back as ranges.
-- **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/<path>`
-  sends `Content-Security-Policy: sandbox …` with sources limited to the server, drops
-  `X-Frame-Options`, and allows cross-origin use, since every request of a page without an
-  origin is cross-origin. The route checks no session, which such a frame does not send: `key`
-  is an HMAC of the session secret over the plugin, the resource and its SHA-256
-  (`getPluginResourceKey()`), which `GET /api/plugins/:pluginId/resources/:resourceId` gives to
-  a logged-in client. A frame inside a sandboxed frame inherits the sandbox, so the plugin
+- **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
+  sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
+  drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without
+  an origin is cross-origin. The route checks no session, which such a frame does not send:
+  `key` is an HMAC of the session secret over the plugin, the resource, its SHA-256 and the
+  root (`getPluginResourceKey()`), which `GET /api/plugins/:pluginId/resources/:resourceId?root=`
+  gives to a logged-in client.
+- **`root` is the address of the app as the client sees it** (`getAppRoot()` in `plugin_ui.tsx`),
+  in base64url in the URL. A policy source with a path needs the host, and behind a proxy the
+  server knows neither the host nor the path prefix that the browser uses, so the client says.
+  The key covers it because the plugin builds the URL of the page that it frames: with a root
+  of its choice, the policy of that page would name a server of its choice. Do not go back to
+  `'self'`, which is the whole server, or to the `Host` header, which a proxy can rewrite. A frame inside a sandboxed frame inherits the sandbox, so the plugin
   cannot loosen it. Post to such a frame with the target `"*"`: an origin never matches.
 - **A plugin that fails** posts `failed`, and the page shows the message in place of the frame
   for that note. A frame that fires `load` twice went elsewhere and is removed.
@@ -382,7 +388,7 @@ that downloads the transcription models) fetches them when the user agrees to.
   (`getPluginResourceId()`, with hyphens for underscores) and forgets the ones a plugin dropped.
   Nothing announces an install, so the resource routes call it first; it returns at once while
   the plugin notes are unchanged.
-- **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:key/<path>` streams one
+- **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>` streams one
   file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
   archive kept open). `key` changes with the SHA-256, so the answer is cached for good (see
   "Sandboxed plugins" for what else it is). There is no directory index: ask for `index.html`

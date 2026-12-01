@@ -57,7 +57,8 @@ function useResource(id: string): ui.PluginResource {
 
     const check = useCallback(async () => {
         try {
-            const access = await server.getWithSilentErrors<{ installed: boolean, key: string }>(`plugins/${manifest.id}/resources/${id}`);
+            const access = await server.getWithSilentErrors<{ installed: boolean, key: string }>(
+                `plugins/${manifest.id}/resources/${id}?root=${encodeURIComponent(getAppRoot())}`);
             setKey(access.key);
             setStatus(access.installed ? "installed" : "missing");
         } catch {
@@ -72,7 +73,7 @@ function useResource(id: string): ui.PluginResource {
     return useMemo(() => ({
         status,
         url: status === "installed" && key
-            ? new URL(`api/plugins/${manifest.id}/resources/${id}/${key}/`, document.baseURI).href
+            ? `${getAppRoot()}api/plugins/${manifest.id}/resources/${id}/${key}/${toBase64Url(getAppRoot())}/`
             : undefined,
         size: resource.size,
         async download() {
@@ -83,6 +84,18 @@ function useResource(id: string): ui.PluginResource {
             return installed;
         }
     }), [ status, key, manifest.id, id, resource.size, managerId, check ]);
+}
+
+/**
+ * The address of the app as this client reaches it, ending in `/`. The server limits the files
+ * of a resource to it, and cannot know it itself behind a proxy.
+ */
+function getAppRoot() {
+    return new URL(".", document.baseURI).href;
+}
+
+function toBase64Url(text: string) {
+    return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
 function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {

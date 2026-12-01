@@ -71,30 +71,46 @@ export interface PluginResourceFile {
 }
 
 /**
+ * Whether `root` can be the address of the app as a client sees it, ending in `/`, such as
+ * `https://notes.example.com/trilium/`. A proxy can serve the app under another host and path
+ * than the server knows, so the client tells it. The address becomes a source of a
+ * Content-Security-Policy, where nothing but these characters is safe.
+ */
+export function isPluginResourceRoot(root: unknown): root is string {
+    return typeof root === "string" && root.length <= 512
+        && /^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.\-[\]:]+\/(?:[A-Za-z0-9._~%-]+\/)*$/i.test(root);
+}
+
+/**
  * The key that the URL of a file of a plugin resource carries in place of the session, which a
  * sandboxed frame does not send. It is derived from the session secret of this server, so only a
  * client that is logged in learns it, and from the SHA-256 of the archive, so that a browser can
  * cache each file for good.
+ *
+ * It also vouches for `root`, which the URL carries next to it and which the policy of the file
+ * names as its only source. A plugin knows the key, and could otherwise ask for a file under a
+ * root of its choice, which the file could then send the note to.
  */
-export function getPluginResourceKey(pluginId: string, resource: PluginResourceManifest) {
+export function getPluginResourceKey(pluginId: string, resource: PluginResourceManifest, root: string) {
     return createHmac("sha256", sessionSecret)
-        .update(`plugin-resource/${pluginId}/${resource.id}/${resource.sha256}`)
+        .update(`plugin-resource/${pluginId}/${resource.id}/${resource.sha256}/${root}`)
         .digest("hex")
         .slice(0, 32);
 }
 
 /**
- * Whether a resource of an installed plugin is on this device, and the key of its files.
+ * Whether a resource of an installed plugin is on this device, and the key of its files for a
+ * client that reaches the app at `root`.
  *
  * @returns `null` when no installed plugin declares the resource.
  */
-export function getPluginResourceAccess(pluginId: string, resourceId: string, manager: ResourceManager = resources) {
+export function getPluginResourceAccess(pluginId: string, resourceId: string, root: string, manager: ResourceManager = resources) {
     syncPluginResources(manager);
     const resource = findResource(pluginId, resourceId);
     if (!resource) return null;
     return {
         installed: !!manager.getPath(getPluginResourceId(pluginId, resourceId)),
-        key: getPluginResourceKey(pluginId, resource)
+        key: getPluginResourceKey(pluginId, resource, root)
     };
 }
 
@@ -102,16 +118,16 @@ export function getPluginResourceAccess(pluginId: string, resourceId: string, ma
  * Finds the file at `filePath` in the archive of an installed plugin resource. The archive stays
  * open between calls, until {@link closePluginResourceArchives}.
  *
- * @param key what {@link getPluginResourceKey} gives for the resource.
- * @returns `null` when the resource is not installed, `key` is not its own, or its archive has
- *   no such file.
+ * @param key what {@link getPluginResourceKey} gives for the resource and `root`.
+ * @returns `null` when the resource is not installed, `key` is not the one of the resource and
+ *   `root`, or its archive has no such file.
  */
 export async function findPluginResourceFile(
-    pluginId: string, resourceId: string, key: string, filePath: string, manager: ResourceManager = resources
+    pluginId: string, resourceId: string, key: string, root: string, filePath: string, manager: ResourceManager = resources
 ): Promise<PluginResourceFile | null> {
     syncPluginResources(manager);
     const resource = findResource(pluginId, resourceId);
-    if (!resource || !isSameKey(key, getPluginResourceKey(pluginId, resource))) return null;
+    if (!resource || !isSameKey(key, getPluginResourceKey(pluginId, resource, root))) return null;
 
     const directory = manager.getPath(getPluginResourceId(pluginId, resourceId));
     if (!directory) return null;

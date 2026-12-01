@@ -24,7 +24,8 @@ vi.mock("./data_dir.js", () => ({ default: { RESOURCES_DIR: path.join(os.tmpdir(
 
 import NodejsZipProvider from "../zip_provider.js";
 import {
-    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, getPluginResourceKey, syncPluginResources
+    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, getPluginResourceKey, isPluginResourceRoot,
+    syncPluginResources
 } from "./plugin_resources.js";
 import { ResourceManager } from "./resources.js";
 
@@ -80,18 +81,24 @@ describe("plugin resources", () => {
     });
 
     it("serves the files of an installed archive, under the key of that archive only", async () => {
-        const key = getPluginResourceKey("my_plugin", resource);
+        const root = "https://notes.example.com/trilium/";
+        const key = getPluginResourceKey("my_plugin", resource, root);
         expect(key).toMatch(/^[0-9a-f]{32}$/);
-        expect(getPluginResourceKey("my_plugin", { ...resource, sha256: "0".repeat(64) })).not.toBe(key);
-        expect(getPluginResourceKey("other_plugin", resource)).not.toBe(key);
-        const find = (filePath: string, v = key, pluginId = "my_plugin", resourceId = resource.id) =>
-            findPluginResourceFile(pluginId, resourceId, v, filePath, manager);
+        expect(getPluginResourceKey("my_plugin", { ...resource, sha256: "0".repeat(64) }, root)).not.toBe(key);
+        expect(getPluginResourceKey("other_plugin", resource, root)).not.toBe(key);
+        const find = (filePath: string, v = key, pluginId = "my_plugin", resourceId = resource.id, r = root) =>
+            findPluginResourceFile(pluginId, resourceId, v, r, filePath, manager);
         expect(await find("index.html")).toBeNull();
-        expect(getPluginResourceAccess("my_plugin", resource.id, manager)).toEqual({ installed: false, key });
-        expect(getPluginResourceAccess("my_plugin", "other", manager)).toBeNull();
+        expect(getPluginResourceAccess("my_plugin", resource.id, root, manager)).toEqual({ installed: false, key });
+        expect(getPluginResourceAccess("my_plugin", "other", root, manager)).toBeNull();
 
         await install();
-        expect(getPluginResourceAccess("my_plugin", resource.id, manager)).toEqual({ installed: true, key });
+        expect(getPluginResourceAccess("my_plugin", resource.id, root, manager)).toEqual({ installed: true, key });
+
+        // The key vouches for the address of the app, which the policy of the file names as its
+        // only source: under another address, the same key opens nothing.
+        expect(await find("index.html", key, "my_plugin", resource.id, "https://evil.example.com/")).toBeNull();
+        expect(getPluginResourceKey("my_plugin", resource, "https://evil.example.com/")).not.toBe(key);
         const file = await find("js/app.min.js");
         expect(file?.size).toBe(6);
         expect(await readAll(file)).toBe("run();");
@@ -111,6 +118,25 @@ describe("plugin resources", () => {
         await closePluginResourceArchives();
         await manager.delete("plugin.my-plugin.big-editor");
         expect(await find("index.html")).toBeNull();
+    });
+});
+
+describe("isPluginResourceRoot", () => {
+    it("accepts the address of an app, and nothing that could add to a policy", () => {
+        for (const root of [
+            "https://notes.example.com/", "http://127.0.0.1:8080/", "http://[::1]:8080/", "https://example.com/a/b-c_d/",
+            "trilium-app://app/"
+        ]) {
+            expect(isPluginResourceRoot(root), root).toBe(true);
+        }
+        for (const root of [
+            undefined, 5, "", "notes.example.com/", "https://notes.example.com", "https://notes.example.com/a",
+            "https://notes.example.com/; script-src *", "https://notes.example.com/ https://evil.example.com/",
+            "https://notes.example.com/'unsafe-inline'/", "https://notes.example.com/?a=b/", "https://*/",
+            `https://notes.example.com/${"a/".repeat(300)}`
+        ]) {
+            expect(isPluginResourceRoot(root), String(root)).toBe(false);
+        }
     });
 });
 

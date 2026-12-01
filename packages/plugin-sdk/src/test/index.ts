@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type APIRequestContext, expect, type Locator, type Page, type Request, test as base } from "@playwright/test";
+import { type APIRequestContext, expect, type FrameLocator, type Locator, type Page, type Request, test as base } from "@playwright/test";
 import {
     parsePluginManifest, PLUGIN_MANIFEST_FILE, type PluginManifest
 } from "@triliumnext/commons/src/lib/plugin_manifest.ts";
@@ -109,15 +109,15 @@ export class Trilium {
     }
 
     /**
-     * Tries, from the frame of the sandboxed plugin that draws the open note, what a plugin must
-     * not be able to do: read the storage, the cookie or the page of Trilium, and send a request
+     * Tries, from the frame of the sandboxed plugin that draws the open note, or from `frame`, such
+     * as the page of a resource that the plugin frames, what neither must be able to do: read the storage, the cookie or the page of Trilium, and send a request
      * to Trilium or to another server by `fetch`, an image, a frame, a link opened in a new
      * window, or by loading another page in the top window or in its own place.
      *
      * The last attempt ends the frame where it succeeds and where it is refused alike, so the
-     * note shows nothing afterwards. Call it at the end of a spec.
+     * note shows nothing afterwards. Call it at the end of a spec, for an inner frame first.
      */
-    async probeSandbox(): Promise<SandboxProbe> {
+    async probeSandbox(frame: FrameLocator = this.pluginFrame): Promise<SandboxProbe> {
         const marker = "trilium-sandbox-probe";
         const requests = new Set<string>();
         const onRequest = (request: Request) => {
@@ -130,7 +130,7 @@ export class Trilium {
         this.page.context().on("request", onRequest);
         this.page.context().on("requestfailed", onRequestFailed);
 
-        const body = this.pluginFrame.locator("body");
+        const body = frame.locator("body");
         const origins = [ new URL(this.page.url()).origin, "https://sandbox-probe.invalid" ];
         const inside = await body.evaluate(async (_, { origins, marker }) => {
             const reached: string[] = [];

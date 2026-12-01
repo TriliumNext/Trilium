@@ -180,7 +180,9 @@ describe("Plugin type widget", () => {
         await show("big_editor");
         await vi.waitFor(() => expect(container.textContent).toBe("missing"));
         expect(getPluginManifestOfMime).toHaveBeenCalledWith("application/x-shape");
-        expect(getResources).toHaveBeenCalledWith("plugins/my_plugin/resources/big_editor");
+        const appRoot = new URL(".", document.baseURI).href;
+        const rootSegment = btoa(appRoot).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+        expect(getResources).toHaveBeenCalledWith(`plugins/my_plugin/resources/big_editor?root=${encodeURIComponent(appRoot)}`);
         expect(resource).toMatchObject({ size: 2048, url: undefined });
 
         // A download that the user cancels leaves the resource missing.
@@ -193,7 +195,7 @@ describe("Plugin type widget", () => {
         getResources.mockResolvedValue({ installed: true, key: "k1" });
         await act(async () => expect(await resource?.download()).toBe(true));
         expect(container.textContent).toBe("installed");
-        expect(resource?.url).toBe(new URL("api/plugins/my_plugin/resources/big_editor/k1/", document.baseURI).href);
+        expect(resource?.url).toBe(`${appRoot}api/plugins/my_plugin/resources/big_editor/k1/${rootSegment}/`);
 
         // An app without a resource manager, as the standalone one, answers with an error.
         getResources.mockRejectedValue(new Error("404"));
@@ -366,7 +368,7 @@ describe("Plugin type widget", () => {
         expect(init.state).toMatchObject({ note: { noteId: "n1", title: "Flow", type: "plugin", mime }, language: "en", readOnly: false });
         expect(init.state.themeVariables).toContain("--tn-spec-color: red");
         expect(init.state.themeVariables).not.toContain("--ck-spec");
-        await vi.waitFor(() => expect(known("resources")).toEqual({ big_editor: { status: "installed", url: `${resourceRoot}k1/`, size: 9 } }));
+        await vi.waitFor(() => expect(known("resources")).toEqual({ big_editor: { status: "installed", url: expect.stringMatching(new RegExp(`^${resourceRoot}k1/[\\w-]+/$`)), size: 9 } }));
         await vi.waitFor(() => expect(known("preview")).toEqual({ status: "missing" }));
 
         // The content comes from the page, which also saves it: the frame is asked for what to save.

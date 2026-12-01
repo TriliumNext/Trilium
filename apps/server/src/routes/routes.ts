@@ -215,7 +215,7 @@ function register(app: express.Application) {
     asyncApiRoute(DEL, "/api/resources/foreign/:name", resourcesRoute.deleteForeign);
     asyncApiRoute(DEL, "/api/resources/:id", resourcesRoute.deleteResource);
     apiRoute(GET, "/api/plugins/:pluginId/resources/:resourceId", resourcesRoute.getPluginResource);
-    asyncRoute(GET, "/api/plugins/:pluginId/resources/:resourceId/:key/*path", [], resourcesRoute.getPluginResourceFile, null);
+    asyncRoute(GET, "/api/plugins/:pluginId/resources/:resourceId/:key/:root/*path", [], resourcesRoute.getPluginResourceFile, null);
 
     app.use("", router);
 

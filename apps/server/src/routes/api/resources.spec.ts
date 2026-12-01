@@ -15,6 +15,7 @@ const pluginResources = vi.hoisted(() => ({
     closePluginResourceArchives: vi.fn(),
     findPluginResourceFile: vi.fn(),
     getPluginResourceAccess: vi.fn(),
+    isPluginResourceRoot: vi.fn((root: unknown) => typeof root === "string" && root.startsWith("https://notes.example.com/")),
     syncPluginResources: vi.fn()
 }));
 
@@ -24,9 +25,11 @@ vi.mock("../../services/plugin_resources.js", () => pluginResources);
 import resourcesRoute, { getPluginResourcePolicy } from "./resources.js";
 
 beforeEach(() => {
-    for (const mock of [ ...Object.values(resources), ...Object.values(pluginResources) ]) {
+    const { isPluginResourceRoot, ...resettable } = pluginResources;
+    for (const mock of [ ...Object.values(resources), ...Object.values(resettable) ]) {
         mock.mockReset();
     }
+    isPluginResourceRoot.mockClear();
 });
 
 describe("resources API", () => {
@@ -80,23 +83,35 @@ describe("resources API", () => {
     it("tells a logged-in client whether a plugin resource is installed, and the key of its files", () => {
         pluginResources.getPluginResourceAccess.mockReturnValueOnce({ installed: true, key: "k1" }).mockReturnValueOnce(null);
         const params = { pluginId: "drawio", resourceId: "editor" };
+        const query = { root: "https://notes.example.com/trilium/" };
 
-        expect(resourcesRoute.getPluginResource(req({ params }) as Request<typeof params>)).toEqual({ installed: true, key: "k1" });
-        expect(resourcesRoute.getPluginResource(req({ params }) as Request<typeof params>))
+        expect(resourcesRoute.getPluginResource(req({ params, query }) as Request<typeof params>)).toEqual({ installed: true, key: "k1" });
+        expect(resourcesRoute.getPluginResource(req({ params, query }) as Request<typeof params>))
             .toEqual([ 404, { message: "No installed plugin declares this resource." } ]);
-        expect(pluginResources.getPluginResourceAccess).toHaveBeenCalledWith("drawio", "editor");
+        expect(pluginResources.getPluginResourceAccess).toHaveBeenCalledWith("drawio", "editor", "https://notes.example.com/trilium/");
+
+        // The address of the app becomes a source of a policy, so one that is not an address is refused.
+        for (const root of [ undefined, "https://evil.example.com/; script-src *" ]) {
+            expect(() => resourcesRoute.getPluginResource(req({ params, query: { root } }) as Request<typeof params>))
+                .toThrow(ValidationError);
+        }
+        expect(pluginResources.getPluginResourceAccess).toHaveBeenCalledTimes(2);
     });
 
-    it("serves a file of a plugin resource as a sandboxed document that loads from the server only", async () => {
-        type Params = { pluginId: string, resourceId: string, key: string, path: string[] };
-        const params: Params = { pluginId: "drawio", resourceId: "editor", key: "k1", path: [ "js", "app.js" ] };
-        const request = { params, get: () => "notes.example.com:8080" } as unknown as Request<Params>;
+    it("serves a file of a plugin resource as a sandboxed document that loads the files of the resource only", async () => {
+        type Params = { pluginId: string, resourceId: string, key: string, root: string, path: string[] };
+        const root = "https://notes.example.com/trilium/";
+        const encode = (text: string) => Buffer.from(text).toString("base64url");
+        const params: Params = { pluginId: "drawio", resourceId: "editor", key: "k1", root: encode(root), path: [ "js", "app.js" ] };
+        const request = { params } as unknown as Request<Params>;
+        const policy = "sandbox allow-scripts allow-downloads; "
+            + "default-src https://notes.example.com/trilium/api/plugins/drawio/resources/editor/ 'unsafe-inline' 'unsafe-eval' data: blob:";
         pluginResources.findPluginResourceFile.mockResolvedValueOnce({ size: 6, open: async () => Readable.from([ "run();" ]) });
 
         const found = response();
         found.headers["x-frame-options"] = "SAMEORIGIN";
         await resourcesRoute.getPluginResourceFile(request, found.res);
-        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledExactlyOnceWith("drawio", "editor", "k1", "js/app.js");
+        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledExactlyOnceWith("drawio", "editor", "k1", root, "js/app.js");
         expect(found.body()).toBe("run();");
         expect(found.headers).toMatchObject({
             "content-type": expect.stringContaining("javascript"),
@@ -104,7 +119,7 @@ describe("resources API", () => {
             "cache-control": "private, max-age=31536000, immutable",
             "cross-origin-resource-policy": "cross-origin",
             "access-control-allow-origin": "*",
-            "content-security-policy": getPluginResourcePolicy("notes.example.com:8080")
+            "content-security-policy": policy
         });
         expect(found.headers).not.toHaveProperty("x-frame-options");
 
@@ -114,13 +129,17 @@ describe("resources API", () => {
         expect(missing.status).toEqual([ 404 ]);
         expect(missing.headers).not.toHaveProperty("access-control-allow-origin");
 
-        // The sandbox takes the origin away, and nothing but the server and inline data is a source.
-        expect(getPluginResourcePolicy("notes.example.com:8080")).toBe(
-            "sandbox allow-scripts allow-downloads; default-src 'self' notes.example.com:8080 'unsafe-inline' 'unsafe-eval' data: blob:");
-        for (const host of [ undefined, "", "evil.example; script-src *", "a b" ]) {
-            expect(getPluginResourcePolicy(host), String(host)).toBe(
-                "sandbox allow-scripts allow-downloads; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:");
-        }
+        // The sandbox takes the origin away, and the rest of the server is no source: neither
+        // `'self'` nor the bare host is named.
+        expect(getPluginResourcePolicy("https://notes.example.com/trilium/api/plugins/drawio/resources/editor/")).toBe(policy);
+        expect(policy).not.toContain("'self'");
+
+        // An address that is none is not looked up, as it would be written into the policy.
+        const forged = response();
+        await resourcesRoute.getPluginResourceFile(
+            { params: { ...params, root: encode("https://evil.example.com/; script-src *") } } as unknown as Request<Params>, forged.res);
+        expect(forged.status).toEqual([ 404 ]);
+        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledTimes(2);
     });
 });
 
