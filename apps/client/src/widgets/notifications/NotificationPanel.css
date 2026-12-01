@@ -1,6 +1,6 @@
 :where(:root) {
-    --notification-panel-min-width: 320px;
-    --notification-panel-max-width: 480px;
+    --notification-panel-min-width: 500px;
+    --notification-panel-max-width: 640px;
     --notification-panel-list-max-height: min(70vh, 640px);
     --notification-panel-transients-max-height: min(30vh, 240px);
     --notification-panel-border-color: var(--main-border-color);
@@ -20,8 +20,10 @@
         display: flex;
         align-items: center;
         gap: 6px;
+        margin-inline: calc(0px - var(--tn-popup-padding));
         border-block-end: 1px solid var(--notification-panel-border-color);
-        padding: 2px 6px 6px 12px;
+        padding-block: 2px 6px;
+        padding-inline: calc(12px + var(--tn-popup-padding)) calc(6px + var(--tn-popup-padding));
     }
 
     .notification-panel-title {
@@ -46,8 +48,9 @@
         display: flex;
         flex-direction: column;
         gap: 2px;
+        margin-inline: calc(0px - var(--tn-popup-padding));
         border-block-end: 1px solid var(--notification-panel-border-color);
-        padding: 6px;
+        padding: 6px calc(6px + var(--tn-popup-padding));
         max-height: var(--notification-panel-transients-max-height);
         overflow-y: auto;
     }
