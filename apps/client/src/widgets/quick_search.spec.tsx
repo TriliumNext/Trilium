@@ -476,6 +476,41 @@ describe("QuickSearch", () => {
         });
         expect(menu()).not.toBeNull();
     });
+
+    it("keeps the menu open on ctrl+left, middle, and right clicks, and closes on left and ctrl+right clicks", async () => {
+        vi.spyOn(server, "get").mockResolvedValue(response(2, []));
+        const { editor } = await mount();
+
+        typeQuery(editor, "hello");
+        pressEnter(editor);
+        const [ first ] = await waitForResults(2);
+
+        const dispatchClick = (type: "click" | "auxclick", init: MouseEventInit) => {
+            act(() => {
+                first.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+            });
+        };
+
+        dispatchClick("click", { button: 0, ctrlKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick("auxclick", { button: 1 });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick("auxclick", { button: 2 });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick("auxclick", { button: 2, ctrlKey: true });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+
+        // Reopen and verify plain left-click closes the menu.
+        pressEnter(editor);
+        const [ reopenedFirst ] = await waitForResults(2);
+        act(() => {
+            reopenedFirst.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+        });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+    });
 });
 
 /** Renders the component and waits for the CodeMirror modules it imports on demand. */
