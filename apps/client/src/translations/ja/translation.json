@@ -5543,7 +5543,6 @@
     "surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
   },
   "plugins": {
-    "load-error": "プラグイン \"{{name}}\" の読み込みに失敗しました: {{message}}",
     "note-type-error": "\"{{mime}}\" 用のプラグインがこのノートを表示できませんでした。\n{{message}}"
   },
   "unsupported_note": {
