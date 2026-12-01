@@ -3,9 +3,12 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const {
-    getPluginNoteType, getPluginManifestOfMime, requireResources, splitEditorProps, spacedUpdates, readOnly, language
+    getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript, requireResources, splitEditorProps,
+    spacedUpdates, readOnly, language
 } = vi.hoisted(() => ({
     getPluginNoteType: vi.fn(),
+    getSandboxedPluginOfMime: vi.fn(),
+    loadPluginScript: vi.fn(),
     getPluginManifestOfMime: vi.fn(),
     requireResources: vi.fn(),
     splitEditorProps: [] as Record<string, unknown>[],
@@ -14,7 +17,10 @@ const {
     language: { id: "en" }
 }));
 
-vi.mock("../../services/plugins", () => ({ getPluginNoteType, getPluginManifestOfMime }));
+vi.mock("../../services/plugins", () => ({
+    getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript
+}));
+vi.mock("virtual:plugin-frame", () => ({ default: "RUNTIME" }));
 vi.mock("../../services/dialog", () => ({ requireResources }));
 vi.mock("../../services/i18n", () => ({
     t: (key: string, params: object) => `${key} ${JSON.stringify(params)}`,
@@ -47,7 +53,13 @@ import server from "../../services/server";
 import { ParentComponent } from "../react/react_utils";
 import { ZOOM_PAN_HINTS } from "../react/zoom_pan_keyboard";
 import Plugin, { Unsupported } from "./Plugin";
+import { buildFrameDocument } from "./PluginFrame";
 import type { TypeWidgetProps } from "./type_widget";
+
+// Custom properties as the app declares them. A plugin frame is given all but the ones of the text editor.
+document.head.append(Object.assign(document.createElement("style"), {
+    textContent: "body { --tn-spec-color: red; --ck-spec: 1px; }"
+}));
 
 const container = document.createElement("div");
 document.body.appendChild(container);
@@ -164,11 +176,11 @@ describe("Plugin type widget", () => {
             await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-shape" })} />, container));
         };
 
-        getResources.mockResolvedValue({ resources: [ { installed: false } ] });
+        getResources.mockResolvedValue({ installed: false, key: "k1" });
         await show("big_editor");
         await vi.waitFor(() => expect(container.textContent).toBe("missing"));
         expect(getPluginManifestOfMime).toHaveBeenCalledWith("application/x-shape");
-        expect(getResources).toHaveBeenCalledWith("resources?ids=plugin.my-plugin.big-editor");
+        expect(getResources).toHaveBeenCalledWith("plugins/my_plugin/resources/big_editor");
         expect(resource).toMatchObject({ size: 2048, url: undefined });
 
         // A download that the user cancels leaves the resource missing.
@@ -178,10 +190,10 @@ describe("Plugin type widget", () => {
         expect(container.textContent).toBe("missing");
 
         requireResources.mockResolvedValue(true);
-        getResources.mockResolvedValue({ resources: [ { installed: true } ] });
+        getResources.mockResolvedValue({ installed: true, key: "k1" });
         await act(async () => expect(await resource?.download()).toBe(true));
         expect(container.textContent).toBe("installed");
-        expect(resource?.url).toBe(new URL("api/plugins/my_plugin/resources/big_editor/0123456789ab/", document.baseURI).href);
+        expect(resource?.url).toBe(new URL("api/plugins/my_plugin/resources/big_editor/k1/", document.baseURI).href);
 
         // An app without a resource manager, as the standalone one, answers with an error.
         getResources.mockRejectedValue(new Error("404"));
@@ -305,6 +317,99 @@ describe("Plugin type widget", () => {
         }
         language.id = "en";
         expect(shown).toEqual([ "de", "zh-CN", "zh-TW", "pt-BR", "en-GB", "en" ]);
+    });
+
+    it("runs a sandboxed plugin in a frame that it feeds by messages, never in the page", async () => {
+        const mime = "application/x-boxed";
+        const plugin = {
+            manifest: { id: "boxed", name: "Boxed", sandbox: true, resources: [ { id: "big_editor", size: 9, sha256: "a".repeat(64) } ] },
+            entryAttachmentId: "e1"
+        };
+        getSandboxedPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("export const noteTypes = {};");
+        requireResources.mockResolvedValue(true);
+        vi.spyOn(server, "getWithSilentErrors").mockResolvedValue({ installed: true, key: "k1" });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const host = new Component();
+        const show = (noteId: string, title: string) => act(async () => render((
+            <ParentComponent.Provider value={host}>
+                <Plugin {...props({ noteId, title, type: "plugin", mime, getAttachments: async () => [] } as unknown as Partial<FNote>)} />
+            </ParentComponent.Provider>
+        ), container));
+
+        await show("n1", "Flow");
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+        expect(getPluginNoteType).not.toHaveBeenCalled();
+        expect(loadPluginScript).toHaveBeenCalledWith(plugin);
+        expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+        const resourceRoot = new URL("api/plugins/boxed/resources/big_editor/", document.baseURI).href;
+        expect(frame.getAttribute("srcdoc")).toContain(`frame-src ${resourceRoot};`);
+        expect(frame.getAttribute("srcdoc")).toContain("RUNTIME");
+
+        // The frame loads, and gets the script of the plugin, what to show and a port to talk over.
+        const pluginWindow = { postMessage: vi.fn() };
+        Object.defineProperty(frame, "contentWindow", { value: [ pluginWindow ], configurable: true });
+        await act(async () => void frame.dispatchEvent(new Event("load")));
+        const [ init, target, [ port ] ] = pluginWindow.postMessage.mock.calls[0] as [ Record<string, any>, string, MessagePort[] ];
+        const received: Record<string, any>[] = [];
+        port.onmessage = ({ data }) => received.push(data);
+        const known = (key: string) => received.findLast((message) => message.type === "state" && key in message.state)?.state[key]
+            ?? init.state[key];
+        const sendFromFrame = (message: object) => act(async () => {
+            port.postMessage(message);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+
+        expect(target).toBe("*");
+        expect(init).toMatchObject({ type: "init", script: "export const noteTypes = {};", mime });
+        expect(init.state).toMatchObject({ note: { noteId: "n1", title: "Flow", type: "plugin", mime }, language: "en", readOnly: false });
+        expect(init.state.themeVariables).toContain("--tn-spec-color: red");
+        expect(init.state.themeVariables).not.toContain("--ck-spec");
+        await vi.waitFor(() => expect(known("resources")).toEqual({ big_editor: { status: "installed", url: `${resourceRoot}k1/`, size: 9 } }));
+        await vi.waitFor(() => expect(known("preview")).toEqual({ status: "missing" }));
+
+        // The content comes from the page, which also saves it: the frame is asked for what to save.
+        await act(async () => spacedUpdates.at(-1)?.options.onContentChange("<loaded/>"));
+        await vi.waitFor(() => expect(received).toContainEqual({ type: "content", content: "<loaded/>" }));
+        await sendFromFrame({ type: "scheduleSave" });
+        expect(spacedUpdates.some(({ scheduleUpdate }) => scheduleUpdate.mock.calls.length === 1)).toBe(true);
+        const saving = spacedUpdates.at(-1)?.options.getData();
+        const request = await vi.waitFor(() => received.find((message) => message.type === "getContent") ?? expect.unreachable());
+        await sendFromFrame({ type: "content", id: request.id, toSave: { content: "<saved/>", preview: "<svg/>" } });
+        expect(await saving).toMatchObject({ content: "<saved/>", attachments: [ { title: "plugin-export.svg", content: "<svg/>" } ] });
+
+        await sendFromFrame({ type: "download", id: 7, resourceId: "big_editor" });
+        await vi.waitFor(() => expect(received).toContainEqual({ type: "downloaded", id: 7, installed: true }));
+        expect(requireResources).toHaveBeenCalledWith([ "plugin.boxed.big-editor" ]);
+
+        // A failure on one note shows in place of the frame, which stays for the next note.
+        await sendFromFrame({ type: "failed", message: "boom", noteId: "n1" });
+        expect(container.textContent).toContain("boom");
+        expect(frame.hidden).toBe(true);
+        await show("n2", "Other");
+        expect(container.textContent).not.toContain("boom");
+        expect(container.querySelector("iframe")).toBe(frame);
+        expect(frame.hidden).toBe(false);
+        await vi.waitFor(() => expect(known("note")).toMatchObject({ noteId: "n2", title: "Other" }));
+
+        // A frame that loads again went to another page, and is removed with what it was told.
+        await act(async () => void frame.dispatchEvent(new Event("load")));
+        expect(container.querySelector("iframe")).toBeNull();
+        expect(container.textContent).toContain("plugins.frame-left");
+        expect(pluginWindow.postMessage).toHaveBeenCalledTimes(1);
+        port.close();
+    });
+
+    it("writes a frame document that the script of the frame cannot break out of", () => {
+        const html = buildFrameDocument("a</script>\"&<!--", []);
+        expect(html).toContain("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; frame-src 'none'; form-action 'none'; base-uri 'none'");
+        const outer = new DOMParser().parseFromString(html, "text/html");
+        // The outer document runs nothing: it holds the policy and the frame of the plugin.
+        expect(outer.querySelectorAll("script")).toHaveLength(0);
+        const inner = outer.querySelector("iframe");
+        expect(inner?.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+        expect(inner?.getAttribute("srcdoc")).toContain("<script>a<\\/script>\"&<\\!--</script>");
     });
 
     it("says why a note cannot be displayed", async () => {

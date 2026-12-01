@@ -13,7 +13,7 @@ import froca from "../services/froca";
 // global the test env doesn't provide. The pure function under test never touches the tree, so stub it.
 vi.mock("./note_tree", () => ({ default: class {} }));
 vi.mock("../services/plugins", () => ({
-    getPluginNoteType: async (mime: string) => (mime === "application/x-installed" ? () => null : undefined)
+    canDisplayPluginNote: async (mime: string) => mime === "application/x-installed"
 }));
 
 import {

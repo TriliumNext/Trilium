@@ -5,7 +5,7 @@ import mimeTypes from "mime-types";
 import { pipeline } from "node:stream/promises";
 
 import {
-    closePluginResourceArchives, findPluginResourceFile, syncPluginResources
+    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, syncPluginResources
 } from "../../services/plugin_resources.js";
 import resources from "../../services/resources.js";
 
@@ -44,15 +44,29 @@ async function deleteForeign(req: Request<{ name: string }>) {
 }
 
 /**
- * `GET /api/plugins/:pluginId/resources/:resourceId/:version/<path>`: a file from the archive of a
- * plugin resource. `version` is the start of the SHA-256 of the archive, so the answer never changes.
+ * `GET /api/plugins/:pluginId/resources/:resourceId`: whether the resource of the plugin is on
+ * this device, and the key that the URLs of its files carry.
+ */
+function getPluginResource(req: Request<{ pluginId: string, resourceId: string }>) {
+    const access = getPluginResourceAccess(req.params.pluginId, req.params.resourceId);
+    return access ?? [ 404, { message: "No installed plugin declares this resource." } ];
+}
+
+/**
+ * `GET /api/plugins/:pluginId/resources/:resourceId/:key/<path>`: a file from the archive of a
+ * plugin resource. The key stands in for the session and changes with the archive, so the answer
+ * never changes.
+ *
+ * The file is third-party code, so it is served as a sandboxed document that can load from the
+ * archive only. It runs without the origin of Trilium, whether a plugin frames it or the user
+ * opens its URL.
  */
 async function getPluginResourceFile(
-    req: Request<{ pluginId: string, resourceId: string, version: string, path: string[] }>, res: Response
+    req: Request<{ pluginId: string, resourceId: string, key: string, path: string[] }>, res: Response
 ) {
-    const { pluginId, resourceId, version, path } = req.params;
+    const { pluginId, resourceId, key, path } = req.params;
     const filePath = path.join("/");
-    const file = await findPluginResourceFile(pluginId, resourceId, version, filePath);
+    const file = await findPluginResourceFile(pluginId, resourceId, key, filePath);
     if (!file) {
         res.status(404).type("text/plain").send("No such file.");
         return;
@@ -61,7 +75,22 @@ async function getPluginResourceFile(
     res.setHeader("Content-Type", mimeTypes.contentType(filePath.split("/").at(-1) ?? "") || "application/octet-stream");
     res.setHeader("Content-Length", file.size);
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    res.setHeader("Content-Security-Policy", getPluginResourcePolicy(req.get("host")));
+    // The frame of a sandboxed plugin has no origin, so it is not the same origin as the server.
+    res.removeHeader("X-Frame-Options");
+    // A sandboxed document has no origin, so each of its requests for another file is cross-origin.
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Access-Control-Allow-Origin", "*");
     await pipeline(await file.open(), res);
+}
+
+/**
+ * The policy of a file of a plugin resource. `'self'` is the server that sent the file, and `host`
+ * names it again for a browser that does not match `'self'` in a document without an origin.
+ */
+export function getPluginResourcePolicy(host: string | undefined) {
+    const sources = [ "'self'", ...(host && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? [ host ] : []) ].join(" ");
+    return `sandbox allow-scripts allow-downloads; default-src ${sources} 'unsafe-inline' 'unsafe-eval' data: blob:`;
 }
 
 function parseIds(ids: unknown) {
@@ -78,5 +107,6 @@ export default {
     cancelDownload,
     deleteResource,
     deleteForeign,
+    getPluginResource,
     getPluginResourceFile
 };

@@ -1,10 +1,12 @@
 import { getPluginResourceId, PLUGIN_RESOURCE_ARCHIVE, type PluginManifest, type PluginResourceManifest } from "@triliumnext/commons";
 import { becca, getInstalledPlugins, getLog } from "@triliumnext/core";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import * as yauzl from "yauzl";
 
 import resources, { type ResourceDefinition, type ResourceManager } from "./resources.js";
+import sessionSecret from "./session_secret.js";
 
 /**
  * Registers the resources that the manifests of the installed plugins declare with `manager`, and
@@ -69,22 +71,47 @@ export interface PluginResourceFile {
 }
 
 /**
+ * The key that the URL of a file of a plugin resource carries in place of the session, which a
+ * sandboxed frame does not send. It is derived from the session secret of this server, so only a
+ * client that is logged in learns it, and from the SHA-256 of the archive, so that a browser can
+ * cache each file for good.
+ */
+export function getPluginResourceKey(pluginId: string, resource: PluginResourceManifest) {
+    return createHmac("sha256", sessionSecret)
+        .update(`plugin-resource/${pluginId}/${resource.id}/${resource.sha256}`)
+        .digest("hex")
+        .slice(0, 32);
+}
+
+/**
+ * Whether a resource of an installed plugin is on this device, and the key of its files.
+ *
+ * @returns `null` when no installed plugin declares the resource.
+ */
+export function getPluginResourceAccess(pluginId: string, resourceId: string, manager: ResourceManager = resources) {
+    syncPluginResources(manager);
+    const resource = findResource(pluginId, resourceId);
+    if (!resource) return null;
+    return {
+        installed: !!manager.getPath(getPluginResourceId(pluginId, resourceId)),
+        key: getPluginResourceKey(pluginId, resource)
+    };
+}
+
+/**
  * Finds the file at `filePath` in the archive of an installed plugin resource. The archive stays
  * open between calls, until {@link closePluginResourceArchives}.
  *
- * @param version the start of the SHA-256 of the archive, which the URL of the file carries so
- *   that a browser can cache the file for good.
- * @returns `null` when the resource is not installed, `version` is not its own, or its archive has
+ * @param key what {@link getPluginResourceKey} gives for the resource.
+ * @returns `null` when the resource is not installed, `key` is not its own, or its archive has
  *   no such file.
  */
 export async function findPluginResourceFile(
-    pluginId: string, resourceId: string, version: string, filePath: string, manager: ResourceManager = resources
+    pluginId: string, resourceId: string, key: string, filePath: string, manager: ResourceManager = resources
 ): Promise<PluginResourceFile | null> {
     syncPluginResources(manager);
-    const resource = getInstalledPlugins()
-        .find(({ manifest }) => manifest.id === pluginId)?.manifest.resources
-        ?.find(({ id }) => id === resourceId);
-    if (!resource || !version || !resource.sha256.startsWith(version)) return null;
+    const resource = findResource(pluginId, resourceId);
+    if (!resource || !isSameKey(key, getPluginResourceKey(pluginId, resource))) return null;
 
     const directory = manager.getPath(getPluginResourceId(pluginId, resourceId));
     if (!directory) return null;
@@ -112,6 +139,18 @@ export async function closePluginResourceArchives() {
             // It never opened.
         }
     }
+}
+
+function findResource(pluginId: string, resourceId: string) {
+    return getInstalledPlugins()
+        .find(({ manifest }) => manifest.id === pluginId)?.manifest.resources
+        ?.find(({ id }) => id === resourceId);
+}
+
+function isSameKey(given: string, expected: string) {
+    const a = Buffer.from(given);
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
 }
 
 interface OpenArchive {

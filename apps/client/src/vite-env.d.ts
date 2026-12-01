@@ -19,3 +19,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** The script of the sandboxed frame of a plugin (`src/plugin_frame.tsx`), built into one file. */
+declare module "virtual:plugin-frame" {
+    const source: string;
+    export default source;
+}

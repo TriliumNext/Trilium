@@ -3,18 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../entities/fnote.js";
 import { findNoteTypeMapping, isCurrentNoteType } from "./note_types.js";
-import { getPluginManifestOfMime, getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, isPluginNoteTypeFullWidth, isPluginNoteTypeReadOnlyCapable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
+import { canDisplayPluginNote, getSandboxedPluginOfMime, loadPluginScript, getPluginManifestOfMime, getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, isPluginNoteTypeFullWidth, isPluginNoteTypeReadOnlyCapable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
 const MIME = "application/x-example";
 
 /** Serves `plugins` as the installed ones, each with its ID as its entry script. */
-function install(plugins: { id: string, noteTypes?: PluginNoteTypeManifest[] }[]) {
+function install(plugins: { id: string, noteTypes?: PluginNoteTypeManifest[], sandbox?: boolean }[]) {
     vi.spyOn(server, "get").mockImplementation(async (url: string) => {
         if (url === "plugins") {
-            return plugins.map(({ id, noteTypes }) => ({
-                manifest: { id, name: id, version: "1.0.0", apiVersion: 1, noteTypes },
+            return plugins.map(({ id, noteTypes, sandbox }) => ({
+                manifest: { id, name: id, version: "1.0.0", apiVersion: 1, noteTypes, sandbox },
                 entryAttachmentId: id
             }));
         }
@@ -128,5 +128,40 @@ describe("loadPlugins", () => {
         await loadPlugins(importModule);
         expect(await getPluginNoteType(MIME)).toBeUndefined();
         expect(pluginNoteTypeMappings).toEqual([]);
+    });
+
+    it("never imports the script of a sandboxed plugin, and hands its text to the frame instead", async () => {
+        install([
+            { id: "boxed", sandbox: true, noteTypes: [ { mime: MIME, title: "Boxed", printable: true } ] },
+            { id: "boxed_startup", sandbox: true },
+            { id: "in_page", noteTypes: [ { mime: "application/x-in-page", title: "In page" } ] }
+        ]);
+        const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const imported: string[] = [];
+        await loadPlugins(async (url) => {
+            imported.push(url);
+            return { noteTypes: { "application/x-in-page": () => null }, print: { [MIME]: () => {} } };
+        });
+
+        // A sandboxed plugin without a note type has no frame to run in.
+        expect(warned).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("'boxed_startup'"));
+        expect(await canDisplayPluginNote(MIME)).toBe(true);
+        expect(await getPluginNoteType(MIME)).toBeUndefined();
+        // Its notes print the picture that they saved, as its `print` export would run in the page.
+        expect(await getPluginNotePrinter(MIME)).toBeUndefined();
+        expect(imported).toEqual([]);
+
+        const plugin = getSandboxedPluginOfMime(MIME);
+        expect(plugin?.manifest.id).toBe("boxed");
+        expect(pluginNoteTypeMappings.map(({ mime }) => mime)).toContain(MIME);
+        expect(await loadPluginScript(plugin ?? expect.unreachable())).toBe("boxed");
+        await loadPluginScript(plugin ?? expect.unreachable());
+        expect(vi.mocked(server.get).mock.calls.filter(([ url ]) => url === "attachments/boxed/blob")).toHaveLength(1);
+
+        // A plugin that runs in the page is imported to find out what it displays, as before.
+        expect(getSandboxedPluginOfMime("application/x-in-page")).toBeUndefined();
+        expect(await canDisplayPluginNote("application/x-in-page")).toBe(true);
+        expect(await canDisplayPluginNote("application/x-missing")).toBe(false);
+        expect(imported).toHaveLength(1);
     });
 });

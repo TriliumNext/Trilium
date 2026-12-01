@@ -23,6 +23,8 @@ describe("parsePluginManifest", () => {
         expect(() => parsePluginManifest({ ...valid, name: " " })).toThrow("'name'");
         expect(() => parsePluginManifest({ ...valid, version: 1 })).toThrow("'version'");
         expect(() => parsePluginManifest({ ...valid, apiVersion: 2 })).toThrow("'apiVersion'");
+        expect(() => parsePluginManifest({ ...valid, sandbox: "yes" })).toThrow("'sandbox'");
+        expect(parsePluginManifest({ ...valid, sandbox: true })).toEqual({ ...valid, sandbox: true });
     });
 
     it("validates the note types", () => {
@@ -103,7 +105,8 @@ describe("parsePluginManifest", () => {
         const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
 
         expect([ ...schema.required ].sort()).toEqual(Object.keys(valid).sort());
-        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
+        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", "sandbox", ...Object.keys(valid) ].sort());
+        expect(schema.properties.sandbox.type).toBe("boolean");
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
         expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth" ]);

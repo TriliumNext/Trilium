@@ -19,10 +19,13 @@ vi.mock("@triliumnext/core", async (importOriginal) => ({
     becca: { getNote: () => ({ getChildNotes: () => [ { noteId: "_plugin_x", blobId: core.blobId } ] }) },
     getLog: () => ({ info() {}, error: (message: string) => core.errors.push(message) })
 }));
+vi.mock("./session_secret.js", () => ({ default: "a session secret" }));
 vi.mock("./data_dir.js", () => ({ default: { RESOURCES_DIR: path.join(os.tmpdir(), `trilium-plugin-resources-${process.pid}`) } }));
 
 import NodejsZipProvider from "../zip_provider.js";
-import { closePluginResourceArchives, findPluginResourceFile, syncPluginResources } from "./plugin_resources.js";
+import {
+    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, getPluginResourceKey, syncPluginResources
+} from "./plugin_resources.js";
 import { ResourceManager } from "./resources.js";
 
 let baseDir = "";
@@ -76,13 +79,19 @@ describe("plugin resources", () => {
         expect((await manager.getStatus()).resources).toEqual([]);
     });
 
-    it("serves the files of an installed archive, under the version of that archive only", async () => {
-        const version = resource.sha256.slice(0, 12);
-        const find = (filePath: string, v = version, pluginId = "my_plugin", resourceId = resource.id) =>
+    it("serves the files of an installed archive, under the key of that archive only", async () => {
+        const key = getPluginResourceKey("my_plugin", resource);
+        expect(key).toMatch(/^[0-9a-f]{32}$/);
+        expect(getPluginResourceKey("my_plugin", { ...resource, sha256: "0".repeat(64) })).not.toBe(key);
+        expect(getPluginResourceKey("other_plugin", resource)).not.toBe(key);
+        const find = (filePath: string, v = key, pluginId = "my_plugin", resourceId = resource.id) =>
             findPluginResourceFile(pluginId, resourceId, v, filePath, manager);
         expect(await find("index.html")).toBeNull();
+        expect(getPluginResourceAccess("my_plugin", resource.id, manager)).toEqual({ installed: false, key });
+        expect(getPluginResourceAccess("my_plugin", "other", manager)).toBeNull();
 
         await install();
+        expect(getPluginResourceAccess("my_plugin", resource.id, manager)).toEqual({ installed: true, key });
         const file = await find("js/app.min.js");
         expect(file?.size).toBe(6);
         expect(await readAll(file)).toBe("run();");
@@ -91,10 +100,12 @@ describe("plugin resources", () => {
         for (const missing of [ "nope.js", "empty/", "", "../archive.zip" ]) {
             expect(await find(missing), missing).toBeNull();
         }
-        expect(await find("index.html", "000000000000")).toBeNull();
+        // The start of the SHA-256 of the archive, which anyone can compute, is no key.
+        expect(await find("index.html", resource.sha256.slice(0, 32))).toBeNull();
+        expect(await find("index.html", key.slice(0, 12))).toBeNull();
         expect(await find("index.html", "")).toBeNull();
-        expect(await find("index.html", version, "other_plugin")).toBeNull();
-        expect(await find("index.html", version, "my_plugin", "other")).toBeNull();
+        expect(await find("index.html", key, "other_plugin")).toBeNull();
+        expect(await find("index.html", key, "my_plugin", "other")).toBeNull();
 
         // The archive can be deleted once it is closed, and is then no longer served.
         await closePluginResourceArchives();

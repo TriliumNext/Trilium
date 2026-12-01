@@ -1,0 +1,279 @@
+/**
+ * @module
+ * The script of the sandboxed frame that a plugin runs in. It is the other implementation of
+ * `@triliumnext/plugin-sdk/ui`, next to `services/plugin_ui.tsx`: the plugin calls the same hooks,
+ * and here they talk to the page over a message port, as the frame has no origin and reaches
+ * nothing of Trilium itself.
+ *
+ * `PluginFrame.tsx` is the page's end of the port. The `plugin-frame` Vite plugin builds this file
+ * into one script, which the page writes into the document of the frame, so it must import
+ * nothing of the app.
+ */
+
+import { PLUGIN_RUNTIME_GLOBAL } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
+import { render } from "preact";
+import { useEffect, useErrorBoundary, useMemo, useRef, useState } from "preact/hooks";
+import * as jsxRuntime from "preact/jsx-runtime";
+
+/** What the frame knows of the note and of the app, which the page keeps up to date. */
+export interface FrameState {
+    note: ui.PluginNote;
+    colorScheme: "light" | "dark";
+    language: string;
+    readOnly: boolean;
+    /** The picture that the note saved, as a file, since the frame cannot load it by its address. */
+    preview: { status: ui.NotePreview["status"], picture?: Blob };
+    /** The resources of the manifest, by ID. */
+    resources: Record<string, Pick<ui.PluginResource, "status" | "url" | "size">>;
+    /** The custom properties of the theme, as CSS declarations. */
+    themeVariables: string;
+}
+
+/** The first message, which the page posts to the window of the frame with the port to talk over. */
+export interface FrameInit {
+    type: "init";
+    /** The entry script of the plugin. */
+    script: string;
+    /** The MIME type of the note type to display. */
+    mime: string;
+    state: FrameState;
+}
+
+export type HostMessage =
+    | { type: "state", state: Partial<FrameState> }
+    /** The content of the note, once it loads and each time it changes elsewhere. */
+    | { type: "content", content: string }
+    | { type: "getContent", id: number }
+    | { type: "downloaded", id: number, installed: boolean };
+
+export type FrameMessage =
+    /** The plugin could not be loaded, or its component failed on the note of the given ID. */
+    | { type: "failed", message: string, noteId?: string }
+    | { type: "scheduleSave" }
+    | { type: "content", id: number, toSave?: ui.NoteContentToSave }
+    | { type: "download", id: number, resourceId: string };
+
+let port: MessagePort | undefined;
+let state: FrameState;
+/** The picture of {@link FrameState.preview} under an address of the frame's own. */
+let preview: ui.NotePreview = { status: "checking" };
+const listeners = new Set<() => void>();
+
+/** The content of the note as the page last sent it or the editor last saved it. */
+let content: string | undefined;
+let contentEditor: ui.NoteContentEditor | undefined;
+
+let nextRequestId = 0;
+const downloads = new Map<number, (installed: boolean) => void>();
+
+const themeStyle = document.createElement("style");
+
+addEventListener("message", (event: MessageEvent<FrameInit>) => {
+    // The page is two frames up: the frame in between only holds the policy of this one.
+    if (port || event.source !== parent.parent || event.data?.type !== "init" || !event.ports[0]) return;
+    void start(event.data, event.ports[0]);
+});
+
+async function start(init: FrameInit, hostPort: MessagePort) {
+    port = hostPort;
+    port.onmessage = (event: MessageEvent<HostMessage>) => void receive(event.data);
+    document.head.append(Object.assign(document.createElement("style"), { textContent: BASE_STYLES }), themeStyle);
+    setState(init.state);
+
+    Object.assign(globalThis, { [PLUGIN_RUNTIME_GLOBAL]: { ui: frameUi, jsxRuntime } });
+    const url = URL.createObjectURL(new Blob([ init.script ], { type: "text/javascript" }));
+    try {
+        const module = await import(/* @vite-ignore */ url) as ui.PluginModule;
+        const noteType = module.noteTypes?.[init.mime];
+        if (typeof noteType !== "function") {
+            throw new Error(`The entry script exports no note type for '${init.mime}'.`);
+        }
+        render(<NoteTypeBoundary NoteType={noteType} />, document.body);
+    } catch (e) {
+        send({ type: "failed", message: toMessage(e) });
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+async function receive(message: HostMessage) {
+    switch (message.type) {
+        case "state":
+            setState(message.state);
+            break;
+        case "content":
+            content = message.content;
+            contentEditor?.onContentChange(content);
+            break;
+        case "getContent": {
+            let toSave: ui.NoteContentToSave | undefined;
+            try {
+                toSave = await contentEditor?.getContent();
+            } catch (e) {
+                console.error("The note type failed to give its content", e);
+            }
+            if (toSave) content = toSave.content;
+            send({ type: "content", id: message.id, toSave });
+            break;
+        }
+        case "downloaded":
+            downloads.get(message.id)?.(message.installed);
+            downloads.delete(message.id);
+            break;
+    }
+}
+
+function send(message: FrameMessage) {
+    port?.postMessage(message);
+}
+
+function setState(changes: Partial<FrameState>) {
+    state = { ...state, ...changes };
+    if (changes.preview) {
+        if (preview.url) URL.revokeObjectURL(preview.url);
+        const { status, picture } = changes.preview;
+        preview = { status, ...(picture && { url: URL.createObjectURL(picture) }) };
+    }
+    if (changes.colorScheme || changes.themeVariables !== undefined) {
+        document.documentElement.style.colorScheme = state.colorScheme;
+        themeStyle.textContent = `:root { ${state.themeVariables} }`;
+    }
+    for (const listener of listeners) listener();
+}
+
+/** Reads a part of what the page sent, and renders the component again when that part changes. */
+function useFrameValue<T>(read: () => T) {
+    const [ value, setValue ] = useState(read);
+    useEffect(() => {
+        const listener = () => setValue(read);
+        listeners.add(listener);
+        listener();
+        return () => void listeners.delete(listener);
+    }, []);
+    return value;
+}
+
+/**
+ * Renders the note type of the plugin. A component that throws is reported to the page, which
+ * shows the error in place of the frame for that note, and is rendered again for the next note.
+ */
+function NoteTypeBoundary({ NoteType }: { NoteType: ui.PluginNoteType }) {
+    const { noteId } = useNote();
+    const noteIdRef = useRef(noteId);
+    noteIdRef.current = noteId;
+    const failedNoteIdRef = useRef<string | undefined>(undefined);
+    const [ error, resetError ] = useErrorBoundary((e) => {
+        failedNoteIdRef.current = noteIdRef.current;
+        send({ type: "failed", message: toMessage(e), noteId: noteIdRef.current });
+    });
+    const isFailedNote = !!error && failedNoteIdRef.current === noteId;
+    useEffect(() => {
+        if (error && !isFailedNote) resetError();
+    }, [ error, isFailedNote, resetError ]);
+
+    return error ? null : <NoteType />;
+}
+
+function toMessage(e: unknown) {
+    return e instanceof Error ? e.message : String(e);
+}
+
+function useNote() {
+    return useFrameValue(() => state.note);
+}
+
+function useColorScheme() {
+    return useFrameValue(() => state.colorScheme);
+}
+
+function useLanguage() {
+    return useFrameValue(() => state.language);
+}
+
+function useNotePreview() {
+    return useFrameValue(() => preview);
+}
+
+function useResource(id: string): ui.PluginResource {
+    const resource = useFrameValue(() => state.resources[id]);
+    if (!resource) {
+        throw new Error(`The manifest of the plugin declares no resource '${id}'.`);
+    }
+
+    return useMemo(() => ({
+        ...resource,
+        download() {
+            const requestId = nextRequestId++;
+            return new Promise<boolean>((resolve) => {
+                downloads.set(requestId, resolve);
+                send({ type: "download", id: requestId, resourceId: id });
+            });
+        }
+    }), [ id, resource ]);
+}
+
+function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
+    const editorRef = useRef(editor);
+    editorRef.current = editor;
+    useEffect(() => {
+        const registered: ui.NoteContentEditor = {
+            onContentChange: (loaded) => editorRef.current.onContentChange(loaded),
+            getContent: () => editorRef.current.getContent()
+        };
+        contentEditor = registered;
+        // The content can arrive before the editor mounts, as while it waits for a resource.
+        if (content !== undefined) registered.onContentChange(content);
+        return () => {
+            if (contentEditor === registered) contentEditor = undefined;
+        };
+    }, []);
+
+    const readOnly = useFrameValue(() => state.readOnly);
+    return useMemo(() => ({ scheduleSave: () => send({ type: "scheduleSave" }), readOnly }), [ readOnly ]);
+}
+
+function Button({ text, onClick, primary, disabled }: ui.ButtonProps) {
+    return (
+        <button type="button" className={primary ? "tn-button tn-button-primary" : "tn-button"} disabled={disabled} onClick={() => onClick()}>
+            {text}
+        </button>
+    );
+}
+
+function ImageViewer({ src, alt }: ui.ImageViewerProps) {
+    return <img className="tn-image-viewer" src={src} alt={alt} />;
+}
+
+function SvgSplitEditor(): never {
+    throw new Error("The split editor is not available to a sandboxed plugin yet.");
+}
+
+/** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
+const frameUi: typeof ui = {
+    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
+    SvgSplitEditor, Button
+};
+
+const BASE_STYLES = `
+html, body { height: 100%; margin: 0; }
+body { background: transparent; color: var(--main-text-color); }
+.tn-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 120px;
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color);
+    border: unset;
+    border-radius: 6px;
+    padding: 4px 16px;
+    background: var(--cmd-button-background-color);
+    color: var(--cmd-button-text-color);
+    font: inherit;
+    cursor: pointer;
+}
+.tn-button:hover { background: var(--cmd-button-hover-background-color); color: var(--cmd-button-hover-text-color); }
+.tn-button:disabled { opacity: var(--cmd-button-disabled-opacity); cursor: default; }
+.tn-button:focus-visible { outline: 2px solid var(--input-focus-outline-color); }
+.tn-image-viewer { display: block; width: 100%; height: 100%; object-fit: contain; }
+`;

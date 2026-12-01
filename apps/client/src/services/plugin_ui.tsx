@@ -1,8 +1,6 @@
-import type { ResourcesStatusResponse } from "@triliumnext/commons";
 import { toLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { getPluginResourceId } from "@triliumnext/commons/src/lib/plugin_manifest.js";
-import type { ScriptFNote } from "@triliumnext/commons/src/lib/script_api.js";
 import type CodeMirror from "@triliumnext/codemirror";
 import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
@@ -31,9 +29,18 @@ function useTypeWidgetProps() {
     return props;
 }
 
-function useNote() {
-    // `ScriptFNote` is the documented part of `FNote`, which TypeScript does not see as a subtype of it.
-    return useTypeWidgetProps().note as unknown as ScriptFNote;
+function useNote(): ui.PluginNote {
+    return useTypeWidgetProps().note;
+}
+
+// The classes of the `Button` component, which is not used itself: it brings in the keyboard
+// shortcuts, which must not load with the UI runtime.
+function Button({ text, onClick, primary, disabled }: ui.ButtonProps) {
+    return (
+        <button type="button" className={primary ? "btn btn-primary" : "btn btn-secondary"} disabled={disabled} onClick={() => onClick()}>
+            {text}
+        </button>
+    );
 }
 
 function useResource(id: string): ui.PluginResource {
@@ -45,24 +52,27 @@ function useResource(id: string): ui.PluginResource {
     }
     const managerId = getPluginResourceId(manifest.id, id);
     const [ status, setStatus ] = useState<ui.PluginResource["status"]>("checking");
+    // The key that the URLs of the files carry, which only the server knows how to make.
+    const [ key, setKey ] = useState<string>();
 
     const check = useCallback(async () => {
         try {
-            const { resources } = await server.getWithSilentErrors<ResourcesStatusResponse>(`resources?ids=${managerId}`);
-            setStatus(resources[0]?.installed ? "installed" : "missing");
+            const access = await server.getWithSilentErrors<{ installed: boolean, key: string }>(`plugins/${manifest.id}/resources/${id}`);
+            setKey(access.key);
+            setStatus(access.installed ? "installed" : "missing");
         } catch {
             // The standalone and mobile apps have no resource manager.
             setStatus("unsupported");
         }
-    }, [ managerId ]);
+    }, [ manifest.id, id ]);
     useEffect(() => {
         void check();
     }, [ check ]);
 
     return useMemo(() => ({
         status,
-        url: status === "installed"
-            ? new URL(`api/plugins/${manifest.id}/resources/${id}/${resource.sha256.slice(0, 12)}/`, document.baseURI).href
+        url: status === "installed" && key
+            ? new URL(`api/plugins/${manifest.id}/resources/${id}/${key}/`, document.baseURI).href
             : undefined,
         size: resource.size,
         async download() {
@@ -72,7 +82,7 @@ function useResource(id: string): ui.PluginResource {
             await check();
             return installed;
         }
-    }), [ status, manifest.id, id, resource.sha256, resource.size, managerId, check ]);
+    }), [ status, key, manifest.id, id, resource.size, managerId, check ]);
 }
 
 function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
@@ -185,5 +195,5 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
 /** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 export const pluginUi: typeof ui = {
     ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
-    SvgSplitEditor
+    SvgSplitEditor, Button
 };

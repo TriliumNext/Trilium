@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type APIRequestContext, expect, type Locator, type Page, test as base } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Request, test as base } from "@playwright/test";
 import {
     parsePluginManifest, PLUGIN_MANIFEST_FILE, type PluginManifest
 } from "@triliumnext/commons/src/lib/plugin_manifest.ts";
@@ -30,6 +30,18 @@ export interface NewNote {
 export interface CreatedNote {
     noteId: string;
     title: string;
+}
+
+/** What the frame of a sandboxed plugin turned out to reach, as {@link Trilium.probeSandbox} found it. */
+export interface SandboxProbe {
+    /** The origin of the frame, which is `null` for a sandboxed one. */
+    origin: string;
+    /**
+     * What the frame reached of the things that a sandbox keeps from it, by name: `storage`,
+     * `cookie` and `page` (the document of Trilium), or `request` followed by the address of a
+     * request that left the frame. Empty for a frame that is sandboxed.
+     */
+    reached: string[];
 }
 
 /** A page size and its margins, in CSS pixels. */
@@ -86,6 +98,81 @@ export class Trilium {
     async openNote({ noteId }: CreatedNote) {
         await this.page.goto(`/#root/${noteId}`);
         await expect(this.note.locator(".note-detail-plugin.visible")).toBeVisible({ timeout: 60_000 });
+    }
+
+    /**
+     * The document that a sandboxed plugin draws the open note in: what its component renders,
+     * and the frames that it creates.
+     */
+    get pluginFrame() {
+        return this.note.locator("iframe.plugin-frame").contentFrame().locator("iframe").contentFrame();
+    }
+
+    /**
+     * Tries, from the frame of the sandboxed plugin that draws the open note, what a plugin must
+     * not be able to do: read the storage, the cookie or the page of Trilium, and send a request
+     * to Trilium or to another server by `fetch`, an image, a frame, a link opened in a new
+     * window, or by loading another page in the top window or in its own place.
+     *
+     * The last attempt ends the frame where it succeeds and where it is refused alike, so the
+     * note shows nothing afterwards. Call it at the end of a spec.
+     */
+    async probeSandbox(): Promise<SandboxProbe> {
+        const marker = "trilium-sandbox-probe";
+        const requests = new Set<string>();
+        const onRequest = (request: Request) => {
+            if (request.url().includes(marker)) requests.add(request.url());
+        };
+        // The browser announces a request that its policy then refuses, which never leaves it.
+        const onRequestFailed = (request: Request) => {
+            if (request.failure()?.errorText === "csp") requests.delete(request.url());
+        };
+        this.page.context().on("request", onRequest);
+        this.page.context().on("requestfailed", onRequestFailed);
+
+        const body = this.pluginFrame.locator("body");
+        const origins = [ new URL(this.page.url()).origin, "https://sandbox-probe.invalid" ];
+        const inside = await body.evaluate(async (_, { origins, marker }) => {
+            const reached: string[] = [];
+            const attempt = (name: string, read: () => unknown) => {
+                try {
+                    read();
+                    reached.push(name);
+                } catch {
+                    // Refused, as it should be.
+                }
+            };
+            attempt("storage", () => localStorage.length);
+            attempt("cookie", () => document.cookie);
+            attempt("page", () => window.top?.document.title);
+
+            for (const origin of origins) {
+                const url = (by: string) => `${origin}/?${marker}=${by}`;
+                await fetch(url("fetch")).catch(() => {});
+                await new Promise<void>((resolve) => {
+                    const image = new Image();
+                    image.onload = image.onerror = () => resolve();
+                    image.src = url("image");
+                });
+                document.body.append(Object.assign(document.createElement("iframe"), { src: url("frame"), hidden: true }));
+                window.open(url("window"));
+                attempt("top", () => {
+                    if (window.top) window.top.location.href = url("top");
+                    throw new Error("The request, if any, tells.");
+                });
+            }
+            return { origin: window.origin, reached };
+        }, { origins, marker });
+
+        // Asked for last and apart: the frame is gone once it loads another page, or fails to.
+        await body.evaluate((_, url) => {
+            location.href = url;
+        }, `${origins[1]}/?${marker}=self`).catch(() => {});
+        await this.page.waitForTimeout(1_500);
+        this.page.context().off("request", onRequest);
+        this.page.context().off("requestfailed", onRequestFailed);
+
+        return { origin: inside.origin, reached: [ ...inside.reached, ...[ ...requests ].map((url) => `request ${url}`) ] };
     }
 
     /**

@@ -23,6 +23,8 @@ const printableMimes = new Set<string>();
 const pluginsByMime = new Map<string, InstalledPlugin>();
 /** The entry script of each plugin imported so far, by plugin ID. A plugin that failed to load has none. */
 const modules = new Map<string, Promise<PluginModule | undefined>>();
+/** The text of the entry script of each sandboxed plugin read so far, by plugin ID. */
+const scripts = new Map<string, Promise<string>>();
 /** Resolves to the plugins without note types once the installed plugins are known. */
 let listed: Promise<InstalledPlugin[]> | undefined;
 let importModule: ModuleImporter = (url) => import(/* @vite-ignore */ url);
@@ -109,6 +111,32 @@ export async function getPluginNotePrinter(mime: string) {
     return typeof printer === "function" ? printer : undefined;
 }
 
+/**
+ * Whether an installed plugin displays notes of type `plugin` and the given MIME type. A plugin
+ * that runs in the page is imported to find out, and a sandboxed one is not.
+ */
+export async function canDisplayPluginNote(mime: string) {
+    await whenPluginsListed();
+    return !!getSandboxedPluginOfMime(mime) || !!await getPluginNoteType(mime);
+}
+
+/** The installed plugin that displays notes of the given MIME type in a sandboxed frame, if its manifest asks for one. */
+export function getSandboxedPluginOfMime(mime: string) {
+    const plugin = pluginsByMime.get(mime);
+    return plugin?.manifest.sandbox ? plugin : undefined;
+}
+
+/** The text of the entry script of a plugin, which a sandboxed frame runs. It is read once. */
+export function loadPluginScript({ manifest, entryAttachmentId }: InstalledPlugin) {
+    let script = scripts.get(manifest.id);
+    if (!script) {
+        script = server.get<{ content: string }>(`attachments/${entryAttachmentId}/blob`).then(({ content }) => content);
+        scripts.set(manifest.id, script);
+        script.catch(() => scripts.delete(manifest.id));
+    }
+    return script;
+}
+
 async function importPluginOfMime(mime: string) {
     await whenPluginsListed();
 
@@ -121,6 +149,7 @@ async function listPlugins() {
     pluginsByMime.clear();
     printableMimes.clear();
     modules.clear();
+    scripts.clear();
 
     let plugins: InstalledPlugin[];
     try {
@@ -139,15 +168,22 @@ async function listPlugins() {
             if (printable) printableMimes.add(mime);
             pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-extension", static: true });
         }
-        if (noteTypes.length === 0) {
+        if (noteTypes.length === 0 && plugin.manifest.sandbox) {
+            console.warn(`Plugin '${plugin.manifest.id}' is sandboxed and provides no note type, so it has nothing to run.`);
+        } else if (noteTypes.length === 0) {
             startupPlugins.push(plugin);
         }
     }
     return startupPlugins;
 }
 
-/** Imports the entry script of a plugin once. A failure is reported and resolves to `undefined`. */
+/**
+ * Imports the entry script of a plugin once. A failure is reported and resolves to `undefined`.
+ * The script of a sandboxed plugin never runs in the page, so it resolves to `undefined` as well.
+ */
 function importPlugin({ manifest, entryAttachmentId }: InstalledPlugin) {
+    if (manifest.sandbox) return Promise.resolve(undefined);
+
     let module = modules.get(manifest.id);
     if (!module) {
         module = (async () => {

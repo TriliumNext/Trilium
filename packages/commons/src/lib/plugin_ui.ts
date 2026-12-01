@@ -66,8 +66,32 @@ export interface PluginModule {
     print?: Record<string, PluginNotePrinter>;
 }
 
-/** The note that the calling note type component displays. */
-export declare function useNote(): ScriptFNote;
+/** What a note type component knows of the note that it displays, apart from its content. */
+export interface PluginNote {
+    noteId: string;
+    title: string;
+    /** The note type, which is `plugin`. */
+    type: string;
+    /** The MIME type, which names the note type of the plugin. */
+    mime: string;
+}
+
+/**
+ * The note that the calling note type component displays. The component renders again when the
+ * user opens another note or changes the title.
+ */
+export declare function useNote(): PluginNote;
+
+export interface ButtonProps {
+    text: string;
+    onClick(): void;
+    /** Marks the button as the main action of the view. */
+    primary?: boolean;
+    disabled?: boolean;
+}
+
+/** A button in the style of Trilium. */
+export declare const Button: FunctionComponent<ButtonProps>;
 
 /**
  * Whether the theme of the app is light or dark at the moment. The component renders again when

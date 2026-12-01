@@ -28,12 +28,13 @@ one of the pieces below over adding a new one.
 ## Decisions that are settled
 
 - **A plugin is frontend only.** It has no backend code.
-- **The first version runs plugin code in the page, and a sandbox replaces it.** A plugin gets
-  the live note and Trilium's components, with the trust of a script note. The plan is to run a
-  plugin in a sandboxed iframe (opaque origin, network limited by CSP from the manifest) that
-  loads Trilium's own components, built for the frame as the share theme builds them, with
-  access to the one note it displays through messages. The API therefore is unstable: prefer
-  hooks and props that are data, and do not add a member that only works in the host's realm.
+- **A plugin runs in a sandboxed frame when its manifest sets `sandbox`, and in the page
+  otherwise.** In the page it gets the trust of a script note, and nothing limits it. In the
+  frame (no origin, no network) it reaches the one note it displays through messages; see
+  "Sandboxed plugins". The sandbox replaces the in-page tier once the split editor works in a
+  frame. The API therefore is unstable: prefer hooks and props that are data, and do not add a
+  member that only works in the host's realm. Do not build a sandbox inside the page's own
+  realm: Figma and Grafana each withdrew theirs.
 - **Plugins are inert unless the config enables them.** `[Security] pluginsEnabled` in
   `config.ini` (or `TRILIUM_SECURITY_PLUGINS_ENABLED`) is `false` by default. Without it
   `arePluginsEnabled()` is `false`: `getInstalledPlugins()` lists none, `installPlugin()` throws
@@ -69,7 +70,9 @@ one of the pieces below over adding a new one.
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
 | Client loader | `apps/client/src/services/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
-| Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, `Unsupported` is the placeholder |
+| Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, or `PluginFrame` for a sandboxed plugin; `Unsupported` is the placeholder |
+| Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame, writes its document and policy (`buildFrameDocument()`), and bridges the host hooks to it over a message port |
+| Sandbox, frame side | `apps/client/src/plugin_frame.tsx` | The UI runtime as a sandboxed plugin gets it: the same hooks over the port. Built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev` and `test`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev and test instance) |
 | Test toolkit | `packages/plugin-sdk/src/test/` | `index.ts` is `@triliumnext/plugin-sdk/test`: Playwright's `test` and `expect` with the `trilium` fixture. `playwright.config.ts` is the configuration `trilium-plugin test` runs with |
@@ -192,8 +195,11 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   renders as `OverlayControlButton`s before the zoom buttons, through the `previewControls` slot
   of the internal `SvgSplitEditor`. The plugin describes its buttons as data and never draws a
   button over the content itself. They show only while a picture is drawn.
-- `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
-  script notes. Reuse the script API's public types before declaring new ones.
+- `useNote()` returns a `PluginNote`: `noteId`, `title`, `type` and `mime`, which is all that
+  a frame is told. In the page it is the live `FNote`, but do not widen the type: a member added
+  there must be one that the page can send.
+- `Button` takes `text`, `onClick`, `primary` and `disabled`. A plugin uses it in place of
+  Bootstrap classes, which mean nothing in a frame.
 - `useNoteContent({ onContentChange, getContent })` is for a note type that draws its own
   editor instead of `SvgSplitEditor`. It wraps `useEditorSpacedUpdate()`, so the save
   indicator, conflicts, revisions and the save on leaving work as in a built-in type widget.
@@ -262,6 +268,61 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   themes. Canvas (`followColorScheme()` in `canvas/persistence.ts`) and handwriting
   (`ink_thumbnail.ts`) use the same mechanism with a filter instead, as they have fixed colors.
 
+## Sandboxed plugins
+
+`"sandbox": true` in the manifest runs the plugin in a frame without an origin. The draw.io sample
+is the reference; its specs pass but for the two that need the editor to keep its settings.
+
+- **Two frames, one of them inert.** `PluginFrame` renders `<iframe sandbox="allow-scripts
+  allow-downloads" srcdoc>`. That document runs nothing: it holds a `Content-Security-Policy`
+  and a second `srcdoc` frame, which inherits the policy and runs the plugin. The outer frame
+  exists because only the policy of a parent stops a frame from loading another page in its own
+  place, with the note in the address. Measured from the plugin frame: no storage, no cookie, no
+  access to the page, and `fetch`, an image, a frame and a navigation of itself or of the top are
+  all refused.
+- **The policy** is `default-src 'none'`, inline and `blob:` scripts, inline styles, `blob:` and
+  `data:` images, and `frame-src` limited to the resource URLs of the plugin. A manifest entry for
+  network hosts would be enforced here; none exists yet.
+- **The plugin bundle is the same as in the page.** The frame sets `__triliumPluginRuntime` to
+  its own implementation, then imports the script from a `blob:` URL made of the text that the
+  page sent. `importPlugin()` returns `undefined` for a sandboxed plugin, which is what keeps its
+  script out of the page: `getPluginNoteType()`, `getPluginNotePrinter()` and the startup run
+  all go through it. `canDisplayPluginNote()` answers the routing without importing.
+- **The page keeps the note.** `PluginFrame` calls the host hooks (`pluginUi.useNoteContent()`,
+  `useNotePreview()`, `useResource()`) and sends their values as `state` messages; the frame
+  never asks for a note by ID. Saving stays in the page: the spaced update asks the frame for
+  `getContent()` by message and gives up after 30 seconds, saving nothing.
+- **The protocol is internal.** `HostMessage`, `FrameMessage` and `FrameState` are declared in
+  `plugin_frame.tsx` and can change freely, since both ends ship with Trilium. The plugin API is
+  still the exports of `plugin_ui.ts`.
+- **The runtime is written into the frame as text.** A frame without an origin cannot load
+  modules from the app, in particular in standalone and mobile, where no server sets CORS
+  headers. The `plugin-frame` Vite plugin (client and standalone configs) builds
+  `plugin_frame.tsx` with Preact into one script and exports it as a string. That file must
+  import nothing of the app. A spec mocks `virtual:plugin-frame`.
+- **What the frame gets in place of an address.** The saved picture needs the session, so the
+  page fetches it and sends the `Blob`; `useNotePreview().url` is a `blob:` URL there. The theme
+  is sent as the custom properties that the app's stylesheets declare, read at `body`
+  (`readThemeVariables()`, without `--ck-*`), with the font. Web fonts do not load in the frame.
+- **Host components are reimplemented, not shared.** `Button` and `ImageViewer` are plain
+  elements in the frame (no zoom and pan yet). `SvgSplitEditor` throws there. The plan for it:
+  the source editor stays in the page, the frame is the preview pane, and `highlight` runs in
+  the frame with the tokens sent back as ranges.
+- **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/<path>`
+  sends `Content-Security-Policy: sandbox …` with sources limited to the server, drops
+  `X-Frame-Options`, and allows cross-origin use, since every request of a page without an
+  origin is cross-origin. The route checks no session, which such a frame does not send: `key`
+  is an HMAC of the session secret over the plugin, the resource and its SHA-256
+  (`getPluginResourceKey()`), which `GET /api/plugins/:pluginId/resources/:resourceId` gives to
+  a logged-in client. A frame inside a sandboxed frame inherits the sandbox, so the plugin
+  cannot loosen it. Post to such a frame with the target `"*"`: an origin never matches.
+- **A plugin that fails** posts `failed`, and the page shows the message in place of the frame
+  for that note. A frame that fires `load` twice went elsewhere and is removed.
+- **Not done**: storage for a plugin or for the app it embeds (draw.io forgets its language and
+  interface, and `hasChosenLanguage()` of the sample cannot read them), `print`, a sandboxed
+  plugin without note types, approval of a plugin that arrives by sync, and any check on a
+  browser other than Chromium, on the desktop app or in standalone.
+
 ## Toolbar actions
 
 The note toolbar (`NoteActionsCustom.tsx`) decides most buttons from the note type, which says
@@ -321,17 +382,18 @@ that downloads the transcription models) fetches them when the user agrees to.
   (`getPluginResourceId()`, with hyphens for underscores) and forgets the ones a plugin dropped.
   Nothing announces an install, so the resource routes call it first; it returns at once while
   the plugin notes are unchanged.
-- **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:version/<path>` streams one
+- **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:key/<path>` streams one
   file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
-  archive kept open). `version` is the first 12 digits of the SHA-256, so the answer is cached
-  for good. There is no directory index: ask for `index.html` by name.
+  archive kept open). `key` changes with the SHA-256, so the answer is cached for good (see
+  "Sandboxed plugins" for what else it is). There is no directory index: ask for `index.html`
+  by name.
 - **Plugin side**: `useResource(id)` returns `{ status, url, size, download() }`. `status` is
   `checking`, `unsupported`, `missing` or `installed`; `url` is the root of the archive, on
   Trilium's origin; `download()` opens the host's download dialog (`requireResources()`).
 - **Server and desktop only.** The resource manager lives in `apps/server`, so standalone and
   mobile report `unsupported` and a plugin needs a fallback there.
-- The files run on Trilium's origin, with the session of the user. That is the trust a plugin
-  has anyway, but it extends to whatever the archive holds, pinned by its hash.
+- The files run as sandboxed pages, without the origin of Trilium or the session of the user,
+  for a plugin of either tier.
 - `plugin_ui.tsx` imports the dialog service on demand: it pulls in the keyboard shortcuts,
   which must not load with the UI runtime.
 - A test run keeps resources in `.trilium-test-resources` of the plugin, across runs.
@@ -432,6 +494,13 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
   - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
     `savedPicture()` (polls the image route until the picture is saved).
   - `savedContent()` reads the content through ETAPI, for a spec of saving.
+  - Sandbox: `pluginFrame` is the document that a sandboxed plugin draws in, and
+    `probeSandbox()` tries from it what a plugin must not reach (storage, cookie, the page, and
+    a request by `fetch`, image, frame, new window or navigation), returning `{ origin, reached }`.
+    Every sandboxed plugin asserts `{ origin: "null", reached: [] }` in a spec of its own
+    (`drawio/e2e/sandbox.spec.ts`). It is the only check of the isolation itself: a change to
+    `FRAME_SANDBOX` or to the policy of `buildFrameDocument()` must be run against it. Playwright
+    reports a request that the policy refused, with the failure `csp`; the probe leaves those out.
   - `noteSplit` is the pane of the open note, with the class `full-content-width` for a full-width note.
   - `addLabel()` gives a note a label through ETAPI; `readOnlyBadge` is the read-only or
     temporarily-editable badge by the title.
@@ -517,8 +586,9 @@ the plugin system against a real instance.
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
-- **The sandbox.** See "Decisions that are settled". Until it exists, nothing limits what a
-  plugin does, which is why plugins are disabled by default.
+- **The sandbox for every plugin.** A plugin that leaves `sandbox` out still runs in the page,
+  where nothing limits it, which is why plugins are disabled by default. See "Sandboxed plugins"
+  for what the frame lacks.
 - **Permissions.** Not implemented. They become enforceable with the sandbox (network hosts in
   the manifest, applied as the CSP of the frame); for code that runs in the page they could only
   be advisory.

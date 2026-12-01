@@ -33,6 +33,12 @@ export interface PluginManifest {
     name: string;
     version: string;
     apiVersion: number;
+    /**
+     * Whether the plugin runs in a sandboxed frame, where it reaches the note it displays through
+     * the UI runtime and nothing else of Trilium: no other note, no session and no server. A plugin
+     * that leaves it out runs in the page, with all that the user can do.
+     */
+    sandbox?: boolean;
     /** The note types the plugin displays. Each one is a note of type `plugin` with the given MIME type. */
     noteTypes?: PluginNoteTypeManifest[];
     /** The archives that the plugin needs at run time and that are too large for its package. */
@@ -127,7 +133,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error("The plugin manifest must be a JSON object.");
     }
 
-    const { id, name, version, apiVersion, noteTypes, resources } = value as Record<string, unknown>;
+    const { id, name, version, apiVersion, sandbox, noteTypes, resources } = value as Record<string, unknown>;
     if (typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)) {
         throw new Error("The plugin manifest needs an 'id' of 3 to 64 lowercase letters, digits or underscores, starting with a letter.");
     }
@@ -141,8 +147,13 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error(`The plugin manifest needs 'apiVersion' ${PLUGIN_API_VERSION}.`);
     }
 
+    if (sandbox !== undefined && typeof sandbox !== "boolean") {
+        throw new Error("The plugin manifest needs 'sandbox' to be true or false.");
+    }
+
     return {
         id, name, version, apiVersion,
+        ...(sandbox !== undefined && { sandbox }),
         ...(noteTypes !== undefined && { noteTypes: parseNoteTypes(noteTypes) }),
         ...(resources !== undefined && { resources: parseResources(resources) })
     };

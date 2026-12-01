@@ -4,18 +4,24 @@ import { useEffect, useErrorBoundary, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { PluginNoteContext } from "../../services/plugin_ui";
-import { getPluginNoteType } from "../../services/plugins";
+import { getPluginNoteType, getSandboxedPluginOfMime } from "../../services/plugins";
 import NoItems from "../react/NoItems";
+import PluginFrame from "./PluginFrame";
 import { TypeWidgetProps } from "./type_widget";
 
-/** Displays a note of type `plugin` with the component that an installed plugin provides for its MIME type. */
+/**
+ * Displays a note of type `plugin` with the component that an installed plugin provides for its
+ * MIME type: in the page, or in a frame of its own for a plugin whose manifest sets `sandbox`.
+ */
 export default function Plugin(props: TypeWidgetProps) {
     const { noteId, mime } = props.note;
     const [ noteType, setNoteType ] = useState<PluginNoteType>();
+    const sandboxedPlugin = getSandboxedPluginOfMime(mime);
 
     useEffect(() => {
         let stale = false;
         setNoteType(undefined);
+        if (sandboxedPlugin) return;
         void getPluginNoteType(mime).then((loaded) => {
             // A component is a function, which a state setter would call.
             if (!stale) setNoteType(() => loaded);
@@ -23,8 +29,15 @@ export default function Plugin(props: TypeWidgetProps) {
         return () => {
             stale = true;
         };
-    }, [ mime ]);
+    }, [ mime, sandboxedPlugin ]);
 
+    if (sandboxedPlugin) {
+        return (
+            <PluginNoteContext.Provider value={props}>
+                <PluginFrame key={mime} plugin={sandboxedPlugin} />
+            </PluginNoteContext.Provider>
+        );
+    }
     if (!noteType) return undefined;
     const NoteType = noteType;
     return (
