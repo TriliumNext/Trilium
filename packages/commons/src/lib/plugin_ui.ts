@@ -70,6 +70,51 @@ export declare function useNote(): ScriptFNote;
  */
 export declare function useColorScheme(): "light" | "dark";
 
+/** How a note type that draws its own editor loads the content of the note and saves it. */
+export interface NoteContentEditor {
+    /**
+     * Shows `content` in the editor: the content of the note once it loads, then each version
+     * that is saved elsewhere, such as by another device or a restored revision. Content that the
+     * editor saved itself is not passed back.
+     */
+    onContentChange(content: string): void;
+    /**
+     * Reads what to save, some time after {@link NoteContentHandle.scheduleSave} and before the
+     * note closes.
+     *
+     * @returns the content, or `undefined` when the editor has nothing to save yet.
+     */
+    getContent(): NoteContentToSave | undefined | Promise<NoteContentToSave | undefined>;
+}
+
+/** What {@link NoteContentEditor.getContent} saves. */
+export interface NoteContentToSave {
+    /** The content of the note. */
+    content: string;
+    /**
+     * The picture of the note as SVG markup, which Trilium shows where the note is previewed:
+     * note lists, tooltips, included notes and shared pages.
+     */
+    preview?: string;
+}
+
+/** What {@link useNoteContent} returns. */
+export interface NoteContentHandle {
+    /** Saves the content after a short delay, which a change made during it extends. */
+    scheduleSave(): void;
+    /**
+     * Whether the note is read-only, by its `#readOnly` label. {@link scheduleSave} does nothing
+     * then, and the editor should not accept changes.
+     */
+    readOnly: boolean;
+}
+
+/**
+ * Loads the content of the note into an editor that the note type draws itself, and saves it
+ * with the save indicator, the conflict handling and the save on leaving of Trilium's own editors.
+ */
+export declare function useNoteContent(editor: NoteContentEditor): NoteContentHandle;
+
 /** A resource that the manifest of the plugin declares, on this device. */
 export interface PluginResource {
     /**

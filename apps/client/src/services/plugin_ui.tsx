@@ -8,6 +8,8 @@ import { createContext } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useState } from "preact/hooks";
 
+import { useEditorSpacedUpdate } from "../widgets/react/hooks/editor.js";
+import { useEffectiveReadOnly } from "../widgets/react/hooks/note_context.js";
 import { useColorScheme } from "../widgets/react/hooks/options.js";
 import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
@@ -69,6 +71,37 @@ function useResource(id: string): ui.PluginResource {
     }), [ status, manifest.id, id, resource.sha256, resource.size, managerId, check ]);
 }
 
+function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
+    const { note, noteContext } = useTypeWidgetProps();
+    const readOnly = useEffectiveReadOnly(note, noteContext);
+    const spacedUpdate = useEditorSpacedUpdate({
+        note,
+        noteContext,
+        noteType: "plugin",
+        onContentChange: (content) => editor.onContentChange(content),
+        async getData() {
+            const toSave = await editor.getContent();
+            if (!toSave) return undefined;
+            const { content, preview } = toSave;
+            return {
+                content,
+                attachments: preview === undefined ? undefined : [ {
+                    role: "image",
+                    title: NOTE_TYPE_IMAGE_ATTACHMENTS.plugin,
+                    mime: "image/svg+xml",
+                    content: preview,
+                    position: 0
+                } ]
+            };
+        }
+    });
+
+    const scheduleSave = useCallback(() => {
+        if (!readOnly) spacedUpdate.scheduleUpdate();
+    }, [ readOnly, spacedUpdate ]);
+    return useMemo(() => ({ scheduleSave, readOnly }), [ scheduleSave, readOnly ]);
+}
+
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
@@ -97,4 +130,4 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
 }
 
 /** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
-export const pluginUi: typeof ui = { ...ui, useNote, useColorScheme, useResource, SvgSplitEditor };
+export const pluginUi: typeof ui = { ...ui, useNote, useNoteContent, useColorScheme, useResource, SvgSplitEditor };

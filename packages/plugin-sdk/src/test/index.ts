@@ -139,6 +139,13 @@ export class Trilium {
         await this.page.keyboard.insertText(text);
     }
 
+    /** The content of the note as the server holds it. */
+    async savedContent({ noteId }: CreatedNote) {
+        const response = await this.request.get(`/etapi/notes/${noteId}/content`);
+        expect(response.status()).toBe(200);
+        return response.text();
+    }
+
     /**
      * The picture that the note saved of itself, as SVG markup, once it has one. This is what
      * note lists, tooltips and included notes show of the note.

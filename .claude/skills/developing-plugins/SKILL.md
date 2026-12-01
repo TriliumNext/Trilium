@@ -54,7 +54,7 @@ one of the pieces below over adding a new one.
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useColorScheme()`, `useResource()` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/services/plugin_ui.tsx` | `pluginUi`, the object plugins receive, and `PluginNoteContext`, through which its members reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
@@ -163,6 +163,21 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   button over the content itself. They show only while a picture is drawn.
 - `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
   script notes. Reuse the script API's public types before declaring new ones.
+- `useNoteContent({ onContentChange, getContent })` is for a note type that draws its own
+  editor instead of `SvgSplitEditor`. It wraps `useEditorSpacedUpdate()`, so the save
+  indicator, conflicts, revisions and the save on leaving work as in a built-in type widget.
+  `onContentChange` receives the content once it loads and each version saved elsewhere, never
+  the editor's own save. `getContent()` returns `{ content, preview? }` or `undefined`, and can
+  be async; `preview` is SVG markup saved as `NOTE_TYPE_IMAGE_ATTACHMENTS.plugin` in the same
+  save, so the note gets the preview that `SvgSplitEditor` would give it. It returns
+  `{ scheduleSave(), readOnly }`; `scheduleSave()` does nothing on a read-only note.
+- The draw.io sample loads with `{ action: "load", xml, autosave: 1, readOnly }` (again on a
+  change from elsewhere, and when `readOnly` changes) and keeps the XML of each `autosave`
+  message as the content. The picture comes from `{ action: "export", format: "svg", asText:
+  true }` at save time, matched to its answer by an ID echoed in `message`, with a timeout after
+  which the note saves without one. **The XML of an `export` is always compressed** (draw.io
+  passes `compressed` on that path, whatever `compressXml` says), so it is never saved as the
+  content; the `autosave` XML is plain and readable by search and revisions.
 - `useColorScheme()` is the host hook of the same name: `"light"` or `"dark"`, the theme of the
   app in effect, and it renders the component again on a change. A plugin that embeds another
   app passes it on. The draw.io sample puts `dark=1` or `dark=0` in the frame URL for the theme
@@ -368,6 +383,7 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
     instance without authentication. `openNote()`, `treeNote()`, `noteIcon`.
   - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
     `savedPicture()` (polls the image route until the picture is saved).
+  - `savedContent()` reads the content through ETAPI, for a spec of saving.
   - Printing: `openPrintMenuItem()`, `openPrintPage()` (sets the viewport to the printable
     width of the paper and waits for `window._noteReady`; throws on a print error), `printout`,
     `countPrintedPages()` (prints to PDF) and `countPagesWithoutCuts(blocks)`.
@@ -441,7 +457,8 @@ the plugin system against a real instance.
 
 ## Not built yet
 
-- **More of the host.** The UI runtime has `useNote()` and `SvgSplitEditor` only. Form
+- **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useColorScheme()`,
+  `useResource()` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.

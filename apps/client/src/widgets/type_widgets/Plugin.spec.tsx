@@ -2,16 +2,26 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { getPluginNoteType, getPluginManifestOfMime, requireResources, splitEditorProps } = vi.hoisted(() => ({
+const { getPluginNoteType, getPluginManifestOfMime, requireResources, splitEditorProps, spacedUpdates, readOnly } = vi.hoisted(() => ({
     getPluginNoteType: vi.fn(),
     getPluginManifestOfMime: vi.fn(),
     requireResources: vi.fn(),
-    splitEditorProps: [] as Record<string, unknown>[]
+    splitEditorProps: [] as Record<string, unknown>[],
+    spacedUpdates: [] as { options: Record<string, any>, scheduleUpdate: ReturnType<typeof vi.fn> }[],
+    readOnly: { value: false }
 }));
 
 vi.mock("../../services/plugins", () => ({ getPluginNoteType, getPluginManifestOfMime }));
 vi.mock("../../services/dialog", () => ({ requireResources }));
 vi.mock("../../services/i18n", () => ({ t: (key: string, params: object) => `${key} ${JSON.stringify(params)}` }));
+vi.mock("../react/hooks/editor", () => ({
+    useEditorSpacedUpdate: (options: Record<string, any>) => {
+        const spacedUpdate = { options, scheduleUpdate: vi.fn() };
+        spacedUpdates.push(spacedUpdate);
+        return spacedUpdate;
+    }
+}));
+vi.mock("../react/hooks/note_context", () => ({ useEffectiveReadOnly: () => readOnly.value }));
 vi.mock("./helpers/SvgSplitEditor", () => ({
     default: (props: Record<string, unknown>) => {
         splitEditorProps.push(props);
@@ -142,6 +152,52 @@ describe("Plugin type widget", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         await show("undeclared");
         await vi.waitFor(() => expect(container.textContent).toContain("declares no resource 'undeclared'"));
+    });
+
+    it("loads the content into an editor that the note type draws, and saves it with its picture", async () => {
+        const shown: string[] = [];
+        let handle: ReturnType<typeof pluginUi.useNoteContent> | undefined;
+        let toSave: { content: string, preview?: string } | undefined;
+        getPluginNoteType.mockResolvedValue(function NoteType() {
+            handle = pluginUi.useNoteContent({
+                onContentChange: (content) => shown.push(content),
+                getContent: async () => toSave
+            });
+            return null;
+        });
+        const note = { noteId: "n1", mime: "application/vnd.jgraph.mxfile" };
+        await act(async () => render(<Plugin {...props(note)} />, container));
+        await vi.waitFor(() => expect(handle).toBeDefined());
+
+        const { options, scheduleUpdate } = spacedUpdates.at(-1) ?? expect.unreachable();
+        expect(options).toMatchObject({ note, noteType: "plugin" });
+        options.onContentChange("<mxfile/>");
+        expect(shown).toEqual([ "<mxfile/>" ]);
+
+        expect(await options.getData()).toBeUndefined();
+        toSave = { content: "<mxfile>1</mxfile>" };
+        expect(await options.getData()).toEqual({ content: "<mxfile>1</mxfile>", attachments: undefined });
+        toSave = { content: "<mxfile>2</mxfile>", preview: "<svg/>" };
+        expect(await options.getData()).toEqual({
+            content: "<mxfile>2</mxfile>",
+            attachments: [ { role: "image", title: "plugin-export.svg", mime: "image/svg+xml", content: "<svg/>", position: 0 } ]
+        });
+
+        expect(handle?.readOnly).toBe(false);
+        handle?.scheduleSave();
+        expect(scheduleUpdate).toHaveBeenCalledTimes(1);
+
+        // A read-only note is not saved.
+        readOnly.value = true;
+        try {
+            await act(async () => render(null, container));
+            await act(async () => render(<Plugin {...props(note)} />, container));
+            await vi.waitFor(() => expect(handle?.readOnly).toBe(true));
+            handle?.scheduleSave();
+            expect(spacedUpdates.at(-1)?.scheduleUpdate).not.toHaveBeenCalled();
+        } finally {
+            readOnly.value = false;
+        }
     });
 
     it("says why a note cannot be displayed", async () => {
