@@ -25,10 +25,11 @@ describe("ink paper", () => {
         for (const { x, width } of rows) expect([ x, width ]).toEqual([ 53, 794 ]);
 
         // Dots on 5 mm squares, 42 across the width of A4, as in Xournal++.
-        const dots = inPaperColor("dots", "rgb(0, 0, 0)", 0.16);
+        const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "dots" });
         const step = 794 / 42;
         expect([ ...new Set(dots.map(({ x }) => x)) ])
             .toEqual(Array.from({ length: 41 }, (_, index) => Math.round(53 + (index + 1) * step)));
+        for (const dot of dots) expect([ dot.fillStyle, dot.alpha ]).toEqual([ "rgb(0, 0, 0)", 0.3 ]);
 
         // Rules 32 apart, below a header of 80 pt, as in Xournal++.
         const rules = inPaperColor("ruled", "rgb(0, 0, 0)", 0.16).map(({ y }) => y);
@@ -57,8 +58,7 @@ describe("ink paper", () => {
         // down a column, and every other column half a side lower. No dot lies along an edge.
         const side = 794 / 42;
         const column = side * Math.sqrt(3) / 2;
-        const dots = draw("isometric_dots").fillRects
-            .filter(({ fillStyle, alpha }) => fillStyle === "rgb(0, 0, 0)" && alpha === 0.16);
+        const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "isometric_dots" });
         const columns = [ ...new Set(dots.map(({ x }) => x)) ].sort((a, b) => a - b);
         expect(columns).toEqual(roundedSteps(48, 53 + column, column));
         const down = (x: number) => dots
@@ -89,7 +89,49 @@ describe("ink paper", () => {
         // Enough lines to cross the whole page in the view each way.
         expect(segments.length).toBeGreaterThan(2 * (300 + 794 / Math.sqrt(3)) / 32 - 2);
     });
+
+    it("grows the dots with the zoom, and fades the paper as its lines and dots crowd together", () => {
+        const infinite = (paper: PaperScene["paper"], scale: number, dpr = 1) =>
+            ({ ...PAGE_SCENE, paper, layout: "infinite" as const, tx: 0, scale: scale * dpr, dpr });
+        const dotsAt = (scale: number, dpr = 1) => paperDots(0, 0, 400 * dpr, 400 * dpr, infinite("dots", scale, dpr));
+        const radii = (scale: number, dpr = 1) => [ ...new Set(dotsAt(scale, dpr).map(({ radius }) => radius)) ];
+        const alphas = (scale: number) => [ ...new Set(dotsAt(scale).map(({ alpha }) => alpha)) ];
+
+        // A dot is 2 world units across, and stays between 1.5 and 4 pixels of the screen.
+        expect(radii(1)).toEqual([ 1 ]);
+        expect(radii(1.5)).toEqual([ 1.5 ]);
+        expect(radii(4)).toEqual([ 2 ]);
+        expect(radii(0.6)).toEqual([ 0.75 ]);
+        expect(radii(1.5, 2)).toEqual([ 3 ]);
+        // Each dot is centered on its point, and a rectangle draws the part of a dot cut by its edge.
+        const fromTwo = paperDots(2, 0, 100, 100, infinite("dots", 2)).map(({ x }) => x);
+        expect([ ...new Set(fromTwo) ].sort((a, b) => a - b).slice(0, 3)).toEqual([ 0, 38, 76 ]);
+
+        // Dots 5 mm apart are 9.5 pixels apart at a zoom of 0.5, and fade; at 0.2 they are gone.
+        expect(alphas(1)).toEqual([ 0.3 ]);
+        expect(alphas(0.5)).toHaveLength(1);
+        expect(alphas(0.5)[0]).toBeCloseTo(0.3 * (794 / 84 - 4) / 8, 6);
+        expect(dotsAt(0.2)).toEqual([]);
+
+        // Lines 32 apart are 8 pixels apart at a zoom of 0.25, and so half as strong.
+        const lineAlphas = (paper: PaperScene["paper"], scale: number) => {
+            const { ctx, fillRects } = recordingContext();
+            drawPaper(ctx, 0, 0, 400, 400, infinite(paper, scale));
+            return [ ...new Set(fillRects.slice(1).map(({ alpha }) => alpha)) ];
+        };
+        expect(lineAlphas("ruled", 1)).toEqual([ 0.16 ]);
+        expect(lineAlphas("ruled", 0.25)).toEqual([ 0.08 ]);
+        expect(lineAlphas("grid", 0.25)).toEqual([ 0.1 ]);
+        expect(lineAlphas("grid", 0.1)).toEqual([]);
+    });
 });
+
+/** The dots `drawPaper()` draws over a rectangle, by their centers and radii in device pixels. */
+function paperDots(x: number, y: number, width: number, height: number, scene: PaperScene) {
+    const { ctx, fills } = recordingContext();
+    drawPaper(ctx, x, y, width, height, scene);
+    return fills.flatMap(({ arcs, alpha, fillStyle }) => arcs.map((arc) => ({ ...arc, alpha, fillStyle })));
+}
 
 const PAGE_SCENE: PaperScene = {
     paper: "blank", layout: "pages", pages: new PageLayout(), pageCount: 1,
@@ -102,18 +144,27 @@ function roundedSteps(count: number, first: number, step: number) {
     return Array.from({ length: count }, (_, index) => Math.round(first + index * step));
 }
 
-/** A 2D context that records its `fillRect()` and `stroke()` calls and does nothing else. */
+/** A 2D context that records its `fillRect()`, `stroke()` and `fill()` calls and does nothing else. */
 function recordingContext() {
     const fillRects: { x: number, y: number, width: number, height: number, alpha: number, fillStyle: string }[] = [];
     const strokes: {
         segments: [number, number][][], alpha: number, strokeStyle: string, lineWidth: number
     }[] = [];
+    const fills: { arcs: { x: number, y: number, radius: number }[], alpha: number, fillStyle: string }[] = [];
     let segments: [number, number][][] = [];
+    let arcs: { x: number, y: number, radius: number }[] = [];
     const target: Record<string | symbol, unknown> = {
         globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 1
     };
     target.beginPath = () => {
         segments = [];
+        arcs = [];
+    };
+    target.arc = (x: number, y: number, radius: number) => {
+        arcs.push({ x, y, radius });
+    };
+    target.fill = () => {
+        fills.push({ arcs, alpha: target.globalAlpha as number, fillStyle: target.fillStyle as string });
     };
     target.moveTo = (x: number, y: number) => {
         segments.push([ [ x, y ] ]);
@@ -135,5 +186,5 @@ function recordingContext() {
     const ctx = new Proxy(target, {
         get: (object, key) => (key in object ? object[key] : (object[key] = () => {}))
     }) as unknown as CanvasRenderingContext2D;
-    return { ctx, fillRects, strokes };
+    return { ctx, fillRects, strokes, fills };
 }

@@ -49,6 +49,20 @@ const PAPER_EDGE_CLEARANCE = 0.5;
 /** The opacity of the paper's lines over the background, in the text color. */
 const PAPER_LINE_ALPHA = 0.16;
 /**
+ * The dots, in the text color: 2 world units across, which keeps them between 1.5 and 4 pixels of
+ * the screen, and stronger than the lines to show about as much.
+ */
+const DOT_DIAMETER = 2;
+const DOT_MIN_DIAMETER = 1.5;
+const DOT_MAX_DIAMETER = 4;
+const DOT_ALPHA = 0.3;
+/**
+ * The spacing on screen, in CSS pixels, below which the lines or the dots of the paper start to
+ * fade as the view zooms out, and at which they are gone.
+ */
+const FADE_FULL_SPACING = 12;
+const FADE_GONE_SPACING = 4;
+/**
  * The opacity of the text color over the background around the pages, in a theme without a
  * `--note-list-view-content-background`, and along their edges.
  */
@@ -150,9 +164,28 @@ function drawPattern(
         )
         : lines(origin, from, length, start, step, -Infinity, Infinity);
 
-    ctx.fillStyle = scene.textColor;
-    ctx.globalAlpha = PAPER_LINE_ALPHA;
+    // How strongly a pattern whose lines or dots lie `step` world units apart shows at this zoom.
+    const fade = (step: number) => {
+        const spacing = step * scale / scene.dpr;
+        return Math.min(1, Math.max(0, (spacing - FADE_GONE_SPACING) / (FADE_FULL_SPACING - FADE_GONE_SPACING)));
+    };
+    // The dots centered on the points at world `startX + i * stepX`, `startY + j * stepY`, gathered
+    // from a radius beyond the rectangle so that a dot cut by its edge is drawn in part.
+    const dotRadius = Math.min(DOT_MAX_DIAMETER * scene.dpr, Math.max(DOT_MIN_DIAMETER * scene.dpr, DOT_DIAMETER * scale)) / 2;
+    const addDots = (stepX: number, stepY: number, startX = 0, startY = 0) => {
+        const rows = gridLines(originY, y - dotRadius, height + 2 * dotRadius, page?.height ?? 0, stepY, startY);
+        for (const px of gridLines(originX, x - dotRadius, width + 2 * dotRadius, page?.width ?? 0, stepX, startX)) {
+            for (const py of rows) {
+                ctx.moveTo(px + dotRadius, py);
+                ctx.arc(px, py, dotRadius, 0, 2 * Math.PI);
+            }
+        }
+    };
+
     if (scene.paper === "ruled") {
+        ctx.fillStyle = scene.textColor;
+        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(RULED_STEP);
+        if (!ctx.globalAlpha) return;
         const rules = page
             ? lines(originY, y, height, RULED_HEADER, RULED_STEP, RULED_HEADER, page.height - RULED_FOOTER)
             : lines(originY, y, height, 0, RULED_STEP, -Infinity, Infinity);
@@ -161,7 +194,8 @@ function drawPattern(
         }
     } else if (scene.paper === "grid") {
         ctx.fillStyle = GRID_COLOR;
-        ctx.globalAlpha = GRID_ALPHA;
+        ctx.globalAlpha = GRID_ALPHA * fade(GRID_STEP);
+        if (!ctx.globalAlpha) return;
         for (const py of gridLines(originY, y, height, page?.height ?? 0, GRID_STEP)) {
             ctx.fillRect(x, py, width, thickness);
         }
@@ -169,33 +203,28 @@ function drawPattern(
             ctx.fillRect(px, y, thickness, height);
         }
     } else if (scene.paper === "isometric_grid") {
-        ctx.fillStyle = GRID_COLOR;
-        ctx.globalAlpha = GRID_ALPHA;
         const column = GRID_STEP * ISOMETRIC_COLUMN;
+        ctx.fillStyle = GRID_COLOR;
+        ctx.globalAlpha = GRID_ALPHA * fade(column);
+        if (!ctx.globalAlpha) return;
         for (const px of gridLines(originX, x, width, page?.width ?? 0, column)) {
             ctx.fillRect(px, y, thickness, height);
         }
         drawIsometricDiagonals(ctx, x, y, width, height, originX, originY, scale, thickness);
-    } else if (scene.paper === "isometric_dots") {
-        const dot = thickness * 2;
-        const column = DOT_STEP * ISOMETRIC_COLUMN;
-        // Every other column starts half a side lower.
-        for (const [ startX, startY ] of [ [ 0, 0 ], [ column, DOT_STEP / 2 ] ]) {
-            const rows = gridLines(originY, y, height, page?.height ?? 0, DOT_STEP, startY);
-            for (const px of gridLines(originX, x, width, page?.width ?? 0, 2 * column, startX)) {
-                for (const py of rows) {
-                    ctx.fillRect(px, py, dot, dot);
-                }
-            }
-        }
     } else {
-        const dot = thickness * 2;
-        const rows = gridLines(originY, y, height, page?.height ?? 0, DOT_STEP);
-        for (const px of gridLines(originX, x, width, page?.width ?? 0, DOT_STEP)) {
-            for (const py of rows) {
-                ctx.fillRect(px, py, dot, dot);
-            }
+        ctx.fillStyle = scene.textColor;
+        ctx.globalAlpha = DOT_ALPHA * fade(DOT_STEP);
+        if (!ctx.globalAlpha) return;
+        ctx.beginPath();
+        if (scene.paper === "isometric_dots") {
+            // Every other column starts half a side lower.
+            const column = DOT_STEP * ISOMETRIC_COLUMN;
+            addDots(2 * column, DOT_STEP);
+            addDots(2 * column, DOT_STEP, column, DOT_STEP / 2);
+        } else {
+            addDots(DOT_STEP, DOT_STEP);
         }
+        ctx.fill();
     }
     ctx.globalAlpha = 1;
 }
