@@ -87,7 +87,18 @@ test.describe("a music sheet note", () => {
         }
         expect(refused).toEqual([]);
 
+        // While the tune plays, the sheet on display is the picture with the notes that sound in
+        // another color. It replaces the picture only on screen: the saved one has no such note.
+        const saved = await trilium.savedPicture(note);
+        const marked = /<g\b[^>]*style="color: [^"]+;?"/;
+        expect(saved).not.toMatch(marked);
+        await expect.poll(() => trilium.previewPicture()).toMatch(marked);
+        // The viewer keeps its place: it is the same image, with another picture.
+        await expect(trilium.previewControls).toContainText("100%");
+
         await trilium.previewAction("Stop").click();
         await expect(trilium.previewAction("Play")).toBeEnabled();
+        await expect.poll(() => trilium.previewPicture()).toBe(saved);
+        expect(await trilium.savedPicture(note)).toBe(saved);
     });
 });

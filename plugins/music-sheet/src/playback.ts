@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "@triliumnext/plugin-sdk/ui";
-import { type MidiBuffer, synth, type TuneObject } from "abcjs";
+import { type MidiBuffer, type NoteTimingEvent, synth, TimingCallbacks, type TuneObject } from "abcjs";
 
 export type PlaybackState = "stopped" | "loading" | "playing";
 
@@ -10,12 +10,21 @@ export type PlaybackState = "stopped" | "loading" | "playing";
  * address nothing plays.
  *
  * `play()` plays the tune last given to `setTune()`. Giving it another tune stops the playback, as
- * does removing the component. The sheet is a picture, so the notes that sound are not marked.
+ * does removing the component. While it plays, `onNotes` is given the elements of the notes that
+ * sound, each time they change, and `null` once none does.
  */
-export function usePlayback(soundFontUrl: string | undefined) {
+export function usePlayback(soundFontUrl: string | undefined, onNotes: (elements: HTMLElement[] | null) => void) {
     const [ state, setState ] = useState<PlaybackState>("stopped");
     const tuneRef = useRef<TuneObject | undefined>(undefined);
     const bufferRef = useRef<MidiBuffer | undefined>(undefined);
+    const timingRef = useRef<TimingCallbacks | undefined>(undefined);
+
+    const stopTiming = useCallback(() => {
+        if (!timingRef.current) return;
+        timingRef.current.stop();
+        timingRef.current = undefined;
+        onNotes(null);
+    }, [ onNotes ]);
 
     const stop = useCallback(() => {
         const buffer = bufferRef.current;
@@ -23,8 +32,9 @@ export function usePlayback(soundFontUrl: string | undefined) {
         // Cleared first, as `stop()` reports the end of the playback.
         bufferRef.current = undefined;
         buffer.stop();
+        stopTiming();
         setState("stopped");
-    }, []);
+    }, [ stopTiming ]);
 
     const play = useCallback(async () => {
         const tune = tuneRef.current;
@@ -37,6 +47,7 @@ export function usePlayback(soundFontUrl: string | undefined) {
         const finish = () => {
             if (!isCurrent()) return;
             bufferRef.current = undefined;
+            stopTiming();
             setState("stopped");
         };
 
@@ -53,12 +64,16 @@ export function usePlayback(soundFontUrl: string | undefined) {
             // Stopped, or given another tune, while the sounds were loading.
             if (!isCurrent()) return;
             buffer.start();
+            timingRef.current = new TimingCallbacks(tune, {
+                eventCallback: (event: NoteTimingEvent | null) => void onNotes(event?.elements?.flat() ?? null)
+            });
+            timingRef.current.start();
             setState("playing");
         } catch (e) {
             console.error("The tune could not be played", e);
             finish();
         }
-    }, [ soundFontUrl ]);
+    }, [ soundFontUrl, onNotes, stopTiming ]);
 
     const setTune = useCallback((tune: TuneObject | undefined) => {
         stop();
