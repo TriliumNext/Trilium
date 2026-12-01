@@ -3,19 +3,22 @@
  * What a plugin imports from `@triliumnext/plugin-sdk/ui`: the user interface runtime that Trilium
  * provides, so that a plugin does not bundle one of its own.
  *
- * The plugin build leaves this module out of the bundle and reads it from the running app. Every
- * export is therefore plugin API: removing or changing one needs a new `PLUGIN_API_VERSION`.
+ * The plugin build leaves this module out of the bundle and reads it from the sandboxed frame
+ * that the plugin runs in. Every export is therefore plugin API: removing or changing one needs
+ * a new `PLUGIN_API_VERSION`.
  *
- * The Preact exports are real. The members marked `declare` exist only in the client, whose
- * `plugin_ui.tsx` implements them and fails to compile when one is missing or differs.
+ * The Preact exports are real. The members marked `declare` exist only in that frame, whose
+ * script (`plugins/frame/plugin_frame.tsx` of the client) implements them and fails to compile
+ * when one is missing or differs.
  *
  * Not re-exported from the commons index, which the backend loads and which must not import Preact.
  */
 
 import type { ComponentType, FunctionComponent } from "preact";
 
-import type { ScriptFNote } from "./script_api.js";
+import type { PluginOptionScope } from "./plugin_options.js";
 
+export type { PluginOptionScope } from "./plugin_options.js";
 export {
     cloneElement, type ComponentChildren, type ComponentType, createContext, createRef, Fragment, h,
     isValidElement, type JSX, type RefObject, render, toChildArray, type VNode
@@ -34,40 +37,76 @@ export {
 export type PluginNoteType = ComponentType;
 
 /**
- * Draws a note for paper into `job.element`. Printing starts once it returns, or once the
- * promise that it returns resolves.
+ * Draws a note for paper, as HTML. It is the default export of the script that the `print` of
+ * a note type names in the manifest, and runs in a frame of its own that is as wide as the
+ * paper, so it can measure what it draws in an element that it adds to the document. It must
+ * not import the UI runtime.
+ *
+ * Trilium prints the HTML once it has removed from it all that could run or load something:
+ * scripts, event handlers, `<style>` elements, forms, frames and every address but a `data:`
+ * image and a reference to an element of the same HTML (`#id`). Inline SVG and `style`
+ * attributes stay. Content that can be longer than a page is several elements, such as one
+ * `<svg>` per line of music, each with `break-inside: avoid`, so that a page break falls
+ * between two of them.
  *
  * @throws when the note cannot be drawn; the message is shown to the user and nothing is printed.
  */
-export type PluginNotePrinter = (job: PluginPrintJob) => void | Promise<void>;
+export type PluginNotePrinter = (job: PluginPrintJob) => string | Promise<string>;
 
-/** What a {@link PluginNotePrinter} draws, and where. */
+/** What a {@link PluginNotePrinter} draws. */
 export interface PluginPrintJob {
-    /**
-     * The element to draw into. It is in the document and as wide as the page, so text can be
-     * measured. Draw content that can be longer than a page as several elements, such as one
-     * `<svg>` per line of music, so that a page break falls between two of them.
-     */
-    element: HTMLElement;
-    note: ScriptFNote;
     /** The content of the note. */
     content: string;
+    /** The width of the paper between its margins, in CSS pixels, which the document is as wide as. */
+    width: number;
+}
+
+/** What a script that the `print` of a note type names in the manifest exports. */
+export interface PluginPrintModule {
+    default: PluginNotePrinter;
 }
 
 /** What the entry script of a plugin exports. */
 export interface PluginModule {
     /** The note types named in the manifest, by MIME type. */
     noteTypes?: Record<string, PluginNoteType>;
-    /**
-     * How the note types that the manifest marks `printable` are drawn for paper, by MIME type.
-     * A printable note type without an entry prints the picture that it saves of the note, as
-     * `SvgSplitEditor` does, which is a single picture that a page break can cut.
-     */
-    print?: Record<string, PluginNotePrinter>;
 }
 
-/** The note that the calling note type component displays. */
-export declare function useNote(): ScriptFNote;
+/**
+ * What a script that the `highlight` of a note type names in the manifest exports. It runs in a
+ * frame of its own, where it is given the source to color and nothing else, so it must not
+ * import the UI runtime.
+ */
+export interface PluginHighlightModule {
+    default: SyntaxTokenizer<any>;
+}
+
+/** What a note type component knows of the note that it displays, apart from its content. */
+export interface PluginNote {
+    noteId: string;
+    title: string;
+    /** The note type, which is `plugin`. */
+    type: string;
+    /** The MIME type, which names the note type of the plugin. */
+    mime: string;
+}
+
+/**
+ * The note that the calling note type component displays. The component renders again when the
+ * user opens another note or changes the title.
+ */
+export declare function useNote(): PluginNote;
+
+export interface ButtonProps {
+    text: string;
+    onClick(): void;
+    /** Marks the button as the main action of the view. */
+    primary?: boolean;
+    disabled?: boolean;
+}
+
+/** A button in the style of Trilium. */
+export declare const Button: FunctionComponent<ButtonProps>;
 
 /**
  * Whether the theme of the app is light or dark at the moment. The component renders again when
@@ -172,7 +211,7 @@ export interface PluginResource {
      * archive is at `url + "a/b.js"`, on the origin of the app.
      */
     url?: string;
-    /** The size of the download, in bytes. */
+    /** The size of the download, in bytes, or 0 for a resource that comes in the plugin package. */
     size: number;
     /**
      * Asks the user to download the resource, and shows the download.
@@ -190,27 +229,53 @@ export interface PluginResource {
  */
 export declare function useResource(id: string): PluginResource;
 
+/** The options of the plugin in one scope, as {@link usePluginOptions} gives them. */
+export interface PluginOptions {
+    /** `loading` until the values arrive. */
+    status: "loading" | "ready";
+    /** The values by key. A key that was never written, or was written empty, is absent. */
+    values: Record<string, string>;
+    /**
+     * Writes `key`, which is 1 to 128 letters, digits, `.`, `_` or `-`. An empty value removes it.
+     *
+     * @throws when the key is invalid, or the plugin's options would hold more than a mebibyte.
+     */
+    set(key: string, value: string): Promise<void>;
+}
+
+/**
+ * The options of the plugin: settings that Trilium keeps for it, `synced` across the devices of
+ * the user or `local` to this one. They are never part of an export or a shared page, and no
+ * other plugin reads them. The component renders again when a value changes, also from another
+ * device.
+ */
+export declare function usePluginOptions(scope: PluginOptionScope): PluginOptions;
+
 export interface SvgSplitEditorProps {
     /**
      * Draws the content of the note. Called again each time the content changes.
      *
+     * Trilium shows the picture as an image, in a viewer that zooms and pans, and saves the same
+     * picture as the preview of the note. An image runs no script, takes no click and loads
+     * nothing from elsewhere, so the picture must hold all that it shows: a font that the system
+     * lacks and a linked image are missing from it. Give it a `viewBox` and no fixed size, so
+     * that it fits the pane.
+     *
+     * A library that measures what it draws can do so in an element of the document that it
+     * adds and removes: the document has a layout, although it is not shown.
+     *
      * @returns the picture as SVG markup.
      * @throws when the content cannot be drawn; the message is shown to the user.
      */
-    renderSvg?(content: string): string | Promise<string>;
+    renderSvg(content: string): string | Promise<string>;
     /**
-     * Draws the content of the note into `element`, as one `<svg>` element with a `viewBox` and
-     * no fixed size, in place of {@link renderSvg}. Use it when the note type changes the picture
-     * after drawing it, as the elements it draws are the ones on screen: to mark the note of a
-     * tune that is playing, or to react to a click. Trilium reads the saved picture from
-     * `element`.
+     * A picture to show in place of the one that {@link renderSvg} drew, for as long as it is
+     * given: the same picture with what is true only now, such as the notes of a tune that
+     * sound. It is never saved, exported or printed, and it is shown as an image too.
      *
-     * It is called only while the preview is shown, so it can measure text. `element` keeps what
-     * the last call drew.
-     *
-     * @throws when the content cannot be drawn; the message is shown to the user.
+     * Each change replaces the whole image, so keep the changes to a few per second.
      */
-    renderPreview?(element: HTMLElement, content: string): void | Promise<void>;
+    liveSvg?: string;
     /** The text an empty editor shows. */
     placeholder?: string;
     /**
@@ -221,11 +286,6 @@ export interface SvgSplitEditorProps {
     followsColorScheme?: boolean;
     /** Content offered under an empty note, each as a button that writes it to the note. */
     samples?: NoteSample[];
-    /**
-     * Colors the source in the editor. Pass the same object on every render, such as a constant
-     * of the module.
-     */
-    highlight?: SyntaxTokenizer<any>;
     /** Buttons shown over the picture, before the zoom buttons. */
     previewActions?: PreviewAction[];
 }
@@ -243,8 +303,8 @@ export interface PreviewAction {
 }
 
 /**
- * Splits the source into tokens for syntax highlighting, one line at a time. This is the stream
- * parser of CodeMirror, which the editor runs.
+ * Splits the source into tokens for syntax highlighting, one line at a time. It has the shape of
+ * the stream parser of CodeMirror, and is the default export of a `highlight` script.
  */
 export interface SyntaxTokenizer<State = unknown> {
     /** The state at the start of the document. It must hold only plain values, as the editor copies it. */

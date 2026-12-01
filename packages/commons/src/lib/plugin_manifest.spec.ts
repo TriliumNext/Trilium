@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    getPluginManifestWarnings, getPluginResourceId, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
-    PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
+    getPluginManifestWarnings, getPluginResourceId, getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    PLUGIN_RESOURCE_FILE_PATTERN, PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SCRIPT_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
 describe("parsePluginManifest", () => {
@@ -23,6 +23,8 @@ describe("parsePluginManifest", () => {
         expect(() => parsePluginManifest({ ...valid, name: " " })).toThrow("'name'");
         expect(() => parsePluginManifest({ ...valid, version: 1 })).toThrow("'version'");
         expect(() => parsePluginManifest({ ...valid, apiVersion: 2 })).toThrow("'apiVersion'");
+        // Every plugin runs in a sandboxed frame, so the field that once asked for one is dropped as unknown.
+        expect(parsePluginManifest({ ...valid, sandbox: false })).toEqual(valid);
     });
 
     it("validates the note types", () => {
@@ -45,6 +47,31 @@ describe("parsePluginManifest", () => {
             .toEqual([ { ...noteType, printable: true } ]);
         expect(parse([ { ...noteType, readOnly: 1 } ])).toThrow("'readOnly'");
         expect(parse([ { ...noteType, fullWidth: "yes" } ])).toThrow("'fullWidth'");
+        expect(parse([ { ...noteType, editor: "whole" } ])).toThrow("'editor'");
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, editor: "split" } ] }).noteTypes)
+            .toEqual([ { ...noteType, editor: "split" } ]);
+        // A script is named by its source file, and its bundle must not take the place of the entry script.
+        for (const highlight of [ "", "src/highlight.css", "/abs/highlight.ts", "../highlight.ts", ".hidden/highlight.ts", "index.ts", 1 ]) {
+            expect(parse([ { ...noteType, highlight } ])).toThrow("'highlight'");
+        }
+        const highlighted = parsePluginManifest({ ...valid, noteTypes: [
+            { ...noteType, highlight: "src/highlight.ts" },
+            { ...noteType, mime: "text/x-other", highlight: "src/highlight.ts" },
+            { ...noteType, mime: "text/x-third", highlight: "src/third/tokens.jsx" },
+            { ...noteType, mime: "text/x-plain" }
+        ] });
+        expect(highlighted.noteTypes?.[0]).toEqual({ ...noteType, highlight: "src/highlight.ts" });
+        expect(getPluginScriptSources(highlighted)).toEqual([ "src/highlight.ts", "src/third/tokens.jsx" ]);
+        expect(getPluginScriptSources(highlighted).map(getPluginScriptFile)).toEqual([ "src/highlight.js", "src/third/tokens.js" ]);
+        expect(getPluginScriptSources(valid)).toEqual([]);
+        // The script that draws for paper is named the same way, and is another script.
+        for (const print of [ "src/print.css", "../print.ts", "index.js", 1 ]) {
+            expect(parse([ { ...noteType, print } ])).toThrow("'print'");
+        }
+        expect(parse([ { ...noteType, highlight: "src/a.ts", print: "src/a.js" } ])).toThrow("two scripts");
+        const printed = parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, highlight: "src/highlight.ts", print: "src/print.ts" } ] });
+        expect(printed.noteTypes?.[0]).toEqual({ ...noteType, highlight: "src/highlight.ts", print: "src/print.ts" });
+        expect(getPluginScriptSources(printed)).toEqual([ "src/highlight.ts", "src/print.ts" ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, fullWidth: true } ] }).noteTypes)
             .toEqual([ { ...noteType, fullWidth: true } ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, readOnly: false } ] }).noteTypes)
@@ -64,7 +91,11 @@ describe("parsePluginManifest", () => {
             expect.stringContaining("'application/x-silent'")
         ]);
         expect(getPluginManifestWarnings(manifest)[0]).toContain("'readOnly'");
-        expect(getPluginManifestWarnings(parsePluginManifest(valid))).toEqual([]);
+        // A plugin runs only to display, color or print a note of a type of its own.
+        expect(getPluginManifestWarnings(parsePluginManifest(valid))).toEqual([ expect.stringContaining("no note type") ]);
+        expect(getPluginManifestWarnings(parsePluginManifest({
+            ...valid, noteTypes: [ { mime: "application/x-example", title: "Example", readOnly: false } ]
+        }))).toEqual([]);
     });
 
     const resource = {
@@ -99,6 +130,18 @@ describe("parsePluginManifest", () => {
         }
     });
 
+    it("validates a resource that comes in the package", () => {
+        const bundled = { id: "editor", file: "vendor/dist/editor.zip" };
+        expect(parsePluginManifest({ ...valid, resources: [ { ...bundled, title: "Ignored" } ] }).resources).toEqual([ bundled ]);
+        expect([ bundled, resource ].map(isBundledResource)).toEqual([ true, false ]);
+
+        const parse = (resources: unknown) => () => parsePluginManifest({ ...valid, resources });
+        for (const file of [ "", "editor.tar", "/abs/editor.zip", "../editor.zip", "vendor/../editor.zip", ".hidden/editor.zip", "a b.zip", 1 ]) {
+            expect(parse([ { ...bundled, file } ]), String(file)).toThrow("'file'");
+        }
+        expect(parse([ { ...bundled, url: resource.url } ])).toThrow("not both");
+    });
+
     it("agrees with the JSON schema of the plugin SDK", () => {
         const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
 
@@ -106,10 +149,16 @@ describe("parsePluginManifest", () => {
         expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor", "highlight", "print" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
-        const resourceSchema = schema.properties.resources.items;
+        expect(noteType.properties.highlight.pattern).toBe(PLUGIN_SCRIPT_PATTERN.source);
+        expect(noteType.properties.print.pattern).toBe(PLUGIN_SCRIPT_PATTERN.source);
+        const [ resourceSchema, bundledSchema ] = schema.properties.resources.items.oneOf;
+        expect(bundledSchema.required).toEqual([ "id", "file" ]);
+        expect(Object.keys(bundledSchema.properties)).toEqual([ "id", "file" ]);
+        expect(bundledSchema.properties.id.pattern).toBe(PLUGIN_RESOURCE_ID_PATTERN.source);
+        expect(bundledSchema.properties.file.pattern).toBe(PLUGIN_RESOURCE_FILE_PATTERN.source);
         expect(resourceSchema.required).toEqual(Object.keys(resource));
         expect(Object.keys(resourceSchema.properties)).toEqual(Object.keys(resource));
         expect(resourceSchema.properties.id.pattern).toBe(PLUGIN_RESOURCE_ID_PATTERN.source);

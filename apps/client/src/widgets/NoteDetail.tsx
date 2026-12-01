@@ -15,7 +15,7 @@ import type { PrintReport } from "../print";
 import attributes from "../services/attributes";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
-import { getPluginNoteType } from "../services/plugins";
+import { canDisplayPluginNote } from "../plugins/plugins";
 import protected_session_holder from "../services/protected_session_holder";
 import { isMobile } from "../services/utils";
 import { ExtendedNoteType, TYPE_MAPPINGS, TypeWidget } from "./note_types";
@@ -529,7 +529,7 @@ export async function getExtendedWidgetType(note: FNote | null | undefined, note
     } else if (type === "launcher") {
         resultingType = "doc";
     } else if (type === "plugin") {
-        resultingType = (await getPluginNoteType(note.mime)) ? "plugin" : "unsupported";
+        resultingType = (await canDisplayPluginNote(note.mime)) ? "plugin" : "unsupported";
     } else {
         // A note synced from a newer version of Trilium can have a type that this one does not know.
         resultingType = Object.hasOwn(TYPE_MAPPINGS, type) ? type : "unsupported";

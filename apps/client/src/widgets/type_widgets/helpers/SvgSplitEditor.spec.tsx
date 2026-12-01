@@ -180,87 +180,80 @@ describe("SvgSplitEditor", () => {
         expect(await pictureStyles(true)).toBe(1);
     });
 
-    it("lets the note type draw into the preview, once it shows, and saves what it drew", async () => {
+    it("shows a picture that the page did not draw as an image, never as markup of the page", async () => {
         const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
-        const drawn: string[] = [];
-        const renderPreview = (element: HTMLElement, content: string) => {
-            drawn.push(content.split("\n")[0]);
-            const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-            picture.setAttribute("data-source", content.split("\n")[0]);
-            element.replaceChildren(picture);
-        };
-        const mountWith = async (labels: Record<string, string>) => {
-            const container = document.createElement("div");
-            document.body.appendChild(container);
-            const props = { ...svgSplitEditorProps(SVG_MARKUP, labels), renderSvg: undefined, renderPreview };
-            await act(async () => render(<SvgSplitEditor {...props} />, container));
-            return { container, props };
-        };
-
-        const { container } = await mountWith({});
-        await vi.waitFor(() => expect(container.querySelector(".render-container svg[data-source='gantt']")).not.toBeNull());
-        await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith(
-            "notes/note1/attachments?matchBy=title",
-            expect.objectContaining({ content: expect.stringContaining(`data-source="gantt"`) })
-        ));
-
-        // The picture is the element that was drawn, so a change made to it stays through a render.
-        const picture = container.querySelector(".render-container svg");
-        picture?.setAttribute("data-marked", "");
-        await act(async () => container.querySelector<HTMLButtonElement>(".svg-preview-controls button:last-child")?.click());
-        expect(container.querySelector(".render-container svg")).toBe(picture);
-        expect(picture?.hasAttribute("data-marked")).toBe(true);
-
-        await act(async () => editor.loadContent?.("flowchart LR"));
-        await vi.waitFor(() => expect(container.querySelector("svg[data-source='flowchart LR']")).not.toBeNull());
-        act(() => render(null, container));
-        container.remove();
-
-        // In source mode the preview is hidden, so the content waits for it to show.
-        drawn.length = 0;
-        const hidden = await mountWith({ displayMode: "source" });
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(drawn).toEqual([]);
-        hidden.props.note.getLabelValue = () => "split";
-        await act(async () => render(<SvgSplitEditor {...hidden.props} note={{ ...hidden.props.note } as typeof hidden.props.note} />, hidden.container));
-        await vi.waitFor(() => expect(drawn).toEqual([ "gantt" ]));
-        act(() => render(null, hidden.container));
-        hidden.container.remove();
-    });
-
-    it("draws one content at a time, skipping the content that a newer one replaced while it waited", async () => {
-        vi.spyOn(server, "post").mockResolvedValue(undefined);
-        const started: string[] = [];
-        const finishers: (() => void)[] = [];
-        const renderPreview = (element: HTMLElement, content: string) => new Promise<void>((resolve) => {
-            const source = content.split("\n")[0];
-            started.push(source);
-            finishers.push(() => {
-                const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-                picture.setAttribute("data-source", source);
-                element.replaceChildren(picture);
-                resolve();
-            });
+        const blobs = new Map<string, Blob>();
+        const createObjectURL = vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+            const url = `blob:picture-${blobs.size}`;
+            blobs.set(url, blob as Blob);
+            return url;
         });
+        const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+        const hostile = (source: string) => `<svg xmlns="http://www.w3.org/2000/svg" data-source="${source}" onload="alert(1)"><script>alert(2)</script></svg>`;
         const container = document.createElement("div");
         document.body.appendChild(container);
-        const props = { ...svgSplitEditorProps(SVG_MARKUP), renderSvg: undefined, renderPreview };
-        await act(async () => render(<SvgSplitEditor {...props} />, container));
-        await vi.waitFor(() => expect(started).toEqual([ "gantt" ]));
+        const props = { ...svgSplitEditorProps(SVG_MARKUP), renderSvg: (content: string) => (content ? hostile(content.split("\n")[0]) : "") };
+        await act(async () => render(<SvgSplitEditor {...props} pictureAsImage />, container));
 
-        // Not awaited: the render that `loadContent` starts ends only once its draw has finished.
-        act(() => void editor.loadContent?.("B"));
-        act(() => void editor.loadContent?.("C"));
-        // The newest draw that started finishes first.
-        for (let finish = finishers.pop(); finish; finish = finishers.pop()) {
-            await act(async () => finish());
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        }
+        const image = await vi.waitFor(() => container.querySelector<HTMLImageElement>(".render-container img") ?? expect.unreachable());
+        expect(container.querySelector(".render-container svg, .render-container script")).toBeNull();
+        const firstUrl = image.src;
+        const shown = blobs.get(firstUrl) ?? expect.unreachable();
+        expect(shown.type).toBe("image/svg+xml");
+        expect(await shown.text()).toBe(hostile("gantt"));
+        // What is shown is what is saved, and the zoom buttons are the ones of every picture.
+        await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith(
+            "notes/note1/attachments?matchBy=title", expect.objectContaining({ content: hostile("gantt") })));
+        expect(container.querySelector(".svg-preview-controls")).not.toBeNull();
 
-        expect(started).toEqual([ "gantt", "C" ]);
-        expect(container.querySelector(".render-container svg")?.getAttribute("data-source")).toBe("C");
+        // The next picture gets an address of its own, and the one before is let go.
+        await act(async () => editor.loadContent?.("flowchart LR"));
+        await vi.waitFor(async () => expect(await blobs.get(container.querySelector("img")?.src ?? "")?.text()).toBe(hostile("flowchart LR")));
+        expect(revokeObjectURL).toHaveBeenCalledWith(firstUrl);
+        expect(container.querySelector("img")?.src).not.toBe(firstUrl);
+
+        // No picture, no image.
+        await act(async () => editor.loadContent?.(""));
+        await vi.waitFor(() => expect(container.querySelector(".render-container img")).toBeNull());
         act(() => render(null, container));
         container.remove();
+        createObjectURL.mockRestore();
+        revokeObjectURL.mockRestore();
+        post.mockRestore();
+    });
+
+    it("shows a picture of the moment in place of the one drawn, without saving or exporting it", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        const props = svgSplitEditorProps(SVG_MARKUP);
+        const show = (liveSvg?: string, followsColorScheme = false) => act(async () => {
+            render(<SvgSplitEditor {...props} liveSvg={liveSvg} followsColorScheme={followsColorScheme} />, container);
+        });
+        const shown = () => container.querySelector(".render-container svg");
+
+        await show();
+        await vi.waitFor(() => expect(shown()?.getAttribute("viewBox")).toBe(ORIGINAL_VIEW_BOX));
+        await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+        await show(`<svg data-live="1"><rect/></svg>`);
+        expect(shown()?.getAttribute("data-live")).toBe("1");
+        // Colored as the picture that is drawn, where that one follows the color scheme.
+        expect(shown()?.querySelector("style")).toBeNull();
+        await show(`<svg data-live="2"><rect/></svg>`, true);
+        expect(shown()?.getAttribute("data-live")).toBe("2");
+        expect(shown()?.querySelector("style")).not.toBeNull();
+
+        // The picture that was drawn comes back once no other is given, and it alone was saved.
+        await show();
+        expect(shown()?.getAttribute("viewBox")).toBe(ORIGINAL_VIEW_BOX);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(post.mock.calls[0][1]).toMatchObject({ content: SVG_MARKUP });
+
+        act(() => render(null, container));
+        container.remove();
+        post.mockRestore();
     });
 
     it("saves the picture of content that the note gets from elsewhere, and of no content at all", async () => {

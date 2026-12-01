@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // also how we reach `App`'s inline `onReady`/`onProgressChanged` callbacks.
 const h = vi.hoisted(() => ({
     getRenderedContent: vi.fn(),
-    getPluginNotePrinter: vi.fn(),
+    printPluginNote: vi.fn(),
     noteListProps: null as any,
     noteListParent: null as unknown
 }));
@@ -18,7 +18,7 @@ vi.mock("./services/content_renderer", () => ({
     default: { getRenderedContent: h.getRenderedContent }
 }));
 
-vi.mock("./services/plugins", () => ({ getPluginNotePrinter: h.getPluginNotePrinter }));
+vi.mock("./plugins/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
 
 vi.mock("./widgets/collections/NoteList", async () => {
     const { useContext } = await import("preact/hooks");
@@ -260,24 +260,20 @@ describe("SingleNoteRenderer", () => {
             return { main: container.querySelector("main"), report: onReady.mock.lastCall?.[0] };
         };
 
-        h.getPluginNotePrinter.mockResolvedValue(async ({ element, note: printed, content }: { element: HTMLElement, note: unknown, content: string }) => {
-            expect(printed).toBe(note);
-            element.textContent = `drawn: ${content}`;
-        });
+        // The print script gets the content and the width of the paper, and its HTML is what prints.
+        h.printPluginNote.mockImplementation(async (_mime: string, content: string) => `<p class="sheet">drawn: ${content}</p>`);
         const drawn = await print();
-        expect(h.getPluginNotePrinter).toHaveBeenCalledWith("text/vnd.abc");
-        expect(drawn.main?.textContent).toBe("drawn: X:1");
+        expect(h.printPluginNote).toHaveBeenCalledWith("text/vnd.abc", "X:1", expect.any(Number));
+        expect(drawn.main?.querySelector("p.sheet")?.textContent).toBe("drawn: X:1");
         expect(drawn.report).toEqual({ type: "single-note" });
         expect(h.getRenderedContent).not.toHaveBeenCalled();
 
-        h.getPluginNotePrinter.mockResolvedValue(undefined);
+        h.printPluginNote.mockResolvedValue(undefined);
         expect((await print()).report).toEqual({ type: "single-note" });
         expect(h.getRenderedContent).toHaveBeenCalledTimes(1);
 
         vi.spyOn(console, "error").mockImplementation(() => {});
-        h.getPluginNotePrinter.mockResolvedValue(() => {
-            throw new Error("bad tune");
-        });
+        h.printPluginNote.mockRejectedValue(new Error("bad tune"));
         expect((await print()).report).toMatchObject({ type: "error", message: "bad tune" });
     });
 

@@ -1,7 +1,6 @@
 import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import type { ScriptFNote } from "@triliumnext/commons/src/lib/script_api.js";
 
 import Component from "./components/component";
 import FNote from "./entities/fnote";
@@ -192,19 +191,19 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
 }
 
 /**
- * Draws a plugin note into `element` with the `print` export of its plugin. The plugin loader is
- * imported on demand, as only a plugin note needs it.
+ * Fills `element` with what the `print` script of the note's plugin makes of the note, for paper
+ * as wide as `element`. The script runs in a sandboxed frame, and its HTML is sanitized before it
+ * is placed here. The plugin code is imported on demand, as only a plugin note needs it.
  *
- * @returns `false` when the plugin has no such export for the note, and nothing is drawn.
+ * @returns `false` when the note type names no such script, and nothing is drawn.
  */
 async function printPluginNote(note: FNote, element: HTMLElement) {
-    const { getPluginNotePrinter } = await import("./services/plugins");
-    const printer = await getPluginNotePrinter(note.mime);
-    if (!printer) return false;
-
+    const { printPluginNote: print } = await import("./plugins/plugin_print");
     const content = (await note.getBlob())?.content ?? "";
-    // `ScriptFNote` is the documented part of `FNote`, which TypeScript does not see as a subtype of it.
-    await printer({ element, note: note as unknown as ScriptFNote, content });
+    const html = await print(note.mime, content, element.clientWidth);
+    if (html === undefined) return false;
+
+    element.innerHTML = html;
     return true;
 }
 

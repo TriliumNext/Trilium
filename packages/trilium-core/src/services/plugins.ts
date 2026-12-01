@@ -1,5 +1,6 @@
 import {
-    type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, type PluginManifest
+    getPluginScriptFile, getPluginScriptSources, type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE,
+    PLUGIN_MANIFEST_FILE, type PluginManifest
 } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
@@ -25,7 +26,7 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     if (!arePluginsEnabled()) {
         throw new ForbiddenError(
             "Plugins are disabled. Set [Security] pluginsEnabled=true in config.ini or "
-            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable. WARNING: Plugins are not sandboxed and have full access to your notes."
+            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable."
         );
     }
 
@@ -41,9 +42,14 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     if (!files.has(PLUGIN_ENTRY_FILE)) {
         throw new ValidationError(`The plugin package has no '${PLUGIN_ENTRY_FILE}'.`);
     }
+    for (const file of getPluginScriptSources(manifest).map(getPluginScriptFile)) {
+        if (!files.has(file)) {
+            throw new ValidationError(`The plugin package has no '${file}', which its manifest names.`);
+        }
+    }
 
     getSql().transactional(() => {
-        const noteId = `_plugin_${manifest.id}`;
+        const noteId = getPluginNoteId(manifest.id);
         const note = becca.getNote(noteId) ?? noteService.createNewNote({
             noteId,
             parentNoteId: PLUGINS_NOTE_ID,
@@ -72,6 +78,17 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
 }
 
 /**
+ * The attachment that holds the file `fileName` of the package of an installed plugin, such as
+ * the archive of a resource that comes in the package.
+ */
+export function getPluginFile(pluginId: string, fileName: string) {
+    if (!getInstalledPlugins().some(({ manifest }) => manifest.id === pluginId)) {
+        return null;
+    }
+    return becca.getNote(getPluginNoteId(pluginId))?.getAttachmentByTitle(fileName) ?? null;
+}
+
+/**
  * Whether the instance runs plugins, which `[Security] pluginsEnabled` of `config.ini` decides.
  * Without it the plugin notes stay in the database and sync, but nothing lists, runs or installs one.
  */
@@ -97,7 +114,13 @@ export function getInstalledPlugins(): InstalledPlugin[] {
         }
 
         try {
-            plugins.push({ manifest: parsePluginManifest(JSON.parse(content)), entryAttachmentId: entry.attachmentId });
+            const manifest = parsePluginManifest(JSON.parse(content));
+            const scriptAttachmentIds: Record<string, string> = {};
+            for (const file of getPluginScriptSources(manifest).map(getPluginScriptFile)) {
+                const attachmentId = note.getAttachmentByTitle(file)?.attachmentId;
+                if (attachmentId) scriptAttachmentIds[file] = attachmentId;
+            }
+            plugins.push({ manifest, entryAttachmentId: entry.attachmentId, scriptAttachmentIds });
         } catch {
             // The note does not hold a valid manifest, so it is not a plugin.
         }
@@ -134,6 +157,10 @@ export function getPluginNoteTypeIcon(mime: string) {
 }
 
 let noteTypeIcons: { version: string, icons: Map<string, string> } | undefined;
+
+function getPluginNoteId(pluginId: string) {
+    return `_plugin_${pluginId}`;
+}
 
 function readManifest(file: Uint8Array | undefined) {
     if (!file) {

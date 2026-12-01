@@ -5,7 +5,7 @@ import glob from "../services/glob.js";
 import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
 import { setupLinkHandlers } from "../services/link.js";
-import { runStartupPlugins, whenPluginsListed } from "../services/plugins.js";
+import { whenPluginsListed } from "../plugins/plugins.js";
 import toastService from "../services/toast.js";
 import utils from "../services/utils.js";
 import { preloadCommonNoteTypes } from "../widgets/note_types.js";
@@ -52,7 +52,6 @@ export async function startAppAroundLayout(root: HTMLElement) {
     }
 
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
-    void runStartupPlugins();
     preloadCommonNoteTypes();
     return true;
 }

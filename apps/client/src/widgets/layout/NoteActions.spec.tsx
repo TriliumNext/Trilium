@@ -22,8 +22,8 @@ vi.mock("../../services/utils", async (importOriginal) => ({
 }));
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
-vi.mock("../../services/plugins", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../services/plugins")>(),
+vi.mock("../../plugins/plugins", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../plugins/plugins")>(),
     isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc"
 }));
 vi.mock("../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));

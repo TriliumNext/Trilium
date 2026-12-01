@@ -12,8 +12,8 @@ import froca from "../services/froca";
 // NoteDetail pulls in note_tree, which loads jquery.fancytree at import time and needs a `jQuery`
 // global the test env doesn't provide. The pure function under test never touches the tree, so stub it.
 vi.mock("./note_tree", () => ({ default: class {} }));
-vi.mock("../services/plugins", () => ({
-    getPluginNoteType: async (mime: string) => (mime === "application/x-installed" ? () => null : undefined)
+vi.mock("../plugins/plugins", () => ({
+    canDisplayPluginNote: async (mime: string) => mime === "application/x-installed"
 }));
 
 import {

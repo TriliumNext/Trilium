@@ -8,7 +8,7 @@ import type { MenuCommandItem, MenuItem, MenuItemBadge, MenuSeparatorItem } from
 import type { TreeCommandNames } from "../menus/tree_context_menu.js";
 import { isExperimentalFeatureEnabled } from "./experimental_features.js";
 import { getNotePresetItems } from "./note_presets.js";
-import { pluginNoteTypeMappings } from "./plugins.js";
+import { pluginNoteTypeMappings } from "../plugins/plugins.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import mimeTypes from "./mime_types.js";

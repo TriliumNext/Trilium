@@ -389,6 +389,22 @@ describe("froca_updater - revisions / options / etapi_tokens", () => {
         expect(triggerSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("reports a changed plugin option apart, out of the options of Trilium", async () => {
+        const setSpy = vi.spyOn(options, "set").mockImplementation(() => {});
+        await process([
+            ec({
+                entityName: "options", entityId: "plugin:drawio:synced:.drawio-config",
+                entity: { name: "plugin:drawio:synced:.drawio-config", value: "{}" } as any
+            })
+        ]);
+        expect(setSpy).not.toHaveBeenCalled();
+        expect(triggerSpy).toHaveBeenCalledTimes(1);
+        const loadResults = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(loadResults.getPluginOptionNames())
+            .toEqual([ "plugin:drawio:synced:.drawio-config" ]);
+        expect(loadResults.getOptionNames()).toEqual([]);
+    });
+
     it("marks etapi token changes", async () => {
         await process([ec({ entityName: "etapi_tokens", entityId: "tok1", entity: { isDeleted: false } as any })]);
         expect(triggerSpy).toHaveBeenCalledTimes(1);

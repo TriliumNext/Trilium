@@ -10,7 +10,7 @@ import type { NoteContextDataMap } from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import type { ViewScope } from "../../../services/link";
 import options from "../../../services/options";
-import { isPluginNoteTypeReadOnlyCapable } from "../../../services/plugins";
+import { isPluginNoteTypeReadOnlyCapable } from "../../../plugins/plugins";
 import protected_session_holder from "../../../services/protected_session_holder";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import type { ReactWrappedWidget } from "../../basic_widget";

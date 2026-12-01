@@ -6,7 +6,7 @@ import type FAttachment from "../entities/fattachment";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import LoadResults from "../services/load_results";
-import { loadPlugins } from "../services/plugins";
+import { loadPlugins } from "../plugins/plugins";
 import server from "../services/server";
 import { buildNote } from "../test/easy-froca";
 import NoteWrapperWidget, {
@@ -236,7 +236,7 @@ describe("isAlwaysFullWidthByType for plugin notes", () => {
             },
             entryAttachmentId: "shapes"
         } ]);
-        await loadPlugins(async () => ({}));
+        await loadPlugins();
 
         expect(isAlwaysFullWidthByType(buildNote({ title: "Wide", type: "plugin", mime: "application/x-wide" }))).toBe(true);
         expect(isAlwaysFullWidthByType(buildNote({ title: "Narrow", type: "plugin", mime: "application/x-narrow" }))).toBe(false);

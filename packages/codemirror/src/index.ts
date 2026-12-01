@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
-import { defaultHighlightStyle, StreamLanguage, type StreamParser, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
+import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
     type Extension
@@ -9,6 +9,7 @@ import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
@@ -30,6 +31,7 @@ export {
     type TypeCompletionEntry
 } from "./type_completion/index.js";
 export { triliumLogHighlighter } from "./extensions/trilium_log_highlighter.js";
+export { readRanges, tokenRangeField, type TokenRange } from "./token_ranges.js";
 
 // Custom keymap to prevent Ctrl+Enter from inserting a newline
 // This allows the parent application to handle the shortcut (e.g., for "Run Active Note")
@@ -742,11 +744,17 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
-     * Highlights the document with a stream tokenizer, for content whose MIME type has no language
-     * of its own. It stays in place across `setMimeType()` calls; `null` removes it.
+     * Colors the document by tokens that are computed outside the editor, such as by a tokenizer
+     * that must not run in the page. They replace the ones given before, and move with the edits
+     * made until the next ones are given. `null` removes the colors.
      */
-    setStreamLanguage(parser: StreamParser<unknown> | null) {
-        this.setNamedExtension("stream-language", parser ? StreamLanguage.define(parser) : []);
+    setTokenRanges(ranges: TokenRange[] | null) {
+        if (!ranges) {
+            this.setNamedExtension("token-ranges", []);
+            return;
+        }
+        if (!this.state.field(tokenRangeField, false)) this.setNamedExtension("token-ranges", tokenRangeField);
+        this.dispatch({ effects: tokenRangesEffect(ranges) });
     }
 
     async setMimeType(mime: string) {

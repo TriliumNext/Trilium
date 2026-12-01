@@ -1,6 +1,6 @@
 import { closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { undo } from "@codemirror/commands";
-import { indentUnit, language, syntaxTree } from "@codemirror/language";
+import { indentUnit } from "@codemirror/language";
 import { EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { EditorView, showTooltip, type ViewUpdate } from "@codemirror/view";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -21,6 +21,7 @@ import { SearchHighlighter } from "./find_replace.js";
 import CodeMirror, {
     type EditorConfig, getThemeById, type HostHistory, SCRIPT_MIME_BACKEND, SharedHistory
 } from "./index.js";
+import { readRanges, tokenRangeField } from "./token_ranges.js";
 import { buildTypeCompletion } from "./type_completion/index.js";
 
 /** The loads of `@replit/codemirror-vim` that importing `index.ts` caused. */
@@ -514,29 +515,49 @@ describe("CodeMirror", () => {
             expect(() => editor?.setNamedExtension("other", EditorState.readOnly.of(false))).not.toThrow();
         });
 
-        it("highlights with a stream tokenizer, which outlasts a MIME type change", async () => {
+        it("colors tokens that are computed outside the editor, and moves them with the edits", () => {
             const view = build();
             editor = view;
-            view.setText("# note\nplain");
-            view.setStreamLanguage({
-                token(stream) {
-                    if (stream.match(/^#.*/)) return "comment";
-                    stream.next();
-                    return null;
-                }
-            });
-            const nodeNames = () => {
-                const names: string[] = [];
-                syntaxTree(view.state).iterate({ enter: (node) => void names.push(node.name) });
-                return names;
+            view.setText("T: tune\nabc");
+            const colored = () => {
+                const field = view.state.field(tokenRangeField, false);
+                return field ? readRanges(field).map(({ from, to, style }) => [ view.state.sliceDoc(from, to), style ]) : undefined;
             };
-            expect(nodeNames()).toContain("comment");
+            expect(colored()).toBeUndefined();
 
-            await view.setMimeType("text/vnd.abc");
-            expect(nodeNames()).toContain("comment");
+            // Sorted here, and a range past the end of the document, as for an older version of it, is left out.
+            view.setTokenRanges([
+                { from: 8, to: 11, style: "atom" }, { from: 0, to: 2, style: "keyword" }, { from: 9, to: 40, style: "error" },
+                { from: 3, to: 3, style: "string" }
+            ]);
+            expect(colored()).toEqual([ [ "T:", "keyword" ], [ "abc", "atom" ] ]);
 
-            view.setStreamLanguage(null);
-            expect(view.state.facet(language)).toBeNull();
+            // Each token has the class that the theme gives to the tag of its style, as a stream tokenizer's has.
+            const classes = () => {
+                const found: (string | undefined)[] = [];
+                const cursor = view.state.field(tokenRangeField).iter();
+                while (cursor.value) {
+                    found.push(cursor.value.spec.class);
+                    cursor.next();
+                }
+                return found;
+            };
+            const [ keywordClass, atomClass ] = classes();
+            expect(keywordClass).toBeTruthy();
+            expect(atomClass).toBeTruthy();
+            expect(keywordClass).not.toBe(atomClass);
+
+            // Text typed before a token moves it, so the text keeps its colors until the next tokens come.
+            view.dispatch({ changes: { from: 0, insert: "% x\n" } });
+            expect(colored()).toEqual([ [ "T:", "keyword" ], [ "abc", "atom" ] ]);
+
+            // A name that is no style has no class, and new tokens replace the ones before.
+            view.setTokenRanges([ { from: 0, to: 1, style: "nonsense" }, { from: 2, to: 3, style: "header link" } ]);
+            expect(colored()).toEqual([ [ "%", "nonsense" ], [ "x", "header link" ] ]);
+            expect(classes()[0]).toBeUndefined();
+
+            view.setTokenRanges(null);
+            expect(colored()).toBeUndefined();
         });
     });
 

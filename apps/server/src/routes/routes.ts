@@ -214,8 +214,8 @@ function register(app: express.Application) {
     apiRoute(PST, "/api/resources/download/:downloadId/cancel", resourcesRoute.cancelDownload);
     asyncApiRoute(DEL, "/api/resources/foreign/:name", resourcesRoute.deleteForeign);
     asyncApiRoute(DEL, "/api/resources/:id", resourcesRoute.deleteResource);
-    asyncRoute(GET, "/api/plugins/:pluginId/resources/:resourceId/:version/*path", [auth.checkApiAuthOrElectron],
-        resourcesRoute.getPluginResourceFile, null);
+    apiRoute(GET, "/api/plugins/:pluginId/resources/:resourceId", resourcesRoute.getPluginResource);
+    asyncRoute(GET, "/api/plugins/:pluginId/resources/:resourceId/:key/:root/*path", [], resourcesRoute.getPluginResourceFile, null);
 
     app.use("", router);
 
