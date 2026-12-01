@@ -30,7 +30,9 @@ describe("plugin option names", () => {
             "plugin:", "plugin:drawio", "plugin:drawio:synced", "plugin:drawio:synced:",
             "plugin:Drawio:synced:x", "plugin:dr:synced:x", "plugin:drawio:shared:x",
             "plugin:drawio:synced:a:b", "plugin:drawio:local:a b",
-            `plugin:drawio:local:${"k".repeat(129)}`
+            `plugin:drawio:local:${"k".repeat(129)}`,
+            // Assigned to an object, this key sets no property, so its value could not be read back.
+            "plugin:drawio:local:__proto__"
         ]) {
             expect(parsePluginOptionName(name), name).toBeNull();
         }

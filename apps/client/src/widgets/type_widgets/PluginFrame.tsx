@@ -70,12 +70,16 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
             const frame = frameRef.current;
             if (!frame?.isConnected) return undefined;
             const id = nextRequestId.current++;
-            return new Promise((resolve) => {
+            // A save that fails keeps the change and is tried again, where one that resolves
+            // without content ends with nothing written.
+            return new Promise((resolve, reject) => {
                 const timer = setTimeout(() => settle(undefined), CONTENT_TIMEOUT);
                 const settle = (answer: (FrameMessage & { type: "content" }) | undefined) => {
                     clearTimeout(timer);
                     contentRequests.current.delete(id);
-                    resolve(answer?.toSave);
+                    if (!answer) reject(new Error("The plugin did not give the content of the note in time."));
+                    else if (answer.error !== undefined) reject(new Error(answer.error));
+                    else resolve(answer.toSave);
                 };
                 contentRequests.current.set(id, settle);
                 frame.post({ type: "getContent", id });

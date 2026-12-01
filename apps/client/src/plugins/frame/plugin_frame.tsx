@@ -69,7 +69,8 @@ export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
     | { type: "failed", message: string, noteId?: string }
     | { type: "scheduleSave" }
-    | { type: "content", id: number, toSave?: ui.NoteContentToSave }
+    /** Answers `getContent`: what to save, nothing when there is nothing to save, or why the note type could not say. */
+    | { type: "content", id: number, toSave?: ui.NoteContentToSave, error?: string }
     | { type: "download", id: number, resourceId: string }
     /** Asks the page to read the options of the plugin in a scope, and to keep them up to date. */
     | { type: "watchOptions", scope: ui.PluginOptionScope }
@@ -136,14 +137,15 @@ async function receive(message: HostMessage) {
             contentEditor?.onContentChange(content);
             break;
         case "getContent": {
-            let toSave: ui.NoteContentToSave | undefined;
             try {
-                toSave = await contentEditor?.getContent();
+                const toSave = await contentEditor?.getContent();
+                if (toSave) content = toSave.content;
+                send({ type: "content", id: message.id, toSave });
             } catch (e) {
+                // The page fails the save, which keeps the change and tries again.
                 console.error("The note type failed to give its content", e);
+                send({ type: "content", id: message.id, error: toMessage(e) });
             }
-            if (toSave) content = toSave.content;
-            send({ type: "content", id: message.id, toSave });
             break;
         }
         case "downloaded":

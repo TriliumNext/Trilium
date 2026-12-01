@@ -104,8 +104,8 @@ export function usePluginHighlighting(editor: CodeMirror | null, mime: string) {
             }
             highlighter.tokenize(text).then((ranges) => {
                 if (id === latest) editor.setTokenRanges(ranges);
-            }, () => {
-                // Reported once by the highlighter. The source stays plain.
+            }).catch(() => {
+                // A script that fails is reported once by the highlighter. The source stays plain.
             });
         };
         request();
@@ -120,8 +120,24 @@ export function usePluginHighlighting(editor: CodeMirror | null, mime: string) {
     }, [ editor, mime ]);
 }
 
+/**
+ * The ranges among what a highlighter frame answered, for a source of `length` characters. The
+ * frame runs code of a plugin, so its answer is not trusted to be what its type says.
+ */
+function readTokenRanges(answer: unknown, length: number): TokenRange[] {
+    const ranges: TokenRange[] = [];
+    for (const item of Array.isArray(answer) ? answer : []) {
+        const { from, to, style } = (typeof item === "object" && item !== null ? item : {}) as Partial<Record<keyof TokenRange, unknown>>;
+        if (typeof from === "number" && typeof to === "number" && Number.isInteger(from) && Number.isInteger(to)
+            && from >= 0 && from < to && to <= length && typeof style === "string") {
+            ranges.push({ from, to, style });
+        }
+    }
+    return ranges;
+}
+
 function startHighlighter(plugin: InstalledPlugin, file: string): PluginHighlighter {
-    const requests = new Map<number, { resolve(ranges: TokenRange[]): void, reject(error: Error): void }>();
+    const requests = new Map<number, { length: number, resolve(ranges: TokenRange[]): void, reject(error: Error): void }>();
     let nextId = 0;
     let failure: Error | undefined;
     const fail = (e: unknown) => {
@@ -154,8 +170,9 @@ function startHighlighter(plugin: InstalledPlugin, file: string): PluginHighligh
                 fail(data.message);
                 return;
             }
-            requests.get(data.id)?.resolve(data.ranges);
+            const request = requests.get(data.id);
             requests.delete(data.id);
+            request?.resolve(readTokenRanges(data.ranges, request.length));
         };
         const init: HighlightInit = { type: "init", script };
         // The frame has no origin to name. The window is the one created here.
@@ -170,7 +187,7 @@ function startHighlighter(plugin: InstalledPlugin, file: string): PluginHighligh
             if (failure || !hostPort) throw failure ?? new Error("The highlighter did not start.");
             const request: HighlightRequest = { type: "tokenize", id: nextId++, text };
             return new Promise<TokenRange[]>((resolve, reject) => {
-                requests.set(request.id, { resolve, reject });
+                requests.set(request.id, { length: text.length, resolve, reject });
                 hostPort.postMessage(request);
             });
         }

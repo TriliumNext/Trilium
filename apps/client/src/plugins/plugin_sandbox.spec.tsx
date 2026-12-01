@@ -144,9 +144,23 @@ describe("plugin sandbox", () => {
         port.postMessage({ type: "tokens", id: received[0].id, ranges: [ { from: 0, to: 7, style: "error" } ] });
         await settle();
         expect(editor.setTokenRanges).not.toHaveBeenCalled();
+        // The answer of a frame is not trusted: what is not a range of the source with a style
+        // name is left out before the editor is given it.
         const ranges = [ { from: 0, to: 2, style: "keyword" } ];
-        port.postMessage({ type: "tokens", id: received[1].id, ranges });
+        port.postMessage({ type: "tokens", id: received[1].id, ranges: [
+            ...ranges, { from: 3, to: 5, style: 7 }, { from: 3, to: 5, style: { split: "x" } }, { from: "3", to: 5, style: "atom" },
+            { from: 5, to: 3, style: "atom" }, { from: -1, to: 2, style: "atom" }, { from: 1.5, to: 2, style: "atom" },
+            { from: 3, to: 900, style: "atom" }, null, "T:"
+        ] });
         await vi.waitFor(() => expect(editor.setTokenRanges).toHaveBeenCalledExactlyOnceWith(ranges));
+
+        // An answer that is no list of ranges colors nothing, and breaks nothing.
+        source = "T: tunes";
+        onUpdate[0]({ docChanged: true });
+        await vi.waitFor(() => expect(received).toHaveLength(3));
+        port.postMessage({ type: "tokens", id: received[2].id, ranges: "all of it" });
+        await vi.waitFor(() => expect(editor.setTokenRanges).toHaveBeenLastCalledWith([]));
+        received.pop();
 
         source = "x".repeat(200_001);
         onUpdate[0]({ docChanged: true });

@@ -18,9 +18,10 @@ export type PluginOptionValues = Record<PluginOptionScope, Record<string, string
 
 /**
  * The key of an option within a plugin: letters, digits, `.`, `_` and `-`, up to 128 of them.
- * It cannot hold `:`, which separates the parts of the name.
+ * It cannot hold `:`, which separates the parts of the name, and it cannot be `__proto__`, which
+ * sets no property when the options are read into an object by key.
  */
-export const PLUGIN_OPTION_KEY_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+export const PLUGIN_OPTION_KEY_PATTERN = /^(?!__proto__$)[A-Za-z0-9._-]{1,128}$/;
 
 /** The most characters that the values of one plugin's options hold together, in both scopes. */
 export const MAX_PLUGIN_OPTIONS_LENGTH = 1024 * 1024;

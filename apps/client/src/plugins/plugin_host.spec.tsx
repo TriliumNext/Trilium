@@ -78,6 +78,25 @@ describe("usePluginOptions", () => {
         expect(options?.values).toEqual({ recentColors: "#fff" });
     });
 
+    it("keeps a value that it wrote when a read from before the write answers after it", async () => {
+        await show("synced");
+        await vi.waitFor(() => expect(options?.status).toBe("ready"));
+
+        // A read starts, for a change made elsewhere, and its answer is from before the write.
+        const before = structuredClone(stored);
+        let answerRead: () => void = () => {};
+        vi.mocked(server.get).mockImplementationOnce(() => new Promise((resolve) => {
+            answerRead = () => resolve(before);
+        }));
+        await report("plugin:drawio:synced:other");
+        await act(async () => options?.set("recentColors", "#fff"));
+        await act(async () => answerRead());
+
+        await vi.waitFor(() => expect(options?.values).toEqual({ ".drawio-config": "{\"language\":\"de\"}", recentColors: "#fff" }));
+        // The read that the write overtook is asked again, as its answer was dropped.
+        expect(server.get).toHaveBeenCalledTimes(3);
+    });
+
     it("reads again when an option of its plugin and scope changes elsewhere", async () => {
         await show("local");
         await vi.waitFor(() => expect(options?.values).toEqual({ ui: "min" }));

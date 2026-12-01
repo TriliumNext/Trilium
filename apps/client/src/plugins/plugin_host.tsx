@@ -90,9 +90,18 @@ export function usePluginOptions(scope: PluginOptionScope): ui.PluginOptions {
     }
     const [ values, setValues ] = useState<Record<string, string>>();
 
+    // Only the read started last is applied: an older one can answer after it, or after a write.
+    const latestRead = useRef(0);
+    const readsInFlight = useRef(0);
     const load = useCallback(async () => {
-        const options = await server.get<PluginOptionValues>(`plugins/${pluginId}/options`);
-        setValues(options[scope]);
+        const id = ++latestRead.current;
+        readsInFlight.current++;
+        try {
+            const options = await server.get<PluginOptionValues>(`plugins/${pluginId}/options`);
+            if (id === latestRead.current) setValues(options[scope]);
+        } finally {
+            readsInFlight.current--;
+        }
     }, [ pluginId, scope ]);
     useEffect(() => {
         setValues(undefined);
@@ -123,8 +132,10 @@ export function usePluginOptions(scope: PluginOptionScope): ui.PluginOptions {
                 }
                 return next;
             });
+            // A read that started before the write holds the value from before it.
+            if (readsInFlight.current > 0) void load();
         }
-    }), [ values, pluginId, scope ]);
+    }), [ values, pluginId, scope, load ]);
 }
 
 /**

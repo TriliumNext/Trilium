@@ -82,7 +82,7 @@ describe("plugin options", () => {
     it("rejects an invalid scope, key or value, and options that grow past the limit", async () => {
         for (const [ scope, key, value ] of [
             [ "shared", "a", "x" ], [ "synced", "a:b", "x" ], [ "synced", "a b", "x" ],
-            [ "synced", "k".repeat(129), "x" ], [ "synced", "a", 5 ], [ "synced", "a", null ],
+            [ "synced", "k".repeat(129), "x" ], [ "synced", "__proto__", "x" ], [ "synced", "a", 5 ], [ "synced", "a", null ],
             [ "synced", "a", undefined ]
         ] as const) {
             const response = await put(scope, key, value);

@@ -325,6 +325,19 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "content", id: request.id, toSave: { content: "<saved/>", preview: "<svg/>" } });
         expect(await saving).toMatchObject({ content: "<saved/>", attachments: [ { title: "plugin-export.svg", content: "<svg/>" } ] });
 
+        // A note type that cannot give its content fails the save, which then keeps the change
+        // and tries again, where an answer without content would end the save with nothing written.
+        const failing = expect(spacedUpdates.at(-1)?.options.getData()).rejects.toThrow("No diagram");
+        const failed = await vi.waitFor(() => received.filter((message) => message.type === "getContent")[1] ?? expect.unreachable());
+        await sendFromFrame({ type: "content", id: failed.id, error: "No diagram" });
+        await failing;
+        // So does a frame that never answers.
+        vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+        const late = expect(spacedUpdates.at(-1)?.options.getData()).rejects.toThrow("did not give the content");
+        await vi.advanceTimersByTimeAsync(30_000);
+        await late;
+        vi.useRealTimers();
+
         await sendFromFrame({ type: "download", id: 7, resourceId: "big_editor" });
         await vi.waitFor(() => expect(received).toContainEqual({ type: "downloaded", id: 7, installed: true }));
         expect(requireResources).toHaveBeenCalledWith([ "plugin.boxed.big-editor" ]);
