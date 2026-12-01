@@ -1349,6 +1349,16 @@ describe("ink surface input", () => {
             sheets: [ [ 1280, 720 ], [ 1280, 720 ], [ 1280, 720 ], [ 600, 800, 0, 0 ] ]
         });
         expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(1);
+
+        // On the infinite canvas, removing a PDF keeps the layout, and the sheets stay for the pages.
+        surface.setLayout("infinite");
+        surface.removePdf(OTHER);
+        expect(notes.destroy).toHaveBeenCalledOnce();
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ pdfs: [], layout: "infinite" }));
+        expect(JSON.parse(surface.serialize())).toMatchObject({
+            layout: "infinite",
+            sheets: [ [ 1280, 720 ], [ 1280, 720 ], [ 1280, 720 ], [ 600, 800 ] ]
+        });
     });
 
     it("adds a PDF after the ink of a note, and not to a note loaded while it opens", async () => {
