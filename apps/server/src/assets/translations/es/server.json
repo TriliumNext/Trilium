@@ -173,7 +173,7 @@
     "quick-search-title": "Búsqueda rápida",
     "protected-session-title": "Sesión protegida",
     "sync-status-title": "Estado de sincronización",
-    "settings-title": "Configuración",
+    "settings-title": "Opciones",
     "options-title": "Opciones",
     "appearance-title": "Apariencia",
     "shortcuts-title": "Atajos",
@@ -231,7 +231,8 @@
   "backend_log": {
     "log-does-not-exist": "El archivo de registro del servidor '{{ fileName }}' todavía no existe.",
     "reading-log-failed": "No se ha podido leer el archivo de registro del servidor '{{ fileName }}'.",
-    "log-file-unavailable": "No se ha podido abrir el archivo de registro, por lo que solo se muestran las entradas más recientes conservadas en memoria. Trilium sigue intentando abrirlo y escribirá estas entradas en él cuando pueda."
+    "log-file-unavailable": "No se ha podido abrir el archivo de registro, por lo que solo se muestran las entradas más recientes conservadas en memoria. Trilium sigue intentando abrirlo y escribirá estas entradas en él cuando pueda.",
+    "earlier-entries-omitted": "Este registro es demasiado largo para mostrarlo completo, por lo que se omiten sus primeros {{size}} MiB. El registro completo está en el archivo {{fileName}}."
   },
   "content_renderer": {
     "note-cannot-be-displayed": "Este tipo de nota no se puede mostrar.",
@@ -465,7 +466,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "Antes de la conversión a Markdown",
-    "revision_before_text": "Antes de la conversión a nota de texto"
+    "revision_before_text": "Antes de la conversión a nota de texto",
+    "revision_before_handwriting": "Antes de la conversión en nota manuscrita"
   },
   "onenote_import": {
     "root-title": "Importación de OneNote",
@@ -625,5 +627,8 @@
   "revisions": {
     "draft_description": "Cambios sin guardar",
     "fragment_description": "Cambios sin guardar en un extracto"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}} (anotaciones)"
   }
 }

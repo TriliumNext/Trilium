@@ -470,7 +470,8 @@
     "editBranchPrefix": "アクティブノートのクローンの <a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/tree-concepts.html#prefix\">プレフィックス</a> を編集する",
     "editShortcuts": "キーボードショートカットを編集",
     "toggleArchivedNotes": "アーカイブされたノートを表示 / 非表示",
-    "openAiAssistant": "選択範囲で AI アシスタントを開く"
+    "openAiAssistant": "選択範囲で AI アシスタントを開く",
+    "moveActiveTab": "アクティブなタブを左 / 右に移動"
   },
   "import": {
     "importIntoNote": "ノートにインポート",
@@ -1674,7 +1675,7 @@
     "end_time": "イベントの終了時刻は、<code>#endDate</code> がある場合はそれを、ない場合は <code>#startDate</code> を参照します。",
     "recurrence": "イベントを繰り返すための文字列 <code>RRULE</code> 。開始時刻は <code>#startDate</code> と <code>#startTime</code> から取得されるため、このルールには <code>DTSTART</code> は含まれません。",
     "geolocation": "ジオマップ上でノートが配置されている緯度と経度。",
-    "map_type": "描画するノートマップ: ノート間の関係を表すには <code>link</code> を、階層構造を表すには <code>tree</code> を使用します。",
+    "map_type": "描画するノートマップの表示形式：<code>rootLinks</code>（ルートノートのリンクマップ）、<code>link</code>（サブツリーリンク）、<code>tree</code>（ツリーマップ）を指定します。",
     "map_style": "ジオマップの描画スタイルは、コレクションのプロパティで提供されているラスター( raster) とベクター(vector) スタイルから選択します。",
     "map_scale": "ジオマップにスケールバーを表示するか、イメージマップの端に座標ルーラーを表示します。",
     "map_hide_labels": "ジオマップ上のマーカー横にあるノートタイトルを非表示。",
@@ -1728,7 +1729,9 @@
     "exclude_from_llm": "このノートを AI チャットおよび MCP サーバーから非表示にします。ラベルに継承設定を適用することで、その下にあるノートもまとめて非表示にできます。",
     "bookmark_open_mode": "ランチャーバー上のノートのボタンをクリックした際の動作を指定します: <code>currentTab</code>（デフォルト）,<code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> または <code>quickEdit</code>。これはブックマーク、ランチャーバーにドロップされたノート、およびブックマークフォルダ内のノートに適用されます。",
     "vim_mode": "このテキストノートで Vim モードを有効にします。<code>false</code> を指定すると無効になります。なお、この設定はデバイス全体の Vim モードオプションの設定内容にかかわらず適用されます。",
-    "docx_template": "Word ドキュメントとしてエクスポートする際に、その内容が書き込まれる Word ドキュメント（ファイルノート）です。スタイル、ヘッダー、フッター、ページ設定が適用されます。通常、継承可能な設定にされます。"
+    "docx_template": "Word ドキュメントとしてエクスポートする際に、その内容が書き込まれる Word ドキュメント（ファイルノート）です。スタイル、ヘッダー、フッター、ページ設定が適用されます。通常、継承可能な設定にされます。",
+    "map_show_all_notes": "ノート数にかかわらず、確認なしでこのノートのマップを描画します。",
+    "map_depth": "ルートノートからリンクマップがたどるリンクの深さ（1〜5、デフォルトは 2）。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -2148,13 +2151,25 @@
     "none": "なし"
   },
   "note_map": {
-    "title": "ノートマップ",
+    "title": "リンクマップ",
     "link-distance": "リンク距離",
     "fix-nodes": "ノードを修正",
     "too-many-notes_other": "ここに {{count}} 件のノートがあります。表示すると処理速度が遅くなる可能性があります。",
     "show-anyway": "マップを表示",
     "expand": "マップを展開",
-    "fit-to-view": "画面に合わせて表示"
+    "fit-to-view": "画面に合わせて表示",
+    "layout-progress": "ノートを配置中 ({{percent}}%)",
+    "technical_info_drawing": "マップ描画: {{time}} ms",
+    "technical_info_notes": "ノート数: {{count}}",
+    "technical_info_relations": "リレーション数: {{count}}",
+    "technical_info_zoom": "ズーム: {{zoom}}",
+    "always-show": "常に表示",
+    "always-show-title": "ノートの数にかかわらず、常にこのノートのマップを表示します。",
+    "note-limit": "ノート数の上限",
+    "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。",
+    "linked-notes": "リンクされたノート",
+    "linked-notes-direct": "直接リンク",
+    "linked-notes-up-to": "最大 {{count}} リンク先まで"
   },
   "promoted_attributes": {
     "unset-field-placeholder": "未設定",
@@ -2868,8 +2883,9 @@
     "oauth_connect_failed": "OpenID プロバイダーに接続できませんでした"
   },
   "note-map": {
-    "button-link-map": "リンクマップ",
-    "button-tree-map": "ツリーマップ"
+    "button-link-map_other": "リンクマップ\n\nツリー内のどこにあるかにかかわらず、\"{{title}}\" から最大 {{count}} 個分の内部リンクまたはリレーションでつながっているノート。",
+    "button-tree-map": "ツリーマップ\n\n\"{{title}}\" 配下のノート階層。",
+    "button-subtree-links": "サブツリーリンク\n\n\"{{title}}\" 配下のすべての階層にあるノート間の内部リンクおよびリレーション。"
   },
   "attachment_detail_2": {
     "link_copied": "添付ファイルのリンクをクリップボードにコピーしました。",
@@ -4588,8 +4604,11 @@
     "count_other": "{{count}} 個のアイコン"
   },
   "blob_stub": {
-    "not_synced": "このノートの内容はサイズが大きすぎるため、このデバイスに同期できません。代わりに同期サーバー上で開くことができます。",
-    "open_on_server": "サーバーで開く"
+    "not_synced": "このノートの内容はまだこのデバイスに届いておらず、同期サーバーからも取得できませんでした。代わりに同期サーバー上で開くことができます。",
+    "open_on_server": "サーバーで開く",
+    "downloading": "同期サーバーからこのノートの内容をダウンロードしています...",
+    "download_failed": "同期サーバーからこのノートの内容をダウンロードできませんでした。再試行するか、同期サーバー上で開いてみてください。",
+    "try_again": "再試行"
   },
   "keyboard_shortcut_keys": {
     "ctrl": "Ctrl",
@@ -4853,8 +4872,8 @@
     "attributes_definitions_promoted": "プロモート属性は、このパネルではなく、ノート自体にフォームフィールドとして表示されます。定義は通常テンプレートから生成され、各行にはその定義が含まれるノートの名前が表示されます。",
     "highlights_what": "このノートは、書式設定によって文章を抽出します。これは見た目以上に広範囲を対象としており、太字や斜体などの通常の文章も、強調表示されたテキストだけでなく対象となります。",
     "highlights_configure": "どの書式を対象とするかは、このカードのヘッダーにある歯車アイコンから設定できます。太字、斜体、下線、色付きテキスト、背景色付きテキストは、それぞれリストに追加したり、除外したりできます。項目をクリックすると、ノートがその項目までスクロールします。",
-    "note_map_what": "このノートの接続関係を示すマップです。リンクマップは、そのノートに出入りする内部リンクや関連性を表示し、ツリーマップはノートツリー内での位置を表示します。ヘッダーにある切り替え機能で、これら 2 つの表示を切り替えることができます。",
-    "note_map_interaction": "ノートにカーソルを合わせると、そのノートに関連する接続が強調表示され、それ以外の部分は薄く表示されます。展開ボタンを押すと、同じマップがウィンドウいっぱいのサイズで開きます。",
+    "note_map_what": "このノートからリンクしているノート、およびこのノートへリンクしているノート。",
+    "note_map_interaction": "ノートにカーソルを合わせると、そのノートに関連するリンクが強調表示され、それ以外の要素は薄く表示されます。展開ボタンをクリックすると、より大きなマップが開きます。そこでは、表示範囲（リンクの深さ）を調整したり、「サブツリーリンク」や「ツリーマップ」といった表示形式に切り替えたりすることができます。",
     "note_paths_what": "1 つのノートをノートツリー内の複数の場所に同時に配置することができ、それぞれの場所はパスとしてここに一覧表示されます。",
     "note_paths_cloning": "場所を追加することをクローンと呼ばれます。データは複製されないため、あるパスでの編集はすべてに反映され、あるパスを削除しても他の場所のノートはそのまま残ります。",
     "backlinks_what": "本文中のリンクや、そのノートを指し示すリレーションによって、このノートを参照しているノート。",
@@ -5464,7 +5483,7 @@
     "layout_infinite": "無限キャンバス",
     "paper": "用紙",
     "paper_ruled": "罫線",
-    "paper_grid": "方眼",
+    "paper_grid": "グリッド",
     "paper_dots": "ドット",
     "paper_blank": "無地",
     "thicker": "太くする",
@@ -5484,7 +5503,7 @@
     "color_orange": "オレンジ",
     "color_custom": "カスタムカラー...",
     "page_counter": "{{current}} / {{total}}",
-    "pan": "パン",
+    "pan": "手のひら (画面移動ツール)",
     "select": "選択",
     "insert": "挿入",
     "insert_image": "画像...",
@@ -5497,13 +5516,9 @@
     "text_box_empty": "ダブルクリックして入力",
     "delete_text_box": "テキストボックスを削除",
     "newer_version": "このノートは新しいバージョンの Trilium で保存されています。編集するには、このデバイスの Trilium を更新してください。",
-    "technical_info": "技術情報",
-    "technical_info_fps": "{{fps}} FPS（フレーム / 秒）",
-    "technical_info_slowest_frame": "最も遅いフレーム: {{time}} ms",
     "technical_info_stroke": "ストローク描画: {{time}} ms",
     "technical_info_strokes": "ストローク数: {{count}}",
     "technical_info_tiles": "タイル数: {{count}}",
-    "technical_info_surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）",
     "color_light_green": "ライトグリーン",
     "color_aquamarine": "アクアマリン",
     "color_light_blue": "ライトブルー",
@@ -5514,6 +5529,15 @@
     "insert_note_self": "手書きノート自身を表示することはできません。",
     "annotate_failed": "PDF \"{{title}}\" を注釈用として開くことができませんでした。",
     "open_note_box": "新しいタブでノートを開く",
-    "delete_note_box": "ノートを削除"
+    "delete_note_box": "ノートを削除",
+    "paper_isometric_grid": "等角グリッド",
+    "paper_isometric_dots": "等角ドット",
+    "paper_always_light": "常にライト表示"
+  },
+  "technical_info": {
+    "title": "技術情報",
+    "fps": "{{fps}} fps（フレーム / 秒）",
+    "slowest_frame": "最遅フレーム: {{time}} ms",
+    "surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
   }
 }

@@ -209,7 +209,10 @@
     "result_single_html": "Un unico file HTML. Le immagini e gli allegati sono incorporati al suo interno.",
     "result_single_markdown": "Un singolo file Markdown (.md).",
     "preparing_export": "Preparazione per l'esportazione…",
-    "export_in_progress_with_total": "Sono state esportate {{progressCount}} note su {{totalCount}}"
+    "export_in_progress_with_total": "Sono state esportate {{progressCount}} note su {{totalCount}}",
+    "format_docx_name": "Documento Word",
+    "format_docx_description": "Si apre in Word, Google Docs e LibreOffice",
+    "result_single_docx": "Un documento Word (.docx) che conserva colori, tabelle, elenchi e immagini. I diagrammi e le note incorporate vengono esclusi."
   },
   "password_not_set": {
     "body1": "Le note protette sono crittografate utilizzando una password utente, ma la password non è stata ancora impostata.",
@@ -1072,10 +1075,10 @@
     "saturday": "Sabato",
     "sunday": "Domenica",
     "first-week-of-the-year": "Prima settimana dell'anno",
-    "first-week-contains-first-day": "La prima settimana contiene il primo giorno dell'anno",
-    "first-week-contains-first-thursday": "La prima settimana comprende il primo giovedì (ISO 8601)",
-    "first-week-has-minimum-days": "La prima settimana ha giorni ridotti",
-    "min-days-in-first-week": "Giorni minimi nella prima settimana",
+    "first-week-contains-first-day": "La settimana che comprende il 1° gennaio",
+    "first-week-contains-first-thursday": "La prima settimana dell'anno nuovo che comprenda almeno 4 giorni (secondo lo standard ISO 8601, in cui la settimana inizia il lunedì)",
+    "first-week-has-minimum-days": "La prima settimana del nuovo anno che comprenda almeno un determinato numero di giorni",
+    "min-days-in-first-week": "Giorni minimi nel nuovo anno",
     "first-week-warning": "Modificare questa impostazione potrebbe causare la creazione di duplicati rispetto alle Note settimanali esistenti.",
     "formatting-locale": "Formato data e numero",
     "formatting-locale-auto": "In base alla lingua dell'applicazione",
@@ -1127,7 +1130,8 @@
     "extracting": "Sono stati estratti {{progress}} elementi su {{total}}",
     "processing": "Elaborate {{progress}} note su {{total}}",
     "throttled": "Il servizio sta limitando il numero di richieste; l'importazione è in attesa che l'accesso venga ripristinato…",
-    "throttled-with-total": "{{progress}} note importate su {{total}} - il servizio sta limitando il numero di richieste, in attesa che l'accesso venga ripristinato…"
+    "throttled-with-total": "{{progress}} note importate su {{total}} - il servizio sta limitando il numero di richieste, in attesa che l'accesso venga ripristinato…",
+    "drawingImportedAsHandwriting": "Importa i disegni creati con RNote e Xournal++ come note scritte a mano anziché come file"
   },
   "include_note": {
     "dialog_title": "Includi nota",
@@ -1515,7 +1519,8 @@
     "map_image": "Una nota immagine su cui disegnare la mappa geografica al posto di una mappa del mondo. I marcatori e le forme vengono quindi posizionati con <code>mapPosition</code> e <code>mapShape</code>.",
     "meeting_recording": "Contrassegna una nota creata tramite il pulsante \"Trascrivi riunione\" nella barra di avvio, che contiene la trascrizione di una riunione.",
     "template_title_template": "Impostato su una nota modello: titolo predefinito delle note create dal modello, utilizzato al posto di <code>#titleTemplate</code> dell'elemento padre. Valutato come <code>#titleTemplate</code>, con le variabili <code>now</code> e <code>parentNote</code> iniettate, ad esempio <code>Riunione ${now.format('AAAA-MM-GG')}</code>.",
-    "calendar_hide_routine_events": "Nasconde gli eventi temporizzati che si ripetono per {{days}} o più giorni alla settimana dalle visualizzazioni Mese, Anno ed Elenco. Applica qualsiasi sia il suo valore."
+    "calendar_hide_routine_events": "Nasconde gli eventi temporizzati che si ripetono per {{days}} o più giorni alla settimana dalle visualizzazioni Mese, Anno ed Elenco. Applica qualsiasi sia il suo valore.",
+    "docx_template": "Documento Word (una nota di file) in cui viene inserita la nota quando viene esportata come documento Word, riprendendone gli stili, le intestazioni, i piè di pagina e le impostazioni di pagina. In genere è impostata come ereditaria."
   },
   "attribute_editor": {
     "help_text_body1": "Per aggiungere un'etichetta, basta digitare ad esempio <code>#rock</code> oppure, se si desidera aggiungere anche un valore, ad esempio <code>#year = 2020</code>",
@@ -1605,7 +1610,8 @@
     "convert_confirm": "Sei sicuro di voler convertire l'allegato '{{title}}' in una nota separata?",
     "convert_success": "L'allegato '{{title}}' è stato convertito in nota.",
     "enter_new_name": "Inserisci il nome del nuovo allegato",
-    "rename_attachment_title": "Rinominare l'allegato"
+    "rename_attachment_title": "Rinominare l'allegato",
+    "annotate_pdf": "Annotare a mano"
   },
   "calendar": {
     "mon": "Lun",
@@ -1790,7 +1796,14 @@
     "search_in_note_short": "Trovare",
     "note_attachments_short": "Allegati",
     "note_settings": "Impostazioni delle note",
-    "convert_block_references_changed": "Riferimenti a blocchi di questa nota che non funzionano più: {{lost}} perso, {{moved}} che punta a un altro blocco. La revisione salvata prima della conversione mantiene la nota così com'era."
+    "convert_block_references_changed": "Riferimenti a blocchi di questa nota che non funzionano più: {{lost}} perso, {{moved}} che punta a un altro blocco. La revisione salvata prima della conversione mantiene la nota così com'era.",
+    "convert_to_handwriting": "Converti in nota scritta a mano...",
+    "annotate_pdf": "Annotare a mano",
+    "convert_to_handwriting_warning": "I tratti a mano libera, il testo e le immagini della tela vengono mantenuti, con i relativi colori e dimensioni. Forme, linee e frecce diventano immagini, che possono essere spostate ma non più modificate. Tutti gli altri elementi vengono rimossi, e il testo e le immagini perdono la loro rotazione.\n\nVerrà salvata in anticipo una versione precedente della nota corrente, in modo da poter ripristinare la tela. Vuoi continuare?",
+    "convert_to_handwriting_successful": "La nota è stata convertita in una nota scritta a mano.",
+    "convert_to_handwriting_skipped_one": "{{count}} elemento è stato omesso perchè una nota scritta a mano non lo può contenere. La revisione salvata prima della conversione mantiene la tela così com'era.",
+    "convert_to_handwriting_skipped_other": "{{count}} elementi sono stati omessi perchè una nota scritta a mano non li può contenere. La revisione salvata prima della conversione mantiene la tela così com'era.",
+    "convert_to_handwriting_skipped_many": "{{count}} elementi sono stati omessi perchè una nota scritta a mano non li può contenere. La revisione salvata prima della conversione mantiene la tela così com'era."
   },
   "onclick_button": {
     "no_click_handler": "Il widget pulsante '{{componentId}}' non ha un gestore di clic definito"
@@ -2476,7 +2489,9 @@
     "note_is_always_editable": "La nota è sempre modificabile, indipendentemente dalla sua lunghezza."
   },
   "note-map": {
-    "button-link-map": "Mappa dei collegamenti",
+    "button-link-map_one": "Mappa dei collegamenti",
+    "button-link-map_many": "",
+    "button-link-map_other": "",
     "button-tree-map": "Mappa degli alberi"
   },
   "note_types": {
@@ -2508,7 +2523,8 @@
     "note-types": "Tipi di note",
     "built-in-templates": "Modello predefinito",
     "more": "Di più",
-    "widget-preset-sample": "Ciao da un widget"
+    "widget-preset-sample": "Ciao da un widget",
+    "handwriting": "Scrittura a mano"
   },
   "protect_note": {
     "toggle-on": "Proteggi la nota"
@@ -4680,8 +4696,11 @@
     "count_other": "{{count}} icone"
   },
   "blob_stub": {
-    "not_synced": "Il contenuto di questa nota è troppo grande per essere sincronizzato su questo dispositivo. Puoi invece aprirlo sul server di sincronizzazione.",
-    "open_on_server": "Apri sul server"
+    "not_synced": "Il contenuto di questa nota non è stato ricevuto da questo dispositivo e il server di sincronizzazione non è riuscito a fornirlo. È possibile aprirlo direttamente sul server di sincronizzazione.",
+    "open_on_server": "Apri sul server",
+    "downloading": "Scaricamento del contenuto di questa nota dal server di sincronizzazione...",
+    "download_failed": "Non è stato possibile scaricare il contenuto di questa nota dal server di sincronizzazione. Puoi riprovare oppure aprirla direttamente sul server di sincronizzazione.",
+    "try_again": "Prova ancora"
   },
   "desktop": {
     "web_placeholder": "Queste opzioni si applicano solo alle versioni desktop."
@@ -5604,5 +5623,23 @@
   },
   "scroll_rail": {
     "show_highlights": "Punti salienti"
+  },
+  "handwriting": {
+    "pen": "Penna",
+    "highlighter": "Evidenziatore",
+    "eraser": "Gomma",
+    "eraser_stroke": "Cancella interi tratti",
+    "eraser_partial": "Cancellare parti dei tratti",
+    "finger_drawing": "Disegno con le dita",
+    "pressure_sensitivity": "Sensibilità alla pressione",
+    "pressure_off": "Spento",
+    "pressure_low": "Basso",
+    "pressure_normal": "Normale",
+    "pressure_high": "Alto",
+    "pressure_maximum": "Massimo",
+    "pressure_custom": "Personalizzato",
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "zoom_to_fit": "Adatta all'area visualizzata"
   }
 }

@@ -2508,7 +2508,8 @@
     "note_is_always_editable": "Noten kan altid redigeres, uanset dens længde."
   },
   "note-map": {
-    "button-link-map": "Linkkort",
+    "button-link-map_one": "Linkkort",
+    "button-link-map_other": "",
     "button-tree-map": "Trædiagram"
   },
   "tree-context-menu": {

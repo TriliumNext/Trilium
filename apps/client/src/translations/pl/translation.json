@@ -2446,7 +2446,9 @@
     "note_is_always_editable": "Notatka jest zawsze edytowalna, niezależnie od jej długości."
   },
   "note-map": {
-    "button-link-map": "Mapa linków",
+    "button-link-map_one": "Mapa linków",
+    "button-link-map_few": "",
+    "button-link-map_many": "",
     "button-tree-map": "Mapa drzewa"
   },
   "tree-context-menu": {
