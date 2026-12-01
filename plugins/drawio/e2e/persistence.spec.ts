@@ -84,3 +84,27 @@ test("switching to another diagram keeps the editor and saves each diagram to it
     await expect(editor).toHaveAttribute("data-loaded-once", "");
     expect(await trilium.savedContent(first)).toBe(diagram("First note"));
 });
+
+test("a read-only diagram cannot be changed until the badge makes it editable", async ({ trilium, page }) => {
+    const note = await trilium.createNote({ content: diagram("Locked box") });
+    await trilium.addLabel(note, "readOnly");
+    await trilium.openNote(note);
+    const canvas = trilium.note.locator("iframe").contentFrame().locator(".geDiagramContainer");
+    await expect(canvas.getByText("Locked box")).toBeVisible({ timeout: 45_000 });
+    await expect(trilium.readOnlyBadge).toHaveClass(/read-only-badge/);
+
+    await canvas.click({ position: { x: 600, y: 400 } });
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("Delete");
+    await page.waitForTimeout(1_000);
+    await expect(canvas.getByText("Locked box")).toBeVisible();
+
+    await trilium.readOnlyBadge.click();
+    await expect(trilium.readOnlyBadge).toHaveClass(/temporarily-editable-badge/);
+    await canvas.getByText("Locked box").waitFor();
+    await canvas.click({ position: { x: 600, y: 400 } });
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("Delete");
+    await expect(canvas.getByText("Locked box")).toHaveCount(0);
+    await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).not.toContain("Locked box");
+});
