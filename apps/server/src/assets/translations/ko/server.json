@@ -75,7 +75,7 @@
     "move-split-left": "활성 분할 화면을 왼쪽 분할 화면과 바꾸고, 노트와 포커스도 함께 이동",
     "move-split-right": "활성 분할 화면을 오른쪽 분할 화면과 바꾸고, 노트와 포커스도 함께 이동",
     "note-panels": "노트 패널",
-    "show-note-map": "오른쪽 창에 노트 맵을 표시합니다",
+    "show-note-map": "해당 노트의 노트 맵을 팝업에 표시합니다",
     "focus-collection-properties": "컬렉션의 보기 유형 선택기로 포커스를 이동합니다",
     "focus-formatting-toolbar": "고정 서식 도구 모음과 편집기 사이에서 포커스를 이동합니다",
     "peek-left-pane": "콘텐츠 위에 떠 있는 임시 패널로 노트 트리 미리보기",
@@ -105,7 +105,7 @@
     "advanced-title": "고급",
     "root-title": "숨겨진 노트",
     "search-history-title": "검색 기록",
-    "note-map-title": "노트 맵",
+    "note-map-title": "전체 노트 맵",
     "sql-console-history-title": "SQL 콘솔 기록",
     "llm-chat-history-title": "AI 채팅 기록",
     "shared-notes-title": "공유 노트",
@@ -159,7 +159,8 @@
     "space-usage-title": "공간 사용량",
     "record-meeting-title": "회의 내용 전사",
     "transcription-title": "전사",
-    "resources-title": "다운로드된 리소스"
+    "resources-title": "다운로드된 리소스",
+    "plugins-title": "플러그인"
   },
   "keyboard_action_names": {
     "back-in-note-history": "노트 기록에서 뒤로 이동",
