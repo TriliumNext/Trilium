@@ -1,13 +1,14 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    useColorScheme, useEffect, useNoteContent, useRef, useResource, useState
+    ImageViewer, type PluginResource, useColorScheme, useEffect, useNote, useNoteContent, useNotePreview, useRef,
+    useResource, useState
 } from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
 
 /**
  * Shows the editor once it is on the device. It is never loaded from another server: until the
- * user downloads it, the note offers the download in its place.
+ * user downloads it, the note shows the preview that it saved, if any, and offers the download.
  */
 function Drawio() {
     const resource = useResource("editor");
@@ -15,20 +16,46 @@ function Drawio() {
     // The resource is the web application of draw.io, whose page is at its root.
     if (resource.url) return <Editor url={`${resource.url}index.html`} />;
     if (resource.status === "checking") return null;
+    return <Preview resource={resource} />;
+}
+
+/** The preview of the diagram, for a device that does not have the editor. */
+function Preview({ resource }: { resource: PluginResource }) {
+    const preview = useNotePreview();
+    const { title } = useNote();
+    if (preview.status === "checking") return null;
+
+    const canDownload = resource.status === "missing";
+    const downloadButton = (
+        <button type="button" className="btn btn-primary" onClick={() => void resource.download()}>Download the editor...</button>
+    );
+
+    if (!preview.url) {
+        return (
+            <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1em", padding: "2em", textAlign: "center" }}>
+                <p style={{ margin: 0, maxWidth: "32em" }}>
+                    {canDownload
+                        ? "Diagrams are edited with the draw.io editor, which is not on this device yet."
+                        : "Diagrams cannot be edited in this app, which cannot download the draw.io editor. Open the note in the desktop app or on a Trilium server."}
+                </p>
+                {canDownload && downloadButton}
+            </div>
+        );
+    }
 
     return (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1em", padding: "2em", textAlign: "center" }}>
-            {resource.status === "missing" ? <>
-                <p style={{ margin: 0, maxWidth: "32em" }}>
-                    Diagrams are edited with the draw.io editor, which is not on this device yet.
+        <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "1em", padding: "0.5em 1em", borderBottom: "1px solid var(--main-border-color)" }}>
+                <p style={{ margin: 0, flex: 1 }}>
+                    {canDownload
+                        ? "This is a preview of the diagram. To edit it, download the draw.io editor."
+                        : "This is a preview of the diagram. To edit it, open the note in the desktop app or on a Trilium server."}
                 </p>
-                <button type="button" className="btn btn-primary" onClick={() => void resource.download()}>Download the editor...</button>
-            </> : (
-                <p style={{ margin: 0, maxWidth: "32em" }}>
-                    Diagrams cannot be edited in this app, which cannot download the draw.io
-                    editor. Open the note in the desktop app or on a Trilium server.
-                </p>
-            )}
+                {canDownload && downloadButton}
+            </div>
+            <div style={{ flex: 1, minHeight: 0 }}>
+                <ImageViewer src={preview.url} alt={title} />
+            </div>
         </div>
     );
 }
