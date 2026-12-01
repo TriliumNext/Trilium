@@ -349,4 +349,14 @@ describe("TransientNotificationCard", () => {
         const builtIn = await renderTransientCard({ producer: "trilium:import" });
         expect(builtIn.querySelector(".notification-card-info")).toBeNull();
     });
+
+    it("names the ETAPI token that shows it, or ETAPI without a name", async () => {
+        const sourceOf = async (overrides: Partial<TransientNotification>) =>
+            (await renderTransientCard(overrides))
+                .querySelector(".notification-card-source")?.textContent;
+
+        expect(await sourceOf({ producer: "etapi:aBcD1234EfGh", etapiTokenName: "Photo import" }))
+            .toBe("notifications.source-etapi: Photo import");
+        expect(await sourceOf({ producer: "etapi" })).toBe("notifications.source-etapi-unnamed");
+    });
 });

@@ -422,6 +422,49 @@ describe("transient notifications", () => {
         expect(codeOf(() => service.dismissTransient("spec-script", token))).toBe("not-owner");
     });
 
+    it("of an ETAPI request end a minute after their last change", () => {
+        const owner = service.putTransient("spec-etapi", { title: "Backup" }, ETAPI_A);
+        service.putTransient("spec-none", { title: "Without a token" }, { kind: "etapi" });
+        service.putTransient("spec-script", { title: "Script" }, SCRIPT);
+
+        vi.advanceTimersByTime(40 * SECOND);
+        service.putTransient("spec-etapi", { title: "Backup", progress: 0.5 }, ETAPI_A, owner);
+        vi.advanceTimersByTime(20 * SECOND);
+        expect(service.getPage().transients?.map(({ id }) => id))
+            .toEqual([ "spec-etapi", "spec-script" ]);
+        vi.advanceTimersByTime(40 * SECOND);
+        expect(service.getPage().transients?.map(({ id }) => id)).toEqual([ "spec-script" ]);
+    });
+
+    it("of an ETAPI token give the current name of the token", () => {
+        const token = cls.init(() =>
+            new BEtapiToken({ name: "Photo import", tokenHash: "spec-hash" }).save());
+        const tokenId = token.etapiTokenId ?? "";
+        const owner = service.putTransient("spec-named", { title: "Import" },
+            { kind: "etapi", tokenId });
+        service.putTransient("spec-unknown", { title: "Import" }, ETAPI_A);
+        service.putTransient("spec-none", { title: "Import" }, { kind: "etapi" });
+        expect(service.getPage().transients?.map(({ producer, etapiTokenName }) =>
+            [ producer, etapiTokenName ])).toEqual([
+            [ `etapi:${tokenId}`, "Photo import" ], [ "etapi:specTokenAaa", undefined ],
+            [ "etapi", undefined ]
+        ]);
+
+        vi.advanceTimersByTime(0);
+        cls.init(() => {
+            token.name = "Nightly import";
+            token.save();
+        });
+        service.putTransient("spec-named", { title: "Import", progress: 0.5 },
+            { kind: "etapi", tokenId }, owner);
+        vi.advanceTimersByTime(300);
+        const messages = sent.filter(({ type }) => type === "transient-notifications");
+        expect(messages).toHaveLength(2);
+        expect(messages[1]).toMatchObject({
+            changed: [ { id: "spec-named", etapiTokenName: "Nightly import" } ]
+        });
+    });
+
     it("count the limit of 10 per session of a client", () => {
         const other: NotificationProducer = { kind: "client", sessionId: "session-b" };
         for (let index = 0; index < 10; index++) {

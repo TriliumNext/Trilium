@@ -8,6 +8,8 @@ import {
 import type { NotificationProducer } from "@triliumnext/core/src/services/notifications/service.js";
 import protectedSessionService from "@triliumnext/core/src/services/protected_session.js";
 import { createHash } from "crypto";
+import type { Application } from "express";
+import supertest from "supertest";
 import { vi } from "vitest";
 
 import config from "../../src/services/config.js";
@@ -102,6 +104,14 @@ export function storePeerToken(etapiTokenId: string, secret: string) {
         }
     } ]);
     return `${etapiTokenId}_${secret}`;
+}
+
+/** Logs in as a page does: a session of the internal API, with its CSRF token. */
+export async function loginPage(app: Application) {
+    const agent = supertest.agent(app);
+    await agent.post("/login").send({ password: "demo1234" }).expect(302);
+    const boot = await agent.get("/bootstrap").expect(200);
+    return { agent, csrfToken: String(boot.body.csrfToken) };
 }
 
 /** Turns read-only mode on or off, as the host does: in the config and in the SQL service. */

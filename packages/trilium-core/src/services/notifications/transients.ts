@@ -8,6 +8,7 @@
 import {
     TRANSIENT_NOTIFICATION_EXPIRY_MS,
     TRANSIENT_NOTIFICATION_LIMIT,
+    TRANSIENT_NOTIFICATION_LIMIT_FOR_OTHERS,
     TRANSIENT_NOTIFICATION_PRODUCER_LIMIT,
     type TransientNotification
 } from "@triliumnext/commons";
@@ -33,7 +34,7 @@ const OWNER_TOKEN = new RegExp(`^[A-Za-z0-9]{${TOKEN_LENGTH}}$`);
 
 /** Who holds a transient notification, as the service names it. */
 export interface TransientProducer {
-    /** The `producer` value: the name of a built-in producer, `script:<noteId>` or `client`. */
+    /** The `producer` value of `TransientNotification`. */
     name: string;
     /** What the limit per producer counts by: a client by its session. */
     key: string;
@@ -48,6 +49,8 @@ export interface TransientDependencies {
     isNoteSensitive(noteId: string): boolean;
     /** Whether a protected session is open, while which the clients get the private text. */
     isProtectedSessionOpen(): boolean;
+    /** The name of the ETAPI token of an `etapi:<etapiTokenId>` producer, or `null`. */
+    getEtapiTokenName(producer: string): string | null;
 }
 
 interface TransientEntry extends Omit<HeldTransientNotification, "producer"> {
@@ -157,7 +160,7 @@ export default class TransientNotifications {
     list(): TransientNotification[] {
         this.sweep(Date.now());
         const isSessionOpen = this.dependencies.isProtectedSessionOpen();
-        return [ ...this.entries.values() ].map((entry) => toView(entry, isSessionOpen));
+        return [ ...this.entries.values() ].map((entry) => this.toView(entry, isSessionOpen));
     }
 
     /** The counter of the last `transient-notifications` message. */
@@ -178,16 +181,25 @@ export default class TransientNotifications {
         this.removedIds.clear();
     }
 
-    /** @throws NotificationError `transient-limit` when the backend or the producer is full. */
+    /**
+     * Leaves 5 of the 20 to built-in producers.
+     *
+     * @throws NotificationError `transient-limit` when the backend or the producer is full.
+     */
     private checkLimits(producer: TransientProducer) {
         let ofProducer = 0;
+        let ofOthers = 0;
         for (const entry of this.entries.values()) {
             if (entry.producer.key === producer.key) {
                 ofProducer++;
             }
+            if (!entry.producer.isBuiltIn) {
+                ofOthers++;
+            }
         }
         if (this.entries.size >= TRANSIENT_NOTIFICATION_LIMIT
-            || ofProducer >= TRANSIENT_NOTIFICATION_PRODUCER_LIMIT) {
+            || ofProducer >= TRANSIENT_NOTIFICATION_PRODUCER_LIMIT
+            || (!producer.isBuiltIn && ofOthers >= TRANSIENT_NOTIFICATION_LIMIT_FOR_OTHERS)) {
             throw new NotificationError("transient-limit");
         }
     }
@@ -236,7 +248,7 @@ export default class TransientNotifications {
         for (const id of this.changedIds) {
             const entry = this.entries.get(id);
             if (entry) {
-                changed.push(toView(entry, isSessionOpen));
+                changed.push(this.toView(entry, isSessionOpen));
             }
         }
         const removed = [ ...this.removedIds ];
@@ -270,13 +282,21 @@ export default class TransientNotifications {
         }, Math.max(0, earliestMs - Date.now()));
     }
 
+    /**
+     * A transient notification as the clients get it: its private text in a protected session, and
+     * the current name of its ETAPI token.
+     */
+    private toView(entry: TransientEntry, isSessionOpen: boolean): TransientNotification {
+        const view = toTransientView({ ...entry, producer: entry.producer.name }, isSessionOpen);
+        const etapiTokenName = this.dependencies.getEtapiTokenName(entry.producer.name);
+        if (etapiTokenName !== null) {
+            view.etapiTokenName = etapiTokenName;
+        }
+        return view;
+    }
+
 }
 
 function isOwnerToken(value: unknown): value is string {
     return typeof value === "string" && OWNER_TOKEN.test(value);
-}
-
-/** A transient notification as the clients get it, its private text in a protected session. */
-function toView(entry: TransientEntry, isSessionOpen: boolean): TransientNotification {
-    return toTransientView({ ...entry, producer: entry.producer.name }, isSessionOpen);
 }

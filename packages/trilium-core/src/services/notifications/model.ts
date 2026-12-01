@@ -35,6 +35,8 @@ import {
 import {
     compactContent,
     copyAction,
+    type FieldCheck,
+    hasValidFields,
     isActionList,
     isIcon,
     isLineText,
@@ -329,9 +331,6 @@ function isAboutSensitiveNote(
     const noteId = getReferencedNoteId(row.noteId, row.content);
     return noteId !== null && isNoteSensitive(noteId);
 }
-
-/** Checks the value of one field that a caller passes. */
-export type FieldCheck = (value: unknown) => boolean;
 
 /** The check of each field that a caller passes to `create()`. */
 export const NOTIFICATION_INPUT_CHECKS: Record<keyof NotificationInput, FieldCheck> = {
@@ -1107,12 +1106,6 @@ function isRowOf(row: unknown, columns: string[]): row is Record<string, unknown
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Whether each field of the table that the object gives passes the check of the table. */
-function hasValidFields(object: Record<string, unknown>, checks: Record<string, FieldCheck>) {
-    return Object.entries(checks).every(([ field, check ]) =>
-        object[field] === undefined || check(object[field]));
 }
 
 function isDates(utcDateCreated: unknown, utcDateModified: unknown) {

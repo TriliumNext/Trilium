@@ -13,8 +13,8 @@ import {
 import config from "../../src/services/config.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
 import {
-    createProtectedNote, DATA_KEY, HOUR, peerRow, spyOnOutput, syncInDeletedNote, syncInRow,
-    syncInRows
+    createProtectedNote, DATA_KEY, HOUR, loginPage, peerRow, spyOnOutput, syncInDeletedNote,
+    syncInRow, syncInRows
 } from "./notification_utils.js";
 import { createNote, login } from "./utils.js";
 
@@ -39,7 +39,7 @@ describe("etapi/notifications, the long poll", () => {
         app = await buildApp();
         tokenA = await login(app);
         tokenB = await login(app);
-        page = await loginPage();
+        page = await loginPage(app);
 
         // `ws` tells the notification listeners of a commit only once it has a messaging provider.
         initMessaging({
@@ -409,14 +409,6 @@ async function timed(request: supertest.Test) {
 
 function ids(answer: supertest.Response): string[] {
     return answer.body.notifications.map(({ id }: { id: string }) => id);
-}
-
-/** Logs in as a page does: a session cookie, and the CSRF token of the page. */
-async function loginPage() {
-    const agent = supertest.agent(app);
-    await agent.post("/login").send({ password: "demo1234" }).expect(302);
-    const boot = await agent.get("/bootstrap").expect(200);
-    return { agent, csrfToken: String(boot.body.csrfToken) };
 }
 
 function sleep(ms: number) {

@@ -18,6 +18,9 @@ const SCRIPT: TransientProducer = {
 const BUILT_IN: TransientProducer = {
     name: "trilium:spec", key: "trilium:spec", isBuiltIn: true, expires: false
 };
+const ETAPI: TransientProducer = {
+    name: "etapi:specTokenAaa", key: "etapi:specTokenAaa", isBuiltIn: false, expires: true
+};
 
 type TransientMessage = Extract<WebSocketMessage, { type: "transient-notifications" }>;
 
@@ -25,12 +28,15 @@ let registry: TransientNotifications;
 let messages: TransientMessage[];
 let protectedNoteIds: Set<string>;
 let isSessionOpen: boolean;
+/** The names of ETAPI tokens, by their producer value. */
+let tokenNames: Map<string, string>;
 
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     messages = [];
     protectedNoteIds = new Set();
     isSessionOpen = false;
+    tokenNames = new Map();
     registry = new TransientNotifications({
         transport: {
             send: (message) => {
@@ -40,7 +46,8 @@ beforeEach(() => {
             }
         },
         isNoteSensitive: (noteId) => protectedNoteIds.has(noteId),
-        isProtectedSessionOpen: () => isSessionOpen
+        isProtectedSessionOpen: () => isSessionOpen,
+        getEtapiTokenName: (producer) => tokenNames.get(producer) ?? null
     });
 });
 
@@ -140,7 +147,7 @@ describe("transient notifications", () => {
         expect(codeOf(() => registry.put("spec-a-10", { title: "A" }, CLIENT_A)))
             .toBe("transient-limit");
         for (let index = 0; index < 10; index++) {
-            registry.put(`spec-b-${index}`, { title: "B" }, CLIENT_B);
+            registry.put(`trilium:spec-${index}`, { title: "T" }, BUILT_IN);
         }
         expect(codeOf(() => registry.put("spec-script", { title: "S" }, SCRIPT)))
             .toBe("transient-limit");
@@ -149,6 +156,51 @@ describe("transient notifications", () => {
             .toBeNull();
         registry.dismiss("spec-a-1", tokens[1]);
         expect(codeOf(() => registry.put("spec-script", { title: "S" }, SCRIPT))).toBeNull();
+    });
+
+    it("keep 5 of the 20 for built-in producers", () => {
+        for (let index = 0; index < 7; index++) {
+            registry.put(`spec-a-${index}`, { title: "A" }, CLIENT_A);
+            registry.put(`spec-etapi-${index}`, { title: "E" }, ETAPI);
+        }
+        registry.put("spec-script", { title: "S" }, SCRIPT);
+        for (const [ id, producer ] of [
+            [ "spec-a-7", CLIENT_A ], [ "spec-etapi-7", ETAPI ], [ "spec-b", CLIENT_B ]
+        ] as const) {
+            expect(codeOf(() => registry.put(id, { title: "One more" }, producer)), id)
+                .toBe("transient-limit");
+        }
+
+        for (let index = 0; index < 5; index++) {
+            expect(codeOf(() => registry.put(`trilium:spec-${index}`, { title: "T" }, BUILT_IN)))
+                .toBeNull();
+        }
+        expect(codeOf(() => registry.put("trilium:spec-5", { title: "T" }, BUILT_IN)))
+            .toBe("transient-limit");
+        expect(registry.list()).toHaveLength(20);
+    });
+
+    it("name the ETAPI token of their producer as it is named at each message", () => {
+        tokenNames.set(ETAPI.name, "Photo import");
+        const token = registry.put("spec-etapi", { title: "Import", progress: 0.4 }, ETAPI);
+        registry.put("spec-client", { title: "Export" }, CLIENT_A);
+        expect(byId("spec-etapi")).toEqual({
+            id: "spec-etapi", type: "transient", producer: "etapi:specTokenAaa",
+            createdAt: "2026-11-27 12:00:00.000Z", title: "Import", progress: 0.4,
+            etapiTokenName: "Photo import"
+        });
+        expect(byId("spec-client")).not.toHaveProperty("etapiTokenName");
+        vi.advanceTimersByTime(0);
+        expect(messages[0].changed.map(({ etapiTokenName }) => etapiTokenName))
+            .toEqual([ "Photo import", undefined ]);
+
+        tokenNames.set(ETAPI.name, "Nightly import");
+        registry.put("spec-etapi", { title: "Import", progress: 0.8 }, ETAPI, token);
+        vi.advanceTimersByTime(300);
+        expect(messages[1].changed)
+            .toMatchObject([ { progress: 0.8, etapiTokenName: "Nightly import" } ]);
+        tokenNames.clear();
+        expect(byId("spec-etapi")).not.toHaveProperty("etapiTokenName");
     });
 
     it("send the changes in one message per 300 ms, counted, and only what changed", () => {

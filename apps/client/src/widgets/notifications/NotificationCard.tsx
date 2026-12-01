@@ -266,7 +266,7 @@ function renderSource(notification: ShownNotification): ComponentChild {
     }
 
     // Only the name gets its bidi controls marked: a translation can contain its own.
-    const name = notification.type === "transient" ? undefined : notification.etapiTokenName;
+    const name = notification.etapiTokenName;
     return name
         ? t("notifications.source-etapi", { name: markBidiControls(name) })
         : t("notifications.source-etapi-unnamed");

@@ -232,7 +232,8 @@ export default class NotificationService {
         this.transients = new TransientNotifications({
             transport: this.transport,
             isNoteSensitive: (noteId) => this.isNoteSensitive(noteId),
-            isProtectedSessionOpen: () => isProtectedSessionAvailable()
+            isProtectedSessionOpen: () => isProtectedSessionAvailable(),
+            getEtapiTokenName: (producer) => this.getEtapiTokenName(producer)
         });
     }
 
@@ -478,8 +479,8 @@ export default class NotificationService {
     }
 
     /**
-     * Creates a transient notification, or replaces one with its owner token. One of a client ends
-     * a minute after its last change, and one of backend code with the process.
+     * Creates a transient notification, or replaces one with its owner token. One of a client or
+     * of ETAPI ends a minute after its last change, and one of backend code with the process.
      *
      * @returns the owner token.
      * @throws NotificationError for input that fails a check, a missing or wrong token for an ID
@@ -490,7 +491,7 @@ export default class NotificationService {
             name: getProducerName(producer),
             key: getBudgetKey(producer),
             isBuiltIn: producer.kind === "built-in",
-            expires: producer.kind === "client"
+            expires: producer.kind !== "built-in" && producer.kind !== "script"
         }, token);
     }
 
@@ -1200,9 +1201,7 @@ export default class NotificationService {
         if (row.noteId !== null) {
             view.noteId = row.noteId;
         }
-        const etapiTokenId = getEtapiTokenIdOfProducer(row.producer);
-        const etapiTokenName = etapiTokenId === null
-            ? null : this.store.getEtapiTokenName(etapiTokenId);
+        const etapiTokenName = this.getEtapiTokenName(row.producer);
         if (etapiTokenName !== null) {
             view.etapiTokenName = etapiTokenName;
         }
@@ -1211,6 +1210,12 @@ export default class NotificationService {
             view.sensitive = true;
         }
         return Object.assign(view, this.openPrivateFields(row.notificationId, keys));
+    }
+
+    /** The name of the ETAPI token of an `etapi:<etapiTokenId>` producer, or `null`. */
+    private getEtapiTokenName(producer: string) {
+        const etapiTokenId = getEtapiTokenIdOfProducer(producer);
+        return etapiTokenId === null ? null : this.store.getEtapiTokenName(etapiTokenId);
     }
 
     /** The fields of a generation's private text that open under the keys. */

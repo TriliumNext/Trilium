@@ -1164,7 +1164,13 @@ export interface ScriptTransientNotification extends ScriptTransientNotification
     id: string;
     /** Tells a transient notification apart from a stored one. */
     type: "transient";
+    /**
+     * What created the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI
+     * token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token.
+     */
     producer: string;
+    /** The current name of the ETAPI token that created the notification, if known. */
+    etapiTokenName?: string;
     createdAt: string;
 }
 

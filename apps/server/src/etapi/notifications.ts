@@ -1,24 +1,27 @@
 /**
  * @module
  *
- * The notifications of the bell through ETAPI, as an adapter over the notification service of
- * core: a route checks the token and its flag, names the token as the producer, calls the service
- * and maps its answer. The rules of notifications stay in the service.
+ * The notifications of the bell and the transient notifications through ETAPI, as an adapter over
+ * the notification service of core: a route checks the token and its flag, names the token as the
+ * producer, calls the service and maps its answer. The rules of notifications stay in the service.
  */
 import {
     isBuiltInNotificationProducer, type NotificationErrorCode, type NotificationReach,
     type TriliumNotification
 } from "@triliumnext/commons";
-import { isReservedName } from "@triliumnext/commons/src/lib/notification_rules.js";
+import {
+    type FieldCheck, isReservedName, TRANSIENT_NOTIFICATION_CHECKS
+} from "@triliumnext/commons/src/lib/notification_rules.js";
 import { becca, notifications, sql_init as sqlInit } from "@triliumnext/core";
 import { logRouteFailure, refuse } from "@triliumnext/core/src/routes/api/notifications.js";
 import {
-    checkFilter, type FieldCheck, getLinkNoteId, NOTIFICATION_FILTER_CHECKS,
-    NOTIFICATION_INPUT_CHECKS, NOTIFICATION_PATCH_CHECKS, NotificationError
+    checkFilter, getLinkNoteId, NOTIFICATION_FILTER_CHECKS, NOTIFICATION_INPUT_CHECKS,
+    NOTIFICATION_PATCH_CHECKS, NotificationError
 } from "@triliumnext/core/src/services/notifications/model.js";
 import {
     getProducerName, isEtapiTokenId, type NotificationProducer
 } from "@triliumnext/core/src/services/notifications/service.js";
+import { createHmac, randomBytes } from "crypto";
 import type { Request, Response, Router } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
 
@@ -40,8 +43,12 @@ interface NotificationRouteOptions {
 type NotificationHandler<P extends ParamsDictionary> =
     (req: Request<P>, res: Response, nowMs: number) => void;
 
+/** The producer of an ETAPI request. */
+type EtapiProducer = Extract<NotificationProducer, { kind: "etapi" }>;
+
 const READ: NotificationRouteOptions = { permission: "notifications:read" };
 const WRITE: NotificationRouteOptions = { permission: "notifications:write", isStoredWrite: true };
+const TRANSIENT_WRITE: NotificationRouteOptions = { permission: "notifications:write" };
 
 /** The text of a validator that refuses a value. It never quotes the value. */
 const WRONG_VALUE = "has a wrong type, value or length";
@@ -58,6 +65,12 @@ const UPDATE_PROPERTIES = [
 ] as const;
 /** The parameters that select from the view: the fields of `NotificationFilter`. */
 const FILTER_PARAMETERS = [ "tag", "category", "state" ] as const;
+/** The properties of a transient notification, without the private text. */
+const TRANSIENT_PROPERTIES = [
+    "title", "description", "icon", "noteId", "progress", "progressLabel", "actions", "handler"
+] as const;
+/** The length of the owner token of a transient notification, which the service checks. */
+const OWNER_TOKEN_LENGTH = 32;
 
 const CREATE_VALIDATORS = toValidatorMap(NOTIFICATION_INPUT_CHECKS, CREATE_PROPERTIES, {
     noteId: checkNoteExists,
@@ -74,6 +87,11 @@ const SELECTION_VALIDATORS = toValidatorMap(NOTIFICATION_FILTER_CHECKS, FILTER_P
     all: checkAll
 });
 const MARK_VALIDATORS = toValidatorMap({}, [], { state: checkMarkState });
+const TRANSIENT_VALIDATORS = toValidatorMap(TRANSIENT_NOTIFICATION_CHECKS, TRANSIENT_PROPERTIES, {
+    noteId: checkNoteExists
+});
+/** The key of the owner tokens of transient notifications. Both end with the process. */
+const OWNER_TOKEN_KEY = randomBytes(32);
 
 /** The fixed ETAPI message of each refusal code of the service. */
 const REFUSAL_MESSAGES: Partial<Record<NotificationErrorCode, string>> = {
@@ -106,6 +124,10 @@ function register(router: Router) {
     notificationRoute(router, "get", "/etapi/notifications/:id", READ, getNotification);
     notificationRoute(router, "patch", "/etapi/notifications/:id", WRITE, patchNotification);
     notificationRoute(router, "delete", "/etapi/notifications/:id", WRITE, dismissNotification);
+    notificationRoute(router, "put", "/etapi/transient-notifications/:id", TRANSIENT_WRITE,
+        showTransientNotification);
+    notificationRoute(router, "delete", "/etapi/transient-notifications/:id", TRANSIENT_WRITE,
+        endTransientNotification);
 }
 
 /** `POST /etapi/notifications`: 201 with a new notification, 200 with the stored generation. */
@@ -226,6 +248,23 @@ function dismissNotification(req: Request<{ id: string }>, res: Response, nowMs:
     res.sendStatus(204);
 }
 
+/** `PUT /etapi/transient-notifications/:id`: shows a transient notification, or replaces it. */
+function showTransientNotification(req: Request<{ id: string }>, res: Response) {
+    const producer = getProducer(res);
+    const input = checkProperties(req.body, TRANSIENT_VALIDATORS);
+    notifications.getNotificationService()
+        .putTransient(req.params.id, input, producer, getOwnerToken(producer));
+    res.sendStatus(204);
+}
+
+/** `DELETE /etapi/transient-notifications/:id`: ends a transient notification. */
+function endTransientNotification(req: Request<{ id: string }>, res: Response) {
+    const producer = getProducer(res);
+    notifications.getNotificationService()
+        .dismissTransient(req.params.id, getOwnerToken(producer));
+    res.sendStatus(204);
+}
+
 /**
  * Registers a route behind its flag. The route needs an initialized database and, for a write of
  * stored notifications, one that is not read-only. The handler receives `nowMs`, the time of the
@@ -233,7 +272,7 @@ function dismissNotification(req: Request<{ id: string }>, res: Response, nowMs:
  */
 function notificationRoute<P extends ParamsDictionary>(
     router: Router,
-    method: "get" | "post" | "patch" | "delete",
+    method: "get" | "post" | "put" | "patch" | "delete",
     path: string,
     options: NotificationRouteOptions,
     handler: NotificationHandler<P>
@@ -282,7 +321,7 @@ function toEtapiError(e: unknown): Error {
  *
  * @throws EtapiError `PERMISSION_DENIED` for a token whose ID cannot name a producer.
  */
-function getProducer(res: Response): NotificationProducer {
+function getProducer(res: Response): EtapiProducer {
     const { token } = eu.getAccess(res);
     if (!token) {
         return { kind: "etapi" };
@@ -291,6 +330,15 @@ function getProducer(res: Response): NotificationProducer {
         throw eu.createPermissionError();
     }
     return { kind: "etapi", tokenId: token.etapiTokenId };
+}
+
+/**
+ * The owner token of the transient notifications of a producer: an HMAC of its token ID, which a
+ * page cannot compute. The requests without a token share one.
+ */
+function getOwnerToken(producer: EtapiProducer) {
+    return createHmac("sha256", OWNER_TOKEN_KEY).update(producer.tokenId ?? "").digest("hex")
+        .substring(0, OWNER_TOKEN_LENGTH);
 }
 
 /**

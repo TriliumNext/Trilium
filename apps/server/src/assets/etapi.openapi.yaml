@@ -36,7 +36,7 @@ tags:
       description: Day, week, month and year notes of the journal, and the inbox note.
       x-icon: bx bx-calendar
     - name: Notifications
-      description: Notifications of the bell.
+      description: Notifications of the bell, and transient notifications that show the progress of an operation.
       x-icon: bx bx-bell
     - name: Tokens
       description: Obtaining and revoking ETAPI tokens with the password.
@@ -1435,6 +1435,73 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Error"
+    /transient-notifications/{id}:
+        parameters:
+            - name: id
+              in: path
+              required: true
+              description: an id of the caller's choice, other than `.` and `..`
+              schema:
+                  $ref: "#/components/schemas/NotificationId"
+        put:
+            summary: Show a transient notification
+            description: |
+                Shows a transient notification, or replaces the one with the given id. A
+                transient notification shows the progress of an operation at the top of the
+                list, without a toast. It is never stored, shows only in the windows of the
+                instance that received the request, and ends a minute after its last `PUT`.
+                Send it again every 20 to 30 seconds while the operation runs.
+
+                Only the token that showed a transient notification can replace or end it.
+            tags: [Notifications]
+            operationId: putTransientNotification
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/TransientNotification"
+            responses:
+                "204":
+                    description: transient notification shown
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); the notification has no title or noteId, or the id is not valid (`NOTIFICATION_INVALID_INPUT`); its id or handler starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`); or it is over 2 KiB (`NOTIFICATION_TOO_LARGE`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: "another token, a script or Trilium itself shows a transient notification with the given id (`NOTIFICATION_NOT_OWNER`); or the token shows 10 transient notifications, or the instance shows as many as it takes (`NOTIFICATION_TRANSIENT_LIMIT`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        delete:
+            summary: End a transient notification
+            description: Ends the transient notification with the given id, which the token showed.
+            tags: [Notifications]
+            operationId: deleteTransientNotification
+            responses:
+                "204":
+                    description: transient notification ended, or none had the given id
+                "409":
+                    description: another token, a script or Trilium itself shows the transient notification with the given id (`NOTIFICATION_NOT_OWNER`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
     /auth/login:
         post:
             summary: Log in
@@ -2322,3 +2389,34 @@ components:
                     type: string
                     description: Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change.
                     example: 4Zb1yNqJf0TtQk2mXw8s
+        TransientNotification:
+            type: object
+            description: A transient notification needs a title or a noteId. It holds 2 KiB at most.
+            properties:
+                title:
+                    type: string
+                    description: One line of plain text. Without it, the title of the note of noteId shows.
+                description:
+                    type: string
+                    description: Plain text, which can have line breaks.
+                icon:
+                    type: string
+                    description: An icon class.
+                    example: bx bx-import
+                noteId:
+                    $ref: "#/components/schemas/EntityId"
+                    description: The note that the operation works on. A click opens it. The note must exist.
+                progress:
+                    type: number
+                    description: From 0 to 1. A negative value shows a moving bar.
+                progressLabel:
+                    type: string
+                    example: 40 of 100
+                actions:
+                    type: array
+                    maxItems: 5
+                    items:
+                        $ref: "#/components/schemas/NotificationAction"
+                handler:
+                    $ref: "#/components/schemas/NotificationId"
+                    description: The name of the handler of the actions, which a frontend script registers.
