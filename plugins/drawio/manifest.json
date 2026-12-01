@@ -9,7 +9,8 @@
             "mime": "application/vnd.jgraph.mxfile",
             "title": "Draw.io",
             "icon": "bx-sitemap",
-            "readOnly": true
+            "readOnly": true,
+            "fullWidth": true
         }
     ],
     "resources": [
