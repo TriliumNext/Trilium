@@ -193,6 +193,17 @@ describe("bundled plugin resources", () => {
         const next = getPluginResourceAccess("my_plugin", "editor", root, manager)?.key ?? "";
         expect(await readAll(await find("js/app.min.js", next))).toBe("next();");
         expect(await find("index.html", next)).toBeNull();
+
+        // An attachment without content, as one whose blob has not synced, holds no file.
+        core.files.set(bundled.file, { blobId: "blob3", getContent: () => new Uint8Array() });
+        const empty = getPluginResourceAccess("my_plugin", "editor", root, manager)?.key ?? "";
+        expect(await find("js/app.min.js", empty)).toBeNull();
+
+        // One that is no zip archive is reported on every request for a file of it.
+        core.files.set(bundled.file, { blobId: "blob4", getContent: () => new TextEncoder().encode("not a zip archive") });
+        const broken = getPluginResourceAccess("my_plugin", "editor", root, manager)?.key ?? "";
+        await expect(find("js/app.min.js", broken)).rejects.toThrow();
+        await expect(find("js/app.min.js", broken)).rejects.toThrow();
     });
 });
 

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    getPluginManifestWarnings, getPluginResourceId, getPluginScriptFile, getPluginScriptSources, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    getPluginManifestWarnings, getPluginResourceId, getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
     PLUGIN_RESOURCE_FILE_PATTERN, PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SCRIPT_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
@@ -133,6 +133,7 @@ describe("parsePluginManifest", () => {
     it("validates a resource that comes in the package", () => {
         const bundled = { id: "editor", file: "vendor/dist/editor.zip" };
         expect(parsePluginManifest({ ...valid, resources: [ { ...bundled, title: "Ignored" } ] }).resources).toEqual([ bundled ]);
+        expect([ bundled, resource ].map(isBundledResource)).toEqual([ true, false ]);
 
         const parse = (resources: unknown) => () => parsePluginManifest({ ...valid, resources });
         for (const file of [ "", "editor.tar", "/abs/editor.zip", "../editor.zip", "vendor/../editor.zip", ".hidden/editor.zip", "a b.zip", 1 ]) {

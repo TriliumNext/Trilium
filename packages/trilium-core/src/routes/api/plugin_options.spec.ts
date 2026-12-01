@@ -61,6 +61,10 @@ describe("plugin options", () => {
         expect(row(local)).toEqual({ value: LOCAL_CONFIG, isSynced: 0 });
         expect(syncedChange(synced)).toBe(1);
         expect(syncedChange(local)).toBe(0);
+        // Writing the value that an option has leaves its row as it is.
+        const { utcDateModified } = becca.options[synced];
+        expect((await put("synced", ".drawio-config", DRAWIO_CONFIG)).status).toBe(204);
+        expect(becca.options[synced].utcDateModified).toBe(utcDateModified);
 
         // Each plugin reads only its own.
         expect((await options("other_plugin")).body).toEqual({ synced: {}, local: {} });

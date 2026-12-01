@@ -92,6 +92,11 @@ describe("plugins", () => {
         expect(Object.keys(listed.scriptAttachmentIds ?? {})).toEqual([ "src/highlight.js" ]);
         const script = await api.get<{ content: string }>(`/api/attachments/${listed.scriptAttachmentIds?.["src/highlight.js"]}/blob`);
         expect(script.body.content).toBe("export default {};");
+
+        // A script whose attachment is not there, as before it has synced, is left out of the list.
+        getContext().init(() => becca.getNoteOrThrow("_plugin_scripted_plugin").getAttachmentByTitle("src/highlight.js")?.markAsDeleted());
+        const [ incomplete ] = (await api.get<InstalledPlugin[]>("/api/plugins")).body.filter((plugin) => plugin.manifest.id === manifest.id);
+        expect(incomplete.scriptAttachmentIds).toEqual({});
     });
 
     it("keeps a binary file of the package, under its path, for the plugin that it came with", async () => {

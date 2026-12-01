@@ -44,7 +44,7 @@ export function isPluginOptionName(name: string) {
 export function parsePluginOptionName(name: string) {
     if (!isPluginOptionName(name)) return null;
     const [ pluginId, scope, key, ...rest ] = name.slice(PLUGIN_OPTION_PREFIX.length).split(":");
-    if (rest.length || !PLUGIN_ID_PATTERN.test(pluginId ?? "") || !isPluginOptionScope(scope)
+    if (rest.length || !PLUGIN_ID_PATTERN.test(pluginId) || !isPluginOptionScope(scope)
         || !PLUGIN_OPTION_KEY_PATTERN.test(key ?? "")) {
         return null;
     }
