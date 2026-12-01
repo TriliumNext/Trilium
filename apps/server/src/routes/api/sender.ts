@@ -1,9 +1,7 @@
 import { isAcceptedImageMime } from "@triliumnext/commons";
-import { note_service as noteService, special_notes as specialNotesService,utils } from "@triliumnext/core";
+import { imageService, note_service as noteService, special_notes as specialNotesService, utils } from "@triliumnext/core";
 import type { Request } from "express";
 import imageType from "image-type";
-
-import imageService from "../../services/image.js";
 
 async function uploadImage(req: Request) {
     const file = req.file;
