@@ -62,6 +62,23 @@ export function getParentStack(notePath: string | null | undefined, hoistedNoteI
 }
 
 /**
+ * The stack a phone's tree stands on while the note is shown: if the tab already saved a stack for
+ * this `notePath` and `hoistedNoteId` (for instance when the user opened a folder from its own
+ * column), keep it so back returns to that column; otherwise stand on the column listing the note.
+ */
+export function getStackedTreeStack(
+    tabId: string | null | undefined,
+    notePath: string | null | undefined,
+    hoistedNoteId: string
+) {
+    const saved = getTabNavigation(tabId)?.tree;
+    if (saved && saved.notePath === notePath && saved.hoistedNoteId === hoistedNoteId) {
+        return saved.stack;
+    }
+    return getParentStack(notePath, hoistedNoteId);
+}
+
+/**
  * Whether back opens the note of the column in place instead of going up a column. With the tree
  * docked, back opens the parent of the note shown beside it, and while that note is a child listed
  * in the column (`spotlightedNoteId` is the child leading to it), its parent is the column's note.
