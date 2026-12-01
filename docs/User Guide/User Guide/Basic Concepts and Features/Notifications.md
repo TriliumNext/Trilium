@@ -70,3 +70,7 @@ Notifications sync between your devices. A notification you read or remove on on
 ## Notifications from scripts
 
 Scripts can raise notifications, give them buttons and show the progress of their work. Such a notification names the script that raised it, with a link to the script's note, or to the <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> that runs the script. See <a class="reference-link" href="../Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>.
+
+## Notifications from other programs
+
+Other programs can also raise notifications, using <a class="reference-link" href="../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. For example, a backup job can report that the backup failed. In the list, these notifications mention _Via ETAPI_ along with the name of the ETAPI token that the program uses. For more information, see <a class="reference-link" href="../Advanced%20Usage/ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a>.

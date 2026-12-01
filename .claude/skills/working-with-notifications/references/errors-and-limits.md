@@ -11,8 +11,8 @@ input or row text. The list is `NOTIFICATION_ERROR_CODES` in
 
 | Code | Status | Cause | What to do |
 | --- | --- | --- | --- |
-| `invalid-input` | 400 | a field has the wrong type, value, length or charset | check the field rules in [stored-notifications.md](stored-notifications.md) |
-| `reserved-name` | 400 | an ID, handler or tag starts with `trilium:` and the producer is not built in | name it after the script |
+| `invalid-input` | 400 | a field has the wrong type, value, length or charset; a raised or transient ID of `.` or `..` | check the field rules in [stored-notifications.md](stored-notifications.md) |
+| `reserved-name` | 400 | an ID, handler or tag starts with `trilium:` and the producer is not built in; through ETAPI also a `PATCH` or a `DELETE` of a notification of Trilium itself | name it after the script |
 | `raised-ahead` | 400 | `raisedAt` is more than an hour ahead | raise it when it is due |
 | `too-large` | 400 | the content or the plain private text is over 8 KiB; a transient notification over 2 KiB; a template over 16 KiB; an activation over 32 KiB; a custom sound over 1 MiB | shorten the text |
 | `budget` | 409 | the producer raised or updated 30 in a minute, or the producers that are not built in 120 together | raise less often; a transient notification for progress |
@@ -21,8 +21,8 @@ input or row text. The list is `NOTIFICATION_ERROR_CODES` in
 | `category-off` | 409 | the category is turned off | none: the API gives `null` instead |
 | `stale-revision` | 409 | the stored revision is not the expected one | read again; the API gives `null` instead |
 | `not-found` | 404 | the ID has no current generation | none: `update()` gives `null` instead |
-| `transient-limit` | 409 | the backend holds 20 transient notifications, or the producer 10; a window has 10 of the `window` scope, which is logged and has no request | end the ones that are done |
-| `not-owner` | 409 | a wrong token for a transient notification, or none in a `PUT` to an ID that exists (a `DELETE` without one is `invalid-input`) | use the token of its creation |
+| `transient-limit` | 409 | the backend holds 20 transient notifications, the producers that are not built in 15, or the producer 10; a window has 10 of the `window` scope, which is logged and has no request | end the ones that are done |
+| `not-owner` | 409 | a wrong token for a transient notification, or none in a `PUT` to an ID that exists (a `DELETE` without one is `invalid-input`); through ETAPI also a change of the text of another producer's notification, and a raise over one by a token without the read flag | use the token of its creation |
 | `not-initialized` | 409 | the database has not opened yet | raise after startup |
 | `rate-limit` | 409 | 10 enablings or 10 settings changes of a channel in an hour, or 5 test sends in a minute; for an email channel also the changes of its mail settings, its checks and its sign-in starts (see _Limits_) | wait |
 | `not-forwarding` | 409 | a webhook address or the mail settings of an email channel entered on an instance that does not forward | enter them on the sync server |
@@ -47,6 +47,30 @@ What each surface does with them:
 | frontend script, client | the same | the promise rejects with `NotificationRequestError` |
 | transient handle, backend | | the call throws |
 | transient handle, frontend | | logged by code, never thrown; options without a valid scope throw `invalid-input` at the creation |
+| ETAPI | none: a raise that stores nothing answers 409; a `DELETE` of an ID without a notification answers 204 | `{ status, code, message }` with the ETAPI code below |
+
+**Through ETAPI**, `toEtapiError()` of `apps/server/src/etapi/notifications.ts` turns a code of
+the table into `NOTIFICATION_` and the code in upper case, `-` as `_`: `not-owner` becomes
+`NOTIFICATION_NOT_OWNER`. The status is the one of the table, from `refuse()` of the internal
+routes, except `budget` and `daily-budget`, which answer 429. It maps the codes from
+`invalid-input` to `not-initialized` without `stale-revision`; any other error answers 500 with
+the code `GENERIC` and the message `internal`, and the log gets its stack frames without its
+message. Each message is a fixed sentence; only the two property codes name the property. The
+module adds codes of its own:
+
+| Code | Status | Cause |
+| --- | --- | --- |
+| `PROPERTY_NOT_ALLOWED` | 400 | a property or a query parameter that the route does not take, `protectedTitle`, `protectedDescription` and `sensitive` among them |
+| `PROPERTY_VALIDATION_ERROR` | 400 | a property or a parameter that fails its field check or is given twice, a `noteId` or `link` whose note the instance lacks, `state: "pending"`, a `wait` that is not a whole number from 1 to 60 |
+| `NOTIFICATION_DISMISSED` | 409 | a raise whose generation, or a later one of its ID, was dismissed (`erased`) |
+| `NOTIFICATION_SUPERSEDED` | 409 | a raise older than the stored generation of its ID (`late`) |
+| `NOTIFICATION_SELECTION_REQUIRED` | 400 | a `PATCH` or a `DELETE` of many without `tag`, `category`, `state` or `all=true` |
+| `NOTIFICATION_WAIT_LIMIT` | 429 | a waiting request over the limit of its token or of the server; `Retry-After` gives the seconds to the earliest deadline of the full limit |
+| `NOTIFICATION_READ_ONLY` | 409 | a write of stored notifications on a server with `[General] readOnly` |
+| `PERMISSION_DENIED` | 403 | a token without the flag of the route, or a write of a token whose ID cannot name a producer |
+
+A refusal that wrote nothing ends its transaction without a rollback, and the log gets one line,
+`<METHOD> <route path> refused with <status> <code>`, without its message.
 
 ## Delivery codes
 
@@ -98,7 +122,7 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 
 | Limit | Value | Defined in |
 | --- | --- | --- |
-| ID, tag, handler, action ID | `[A-Za-z0-9_.:-]`, 1 to 100 | `TOKEN` in commons `notification_rules.ts` |
+| ID, tag, handler, action ID | `[A-Za-z0-9_.:-]`, 1 to 100; the ID of a raise or of a transient notification is not `.` or `..` | `TOKEN`, `isPathSafeId()` in commons `notification_rules.ts` |
 | icon | `[A-Za-z0-9 _-]`, 1 to 100 | `ICON` in commons `notification_rules.ts` |
 | actions | 5 | `MAX_ACTIONS` in commons `notification_rules.ts` |
 | content, plain private text | 8 KiB each | `CONTENT_MAX_BYTES`, `PLAIN_PRIVATE_TEXT_MAX_BYTES` |
@@ -108,15 +132,16 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | of all producers that are not built in | 120 a minute | `SHARED_MINUTE_BUDGET` |
 | of a producer that is not built in | 500 a day | `DAILY_BUDGET` |
 | stored notifications, built-in producers | 1,000 | `NOTIFICATION_LIVE_LIMIT` |
-| stored notifications, scripts and clients | 800 | `NOTIFICATION_LIVE_LIMIT_FOR_OTHERS` |
+| stored notifications, scripts, clients and ETAPI tokens | 800 | `NOTIFICATION_LIVE_LIMIT_FOR_OTHERS` |
 | standard notifications kept | 200 | `HISTORY_LIMIT` |
 | `high` notifications never trimmed | for 24 hours | `YOUNG_HIGH_MS` |
 | page of `GET /api/notifications` | 200 | `NOTIFICATION_PAGE_SIZE` |
 | refs in one state or dismiss request | 500 | `NOTIFICATION_MAX_REFS` |
 | transient notifications of a backend, of a producer | 20, 10 | `TRANSIENT_NOTIFICATION_LIMIT`, `..._PRODUCER_LIMIT` |
+| of all producers that are not built in | 15, so 5 stay for built-in producers | `TRANSIENT_NOTIFICATION_LIMIT_FOR_OTHERS` |
 | transient notifications of the `window` scope in one window | 10 | `WINDOW_TRANSIENT_NOTIFICATION_LIMIT` |
 | one transient notification | 2 KiB | `TRANSIENT_NOTIFICATION_MAX_BYTES` |
-| a client's transient notification ends | 1 minute after its last change | `TRANSIENT_NOTIFICATION_EXPIRY_MS` |
+| a transient notification of a client or of ETAPI ends | 1 minute after its last change | `TRANSIENT_NOTIFICATION_EXPIRY_MS` |
 | a client sends it again | every 20 seconds | `TRANSIENT_NOTIFICATION_REFRESH_MS` |
 | delivery deadline | 23 hours after `raisedAt` | `NOTIFICATION_DELIVERY_DEADLINE_MS` |
 | one attempt | 30 seconds | `ATTEMPT_TIMEOUT_MS` in `forwarder.ts` |
@@ -134,6 +159,9 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | hold while an address is unknown | 5 minutes, or until the next read of the items | `UNKNOWN_ADDRESS_HOLD_MS` |
 | `failing` notice after failed tries | 1 hour | `FAILING_AFTER_MS` |
 | custom sound | 1 MiB | `NOTIFICATION_SOUND_MAX_BYTES` |
+| `wait` of the ETAPI long poll | 1 to 60 seconds, and only with `version` | `checkWait()` in `apps/server/src/etapi/notifications.ts` |
+| waiting requests of a token, of the server | 10, 100; one more is 429 `NOTIFICATION_WAIT_LIMIT` | `TOKEN_WAIT_LIMIT`, `SERVER_WAIT_LIMIT` in `apps/server/src/etapi/notification_waits.ts` |
+| comparison of the waiting requests after a change | 100 ms after the first change of a burst | `WAKE_DELAY_MS` |
 
 The email type adds limits of its own, per channel and per instance, in
 `apps/server/src/services/notifications/email/email_limits.ts`:

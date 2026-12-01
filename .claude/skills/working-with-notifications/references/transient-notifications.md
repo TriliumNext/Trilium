@@ -6,7 +6,7 @@ windows show it:
 
 | Scope | Kept by | Shown in | Created by |
 | --- | --- | --- | --- |
-| `shared`, the default | the backend, in memory | every window connected to that backend: the browsers of a server, or the desktop app's own windows | core, backend scripts, frontend scripts, client code |
+| `shared`, the default | the backend, in memory | every window connected to that backend: the browsers of a server, or the desktop app's own windows | core, backend scripts, frontend scripts, client code, ETAPI clients |
 | `window` | the client store of one window | that window only | frontend scripts, client code |
 
 Both scopes apply the same rules, which are pure functions in
@@ -78,13 +78,15 @@ try {
 
 - **A backend has at most 20 of the `shared` scope**, and one producer at most 10: a backend
   script counts by its start note, a client by its login session (all frontend scripts in every
-  window of that session share it), a built-in feature by its name. Beyond that: `transient-limit`.
+  window of that session share it), an ETAPI token by its ID, a built-in feature by its name. The
+  producers that are not built in hold at most 15 together, so `checkLimits()` keeps 5 for
+  built-in producers. Beyond that: `transient-limit`.
 - **A window has at most 10 of the `window` scope** (`WINDOW_TRANSIENT_NOTIFICATION_LIMIT`),
   whichever script created them. They count apart from the backend's. Beyond that:
   `transient-limit`, logged, and the next change of the handle tries again.
 - **A client's `shared` one ends a minute after its last change.** The client handle sends it again
   every 20 seconds while its page lives, so it ends about a minute after its window closes or
-  crashes.
+  crashes. An ETAPI one ends a minute after its last `PUT` too.
 - **A `window` one ends with `dismiss()` or with its page**: a reload, a closed window, or the end
   of the protected session, which reloads the frontend. It has no expiry and no refresh.
 - **A backend script's, or core's, lasts until `dismiss()` or until the process ends.** One that is
@@ -131,7 +133,8 @@ getNotificationService().dismissTransient(id, token);
 - `putTransient()` creates with the token given, or makes one without it, and replaces with the
   owner token; it returns the owner token. A token is 32 letters and digits, anything else is
   `invalid-input`. An `id` that exists, with a missing or wrong token, is `not-owner`. The `id` is
-  a token, and only a built-in producer can start it with `trilium:`.
+  a token other than `.` and `..` (`isPathSafeId()`, else `invalid-input`), and only a built-in
+  producer can start it with `trilium:`.
 - A `shared` client handle makes its own owner token (`randomSecret()`) and sends it with every
   request, so a creation whose answer was lost is repeated by the next change, and its dismissal
   still ends it.
@@ -154,6 +157,28 @@ const progress = notificationStore.createTransientNotification(
   signal, so `useTransientNotifications()`, the panel and the progress of the bell show both
   scopes.
 
+## Through ETAPI
+
+`PUT /etapi/transient-notifications/:id` creates the transient notification with that ID, or
+replaces it, and answers 204. `DELETE` of the same path ends it, and answers 204 also when it
+ended already. Both need the write flag, and both work on a read-only server
+([producers.md](producers.md)).
+
+- The body takes `title`, `description`, `icon`, `noteId`, `progress`, `progressLabel`, `actions`
+  and `handler`. `protectedTitle`, `protectedDescription` and `sensitive` are refused with
+  `PROPERTY_NOT_ALLOWED`, and `noteId` must name a note of the instance.
+- **The token owns it.** `getOwnerToken()` of `apps/server/src/etapi/notifications.ts` makes the
+  owner token from the ETAPI token: an HMAC of its ID under a key that the module makes at start.
+  The caller sends nothing more than its `Authorization` header. Another token, or a page, gets
+  `not-owner` for the same ID, and a token gets `not-owner` for a page's ID. The requests without
+  a token share one owner token.
+- **It ends a minute after its last `PUT`**, so a client sends it again every 20 to 30 seconds
+  while it has no change to send.
+- **It shows only in the windows of the backend that the request reached**: it does not sync, so
+  a client of a sync server shows nothing on a desktop app that syncs with it.
+- No route reads transient notifications. Its view carries `producer: "etapi:<etapiTokenId>"`
+  and `etapiTokenName` for the card.
+
 ## Actions on a transient notification
 
 A handler receives `notification.type === "transient"`. Its `{ dismiss: true }` or `{ update }`
@@ -166,6 +191,8 @@ applies only through the handle of the window that created the notification
 - **In the `shared` scope, every window of the backend shows the card**, and shows its buttons
   wherever a handler of its name is registered. When only the owner should act, give the handler
   a name unique to the window ([action-handlers.md](action-handlers.md)).
+- **No window has the handle of a transient notification of a backend script, of core or of
+  ETAPI**, so a handler's result for one is always dropped with that warning.
 
 ## Reconnects and restarts
 

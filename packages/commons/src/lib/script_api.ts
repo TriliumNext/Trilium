@@ -1836,8 +1836,8 @@ export interface FrontendApi {
     preact: ScriptPreact;
 
     /**
-     * The notifications of the bell: raise, change and dismiss them, show transient notifications
-     * of an operation, and register the handlers of their actions. A notification raised here
+     * Notifications: raise, change and dismiss them, show transient notifications of an
+     * operation, and register the handlers of their actions. A notification raised here
      * stores what it says on every device that syncs.
      */
     notifications: ScriptFrontendNotificationApi;
@@ -3529,8 +3529,8 @@ export interface BackendApi {
     duplicateSubtree(origNoteId: string, newParentNoteId: string): ScriptNoteAndBranch;
 
     /**
-     * The notifications of the bell: raise, change and dismiss them, and show transient
-     * notifications of an operation, with the script's note as their source. Each call works at
+     * Notifications: raise, change and dismiss them, and show transient notifications of an
+     * operation, with the script's note as their source. Each call works at
      * once, inside the script's transaction. A script raises at most 30 notifications a minute and
      * 500 a day, updates included. The handlers of actions run in the frontend only.
      *

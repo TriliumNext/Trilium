@@ -6,6 +6,15 @@ an update and a dismissal in `service.ts` and `store.ts` beside it.
 
 ## Fields and their checks
 
+**A field gets its check in a table**, and every reader takes it from there:
+`NOTIFICATION_INPUT_CHECKS` of a raise and `NOTIFICATION_PATCH_CHECKS` of an update in
+`model.ts`, `NOTIFICATION_FILTER_CHECKS` of a filter of the view, and
+`TRANSIENT_NOTIFICATION_CHECKS` in commons `notification_rules.ts`. `checkInput()`,
+`checkPatch()`, `checkFilter()` and `checkTransientInput()` loop over their table with
+`hasValidFields()`, and ETAPI builds its property validators from the same tables. Each table has
+every field of its input type as a key, so a new field does not compile without its check. The
+rules that span fields stay in the readers.
+
 `checkInput()` checks a raise. The first check that fails throws its code, before anything is
 written. An empty text field (`title`, `description`, `protectedTitle`, `protectedDescription`,
 `progressLabel`) counts as absent; an empty `id`, `tag`, `handler`, `icon`, `noteId`, `link` or
@@ -13,7 +22,7 @@ written. An empty text field (`title`, `description`, `protectedTitle`, `protect
 
 | Field | Check | Notes |
 | --- | --- | --- |
-| `id` | a token: `[A-Za-z0-9_.:-]`, 1 to 100 characters | 16 random characters when absent; plain text on every device |
+| `id` | a token: `[A-Za-z0-9_.:-]`, 1 to 100 characters, other than `.` and `..` (`isPathSafeId()`) | 16 random characters when absent; plain text on every device. A URL path cannot carry `.` or `..`; `getById()`, `update()` and `dismissById()` still take them, for a row that sync brings |
 | `title` | one line: no control character, so no tab and no line feed | required unless `noteId`, `link`, private text or `sensitive: true` is given |
 | `description` | line feeds allowed; no other control character, so no tab and no `\r` | |
 | `icon` | `[A-Za-z0-9 _-]`, 1 to 100 characters, such as `bx bx-calendar` | default: the icon of the category |
@@ -72,6 +81,10 @@ The outcome of a raise (`classifyRaise()`):
 | category off | the user turned the category off | `null` |
 | queued | a built-in producer over its budget of a minute | `null`, raised later |
 
+`create()` with `{ whenStored: "return" }`, which ETAPI passes, returns a stored generation as
+`stored` before it asks for the category, the budgets and the limit, and draws and writes
+nothing. Without it, a raise of a stored generation is checked and counted as any raise.
+
 | You want | Do |
 | --- | --- |
 | to change it in place, with no toast, keeping its state | `update(id, patch)` |
@@ -80,9 +93,10 @@ The outcome of a raise (`classifyRaise()`):
 | to raise an event once, and never again after a dismissal | a stable `id`, and the event's time as `raisedAt` |
 | independent notifications | no `id`, or one `id` each; group them with a `tag` |
 
-**A second raise of a stored generation keeps the stored one.** Its new text is dropped. It can
-only add sensitivity, and fill the fields of a private text that the stored one lacks. Change the
-text with `update()`.
+**A second raise of a stored generation keeps the stored one.** Its new text is dropped, and
+whether the notification is sensitive is read from the stored row: its flag, its mark and its
+note. Only the producer of the stored row writes, and only the fields of a private text that a
+sensitive one lacks; a raise of another producer writes nothing. Change the text with `update()`.
 
 ## Updating
 
@@ -94,7 +108,8 @@ otherwise the script and client APIs resolve to `null`, and the core service thr
 - The patch takes `title`, `description`, `protectedTitle`, `protectedDescription`, `icon`,
   `progress`, `progressLabel`, `actions` and `sensitive`. **Any other field is ignored, not
   refused**: `{ type: "persistent" }` reports nothing and changes no field, yet the call still
-  rewrites the row, with a new `updatedAt`, a sync and a draw from the budget.
+  rewrites the row, with a new `updatedAt`, a sync and a draw from the budget. ETAPI refuses such
+  a field with `PROPERTY_NOT_ALLOWED`.
 - An empty string clears `title`, `description` or `progressLabel`, and `actions: []` removes the
   buttons. `icon: ""` is refused as `invalid-input`, and `progress` cannot be removed: raise again
   for either.
@@ -102,8 +117,8 @@ otherwise the script and client APIs resolve to `null`, and the core service thr
 - An update never alerts and never changes the state: a read notification stays read.
 - An update does not ask for the category: a notification whose category was turned off later
   still changes.
-- An update syncs and draws from the budget of a script or a client. For progress, use a
-  transient notification.
+- An update syncs and draws from the budget of a script, a client or an ETAPI token. For
+  progress, use a transient notification.
 - The update of a sensitive notification follows the rules in
   [sensitive-notifications.md](sensitive-notifications.md).
 
@@ -178,8 +193,8 @@ hidden until it comes within the hour: then it counts as any other, the store re
   `formatUtcDateTime(ms)` of `model.ts`.
 - **A raise more than 10 minutes after its `raisedAt`** is stored and shown, but alerts nobody.
   A backlog that a script raises late therefore stays silent.
-- **A typo in `noteId`** is not refused: the notification becomes sensitive
-  ([sensitive-notifications.md](sensitive-notifications.md)).
+- **A typo in `noteId`** is refused only through ETAPI. Elsewhere the notification becomes
+  sensitive ([sensitive-notifications.md](sensitive-notifications.md)).
 - **A `link` without `noteId`** opens and protects like `noteId`, but a channel's payload carries
   no `noteId` for it ([channel-scripts.md](channel-scripts.md)).
 - **A notification that must survive the history** is `persistent`, or `high` for its first day.

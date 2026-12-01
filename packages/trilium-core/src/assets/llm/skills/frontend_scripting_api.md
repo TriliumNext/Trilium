@@ -140,7 +140,7 @@ interface FrontendApi {
     log(...args: unknown[]): void;
     /** The Preact API surface (components, hooks) for render scripts. */
     preact: Preact;
-    /** The notifications of the bell: raise, change and dismiss them, show transient notifications of an operation, and register the handlers of their actions. */
+    /** Notifications: raise, change and dismiss them, show transient notifications of an operation, and register the handlers of their actions. */
     notifications: FrontendNotificationApi;
     /** In a notification channel script, the notification that the attempt forwards. */
     notification?: ChannelPayload;
@@ -749,8 +749,10 @@ interface Notification extends NotificationInput {
     /** `medium` by default. */
     attentionLevel: "low" | "medium" | "high";
     state: "pending" | "seen" | "read";
-    /** What raised the notification: a built-in feature, `script:<noteId>` or `client`. */
+    /** What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. */
     producer: string;
+    /** The current name of the ETAPI token that raised the notification, if known. */
+    etapiTokenName?: string;
 }
 
 /** What `api.notifications.update()` changes. */
@@ -798,7 +800,10 @@ interface TransientNotification extends TransientNotificationInput {
     id: string;
     /** Tells a transient notification apart from a stored one. */
     type: "transient";
+    /** What created the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. */
     producer: string;
+    /** The current name of the ETAPI token that created the notification, if known. */
+    etapiTokenName?: string;
     createdAt: string;
 }
 ```

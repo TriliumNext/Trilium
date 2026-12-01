@@ -36,7 +36,7 @@ tags:
       description: Day, week, month and year notes of the journal, and the inbox note.
       x-icon: bx bx-calendar
     - name: Notifications
-      description: Notifications of the bell, and transient notifications that show the progress of an operation.
+      description: Notifications, and transient notifications that show the progress of an operation.
       x-icon: bx bx-bell
     - name: Tokens
       description: Obtaining and revoking ETAPI tokens with the password.
@@ -2291,7 +2291,7 @@ components:
         Notification:
             type: object
             description: |
-                A notification of the bell. The text of a notification about a protected note is
+                A stored notification. The text of a notification about a protected note is
                 private: ETAPI does not return it, and marks the notification as sensitive.
             properties:
                 id:

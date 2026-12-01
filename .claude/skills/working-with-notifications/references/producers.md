@@ -9,20 +9,25 @@ A script is named by its start note, or by the render note that runs it: `getScr
 of commons takes the render note when its `~renderNote` points to the start note, which both
 script APIs pass as `originEntity`. The card's link then opens the render note.
 
-| | Built in | Backend script | Frontend script, client |
-| --- | --- | --- | --- |
-| `producer` value | `trilium:<area>` | `script:<noteId>` of the start note or the render note | `script:<noteId>` of the start note or the render note; `client` for a request that names no script |
-| IDs, tags, handlers starting with `trilium:` | allowed | `reserved-name` | `reserved-name` |
-| Raises and updates in a minute | 30; then raises are queued, updates still apply | 30, then `budget` | 30 per session, then `budget` |
-| All producers that are not built in, in a minute | not counted | 120 together | 120 together |
-| Raises and updates in a day | not counted | 500, then `daily-budget` | 500 per session |
-| Stored notifications at which a new raise is `full` | 1,000 | 800 | 800 |
-| Runs a client handler named `trilium:…` | yes | no | no |
-| Share of a channel's 30 sends an hour | first, up to 30 | 10 each, 20 together | 10 each, within the 20 |
+An ETAPI request is named by its token: `etapi:<etapiTokenId>`. A request without a token, which
+only `[General] noAuthentication` lets through, is `etapi`, and all such requests share it. The
+card shows _Via ETAPI: <name>_ from `etapiTokenName`, the current name of the token.
+
+| | Built in | Backend script | Frontend script, client | ETAPI token |
+| --- | --- | --- | --- | --- |
+| `producer` value | `trilium:<area>` | `script:<noteId>` of the start note or the render note | `script:<noteId>` of the start note or the render note; `client` for a request that names no script | `etapi:<etapiTokenId>`; `etapi` without a token |
+| IDs, tags, handlers starting with `trilium:` | allowed | `reserved-name` | `reserved-name` | `reserved-name` |
+| Raises and updates in a minute | 30; then raises are queued, updates still apply | 30, then `budget` | 30 per session, then `budget` | 30 per token, then `budget` |
+| All producers that are not built in, in a minute | not counted | 120 together | 120 together | 120 together |
+| Raises and updates in a day | not counted | 500, then `daily-budget` | 500 per session | 500 per token |
+| Stored notifications at which a new raise is `full` | 1,000 | 800 | 800 | 800 |
+| Runs a client handler named `trilium:…` | yes | no | no | no |
+| Share of a channel's 30 sends an hour | first, up to 30 | 10 each, 20 together | 10 each, within the 20 | 10 each, within the 20 |
 
 The budgets live in the memory of the service, so a restart resets them. The panel lists the
 producers that reached their daily budget (`counts.dailyBudgetReached`). A client's budget is its
-session's, whichever script it names, so the panel lists it as `client`.
+session's, whichever script it names, so the panel lists it as `client`. A token's budget is its
+own, and the panel names it as an ETAPI client.
 
 ## Built-in features in core
 
@@ -62,12 +67,12 @@ export function raiseReminder(note: BNote, dueMs: number) {
 - **Import `getNotificationService()` from `services/notifications/index.js` and call it inside a
   function.** The service is made at its first use, because the notification modules and
   `options`, `options_init`, `device_records` and `ws` import each other in a cycle.
-- **`create(input, producer)` is synchronous** and returns `{ outcome, notification }`:
+- **`create(input, producer, options?)` is synchronous** and returns `{ outcome, notification }`:
 
   | `outcome` | `notification` | Meaning |
   | --- | --- | --- |
   | `new` | the new generation | written; the older generations of the `id` are erased; an alert is queued |
-  | `stored` | the stored generation | the same `id` and `raisedAt` are stored already; the raise can only add sensitivity and fill a missing private text |
+  | `stored` | the stored generation | the same `id` and `raisedAt` are stored already; only the producer of the stored row writes, and only a private text that a sensitive one lacks; another producer's raise writes nothing |
   | `erased` | `null` | that generation, or a later one, was dismissed |
   | `late` | `null` | a later generation of the `id` is stored |
   | `categoryOff` | `null` | the user turned the category off; nothing is stored |
@@ -93,11 +98,33 @@ export function raiseReminder(note: BNote, dueMs: number) {
   row fails its check (`invalid-row`).
 - **Log refusals by code.** Never put input or row text into a log line or an error message: the
   notification code never builds a message from either.
-- **The other methods of the service:** `update(id, patch, producer, expected?)` returns the
-  notification, or throws `not-found` or `stale-revision`; a built-in producer's update is never
-  refused for its budget. `dismissById(id)` erases the current generation. `dismiss(refs, reason)`
-  returns `{ refused }`. `getById(id)`, `getByTag(tag)`. `putTransient()` and `dismissTransient()`
-  are in [transient-notifications.md](transient-notifications.md).
+- **The other methods of the service:** `update(id, patch, producer, expected?, options?)`
+  returns the notification, or throws `not-found` or `stale-revision`; a built-in producer's
+  update is never refused for its budget. `dismissById(id, options?)` erases the current
+  generation. `dismiss(refs, reason)` returns `{ refused }`. `getById(id, options?)`,
+  `getByTag(tag)`. `putTransient()` and `dismissTransient()` are in
+  [transient-notifications.md](transient-notifications.md).
+- **Reading and acting on a selection:** `list(filter?, options?)` returns the view, newest first,
+  of the notifications that match a `NotificationFilter` (`tag`, `category`, `state`, combined),
+  and `getByTag()` calls it. `markMatching(filter, state, reach?)` marks the selection as `seen` or
+  `read` and returns its number, the ones marked already included. `dismissMatching(filter,
+  reach?)` erases the standard notifications of the selection and returns `{ dismissed, kept }`,
+  where `kept` counts the persistent ones. A `NotificationReach` narrows both: `producer` keeps
+  the selection to what that producer raised, and `isBuiltInKept` leaves the notifications with a
+  `trilium:` ID or a built-in producer as they are, counted in `kept`.
+- **`ViewOptions`** of `create()`, `update()`, `getById()`, `dismissById()` and `list()`:
+  `isPublicOnly: true` leaves the private text closed, also in a protected session, and `nowMs`
+  is the moment at which the current generation of an ID is found, so that the calls of one
+  request find the same one. `create()` also takes `whenStored: "return"`, which returns a stored
+  generation of the same `id` and `raisedAt` before the category, the budgets and the limit are
+  checked, and draws and writes nothing.
+- **Watching the view:** `subscribeToChanges(listener)` calls the listener after each committed
+  change of a notification, a mark, a private text, or a note that a stored notification refers
+  to, and returns the function that ends the subscription. `ws.ts` calls `notifyChanged()` after
+  each commit with entity changes, which calls the listeners when `seq` of the view grew since
+  their last call. The view also changes by time alone, when a row dated ahead comes within the
+  hour: `getViewStamp()` returns `{ seq, validFromMs, validUntilMs }`, and a reader that keeps a
+  view reads again once `seq` differs or the clock leaves the span.
 - **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `security`,
   `high`, with a link to the sign-in settings) and `raiseChannelNotice()` (producer
   `trilium:notifications`, `medium`, `general` unless the `ChannelNotice` names a category) in
@@ -220,7 +247,8 @@ All are under `/api` and shared by core, so they run in standalone too. A refusa
 `routes/api/notifications.ts`, 400 for the others. An unexpected failure is thrown again as
 `internal`: the server answers 500 with `{ message: "internal" }`, which `getErrorCode()` of the
 client reads as the code `internal`. Every route answers `not-initialized` (409) until the
-database has opened. There is no ETAPI endpoint for notifications.
+database has opened. These routes write only `client` and `script:<noteId>` producers; programs
+outside Trilium use the ETAPI routes below.
 
 | Route | Body | Answer |
 | --- | --- | --- |
@@ -242,6 +270,101 @@ the `window` scope sends no request.
 `refs` holds at most 500 `{ id, raisedAt }` pairs. The channel routes are in
 `routes/api/notification_channels.ts`; [built-in-channel-types.md](built-in-channel-types.md) lists
 the ones that a new type uses.
+
+## ETAPI
+
+`apps/server/src/etapi/notifications.ts` is an adapter over the service: a route checks the token
+and its flag, names the token as the producer, calls the service and maps its answer.
+
+| Route | Flag | Calls | Answer |
+| --- | --- | --- | --- |
+| `POST /etapi/notifications` | write | `create()` with `whenStored: "return"` | 201 with the notification; 200 with the stored one for a raise sent again |
+| `GET /etapi/notifications` | read | `list()`, or `NotificationWaits` | 200 with `{ notifications, version }`; 204 while the selection has the `version` named |
+| `GET /etapi/notifications/:id` | read | `getById()` | 200 with the notification; 404 |
+| `PATCH /etapi/notifications/:id` | write | `update()`, then `setState()` | 200 with the notification; 404 |
+| `DELETE /etapi/notifications/:id` | write | `dismissById()` | 204, also for an ID without a notification |
+| `PATCH /etapi/notifications` | write | `markMatching()` | 200 with `{ marked }` |
+| `DELETE /etapi/notifications` | write | `dismissMatching()` | 200 with `{ dismissed, kept }` |
+| `PUT /etapi/transient-notifications/:id` | write | `putTransient()` | 204 ([transient-notifications.md](transient-notifications.md)) |
+| `DELETE /etapi/transient-notifications/:id` | write | `dismissTransient()` | 204, also for one that ended |
+
+The rules of the module:
+
+- **A route calls the service and nothing below it.** What ETAPI needs and the service lacks
+  becomes a method of the service, written once for every caller. `notificationRoute()` wraps
+  every route: the flag, `not-initialized`, the read-only check, one `nowMs` for every call of
+  the request, and `toEtapiError()` ([errors-and-limits.md](errors-and-limits.md)).
+- **Each property is checked by the table of its field** in core (`toValidatorMap()`), so a wrong
+  value is refused by its name with `PROPERTY_VALIDATION_ERROR`, and the service checks it again
+  with the same table. `noteId` and the note of `link` must exist on the instance.
+- **The private text neither enters nor leaves.** `protectedTitle`, `protectedDescription` and
+  `sensitive` are refused with `PROPERTY_NOT_ALLOWED`. Every call passes `isPublicOnly: true`, and
+  `mapNotificationToPojo()` of `mappers.ts` leaves out `notificationId`, `revision`,
+  `etapiTokenName` and the private text. Every answer with a notification or the list has
+  `Cache-Control: no-store`.
+- **No fixed word stands where an ID stands.** Under `/etapi/notifications/` the next segment is
+  always an ID that a caller chose.
+
+**The producer** is the token of the request (`getProducer()`). `etapi:<etapiTokenId>` must pass
+the row check, which `isEtapiTokenId()` of `service.ts` decides. Every ID that Trilium makes
+passes; a token with another ID, which only a sync peer makes, gets 403 `PERMISSION_DENIED` for
+every write, transient ones included, and still reads.
+
+**The flags.** A route declares its flag with the fifth argument of `eu.route()`, and a request
+without it gets 403 `PERMISSION_DENIED` before the handler runs. `notifications:read` guards the
+two `GET` routes, `notifications:write` the others. The flags come from `getPermissions(token)`
+of `apps/server/src/services/etapi_tokens.ts`, which gives every token both: tokens cannot hold
+their own flags yet. For a token without the read flag, an answer that would carry a
+notification has the status and an empty body.
+
+**What a token reaches**, checked by `findReached()`, `checkRaiseOwner()` and `getReach()` before
+the service is called. The owner is the producer of the current generation.
+
+| The notification | With both flags | With the write flag alone |
+| --- | --- | --- |
+| raised by the token | its text, its marks, its dismissal | the same |
+| raised by another token, a script or a page | its marks and its dismissal; a change of its text is 409 `NOTIFICATION_NOT_OWNER` | treated as absent: 404 for a `PATCH`, 204 for a `DELETE`, outside every selection; a raise of its ID is 409 `NOTIFICATION_NOT_OWNER` |
+| of Trilium itself: a `trilium:` ID or a built-in producer | a `PATCH` or a `DELETE` of it is 400 `NOTIFICATION_RESERVED_NAME`; a request for many leaves it, and a `DELETE` counts it in `kept` | the same |
+
+A `GET` reads every notification, Trilium's own too.
+
+- **A raise sent again** with the same `id` and `raisedAt` gets 200 with the stored generation
+  before the category, the budgets and the limit are checked: nothing is drawn or written, so a
+  client that lost an answer repeats its request. A raise that stores nothing answers 409:
+  `NOTIFICATION_DISMISSED` for `erased`, `NOTIFICATION_SUPERSEDED` for `late`,
+  `NOTIFICATION_CATEGORY_OFF`. Without `raisedAt`, each request is a new raise.
+- **`PATCH /etapi/notifications/:id`** takes `title`, `description`, `icon`, `progress`,
+  `progressLabel` and `actions`, which go to `update()` and draw from the token's budget, and
+  `state` (`seen` or `read`), which draws from none. The update runs first. A body without
+  properties returns the notification as it is. `DELETE` of one dismisses a persistent one too.
+- **A request for many** selects with `tag`, `category` and `state`, or `all=true`. One without
+  any is 400 `NOTIFICATION_SELECTION_REQUIRED`, so that a `DELETE` to a path whose ID is empty
+  clears nothing. `PATCH /etapi/notifications?state=pending` with `{ "state": "seen" }` marks what
+  is new. A `DELETE` of many leaves persistent notifications, counted in `kept`.
+- **The list** is the view, newest first, not paged. An unknown parameter is
+  `PROPERTY_NOT_ALLOWED`, and one given twice `PROPERTY_VALIDATION_ERROR`. `version`, 20
+  characters, is a hash of the answer: it changes when the answer does and for nothing else, so
+  neither a protected session nor a renamed token changes it.
+- **The long poll.** A request with the `version` it holds gets 204 at once while the selection
+  has it. With `wait` too, from 1 to 60 seconds, `NotificationWaits` of `notification_waits.ts`
+  holds it until the selection has another version, and answers 204 when the time ends. `wait`
+  without `version`, or with an empty one, is answered at once. One read of the view serves every
+  waiting request. They are compared 100 ms after the first change of a burst
+  (`subscribeToChanges()`), and when a generation or an erasure dated ahead comes within the hour
+  (`getViewStamp()`). A token holds 10 waiting requests, the server 100; one more is 429
+  `NOTIFICATION_WAIT_LIMIT` with `Retry-After`, and the waiting ones stay. A waiting request whose
+  token was deleted or lost the read flag gets 401 or 403 at its next wake or deadline.
+- **A read-only server** (`[General] readOnly`) answers the five routes that write stored
+  notifications with 409 `NOTIFICATION_READ_ONLY`. Reads, the long poll and the transient routes
+  still work.
+- **A mark holds back a channel.** A notification that is marked or dismissed within the grace
+  time of a channel is not forwarded, so a token that marks what it handled can hold back the
+  `high` notifications of other producers.
+- **What a script and the card see.** The view of an ETAPI notification has
+  `producer: "etapi:<etapiTokenId>"` and `etapiTokenName`, which `getEtapiTokenName()` of
+  `store.ts` looks up at each read: the name in Becca, else in the row of a deleted token, and
+  only as a line of text, cut to 200 characters. commons reads the value with
+  `isEtapiNotificationProducer()` and `getEtapiTokenIdOfProducer()`.
 
 ## WebSocket messages
 
@@ -274,5 +397,6 @@ component reads the store, never the socket.
   loses.
 - **A script's note as the producer is a claim, not a proof.** Page code can send any note in the
   header, as `api.runOnBackend()` can pass any start note. The source tells the reader where a
-  notification came from, so gate nothing on it; the `trilium:` prefix, which no client can
-  produce, is the only producer value that grants anything.
+  notification came from, so gate nothing on it. Two producer values grant something, and no
+  client or script can produce either: the `trilium:` prefix grants the built-in handlers, and
+  `etapi:<etapiTokenId>` grants that token the text of its notifications.

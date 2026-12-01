@@ -224,7 +224,8 @@ export default function ReceiverSettings({ settings, onChange }) {
 ## Budget and rates
 
 - A channel makes at most **30 first attempts an hour**. Built-in producers go first and can use
-  all 30; scripts and clients get at most 10 each and 20 together. Retries do not count.
+  all 30; scripts, clients and ETAPI tokens get at most 10 each and 20 together. Retries do not
+  count.
 - Deliveries over the budget wait (the card counts them as waiting) and expire after their 23
   hours.
 - The routes allow 10 enablings an hour per channel, 10 changes of the settings an hour per
@@ -233,7 +234,8 @@ export default function ReceiverSettings({ settings, onChange }) {
 ## Grace time and marks
 
 - With a grace time above zero, a notification that the user sees or reads in Trilium before the
-  first attempt is skipped as `marked`. Zero sends at once, also what was seen or read.
+  first attempt is skipped as `marked`. Zero sends at once, also what was seen or read. A mark
+  through ETAPI counts the same.
 - **Enabling a channel forwards the recent backlog**: every `high` notification of the last 23
   hours that is still shown gets a delivery. With a grace time above zero the seen and read ones
   end as marked and the unread ones go out, within the budget; with zero, all of them go out.
