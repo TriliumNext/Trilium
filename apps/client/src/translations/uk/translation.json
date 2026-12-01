@@ -1528,7 +1528,9 @@
     "note_is_always_editable": "Нотатку завжди можна редагувати, незалежно від її довжини."
   },
   "note-map": {
-    "button-link-map": "Карта посилань",
+    "button-link-map_one": "Карта посилань",
+    "button-link-map_few": "",
+    "button-link-map_many": "",
     "button-tree-map": "Карта дерева"
   },
   "tree-context-menu": {
