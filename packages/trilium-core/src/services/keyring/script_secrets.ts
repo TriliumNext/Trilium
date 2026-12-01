@@ -387,7 +387,7 @@ function raiseNotApprovedNotice(run: ScriptSecretRun) {
         try {
             getNotificationService().create({
                 id: `trilium:keyring:approval:${run.noteId}`,
-                category: "general",
+                category: "security",
                 type: "standard",
                 attentionLevel: "medium",
                 icon: "bx bx-lock-open-alt",

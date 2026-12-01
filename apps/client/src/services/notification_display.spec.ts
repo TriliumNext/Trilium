@@ -16,7 +16,7 @@ import {
     markBidiControls, openNotification, runNotificationAction
 } from "./notification_display.js";
 import notificationStore, {
-    type ClientTransientHandle, NotificationRequestError
+    type ClientTransientHandle, NotificationRequestError, NotificationView
 } from "./notifications.js";
 import server from "./server.js";
 import toastService from "./toast.js";
@@ -71,6 +71,9 @@ describe("getNotificationText", () => {
             makeNotification("a", { title: undefined, category: "reminder" }), undefined))
             .toEqual({ title: "notifications.category-title.reminder", description: undefined });
         expect(getNotificationText(
+            makeNotification("a", { title: undefined, category: "security" }), undefined))
+            .toMatchObject({ title: "notifications.category-title.security" });
+        expect(getNotificationText(
             makeNotification("a", { title: undefined, category: "softwareUpdate" }), undefined))
             .toMatchObject({ title: "notifications.category-title.softwareUpdate" });
     });
@@ -103,6 +106,8 @@ describe("getNotificationText", () => {
             .toBe("bx bx-star");
         expect(getNotificationIcon(makeNotification("a", { category: "softwareUpdate" })))
             .toBe("bx bx-download");
+        expect(getNotificationIcon(makeNotification("a", { category: "security" })))
+            .toBe("bx bx-shield-quarter");
         expect(hasPlaceToOpen(makeNotification("a", { noteId: "noteAbc1" }))).toBe(true);
         expect(hasPlaceToOpen(makeNotification("a", { link: "#root/noteAbc1" }))).toBe(true);
         expect(hasPlaceToOpen(makeNotification("a"))).toBe(false);
@@ -226,6 +231,26 @@ describe("runNotificationAction", () => {
         await runNotificationAction(notification, action);
         expect(warn).toHaveBeenCalledWith(expect.stringContaining("refused: invalid-input"));
         expect(showError).toHaveBeenCalledTimes(2);
+    });
+
+    it("gives a handler the store's notification, which it cannot change", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.spyOn(toastService, "showError").mockImplementation(() => {});
+        const view = new NotificationView();
+        view.put(makeNotification("held", {
+            handler: "spec:handler", producer: "script:spec0front"
+        }));
+        notificationStore.registerActionHandler("spec:handler", ({ notification }) => {
+            Object.assign(notification, { producer: "script:spec0other" });
+        });
+
+        const held = view.getCurrent("held");
+        if (!held) {
+            throw new Error("The view holds no notification.");
+        }
+        expect(await runNotificationAction(held, action)).toBe(false);
+        expect(error).toHaveBeenCalledWith(expect.any(TypeError));
+        expect(view.getCurrent("held")?.producer).toBe("script:spec0front");
     });
 
     it("opens the place without a handler, and runs no built-in handler of another producer",

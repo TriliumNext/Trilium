@@ -193,6 +193,7 @@ describe("NotificationCard", () => {
         const buttons = buttonsOf(card);
         expect(buttons.map((button) => button.textContent?.trim()))
             .toEqual([ "Snooze", "notifications.action-generic" ]);
+        expect(buttons.every((button) => button.classList.contains("tn-low-profile"))).toBe(true);
         // A handler makes the card itself clickable, for its default action.
         expect(card.querySelector(".notification-card-main")?.getAttribute("role")).toBe("button");
         await act(async () => buttons[0].click());

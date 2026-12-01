@@ -287,6 +287,8 @@
 /src/widgets/note_tree.ts
 /src/widgets/note_types.tsx
 /src/widgets/note_wrapper.ts
+/src/widgets/notifications/BellIcon.css
+/src/widgets/notifications/BellIcon.tsx
 /src/widgets/notifications/NotificationBell.css
 /src/widgets/notifications/NotificationBell.tsx
 /src/widgets/promoted_attribute_cells.ts

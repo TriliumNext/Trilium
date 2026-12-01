@@ -20,7 +20,7 @@ written. An empty text field (`title`, `description`, `protectedTitle`, `protect
 | `noteId` | the charset of an entity ID: `[A-Za-z0-9_]`, 4 to 128 characters | its existence is not checked |
 | `link` | `#`, a note path of entity IDs, then only the parameters below | with `noteId`, the last note of the path must be `noteId` |
 | `tag` | a token | several notifications can share a tag |
-| `category` | `general` (default), `reminder`, `softwareUpdate` | |
+| `category` | `general` (default), `reminder`, `security`, `softwareUpdate` | |
 | `type` | `standard` (default), `persistent` | |
 | `attentionLevel` | `low`, `medium` (default), `high` | |
 | `progress` | a finite number, at most 1 | a negative number shows an indeterminate bar |

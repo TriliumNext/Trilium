@@ -70,7 +70,7 @@ export function raiseLockedNotice({ state, reason }: KeyringStatus, device: Keyr
         try {
             notifications.getNotificationService().create({
                 id: `trilium:keyring:locked:${device}`,
-                category: "general",
+                category: "security",
                 type: "standard",
                 attentionLevel: "high",
                 icon: "bx bx-lock-alt",

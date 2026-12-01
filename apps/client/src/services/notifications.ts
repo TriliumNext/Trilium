@@ -16,11 +16,11 @@ import type {
     WebSocketMessage
 } from "@triliumnext/commons";
 import {
-    NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE, TRANSIENT_NOTIFICATION_REFRESH_MS
+    NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE, NOTIFICATION_SCRIPT_HEADER,
+    TRANSIENT_NOTIFICATION_REFRESH_MS
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import type { EntityChange } from "../server_types.js";
-import options from "./options.js";
 import server from "./server.js";
 import { randomSecret, randomString } from "./utils.js";
 import ws, { logError, subscribeToMessages, subscribeToReconnect } from "./ws.js";
@@ -70,8 +70,19 @@ export class NotificationStore implements NotificationApi {
         : this.counts.value?.unread ?? 0));
     /** The transient notifications of the backend, oldest first. */
     readonly transients = signal<readonly TransientNotification[]>([]);
+    /**
+     * The highest progress of the notifications and the transient ones, or -1 when none has a
+     * progress from 0 to 1.
+     */
+    readonly progress = computed(() => Math.max(-1,
+        ...this.getProgresses().filter((progress) => progress >= 0)));
+    /** Whether a notification or a transient one has an indeterminate (negative) progress. */
+    readonly hasIndeterminateProgress = computed(() =>
+        this.getProgresses().some((progress) => progress < 0));
     /** The handlers of actions by their names, which a component reads to show its buttons. */
     readonly actionHandlers = signal<ReadonlyMap<string, NotificationActionHandler>>(new Map());
+    /** Counts the shakes of the bell in this tab. The bell icon shakes each time it grows. */
+    readonly bellShakes = signal(0);
 
     private view = new NotificationView();
     private load: ActiveLoad | null = null;
@@ -191,6 +202,11 @@ export class NotificationStore implements NotificationApi {
         });
     }
 
+    /** Shakes the bell icon of this tab once. */
+    shakeBell() {
+        this.bellShakes.value++;
+    }
+
     markSeen(notifications: Iterable<TriliumNotification>) {
         this.queueState(notifications, "seen");
     }
@@ -231,9 +247,10 @@ export class NotificationStore implements NotificationApi {
         await this.reload();
     }
 
-    async create(input: NotificationInput) {
+    /** Raises a notification. A script passes its note, which the raise records as its producer. */
+    async create(input: NotificationInput, scriptNoteId?: string) {
         const request = () => server.postWithSilentErrors<NotificationCreateResponse>(
-            "notifications", input);
+            "notifications", input, undefined, getScriptHeaders(scriptNoteId));
         const response = await this.send(request, [ "category-off" ]);
         return response?.notification ?? null;
     }
@@ -274,9 +291,15 @@ export class NotificationStore implements NotificationApi {
         return this.notifications.value.filter((notification) => notification.tag === tag);
     }
 
-    /** Shows a transient notification of this client, and returns its handle at once. */
-    createTransientNotification(input: TransientNotificationInput): TransientNotificationHandle {
-        const handle = new ClientTransientHandle(input, (id) => this.ownTransients.delete(id));
+    /**
+     * Shows a transient notification of this client, and returns its handle at once. A script
+     * passes its note, which the notification records as its producer.
+     */
+    createTransientNotification(
+        input: TransientNotificationInput, scriptNoteId?: string
+    ): TransientNotificationHandle {
+        const handle = new ClientTransientHandle(input, (id) => this.ownTransients.delete(id),
+            scriptNoteId);
         this.ownTransients.set(handle.id, handle);
         return handle;
     }
@@ -468,7 +491,7 @@ export class NotificationStore implements NotificationApi {
             this.transientById.delete(id);
         }
         for (const transient of message.changed) {
-            this.transientById.set(transient.id, transient);
+            this.transientById.set(transient.id, freezeNotification(transient));
         }
         this.transientSeq = message.seq;
         this.publishTransients();
@@ -482,7 +505,8 @@ export class NotificationStore implements NotificationApi {
             return;
         }
 
-        this.transientById = new Map(transients.map((transient) => [ transient.id, transient ]));
+        this.transientById = new Map(transients.map((transient) =>
+            [ transient.id, freezeNotification(transient) ]));
         this.transientSeq = transientSeq;
         this.publishTransients();
         const held = this.heldTransientMessages.splice(0).sort((a, b) => a.seq - b.seq);
@@ -549,10 +573,6 @@ export class NotificationStore implements NotificationApi {
     }
 
     private onAlert(notificationId: string) {
-        if (options.is("notificationsSilent")) {
-            return;
-        }
-
         import("./notification_alerts.js")
             .then(({ showAlert }) => showAlert(notificationId))
             .catch((e: unknown) => reportFailure("alert", e));
@@ -574,12 +594,20 @@ export class NotificationStore implements NotificationApi {
         return this.notifications.value.filter(({ state }) => isCounted(state)).length;
     }
 
+    /** The progress of each notification and transient notification that has one. */
+    private getProgresses() {
+        return [ ...this.notifications.value, ...this.transients.value ]
+            .map(({ progress }) => progress)
+            .filter((progress) => progress !== undefined);
+    }
+
 }
 
 /**
  * The notifications that a client shows, by the rules of the backend's view: of each ID the newest
  * generation, which the entity changes replace, mark and erase. Every change makes a new object, so
- * a component can compare a notification by reference.
+ * a component can compare a notification by reference. Each object is frozen with its actions, so
+ * a handler or a script that holds one cannot change it.
  */
 export class NotificationView {
 
@@ -608,7 +636,7 @@ export class NotificationView {
             this.byNotificationId.delete(current.notificationId);
         }
 
-        this.byNotificationId.set(notification.notificationId, notification);
+        this.keep(notification);
         this.currentById.set(notification.id, notification.notificationId);
     }
 
@@ -633,10 +661,10 @@ export class NotificationView {
 
         if (kind === "sensitive") {
             if (!notification.sensitive) {
-                this.byNotificationId.set(notificationId, withoutPublicText(notification));
+                this.keep(withoutPublicText(notification));
             }
         } else if (STATE_RANK[kind] > STATE_RANK[notification.state]) {
-            this.byNotificationId.set(notificationId, { ...notification, state: kind });
+            this.keep({ ...notification, state: kind });
         }
     }
 
@@ -654,7 +682,7 @@ export class NotificationView {
         if (update.protectedDescription !== undefined) {
             updated.protectedDescription = update.protectedDescription;
         }
-        this.byNotificationId.set(update.notificationId, updated);
+        this.keep(updated);
     }
 
     /**
@@ -679,6 +707,10 @@ export class NotificationView {
     /** The notifications, newest first. */
     toArray() {
         return [ ...this.byNotificationId.values() ].sort(compareNewestFirst);
+    }
+
+    private keep(notification: TriliumNotification) {
+        this.byNotificationId.set(notification.notificationId, freezeNotification(notification));
     }
 
 }
@@ -706,7 +738,12 @@ export class ClientTransientHandle implements TransientNotificationHandle {
     private refreshTimer: ReturnType<typeof setTimeout> | null = null;
     private lastSendMs = -Infinity;
 
-    constructor(input: TransientNotificationInput, private readonly onEnd: (id: string) => void) {
+    /** @param scriptNoteId the note of the script that creates the notification. */
+    constructor(
+        input: TransientNotificationInput,
+        private readonly onEnd: (id: string) => void,
+        private readonly scriptNoteId?: string
+    ) {
         this.input = { ...input };
         this.scheduleSend();
     }
@@ -820,7 +857,7 @@ export class ClientTransientHandle implements TransientNotificationHandle {
     private async put(request: TransientNotificationPutRequest) {
         try {
             await server.put(`notifications/transient/${encodeURIComponent(this.id)}`, request,
-                undefined, SILENT_REFUSALS);
+                undefined, { ...SILENT_REFUSALS, headers: getScriptHeaders(this.scriptNoteId) });
             this.isCreated = true;
         } catch (e) {
             reportFailure("transient", e);
@@ -910,6 +947,23 @@ function withoutPublicText(notification: TriliumNotification): TriliumNotificati
             (icon === undefined ? { id, caption: "" } : { id, caption: "", icon }));
     }
     return hidden;
+}
+
+/** Freezes a notification and its actions, so that a handler or a script cannot change them. */
+function freezeNotification<T extends TriliumNotification | TransientNotification>(
+    notification: T
+): T {
+    for (const action of notification.actions ?? []) {
+        Object.freeze(action);
+    }
+    Object.freeze(notification.actions);
+    Object.freeze(notification);
+    return notification;
+}
+
+/** The header that names the note of the frontend script behind a request, when one sends it. */
+function getScriptHeaders(scriptNoteId: string | undefined) {
+    return scriptNoteId === undefined ? undefined : { [NOTIFICATION_SCRIPT_HEADER]: scriptNoteId };
 }
 
 function toRef({ id, raisedAt }: TriliumNotification): NotificationRef {

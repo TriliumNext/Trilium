@@ -100,7 +100,7 @@ describe("api.secrets of a run", () => {
         expect(create).toHaveBeenCalledTimes(1);
         expect(create).toHaveBeenNthCalledWith(1, expect.objectContaining({
             id: `trilium:keyring:approval:${waiting.noteId}`,
-            category: "general",
+            category: "security",
             attentionLevel: "medium",
             title: "A script needs approval to use its secrets",
             description: expect.stringContaining("isn't approved on the server."),

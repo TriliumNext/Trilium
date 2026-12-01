@@ -1,16 +1,17 @@
 import "./NotificationBell.css";
 
-import clsx from "clsx";
 import { useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { LaunchBarDropdownButton, type LauncherNoteProps } from "../launch_bar/launch_bar_widgets";
 import { Badge } from "../react/Badge";
 import { type DropdownHandle, DropdownPanel } from "../react/Dropdown";
-import { useNotificationCount, useTransientNotifications } from "../react/hooks/notifications";
+import {
+    useBellShakes, useNotificationCount, useNotificationProgress
+} from "../react/hooks/notifications";
 import { useTriliumOptionBool } from "../react/hooks/options";
-import Icon from "../react/Icon";
 import { preloadLazyModule } from "../react/LazyComponent";
+import BellIcon from "./BellIcon";
 
 const loadPanel = () => import("./NotificationPanel");
 const preloadPanel = () => preloadLazyModule(loadPanel);
@@ -19,9 +20,8 @@ const PRELOAD_PANEL_PROPS = { onPointerEnter: preloadPanel, onFocus: preloadPane
 const MAX_SHOWN_COUNT = 99;
 
 /**
- * The bell of the tab bar. Its badge counts the pending notifications, a dot without a number shows
- * that unread ones remain, and a turning ring that operations with transient notifications run.
- * The panel loads when it first opens.
+ * The bell of the tab bar. Its badge counts the pending notifications, and a dot without a number
+ * shows that unread ones remain. The panel loads when it first opens.
  */
 export default function NotificationBell() {
     const bell = useBell();
@@ -30,16 +30,12 @@ export default function NotificationBell() {
         <DropdownPanel
             {...bell.dropdownProps}
             className="notification-bell"
-            buttonClassName={clsx(
-                "toggle-button notification-bell-button",
-                bell.iconClass,
-                bell.isActive && "is-active"
-            )}
+            buttonClassName="toggle-button notification-bell-button"
             iconAction
             noSelectButtonStyle
             hideToggleArrow
             placement="bottom-end"
-            text={bell.marks}
+            text={<>{bell.icon}{bell.marks}</>}
         >
             {bell.panel}
         </DropdownPanel>
@@ -60,7 +56,7 @@ export function NotificationLauncher({ launcherNote }: LauncherNoteProps) {
             launcherNote={launcherNote}
             text={(
                 <span className="notification-bell-glyph">
-                    <Icon icon={bell.iconClass} />
+                    {bell.icon}
                     {bell.marks}
                 </span>
             )}
@@ -73,7 +69,8 @@ export function NotificationLauncher({ launcherNote }: LauncherNoteProps) {
 /** The state that both bells show, and the props of the dropdown that opens their panel. */
 function useBell() {
     const { pending, unread } = useNotificationCount();
-    const isActive = useTransientNotifications().length > 0;
+    const { progress, hasIndeterminateProgress } = useNotificationProgress();
+    const shakes = useBellShakes();
     const [ isSilent ] = useTriliumOptionBool("notificationsSilent");
     const dropdownRef = useRef<DropdownHandle>(null);
     const [ panel, setPanel ] = useState<Awaited<ReturnType<typeof loadPanel>>>();
@@ -82,12 +79,15 @@ function useBell() {
         : t("notifications.title");
 
     return {
-        iconClass: isSilent ? "bx bx-bell-off" : "bx bx-bell",
-        isActive,
-        marks: <>
-            <BellMark pending={pending} unread={unread} />
-            {isActive && <span className="notification-bell-activity" />}
-        </>,
+        icon: (
+            <BellIcon
+                silent={isSilent}
+                progress={progress}
+                hasIndeterminateProgress={hasIndeterminateProgress}
+                shakes={shakes}
+            />
+        ),
+        marks: <BellMark pending={pending} unread={unread} />,
         panel: panel && <panel.default dropdownRef={dropdownRef} />,
         dropdownProps: {
             title: label,

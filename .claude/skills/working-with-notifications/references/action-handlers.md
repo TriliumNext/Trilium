@@ -50,6 +50,10 @@ api.notifications.registerActionHandler("tasks:reminder", async ({ action, notif
 - `notification` is the notification as this window's store has it (`TriliumNotification`), or a
   transient one, whose `type` is `"transient"`.
 
+Both are frozen, the notification with its actions: a write throws a `TypeError`, so a handler
+cannot change what the window shows, its `producer` included. To change the notification, return
+`{ update }`, which changes its text and buttons, never its producer.
+
 **With a handler, the default action is the handler's.** A click on the card no longer opens the
 note or the link; the handler decides, for example with `api.activateNote(notification.noteId)`.
 Without a handler, a click opens the link, or the note, in a tab that shows it or a new one, and

@@ -1335,7 +1335,7 @@ What a notification channel script receives as `api.notification`. A sensitive n
 | `key` | `string`  <br>The delivery key, the same for every attempt of a delivery: a receiver drops a repeat. |
 | `title` | `string` |
 | `description`  <br>_optional_ | `string` |
-| `category` | `"general" \| "reminder" \| "softwareUpdate"` |
+| `category` | `"general" \| "reminder" \| "security" \| "softwareUpdate"` |
 | `attentionLevel` | `"low" \| "medium" \| "high"` |
 | `raisedAt` | `string` |
 | `noteId`  <br>_optional_ | `string` |
@@ -1441,7 +1441,7 @@ Every text is plain text: no HTML is rendered from it. `id` and `tag` are stored
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
 | `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
-| `category`  <br>_optional_ | `"general" \| "reminder" \| "softwareUpdate"`  <br>`general` by default. The user can turn a category off, and then nothing is stored. |
+| `category`  <br>_optional_ | `"general" \| "reminder" \| "security" \| "softwareUpdate"`  <br>`general` by default. The user can turn a category off, and then nothing is stored. |
 | `type`  <br>_optional_ | `"standard" \| "persistent"`  <br>`standard` by default. A `persistent` notification leaves only when its handler dismisses it, or when the user confirms "Dismiss anyway". |
 | `attentionLevel`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>`medium` by default. A fresh `medium` or `high` notification shows a toast and plays a sound; the toast of a `high` one stays until it is closed. A `low` one only counts in the bell. |
 | `progress`  <br>_optional_ | `number`  <br>From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to transient notifications: each change of a stored notification syncs to every device. |
@@ -1475,7 +1475,7 @@ A stored notification, as `api.notifications` gives it.
 | `raisedAt` | `string`  <br>When the event happened, in UTC, as `YYYY-MM-DD HH:mm:ss.SSSZ`, at most an hour ahead. Without it, the current time. |
 | `updatedAt` | `string` |
 | `revision` | `string`  <br>Changes whenever the stored text changes. `update()` with a notification compares it. |
-| `category` | `"general" \| "reminder" \| "softwareUpdate"`  <br>`general` by default. The user can turn a category off, and then nothing is stored. |
+| `category` | `"general" \| "reminder" \| "security" \| "softwareUpdate"`  <br>`general` by default. The user can turn a category off, and then nothing is stored. |
 | `type` | `"standard" \| "persistent"`  <br>`standard` by default. A `persistent` notification leaves only when its handler dismisses it, or when the user confirms "Dismiss anyway". |
 | `attentionLevel` | `"low" \| "medium" \| "high"`  <br>`medium` by default. A fresh `medium` or `high` notification shows a toast and plays a sound; the toast of a `high` one stays until it is closed. A `low` one only counts in the bell. |
 | `state` | `"pending" \| "seen" \| "read"` |

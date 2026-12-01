@@ -6,7 +6,9 @@
  */
 
 /** The categories of a notification. The settings page turns each one on or off. */
-export const NOTIFICATION_CATEGORIES = [ "general", "reminder", "softwareUpdate" ] as const;
+export const NOTIFICATION_CATEGORIES = [
+    "general", "reminder", "security", "softwareUpdate"
+] as const;
 export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
 
 /** A persistent notification is dismissed only by its handler, or by "Dismiss anyway". */
@@ -197,6 +199,8 @@ export interface FrontendNotificationApi extends NotificationApi {
 
 /** The prefix of the IDs, handlers, tags and producers that only built-in producers use. */
 export const BUILT_IN_NOTIFICATION_PREFIX = "trilium:";
+/** The request header that names the note of the frontend script that sends the request. */
+export const NOTIFICATION_SCRIPT_HEADER = "trilium-script-note-id";
 /** The number of notifications in a page of `GET /api/notifications`. */
 export const NOTIFICATION_PAGE_SIZE = 200;
 /** The most refs that one request of the state or dismiss route takes. */
@@ -400,6 +404,28 @@ export interface NotificationDismissResponse {
 /** Whether a `producer` value names a built-in producer. */
 export function isBuiltInNotificationProducer(producer: string) {
     return producer.startsWith(BUILT_IN_NOTIFICATION_PREFIX);
+}
+
+/** A note as `getScriptSourceNoteId()` reads it. The notes of the client and of the backend fit. */
+export interface ScriptSourceNote {
+    noteId: string;
+    type: string;
+    getRelations(name: string): { value: string }[];
+}
+
+/**
+ * The note that names a script as the producer of its notifications: the render note that runs the
+ * script, or else the script's start note. A render note runs the script when one of its
+ * `~renderNote` relations points to the start note.
+ *
+ * @param origin the note that the script runs for, such as the render note that shows it.
+ */
+export function getScriptSourceNoteId(startNoteId: string, origin: ScriptSourceNote | null) {
+    if (origin?.type === "render"
+        && origin.getRelations("renderNote").some(({ value }) => value === startNoteId)) {
+        return origin.noteId;
+    }
+    return startNoteId;
 }
 
 /** The state of a generation from its marks: the higher of seen and read. */

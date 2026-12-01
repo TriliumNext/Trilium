@@ -10,7 +10,7 @@ An email channel sends each notification as a plain text email, through the mail
 A webhook sends each notification to a web address. Many push services accept them, for example ntfy and Pushover.
 
 1.  Go to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Notifications_ and find the _Channels_ card. If you use a sync server, open Trilium on the server in a browser and set up the webhook there: only the server keeps the address of a webhook.
-2.  Press <span class="tn-icon bx bx-git-repo-forked bx-rotate-90"></span> _Add webhook..._ and enter a _Channel title_.
+2.  Press <span class="tn-icon bx bx-broadcast"></span> _Add webhook..._ and enter a _Channel title_.
 3.  Under _Body template_, press _ntfy_, _Pushover_ or _Generic JSON_ to start from a template, or leave it empty to send the notification as JSON. The buttons show while the template is empty. See _Writing a body template_ below.
 4.  Under _Address_, enter the _URL_ of the service. Put access tokens and other credentials in _Headers_ or _Secret values_, never in the template: the template syncs to all your devices, while the address and its credentials stay in the <a class="reference-link" href="../../Advanced%20Usage/Keyring.md">Keyring</a> of the device where you enter them.
 5.  Press _Save_.
@@ -57,7 +57,7 @@ After the database is restored from a backup, moved, or rolled back, Trilium pau
 
 A script channel is a JavaScript note that forwards notifications in its own way.
 
-*   To create one, create a <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> note of the type _JavaScript (Trilium backend)_ or _JavaScript (Trilium frontend)_, and add the `#notificationChannel` [label](../../Advanced%20Usage/Attributes/Labels.md) to it. It appears in the _Channels_ card as _Found, not enabled_.
+*   To create one, create a <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> note of the type _JavaScript (Trilium backend)_ or _JavaScript (Trilium frontend)_, and add the `#notificationChannel` [label](../../Advanced%20Usage/Attributes/Labels.md) to it.
 *   To enable it, turn on its switch. The dialog shows everything the channel will run, so you can check it before you press _Enable_.
 *   If the script or the labels of its note change later, the channel stops and shows _Changed since it was enabled_. Press _Review..._ to see what changed and enable it again.
 *   A backend script runs only where backend scripts are enabled (see <a class="reference-link" href="../../Scripting/Security.md">Security</a>). A frontend script forwards only while a Trilium window is open.
@@ -72,7 +72,7 @@ The body template is the JSON that the webhook sends. Placeholders in its text v
 | --- | --- |
 | `{{title}}` | The title. |
 | `{{description}}` | The description. |
-| `{{category}}` | The category: `general`, `reminder` or `softwareUpdate`. |
+| `{{category}}` | The category: `general`, `reminder`, `security` or `softwareUpdate`. |
 | `{{attentionLevel}}` | The priority, `high`. |
 | `{{raisedAt}}` | The time of the notification, in UTC. |
 | `{{noteId}}` | The ID of the note the notification is about. |

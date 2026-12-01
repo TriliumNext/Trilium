@@ -16,7 +16,7 @@ await api.notifications.create({
 });
 ```
 
-The bell counts the notification as new. Open the bell to find it at the top of the list, marked as coming from a frontend script. Unless _Silent_ is on, a toast shows it too.
+The bell counts the notification as new. Open the bell to find it at the top of the list, marked as coming from your script, with a link to the script's note. Unless _Silent_ is on, a toast shows it too.
 
 ### Step 2: Point to a note and add buttons
 
@@ -78,7 +78,7 @@ The notification now shows _Write now_ and _Skip today_. Clicking the notificati
 The handler receives an object with two fields:
 
 *   `action` is the button that was pressed, with its `id`, or `null` for a click on the notification itself.
-*   `notification` is the notification, with all its fields.
+*   `notification` is the notification, with all its fields. It is read-only: to change the notification, return `{ update: … }`.
 
 Once a handler is registered, a click on the notification no longer opens its note by itself: the handler decides, as the `action === null` branch shows. What the handler returns decides what happens to the notification:
 
@@ -112,7 +112,7 @@ try {
 }
 ```
 
-A card with a progress bar appears at the top of the list, and a small circle spins on the bell. The card disappears after four steps, and no toast shows.
+A card with a progress bar appears at the top of the list. The card disappears after four steps, and no toast shows.
 
 This is a transient notification: it shows an operation while it runs, and it is never stored or synced. `createTransientNotification()` returns its handle at once, without `await`. Call `dismiss()` in `finally`, so that the card goes away even when the work fails.
 
@@ -126,7 +126,7 @@ This is a transient notification: it shows an operation while it runs, and it is
 | `noteId` | The note the notification is about. A click opens it. |
 | `link` | A place inside a note, as an internal link such as `#root/abc123?block=xyz`. Use it instead of `noteId`. |
 | `attentionLevel` | `low`, `medium` (the default) or `high`. |
-| `category` | `general` (the default), `reminder` or `softwareUpdate`. The user can turn off each category. |
+| `category` | `general` (the default), `reminder`, `security` or `softwareUpdate`. The user can turn off each category. |
 | `type` | `standard` (the default) or `persistent`, which stays until its handler removes it. |
 | `actions` | Up to five buttons, each with an `id`, a `caption` and an optional `icon`. |
 | `handler` | The name of the handler that runs the buttons. |
@@ -167,6 +167,7 @@ await api.notifications.dismiss("export-status");
 ```
 
 *   `update()` changes only the fields you pass. An empty string clears a text, as in `{ description: "" }`. It resolves to `null` when no notification has that ID.
+*   A notification always names the script that raised it, even after another script updates it. For a script that a <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> runs, it names the render note instead, and its link opens the render note.
 *   `getById(id)` returns the notification, or `null`.
 *   `getByTag(tag)` returns every notification with that `tag`, newest first. Several notifications can share a tag.
 

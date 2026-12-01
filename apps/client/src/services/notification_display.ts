@@ -27,6 +27,7 @@ export type ShownNotification = TriliumNotification | TransientNotification;
 const CATEGORY_ICONS: Record<NotificationCategory, string> = {
     general: "bx bx-bell",
     reminder: "bx bx-alarm",
+    security: "bx bx-shield-quarter",
     softwareUpdate: "bx bx-download"
 };
 /** The bidirectional formatting characters, which a card and a toast show as code points. */
@@ -84,6 +85,8 @@ function getCategoryTitle(category: NotificationCategory) {
     switch (category) {
         case "reminder":
             return t("notifications.category-title.reminder");
+        case "security":
+            return t("notifications.category-title.security");
         case "softwareUpdate":
             return t("notifications.category-title.softwareUpdate");
         default:

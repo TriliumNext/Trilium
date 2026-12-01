@@ -25,7 +25,7 @@ To remove one anyway, right-click it, select <span class="tn-icon bx bx-x-circle
 
 ## Operations in progress
 
-An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. While it runs, a small circle spins on the bell. These notifications show no toast, and they disappear when the operation ends.
+An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. These notifications show no toast, and they disappear when the operation ends. Until then, the bell fills up from the bottom as the operation progresses. While an operation can't tell how far along it is, a highlight runs around the bell's outline.
 
 ## Toasts and sound
 
@@ -35,9 +35,9 @@ New notifications can also pop up as a toast, with a sound:
 *   High-priority notifications show a toast with no timer. Close the toast or mark the notification as read to clear it. Enabled channels can also forward these notifications; see <a class="reference-link" href="Notifications/Notification%20channels.md">Notification channels</a>.
 *   Low-priority notifications only appear in the bell.
 
-Clicking a toast works like clicking the notification in the list. The sound plays unless you turn off _Sound alerts_ in the settings.
+Clicking a toast works like clicking the notification in the list. The sound plays unless you turn off _Sound alerts_ in the settings, and the bell shakes as it plays.
 
-To pause toasts and sounds, turn on _Silent_ at the top of the list. Notifications still appear in the bell, which shows <span class="tn-icon bx bx-bell-off"></span> while _Silent_ is on. _Silent_ doesn't sync: browsers connected to the same server share it, and a desktop app has its own.
+To pause toasts and sounds, turn on _Silent_ at the top of the list. Notifications still appear in the bell, which shows <span class="tn-icon bx bx-bell-off"></span> while _Silent_ is on and shakes in place of the sound. _Silent_ doesn't sync: browsers connected to the same server share it, and a desktop app has its own.
 
 ## Configuration
 
@@ -45,14 +45,14 @@ To change the notification settings, go to <a class="reference-link" href="UI%20
 
 ### Sound
 
-_Sound alerts_ plays a sound with each toast. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
+_Sound alerts_ plays a sound with each toast and shakes the bell. To hear the sound, press the <span class="tn-icon bx bx-bell"></span> button next to the switch. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
 
 ### Categories
 
-_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back.
+_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_, _Security_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back.
 
 > [!WARNING]
-> _General_ includes Trilium's security notices, such as a warning about wrong codes for the second factor. Turning it off drops these notices too.
+> _Security_ holds Trilium's security notices, such as a warning about wrong codes for the second factor or about a notification channel with a new destination. Turning it off drops these notices.
 
 ### Channels
 
@@ -68,4 +68,4 @@ Notifications sync between your devices. A notification you read or remove on on
 
 ## Notifications from scripts
 
-Scripts can raise notifications, give them buttons and show the progress of their work. See <a class="reference-link" href="../Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>.
+Scripts can raise notifications, give them buttons and show the progress of their work. Such a notification names the script that raised it, with a link to the script's note, or to the <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> that runs the script. See <a class="reference-link" href="../Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>.

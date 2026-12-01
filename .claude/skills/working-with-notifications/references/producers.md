@@ -1,21 +1,28 @@
 # Producers: who raises, and through which API
 
 Every raise names a producer. It is stored in the `producer` column, and the card shows it as the
-source of the notification.
+source of the notification. Only the raise writes it: an update, a handler's result, a raise of
+the same generation and the replacement of a transient notification keep it, and the client store
+freezes what it holds. A later raise of the same `id` is a new generation with its own producer.
 
-| | Built in | Script | Client |
+A script is named by its start note, or by the render note that runs it: `getScriptSourceNoteId()`
+of commons takes the render note when its `~renderNote` points to the start note, which both
+script APIs pass as `originEntity`. The card's link then opens the render note.
+
+| | Built in | Backend script | Frontend script, client |
 | --- | --- | --- | --- |
-| `producer` value | `trilium:<area>` | `script:<noteId>` of the start note | `client` |
+| `producer` value | `trilium:<area>` | `script:<noteId>` of the start note or the render note | `script:<noteId>` of the start note or the render note; `client` for a request that names no script |
 | IDs, tags, handlers starting with `trilium:` | allowed | `reserved-name` | `reserved-name` |
 | Raises and updates in a minute | 30; then raises are queued, updates still apply | 30, then `budget` | 30 per session, then `budget` |
 | All producers that are not built in, in a minute | not counted | 120 together | 120 together |
 | Raises and updates in a day | not counted | 500, then `daily-budget` | 500 per session |
 | Stored notifications at which a new raise is `full` | 1,000 | 800 | 800 |
 | Runs a client handler named `trilium:…` | yes | no | no |
-| Share of a channel's 30 sends an hour | first, up to 30 | 10 each, 20 together | 10, within the 20 |
+| Share of a channel's 30 sends an hour | first, up to 30 | 10 each, 20 together | 10 each, within the 20 |
 
 The budgets live in the memory of the service, so a restart resets them. The panel lists the
-producers that reached their daily budget (`counts.dailyBudgetReached`).
+producers that reached their daily budget (`counts.dailyBudgetReached`). A client's budget is its
+session's, whichever script it names, so the panel lists it as `client`.
 
 ## Built-in features in core
 
@@ -91,16 +98,18 @@ export function raiseReminder(note: BNote, dueMs: number) {
   refused for its budget. `dismissById(id)` erases the current generation. `dismiss(refs, reason)`
   returns `{ refused }`. `getById(id)`, `getByTag(tag)`. `putTransient()` and `dismissTransient()`
   are in [transient-notifications.md](transient-notifications.md).
-- **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `high`, with a
-  link to the sign-in settings) and `raiseChannelNotice()` (producer `trilium:notifications`,
-  `medium`) in `services/notifications/index.ts`.
+- **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `security`,
+  `high`, with a link to the sign-in settings) and `raiseChannelNotice()` (producer
+  `trilium:notifications`, `medium`, `general` unless the `ChannelNotice` names a category) in
+  `services/notifications/index.ts`.
 
 ## Backend scripts
 
 `api.notifications` of a backend script is `createScriptNotificationApi()` of
 `services/notifications/script_api.ts`, with the start note as the producer
-(`script:<startNote.noteId>`). A function that a frontend script runs with `api.runOnBackend()`
-therefore counts as the frontend script's note, under the budgets of a script.
+(`script:<startNote.noteId>`), or the render note that runs the script. A function that a frontend
+script runs with `api.runOnBackend()` therefore counts as the frontend script's note, or its
+render note, under the budgets of a script.
 
 ```js
 api.notifications.create({
@@ -137,12 +146,18 @@ api.notifications.create({
 
 ## Frontend scripts
 
-`api.notifications` of a frontend script is `scriptNotifications` in
-`apps/client/src/services/frontend_script_api.ts`: the client store behind the REST routes, with
-the producer `client`.
+`api.notifications` of a frontend script is `createScriptNotifications()` in
+`apps/client/src/services/frontend_script_api.ts`: the client store behind the REST routes, bound
+to the start note, or to the render note that runs the script. A raise and a transient
+notification send that note in the header
+`trilium-script-note-id` (`NOTIFICATION_SCRIPT_HEADER`), and the backend records
+`script:<noteId>`, as for a backend script.
 
-- Every client is the producer `client`, and each session has budgets of its own: 30 a minute and
-  500 a day. All of them draw from the 120 a minute of the producers that are not built in.
+- **The budgets are the session's**, whichever note a raise names: 30 a minute and 500 a day per
+  session. All of them draw from the 120 a minute of the producers that are not built in.
+- **The notifications that `getById()`, `getByTag()` and a handler's `notification` give are
+  frozen** with their actions: they are the store's own objects, and a write throws a `TypeError`.
+  Change a notification with `update()`.
 - **`await create()` resolves once the store holds the notification**: the store waits for the
   entity changes of the write, so a `getById()` right after finds it. It resolves to `null` for a
   category that is off, an erased generation and a late one.
@@ -170,7 +185,9 @@ import { useNotificationCount, useNotifications } from "./react/hooks/notificati
 - The store module loads at startup. The store starts after the tabs load, loads the view in pages
   of 200 and follows the entity changes that `froca_updater.ts` hands it.
 - Signals: `notifications` (newest first), `counts`, `isLoaded`, `pendingCount`, `unreadCount`,
-  `transients`, `actionHandlers`. Hooks: `useNotifications()`, `useNotificationCount()`,
+  `transients`, `progress` (the highest progress from 0 to 1 of the stored and transient
+  notifications, or -1), `hasIndeterminateProgress`, `actionHandlers`. Hooks:
+  `useNotifications()`, `useNotificationCount()`, `useNotificationProgress()`,
   `useTransientNotifications()`, `useNotificationActionHandler(name)`.
 - Beyond `NotificationApi`: `markSeen()` and `markRead()` (the view shows the mark at once, the
   requests go out after 500 ms, and a failure reloads the view), `markAllAsRead()`, `clearAll()`
@@ -182,9 +199,10 @@ import { useNotificationCount, useNotifications } from "./react/hooks/notificati
 - `notification_display.ts`, `notification_alerts.ts` and `notification_channels.ts` load on first
   use. A static import of one of them from a module that loads at startup adds requests that
   `pnpm dev:check-startup` reports (measure-startup-requests skill); import them with `import()`.
-- **Client code raises as `client`.** It cannot use `trilium:` IDs, and its notifications never
-  run a built-in handler. When the user starts a built-in feature in the client, the feature's own
-  route raises its notifications in core.
+- **Client code raises as `client`**, unless it passes the note of the script that calls it:
+  `create(input, scriptNoteId)` and `createTransientNotification(input, scriptNoteId)`. It cannot
+  use `trilium:` IDs, and its notifications never run a built-in handler. When the user starts a
+  built-in feature in the client, the feature's own route raises its notifications in core.
 - A built-in handler registers on the store itself; the store does not check the prefix, the
   script API does ([action-handlers.md](action-handlers.md)).
 - For a request of your own to a notification route, pass `SILENT_REFUSALS` (exported by the store
@@ -209,6 +227,12 @@ database has opened. There is no ETAPI endpoint for notifications.
 | `POST notifications/dismiss` | `{ refs, reason }`, `reason` is `user`, `handler` or `force` | `{ refused }` |
 | `PUT notifications/transient/:id` | `{ notification, token? }` | `{ token }` |
 | `DELETE notifications/transient/:id` | `{ token }` | 204 |
+
+A request can name the note of the frontend script that sends it in the header
+`trilium-script-note-id`. A raise and a new transient notification record it as
+`script:<noteId>`, and the budgets stay the session's. A note ID whose `script:<noteId>` is longer
+than 100 characters is recorded as `client`, and a value that is not a note ID is refused with
+`invalid-input`.
 
 `refs` holds at most 500 `{ id, raisedAt }` pairs. The channel routes are in
 `routes/api/notification_channels.ts`; [built-in-channel-types.md](built-in-channel-types.md) lists
@@ -238,7 +262,12 @@ component reads the store, never the socket.
 - **Several sessions of one user** (two browsers) each have their own client budget, but share the
   120 a minute.
 - **A built-in raise in a category that is off** is dropped like any other. No category is exempt:
-  turning _General_ off drops Trilium's security notices too. Pick the category whose switch the
-  user would expect to silence the feature.
+  turning _Security_ off drops Trilium's security notices. Pick the category whose switch the
+  user would expect to silence the feature: `security` for a notice about the sign-in, secrets,
+  or a change that the user might not have made, such as the `replaced` notice of a channel.
 - **A built-in producer over its budget never throws**: the raise waits in a queue that a restart
   loses.
+- **A script's note as the producer is a claim, not a proof.** Page code can send any note in the
+  header, as `api.runOnBackend()` can pass any start note. The source tells the reader where a
+  notification came from, so gate nothing on it; the `trilium:` prefix, which no client can
+  produce, is the only producer value that grants anything.

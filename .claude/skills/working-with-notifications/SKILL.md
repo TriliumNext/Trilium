@@ -28,10 +28,10 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | generation | One raise of an `id` at one `raisedAt`. Its key is `notificationId`. The view shows the newest generation of each `id`. |
 | `state` | `pending`, then `seen`, then `read`. A mark is written once and never goes back. |
 | `type` | `standard`, or `persistent`: _Remove_ and _Clear all_ leave it; its handler, the API's `dismiss()`, _Dismiss anyway_ and deleting its note remove it. |
-| `attentionLevel` | `low` counts on the bell. `medium` adds a 10-second toast and a sound. `high` adds a toast that stays, and channels forward it. |
-| `category` | `general`, `reminder` or `softwareUpdate`. A raise in a category that the user turned off stores nothing. |
+| `attentionLevel` | `low` counts on the bell. `medium` adds a 10-second toast, and a sound with a shake of the bell. `high` adds a toast that stays, and channels forward it. |
+| `category` | `general`, `reminder`, `security` or `softwareUpdate`. A raise in a category that the user turned off stores nothing. |
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
-| producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` or `client`. It decides the budgets, the reserved names and the built-in handlers. |
+| producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), or `client`. Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names and the built-in handlers. |
 | transient | A progress card of one backend. Never stored, never synced. |
 | channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 
@@ -116,7 +116,8 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
     again: the content, title or attributes of its note or of any child note that the bundle
     includes.
 12. **The `trilium:` prefix belongs to built-in producers** (IDs, tags, handlers). Client code
-    raises as `client`, so a built-in feature raises its notifications in core.
+    raises as `client`, or as the note of the script that calls it, never as a built-in
+    producer, so a built-in feature raises its notifications in core.
 13. **At 800 stored notifications, an instance takes nothing new from scripts and clients** (from
     built-in producers at 1,000), not even the replacement of an existing `id`. Persistent
     notifications are never trimmed, so they fill it.

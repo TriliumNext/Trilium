@@ -29,8 +29,8 @@ the open windows of every device. The rules are in
 1. Create a code note: _JavaScript (Trilium backend)_ (`application/javascript;env=backend`) for a
    backend channel, _JavaScript (Trilium frontend)_ or JSX (`text/jsx`) for a frontend one.
 2. Give it the **owned** label `#notificationChannel`; an inherited one does not count. The
-   channels card in _Options → Notifications_ lists it as _Found, not enabled_, under the note's
-   title and icon.
+   channels card in _Options → Notifications_ lists it under the note's title and icon, with its
+   switch off.
 3. Optionally, give it owned labels as settings, and a `~configWidget` relation to a settings
    widget (see below).
 4. The user turns its switch on. The dialog shows the whole bundle as text, with its attributes,
@@ -58,7 +58,7 @@ dropped; an HTML child adds markup only.
 | `key` | the delivery key, see _Duplicates_ below |
 | `title` | always text: the notification's title, else its note's title (not for a sensitive notification or a protected note), else a generic title of the category, in the language of the instance that forwards |
 | `description` | absent when empty |
-| `category` | `general`, `reminder` or `softwareUpdate` |
+| `category` | `general`, `reminder`, `security` or `softwareUpdate` |
 | `attentionLevel` | `high` |
 | `raisedAt` | `YYYY-MM-DD HH:mm:ss.SSSZ` |
 | `noteId` | the notification's `noteId`; absent for a sensitive notification, and for one with only a `link` |

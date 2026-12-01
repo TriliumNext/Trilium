@@ -705,8 +705,9 @@ describe("notifications", () => {
         notificationStore.actionHandlers.value = new Map();
     });
 
-    it("passes the API on to the notification store", async () => {
-        const api = makeApi();
+    it("passes the API on to the store, naming the start note as the producer", async () => {
+        const startNote = buildNote({ title: "Start" });
+        const api = makeApi({ startNote });
         const created = { id: "spec" } as never;
         const handle = { id: "handle" } as never;
         const create = vi.spyOn(notificationStore, "create").mockResolvedValue(created);
@@ -718,7 +719,7 @@ describe("notifications", () => {
             .mockReturnValue(handle);
 
         expect(await api.notifications.create({ title: "T" })).toBe(created);
-        expect(create).toHaveBeenCalledWith({ title: "T" });
+        expect(create).toHaveBeenCalledWith({ title: "T" }, startNote.noteId);
         expect(await api.notifications.update("spec", { title: "U" })).toBeNull();
         expect(update).toHaveBeenCalledWith("spec", { title: "U" });
         await api.notifications.dismiss({ id: "spec", raisedAt: "2026-11-27 10:00:00.000Z" });
@@ -728,7 +729,32 @@ describe("notifications", () => {
         expect(getById).toHaveBeenCalledWith("spec");
         expect(getByTag).toHaveBeenCalledWith("tag");
         expect(api.notifications.createTransientNotification({ title: "Run" })).toBe(handle);
-        expect(createTransient).toHaveBeenCalledWith({ title: "Run" });
+        expect(createTransient).toHaveBeenCalledWith({ title: "Run" }, startNote.noteId);
+    });
+
+    it("names the render note that runs the script instead of the script's note", async () => {
+        const startNote = buildNote({ title: "Dashboard script" });
+        const renderNote = buildNote({
+            "title": "Dashboard", "type": "render", "~renderNote": startNote.noteId
+        });
+        const otherRenderNote = buildNote({
+            "title": "Other", "type": "render", "~renderNote": "spec0elsewhere"
+        });
+        const create = vi.spyOn(notificationStore, "create").mockResolvedValue(null);
+        const createTransient = vi.spyOn(notificationStore, "createTransientNotification")
+            .mockReturnValue({ id: "handle" } as never);
+
+        const rendered = makeApi({ startNote, originEntity: renderNote });
+        await rendered.notifications.create({ title: "Rendered" });
+        rendered.notifications.createTransientNotification({ title: "Run" });
+        await makeApi({ startNote, originEntity: otherRenderNote })
+            .notifications.create({ title: "Elsewhere" });
+
+        expect(create.mock.calls).toEqual([
+            [ { title: "Rendered" }, renderNote.noteId ],
+            [ { title: "Elsewhere" }, startNote.noteId ]
+        ]);
+        expect(createTransient).toHaveBeenCalledWith({ title: "Run" }, renderNote.noteId);
     });
 
     it("registers handlers, but none under a built-in name or one no notification can give", () => {

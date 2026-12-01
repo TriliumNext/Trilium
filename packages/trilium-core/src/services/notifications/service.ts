@@ -47,6 +47,7 @@ import {
     getNotificationId,
     getReferencedNoteId,
     getTimeOfNotificationId,
+    isNoteId,
     isNotificationId,
     isReservedName,
     isShownRow,
@@ -73,11 +74,14 @@ import TransientNotifications from "./transients.js";
 
 export type NotificationStore = typeof storeModule;
 
-/** Who raises: a built-in feature by its name, a script by its note, or a client by its session. */
+/**
+ * Who raises: a built-in feature by its name, a backend script by its note, or a client by its
+ * session, with the note of the frontend script that sends the request.
+ */
 export type NotificationProducer =
     | { kind: "built-in"; name: string }
     | { kind: "script"; noteId: string }
-    | { kind: "client"; sessionId?: string };
+    | { kind: "client"; sessionId?: string; scriptNoteId?: string };
 
 export interface NotificationTransport {
     /** Sends a message to every client of this backend. */
@@ -190,8 +194,8 @@ export default class NotificationService {
             return { outcome: "queued", notification: null };
         }
         if (budgetCode) {
-            this.report(`dropped:${getProducerName(producer)}`, budgetCode,
-                `Dropped notifications of ${getProducerName(producer)} over its budget.`,
+            this.report(`dropped:${getBudgetName(producer)}`, budgetCode,
+                `Dropped notifications of ${getBudgetName(producer)} over its budget.`,
                 "notifications.budget-toast");
             throw new NotificationError(budgetCode);
         }
@@ -225,7 +229,7 @@ export default class NotificationService {
             ? this.buildPrivateText(notificationId, keys,
                 { fill: checked.privateText ?? made.text })
             : null;
-        this.budgets.draw(getBudgetKey(producer), getProducerName(producer), isBuiltIn, nowMs);
+        this.budgets.draw(getBudgetKey(producer), getBudgetName(producer), isBuiltIn, nowMs);
 
         return this.store.transactional(() => {
             const notification = stored ?? this.store.raise({
@@ -317,7 +321,7 @@ export default class NotificationService {
         const privateContent = keys
             ? this.buildPrivateText(notification.notificationId, keys, { set, fill: base.text })
             : null;
-        this.budgets.draw(getBudgetKey(producer), getProducerName(producer), isBuiltIn, nowMs);
+        this.budgets.draw(getBudgetKey(producer), getBudgetName(producer), isBuiltIn, nowMs);
 
         return this.store.transactional(() => {
             this.store.rewrite(notification,
@@ -1089,7 +1093,10 @@ export class RaiseBudgets {
 
 }
 
-/** The `producer` value of a row: a built-in name, `script:<noteId>` or `client`. */
+/**
+ * The `producer` value of a row: a built-in name, `script:<noteId>` of a backend or a frontend
+ * script, or `client` for a request that names no script.
+ */
 export function getProducerName(producer: NotificationProducer) {
     switch (producer.kind) {
         case "built-in":
@@ -1097,15 +1104,28 @@ export function getProducerName(producer: NotificationProducer) {
         case "script":
             return `script:${producer.noteId}`;
         case "client":
-            return "client";
+            return producer.scriptNoteId === undefined
+                ? "client"
+                : `script:${producer.scriptNoteId}`;
     }
 }
 
-/** The key of a producer's budget. Each session of a client has a budget of its own. */
+/** Whether a value is a note ID short enough for its `script:<noteId>` to pass the row check. */
+export function isScriptNoteId(value: unknown): value is string {
+    return isNoteId(value) && isToken(getProducerName({ kind: "script", noteId: value }));
+}
+
+/** The key of a producer's budget. A client has one per session, whichever script it names. */
 function getBudgetKey(producer: NotificationProducer) {
-    return producer.kind === "client" && producer.sessionId
-        ? `client:${producer.sessionId}`
-        : getProducerName(producer);
+    if (producer.kind !== "client") {
+        return getProducerName(producer);
+    }
+    return producer.sessionId ? `client:${producer.sessionId}` : "client";
+}
+
+/** The name of a producer's budget, which `dailyBudgetReached` and the log give. */
+function getBudgetName(producer: NotificationProducer) {
+    return producer.kind === "client" ? "client" : getProducerName(producer);
 }
 
 /**

@@ -103,7 +103,7 @@ function raiseSecurityNotice(notice: { id: string; title: string; description: s
     try {
         getNotificationService().create({
             ...notice,
-            category: "general",
+            category: "security",
             type: "standard",
             attentionLevel: "high",
             icon: "bx bx-shield-quarter",
@@ -116,11 +116,11 @@ function raiseSecurityNotice(notice: { id: string; title: string; description: s
 }
 
 /** Raises the notice of a channel that stops, or of forwarding that pauses. It is never forwarded. */
-function raiseChannelNotice(notice: ChannelNotice) {
+function raiseChannelNotice({ category = "general", ...notice }: ChannelNotice) {
     try {
         getNotificationService().create({
             ...notice,
-            category: "general",
+            category,
             type: "standard",
             attentionLevel: "medium",
             icon: "bx bx-broadcast"

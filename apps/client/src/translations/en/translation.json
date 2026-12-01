@@ -5662,6 +5662,7 @@
     "category-title": {
       "general": "Notification",
       "reminder": "Reminder",
+      "security": "Security notice",
       "softwareUpdate": "Software update"
     },
     "remove": "Remove",
@@ -5678,21 +5679,21 @@
     "custom_sound": "Custom sound",
     "custom_sound_description": "An MP3, OGG or WAV file of up to {{size}} that plays instead of the default sound.",
     "browse": "Browse...",
-    "play": "Play",
     "reset_sound": "Reset to default",
     "sound_too_large": "The sound file is larger than {{size}}.",
     "sound_unsupported": "The file is not an MP3, OGG or WAV sound.",
     "sound_upload_failed": "The sound could not be saved.",
     "sound_reset_failed": "The sound could not be reset.",
-    "sound_play_failed": "The custom sound could not be played.",
+    "sound_play_failed": "The sound could not be played.",
     "categories_title": "Notification categories",
-    "categories_description": "A notification of a category that is turned off is dropped when it is raised. Turning the category on again brings back none of the notifications dropped meanwhile.",
+    "categories_description": "Choose which categories of notifications you want to receive.",
     "categories": {
       "general": "General",
       "reminder": "Reminders",
+      "security": "Security",
       "softwareUpdate": "Software updates"
     },
-    "general_description": "Notifications that belong to no other category, Trilium's own security notices among them."
+    "test_sound": "Test notification alert sound"
   },
   "notification_channels": {
     "title": "Channels",
@@ -5701,8 +5702,6 @@
     "no_channels": "No channels yet. Add an email channel or a webhook, or give a JavaScript note the label #notificationChannel.",
     "add_webhook": "Add webhook...",
     "webhooks_need_sync_server": "Webhooks need a sync server.",
-    "forwarding_here": "This instance forwards the notifications of all devices: it has no sync server.",
-    "forwarding_elsewhere": "The sync server forwards notifications. This device runs only the frontend channels, in its tabs.",
     "off": {
       "sync-disabled": "Channels are off: the sync server host is set to disabled, as for a copy of production data.",
       "safe-mode": "Channels are off: Trilium runs in safe mode.",
@@ -5718,8 +5717,6 @@
     "send_due": "Send what is due",
     "skip_due": "Skip what is due",
     "states": {
-      "found": "Found, not enabled",
-      "enabled": "Enabled",
       "changed": "Changed since it was enabled"
     },
     "send_test": "Send test notification",
@@ -5735,8 +5732,8 @@
     "template_unbound": "The body template changed since the credentials of the address were entered, so the webhook sends nothing.",
     "enter_credentials": "Enter credentials...",
     "test_result": "Test notification: {{outcome}}",
-    "status_runs_on_backend": "Runs in the backend of the forwarding instance.",
-    "status_runs_on_frontend": "Runs in a tab of every device.",
+    "status_runs_on_backend": "Runs in backend",
+    "status_runs_on_frontend": "Runs in frontend",
     "record_pending_disable": "The disabling does not yet hold against a restore: the delivery record of this instance waits to be written.",
     "record_pending_enable": "Waits for the delivery record of this instance, and runs nothing here until the record is written.",
     "record_full": "The delivery record of this instance holds 1,000 enabled channels, so this one runs nothing here.",
@@ -5986,7 +5983,11 @@
       "network": "The provider could not be reached.",
       "keyring": "The keyring of this device did not take the sign-in."
     },
-    "not_signed_in": "Not signed in."
+    "not_signed_in": "Not signed in.",
+    "types": {
+      "webhook": "Webhook",
+      "email": "Email channel"
+    }
   },
   "keyring": {
     "plain_http_notice": "This page doesn't use HTTPS, so what you type here is sent unencrypted.",

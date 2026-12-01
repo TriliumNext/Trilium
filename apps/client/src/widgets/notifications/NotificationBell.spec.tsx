@@ -14,12 +14,17 @@ vi.mock("./NotificationPanel", () => ({
 vi.mock("../../menus/launcher_button_context_menu", () => ({
     showLauncherContextMenu: launcherMenu.show
 }));
+// Wraps the real icon in a spy, so a spec can read the props that the bell passes to it.
+vi.mock("./BellIcon", async (importOriginal) => ({
+    default: vi.fn((await importOriginal<typeof import("./BellIcon")>()).default)
+}));
 
 import notificationStore from "../../services/notifications";
 import options from "../../services/options";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { LaunchBarContext } from "../launch_bar/launch_bar_widgets";
+import BellIcon from "./BellIcon";
 import NotificationBell, { NotificationLauncher } from "./NotificationBell";
 
 function withStates(...states: TriliumNotification["state"][]) {
@@ -91,13 +96,38 @@ describe("NotificationBell", () => {
     });
 
     it("shows a bell that is off on a silent device", async () => {
-        const bell = await renderBell();
-        expect(bell.classList).toContain("bx-bell");
+        const icon = (await renderBell()).querySelector("svg.bell-icon");
+        expect(icon).not.toBeNull();
+        expect(icon?.classList).not.toContain("is-silent");
 
         options.set("notificationsSilent", "true");
-        const silent = await renderBell();
-        expect(silent.classList).toContain("bx-bell-off");
-        expect(silent.classList).not.toContain("bx-bell");
+        const silentIcon = (await renderBell()).querySelector("svg.bell-icon");
+        expect(silentIcon?.classList).toContain("is-silent");
+    });
+
+    it("passes the highest progress to its icon, and whether one has no known end", async () => {
+        const getIconProps = () => vi.mocked(BellIcon).mock.lastCall?.[0];
+        await renderBell();
+        expect(getIconProps()).toMatchObject({ progress: -1, hasIndeterminateProgress: false });
+
+        await act(async () => {
+            notificationStore.notifications.value = withStates("read")
+                .map((notification) => ({ ...notification, progress: 0.5 }));
+            notificationStore.transients.value = [ {
+                id: "import", type: "transient", producer: "client",
+                createdAt: "2026-11-27 10:00:00.000Z", progress: -1
+            } ];
+        });
+        expect(getIconProps()).toMatchObject({ progress: 0.5, hasIndeterminateProgress: true });
+    });
+
+    it("shakes its icon each time the store shakes the bell", async () => {
+        const icon = (await renderBell()).querySelector("svg.bell-icon");
+        expect(icon).not.toBeNull();
+        expect(icon?.classList).not.toContain("is-shaking");
+
+        await act(async () => notificationStore.shakeBell());
+        expect(icon?.classList).toContain("is-shaking");
     });
 
     it("loads the panel when it first opens", async () => {
@@ -108,20 +138,6 @@ describe("NotificationBell", () => {
             document.querySelector(".notification-panel .notification-panel-content")
         ).not.toBeNull());
         expect(bell.getAttribute("aria-expanded")).toBe("true");
-    });
-
-    it("turns a ring while an operation with a transient notification runs", async () => {
-        const bell = await renderBell();
-        expect(bell.querySelector(".notification-bell-activity")).toBeNull();
-
-        await act(async () => {
-            notificationStore.transients.value = [ {
-                id: "spec-transient", type: "transient", producer: "client",
-                createdAt: "2026-11-27 10:00:00.000Z", title: "Importing"
-            } ];
-        });
-        expect(bell.classList).toContain("is-active");
-        expect(bell.querySelector(".notification-bell-activity")).not.toBeNull();
     });
 
     it("stays open while the context menu of a card is used", async () => {
@@ -190,7 +206,7 @@ describe("NotificationLauncher", () => {
         const launcher = await renderLauncher();
 
         const glyph = launcher.querySelector(".notification-bell-glyph");
-        expect(glyph?.querySelector(".tn-icon.bx-bell")).toBeInstanceOf(HTMLElement);
+        expect(glyph?.querySelector("svg.bell-icon:not(.is-silent)")).not.toBeNull();
         expect(glyph?.querySelector(".notification-bell-count")?.textContent).toBe("1");
         expect(launcher.getAttribute("aria-label")).toBe("notifications.bell-label-pending:1");
 
@@ -206,9 +222,8 @@ describe("NotificationLauncher", () => {
 
         options.set("notificationsSilent", "true");
         const silent = await renderLauncher();
-        expect(silent.querySelector(".notification-bell-glyph .tn-icon.bx-bell-off"))
-            .toBeInstanceOf(HTMLElement);
-        expect(silent.querySelector(".bx-bell")).toBeNull();
+        expect(silent.querySelector(".notification-bell-glyph svg.bell-icon.is-silent"))
+            .not.toBeNull();
     });
 
     it("opens the panel in a popup that a phone's stylesheet pins above the bar", async () => {

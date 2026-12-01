@@ -145,7 +145,6 @@ describe("the forwarding of this instance", () => {
         const card = await open();
         const text = card.textContent ?? "";
 
-        expect(text).toContain("notification_channels.forwarding_here");
         expect(text).toContain("notification_channels.off.safe-mode");
         expect(text).toContain("notification_channels.pause_causes.restore");
         expect(text).toContain("notification_channels.pause_causes.rollback");
@@ -187,7 +186,7 @@ describe("the forwarding of this instance", () => {
 });
 
 describe("a channel", () => {
-    it("shows its state, its status and the actions that apply to it", async () => {
+    it("shows its type, its state, its status and the actions that apply to it", async () => {
         backend.state.routes = {
             "GET notification-channels": makeList([
                 makeChannel({
@@ -212,13 +211,23 @@ describe("a channel", () => {
                     }
                 }),
                 makeChannel({ channelId: "s3", runsOn: "frontend" }),
-                makeWebhook({ isAddressSet: false })
+                makeWebhook({ isAddressSet: false }),
+                makeEmailChannel()
             ], { isForwardingInstance: false })
         };
         const card = await open();
         const [ backendScript, frontendScript, enabledFrontendScript, webhook ] = rows(card);
 
-        expect(stateOf(backendScript)).toBe("enabled");
+        expect(rows(card).map(firstLineOf)).toEqual([
+            typeLine("active_content_badges.type_backend_script", "backend"),
+            typeLine("active_content_badges.type_frontend_script", "frontend"),
+            typeLine("active_content_badges.type_frontend_script", "frontend"),
+            typeLine("notification_channels.types.webhook", "backend"),
+            typeLine("notification_channels.types.email", "backend")
+        ]);
+        expect(rows(card).map(badgeOf)).toEqual(
+            [ undefined, "notification_channels.states.changed", undefined, undefined, undefined ]);
+        expect(rows(card).map(isSwitchedOn)).toEqual([ true, true, true, false, false ]);
         expect(backendScript.textContent).toContain("notification_channels.counts");
         expect(backendScript.textContent).toContain("notification_channels.waiting_for_budget");
         expect(backendScript.textContent).toContain("notification_channels.last_error_http");
@@ -228,13 +237,11 @@ describe("a channel", () => {
         expect(actionsOf(backendScript)).toEqual([ "bx-paper-plane", "bx-edit" ]);
 
         // A frontend channel shows what this device delivered, and a changed one offers no action.
-        expect(stateOf(frontendScript)).toBe("changed");
         expect(frontendScript.textContent).toContain("notification_channels.local_counts");
         expect(actionsOf(frontendScript)).toEqual([]);
         expect(button(card, "review-channel")).not.toBeNull();
         expect(actionsOf(enabledFrontendScript)).toEqual([ "bx-paper-plane", "bx-edit" ]);
 
-        expect(stateOf(webhook)).toBe("found");
         expect(webhook.textContent).toContain("notification_channels.address_unset_elsewhere");
         expect(actionsOf(webhook)).toEqual([ "bx-edit", "bx-trash" ]);
     });
@@ -462,6 +469,12 @@ describe("a channel", () => {
         const card = await open();
         const [ readable, unreadable, unknown, untyped ] = rows(card);
 
+        expect(rows(card).map(firstLineOf)).toEqual([
+            typeLine("notification_channels.types.webhook", "backend"),
+            typeLine("notification_channels.types.webhook", "backend"),
+            "notification_channels.status_runs_on_backend",
+            "notification_channels.status_runs_on_backend"
+        ]);
         expect(unknown.textContent).toContain("notification_channels.type_unknown");
         expect(unknown.textContent).not.toContain("notification_channels.address");
         expect(unknown.querySelector<HTMLInputElement>("input.switch-toggle")?.checked).toBe(true);
@@ -783,9 +796,21 @@ function rows(container: HTMLElement) {
     return [ ...container.querySelectorAll<HTMLElement>(".tn-card-option.notification-channel") ];
 }
 
-function stateOf(row: HTMLElement) {
-    const classes = row.querySelector(".notification-channel-state")?.classList;
-    return [ "found", "enabled", "changed" ].find((state) => classes?.contains(state));
+function firstLineOf(row: HTMLElement) {
+    return row.querySelector(".tn-card-option-description")?.textContent?.split("\n")[0];
+}
+
+/** The first status line of a channel of a known type, as the mock of `t()` shows it. */
+function typeLine(typeKey: string, runsOn: "backend" | "frontend") {
+    return `${typeKey} • notification_channels.status_runs_on_${runsOn}`;
+}
+
+function badgeOf(row: HTMLElement) {
+    return row.querySelector(".notification-channel-title .ext-badge")?.textContent;
+}
+
+function isSwitchedOn(row: HTMLElement) {
+    return row.querySelector<HTMLInputElement>("input.switch-toggle")?.checked;
 }
 
 /** The icons of the action buttons of a row, in their order. */

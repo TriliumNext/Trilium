@@ -246,7 +246,9 @@ describe("the second factor of the server", () => {
         expect(notice()).toBeNull();
 
         cls.init(() => countWrongCode(now));
-        expect(notice()).toMatchObject({ attentionLevel: "high", producer: "trilium:security" });
+        expect(notice()).toMatchObject({
+            attentionLevel: "high", producer: "trilium:security", category: "security"
+        });
 
         cls.init(() => notifications.getNotificationService().dismissById(
             "trilium:security:wrong-codes"));

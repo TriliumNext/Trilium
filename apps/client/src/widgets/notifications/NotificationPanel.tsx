@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
 import { t } from "../../services/i18n";
+import { playSound } from "../../services/notification_alerts";
 import notificationStore from "../../services/notifications";
 import ActionButton from "../react/ActionButton";
 import Alert from "../react/Alert";
@@ -18,6 +19,7 @@ import { useTriliumOptionBool } from "../react/hooks/options";
 import LoadingSpinner from "../react/LoadingSpinner";
 import NoItems from "../react/NoItems";
 import NoteLink from "../react/NoteLink";
+import BellIcon from "./BellIcon";
 import NotificationCard, { TransientNotificationCard } from "./NotificationCard";
 
 /** The cards drawn at first, and added by each click on "Show more". */
@@ -81,7 +83,7 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
                     <div className="notification-panel-loading"><LoadingSpinner /></div>
                 )}
                 {notifications.length === 0 && isLoaded && transients.length === 0 && (
-                    <NoItems icon="bx bx-bell" text={t("notifications.empty")} size="small" />
+                    <NoNotifications />
                 )}
             </div>
         </div>
@@ -146,6 +148,27 @@ function PanelNotices({ counts }: { counts: NotificationCounts }) {
                 </Alert>
             ))}
         </div>
+    );
+}
+
+/**
+ * Says that the panel holds no notifications, under a bell that shakes and plays the sound of
+ * notifications when clicked.
+ */
+function NoNotifications() {
+    const [ shakes, setShakes ] = useState(0);
+    const ring = () => {
+        setShakes((count) => count + 1);
+        void playSound();
+    };
+
+    return (
+        <NoItems
+            className="notification-panel-empty"
+            icon={<BellIcon shakes={shakes} onClick={ring} />}
+            text={t("notifications.empty")}
+            size="small"
+        />
     );
 }
 
