@@ -73,4 +73,8 @@
     .style-resolver-anchor-icon {
         color: var(--note-icon-color, var(--main-background-color));
     }
+
+    .style-resolver-accent {
+        color: var(--link-color);
+    }
 }

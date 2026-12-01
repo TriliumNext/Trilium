@@ -217,16 +217,15 @@ function loadTree(req: ShareRequest): ShareReply {
 }
 
 /**
- * Answers the note map the app draws of a shared note, as a tree or as its relations, with only the
- * notes a visitor of the share can read and the links between them. The tree leaves out the notes
- * the share tree does not list. The relations to leave out or
- * to keep come as repeated `excludeRelation` and `includeRelation` parameters, and the number of
- * relations a link map follows as `depth`.
+ * Answers a view of the note map the app draws of a shared note, with only the notes a visitor of
+ * the share can read and the links between them. The tree leaves out the notes the share tree does
+ * not list. The relations to leave out or to keep come as repeated `excludeRelation` and
+ * `includeRelation` parameters, and the number of relations the link map follows as `depth`.
  */
 function getNoteMap(req: ShareRequest): ShareReply {
     const mapRoot = becca.getNote(checkNoteAccess(req.params.noteId ?? "", req).noteId);
     const { mapType } = req.params;
-    if (!mapRoot || (mapType !== "tree" && mapType !== "link")) {
+    if (!mapRoot || (mapType !== "tree" && mapType !== "link" && mapType !== "rootLinks")) {
         return jsonReply(404, { message: `No note map of '${req.params.noteId}'.` });
     }
 
@@ -235,7 +234,7 @@ function getNoteMap(req: ShareRequest): ShareReply {
         excludeRelations: toNames(req.query.excludeRelation),
         includeRelations: toNames(req.query.includeRelation),
         depth: toLinkMapDepth(req.query.depth)
-    }, (noteId) => isReadable(noteId, req) && (mapType === "link" || isListedInShareTree(noteId))));
+    }, (noteId) => isReadable(noteId, req) && (mapType !== "tree" || isListedInShareTree(noteId))));
 }
 
 /**

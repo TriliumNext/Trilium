@@ -7,13 +7,18 @@ import {
 describe("getNoteMapDataKey", () => {
     it("keys a note map request by its root, kind and filters in any order", () => {
         const key = getNoteMapDataKey("root", "link",
-            { excludeRelations: [ "b", "a" ], includeRelations: [ "c d" ], depth: 2 });
+            { excludeRelations: [ "b", "a" ], includeRelations: [ "c d" ] });
 
-        expect(key).toBe("root/link?exclude=a&exclude=b&include=c+d&depth=2");
+        expect(key).toBe("root/link?exclude=a&exclude=b&include=c+d");
         expect(getNoteMapDataKey("root", "link",
-            { excludeRelations: [ "a", "b" ], includeRelations: [ "c d" ], depth: 2 })).toBe(key);
-        expect(getNoteMapDataKey("root", "tree", { excludeRelations: [], includeRelations: [], depth: 2 }))
+            { excludeRelations: [ "a", "b" ], includeRelations: [ "c d" ] })).toBe(key);
+        expect(getNoteMapDataKey("root", "tree", { excludeRelations: [], includeRelations: [] }))
             .toBe("root/tree?");
+        // Only the link map follows relations, so only its key holds the depth.
+        expect(getNoteMapDataKey("root", "rootLinks", { excludeRelations: [], includeRelations: [], depth: 3 }))
+            .toBe("root/rootLinks?depth=3");
+        expect(getNoteMapDataKey("root", "link", { excludeRelations: [], includeRelations: [], depth: 3 }))
+            .toBe("root/link?");
     });
 });
 

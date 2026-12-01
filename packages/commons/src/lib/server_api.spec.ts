@@ -39,8 +39,10 @@ describe("toLinkMapDepth", () => {
     it("reads a depth from a label value or a request, and falls back to the default", () => {
         expect(toLinkMapDepth("1")).toBe(1);
         expect(toLinkMapDepth(5)).toBe(5);
-        for (const invalid of [ "0", "6", "2.5", "deep", null, undefined ]) {
+        for (const invalid of [ "0", 0, "", " ", "-1", "6", "2.5", "deep", false, null, undefined ]) {
             expect(toLinkMapDepth(invalid)).toBe(DEFAULT_LINK_MAP_DEPTH);
         }
+        expect(toLinkMapDepth(undefined, 1)).toBe(1);
+        expect(toLinkMapDepth("3", 1)).toBe(3);
     });
 });

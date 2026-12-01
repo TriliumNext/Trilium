@@ -171,7 +171,7 @@ describe("mountNoteView", () => {
         expect(document.querySelector(".note-detail-relation-map")).not.toBeNull();
     });
 
-    it("fixes the note map's depth in a static export, which holds the saved depth only", async () => {
+    it("fixes the depth of the link map in a static export, which holds the saved depth only", async () => {
         window.glob = { isShare: true, isStatic: true, theme: "light" };
         try {
             await act(() => mountNoteView(buildContainer("noteMap"), buildPayload("noteMap")));

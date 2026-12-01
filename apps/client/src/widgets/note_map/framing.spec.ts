@@ -14,8 +14,8 @@ describe("planFraming", () => {
     // mention — so which of the two the framing was measured on can be told apart.
     const hopDistances = new Map([ [ "root", 0 ], [ "linked", 1 ], [ "loose", 2 ] ]);
 
-    it("frames the notes reached from the one the map is rooted at, where it is rooted at one", () => {
-        const plan = planFraming({ widgetMode: "sidebar", noteType: "text", notesAndRelations, hopDistances });
+    it("frames the notes reached from the root of a link map", () => {
+        const plan = planFraming({ widgetMode: "sidebar", mapType: "rootLinks", notesAndRelations, hopDistances });
 
         expect([ ...plan.framedNoteIds ]).toEqual([ "root", "linked", "loose" ]);
         expect(plan.framesSubset).toBe(true);
@@ -23,25 +23,27 @@ describe("planFraming", () => {
         expect(plan.padding).toBe(20);
     });
 
-    it("frames what the relations touch where there is no note to walk out from", () => {
-        // A search note is not among its own results, and the maps that are not rooted at the note
-        // being read have nowhere to walk out from either.
+    it("frames what the relations touch in the views of a subtree, wherever they are shown", () => {
         for (const plan of [
-            planFraming({ widgetMode: "sidebar", noteType: "search", notesAndRelations, hopDistances }),
-            planFraming({ widgetMode: "type", noteType: "text", notesAndRelations, hopDistances })
+            planFraming({ widgetMode: "type", mapType: "link", notesAndRelations, hopDistances }),
+            planFraming({ widgetMode: "expanded", mapType: "tree", notesAndRelations, hopDistances })
         ]) {
             expect([ ...plan.framedNoteIds ]).toEqual([ "root", "linked" ]);
             expect(plan.fittedNoteCount).toBe(2);
         }
 
+        // A note map note's link map is framed on its root, as the sidebar's is.
+        expect([ ...planFraming({ widgetMode: "type", mapType: "rootLinks", notesAndRelations, hopDistances }).framedNoteIds ])
+            .toEqual([ "root", "linked", "loose" ]);
+
         // The maps with room of their own keep their own margins.
-        expect(planFraming({ widgetMode: "type", noteType: "text", notesAndRelations, hopDistances }).padding).toBe(30);
+        expect(planFraming({ widgetMode: "type", mapType: "link", notesAndRelations, hopDistances }).padding).toBe(30);
     });
 
     it("falls back to the whole graph where there is no more than a note to frame", () => {
         // A note whose map is only itself has no extent to fit: fitting it alone asks for a zoom of
         // hundreds and fills the card with a single circle.
-        const lone = planFraming({ widgetMode: "sidebar", noteType: "text", notesAndRelations, hopDistances: new Map([ [ "root", 0 ] ]) });
+        const lone = planFraming({ widgetMode: "sidebar", mapType: "rootLinks", notesAndRelations, hopDistances: new Map([ [ "root", 0 ] ]) });
         expect(lone.framesSubset).toBe(false);
         expect(lone.fittedNoteCount).toBe(3);
 
@@ -49,7 +51,7 @@ describe("planFraming", () => {
         // nothing to be framed at all.
         const unresolved = planFraming({
             widgetMode: "type",
-            noteType: "text",
+            mapType: "link",
             notesAndRelations: { ...notesAndRelations, links: [ { id: "l", source: "root", target: "linked", name: "relates" } ] },
             hopDistances
         });

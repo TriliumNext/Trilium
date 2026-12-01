@@ -34,7 +34,7 @@ import PdfAnnotations from "./pdf/PdfAnnotations";
 import PdfAttachments from "./pdf/PdfAttachments";
 import PdfLayers from "./pdf/PdfLayers";
 import PdfPages from "./pdf/PdfPages";
-import RightPanelWidget, { CollapsibleWidgets, ExpandWidgetRequest, ExpandWidgetRequests, StackedWidgets, TabHeaderSlot } from "./RightPanelWidget";
+import RightPanelWidget, { CollapsibleWidgets, StackedWidgets, TabHeaderSlot } from "./RightPanelWidget";
 import RightPaneTabs, { RIGHT_PANE_TABS, RightPaneTabDefinition, RightPaneTabId } from "./RightPaneTabs";
 import TableOfContents from "./TableOfContents";
 
@@ -56,12 +56,11 @@ export interface RightPaneTabContents extends RightPaneTabDefinition {
  * tabs' bodies. `RightPanelContainer` imports this module the first time the pane opens, so a pane
  * kept closed loads none of its widgets.
  */
-export default function RightPaneContent({ mode, selectedTabId, setSelectedTabId, expandRequest, activeTabIdRef, dock, close, widgetsByParent }: {
+export default function RightPaneContent({ mode, selectedTabId, setSelectedTabId, activeTabIdRef, dock, close, widgetsByParent }: {
     mode: PaneMode;
     /** The tab last chosen, as the `rightPaneSelectedTab` option holds it. */
     selectedTabId: string;
     setSelectedTabId: (tabId: RightPaneTabId) => void;
-    expandRequest: ExpandWidgetRequest | null;
     /** Where the pane learns which tab is on show, which a tab chosen for another note can differ from. */
     activeTabIdRef: RefObject<RightPaneTabId | undefined>;
     dock: () => void;
@@ -98,7 +97,7 @@ export default function RightPaneContent({ mode, selectedTabId, setSelectedTabId
                 </div>
             </div>
             {tabs.length > 0 ? (
-                <RightPaneTabBodies tabs={tabs} activeTabId={activeTab?.id} expandRequest={expandRequest} />
+                <RightPaneTabBodies tabs={tabs} activeTabId={activeTab?.id} />
             ) : (
                 <NoItems
                     icon="bx bx-sidebar"
@@ -126,10 +125,9 @@ export default function RightPaneContent({ mode, selectedTabId, setSelectedTabId
  * A `flat` tab scrolls as a whole, its widgets stacked at their content's height with nothing to
  * collapse, as the mobile note panel lays it out.
  */
-export function RightPaneTabBodies({ tabs, activeTabId, expandRequest, flat, headerSlots }: {
+export function RightPaneTabBodies({ tabs, activeTabId, flat, headerSlots }: {
     tabs: RightPaneTabContents[];
     activeTabId?: RightPaneTabId;
-    expandRequest?: ExpandWidgetRequest | null;
     flat?: boolean;
     /** Per tab, the host's header element its widgets put their controls in (see `TabHeaderSlot`). */
     headerSlots?: Partial<Record<RightPaneTabId, HTMLElement | null>>;
@@ -145,7 +143,6 @@ export function RightPaneTabBodies({ tabs, activeTabId, expandRequest, flat, hea
             key={tab.id}
             tab={tab}
             isActive={tab.id === activeTabId}
-            expandRequest={expandRequest}
             flat={flat}
             headerSlot={headerSlots?.[tab.id] ?? null}
             documentKey={documentKey}
@@ -156,7 +153,6 @@ export function RightPaneTabBodies({ tabs, activeTabId, expandRequest, flat, hea
 interface RightPaneTabBodyProps {
     tab: RightPaneTabContents;
     isActive: boolean;
-    expandRequest?: ExpandWidgetRequest | null;
     flat?: boolean;
     headerSlot: HTMLElement | null;
     /** The split and the document it shows, which the query of a filterable tab belongs to. */
@@ -175,7 +171,7 @@ interface PendingEnter {
  * what Enter runs.
  */
 function RightPaneTabBody({
-    tab, isActive, expandRequest, flat, headerSlot, documentKey
+    tab, isActive, flat, headerSlot, documentKey
 }: RightPaneTabBodyProps) {
     const isFilterable = !!tab.filterable;
     const store = useMemo(() => new OutlineResults(), []);
@@ -252,18 +248,16 @@ function RightPaneTabBody({
                         one offers no collapsing at all. */}
                     <CollapsibleWidgets.Provider value={!flat && tab.items.length > 1}>
                         <StackedWidgets.Provider value={!!flat && tab.items.length > 1}>
-                            <ExpandWidgetRequests.Provider value={expandRequest ?? null}>
-                                <TabHeaderSlot.Provider value={headerSlot}>
-                                    {tab.items.length > 0 ? tab.items : (
-                                        // A tab that stays for a note it has nothing to show
-                                        // (see RightPaneTabDefinition.alwaysShown) says so.
-                                        <NoItems
-                                            icon={tab.icon}
-                                            text={t("right_pane.empty_message")}
-                                        />
-                                    )}
-                                </TabHeaderSlot.Provider>
-                            </ExpandWidgetRequests.Provider>
+                            <TabHeaderSlot.Provider value={headerSlot}>
+                                {tab.items.length > 0 ? tab.items : (
+                                    // A tab that stays for a note it has nothing to show
+                                    // (see RightPaneTabDefinition.alwaysShown) says so.
+                                    <NoItems
+                                        icon={tab.icon}
+                                        text={t("right_pane.empty_message")}
+                                    />
+                                )}
+                            </TabHeaderSlot.Provider>
                         </StackedWidgets.Provider>
                     </CollapsibleWidgets.Provider>
                 </OutlineResultsContext.Provider>

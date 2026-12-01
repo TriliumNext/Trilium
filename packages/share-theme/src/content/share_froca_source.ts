@@ -55,7 +55,7 @@ export function createShareFrocaSource(links: Record<string, string>): ShareFroc
             const params = new URLSearchParams([
                 ...excludeRelations.map((name) => [ "excludeRelation", name ]),
                 ...includeRelations.map((name) => [ "includeRelation", name ]),
-                [ "depth", String(depth) ]
+                ...(depth !== undefined ? [ [ "depth", String(depth) ] ] : [])
             ]);
             return getJson(`api/note-map/${encodeURIComponent(mapRootNoteId)}/${mapType}?${params}`);
         },

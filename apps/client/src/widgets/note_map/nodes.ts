@@ -46,20 +46,20 @@ export const LABEL_SHADOW = { blur: 4, drop: 1 };
 /**
  * What a note is drawn in, and what its icon is cut out of it in.
  *
- * The badge its icon is shown in beside a title, wherever a note is shown at a size. Every note of the
- * map wears it, whole — which of them the map is drawn around is said by the ring, and what kind of
- * note each is by the icon within it.
- *
- * A note that asks for a colour of its own is given it: that is the reader's own doing, and it says
- * something no map should talk over. It has no badge pairing to draw its icon in, though, so the icon
- * is cut out of it in the colour of what the map is laid on — whatever the note asks to be drawn in,
- * the page behind it is something else.
+ * A note is drawn in the badge colours its icon has beside a title, and the map root in
+ * `cssData.accentColor`. A note with its own `color` label keeps that colour, root included. The
+ * icon on the accent or on a note's own colour is drawn in `cssData.backgroundColor`.
  */
-export function getNodeColors(node: Pick<NoteMapNodeObject, "color">, cssData: CssData) {
-    return {
-        fill: node.color || cssData.anchorColor,
-        icon: node.color ? cssData.backgroundColor : cssData.anchorIconColor
-    };
+export function getNodeColors(
+    node: Pick<NoteMapNodeObject, "color">, cssData: CssData, isRoot = false
+) {
+    if (node.color) {
+        return { fill: node.color, icon: cssData.backgroundColor };
+    }
+
+    return isRoot
+        ? { fill: cssData.accentColor, icon: cssData.backgroundColor }
+        : { fill: cssData.anchorColor, icon: cssData.anchorIconColor };
 }
 
 /**
