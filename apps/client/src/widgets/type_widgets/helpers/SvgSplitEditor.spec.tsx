@@ -228,6 +228,41 @@ describe("SvgSplitEditor", () => {
         hidden.container.remove();
     });
 
+    it("draws one content at a time, skipping the content that a newer one replaced while it waited", async () => {
+        vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const started: string[] = [];
+        const finishers: (() => void)[] = [];
+        const renderPreview = (element: HTMLElement, content: string) => new Promise<void>((resolve) => {
+            const source = content.split("\n")[0];
+            started.push(source);
+            finishers.push(() => {
+                const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                picture.setAttribute("data-source", source);
+                element.replaceChildren(picture);
+                resolve();
+            });
+        });
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        const props = { ...svgSplitEditorProps(SVG_MARKUP), renderSvg: undefined, renderPreview };
+        await act(async () => render(<SvgSplitEditor {...props} />, container));
+        await vi.waitFor(() => expect(started).toEqual([ "gantt" ]));
+
+        // Not awaited: the render that `loadContent` starts ends only once its draw has finished.
+        act(() => void editor.loadContent?.("B"));
+        act(() => void editor.loadContent?.("C"));
+        // The newest draw that started finishes first.
+        for (let finish = finishers.pop(); finish; finish = finishers.pop()) {
+            await act(async () => finish());
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+
+        expect(started).toEqual([ "gantt", "C" ]);
+        expect(container.querySelector(".render-container svg")?.getAttribute("data-source")).toBe("C");
+        act(() => render(null, container));
+        container.remove();
+    });
+
     it("saves the picture of content that the note gets from elsewhere, and of no content at all", async () => {
         const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
         const container = document.createElement("div");

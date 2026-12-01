@@ -78,19 +78,31 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
     const drawTargetRef = useRef<HTMLDivElement | null>(null);
     drawTargetRef.current = mode === "source" ? null : pictureEl;
     const waitingContentRef = useRef<string | undefined>(undefined);
+    // `renderPreview` draws into one element, so the draws run one at a time, and a draw whose
+    // content a newer one replaced while it waited is skipped.
+    const drawQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+    const latestDrawRef = useRef(0);
 
     const renderPicture = useCallback(async (content: string) => {
         let picture: string;
         if (renderPreview) {
-            const target = drawTargetRef.current;
-            if (!target) {
-                waitingContentRef.current = content;
-                return undefined;
-            }
-            waitingContentRef.current = undefined;
-            await renderPreview(target, content);
-            const drawn = target.querySelector("svg");
-            picture = drawn ? new XMLSerializer().serializeToString(drawn) : "";
+            const id = ++latestDrawRef.current;
+            const drawing = drawQueueRef.current.then(async () => {
+                if (id !== latestDrawRef.current) return undefined;
+                const target = drawTargetRef.current;
+                if (!target) {
+                    waitingContentRef.current = content;
+                    return undefined;
+                }
+                waitingContentRef.current = undefined;
+                await renderPreview(target, content);
+                const drawn = target.querySelector("svg");
+                return drawn ? new XMLSerializer().serializeToString(drawn) : "";
+            });
+            drawQueueRef.current = drawing.catch(() => undefined);
+            const drawnPicture = await drawing;
+            if (drawnPicture === undefined) return undefined;
+            picture = drawnPicture;
         } else {
             picture = await renderSvg?.(content) ?? "";
         }
