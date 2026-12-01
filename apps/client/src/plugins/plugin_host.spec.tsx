@@ -11,7 +11,7 @@ import LoadResults from "../services/load_results";
 import server from "../services/server";
 import { ParentComponent } from "../widgets/react/react_utils";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget";
-import { PluginNoteContext, pluginUi } from "./plugin_ui";
+import { PluginNoteContext, usePluginOptions } from "./plugin_host";
 
 const container = document.createElement("div");
 document.body.appendChild(container);
@@ -38,7 +38,7 @@ describe("usePluginOptions", () => {
 
     async function show(scope: "synced" | "local", mime = "application/vnd.jgraph.mxfile") {
         function Probe() {
-            options = pluginUi.usePluginOptions(scope);
+            options = usePluginOptions(scope);
             return null;
         }
         const props = {

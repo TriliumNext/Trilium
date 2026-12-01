@@ -3,7 +3,7 @@
 /** The name of the manifest inside a plugin package. */
 export const PLUGIN_MANIFEST_FILE = "manifest.json";
 
-/** The name of the bundled script inside a plugin package, which the client imports at startup. */
+/** The name of the bundled entry script inside a plugin package, which displays the notes of the plugin. */
 export const PLUGIN_ENTRY_FILE = "index.js";
 
 /** The version of the plugin API this build of Trilium implements. */
@@ -33,12 +33,6 @@ export interface PluginManifest {
     name: string;
     version: string;
     apiVersion: number;
-    /**
-     * Whether the plugin runs in a sandboxed frame, where it reaches the note it displays through
-     * the UI runtime and nothing else of Trilium: no other note, no session and no server. A plugin
-     * that leaves it out runs in the page, with all that the user can do.
-     */
-    sandbox?: boolean;
     /** The note types the plugin displays. Each one is a note of type `plugin` with the given MIME type. */
     noteTypes?: PluginNoteTypeManifest[];
     /** The zip archives of files that the plugin serves to itself at run time, such as an editor it embeds. */
@@ -216,7 +210,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error("The plugin manifest must be a JSON object.");
     }
 
-    const { id, name, version, apiVersion, sandbox, noteTypes, resources } = value as Record<string, unknown>;
+    const { id, name, version, apiVersion, noteTypes, resources } = value as Record<string, unknown>;
     if (typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)) {
         throw new Error("The plugin manifest needs an 'id' of 3 to 64 lowercase letters, digits or underscores, starting with a letter.");
     }
@@ -230,13 +224,8 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error(`The plugin manifest needs 'apiVersion' ${PLUGIN_API_VERSION}.`);
     }
 
-    if (sandbox !== undefined && typeof sandbox !== "boolean") {
-        throw new Error("The plugin manifest needs 'sandbox' to be true or false.");
-    }
-
     return {
         id, name, version, apiVersion,
-        ...(sandbox !== undefined && { sandbox }),
         ...(noteTypes !== undefined && { noteTypes: parseNoteTypes(noteTypes) }),
         ...(resources !== undefined && { resources: parseResources(resources) })
     };
@@ -296,6 +285,9 @@ function parseResources(value: unknown): PluginResourceManifest[] {
  */
 export function getPluginManifestWarnings(manifest: PluginManifest): string[] {
     const warnings: string[] = [];
+    if (!manifest.noteTypes?.length) {
+        warnings.push("The plugin provides no note type, so it has nothing to run.");
+    }
     for (const { mime, readOnly } of manifest.noteTypes ?? []) {
         if (readOnly === undefined) {
             warnings.push(`The note type '${mime}' does not set 'readOnly', so its notes ignore #readOnly. Set it to true if the note type honours it, or to false.`);

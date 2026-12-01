@@ -5632,7 +5632,6 @@
     "surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
   },
   "plugins": {
-    "load-error": "The plugin \"{{name}}\" failed to load: {{message}}",
     "note-type-error": "The plugin for \"{{mime}}\" failed to display this note.\n{{message}}",
     "frame-left": "The plugin tried to open another page in its place, so it was stopped."
   },

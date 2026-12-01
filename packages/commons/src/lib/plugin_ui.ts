@@ -3,11 +3,13 @@
  * What a plugin imports from `@triliumnext/plugin-sdk/ui`: the user interface runtime that Trilium
  * provides, so that a plugin does not bundle one of its own.
  *
- * The plugin build leaves this module out of the bundle and reads it from the running app. Every
- * export is therefore plugin API: removing or changing one needs a new `PLUGIN_API_VERSION`.
+ * The plugin build leaves this module out of the bundle and reads it from the sandboxed frame
+ * that the plugin runs in. Every export is therefore plugin API: removing or changing one needs
+ * a new `PLUGIN_API_VERSION`.
  *
- * The Preact exports are real. The members marked `declare` exist only in the client, whose
- * `plugin_ui.tsx` implements them and fails to compile when one is missing or differs.
+ * The Preact exports are real. The members marked `declare` exist only in that frame, whose
+ * script (`plugins/frame/plugin_frame.tsx` of the client) implements them and fails to compile
+ * when one is missing or differs.
  *
  * Not re-exported from the commons index, which the backend loads and which must not import Preact.
  */

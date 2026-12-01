@@ -289,5 +289,5 @@ async function installPluginNoteTypes() {
         },
         entryAttachmentId: "shapes"
     } ]);
-    await loadPlugins(async () => ({}));
+    await loadPlugins();
 }

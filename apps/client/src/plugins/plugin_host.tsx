@@ -1,12 +1,18 @@
+/**
+ * @module
+ * What the page does for the frame of a plugin that displays a note: the hooks of the plugin API
+ * that need the note, the session or the server, which the frame cannot reach. `PluginFrame.tsx`
+ * calls them for the note on display and sends what they return to the frame, where the same
+ * hooks of `frame/plugin_frame.tsx` hand it to the plugin.
+ */
+
 import { toLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import type { PluginOptionScope, PluginOptionValues } from "@triliumnext/commons";
 import { getPluginResourceId, isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { parsePluginOptionName } from "@triliumnext/commons/src/lib/plugin_options.js";
-import type CodeMirror from "@triliumnext/codemirror";
-import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
-import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { getCurrentLanguage } from "../services/i18n.js";
@@ -15,38 +21,21 @@ import server from "../services/server.js";
 import { useEditorSpacedUpdate } from "../widgets/react/hooks/editor.js";
 import { useTriliumEvent } from "../widgets/react/hooks/events.js";
 import { useEffectiveReadOnly } from "../widgets/react/hooks/note_context.js";
-import { useColorScheme } from "../widgets/react/hooks/options.js";
-import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
-import { usePluginHighlighting } from "./plugin_sandbox.js";
 import { getPluginManifestOfMime } from "./plugins.js";
 
-/** What the type widget of the note gives to the note type component of a plugin and to the members below. */
+/** What the type widget of the note gives to the members below. */
 export const PluginNoteContext = createContext<TypeWidgetProps | null>(null);
 
 function useTypeWidgetProps() {
     const props = useContext(PluginNoteContext);
     if (!props) {
-        throw new Error("This can be used only inside the note type component of a plugin.");
+        throw new Error("This can be used only inside the type widget of a plugin note.");
     }
     return props;
 }
 
-function useNote(): ui.PluginNote {
-    return useTypeWidgetProps().note;
-}
-
-// The classes of the `Button` component, which is not used itself: it brings in the keyboard
-// shortcuts, which must not load with the UI runtime.
-function Button({ text, onClick, primary, disabled }: ui.ButtonProps) {
-    return (
-        <button type="button" className={primary ? "btn btn-primary" : "btn btn-secondary"} disabled={disabled} onClick={() => onClick()}>
-            {text}
-        </button>
-    );
-}
-
-function useResource(id: string): ui.PluginResource {
+export function useResource(id: string): ui.PluginResource {
     const { note } = useTypeWidgetProps();
     const manifest = getPluginManifestOfMime(note.mime);
     const resource = manifest?.resources?.find((candidate) => candidate.id === id);
@@ -93,7 +82,7 @@ function useResource(id: string): ui.PluginResource {
     }), [ status, key, manifest.id, id, resource, managerId, check ]);
 }
 
-function usePluginOptions(scope: PluginOptionScope): ui.PluginOptions {
+export function usePluginOptions(scope: PluginOptionScope): ui.PluginOptions {
     const { note } = useTypeWidgetProps();
     const pluginId = getPluginManifestOfMime(note.mime)?.id;
     if (!pluginId) {
@@ -150,7 +139,7 @@ function toBase64Url(text: string) {
     return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
-function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
+export function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
     const { note, noteContext } = useTypeWidgetProps();
     const readOnly = useEffectiveReadOnly(note, noteContext);
     const spacedUpdate = useEditorSpacedUpdate({
@@ -181,11 +170,11 @@ function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
     return useMemo(() => ({ scheduleSave, readOnly }), [ scheduleSave, readOnly ]);
 }
 
-function useLanguage() {
+export function useLanguage() {
     return toLanguageTag(getCurrentLanguage());
 }
 
-function useNotePreview(): ui.NotePreview {
+export function useNotePreview(): ui.NotePreview {
     const { note } = useTypeWidgetProps();
     const [ preview, setPreview ] = useState<ui.NotePreview>({ status: "checking" });
 
@@ -211,54 +200,3 @@ function useNotePreview(): ui.NotePreview {
 
     return preview;
 }
-
-// Loaded on demand, as it brings in the zoom and pan library. It offers the zoom and pan keys
-// only, without the keys of image notes that move between the images of a folder.
-const LazyImageViewer = lazy(async () => {
-    const [ { default: Viewer }, { ZOOM_PAN_HINTS } ] = await Promise.all([
-        import("../widgets/react/ImageViewer.js"),
-        import("../widgets/react/zoom_pan_keyboard.js")
-    ]);
-    return { default: (props: ui.ImageViewerProps) => <Viewer {...props} shortcutHints={ZOOM_PAN_HINTS} /> };
-});
-
-function ImageViewer(props: ui.ImageViewerProps) {
-    return (
-        <Suspense fallback={null}>
-            <LazyImageViewer {...props} />
-        </Suspense>
-    );
-}
-
-// Loaded on demand, as the split editor brings in the code editor.
-const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
-
-function SvgSplitEditor({ renderSvg, liveSvg, placeholder, samples, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
-    const props = useTypeWidgetProps();
-    const [ editor, setEditor ] = useState<CodeMirror | null>(null);
-    usePluginHighlighting(editor, props.note.mime);
-
-    return (
-        <Suspense fallback={null}>
-            <LazySvgSplitEditor
-                {...props}
-                attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
-                renderSvg={renderSvg}
-                liveSvg={liveSvg}
-                pictureAsImage
-                followsColorScheme={followsColorScheme}
-                noteType="plugin"
-                placeholder={placeholder}
-                samples={samples}
-                editorRef={setEditor}
-                previewControls={previewActions?.map((action) => <OverlayControlButton key={action.title} {...action} />)}
-            />
-        </Suspense>
-    );
-}
-
-/** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
-export const pluginUi: typeof ui = {
-    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
-    usePluginOptions, SvgSplitEditor, Button
-};

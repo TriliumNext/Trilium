@@ -23,8 +23,8 @@ describe("parsePluginManifest", () => {
         expect(() => parsePluginManifest({ ...valid, name: " " })).toThrow("'name'");
         expect(() => parsePluginManifest({ ...valid, version: 1 })).toThrow("'version'");
         expect(() => parsePluginManifest({ ...valid, apiVersion: 2 })).toThrow("'apiVersion'");
-        expect(() => parsePluginManifest({ ...valid, sandbox: "yes" })).toThrow("'sandbox'");
-        expect(parsePluginManifest({ ...valid, sandbox: true })).toEqual({ ...valid, sandbox: true });
+        // Every plugin runs in a sandboxed frame, so the field that once asked for one is dropped as unknown.
+        expect(parsePluginManifest({ ...valid, sandbox: false })).toEqual(valid);
     });
 
     it("validates the note types", () => {
@@ -91,7 +91,11 @@ describe("parsePluginManifest", () => {
             expect.stringContaining("'application/x-silent'")
         ]);
         expect(getPluginManifestWarnings(manifest)[0]).toContain("'readOnly'");
-        expect(getPluginManifestWarnings(parsePluginManifest(valid))).toEqual([]);
+        // A plugin runs only to display, color or print a note of a type of its own.
+        expect(getPluginManifestWarnings(parsePluginManifest(valid))).toEqual([ expect.stringContaining("no note type") ]);
+        expect(getPluginManifestWarnings(parsePluginManifest({
+            ...valid, noteTypes: [ { mime: "application/x-example", title: "Example", readOnly: false } ]
+        }))).toEqual([]);
     });
 
     const resource = {
@@ -141,8 +145,7 @@ describe("parsePluginManifest", () => {
         const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
 
         expect([ ...schema.required ].sort()).toEqual(Object.keys(valid).sort());
-        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", "sandbox", ...Object.keys(valid) ].sort());
-        expect(schema.properties.sandbox.type).toBe("boolean");
+        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
         expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor", "highlight", "print" ]);

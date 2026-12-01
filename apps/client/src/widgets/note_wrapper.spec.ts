@@ -236,7 +236,7 @@ describe("isAlwaysFullWidthByType for plugin notes", () => {
             },
             entryAttachmentId: "shapes"
         } ]);
-        await loadPlugins(async () => ({}));
+        await loadPlugins();
 
         expect(isAlwaysFullWidthByType(buildNote({ title: "Wide", type: "plugin", mime: "application/x-wide" }))).toBe(true);
         expect(isAlwaysFullWidthByType(buildNote({ title: "Narrow", type: "plugin", mime: "application/x-narrow" }))).toBe(false);

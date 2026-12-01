@@ -28,10 +28,6 @@
             "description": "The version of the Trilium plugin API the plugin is written for.",
             "const": 1
         },
-        "sandbox": {
-            "description": "Whether the plugin runs in a sandboxed frame, where it reaches the note it displays and nothing else of Trilium. A plugin that leaves it out runs in the page, with all that the user can do.",
-            "type": "boolean"
-        },
         "noteTypes": {
             "description": "The note types the plugin displays. Each one is a note of type 'plugin' with the given MIME type.",
             "type": "array",

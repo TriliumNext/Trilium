@@ -143,7 +143,7 @@ describe("useEffectiveReadOnly", () => {
             },
             entryAttachmentId: "shapes"
         } ]);
-        await loadPlugins(async () => ({}));
+        await loadPlugins();
         const lockable = buildNote({ "title": "Lockable", "type": "plugin", "mime": "application/x-lockable", "#readOnly": "" });
         const viewer = buildNote({ "title": "Viewer", "type": "plugin", "mime": "application/x-viewer", "#readOnly": "" });
         const results: boolean[] = [];

@@ -3,13 +3,12 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const {
-    getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript, requireResources, splitEditorProps,
+    getPluginManifestOfMime, getPluginOfMime, loadPluginScript, requireResources, splitEditorProps,
     spacedUpdates, readOnly, language, displayMode, usePluginHighlighting
 } = vi.hoisted(() => ({
     usePluginHighlighting: vi.fn(),
     displayMode: { value: null as string | null },
-    getPluginNoteType: vi.fn(),
-    getSandboxedPluginOfMime: vi.fn(),
+    getPluginOfMime: vi.fn(),
     loadPluginScript: vi.fn(),
     getPluginManifestOfMime: vi.fn(),
     requireResources: vi.fn(),
@@ -20,7 +19,7 @@ const {
 }));
 
 vi.mock("../../plugins/plugins", () => ({
-    getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript
+    getPluginManifestOfMime, getPluginOfMime, loadPluginScript
 }));
 vi.mock("../../plugins/plugin_sandbox", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../plugins/plugin_sandbox")>(), usePluginHighlighting
@@ -43,10 +42,7 @@ vi.mock("../react/hooks/note", async (importOriginal) => ({
     ...await importOriginal<typeof import("../react/hooks/note")>(),
     useNoteLabel: () => [ displayMode.value, vi.fn() ]
 }));
-vi.mock("../react/ImageViewer", () => ({
-    default: ({ src, alt, shortcutHints }: { src: string, alt: string, shortcutHints: unknown[] }) =>
-        <img src={src} alt={alt} data-hints={shortcutHints.length} />
-}));
+
 vi.mock("./helpers/SvgSplitEditor", () => ({
     default: (props: Record<string, unknown>) => {
         splitEditorProps.push(props);
@@ -63,10 +59,11 @@ vi.mock("./helpers/SvgSplitEditor", () => ({
 import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
 import LoadResults from "../../services/load_results";
-import { pluginUi } from "../../plugins/plugin_ui";
+import {
+    PluginNoteContext, useLanguage, useNoteContent, useNotePreview, useResource
+} from "../../plugins/plugin_host";
 import server from "../../services/server";
 import { ParentComponent } from "../react/react_utils";
-import { ZOOM_PAN_HINTS } from "../react/zoom_pan_keyboard";
 import Plugin, { Unsupported } from "./Plugin";
 import type { TypeWidgetProps } from "./type_widget";
 
@@ -80,6 +77,20 @@ document.body.appendChild(container);
 
 const props = (note: Partial<FNote>) => ({ note, ntxId: "pane", noteContext: undefined }) as unknown as TypeWidgetProps;
 
+/** Renders the component given to `callHooksIn()` for a note, as the type widget renders `PluginFrame`. */
+const hookCaller = { current: (() => null) as () => ComponentChildren };
+function callHooksIn(component: () => ComponentChildren) {
+    hookCaller.current = component;
+}
+function Hosted(widgetProps: TypeWidgetProps) {
+    const HookCaller = hookCaller.current;
+    return (
+        <PluginNoteContext.Provider value={widgetProps}>
+            <HookCaller />
+        </PluginNoteContext.Provider>
+    );
+}
+
 describe("Plugin type widget", () => {
     afterEach(async () => {
         await act(async () => render(null, container));
@@ -87,92 +98,17 @@ describe("Plugin type widget", () => {
         vi.clearAllMocks();
     });
 
-    it("renders the component of the note's MIME type, which reads the note it displays", async () => {
-        getPluginNoteType.mockImplementation(async (mime: string) => function NoteType() {
-            return <p>{`${mime} shows ${pluginUi.useNote().noteId}`}</p>;
-        });
-
-        await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-one" })} />, container));
-        await vi.waitFor(() => expect(container.textContent).toBe("application/x-one shows n1"));
-
-        await act(async () => render(<Plugin {...props({ noteId: "n2", mime: "application/x-two" })} />, container));
-        await vi.waitFor(() => expect(container.textContent).toBe("application/x-two shows n2"));
-    });
-
-    it("keeps the component of a MIME type mounted from one note to the next, and clears its error", async () => {
-        vi.spyOn(console, "error").mockImplementation(() => {});
-        let mounts = 0;
-        getPluginNoteType.mockResolvedValue(function NoteType() {
-            const { noteId } = pluginUi.useNote();
-            pluginUi.useEffect(() => {
-                mounts++;
-            }, []);
-            if (noteId === "broken") throw new Error("boom");
-            return <p>{`shows ${noteId}`}</p>;
-        });
-        const show = (noteId: string) => act(async () => render(<Plugin {...props({ noteId, mime: "application/x-one" })} />, container));
-
-        await show("n1");
-        await vi.waitFor(() => expect(container.textContent).toBe("shows n1"));
-        await show("n2");
-        expect(container.textContent).toBe("shows n2");
-        expect(mounts).toBe(1);
-
-        await show("broken");
-        expect(container.textContent).toContain("boom");
-        await show("n3");
-        expect(container.textContent).toBe("shows n3");
-    });
-
-    it("shows the error of a component that fails, and of one that reads the note outside a note type", async () => {
-        vi.spyOn(console, "error").mockImplementation(() => {});
-        getPluginNoteType.mockResolvedValue(() => {
-            throw new Error("boom");
-        });
-
-        await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-broken" })} />, container));
-        await vi.waitFor(() => expect(container.textContent)
-            .toBe(`plugins.note-type-error {"mime":"application/x-broken","message":"boom"}`));
+    it("shows nothing of a plugin that is not installed, and lets the hooks of the page be used only for a note", async () => {
+        getPluginOfMime.mockReturnValue(undefined);
+        await act(async () => render(<Hosted {...props({ noteId: "n1", mime: "application/x-gone" })} />, container));
+        expect(container.innerHTML).toBe("");
 
         function Outside() {
-            pluginUi.useNote();
+            useLanguage();
+            useResource("big_editor");
             return null;
         }
-        expect(() => render(<Outside />, document.createElement("div"))).toThrow("only inside the note type component");
-    });
-
-    it("gives the split editor the note and what the plugin component passes", async () => {
-        const renderSvg = (content: string) => `drawn: ${content}`;
-        const onPlay = vi.fn();
-        const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
-        getPluginNoteType.mockResolvedValue(() => (
-            <pluginUi.SvgSplitEditor
-                renderSvg={renderSvg} placeholder="Type ABC" followsColorScheme
-                samples={samples}
-                previewActions={[ { icon: "bx-play", title: "Play", onClick: onPlay }, { icon: "bx-stop", title: "Stop", onClick() {}, disabled: true } ]}
-            />
-        ));
-        const note = { noteId: "n1", mime: "text/vnd.abc" };
-
-        await act(async () => render(<Plugin {...props(note)} />, container));
-        await vi.waitFor(() => expect(container.querySelector(".fake-split-editor")).not.toBeNull());
-
-        expect(splitEditorProps.at(-1)).toMatchObject({
-            note, ntxId: "pane", noteType: "plugin", attachmentTitle: "plugin-export.svg", placeholder: "Type ABC", samples
-        });
-        expect(splitEditorProps.at(-1)).toMatchObject({ renderSvg, followsColorScheme: true });
-
-        // The source is colored by the `highlight` script of the note type, which is given the editor.
-        expect(usePluginHighlighting).toHaveBeenLastCalledWith(null, "text/vnd.abc");
-        const codeEditor = {};
-        await act(async () => (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)(codeEditor));
-        expect(usePluginHighlighting).toHaveBeenLastCalledWith(codeEditor, "text/vnd.abc");
-
-        const buttons = [ ...container.querySelectorAll<HTMLButtonElement>(".fake-split-editor button") ];
-        expect(buttons.map((button) => button.disabled)).toEqual([ false, true ]);
-        expect(buttons[0].classList.contains("bx-play")).toBe(true);
-        buttons[0].click();
-        expect(onPlay).toHaveBeenCalledTimes(1);
+        expect(() => render(<Outside />, document.createElement("div"))).toThrow("only inside the type widget");
     });
 
     it("tells a note type whether a resource of its manifest is on the device, and downloads it", async () => {
@@ -180,14 +116,14 @@ describe("Plugin type widget", () => {
             id: "my_plugin", resources: [ { id: "big_editor", size: 2048, sha256: `0123456789ab${"c".repeat(52)}` } ]
         });
         const getResources = vi.spyOn(server, "getWithSilentErrors");
-        let resource: ReturnType<typeof pluginUi.useResource> | undefined;
+        let resource: ReturnType<typeof useResource> | undefined;
         const show = async (id: string) => {
-            getPluginNoteType.mockResolvedValue(function NoteType() {
-                resource = pluginUi.useResource(id);
+            callHooksIn(function NoteType() {
+                resource = useResource(id);
                 return <p>{resource.status}</p>;
             });
             await act(async () => render(null, container));
-            await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-shape" })} />, container));
+            await act(async () => render(<Hosted {...props({ noteId: "n1", mime: "application/x-shape" })} />, container));
         };
 
         getResources.mockResolvedValue({ installed: false, key: "k1" });
@@ -216,24 +152,22 @@ describe("Plugin type widget", () => {
         await show("big_editor");
         await vi.waitFor(() => expect(container.textContent).toBe("unsupported"));
 
-        vi.spyOn(console, "error").mockImplementation(() => {});
-        await show("undeclared");
-        await vi.waitFor(() => expect(container.textContent).toContain("declares no resource 'undeclared'"));
+        await expect(show("undeclared")).rejects.toThrow("declares no resource 'undeclared'");
     });
 
     it("loads the content into an editor that the note type draws, and saves it with its picture", async () => {
         const shown: string[] = [];
-        let handle: ReturnType<typeof pluginUi.useNoteContent> | undefined;
+        let handle: ReturnType<typeof useNoteContent> | undefined;
         let toSave: { content: string, preview?: string } | undefined;
-        getPluginNoteType.mockResolvedValue(function NoteType() {
-            handle = pluginUi.useNoteContent({
+        callHooksIn(function NoteType() {
+            handle = useNoteContent({
                 onContentChange: (content) => shown.push(content),
                 getContent: async () => toSave
             });
             return null;
         });
         const note = { noteId: "n1", mime: "application/vnd.jgraph.mxfile" };
-        await act(async () => render(<Plugin {...props(note)} />, container));
+        await act(async () => render(<Hosted {...props(note)} />, container));
         await vi.waitFor(() => expect(handle).toBeDefined());
 
         const { options, scheduleUpdate } = spacedUpdates.at(-1) ?? expect.unreachable();
@@ -258,7 +192,7 @@ describe("Plugin type widget", () => {
         readOnly.value = true;
         try {
             await act(async () => render(null, container));
-            await act(async () => render(<Plugin {...props(note)} />, container));
+            await act(async () => render(<Hosted {...props(note)} />, container));
             await vi.waitFor(() => expect(handle?.readOnly).toBe(true));
             handle?.scheduleSave();
             expect(spacedUpdates.at(-1)?.scheduleUpdate).not.toHaveBeenCalled();
@@ -267,20 +201,20 @@ describe("Plugin type widget", () => {
         }
     });
 
-    it("gives a note type the picture that its note saved, and shows it in the image viewer", async () => {
+    it("gives a note type the picture that its note saved", async () => {
         let attachments: { title: string, blobId: string }[] = [];
         const note = {
             noteId: "n1", title: "Flow", mime: "application/vnd.jgraph.mxfile",
             getAttachments: vi.fn(async () => attachments)
         } as unknown as Partial<FNote>;
-        getPluginNoteType.mockResolvedValue(function NoteType() {
-            const preview = pluginUi.useNotePreview();
-            return preview.url ? <pluginUi.ImageViewer src={preview.url} alt="the diagram" /> : <p>{preview.status}</p>;
+        callHooksIn(function NoteType() {
+            const preview = useNotePreview();
+            return preview.url ? <img src={preview.url} alt="the diagram" /> : <p>{preview.status}</p>;
         });
         const host = new Component();
         await act(async () => render((
             <ParentComponent.Provider value={host}>
-                <Plugin {...props(note)} />
+                <Hosted {...props(note)} />
             </ParentComponent.Provider>
         ), container));
         await vi.waitFor(() => expect(container.textContent).toBe("missing"));
@@ -294,9 +228,6 @@ describe("Plugin type widget", () => {
         });
         const image = await vi.waitFor(() => container.querySelector("img") ?? expect.unreachable());
         expect(image.getAttribute("src")).toBe("api/images/n1/Flow?blobId=b1");
-        expect(image.getAttribute("alt")).toBe("the diagram");
-        // Only the zoom and pan keys: a plugin note has no folder of images to move through.
-        expect(image.dataset.hints).toBe(String(ZOOM_PAN_HINTS.length));
     });
 
     it("keeps the picture of the note on display when the one of an earlier note arrives late", async () => {
@@ -306,11 +237,11 @@ describe("Plugin type widget", () => {
         });
         const first = { noteId: "n1", title: "First", mime: "application/x-one", getAttachments: () => slow };
         const second = { noteId: "n2", title: "Second", mime: "application/x-one", getAttachments: async () => [] };
-        getPluginNoteType.mockResolvedValue(function NoteType() {
-            const preview = pluginUi.useNotePreview();
+        callHooksIn(function NoteType() {
+            const preview = useNotePreview();
             return <p>{preview.url ?? preview.status}</p>;
         });
-        const show = (note: object) => act(async () => render(<Plugin {...props(note as Partial<FNote>)} />, container));
+        const show = (note: object) => act(async () => render(<Hosted {...props(note as Partial<FNote>)} />, container));
 
         await show(first);
         await vi.waitFor(() => expect(container.textContent).toBe("checking"));
@@ -322,12 +253,12 @@ describe("Plugin type widget", () => {
     });
 
     it("tells a note type the language of Trilium as a standard language tag", async () => {
-        getPluginNoteType.mockResolvedValue(() => <p>{pluginUi.useLanguage()}</p>);
+        callHooksIn(() => <p>{useLanguage()}</p>);
         const shown: string[] = [];
         for (const id of [ "de", "cn", "tw", "pt_br", "en-GB", "en_rtl" ]) {
             language.id = id;
             await act(async () => render(null, container));
-            await act(async () => render(<Plugin {...props({ noteId: "n1", mime: "application/x-one" })} />, container));
+            await act(async () => render(<Hosted {...props({ noteId: "n1", mime: "application/x-one" })} />, container));
             await vi.waitFor(() => expect(container.textContent).not.toBe(""));
             shown.push(container.textContent ?? "");
         }
@@ -335,13 +266,13 @@ describe("Plugin type widget", () => {
         expect(shown).toEqual([ "de", "zh-CN", "zh-TW", "pt-BR", "en-GB", "en" ]);
     });
 
-    it("runs a sandboxed plugin in a frame that it feeds by messages, never in the page", async () => {
+    it("runs a plugin in a frame that it feeds by messages, never in the page", async () => {
         const mime = "application/x-boxed";
         const plugin = {
-            manifest: { id: "boxed", name: "Boxed", sandbox: true, resources: [ { id: "big_editor", size: 9, sha256: "a".repeat(64) } ] },
+            manifest: { id: "boxed", name: "Boxed", resources: [ { id: "big_editor", size: 9, sha256: "a".repeat(64) } ] },
             entryAttachmentId: "e1"
         };
-        getSandboxedPluginOfMime.mockReturnValue(plugin);
+        getPluginOfMime.mockReturnValue(plugin);
         getPluginManifestOfMime.mockReturnValue(plugin.manifest);
         loadPluginScript.mockResolvedValue("export const noteTypes = {};");
         requireResources.mockResolvedValue(true);
@@ -356,7 +287,6 @@ describe("Plugin type widget", () => {
 
         await show("n1", "Flow");
         const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
-        expect(getPluginNoteType).not.toHaveBeenCalled();
         expect(loadPluginScript).toHaveBeenCalledWith(plugin);
         expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
         const resourceRoot = new URL("api/plugins/boxed/resources/big_editor/", document.baseURI).href;
@@ -417,10 +347,10 @@ describe("Plugin type widget", () => {
         port.close();
     });
 
-    it("reads and writes the options of a sandboxed plugin for its frame, once it asks", async () => {
+    it("reads and writes the options of a plugin for its frame, once it asks", async () => {
         const mime = "application/x-boxed";
-        const plugin = { manifest: { id: "boxed", name: "Boxed", sandbox: true }, entryAttachmentId: "e1" };
-        getSandboxedPluginOfMime.mockReturnValue(plugin);
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
         getPluginManifestOfMime.mockReturnValue(plugin.manifest);
         loadPluginScript.mockResolvedValue("export const noteTypes = {};");
         const stored = { synced: { ".drawio-config": "{}" }, local: { zoom: "2" } };
@@ -476,13 +406,13 @@ describe("Plugin type widget", () => {
         port.close();
     });
 
-    it("keeps the frame of a sandboxed split editor off screen, and asks it for each picture, which the page shows", async () => {
+    it("keeps the frame of a split editor off screen, and asks it for each picture, which the page shows", async () => {
         const mime = "application/x-sheet";
         const plugin = {
-            manifest: { id: "sheets", name: "Sheets", sandbox: true, noteTypes: [ { mime, title: "Sheet", editor: "split" } ] },
+            manifest: { id: "sheets", name: "Sheets", noteTypes: [ { mime, title: "Sheet", editor: "split" } ] },
             entryAttachmentId: "e1"
         };
-        getSandboxedPluginOfMime.mockReturnValue(plugin);
+        getPluginOfMime.mockReturnValue(plugin);
         loadPluginScript.mockResolvedValue("export const noteTypes = {};");
         displayMode.value = null;
         const editorsBefore = spacedUpdates.length;

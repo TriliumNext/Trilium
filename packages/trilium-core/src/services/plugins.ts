@@ -26,7 +26,7 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     if (!arePluginsEnabled()) {
         throw new ForbiddenError(
             "Plugins are disabled. Set [Security] pluginsEnabled=true in config.ini or "
-            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable. WARNING: Plugins are not sandboxed and have full access to your notes."
+            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable."
         );
     }
 

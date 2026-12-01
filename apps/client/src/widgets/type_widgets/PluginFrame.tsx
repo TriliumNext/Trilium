@@ -13,10 +13,13 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "p
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugins/frame/plugin_frame";
 import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
-import { PluginNoteContext, pluginUi } from "../../plugins/plugin_ui";
+import {
+    PluginNoteContext, useLanguage, useNoteContent, useNotePreview, usePluginOptions, useResource
+} from "../../plugins/plugin_host";
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
+import { useColorScheme } from "../react/hooks/options";
 import NoItems from "../react/NoItems";
 import { OverlayControlButton } from "../react/OverlayControlGroup";
 
@@ -30,13 +33,13 @@ interface Failure {
 }
 
 /**
- * Displays a note with the note type of a sandboxed plugin, which runs in a frame without an
+ * Displays a note with the note type of a plugin, which runs in a frame without an
  * origin: it has no session, reaches no server, and learns of the note only what this component
  * sends it. `plugins/frame/plugin_frame.tsx` is the script of the frame, and the other end of the port.
  *
  * The frame is the whole note, or it only draws the pictures of a split editor, unseen, for a
- * note type whose manifest entry sets `editor` to `split`. It stays from one note to the next, as the component of a
- * plugin in the page does.
+ * note type whose manifest entry sets `editor` to `split`. It stays from one note to the next
+ * of the same MIME type, as a built-in type widget does.
  */
 export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
     const { note } = usePluginNote();
@@ -58,7 +61,7 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
     const contentRef = useRef<string | undefined>(undefined);
     const contentRequests = useRef(new Map<number, (toSave: FrameMessage & { type: "content" }) => void>());
     const nextRequestId = useRef(0);
-    const { scheduleSave, readOnly } = pluginUi.useNoteContent({
+    const { scheduleSave, readOnly } = useNoteContent({
         onContentChange(content) {
             contentRef.current = content;
             frameRef.current?.post({ type: "content", content });
@@ -272,10 +275,10 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
 
     const title = useNoteProperty(note, "title");
     useFrameState("note", useMemo(() => ({ noteId: note.noteId, title: note.title, type: note.type, mime: note.mime }), [ note, title ]));
-    const colorScheme = pluginUi.useColorScheme();
+    const colorScheme = useColorScheme();
     useFrameState("colorScheme", colorScheme);
     useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ colorScheme ]));
-    useFrameState("language", pluginUi.useLanguage());
+    useFrameState("language", useLanguage());
     useFrameState("readOnly", readOnly);
     useFrameState("preview", usePreviewPicture());
 
@@ -390,7 +393,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
 
 /** Follows one resource of the manifest, which the frame cannot ask the server about itself. */
 function ResourceLink({ id, report }: { id: string, report: (id: string, resource: PluginResource) => void }) {
-    const resource = pluginUi.useResource(id);
+    const resource = useResource(id);
     useEffect(() => report(id, resource), [ id, resource, report ]);
     return null;
 }
@@ -403,14 +406,14 @@ function OptionsLink({ scope, report }: {
     scope: PluginOptionScope,
     report: (scope: PluginOptionScope, handle: PluginOptions) => void
 }) {
-    const handle = pluginUi.usePluginOptions(scope);
+    const handle = usePluginOptions(scope);
     useEffect(() => report(scope, handle), [ scope, handle, report ]);
     return null;
 }
 
 /** The picture that the note saved, read here since its address needs the session, which the frame lacks. */
 function usePreviewPicture() {
-    const { status, url } = pluginUi.useNotePreview();
+    const { status, url } = useNotePreview();
     const [ preview, setPreview ] = useState<FrameState["preview"]>({ status: "checking" });
     useEffect(() => {
         if (status !== "saved" || !url) {
