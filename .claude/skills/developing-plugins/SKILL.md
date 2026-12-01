@@ -190,6 +190,17 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   nothing, so the picture needs a `viewBox`, no fixed size, system fonts or text as paths, and
   embedded images. A library that measures (abcjs) draws into an element that it adds to the
   document and removes, then serializes the `<svg>`.
+  - `liveSvg` is a picture shown in place of the one drawn, while the plugin gives it: the
+    same picture with what is true only now. It is never saved, exported or printed, and is
+    colored and shown as an image like the other. It is how a plugin changes its preview
+    after the draw, with no member of the API that knows what the change means: the music
+    sheet keeps the `<svg>` that abcjs drew, in no document, colors the notes that sound in it
+    and serializes it on each note. A color must be a value: a picture knows no variable of
+    the theme. Each change sends the whole picture and replaces the image, so it suits a few
+    changes per second; how that feels on a long score is not measured. Rejected for being
+    specific to one plugin: a list of rectangles for the page to draw over the picture.
+  - The frame of a split editor is off screen, where a browser can hold back
+    `requestAnimationFrame`. abcjs times its marks with it and falls back to a timer.
   - `renderPreview(element, content)`, which drew live elements into the preview, was removed:
     it put the preview in the frame of the plugin, which then needed its own zoom, pan, buttons
     and keyboard, and it cost the music sheet only the click on a note and the marking of the

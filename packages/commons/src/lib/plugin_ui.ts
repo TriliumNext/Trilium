@@ -264,6 +264,14 @@ export interface SvgSplitEditorProps {
      * @throws when the content cannot be drawn; the message is shown to the user.
      */
     renderSvg(content: string): string | Promise<string>;
+    /**
+     * A picture to show in place of the one that {@link renderSvg} drew, for as long as it is
+     * given: the same picture with what is true only now, such as the notes of a tune that
+     * sound. It is never saved, exported or printed, and it is shown as an image too.
+     *
+     * Each change replaces the whole image, so keep the changes to a few per second.
+     */
+    liveSvg?: string;
     /** The text an empty editor shows. */
     placeholder?: string;
     /**

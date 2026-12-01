@@ -79,7 +79,9 @@ export type FrameMessage =
      * The picture that the split editor drew, as SVG markup, or why it could not. Neither is
      * given for a draw that a newer one replaced before it started.
      */
-    | { type: "drawn", id: number, picture?: string, error?: string };
+    | { type: "drawn", id: number, picture?: string, error?: string }
+    /** The picture that the split editor shows in place of the one drawn, or that it shows none. */
+    | { type: "liveSvg", svg?: string };
 
 let port: MessagePort | undefined;
 let state: FrameState;
@@ -324,6 +326,13 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
             previewActions: previewActions && JSON.parse(previewActions)
         } });
     }, [ placeholder, followsColorScheme, samples, previewActions ]);
+
+    const { liveSvg } = props;
+    useEffect(() => {
+        if (liveSvg === undefined) return;
+        send({ type: "liveSvg", svg: liveSvg });
+        return () => send({ type: "liveSvg" });
+    }, [ liveSvg ]);
 
     useEffect(() => {
         const registered = { props: propsRef };

@@ -121,8 +121,23 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
     const [ editor, setEditor ] = useState<CodeMirror | null>(null);
     usePluginHighlighting(editor, note.mime);
 
+    // The picture of the moment, colored as the one that is drawn. The latest one wins.
+    const [ liveSvg, setLiveSvg ] = useState<string>();
+    const latestLive = useRef(0);
+    const showLive = useCallback(async (svg: string | undefined) => {
+        const id = ++latestLive.current;
+        let shown = svg;
+        if (svg !== undefined && optionsRef.current.followsColorScheme) {
+            shown = (await import("./helpers/SvgSplitEditor")).themeCurrentColor(svg);
+        }
+        if (id === latestLive.current) setLiveSvg(shown);
+    }, []);
+    // It belongs to the note that it was drawn for.
+    useEffect(() => void showLive(undefined), [ note.noteId, showLive ]);
+
     const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
         if (message.type === "splitEditor") setOptions(message.options);
+        if (message.type === "liveSvg") void showLive(typeof message.svg === "string" ? message.svg : undefined);
         if (message.type === "drawn") {
             const draw = draws.current.get(message.id);
             draws.current.delete(message.id);
@@ -188,6 +203,7 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
                         attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
                         noteType="plugin"
                         renderSvg={renderSvg}
+                        liveSvg={liveSvg}
                         pictureAsImage
                         previewControls={previewControls}
                         editorRef={setEditor}

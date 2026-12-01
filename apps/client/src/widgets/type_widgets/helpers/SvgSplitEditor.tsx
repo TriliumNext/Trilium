@@ -1,5 +1,5 @@
 import type { ComponentChildren, Ref } from "preact";
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
 import { t } from "../../../services/i18n";
@@ -39,6 +39,11 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
      * @param content the content of the note, in plain text.
      */
     renderSvg(content: string): string | Promise<string>;
+    /**
+     * A picture shown in place of the one that {@link renderSvg} drew, while it is given. It is
+     * what the note looks like for a moment, so it is not saved or exported.
+     */
+    liveSvg?: string;
     /** Buttons of the note type over the picture, placed before the zoom buttons. */
     previewControls?: ComponentChildren;
     /**
@@ -65,7 +70,7 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
  * - Automatically saves the SVG attachment.
  *
  */
-export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, previewControls, pictureAsImage, followsColorScheme, ...props }: SvgSplitEditorProps) {
+export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, liveSvg, previewControls, pictureAsImage, followsColorScheme, ...props }: SvgSplitEditorProps) {
     const [ displayMode ] = useNoteLabel(note, "displayMode");
     const readOnly = useEffectiveReadOnly(note, props.noteContext);
     const mode = resolveDisplayMode(displayMode, readOnly);
@@ -75,6 +80,10 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
         return followsColorScheme ? themeCurrentColor(picture) : picture;
     }, [ renderSvg, followsColorScheme ]);
     const { svg, error, render, reset } = useSvgRender(renderPicture);
+    const shownSvg = useMemo(() => {
+        if (liveSvg === undefined) return svg;
+        return followsColorScheme ? themeCurrentColor(liveSvg) : liveSvg;
+    }, [ svg, liveSvg, followsColorScheme ]);
     const zoom = useSvgZoom(note.noteId);
     const [ previewEl, setPreviewEl ] = useState<HTMLDivElement | null>(null);
 
@@ -167,7 +176,7 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
             previewContent={
                 // The transform sits on an ancestor of the diagram, so it survives a re-render of
                 // the same note. Keying it on the note drops it when a different one opens.
-                <SvgPreview key={note.noteId} svg={svg} zoom={zoom} viewportRef={setPreviewEl} asImage={pictureAsImage} />
+                <SvgPreview key={note.noteId} svg={shownSvg} zoom={zoom} viewportRef={setPreviewEl} asImage={pictureAsImage} />
             }
             previewButtons={!!svg && (
                 <SvgZoomControls zoom={zoom}>

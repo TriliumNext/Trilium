@@ -222,6 +222,40 @@ describe("SvgSplitEditor", () => {
         post.mockRestore();
     });
 
+    it("shows a picture of the moment in place of the one drawn, without saving or exporting it", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        const props = svgSplitEditorProps(SVG_MARKUP);
+        const show = (liveSvg?: string, followsColorScheme = false) => act(async () => {
+            render(<SvgSplitEditor {...props} liveSvg={liveSvg} followsColorScheme={followsColorScheme} />, container);
+        });
+        const shown = () => container.querySelector(".render-container svg");
+
+        await show();
+        await vi.waitFor(() => expect(shown()?.getAttribute("viewBox")).toBe(ORIGINAL_VIEW_BOX));
+        await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+        await show(`<svg data-live="1"><rect/></svg>`);
+        expect(shown()?.getAttribute("data-live")).toBe("1");
+        // Colored as the picture that is drawn, where that one follows the color scheme.
+        expect(shown()?.querySelector("style")).toBeNull();
+        await show(`<svg data-live="2"><rect/></svg>`, true);
+        expect(shown()?.getAttribute("data-live")).toBe("2");
+        expect(shown()?.querySelector("style")).not.toBeNull();
+
+        // The picture that was drawn comes back once no other is given, and it alone was saved.
+        await show();
+        expect(shown()?.getAttribute("viewBox")).toBe(ORIGINAL_VIEW_BOX);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(post.mock.calls[0][1]).toMatchObject({ content: SVG_MARKUP });
+
+        act(() => render(null, container));
+        container.remove();
+        post.mockRestore();
+    });
+
     it("saves the picture of content that the note gets from elsewhere, and of no content at all", async () => {
         const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
         const container = document.createElement("div");

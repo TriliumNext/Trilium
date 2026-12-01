@@ -556,6 +556,13 @@ describe("Plugin type widget", () => {
         // The picture comes back as markup, colored for where it is shown as an image.
         await sendFromFrame({ type: "drawn", id: draws()[0].id, picture: "<svg/>" });
         expect(await early).toBe("themed:<svg/>");
+        // A picture of the moment that the plugin shows in its place is colored the same way,
+        // and goes away when the plugin gives none.
+        expect(editorProps().liveSvg).toBeUndefined();
+        await sendFromFrame({ type: "liveSvg", svg: "<svg data-playing/>" });
+        await vi.waitFor(() => expect(editorProps().liveSvg).toBe("themed:<svg data-playing/>"));
+        await sendFromFrame({ type: "liveSvg" });
+        await vi.waitFor(() => expect(editorProps().liveSvg).toBeUndefined());
         const failing = expect(editorProps().renderSvg("X:bad")).rejects.toThrow("No such key");
         await vi.waitFor(() => expect(draws()).toHaveLength(2));
         await sendFromFrame({ type: "drawn", id: draws()[1].id, error: "No such key" });
