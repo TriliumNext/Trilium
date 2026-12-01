@@ -11,9 +11,9 @@ import froca from "../../services/froca";
 import type LoadResults from "../../services/load_results";
 import note_create from "../../services/note_create";
 import search from "../../services/search";
+import utils from "../../services/utils";
 import { buildNote, buildNotes } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
-import utils from "../../services/utils";
 import { ParentComponent } from "../react/react_utils";
 import MobileNoteNavigator, { BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
 import { forgetTabs, getTabNavigation } from "./tab_navigation";
@@ -129,7 +129,7 @@ describe("MobileNoteNavigator", () => {
 
             expect(getTabNavigation("tab-back")?.tree?.stack).toEqual([ "root", "root/navFolder" ]);
         } finally {
-            render(null, container);
+            act(() => render(null, container));
             appContext.tabManager = originalTabManager;
         }
     });
