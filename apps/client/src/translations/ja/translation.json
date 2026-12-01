@@ -470,7 +470,8 @@
     "editBranchPrefix": "アクティブノートのクローンの <a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/tree-concepts.html#prefix\">プレフィックス</a> を編集する",
     "editShortcuts": "キーボードショートカットを編集",
     "toggleArchivedNotes": "アーカイブされたノートを表示 / 非表示",
-    "openAiAssistant": "選択範囲で AI アシスタントを開く"
+    "openAiAssistant": "選択範囲で AI アシスタントを開く",
+    "moveActiveTab": "アクティブなタブを左 / 右に移動"
   },
   "import": {
     "importIntoNote": "ノートにインポート",
@@ -1728,7 +1729,9 @@
     "exclude_from_llm": "このノートを AI チャットおよび MCP サーバーから非表示にします。ラベルに継承設定を適用することで、その下にあるノートもまとめて非表示にできます。",
     "bookmark_open_mode": "ランチャーバー上のノートのボタンをクリックした際の動作を指定します: <code>currentTab</code>（デフォルト）,<code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> または <code>quickEdit</code>。これはブックマーク、ランチャーバーにドロップされたノート、およびブックマークフォルダ内のノートに適用されます。",
     "vim_mode": "このテキストノートで Vim モードを有効にします。<code>false</code> を指定すると無効になります。なお、この設定はデバイス全体の Vim モードオプションの設定内容にかかわらず適用されます。",
-    "docx_template": "Word ドキュメントとしてエクスポートする際に、その内容が書き込まれる Word ドキュメント（ファイルノート）です。スタイル、ヘッダー、フッター、ページ設定が適用されます。通常、継承可能な設定にされます。"
+    "docx_template": "Word ドキュメントとしてエクスポートする際に、その内容が書き込まれる Word ドキュメント（ファイルノート）です。スタイル、ヘッダー、フッター、ページ設定が適用されます。通常、継承可能な設定にされます。",
+    "map_show_all_notes": "ノート数にかかわらず、確認なしでこのノートのマップを描画します。",
+    "map_depth": "ルートノートからリンクマップがたどるリンクの深さ（1〜5、デフォルトは 2）。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -2154,7 +2157,19 @@
     "too-many-notes_other": "ここに {{count}} 件のノートがあります。表示すると処理速度が遅くなる可能性があります。",
     "show-anyway": "マップを表示",
     "expand": "マップを展開",
-    "fit-to-view": "画面に合わせて表示"
+    "fit-to-view": "画面に合わせて表示",
+    "depth": "深さ",
+    "depth-level_one": "{{count}} link away",
+    "depth-level_other": "{{count}} リンク先",
+    "layout-progress": "ノートを配置中 ({{percent}}%)",
+    "technical_info_drawing": "マップ描画: {{time}} ms",
+    "technical_info_notes": "ノート数: {{count}}",
+    "technical_info_relations": "リレーション数: {{count}}",
+    "technical_info_zoom": "ズーム: {{zoom}}",
+    "always-show": "常に表示",
+    "always-show-title": "ノートの数にかかわらず、常にこのノートのマップを表示します。",
+    "note-limit": "ノート数の上限",
+    "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。"
   },
   "promoted_attributes": {
     "unset-field-placeholder": "未設定",
@@ -5515,6 +5530,13 @@
     "open_note_box": "新しいタブでノートを開く",
     "delete_note_box": "ノートを削除",
     "paper_isometric_grid": "等角グリッド",
-    "paper_isometric_dots": "等角ドット"
+    "paper_isometric_dots": "等角ドット",
+    "paper_always_light": "常にライト表示"
+  },
+  "technical_info": {
+    "title": "技術情報",
+    "fps": "{{fps}} fps（フレーム / 秒）",
+    "slowest_frame": "最遅フレーム: {{time}} ms",
+    "surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
   }
 }
