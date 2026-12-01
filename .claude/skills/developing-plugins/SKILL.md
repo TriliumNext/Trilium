@@ -73,7 +73,7 @@ one of the pieces below over adding a new one.
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, or `PluginFrame` for a sandboxed plugin; `Unsupported` is the placeholder |
 | Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame of a note and bridges the host hooks to it over a message port |
 | Sandbox, shared | `apps/client/src/services/plugin_sandbox.ts` | `buildFrameDocument()` writes the document and policy of every plugin frame; `getPluginHighlighter()` and `usePluginHighlighting()` run a `highlight` script in a frame of its own |
-| Sandbox, frame side | `apps/client/src/plugin_frame.tsx` | What runs in every plugin frame, by the `entry` of its first message: for `view`, the UI runtime as a sandboxed plugin gets it (the same hooks over the port); for `highlight`, only `tokenize()`. Built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
+| Sandbox, frame side | `apps/client/src/plugin_frame.tsx` | The UI runtime as a sandboxed plugin gets it, in the frame that displays a note: the same hooks over the port. `plugin_highlight_frame.ts` is the script of a highlighter frame (only `tokenize()`, no Preact), and `plugin_frame_start.ts` is what both start with. Each is built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev` and `test`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev and test instance) |
 | Test toolkit | `packages/plugin-sdk/src/test/` | `index.ts` is `@triliumnext/plugin-sdk/test`: Playwright's `test` and `expect` with the `trilium` fixture. `playwright.config.ts` is the configuration `trilium-plugin test` runs with |
@@ -379,7 +379,12 @@ after which `index.js` has no role left for a note type.
   creates one hidden frame per plugin and script (`iframe.plugin-highlighter-frame` in `body`,
   `sandbox="allow-scripts"`, the document of `buildFrameDocument()` with no resource), which
   serves every editor of the page and is kept. Its first message is
-  `{ type: "init", entry: "highlight", script }`: no note, no theme, no resources, no options.
+  `{ type: "init", script }`: no note, no theme, no resources, no options.
+- **Each kind of frame has a script of its own.** The `plugin-frame` Vite plugin builds one per
+  entry of `PLUGIN_FRAME_ENTRIES`: `virtual:plugin-frame` (22.7 KB minified, with Preact) and
+  `virtual:plugin-highlight-frame` (1.9 KB). A new kind of script (`print`) gets a source file
+  and an entry there, not a branch in an existing one, so that what one kind needs (a zoom
+  library for the view) is not loaded by the others.
 - `usePluginHighlighting(editor, mime)` is what both split editors call (`SvgSplitEditor` of
   `plugin_ui.tsx` and `SplitEditorFrame`). It sends the whole source on each change,
   `tokenize()` in `plugin_frame_tokens.ts` walks it with a token stream of its own, and the

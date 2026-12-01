@@ -1,19 +1,15 @@
 /**
  * @module
- * The script of the sandboxed frame that a script of a plugin runs in. The page says which script
- * in its first message ({@link FrameInit}), and each frame runs one.
+ * The script of the sandboxed frame that displays a note with the entry script of a plugin. It
+ * is the other implementation of `@triliumnext/plugin-sdk/ui`, next to `services/plugin_ui.tsx`:
+ * the plugin calls the same hooks, and here they talk to the page over a message port, as the
+ * frame has no origin and reaches nothing of Trilium itself. `PluginFrame.tsx` is the page's end
+ * of the port.
  *
- * For the entry script, which displays a note, it is the other implementation of
- * `@triliumnext/plugin-sdk/ui`, next to `services/plugin_ui.tsx`: the plugin calls the same hooks,
- * and here they talk to the page over a message port, as the frame has no origin and reaches
- * nothing of Trilium itself. `PluginFrame.tsx` is the page's end of the port.
- *
- * For a `highlight` script it answers each source that the page sends with its tokens, and gives
- * the script nothing else: no UI runtime, no note and no theme. `services/plugin_sandbox.ts` is
- * the page's end.
- *
- * The `plugin-frame` Vite plugin builds this file into one script, which the page writes into the
- * document of the frame, so it must import nothing of the app.
+ * The `plugin-frame` Vite plugin builds this file into one script (`virtual:plugin-frame`), which
+ * the page writes into the document of the frame, so it must import nothing of the app. Each
+ * other script of a plugin runs in a frame with a script of its own, such as
+ * `plugin_highlight_frame.ts`, which holds only what that script needs.
  */
 
 import { PLUGIN_RUNTIME_GLOBAL } from "@triliumnext/commons/src/lib/plugin_manifest.js";
@@ -22,7 +18,7 @@ import { render } from "preact";
 import { useEffect, useErrorBoundary, useMemo, useRef, useState } from "preact/hooks";
 import * as jsxRuntime from "preact/jsx-runtime";
 
-import { type TokenRange, tokenize } from "./plugin_frame_tokens.js";
+import { importScript, toMessage, whenInitialized } from "./plugin_frame_start.js";
 
 /** What the frame knows of the note and of the app, which the page keeps up to date. */
 export interface FrameState {
@@ -40,40 +36,15 @@ export interface FrameState {
     themeVariables: string;
 }
 
-/**
- * The first message, which the page posts to the window of the frame with the port to talk over.
- * `entry` names what the script is for, and so what the frame does with it.
- */
-export type FrameInit = ViewInit | HighlightInit;
-
-interface ViewInit {
+/** The first message, which the page posts to the window of the frame with the port to talk over. */
+export interface FrameInit {
     type: "init";
-    entry: "view";
     /** The entry script of the plugin. */
     script: string;
     /** The MIME type of the note type to display. */
     mime: string;
     state: FrameState;
 }
-
-interface HighlightInit {
-    type: "init";
-    entry: "highlight";
-    /** The script that the `highlight` of a note type names, whose default export is a `SyntaxTokenizer`. */
-    script: string;
-}
-
-/** What the page asks of a frame that runs a `highlight` script: the tokens of a source. */
-export interface HighlightRequest {
-    type: "tokenize";
-    id: number;
-    text: string;
-}
-
-/** The tokens of a {@link HighlightRequest}, or that the script could not be loaded. */
-export type HighlightAnswer =
-    | { type: "tokens", id: number, ranges: TokenRange[] }
-    | { type: "failed", message: string };
 
 export type HostMessage =
     | { type: "state", state: Partial<FrameState> }
@@ -110,8 +81,6 @@ export type FrameMessage =
      */
     | { type: "drawn", id: number, picture?: string, error?: string };
 
-/** Whether the page has said what this frame runs, which it says once. */
-let isStarted = false;
 let port: MessagePort | undefined;
 let state: FrameState;
 /** The picture of {@link FrameState.preview} under an address of the frame's own. */
@@ -134,53 +103,9 @@ const optionWrites = new Map<number, { resolve(): void, reject(error: Error): vo
 
 const themeStyle = document.createElement("style");
 
-addEventListener("message", (event: MessageEvent<FrameInit>) => {
-    // The page is two frames up: the frame in between only holds the policy of this one.
-    if (isStarted || event.source !== parent.parent || event.data?.type !== "init" || !event.ports[0]) return;
-    isStarted = true;
-    if (event.data.entry === "highlight") void startHighlighter(event.data, event.ports[0]);
-    else void start(event.data, event.ports[0]);
-});
+whenInitialized<FrameInit>((init, hostPort) => void start(init, hostPort));
 
-/**
- * Runs a `highlight` script, which only turns the sources that the page sends into tokens. The
- * port holds the requests that arrive while the script loads.
- */
-async function startHighlighter(init: HighlightInit, hostPort: MessagePort) {
-    const answer = (message: HighlightAnswer) => hostPort.postMessage(message);
-    let tokenizer: ui.SyntaxTokenizer;
-    try {
-        tokenizer = (await importScript<ui.PluginHighlightModule>(init.script)).default;
-        if (typeof tokenizer?.token !== "function") {
-            throw new Error("The highlight script has no tokenizer as its default export.");
-        }
-    } catch (e) {
-        answer({ type: "failed", message: toMessage(e) });
-        return;
-    }
-
-    hostPort.onmessage = ({ data }: MessageEvent<HighlightRequest>) => {
-        let ranges: TokenRange[] = [];
-        try {
-            ranges = tokenize(data.text, tokenizer);
-        } catch (e) {
-            console.error("The plugin failed to highlight a source", e);
-        }
-        answer({ type: "tokens", id: data.id, ranges });
-    };
-}
-
-/** Imports a script of the plugin from its text, as the frame can load nothing by an address of Trilium. */
-async function importScript<T>(script: string) {
-    const url = URL.createObjectURL(new Blob([ script ], { type: "text/javascript" }));
-    try {
-        return await import(/* @vite-ignore */ url) as T;
-    } finally {
-        URL.revokeObjectURL(url);
-    }
-}
-
-async function start(init: ViewInit, hostPort: MessagePort) {
+async function start(init: FrameInit, hostPort: MessagePort) {
     port = hostPort;
     port.onmessage = (event: MessageEvent<HostMessage>) => void receive(event.data);
     document.head.append(Object.assign(document.createElement("style"), { textContent: BASE_STYLES }), themeStyle);
@@ -319,10 +244,6 @@ function NoteTypeBoundary({ NoteType }: { NoteType: ui.PluginNoteType }) {
     }, [ error, isFailedNote, resetError ]);
 
     return error ? null : <NoteType />;
-}
-
-function toMessage(e: unknown) {
-    return e instanceof Error ? e.message : String(e);
 }
 
 function useNote() {

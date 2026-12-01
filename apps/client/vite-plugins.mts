@@ -434,13 +434,18 @@ interface ShareThemeOptions {
     stubDir?: string;
 }
 
-const PLUGIN_FRAME_MODULE = "virtual:plugin-frame";
-const PLUGIN_FRAME_ENTRY = join(import.meta.dirname, "src/plugin_frame.tsx");
+/** The source of the script of each kind of plugin frame, by the module that provides it as text. */
+const PLUGIN_FRAME_ENTRIES: Record<string, string> = {
+    "virtual:plugin-frame": join(import.meta.dirname, "src/plugin_frame.tsx"),
+    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugin_highlight_frame.ts")
+};
 
 /**
- * Provides `virtual:plugin-frame`: the script that runs in the sandboxed frame of a plugin, as
- * text. The frame has no origin to load modules from, so the script is built into one file with
- * all that it imports, and the app writes it into the document of the frame.
+ * Provides the script that runs in each kind of sandboxed frame of a plugin, as text:
+ * `virtual:plugin-frame` for the frame that displays a note, and `virtual:plugin-highlight-frame`
+ * for the one that runs a `highlight` script. A frame has no origin to load modules from, so each
+ * script is built into one file with all that it imports, and the app writes it into the document
+ * of the frame. They are built apart, so a frame holds only what its kind uses.
  */
 export function pluginFrame(): Plugin {
     let config: ResolvedConfig | undefined;
@@ -451,12 +456,14 @@ export function pluginFrame(): Plugin {
             config = resolvedConfig;
         },
         resolveId(id) {
-            return id === PLUGIN_FRAME_MODULE ? `\0${PLUGIN_FRAME_MODULE}` : undefined;
+            return Object.hasOwn(PLUGIN_FRAME_ENTRIES, id) ? `\0${id}` : undefined;
         },
         async load(id) {
-            if (id !== `\0${PLUGIN_FRAME_MODULE}`) return undefined;
+            const module = id.startsWith("\0") ? id.slice(1) : "";
+            const entry = Object.hasOwn(PLUGIN_FRAME_ENTRIES, module) ? PLUGIN_FRAME_ENTRIES[module] : undefined;
+            if (!entry) return undefined;
 
-            this.addWatchFile(PLUGIN_FRAME_ENTRY);
+            this.addWatchFile(entry);
             const result = await build({
                 configFile: false,
                 root: import.meta.dirname,
@@ -466,14 +473,14 @@ export function pluginFrame(): Plugin {
                     write: false,
                     copyPublicDir: false,
                     minify: config?.command === "build" ? config.build.minify : false,
-                    rollupOptions: { input: PLUGIN_FRAME_ENTRY, output: { format: "iife" } }
+                    rollupOptions: { input: entry, output: { format: "iife" } }
                 }
             });
             const chunks = (Array.isArray(result) ? result : [ result ])
                 .flatMap((output) => ("output" in output ? output.output : []))
                 .filter((output) => output.type === "chunk");
             if (chunks.length !== 1) {
-                throw new Error(`The plugin frame built to ${chunks.length} scripts instead of one.`);
+                throw new Error(`'${entry}' built to ${chunks.length} scripts instead of one.`);
             }
             return `export default ${JSON.stringify(chunks[0].code)};`;
         }

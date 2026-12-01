@@ -20,8 +20,14 @@ interface ImportMeta {
   readonly env: ImportMetaEnv
 }
 
-/** The script of the sandboxed frame of a plugin (`src/plugin_frame.tsx`), built into one file. */
+/** The script of the sandboxed frame that displays a note of a plugin (`src/plugin_frame.tsx`), built into one file. */
 declare module "virtual:plugin-frame" {
+    const source: string;
+    export default source;
+}
+
+/** The script of the sandboxed frame that runs a `highlight` script (`src/plugin_highlight_frame.ts`), built into one file. */
+declare module "virtual:plugin-highlight-frame" {
     const source: string;
     export default source;
 }

@@ -4,7 +4,7 @@ import type { InstalledPlugin } from "@triliumnext/commons";
 import { getPluginScriptFile } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { useEffect } from "preact/hooks";
 
-import type { FrameInit, HighlightAnswer, HighlightRequest } from "../plugin_frame";
+import type { HighlightAnswer, HighlightInit, HighlightRequest } from "../plugin_highlight_frame";
 import { getPluginOfMime, loadPluginScript } from "./plugins.js";
 
 /** What a plugin frame can do beyond showing a page: run scripts, and save a file that the user asks for. */
@@ -125,7 +125,7 @@ function startHighlighter(plugin: InstalledPlugin, file: string): PluginHighligh
     };
 
     const port = (async () => {
-        const [ runtime, script ] = await Promise.all([ import("virtual:plugin-frame"), loadPluginScript(plugin, file) ]);
+        const [ runtime, script ] = await Promise.all([ import("virtual:plugin-highlight-frame"), loadPluginScript(plugin, file) ]);
         const frame = document.createElement("iframe");
         frame.hidden = true;
         frame.className = "plugin-highlighter-frame";
@@ -149,7 +149,7 @@ function startHighlighter(plugin: InstalledPlugin, file: string): PluginHighligh
             requests.get(data.id)?.resolve(data.ranges);
             requests.delete(data.id);
         };
-        const init: FrameInit = { type: "init", entry: "highlight", script };
+        const init: HighlightInit = { type: "init", script };
         // The frame has no origin to name. The window is the one created here.
         pluginWindow.postMessage(init, "*", [ port2 ]);
         return port1;

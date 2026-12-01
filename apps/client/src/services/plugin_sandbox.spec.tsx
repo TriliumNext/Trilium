@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { getPluginOfMime, loadPluginScript } = vi.hoisted(() => ({ getPluginOfMime: vi.fn(), loadPluginScript: vi.fn() }));
 vi.mock("./plugins.js", () => ({ getPluginOfMime, loadPluginScript }));
-vi.mock("virtual:plugin-frame", () => ({ default: "RUNTIME" }));
+vi.mock("virtual:plugin-highlight-frame", () => ({ default: "HIGHLIGHT RUNTIME" }));
 
 import { buildFrameDocument, getPluginHighlighter, usePluginHighlighting } from "./plugin_sandbox";
 
@@ -83,9 +83,9 @@ describe("plugin sandbox", () => {
         expect(frame.hidden).toBe(true);
         expect(frame.className).toBe("plugin-highlighter-frame");
         expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-        expect(frame.srcdoc).toBe(buildFrameDocument("RUNTIME", []));
+        expect(frame.srcdoc).toBe(buildFrameDocument("HIGHLIGHT RUNTIME", []));
         // No note, no theme and no resource: the script and what it is for.
-        expect(init).toEqual({ type: "init", entry: "highlight", script: "export default {};" });
+        expect(init).toEqual({ type: "init", script: "export default {};" });
         expect(target).toBe("*");
 
         // Each answer goes to the request of its ID, in whatever order they come.

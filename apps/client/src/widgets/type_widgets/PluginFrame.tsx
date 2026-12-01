@@ -330,7 +330,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
         const { port1, port2 } = new MessageChannel();
         port1.onmessage = ({ data }: MessageEvent<FrameMessage>) => void receive(data);
         portRef.current = port1;
-        const init: FrameInit = { type: "init", entry: "view", script: frameDocument.script, mime: note.mime, state: stateRef.current as FrameState };
+        const init: FrameInit = { type: "init", script: frameDocument.script, mime: note.mime, state: stateRef.current as FrameState };
         // The frame has no origin to name. The window is the one this component created.
         pluginWindow.postMessage(init, "*", [ port2 ]);
         setConnected(true);
