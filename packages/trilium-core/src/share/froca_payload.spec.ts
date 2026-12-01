@@ -54,7 +54,7 @@ describe("hosted view data", () => {
             .toEqual([ "exportedCalendar", "_template_calendar" ]);
     });
 
-    it("embeds no user note named like a template, nor a template's share credentials", () => {
+    it("embeds no user note named like a template, nor any share credentials", () => {
         buildNote({ "id": "_template_team_docs", "#shareCredentials": "secret", "#apiKey": "key" });
         buildNote({ id: "_hidden", children: [ { id: "_templates", children: [
             { "id": "_template_board", "#shareCredentials": "secret", "#viewType": "board" },
@@ -74,6 +74,11 @@ describe("hosted view data", () => {
             [ "_template_board", "viewType" ],
             [ "sharedNote", "inherit" ]
         ]);
+
+        const exported = buildNote({
+            "id": "exportedLocked", "#shareCredentials": "secret", "#color": "red"
+        });
+        expect(buildFrocaRows([ exported ]).attributes.map((row) => row.name)).toEqual([ "color" ]);
     });
 
     it("places no note on a relation map whose content is not its JSON", () => {

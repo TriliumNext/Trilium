@@ -135,12 +135,9 @@ export function buildShareNote(noteDef: NoteDefinition) {
             ]);
         }
 
-        if (!attribute) {
-            continue;
+        if (attribute) {
+            position++;
         }
-
-        shaca.attributes[attributeId] = attribute;
-        position++;
     }
     return note;
 }

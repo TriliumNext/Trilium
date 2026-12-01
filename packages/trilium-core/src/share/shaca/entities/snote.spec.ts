@@ -234,6 +234,40 @@ describe("SNote", () => {
         expect(untemplated.getBuiltInTemplateLabelValue("subtreeHidden")).toBeNull();
     });
 
+    it("resolves the credentials a note owns or inherits and gives them out nowhere else", () => {
+        buildShareNote({
+            id: "parent",
+            children: [ { "id": "note", "~template": "template", "#color": "red" } ]
+        });
+        buildShareNote({ id: "template" });
+        const note = shaca.getNote("note");
+        const parent = shaca.getNote("parent");
+        const ownCredentials = addAttribute("own", "note", "label", "shareCredentials", "own:pw");
+        const inherited =
+            addAttribute("inherited", "parent", "label", "shareCredentials", "parent:pw", true);
+        addAttribute("uninherited", "parent", "label", "shareCredentials", "parentOnly:pw");
+        const fromTemplate = addAttribute("fromTemplate", "template", "label", "shareCredentials",
+            "template:pw");
+
+        expect(note.getCredentials()).toEqual([ ownCredentials, inherited, fromTemplate ]);
+        expect(parent.getCredentials().map(({ value }) => value))
+            .toEqual([ "parent:pw", "parentOnly:pw" ]);
+        const root = buildShareNote({ "id": "root", "~template": "root" });
+        addAttribute("rootCredentials", "root", "label", "shareCredentials", "root:pw");
+        expect(root.getCredentials().map(({ value }) => value)).toEqual([ "root:pw" ]);
+
+        expect(note.getOwnedAttributes("label", "shareCredentials")).toEqual([]);
+        expect(note.getOwnedLabelValue("shareCredentials")).toBeNull();
+        expect(note.getLabelValue("shareCredentials")).toBeNull();
+        expect(shaca.getAttribute("own")).toBeUndefined();
+        expect(shaca.getEntity("attributes", "inherited")).toBeUndefined();
+        expect(note.getAttributes().map(({ name }) => name)).toEqual([ "template", "color" ]);
+        const passwords = [ "own:pw", "parent:pw", "parentOnly:pw", "template:pw", "root:pw" ];
+        for (const password of passwords) {
+            expect(isReachable(shaca, password)).toBe(false);
+        }
+    });
+
     it("hides a protected note's title", () => {
         const note = buildShareNote({ id: "locked", title: "Secret plans", isProtected: true });
 
@@ -245,4 +279,21 @@ describe("SNote", () => {
 function addAttribute(id: string, noteId: string, type: string, name: string, value: string,
     isInheritable = false) {
     return new SAttribute([ id, noteId, type, name, value, isInheritable, 0 ]);
+}
+
+/** Whether `needle` is a string reachable through the enumerable properties of `root`. */
+function isReachable(root: unknown, needle: string) {
+    const seen = new Set<unknown>();
+    const pending = [ root ];
+    while (pending.length) {
+        const value = pending.pop();
+        if (typeof value === "string" && value.includes(needle)) {
+            return true;
+        }
+        if (value && typeof value === "object" && !seen.has(value)) {
+            seen.add(value);
+            pending.push(...Object.values(value));
+        }
+    }
+    return false;
 }
