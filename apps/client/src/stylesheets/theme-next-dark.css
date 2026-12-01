@@ -413,6 +413,7 @@
     --space-usage-donut-selected-saturation: 90%;
     --space-usage-donut-selected-lightness: 80%;
 
+    --bell-icon-progress-color: color-mix(in srgb, currentColor 50%, transparent);
     --bell-icon-segment-color: #fff;
 }
 
