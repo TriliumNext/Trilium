@@ -1,5 +1,7 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
-import { useColorScheme, useEffect, useRef, useState, useResource } from "@triliumnext/plugin-sdk/ui";
+import {
+    useColorScheme, useEffect, useNoteContent, useRef, useResource, useState
+} from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
 
@@ -33,7 +35,9 @@ function Drawio() {
 
 /**
  * The draw.io editor in its embed mode, where it is driven by messages instead of showing its own
- * file dialogs.
+ * file dialogs. It sends the diagram with each change, in an `autosave` message. The picture is
+ * asked for as the note saves: the XML of that `export` is compressed, which search and the
+ * revisions of the note cannot read, so the content is the one of the last `autosave`.
  */
 function Editor({ url }: { url: string }) {
     const frameRef = useRef<HTMLIFrameElement>(null);
@@ -44,23 +48,58 @@ function Editor({ url }: { url: string }) {
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const isReadyRef = useRef(false);
+    // The diagram as last loaded or changed, which the editor shows once it is ready.
+    const contentRef = useRef<string | undefined>(undefined);
+    const exportsRef = useRef(new Map<number, PictureRequest>());
+
+    const { scheduleSave, readOnly } = useNoteContent({
+        onContentChange(content) {
+            contentRef.current = content;
+            if (frameRef.current && isReadyRef.current) {
+                loadDiagram(frameRef.current, url, content, readOnlyRef.current);
+            }
+        },
+        async getContent() {
+            const frame = frameRef.current;
+            if (!frame || !isReadyRef.current) return undefined;
+            const content = contentRef.current;
+            if (content === undefined) return undefined;
+            const preview = await exportPicture(frame, url, exportsRef.current);
+            return { content, preview };
+        }
+    });
+    const readOnlyRef = useRef(readOnly);
+    readOnlyRef.current = readOnly;
+    const scheduleSaveRef = useRef(scheduleSave);
+    scheduleSaveRef.current = scheduleSave;
 
     useEffect(() => {
         const onMessage = (event: MessageEvent) => {
             const frame = frameRef.current;
             if (!frame || event.source !== frame.contentWindow || typeof event.data !== "string") return;
-            const message = parseMessage(event.data)?.event;
-            if (message === "configure") {
-                send(frame, url, { action: "configure", config: EDITOR_CONFIG });
-                return;
-            }
-            if (message !== "init") return;
-
-            // The editor shows nothing until it is given a diagram. An empty one is a blank page.
-            send(frame, url, { action: "load", xml: "" });
-            isReadyRef.current = true;
-            if (colorSchemeRef.current !== loadedScheme) {
-                sendColorScheme(frame, url, colorSchemeRef.current);
+            const message = parseMessage(event.data);
+            switch (message?.event) {
+                case "configure":
+                    send(frame, url, { action: "configure", config: EDITOR_CONFIG });
+                    break;
+                case "init":
+                    loadDiagram(frame, url, contentRef.current ?? "", readOnlyRef.current);
+                    isReadyRef.current = true;
+                    if (colorSchemeRef.current !== loadedScheme) {
+                        sendColorScheme(frame, url, colorSchemeRef.current);
+                    }
+                    break;
+                case "autosave":
+                    if (typeof message.xml !== "string") break;
+                    contentRef.current = message.xml;
+                    scheduleSaveRef.current();
+                    break;
+                case "export": {
+                    const id = message.message?.requestId;
+                    const resolve = typeof id === "number" ? exportsRef.current.get(id) : undefined;
+                    if (resolve && typeof message.data === "string") resolve(message.data);
+                    break;
+                }
             }
         };
         window.addEventListener("message", onMessage);
@@ -73,10 +112,17 @@ function Editor({ url }: { url: string }) {
         }
     }, [ url, colorScheme ]);
 
+    // `load` is the only message that switches the editor between viewing and editing.
+    useEffect(() => {
+        if (frameRef.current && isReadyRef.current) {
+            loadDiagram(frameRef.current, url, contentRef.current ?? "", readOnly);
+        }
+    }, [ url, readOnly ]);
+
     return (
         <iframe
             ref={frameRef}
-            src={`${url}?embed=1&proto=json&configure=1&spin=1&dark=${loadedScheme === "dark" ? 1 : 0}`}
+            src={`${url}?embed=1&proto=json&configure=1&spin=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}`}
             title="draw.io"
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
@@ -94,6 +140,46 @@ const EDITOR_CONFIG = {
     css: ".mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]), .mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]) + tr { display: none; }"
 };
 
+/** How long a save waits for the picture of the diagram, after which it saves without one. */
+const EXPORT_TIMEOUT = 10_000;
+
+/** Receives the picture that an `export` message answers with, as SVG markup. */
+type PictureRequest = (svg: string | undefined) => void;
+
+interface EditorMessage {
+    event?: string;
+    xml?: unknown;
+    data?: unknown;
+    /** The request that an `export` answers. */
+    message?: { requestId?: unknown };
+}
+
+let nextRequestId = 0;
+
+/** Shows `xml` in the editor, an empty page when it is empty, and reports each change of it. */
+function loadDiagram(frame: HTMLIFrameElement, url: string, xml: string, readOnly: boolean) {
+    send(frame, url, { action: "load", xml, autosave: 1, readOnly: readOnly ? 1 : 0 });
+}
+
+/**
+ * Asks the editor for the picture of the diagram.
+ *
+ * @returns the picture as SVG markup, or `undefined` when the editor does not answer in time.
+ */
+function exportPicture(frame: HTMLIFrameElement, url: string, pending: Map<number, PictureRequest>) {
+    const requestId = nextRequestId++;
+    return new Promise<string | undefined>((resolve) => {
+        const timer = setTimeout(() => settle(undefined), EXPORT_TIMEOUT);
+        function settle(svg: string | undefined) {
+            clearTimeout(timer);
+            pending.delete(requestId);
+            resolve(svg);
+        }
+        pending.set(requestId, settle);
+        send(frame, url, { action: "export", format: "svg", asText: true, requestId });
+    });
+}
+
 function send(frame: HTMLIFrameElement, url: string, message: object) {
     // The desktop app serves its pages from a scheme that has no origin to name.
     const { origin } = new URL(url);
@@ -105,7 +191,7 @@ function sendColorScheme(frame: HTMLIFrameElement, url: string, colorScheme: Col
     send(frame, url, { action: "invokeAction", actionName: colorScheme === "dark" ? "darkMode" : "lightMode" });
 }
 
-function parseMessage(data: string): { event?: string } | undefined {
+function parseMessage(data: string): EditorMessage | undefined {
     try {
         return JSON.parse(data);
     } catch {

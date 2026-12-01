@@ -1,0 +1,52 @@
+import { expect, test } from "@triliumnext/plugin-sdk/test";
+
+// These specs need the editor on the device, which offline.spec.ts downloads and which runs first.
+
+const diagram = (label: string) => `<mxfile><diagram id="page" name="Page-1"><mxGraphModel><root>`
+    + `<mxCell id="0"/><mxCell id="1" parent="0"/>`
+    + `<mxCell id="box" value="${label}" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">`
+    + `<mxGeometry x="40" y="40" width="160" height="60" as="geometry"/></mxCell>`
+    + `</root></mxGraphModel></diagram></mxfile>`;
+
+test("a diagram loads from the note, saves each change with its picture, and loads again", async ({ trilium, page }) => {
+    const note = await trilium.createNote({ content: diagram("First box") });
+    await trilium.openNote(note);
+    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const canvas = editor.locator(".geDiagramContainer");
+    await expect(canvas).toBeVisible({ timeout: 45_000 });
+    await expect(canvas.getByText("First box")).toBeVisible();
+    // Loading the note is no change to save.
+    await page.waitForTimeout(2_000);
+    expect(await trilium.savedContent(note)).toBe(diagram("First box"));
+
+    await canvas.click({ position: { x: 600, y: 400 } });
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("Delete");
+    await expect(canvas.getByText("First box")).toHaveCount(0);
+    await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).not.toContain("First box");
+    // Saved as plain XML, which search and revisions can read.
+    expect(await trilium.savedContent(note)).toMatch(/^<mxfile[^>]*>\s*<diagram [^>]*>\s*<mxGraphModel/);
+
+    await page.keyboard.press("ControlOrMeta+Z");
+    await expect(canvas.getByText("First box")).toBeVisible();
+    await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).toContain("First box");
+    await expect.poll(async () => await trilium.savedPicture(note), { timeout: 15_000 }).toContain("First box");
+
+    await page.reload();
+    await expect(canvas).toBeVisible({ timeout: 45_000 });
+    await expect(canvas.getByText("First box")).toBeVisible();
+});
+
+test("a diagram saved elsewhere replaces the one shown", async ({ trilium, request }) => {
+    const note = await trilium.createNote({ content: diagram("Before") });
+    await trilium.openNote(note);
+    const canvas = trilium.note.locator("iframe").contentFrame().locator(".geDiagramContainer");
+    await expect(canvas.getByText("Before")).toBeVisible({ timeout: 45_000 });
+
+    const response = await request.put(`/etapi/notes/${note.noteId}/content`, {
+        data: diagram("After"), headers: { "Content-Type": "text/plain" }
+    });
+    expect(response.status()).toBe(204);
+    await expect(canvas.getByText("After")).toBeVisible();
+    await expect(canvas.getByText("Before")).toHaveCount(0);
+});
