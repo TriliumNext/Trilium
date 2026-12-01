@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../entities/fnote.js";
 import { findNoteTypeMapping, isCurrentNoteType } from "./note_types.js";
-import { canDisplayPluginNote, getSandboxedPluginOfMime, loadPluginScript, getPluginManifestOfMime, getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, isPluginNoteTypeFullWidth, isPluginNoteTypeReadOnlyCapable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
+import { canDisplayPluginNote, getPluginOfMime, getSandboxedPluginOfMime, loadPluginScript, getPluginManifestOfMime, getPluginNotePrinter, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, isPluginNoteTypeFullWidth, isPluginNoteTypeReadOnlyCapable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
 import server from "./server.js";
 import toastService from "./toast.js";
 
@@ -157,6 +157,13 @@ describe("loadPlugins", () => {
         expect(await loadPluginScript(plugin ?? expect.unreachable())).toBe("boxed");
         await loadPluginScript(plugin ?? expect.unreachable());
         expect(vi.mocked(server.get).mock.calls.filter(([ url ]) => url === "attachments/boxed/blob")).toHaveLength(1);
+
+        // Another script of the package is read from its own attachment, and one that is not there fails.
+        const scripted = { ...plugin ?? expect.unreachable(), scriptAttachmentIds: { "src/highlight.js": "boxed_highlight" } };
+        expect(await loadPluginScript(scripted, "src/highlight.js")).toBe("boxed_highlight");
+        expect(await loadPluginScript(scripted)).toBe("boxed");
+        await expect(loadPluginScript(scripted, "src/print.js")).rejects.toThrow("no script 'src/print.js'");
+        expect(getPluginOfMime(MIME)).toBe(plugin);
 
         // A plugin that runs in the page is imported to find out what it displays, as before.
         expect(getSandboxedPluginOfMime("application/x-in-page")).toBeUndefined();

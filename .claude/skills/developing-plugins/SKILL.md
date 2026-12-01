@@ -71,8 +71,9 @@ one of the pieces below over adding a new one.
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
 | Client loader | `apps/client/src/services/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, or `PluginFrame` for a sandboxed plugin; `Unsupported` is the placeholder |
-| Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame, writes its document and policy (`buildFrameDocument()`), and bridges the host hooks to it over a message port |
-| Sandbox, frame side | `apps/client/src/plugin_frame.tsx` | The UI runtime as a sandboxed plugin gets it: the same hooks over the port. Built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
+| Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame of a note and bridges the host hooks to it over a message port |
+| Sandbox, shared | `apps/client/src/services/plugin_sandbox.ts` | `buildFrameDocument()` writes the document and policy of every plugin frame; `getPluginHighlighter()` and `usePluginHighlighting()` run a `highlight` script in a frame of its own |
+| Sandbox, frame side | `apps/client/src/plugin_frame.tsx` | What runs in every plugin frame, by the `entry` of its first message: for `view`, the UI runtime as a sandboxed plugin gets it (the same hooks over the port); for `highlight`, only `tokenize()`. Built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev` and `test`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev and test instance) |
 | Test toolkit | `packages/plugin-sdk/src/test/` | `index.ts` is `@triliumnext/plugin-sdk/test`: Playwright's `test` and `expect` with the `trilium` fixture. `playwright.config.ts` is the configuration `trilium-plugin test` runs with |
@@ -82,7 +83,8 @@ one of the pieces below over adding a new one.
 ## Package and manifest
 
 A `.triliumplugin` file is a zip with `manifest.json` and `index.js` at its root. `index.js` is
-one bundled ES module: `build` inlines every npm dependency of the plugin into it.
+one bundled ES module: `build` inlines every npm dependency of the plugin into it. A script that
+the manifest names beyond it (see "Scripts of a note type") is a bundle of its own in the package.
 
 ```json
 {
@@ -173,17 +175,14 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   fails `pnpm typecheck`. This is the pattern of `script_api_preact.ts`.
 - A member that needs the note reads `PluginNoteContext`, which holds the `TypeWidgetProps` of
   the note. The plugin passes only its own props; `SvgSplitEditor` takes `renderSvg`,
-  `placeholder`, `samples` and `highlight` and gets the note, its context and its parent component from there.
+  `placeholder` and `samples` and gets the note, its context and its parent component from there.
 - `samples` is a list of `{ name, content }` shown as buttons under an empty note. It is the
   `samples` prop of `SplitEditor` itself, which Mermaid passes its sample diagrams to, so both
   go through one path. The plugin supplies the names as plain text: plugins have no
   translations yet.
-- `highlight` is a `SyntaxTokenizer`: `{ startState?, token(stream, state) }` returning a style
-  name (`SyntaxTokenStyle`) per token. It is CodeMirror's stream parser, declared in commons so
-  that a plugin needs no CodeMirror of its own, which must stay a single instance. The wrapper
-  hands it to `CodeMirror.setStreamLanguage()` through `editorRef`; that method keeps it in a
-  named compartment, so `setMimeType()` does not drop it. The plugin must pass the same object
-  on every render. A Lezer grammar or an editor extension from a plugin is not supported.
+- The source of a split editor is colored by the `highlight` script of the note type, not by a
+  prop: see "Scripts of a note type". A Lezer grammar or an editor extension from a plugin is
+  not supported, as CodeMirror must stay a single instance.
 - `renderPreview(element, content)` replaces `renderSvg` for a note type that changes its
   picture after drawing it (the note that plays, a click on a note). The plugin draws one
   `<svg>` with a `viewBox` into `element`, whose elements are then the ones on screen; the
@@ -320,16 +319,8 @@ is the reference; its specs pass but for the two that need the editor to keep it
   - The page colors the picture (`themeCurrentColor()`) in its `renderSvg`, not through the
     `followsColorScheme` prop: the code editor keeps the `onContentChanged` that it was first
     given, which is from before the frame's options arrived.
-  - `highlight` runs in the frame, never in the page. The page sends the whole source on each
-    change (`tokenize`), `tokenize()` in `plugin_frame_tokens.ts` walks it with a token stream
-    of its own, and the page applies the `tokens` of the latest request with
-    `CodeMirror.setTokenRanges()` (`packages/codemirror/src/token_ranges.ts`). That field maps
-    its decorations through edits, so text keeps its colors until the next answer, and gives
-    each style the class of the theme through the same name-to-tag pairs as `StreamLanguage`.
-    A source over `MAX_HIGHLIGHTED_LENGTH` is not colored. A grammar as data was rejected: it
-    changes the plugin API and runs the plugin's regular expressions in the page.
-  - The preview is mounted in every display mode (`previewAlwaysMounted`), hidden in source
-    mode, as the frame colors the source there too.
+  - The frame of the note does not color the source: that is the `highlight` script, in a
+    frame of its own, so the preview is mounted only once a display mode shows it.
   - Not done in the frame: zoom and pan of the preview, `previewActions`, and `print`, which
     falls back to the saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
@@ -352,6 +343,48 @@ is the reference; its specs pass but for the two that need the editor to keep it
   interface, and `hasChosenLanguage()` of the sample cannot read them), `print`, a sandboxed
   plugin without note types, approval of a plugin that arrives by sync, and any check on a
   browser other than Chromium, on the desktop app or in standalone.
+
+## Scripts of a note type
+
+A note type can name scripts beyond the entry script, each for one thing that it does. Each is
+built into a file of its own, loaded only where it is needed, and run in a frame that is given
+only what that thing needs. `highlight` is the first; `print` and the view are meant to follow,
+after which `index.js` has no role left for a note type.
+
+- **The manifest names the source file**: `"highlight": "src/highlight.ts"` on a note type, a
+  relative path with no segment that starts with a dot. `getPluginScriptFile()` gives its name
+  in the package, the same path ending in `.js`, so the manifest is the same before and after
+  the build. A name that would be `index.js` is refused. `getPluginScriptSources()` lists them.
+- **Build**: `bundle.ts` gives esbuild one entry point per script, with an `outdir` that nothing
+  is written to, and zips each output under its path. Nothing is shared between scripts
+  (no `splitting`): each is loaded alone, as text. The entry points are read when the build
+  starts, so a watching build fails with a message when the manifest then names a new script.
+- **Install and list**: `installPlugin()` refuses a package that lacks a script of its manifest.
+  `InstalledPlugin.scriptAttachmentIds` maps each name in the package to its attachment, and
+  `loadPluginScript(plugin, file)` reads its text once.
+- **`highlight`** exports a `SyntaxTokenizer` as its default: `{ startState?, token(stream,
+  state) }` returning a style name (`SyntaxTokenStyle`) per token, the shape of CodeMirror's
+  stream parser. It must not import `@triliumnext/plugin-sdk/ui`: the frame sets no runtime
+  global for it, so the import fails. Types come from `@triliumnext/plugin-sdk`.
+- **It runs in a frame for a plugin of either tier**, never in the page. `getPluginHighlighter(mime)`
+  creates one hidden frame per plugin and script (`iframe.plugin-highlighter-frame` in `body`,
+  `sandbox="allow-scripts"`, the document of `buildFrameDocument()` with no resource), which
+  serves every editor of the page and is kept. Its first message is
+  `{ type: "init", entry: "highlight", script }`: no note, no theme, no resources, no options.
+- `usePluginHighlighting(editor, mime)` is what both split editors call (`SvgSplitEditor` of
+  `plugin_ui.tsx` and `SplitEditorFrame`). It sends the whole source on each change,
+  `tokenize()` in `plugin_frame_tokens.ts` walks it with a token stream of its own, and the
+  tokens of the latest request go to `CodeMirror.setTokenRanges()`
+  (`packages/codemirror/src/token_ranges.ts`). That field maps its decorations through edits,
+  so text keeps its colors until the next answer, and gives each style the class of the theme
+  through the same name-to-tag pairs as `StreamLanguage`. A source over
+  `MAX_HIGHLIGHTED_LENGTH` is not colored.
+- A script that fails to load is logged once and the source stays plain. A tokenizer that
+  never returns blocks its frame, and nothing times it out yet.
+- Rejected: a `highlight` prop on `SvgSplitEditor` (it tied the colors to the frame that draws,
+  which had to stay mounted while hidden, and loaded the whole plugin to color a source), a
+  tokenizer run in the page for an in-page plugin (`CodeMirror.setStreamLanguage()`, removed:
+  two ways to color), and a grammar as data (it runs the plugin's regular expressions in the page).
 
 ## Toolbar actions
 
@@ -547,6 +580,7 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
     (`drawio/e2e/sandbox.spec.ts`). It is the only check of the isolation itself: a change to
     `FRAME_SANDBOX` or to the policy of `buildFrameDocument()` must be run against it. Playwright
     reports a request that the policy refused, with the failure `csp`; the probe leaves those out.
+    `highlighterFrame` is the document of the `highlight` script, to pass to `probeSandbox()`.
   - `noteSplit` is the pane of the open note, with the class `full-content-width` for a full-width note.
   - `addLabel()` gives a note a label through ETAPI; `readOnlyBadge` is the read-only or
     temporarily-editable badge by the title.

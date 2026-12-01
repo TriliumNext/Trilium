@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const {
     getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript, requireResources, splitEditorProps,
-    spacedUpdates, readOnly, language, displayMode
+    spacedUpdates, readOnly, language, displayMode, usePluginHighlighting
 } = vi.hoisted(() => ({
+    usePluginHighlighting: vi.fn(),
     displayMode: { value: null as string | null },
     getPluginNoteType: vi.fn(),
     getSandboxedPluginOfMime: vi.fn(),
@@ -20,6 +21,9 @@ const {
 
 vi.mock("../../services/plugins", () => ({
     getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript
+}));
+vi.mock("../../services/plugin_sandbox", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../services/plugin_sandbox")>(), usePluginHighlighting
 }));
 vi.mock("virtual:plugin-frame", () => ({ default: "RUNTIME" }));
 vi.mock("../../services/dialog", () => ({ requireResources }));
@@ -64,7 +68,6 @@ import server from "../../services/server";
 import { ParentComponent } from "../react/react_utils";
 import { ZOOM_PAN_HINTS } from "../react/zoom_pan_keyboard";
 import Plugin, { Unsupported } from "./Plugin";
-import { buildFrameDocument } from "./PluginFrame";
 import type { TypeWidgetProps } from "./type_widget";
 
 // Custom properties as the app declares them. A plugin frame is given all but the ones of the text editor.
@@ -140,13 +143,12 @@ describe("Plugin type widget", () => {
 
     it("gives the split editor the note and what the plugin component passes", async () => {
         const renderSvg = (content: string) => `drawn: ${content}`;
-        const highlight = { token: () => null };
         const onPlay = vi.fn();
         const samples = [ { name: "Reel", content: "X:1" }, { name: "Jig", content: "X:2" } ];
         getPluginNoteType.mockResolvedValue(() => (
             <pluginUi.SvgSplitEditor
                 renderSvg={renderSvg} placeholder="Type ABC" followsColorScheme
-                samples={samples} highlight={highlight}
+                samples={samples}
                 previewActions={[ { icon: "bx-play", title: "Play", onClick: onPlay }, { icon: "bx-stop", title: "Stop", onClick() {}, disabled: true } ]}
             />
         ));
@@ -160,10 +162,11 @@ describe("Plugin type widget", () => {
         });
         expect(splitEditorProps.at(-1)).toMatchObject({ renderSvg, followsColorScheme: true });
 
-        const setStreamLanguage = vi.fn();
-        (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)({ setStreamLanguage });
-        (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)(null);
-        expect(setStreamLanguage.mock.calls).toEqual([ [ highlight ] ]);
+        // The source is colored by the `highlight` script of the note type, which is given the editor.
+        expect(usePluginHighlighting).toHaveBeenLastCalledWith(null, "text/vnd.abc");
+        const codeEditor = {};
+        await act(async () => (splitEditorProps.at(-1)?.editorRef as (editor: unknown) => void)(codeEditor));
+        expect(usePluginHighlighting).toHaveBeenLastCalledWith(codeEditor, "text/vnd.abc");
 
         const buttons = [ ...container.querySelectorAll<HTMLButtonElement>(".fake-split-editor button") ];
         expect(buttons.map((button) => button.disabled)).toEqual([ false, true ]);
@@ -518,45 +521,12 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "splitEditor", options });
         expect(editorProps()).toMatchObject({ placeholder: "X:1", samples: options.samples });
 
-        // The preview is mounted in every display mode, as the frame also colors the source.
-        expect(editorProps().previewAlwaysMounted).toBe(true);
-
-        // The tokenizer of the plugin runs in the frame: the page sends each version of the source
-        // and colors it with the tokens that come back, but for the ones of an older version.
-        let source = "T: tune";
-        const onUpdate: ((update: { docChanged: boolean }) => void)[] = [];
-        const codeEditor = {
-            getText: () => source,
-            setTokenRanges: vi.fn(),
-            addUpdateListener: vi.fn((listener: (update: { docChanged: boolean }) => void) => {
-                onUpdate.push(listener);
-                return () => void onUpdate.splice(onUpdate.indexOf(listener), 1);
-            })
-        };
-        const tokenizes = () => received.filter((message) => message.type === "tokenize");
+        // The source is colored by the `highlight` script, in a frame of its own: this frame is
+        // not asked, and the preview waits for the first display mode that shows it.
+        const codeEditor = {};
         await act(async () => editorProps().editorRef(codeEditor));
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        // Not asked of a plugin that passes no tokenizer.
-        expect(tokenizes()).toEqual([]);
-        await sendFromFrame({ type: "splitEditor", options: { ...options, highlights: true } });
-        await vi.waitFor(() => expect(tokenizes()).toMatchObject([ { text: "T: tune" } ]));
-
-        source = "T: tune!";
-        onUpdate[0]({ docChanged: false });
-        onUpdate[0]({ docChanged: true });
-        await vi.waitFor(() => expect(tokenizes()).toMatchObject([ { text: "T: tune" }, { text: "T: tune!" } ]));
-        await sendFromFrame({ type: "tokens", id: tokenizes()[0].id, ranges: [ { from: 0, to: 7, style: "error" } ] });
-        expect(codeEditor.setTokenRanges).not.toHaveBeenCalled();
-        const ranges = [ { from: 0, to: 2, style: "keyword" } ];
-        await sendFromFrame({ type: "tokens", id: tokenizes()[1].id, ranges });
-        expect(codeEditor.setTokenRanges).toHaveBeenCalledExactlyOnceWith(ranges);
-
-        // A source too long to send whole on each change loses its colors.
-        source = "x".repeat(200_001);
-        onUpdate[0]({ docChanged: true });
-        expect(codeEditor.setTokenRanges).toHaveBeenLastCalledWith(null);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        expect(tokenizes()).toHaveLength(2);
+        expect(usePluginHighlighting).toHaveBeenLastCalledWith(codeEditor, mime);
+        expect(received.map((message) => message.type)).not.toContain("tokenize");
 
         // The picture comes back as markup, colored for where it is shown as an image.
         await sendFromFrame({ type: "drawn", id: draws()[0].id, picture: "<svg/>" });
@@ -578,17 +548,6 @@ describe("Plugin type widget", () => {
         await show();
         await vi.waitFor(() => expect(draws().map(({ content }) => content)).toEqual([ "X:0", "X:bad", "X:3" ]));
         port.close();
-    });
-
-    it("writes a frame document that the script of the frame cannot break out of", () => {
-        const html = buildFrameDocument("a</script>\"&<!--", []);
-        expect(html).toContain("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; frame-src 'none'; form-action 'none'; base-uri 'none'");
-        const outer = new DOMParser().parseFromString(html, "text/html");
-        // The outer document runs nothing: it holds the policy and the frame of the plugin.
-        expect(outer.querySelectorAll("script")).toHaveLength(0);
-        const inner = outer.querySelector("iframe");
-        expect(inner?.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
-        expect(inner?.getAttribute("srcdoc")).toContain("<script>a<\\/script>\"&<\\!--</script>");
     });
 
     it("says why a note cannot be displayed", async () => {

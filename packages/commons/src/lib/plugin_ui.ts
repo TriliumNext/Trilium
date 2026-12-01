@@ -68,6 +68,15 @@ export interface PluginModule {
     print?: Record<string, PluginNotePrinter>;
 }
 
+/**
+ * What a script that the `highlight` of a note type names in the manifest exports. It runs in a
+ * frame of its own, where it is given the source to color and nothing else, so it must not
+ * import the UI runtime.
+ */
+export interface PluginHighlightModule {
+    default: SyntaxTokenizer<any>;
+}
+
 /** What a note type component knows of the note that it displays, apart from its content. */
 export interface PluginNote {
     noteId: string;
@@ -269,11 +278,6 @@ export interface SvgSplitEditorProps {
     followsColorScheme?: boolean;
     /** Content offered under an empty note, each as a button that writes it to the note. */
     samples?: NoteSample[];
-    /**
-     * Colors the source in the editor. Pass the same object on every render, such as a constant
-     * of the module.
-     */
-    highlight?: SyntaxTokenizer<any>;
     /** Buttons shown over the picture, before the zoom buttons. */
     previewActions?: PreviewAction[];
 }
@@ -291,8 +295,8 @@ export interface PreviewAction {
 }
 
 /**
- * Splits the source into tokens for syntax highlighting, one line at a time. This is the stream
- * parser of CodeMirror, which the editor runs.
+ * Splits the source into tokens for syntax highlighting, one line at a time. It has the shape of
+ * the stream parser of CodeMirror, and is the default export of a `highlight` script.
  */
 export interface SyntaxTokenizer<State = unknown> {
     /** The state at the start of the document. It must hold only plain values, as the editor copies it. */

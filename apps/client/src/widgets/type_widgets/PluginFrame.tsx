@@ -12,15 +12,13 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "p
 
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugin_frame";
 import { t } from "../../services/i18n";
+import { buildFrameDocument, FRAME_SANDBOX, usePluginHighlighting } from "../../services/plugin_sandbox";
 import { PluginNoteContext, pluginUi } from "../../services/plugin_ui";
 import { loadPluginScript } from "../../services/plugins";
 import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
 import { resolveDisplayMode } from "./helpers/split_editor_mode";
-
-/** The longest source, in characters, that is sent to the frame for its tokens on each change. */
-const MAX_HIGHLIGHTED_LENGTH = 200_000;
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
 const CONTENT_TIMEOUT = 30_000;
@@ -118,15 +116,11 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
     // The latest content asked for while the frame could not draw it.
     const waitingDraw = useRef<Draw | undefined>(undefined);
 
-    // The tokens asked for last, which are the only ones for the document as it is.
     const [ editor, setEditor ] = useState<CodeMirror | null>(null);
-    const editorRef = useRef(editor);
-    editorRef.current = editor;
-    const tokensRequest = useRef(0);
+    usePluginHighlighting(editor, note.mime);
 
     const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
         if (message.type === "splitEditor") setOptions(message.options);
-        if (message.type === "tokens" && message.id === tokensRequest.current) editorRef.current?.setTokenRanges(message.ranges);
         if (message.type === "drawn") {
             const draw = draws.current.get(message.id);
             draws.current.delete(message.id);
@@ -152,28 +146,6 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
             waitingDraw.current = undefined;
         }
     }, [ canDraw, sendDraw ]);
-
-    // The tokenizer of the plugin runs in the frame, which is asked for the tokens of each
-    // version of the source. A long source is left without colors, as each version is sent whole.
-    const { highlights } = options;
-    useEffect(() => {
-        if (!editor || !frame.isConnected || !highlights) return;
-        const request = () => {
-            const text = editor.getText();
-            const id = ++tokensRequest.current;
-            if (text.length > MAX_HIGHLIGHTED_LENGTH) editor.setTokenRanges(null);
-            else post({ type: "tokenize", id, text });
-        };
-        request();
-        const stop = editor.addUpdateListener((update) => {
-            if (update.docChanged) request();
-        });
-        return () => {
-            stop();
-            tokensRequest.current++;
-            editor.setTokenRanges(null);
-        };
-    }, [ editor, frame.isConnected, highlights, post ]);
 
     const renderSvg = useCallback(async (content: string) => {
         const picture = await new Promise<string>((resolve, reject) => {
@@ -201,7 +173,6 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
                 noteType="plugin"
                 renderSvg={renderSvg}
                 preview={frame.element}
-                previewAlwaysMounted
                 editorRef={setEditor}
                 placeholder={options.placeholder}
                 samples={options.samples}
@@ -343,7 +314,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
         const { port1, port2 } = new MessageChannel();
         port1.onmessage = ({ data }: MessageEvent<FrameMessage>) => void receive(data);
         portRef.current = port1;
-        const init: FrameInit = { type: "init", script: frameDocument.script, mime: note.mime, state: stateRef.current as FrameState };
+        const init: FrameInit = { type: "init", entry: "view", script: frameDocument.script, mime: note.mime, state: stateRef.current as FrameState };
         // The frame has no origin to name. The window is the one this component created.
         pluginWindow.postMessage(init, "*", [ port2 ]);
         setConnected(true);
@@ -374,9 +345,6 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     );
     return useMemo(() => ({ element, isConnected, post }), [ element, isConnected, post ]);
 }
-
-/** What a plugin frame can do beyond showing a page: run scripts, and save a file that the user asks for. */
-const FRAME_SANDBOX = "allow-scripts allow-downloads";
 
 /** Follows one resource of the manifest, which the frame cannot ask the server about itself. */
 function ResourceLink({ id, report }: { id: string, report: (id: string, resource: PluginResource) => void }) {
@@ -422,35 +390,6 @@ function usePreviewPicture() {
 /** The addresses under which the files of the plugin's resources are served, which the plugin can frame. */
 function getResourceRoots({ manifest }: InstalledPlugin) {
     return (manifest.resources ?? []).map(({ id }) => new URL(`api/plugins/${manifest.id}/resources/${id}/`, document.baseURI).href);
-}
-
-/**
- * The document of a plugin frame: a frame that only holds a policy, around the frame that runs
- * `runtime`. The policy allows no request but for the pages under `resourceRoots`, and the inner
- * frame inherits it. As the policy of its parent, it also stops the inner frame from loading
- * another page in its own place, which no policy of the inner frame itself could.
- */
-export function buildFrameDocument(runtime: string, resourceRoots: string[]) {
-    const policy = [
-        "default-src 'none'",
-        "script-src 'unsafe-inline' blob:",
-        "style-src 'unsafe-inline'",
-        "img-src blob: data:",
-        `frame-src ${resourceRoots.length ? resourceRoots.join(" ") : "'none'"}`,
-        "form-action 'none'",
-        "base-uri 'none'"
-    ].join("; ");
-    // Neither sequence ends or hides a script element once it is written this way, and both mean the same to JavaScript.
-    const script = runtime.replaceAll("</script", "<\\/script").replaceAll("<!--", "<\\!--");
-    const inner = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>${script}</script></body></html>`;
-    return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-        + `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(policy)}">`
-        + "<style>html, body, iframe { display: block; width: 100%; height: 100%; margin: 0; border: 0; }</style></head>"
-        + `<body><iframe sandbox="${FRAME_SANDBOX}" srcdoc="${escapeAttribute(inner)}"></iframe></body></html>`;
-}
-
-function escapeAttribute(value: string) {
-    return value.replaceAll("&", "&amp;").replaceAll("\"", "&quot;");
 }
 
 /** The names of the custom properties that the stylesheets of the app declare, which do not change with the theme. */

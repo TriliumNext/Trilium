@@ -70,6 +70,11 @@
                     "editor": {
                         "description": "The editor that Trilium draws around the note type of a sandboxed plugin. With 'split', the source of the note is in the code editor of Trilium and the plugin draws the preview next to it. A note type that leaves it out draws the whole note.",
                         "enum": [ "split" ]
+                    },
+                    "highlight": {
+                        "description": "The script that colors the source of a note of this type in the code editor of Trilium, as the path of its source file relative to the directory of the plugin, such as 'src/highlight.ts'. Its default export is a SyntaxTokenizer. It is built into a file of its own and runs in a sandboxed frame that is given the source and nothing else.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.[jt]sx?$"
                     }
                 }
             }

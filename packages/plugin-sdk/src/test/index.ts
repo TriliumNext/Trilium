@@ -113,6 +113,14 @@ export class Trilium {
     }
 
     /**
+     * The document that the `highlight` script of the plugin runs in, which is not shown. It is
+     * there once a note of a type that names the script has shown its source.
+     */
+    get highlighterFrame() {
+        return this.page.locator("iframe.plugin-highlighter-frame").contentFrame().locator("iframe").contentFrame();
+    }
+
+    /**
      * Tries, from the frame of the sandboxed plugin that draws the open note, or from `frame`, such
      * as the page of a resource that the plugin frames, what neither must be able to do: read the storage, the cookie or the page of Trilium, and send a request
      * to Trilium or to another server by `fetch`, an image, a frame, a link opened in a new

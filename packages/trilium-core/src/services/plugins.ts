@@ -1,5 +1,6 @@
 import {
-    type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, type PluginManifest
+    getPluginScriptFile, getPluginScriptSources, type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE,
+    PLUGIN_MANIFEST_FILE, type PluginManifest
 } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
@@ -40,6 +41,11 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     files.delete(PLUGIN_MANIFEST_FILE);
     if (!files.has(PLUGIN_ENTRY_FILE)) {
         throw new ValidationError(`The plugin package has no '${PLUGIN_ENTRY_FILE}'.`);
+    }
+    for (const file of getPluginScriptSources(manifest).map(getPluginScriptFile)) {
+        if (!files.has(file)) {
+            throw new ValidationError(`The plugin package has no '${file}', which its manifest names.`);
+        }
     }
 
     getSql().transactional(() => {
@@ -108,7 +114,13 @@ export function getInstalledPlugins(): InstalledPlugin[] {
         }
 
         try {
-            plugins.push({ manifest: parsePluginManifest(JSON.parse(content)), entryAttachmentId: entry.attachmentId });
+            const manifest = parsePluginManifest(JSON.parse(content));
+            const scriptAttachmentIds: Record<string, string> = {};
+            for (const file of getPluginScriptSources(manifest).map(getPluginScriptFile)) {
+                const attachmentId = note.getAttachmentByTitle(file)?.attachmentId;
+                if (attachmentId) scriptAttachmentIds[file] = attachmentId;
+            }
+            plugins.push({ manifest, entryAttachmentId: entry.attachmentId, scriptAttachmentIds });
         } catch {
             // The note does not hold a valid manifest, so it is not a plugin.
         }

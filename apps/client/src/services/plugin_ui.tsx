@@ -17,6 +17,7 @@ import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
 import { getCurrentLanguage } from "./i18n.js";
 import { getNoteImageUrl } from "./image_urls.js";
+import { usePluginHighlighting } from "./plugin_sandbox.js";
 import { getPluginManifestOfMime } from "./plugins.js";
 import server from "./server.js";
 
@@ -232,11 +233,10 @@ function ImageViewer(props: ui.ImageViewerProps) {
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
-function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highlight, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
+function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
     const props = useTypeWidgetProps();
-    const setupEditor = useCallback((editor: CodeMirror | null) => {
-        editor?.setStreamLanguage(highlight ?? null);
-    }, [ highlight ]);
+    const [ editor, setEditor ] = useState<CodeMirror | null>(null);
+    usePluginHighlighting(editor, props.note.mime);
 
     return (
         <Suspense fallback={null}>
@@ -249,7 +249,7 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
                 noteType="plugin"
                 placeholder={placeholder}
                 samples={samples}
-                editorRef={setupEditor}
+                editorRef={setEditor}
                 previewControls={previewActions?.map((action) => <OverlayControlButton key={action.title} {...action} />)}
             />
         </Suspense>

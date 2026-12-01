@@ -23,7 +23,7 @@ const printableMimes = new Set<string>();
 const pluginsByMime = new Map<string, InstalledPlugin>();
 /** The entry script of each plugin imported so far, by plugin ID. A plugin that failed to load has none. */
 const modules = new Map<string, Promise<PluginModule | undefined>>();
-/** The text of the entry script of each sandboxed plugin read so far, by plugin ID. */
+/** The text of each script of a plugin read so far for a frame, by plugin ID and file. */
 const scripts = new Map<string, Promise<string>>();
 /** Resolves to the plugins without note types once the installed plugins are known. */
 let listed: Promise<InstalledPlugin[]> | undefined;
@@ -126,13 +126,26 @@ export function getSandboxedPluginOfMime(mime: string) {
     return plugin?.manifest.sandbox ? plugin : undefined;
 }
 
-/** The text of the entry script of a plugin, which a sandboxed frame runs. It is read once. */
-export function loadPluginScript({ manifest, entryAttachmentId }: InstalledPlugin) {
-    let script = scripts.get(manifest.id);
+/** The installed plugin that provides the given MIME type, once the plugins are listed. */
+export function getPluginOfMime(mime: string) {
+    return pluginsByMime.get(mime);
+}
+
+/**
+ * The text of a script of a plugin, which a sandboxed frame runs. It is read once.
+ *
+ * @param file the name of the script in the package, or nothing for the entry script.
+ */
+export function loadPluginScript({ manifest, entryAttachmentId, scriptAttachmentIds }: InstalledPlugin, file?: string) {
+    const key = `${manifest.id}/${file ?? ""}`;
+    let script = scripts.get(key);
     if (!script) {
-        script = server.get<{ content: string }>(`attachments/${entryAttachmentId}/blob`).then(({ content }) => content);
-        scripts.set(manifest.id, script);
-        script.catch(() => scripts.delete(manifest.id));
+        const attachmentId = file === undefined ? entryAttachmentId : scriptAttachmentIds?.[file];
+        script = attachmentId
+            ? server.get<{ content: string }>(`attachments/${attachmentId}/blob`).then(({ content }) => content)
+            : Promise.reject(new Error(`The plugin '${manifest.id}' has no script '${file}'.`));
+        scripts.set(key, script);
+        script.catch(() => scripts.delete(key));
     }
     return script;
 }

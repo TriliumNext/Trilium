@@ -1,13 +1,19 @@
 /**
  * @module
- * The script of the sandboxed frame that a plugin runs in. It is the other implementation of
+ * The script of the sandboxed frame that a script of a plugin runs in. The page says which script
+ * in its first message ({@link FrameInit}), and each frame runs one.
+ *
+ * For the entry script, which displays a note, it is the other implementation of
  * `@triliumnext/plugin-sdk/ui`, next to `services/plugin_ui.tsx`: the plugin calls the same hooks,
  * and here they talk to the page over a message port, as the frame has no origin and reaches
- * nothing of Trilium itself.
+ * nothing of Trilium itself. `PluginFrame.tsx` is the page's end of the port.
  *
- * `PluginFrame.tsx` is the page's end of the port. The `plugin-frame` Vite plugin builds this file
- * into one script, which the page writes into the document of the frame, so it must import
- * nothing of the app.
+ * For a `highlight` script it answers each source that the page sends with its tokens, and gives
+ * the script nothing else: no UI runtime, no note and no theme. `services/plugin_sandbox.ts` is
+ * the page's end.
+ *
+ * The `plugin-frame` Vite plugin builds this file into one script, which the page writes into the
+ * document of the frame, so it must import nothing of the app.
  */
 
 import { PLUGIN_RUNTIME_GLOBAL } from "@triliumnext/commons/src/lib/plugin_manifest.js";
@@ -34,15 +40,40 @@ export interface FrameState {
     themeVariables: string;
 }
 
-/** The first message, which the page posts to the window of the frame with the port to talk over. */
-export interface FrameInit {
+/**
+ * The first message, which the page posts to the window of the frame with the port to talk over.
+ * `entry` names what the script is for, and so what the frame does with it.
+ */
+export type FrameInit = ViewInit | HighlightInit;
+
+interface ViewInit {
     type: "init";
+    entry: "view";
     /** The entry script of the plugin. */
     script: string;
     /** The MIME type of the note type to display. */
     mime: string;
     state: FrameState;
 }
+
+interface HighlightInit {
+    type: "init";
+    entry: "highlight";
+    /** The script that the `highlight` of a note type names, whose default export is a `SyntaxTokenizer`. */
+    script: string;
+}
+
+/** What the page asks of a frame that runs a `highlight` script: the tokens of a source. */
+export interface HighlightRequest {
+    type: "tokenize";
+    id: number;
+    text: string;
+}
+
+/** The tokens of a {@link HighlightRequest}, or that the script could not be loaded. */
+export type HighlightAnswer =
+    | { type: "tokens", id: number, ranges: TokenRange[] }
+    | { type: "failed", message: string };
 
 export type HostMessage =
     | { type: "state", state: Partial<FrameState> }
@@ -53,15 +84,10 @@ export type HostMessage =
     /** Answers {@link FrameMessage} `setOption`, with why the option could not be written. */
     | { type: "optionSet", id: number, error?: string }
     /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
-    | { type: "draw", id: number, content: string }
-    /** Asks for the tokens of the source, by the `highlight` of the split editor, which `tokens` answers. */
-    | { type: "tokenize", id: number, text: string };
+    | { type: "draw", id: number, content: string };
 
 /** What the `SvgSplitEditor` of a plugin passes that the page shows itself. */
-export interface SplitEditorOptions extends Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme"> {
-    /** Whether the plugin passes a `highlight`, which the page then asks the tokens from. */
-    highlights?: boolean;
-}
+export type SplitEditorOptions = Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme">;
 
 export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
@@ -77,9 +103,10 @@ export type FrameMessage =
      * The picture that the split editor drew, as SVG markup, or why it could not. Neither is
      * given for a draw that a newer one replaced before it started.
      */
-    | { type: "drawn", id: number, picture?: string, error?: string }
-    | { type: "tokens", id: number, ranges: TokenRange[] };
+    | { type: "drawn", id: number, picture?: string, error?: string };
 
+/** Whether the page has said what this frame runs, which it says once. */
+let isStarted = false;
 let port: MessagePort | undefined;
 let state: FrameState;
 /** The picture of {@link FrameState.preview} under an address of the frame's own. */
@@ -104,20 +131,59 @@ const themeStyle = document.createElement("style");
 
 addEventListener("message", (event: MessageEvent<FrameInit>) => {
     // The page is two frames up: the frame in between only holds the policy of this one.
-    if (port || event.source !== parent.parent || event.data?.type !== "init" || !event.ports[0]) return;
-    void start(event.data, event.ports[0]);
+    if (isStarted || event.source !== parent.parent || event.data?.type !== "init" || !event.ports[0]) return;
+    isStarted = true;
+    if (event.data.entry === "highlight") void startHighlighter(event.data, event.ports[0]);
+    else void start(event.data, event.ports[0]);
 });
 
-async function start(init: FrameInit, hostPort: MessagePort) {
+/**
+ * Runs a `highlight` script, which only turns the sources that the page sends into tokens. The
+ * port holds the requests that arrive while the script loads.
+ */
+async function startHighlighter(init: HighlightInit, hostPort: MessagePort) {
+    const answer = (message: HighlightAnswer) => hostPort.postMessage(message);
+    let tokenizer: ui.SyntaxTokenizer;
+    try {
+        tokenizer = (await importScript<ui.PluginHighlightModule>(init.script)).default;
+        if (typeof tokenizer?.token !== "function") {
+            throw new Error("The highlight script has no tokenizer as its default export.");
+        }
+    } catch (e) {
+        answer({ type: "failed", message: toMessage(e) });
+        return;
+    }
+
+    hostPort.onmessage = ({ data }: MessageEvent<HighlightRequest>) => {
+        let ranges: TokenRange[] = [];
+        try {
+            ranges = tokenize(data.text, tokenizer);
+        } catch (e) {
+            console.error("The plugin failed to highlight a source", e);
+        }
+        answer({ type: "tokens", id: data.id, ranges });
+    };
+}
+
+/** Imports a script of the plugin from its text, as the frame can load nothing by an address of Trilium. */
+async function importScript<T>(script: string) {
+    const url = URL.createObjectURL(new Blob([ script ], { type: "text/javascript" }));
+    try {
+        return await import(/* @vite-ignore */ url) as T;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+async function start(init: ViewInit, hostPort: MessagePort) {
     port = hostPort;
     port.onmessage = (event: MessageEvent<HostMessage>) => void receive(event.data);
     document.head.append(Object.assign(document.createElement("style"), { textContent: BASE_STYLES }), themeStyle);
     setState(init.state);
 
     Object.assign(globalThis, { [PLUGIN_RUNTIME_GLOBAL]: { ui: frameUi, jsxRuntime } });
-    const url = URL.createObjectURL(new Blob([ init.script ], { type: "text/javascript" }));
     try {
-        const module = await import(/* @vite-ignore */ url) as ui.PluginModule;
+        const module = await importScript<ui.PluginModule>(init.script);
         const noteType = module.noteTypes?.[init.mime];
         if (typeof noteType !== "function") {
             throw new Error(`The entry script exports no note type for '${init.mime}'.`);
@@ -125,8 +191,6 @@ async function start(init: FrameInit, hostPort: MessagePort) {
         render(<NoteTypeBoundary NoteType={noteType} />, document.body);
     } catch (e) {
         send({ type: "failed", message: toMessage(e) });
-    } finally {
-        URL.revokeObjectURL(url);
     }
 }
 
@@ -167,17 +231,6 @@ async function receive(message: HostMessage) {
             waitingDraw = message;
             void drawWaiting();
             break;
-        case "tokenize": {
-            const highlight = splitEditor?.props.current.highlight;
-            let ranges: TokenRange[] = [];
-            try {
-                if (highlight) ranges = tokenize(message.text, highlight);
-            } catch (e) {
-                console.error("The note type failed to highlight its source", e);
-            }
-            send({ type: "tokens", id: message.id, ranges });
-            break;
-        }
     }
 }
 
@@ -338,12 +391,11 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     const elementRef = useRef<HTMLDivElement>(null);
 
     const { placeholder, followsColorScheme } = props;
-    const highlights = !!props.highlight;
     // Compared by value, as a plugin can build the list anew on each render.
     const samples = JSON.stringify(props.samples);
     useEffect(() => {
-        send({ type: "splitEditor", options: { placeholder, followsColorScheme, highlights, samples: samples && JSON.parse(samples) } });
-    }, [ placeholder, followsColorScheme, highlights, samples ]);
+        send({ type: "splitEditor", options: { placeholder, followsColorScheme, samples: samples && JSON.parse(samples) } });
+    }, [ placeholder, followsColorScheme, samples ]);
 
     useEffect(() => {
         if (!elementRef.current) return;

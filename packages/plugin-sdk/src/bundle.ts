@@ -1,17 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import {
-    isBundledResource, parsePluginManifest, PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, PLUGIN_RUNTIME_GLOBAL,
-    type PluginManifest
+    getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_ENTRY_FILE,
+    PLUGIN_MANIFEST_FILE, PLUGIN_RUNTIME_GLOBAL, type PluginManifest
 } from "@triliumnext/commons/src/lib/plugin_manifest.ts";
 import { context } from "esbuild";
 import { strToU8, type Zippable, zipSync } from "fflate";
 
 /**
- * Bundles `src/index` of the plugin in `pluginDir` into {@link PLUGIN_ENTRY_FILE} and passes the
- * resulting plugin package to `onPackage`: once, or after every change to a source file when
- * `watch` is set.
+ * Bundles `src/index` of the plugin in `pluginDir` into {@link PLUGIN_ENTRY_FILE}, and each other
+ * script that the manifest names into a file of its own, and passes the resulting plugin package
+ * to `onPackage`: once, or after every change to a source file when `watch` is set.
+ *
+ * The scripts share no code: each one is loaded alone, as text, so a module that two of them
+ * import is in both. A watching build keeps the scripts that the manifest named when it started.
  *
  * @returns whether the build succeeded. A watching build resolves after its first run.
  */
@@ -20,9 +23,22 @@ export async function bundle(
     watch: boolean,
     onPackage: (manifest: PluginManifest, pluginPackage: Uint8Array) => void | Promise<void>
 ) {
+    const outdir = join(pluginDir, "dist");
+    let scripts: string[];
+    try {
+        scripts = getPluginScriptSources(readManifest(pluginDir));
+    } catch (e) {
+        console.error(e instanceof Error ? e.message : String(e));
+        return false;
+    }
     const buildContext = await context({
         absWorkingDir: pluginDir,
-        entryPoints: [ "./src/index" ],
+        entryPoints: [
+            { in: "./src/index", out: PLUGIN_ENTRY_FILE.replace(/\.js$/, "") },
+            ...scripts.map((source) => ({ in: `./${source}`, out: getPluginScriptFile(source).replace(/\.js$/, "") }))
+        ],
+        // Nothing is written there: it gives each output the path that names it in the package.
+        outdir,
         bundle: true,
         format: "esm",
         platform: "browser",
@@ -59,16 +75,24 @@ export async function bundle(
                 }));
 
                 build.onEnd(async (result) => {
-                    const script = result.outputFiles?.[0];
-                    if (result.errors.length || !script) {
+                    if (result.errors.length || !result.outputFiles?.length) {
                         return;
+                    }
+                    const built: Zippable = {};
+                    for (const { path, contents } of result.outputFiles) {
+                        built[relative(outdir, path).replaceAll("\\", "/")] = contents;
                     }
 
                     try {
                         const manifest = readManifest(pluginDir);
+                        for (const source of getPluginScriptSources(manifest)) {
+                            if (!scripts.includes(source)) {
+                                throw new Error(`The manifest now names the script '${source}'. Start the build again to include it.`);
+                            }
+                        }
                         await onPackage(manifest, zipSync({
                             [PLUGIN_MANIFEST_FILE]: strToU8(JSON.stringify(manifest)),
-                            [PLUGIN_ENTRY_FILE]: script.contents,
+                            ...built,
                             ...readBundledResources(pluginDir, manifest)
                         }));
                     } catch (e) {

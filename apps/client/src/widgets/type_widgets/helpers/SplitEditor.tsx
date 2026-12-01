@@ -40,11 +40,6 @@ export interface SplitEditorProps extends EditableCodeProps {
     samplesLabel?: string;
     /** Keeps the display mode and orientation buttons out of the note toolbar, for an editor whose panes are not a source and its preview. */
     withoutNoteActions?: boolean;
-    /**
-     * Mounts the preview from the start, where it otherwise waits for the first display mode
-     * that shows it. For a preview that the editor needs while it is hidden.
-     */
-    previewAlwaysMounted?: boolean;
 }
 
 /**
@@ -62,13 +57,12 @@ export interface SplitEditorProps extends EditableCodeProps {
  * - Can display errors to the user via {@link setError}.
  * - Horizontal or vertical orientation for the editor/preview split, adjustable via the switch split orientation button floating button.
  */
-export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, samples, samplesLabel, withoutNoteActions, previewAlwaysMounted, ...editorProps }: SplitEditorProps) {
+export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, samples, samplesLabel, withoutNoteActions, ...editorProps }: SplitEditorProps) {
     const splitEditorOrientation = useSplitOrientation(forceOrientation);
     const [ displayMode ] = useNoteLabel(note, "displayMode");
     const readOnly = useEffectiveReadOnly(note, noteContext) || Boolean(forceReadOnly);
     const mode = resolveDisplayMode(displayMode, readOnly);
     const { editorMounted, previewMounted } = useMountedPanes(mode);
-    if (previewAlwaysMounted) previewMounted.current = true;
 
     // A widget kept mounted for another note type, or still showing the previous note, publishes nothing.
     const isShown = !withoutNoteActions && !!editorProps.isVisible && noteContext?.noteId === note.noteId;

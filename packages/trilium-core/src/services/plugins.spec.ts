@@ -77,6 +77,23 @@ describe("plugins", () => {
         expect((await api.get<InstalledPlugin[]>("/api/plugins")).body).toEqual([]);
     });
 
+    it("lists the scripts that the manifest names, and refuses a package without one of them", async () => {
+        const api = CoreApiTester.build();
+        const manifest = {
+            ...MANIFEST, id: "scripted_plugin",
+            noteTypes: [ { mime: "text/x-scripted", title: "Scripted", highlight: "src/highlight.ts" } ]
+        };
+        await expect(getContext().init(() => installPlugin(buildPackage(manifest, { "index.js": "" }))))
+            .rejects.toThrow("no 'src/highlight.js'");
+        expect(becca.getNote("_plugin_scripted_plugin")).toBeNull();
+
+        await getContext().init(() => installPlugin(buildPackage(manifest, { "index.js": "", "src/highlight.js": "export default {};" })));
+        const [ listed ] = (await api.get<InstalledPlugin[]>("/api/plugins")).body.filter((plugin) => plugin.manifest.id === manifest.id);
+        expect(Object.keys(listed.scriptAttachmentIds ?? {})).toEqual([ "src/highlight.js" ]);
+        const script = await api.get<{ content: string }>(`/api/attachments/${listed.scriptAttachmentIds?.["src/highlight.js"]}/blob`);
+        expect(script.body.content).toBe("export default {};");
+    });
+
     it("keeps a binary file of the package, under its path, for the plugin that it came with", async () => {
         const archive = new Uint8Array([ 0x50, 0x4b, 0x05, 0x06, 0, 255, 128, 7 ]);
         const pluginPackage = zipSync({

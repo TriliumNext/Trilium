@@ -64,6 +64,8 @@ A sandboxed plugin runs isolated from the rest of the application. It can:
 
 It cannot read any other note, use the session of the logged-in user or reach any server on the internet. The files that a plugin downloads, such as an editor that it embeds, are isolated in the same way.
 
+The part of a plugin that colors the source of a note in the code editor is isolated for every plugin, including an unrestricted one. It receives the text to color and nothing else: it does not know which note the text belongs to.
+
 The plan is to run every plugin this way. This requires changes to the plugin API, which is one of the reasons it is not stable yet. Until then, plugins remain disabled by default.
 
 ## Developing plugins

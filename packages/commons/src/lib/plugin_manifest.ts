@@ -129,6 +129,31 @@ export interface PluginNoteTypeManifest {
      * the frame before the plugin loads.
      */
     editor?: "split";
+    /**
+     * The script that colors the source of a note of this type in the code editor of Trilium, as
+     * the path of its source file relative to the directory of the plugin, such as
+     * `src/highlight.ts`. Its default export is a `SyntaxTokenizer`. `trilium-plugin build`
+     * bundles it into a file of its own ({@link getPluginScriptFile}), which Trilium runs in a
+     * sandboxed frame that is given the source and nothing else, for a plugin of either tier.
+     */
+    highlight?: string;
+}
+
+/**
+ * The name in the plugin package of the bundle of a script that the manifest names by its source
+ * file: the same path, ending in `.js`.
+ */
+export function getPluginScriptFile(source: string) {
+    return source.replace(/\.[jt]sx?$/, ".js");
+}
+
+/** The source files of the scripts that the manifest names beyond the entry script, each once. */
+export function getPluginScriptSources(manifest: PluginManifest) {
+    const sources = new Set<string>();
+    for (const { highlight } of manifest.noteTypes ?? []) {
+        if (highlight) sources.add(highlight);
+    }
+    return [ ...sources ];
 }
 
 /** An installed plugin, as `GET /api/plugins` lists it. */
@@ -136,6 +161,11 @@ export interface InstalledPlugin {
     manifest: PluginManifest;
     /** The attachment that holds {@link PLUGIN_ENTRY_FILE}. */
     entryAttachmentId: string;
+    /**
+     * The attachments that hold the other scripts that the manifest names, by their name in the
+     * package ({@link getPluginScriptFile}).
+     */
+    scriptAttachmentIds?: Record<string, string>;
 }
 
 /** Must match the `id` pattern in `packages/plugin-sdk/manifest.schema.json`. */
@@ -152,6 +182,12 @@ export const PLUGIN_RESOURCE_ID_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
  * relative path to a `.zip` file, with no segment that starts with a dot.
  */
 export const PLUGIN_RESOURCE_FILE_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.zip$/;
+
+/**
+ * Must match the `highlight` pattern in `packages/plugin-sdk/manifest.schema.json`: a relative
+ * path to a script, with no segment that starts with a dot.
+ */
+export const PLUGIN_SCRIPT_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.[jt]sx?$/;
 
 /** Must match the `sha256` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_SHA256_PATTERN = /^[0-9a-f]{64}$/;
@@ -267,7 +303,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable, readOnly, fullWidth, editor } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, printable, readOnly, fullWidth, editor, highlight } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -292,10 +328,14 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         if (editor !== undefined && editor !== "split") {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'editor' to be 'split', or left out.`);
         }
+        if (highlight !== undefined && (typeof highlight !== "string" || !PLUGIN_SCRIPT_PATTERN.test(highlight)
+            || getPluginScriptFile(highlight) === PLUGIN_ENTRY_FILE)) {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'highlight' to be the path of a script, such as 'src/highlight.ts'.`);
+        }
         noteTypes.push({
             mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
             ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth }),
-            ...(editor !== undefined && { editor })
+            ...(editor !== undefined && { editor }), ...(highlight !== undefined && { highlight })
         });
     }
     return noteTypes;
