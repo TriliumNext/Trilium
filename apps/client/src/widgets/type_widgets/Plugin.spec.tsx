@@ -22,6 +22,10 @@ vi.mock("../react/hooks/editor", () => ({
     }
 }));
 vi.mock("../react/hooks/note_context", () => ({ useEffectiveReadOnly: () => readOnly.value }));
+vi.mock("../react/ImageViewer", () => ({
+    default: ({ src, alt, shortcutHints }: { src: string, alt: string, shortcutHints: unknown[] }) =>
+        <img src={src} alt={alt} data-hints={shortcutHints.length} />
+}));
 vi.mock("./helpers/SvgSplitEditor", () => ({
     default: (props: Record<string, unknown>) => {
         splitEditorProps.push(props);
@@ -29,9 +33,13 @@ vi.mock("./helpers/SvgSplitEditor", () => ({
     }
 }));
 
+import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
+import LoadResults from "../../services/load_results";
 import { pluginUi } from "../../services/plugin_ui";
 import server from "../../services/server";
+import { ParentComponent } from "../react/react_utils";
+import { ZOOM_PAN_HINTS } from "../react/zoom_pan_keyboard";
 import Plugin, { Unsupported } from "./Plugin";
 import type { TypeWidgetProps } from "./type_widget";
 
@@ -223,6 +231,38 @@ describe("Plugin type widget", () => {
         } finally {
             readOnly.value = false;
         }
+    });
+
+    it("gives a note type the picture that its note saved, and shows it in the image viewer", async () => {
+        let attachments: { title: string, blobId: string }[] = [];
+        const note = {
+            noteId: "n1", title: "Flow", mime: "application/vnd.jgraph.mxfile",
+            getAttachments: vi.fn(async () => attachments)
+        } as unknown as Partial<FNote>;
+        getPluginNoteType.mockResolvedValue(function NoteType() {
+            const preview = pluginUi.useNotePreview();
+            return preview.url ? <pluginUi.ImageViewer src={preview.url} alt="the diagram" /> : <p>{preview.status}</p>;
+        });
+        const host = new Component();
+        await act(async () => render((
+            <ParentComponent.Provider value={host}>
+                <Plugin {...props(note)} />
+            </ParentComponent.Provider>
+        ), container));
+        await vi.waitFor(() => expect(container.textContent).toBe("missing"));
+
+        // Saved on another device, which the sync reports.
+        attachments = [ { title: "other.png", blobId: "b0" }, { title: "plugin-export.svg", blobId: "b1" } ];
+        const loadResults = new LoadResults([]);
+        loadResults.addAttachmentRow({ attachmentId: "a1", ownerId: "n1", title: "plugin-export.svg" } as never);
+        await act(async () => {
+            await host.handleEvent("entitiesReloaded", { loadResults });
+        });
+        const image = await vi.waitFor(() => container.querySelector("img") ?? expect.unreachable());
+        expect(image.getAttribute("src")).toBe("api/images/n1/Flow?blobId=b1");
+        expect(image.getAttribute("alt")).toBe("the diagram");
+        // Only the zoom and pan keys: a plugin note has no folder of images to move through.
+        expect(image.dataset.hints).toBe(String(ZOOM_PAN_HINTS.length));
     });
 
     it("says why a note cannot be displayed", async () => {

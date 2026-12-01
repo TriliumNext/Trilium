@@ -9,10 +9,12 @@ import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useState } from "preact/hooks";
 
 import { useEditorSpacedUpdate } from "../widgets/react/hooks/editor.js";
+import { useTriliumEvent } from "../widgets/react/hooks/events.js";
 import { useEffectiveReadOnly } from "../widgets/react/hooks/note_context.js";
 import { useColorScheme } from "../widgets/react/hooks/options.js";
 import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
+import { getNoteImageUrl } from "./image_urls.js";
 import { getPluginManifestOfMime } from "./plugins.js";
 import server from "./server.js";
 
@@ -102,6 +104,46 @@ function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
     return useMemo(() => ({ scheduleSave, readOnly }), [ scheduleSave, readOnly ]);
 }
 
+function useNotePreview(): ui.NotePreview {
+    const { note } = useTypeWidgetProps();
+    const [ preview, setPreview ] = useState<ui.NotePreview>({ status: "checking" });
+
+    const refresh = useCallback(async () => {
+        const attachments = await note.getAttachments();
+        const picture = attachments.find((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
+        setPreview(picture
+            ? { status: "saved", url: getNoteImageUrl(note.noteId, note.title, `blobId=${picture.blobId}`) }
+            : { status: "missing" });
+    }, [ note ]);
+    useEffect(() => {
+        setPreview({ status: "checking" });
+        void refresh();
+    }, [ refresh ]);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getAttachmentRows().some((row) => row.ownerId === note.noteId)) void refresh();
+    });
+
+    return preview;
+}
+
+// Loaded on demand, as it brings in the zoom and pan library. It offers the zoom and pan keys
+// only, without the keys of image notes that move between the images of a folder.
+const LazyImageViewer = lazy(async () => {
+    const [ { default: Viewer }, { ZOOM_PAN_HINTS } ] = await Promise.all([
+        import("../widgets/react/ImageViewer.js"),
+        import("../widgets/react/zoom_pan_keyboard.js")
+    ]);
+    return { default: (props: ui.ImageViewerProps) => <Viewer {...props} shortcutHints={ZOOM_PAN_HINTS} /> };
+});
+
+function ImageViewer(props: ui.ImageViewerProps) {
+    return (
+        <Suspense fallback={null}>
+            <LazyImageViewer {...props} />
+        </Suspense>
+    );
+}
+
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
@@ -130,4 +172,6 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
 }
 
 /** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
-export const pluginUi: typeof ui = { ...ui, useNote, useNoteContent, useColorScheme, useResource, SvgSplitEditor };
+export const pluginUi: typeof ui = {
+    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useResource, SvgSplitEditor
+};

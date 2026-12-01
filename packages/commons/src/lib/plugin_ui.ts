@@ -120,6 +120,38 @@ export interface NoteContentHandle {
  */
 export declare function useNoteContent(editor: NoteContentEditor): NoteContentHandle;
 
+/** The picture that the note saved of itself, as {@link NoteContentToSave.preview} or `SvgSplitEditor` saves it. */
+export interface NotePreview {
+    /**
+     * - `checking`: not known yet.
+     * - `missing`: the note has no picture, as a note that was never edited.
+     * - `saved`: the note has one, at {@link url}.
+     */
+    status: "checking" | "missing" | "saved";
+    /** The address of the picture while it is saved. It changes each time the picture does. */
+    url?: string;
+}
+
+/**
+ * The picture that the note saved of itself, which a note type can show where it cannot run its
+ * editor. The component renders again when the picture changes, such as by a save on another device.
+ */
+export declare function useNotePreview(): NotePreview;
+
+export interface ImageViewerProps {
+    /** The address of the image, such as {@link NotePreview.url}. */
+    src: string;
+    /** What the image shows, for assistive technology. */
+    alt?: string;
+}
+
+/**
+ * Shows an image fitted to its container, which the user can zoom and pan with the wheel, a
+ * pinch, the keyboard or the zoom buttons over it. It is the viewer of image notes, and fills
+ * its container.
+ */
+export declare const ImageViewer: FunctionComponent<ImageViewerProps>;
+
 /** A resource that the manifest of the plugin declares, on this device. */
 export interface PluginResource {
     /**
