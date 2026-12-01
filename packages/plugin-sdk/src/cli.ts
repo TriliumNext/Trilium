@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,7 +16,8 @@ const USAGE = `Usage: trilium-plugin <command> [plugin directory]
   build  Writes dist/<id>-<version>.triliumplugin.
   dev    Starts a Trilium instance of its own, with no login, that holds the plugin.
          Reinstalls the plugin and reloads the app on every change. The instance
-         keeps its data in .trilium-dev and listens on TRILIUM_PORT (default 37843).
+         keeps its data in .trilium-dev and listens on TRILIUM_PORT, or else on the
+         first free port from 37843.
   test   Runs the Playwright specs in e2e/ against a Trilium instance of its own that
          holds the built plugin and starts from an empty database in .trilium-test/<port>.
          Arguments after the plugin directory go to Playwright, such as --ui, --headed
@@ -40,7 +42,8 @@ switch (command) {
         break;
     }
     case "dev": {
-        const server = startServer({});
+        const port = process.env.TRILIUM_PORT ?? String(await findFreePort(37843));
+        const server = startServer({ TRILIUM_PORT: port });
         server.on("exit", (code) => process.exit(code ?? 1));
         break;
     }
@@ -129,6 +132,20 @@ async function isListening(port: string) {
     } catch (e) {
         return (e as Error).name === "TimeoutError";
     }
+}
+
+/** Returns the first port from `start` that is free on 127.0.0.1, where the dev instance listens. */
+async function findFreePort(start: number) {
+    for (let port = start; port < start + 100; port++) {
+        const isFree = await new Promise<boolean>((done) => {
+            const probe = createServer()
+                .once("error", () => done(false))
+                .once("listening", () => probe.close(() => done(true)))
+                .listen(port, "127.0.0.1");
+        });
+        if (isFree) return port;
+    }
+    throw new Error(`No free port from ${start} to ${start + 99}. Set TRILIUM_PORT to a free port.`);
 }
 
 function lint() {

@@ -481,7 +481,8 @@ node packages/plugin-sdk/src/cli.ts <lint|build|dev> <plugin directory>
   `apps/script-deployer/src/dev.ts`. It needs no ETAPI token and no login
   (`TRILIUM_GENERAL_NOAUTHENTICATION`). The first run creates an empty database in `.trilium-dev`
   inside the plugin directory. Each rebuild calls `installPlugin()` directly, then
-  `ws.reloadFrontend()`. The port is `TRILIUM_PORT`, 37843 by default.
+  `ws.reloadFrontend()`. The port is `TRILIUM_PORT`, or else the first free port from 37843,
+  which the CLI picks before it starts `dev.ts`.
 - `lint` and `build` run under Node's type stripping alone. The server sources need tsx, so `dev`
   starts `dev.ts` in a child process with the tsx loader.
 - A change to core or server code needs the dev instance restarted. Client code is served by
