@@ -1517,13 +1517,20 @@ describe("ink surface input", () => {
 
 /**
  * A 2D context whose methods do nothing, as happy-dom draws no canvas, except that `fillRect()`
- * calls are recorded in `fillRects` with their `fillStyle` in `fillRectStyles`, and the `fillStyle`
- * of `fill()` calls in `fills`.
+ * calls are recorded in `fillRects` with their `fillStyle` in `fillRectStyles`, the `fillStyle`
+ * of `fill()` calls in `fills`, and `globalAlpha` is kept across `save()` and `restore()`.
  */
 function stubContext(
     canvas: HTMLCanvasElement, fillRects: number[][], fillRectStyles: unknown[], fills: unknown[], drawImages: unknown[][]
 ) {
     const target: Record<string | symbol, unknown> = { globalAlpha: 1 };
+    const saved: unknown[] = [];
+    target.save = () => {
+        saved.push(target.globalAlpha);
+    };
+    target.restore = () => {
+        if (saved.length) target.globalAlpha = saved.pop();
+    };
     target.drawImage = (...args: unknown[]) => drawImages.push(args);
     target.fillRect = (x: number, y: number, width: number, height: number) => {
         const offset = getViewOffset(canvas);

@@ -124,6 +124,13 @@ describe("ink paper", () => {
         expect(lineAlphas("ruled", 0.25)).toEqual([ 0.1 ]);
         expect(lineAlphas("grid", 0.25)).toEqual([ 0.1 ]);
         expect(lineAlphas("grid", 0.1)).toEqual([]);
+
+        // A paper faded out leaves the context as it was, for the images drawn over it next.
+        for (const paper of [ "ruled", "grid", "dots", "isometric_grid", "isometric_dots" ] as const) {
+            const { ctx } = recordingContext();
+            drawPaper(ctx, 0, 0, 400, 400, infinite(paper, 0.01));
+            expect(ctx.globalAlpha, paper).toBe(1);
+        }
     });
 });
 
@@ -145,7 +152,10 @@ function roundedSteps(count: number, first: number, step: number) {
     return Array.from({ length: count }, (_, index) => Math.round(first + index * step));
 }
 
-/** A 2D context that records its `fillRect()`, `stroke()` and `fill()` calls and does nothing else. */
+/**
+ * A 2D context that records its `fillRect()`, `stroke()` and `fill()` calls, keeps `globalAlpha`
+ * across `save()` and `restore()`, and does nothing else.
+ */
 function recordingContext() {
     const fillRects: { x: number, y: number, width: number, height: number, alpha: number, fillStyle: string }[] = [];
     const strokes: {
@@ -156,6 +166,13 @@ function recordingContext() {
     let arcs: { x: number, y: number, radius: number }[] = [];
     const target: Record<string | symbol, unknown> = {
         globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 1
+    };
+    const saved: unknown[] = [];
+    target.save = () => {
+        saved.push(target.globalAlpha);
+    };
+    target.restore = () => {
+        if (saved.length) target.globalAlpha = saved.pop();
     };
     target.beginPath = () => {
         segments = [];

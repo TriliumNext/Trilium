@@ -75,7 +75,9 @@ export function drawPaper(
     ctx.fillStyle = scene.backgroundColor;
     ctx.fillRect(x, y, width, height);
     if (scene.layout === "infinite") {
+        ctx.save();
         drawPattern(ctx, x, y, width, height, tx, ty, undefined, scene);
+        ctx.restore();
         return;
     }
 
@@ -221,7 +223,6 @@ function drawPattern(
         }
         ctx.fill();
     }
-    ctx.globalAlpha = 1;
 }
 
 /**
