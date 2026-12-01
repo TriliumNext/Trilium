@@ -19,7 +19,7 @@ import * as cls from "../context.js";
 import attributeService from "../../services/attributes.js";
 import { getLog } from "../../services/log.js";
 import noteService from "../../services/notes.js";
-import { getNoteTitle, newEntityId, removeFileExtension, unescapeHtml } from "../../services/utils/index.js";
+import { getNoteTitle, newEntityId, removeFileExtension, sanitizeAttributeName, unescapeHtml } from "../../services/utils/index.js";
 import { decodeUtf8, processStringOrBuffer } from "../../services/utils/binary.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
@@ -364,12 +364,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
                 attr.value = mapArchiveNoteId(attr.value);
             }
 
-            attr.name = importedAttributeName(attr.type, attr.name, taskContext.data?.safeImport);
-
             if (taskContext.data?.safeImport) {
-                attr.name = sanitizeHtml(attr.name);
+                attr.name = sanitizeAttributeName(sanitizeHtml(attr.name));
                 attr.value = sanitizeHtml(attr.value);
             }
+
+            attr.name = importedAttributeName(attr.type, attr.name, taskContext.data?.safeImport);
 
             attributes.push(attr);
         }
