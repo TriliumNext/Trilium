@@ -363,12 +363,16 @@ describe("Note map service (branch coverage)", () => {
     it("getRootLinksMap: follows only the relations the filters draw", () => {
         buildNote({ id: "conFriend", title: "Friend" });
         buildNote({ id: "conEnemy", title: "Enemy" });
-        const note = buildNote({ id: "conFiltered", title: "Filtered", "~friend": "conFriend", "~enemy": "conEnemy" });
+        buildNote({ id: "conImage", title: "Image from elsewhere", type: "image" });
+        const note = buildNote({
+            id: "conFiltered", title: "Filtered", "~friend": "conFriend", "~enemy": "conEnemy", "~imageLink": "conImage"
+        });
         const ids = (body: Record<string, unknown>) => (note_map.getRootLinksMap(req(note.noteId, body)) as LinkMapResponse)
             .notes.map((n) => n[0]).sort();
 
         expect(ids({ includeRelations: [ "friend" ] })).toEqual([ "conFiltered", "conFriend" ]);
-        expect(ids({ excludeRelations: [ "friend" ] })).toEqual([ "conEnemy", "conFiltered" ]);
+        expect(ids({ excludeRelations: [ "friend" ] })).toEqual([ "conEnemy", "conFiltered", "conImage" ]);
+        expect(ids({ excludeRelations: [ "imageLink" ] })).toEqual([ "conEnemy", "conFiltered", "conFriend" ]);
     });
 
     it("getRootLinksMap: ignores configured relations and excludeFromNoteMap targets/sources", () => {

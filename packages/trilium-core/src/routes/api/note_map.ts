@@ -179,8 +179,12 @@ function isDrawnRelation(rel: BAttribute, { excludeRelations, includeRelations }
             return false;
         }
 
-        return !parentNote.getChildNotes().find((childNote) => childNote.noteId === rel.value);
-    } else if (includeRelations.length !== 0 && !includeRelations.includes(rel.name)) {
+        if (parentNote.getChildNotes().some((childNote) => childNote.noteId === rel.value)) {
+            return false;
+        }
+    }
+
+    if (includeRelations.length !== 0 && !includeRelations.includes(rel.name)) {
         return false;
     }
     return !excludeRelations.includes(rel.name);
