@@ -6,10 +6,10 @@
   "type": "module",
   "scripts": {
     "vendor": "node vendor/build.ts",
-    "dev": "trilium-plugin dev",
-    "build": "trilium-plugin build",
+    "dev": "node vendor/build.ts && trilium-plugin dev",
+    "build": "node vendor/build.ts && trilium-plugin build",
     "lint": "trilium-plugin lint",
-    "test": "trilium-plugin test"
+    "test": "node vendor/build.ts && trilium-plugin test"
   },
   "devDependencies": {
     "@triliumnext/plugin-sdk": "link:../../packages/plugin-sdk",

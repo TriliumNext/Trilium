@@ -16,15 +16,7 @@
     "resources": [
         {
             "id": "editor",
-            "title": "draw.io editor",
-            "description": "Lets Draw.io notes be edited without a connection to the internet.",
-            "license": "Apache-2.0",
-            "work": "draw.io",
-            "author": "JGraph Ltd",
-            "homepage": "https://github.com/jgraph/drawio",
-            "url": "https://github.com/jgraph/drawio/releases/download/v32.7.10/draw.war",
-            "size": 54288848,
-            "sha256": "104ca6c64479a0306b9e0d6c53df1e6f76de287758bd616b1cb0d2c29ae95ac3"
+            "file": "vendor/dist/drawio.zip"
         }
     ]
 }

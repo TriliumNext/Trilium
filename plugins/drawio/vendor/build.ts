@@ -1,6 +1,6 @@
 /**
  * Builds the draw.io editor that the plugin ships, from the web application that draw.io
- * publishes (`draw.war`), into `vendor/dist/drawio-<version>.zip`.
+ * publishes (`draw.war`), into `vendor/dist/drawio.zip`, which the manifest names.
  *
  * The archive is reproducible: the compressed data of each kept file is copied from the WAR
  * unchanged, the one file that is changed is stored uncompressed, and the entries are sorted and
@@ -86,7 +86,7 @@ files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
 const archive = writeZip(files);
 const sha256 = createHash("sha256").update(archive).digest("hex");
-const outputPath = join(vendorDir, "dist", `drawio-${config.version}.zip`);
+const outputPath = join(vendorDir, "dist", "drawio.zip");
 mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, archive);
 console.log(`${outputPath}\n${files.length} files, ${(archive.length / 1048576).toFixed(2)} MiB, SHA-256 ${sha256}`);
