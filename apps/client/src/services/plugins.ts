@@ -17,7 +17,7 @@ type ModuleImporter = (url: string) => Promise<unknown>;
  */
 export const pluginNoteTypeMappings: NoteTypeMapping[] = [];
 
-/** The MIME types whose manifest entry is marked `printable`. */
+/** The MIME types whose manifest entry is marked `printable`, or names a `print` script. */
 const printableMimes = new Set<string>();
 /** The plugin that provides each MIME type. */
 const pluginsByMime = new Map<string, InstalledPlugin>();
@@ -102,16 +102,6 @@ export async function getPluginNoteType(mime: string) {
 }
 
 /**
- * The function that an installed plugin provides to draw notes of type `plugin` and the given
- * MIME type for paper, if it has one. Imports the plugin if needed.
- */
-export async function getPluginNotePrinter(mime: string) {
-    const { module } = await importPluginOfMime(mime);
-    const printer = module?.print?.[mime];
-    return typeof printer === "function" ? printer : undefined;
-}
-
-/**
  * Whether an installed plugin displays notes of type `plugin` and the given MIME type. A plugin
  * that runs in the page is imported to find out, and a sandboxed one is not.
  */
@@ -176,9 +166,9 @@ async function listPlugins() {
     const startupPlugins: InstalledPlugin[] = [];
     for (const plugin of plugins) {
         const noteTypes = plugin.manifest.noteTypes ?? [];
-        for (const { mime, title, icon, printable } of noteTypes) {
+        for (const { mime, title, icon, printable, print } of noteTypes) {
             pluginsByMime.set(mime, plugin);
-            if (printable) printableMimes.add(mime);
+            if (printable || print) printableMimes.add(mime);
             pluginNoteTypeMappings.push({ type: "plugin", mime, title, icon: icon ?? "bx-extension", static: true });
         }
         if (noteTypes.length === 0 && plugin.manifest.sandbox) {

@@ -437,13 +437,14 @@ interface ShareThemeOptions {
 /** The source of the script of each kind of plugin frame, by the module that provides it as text. */
 const PLUGIN_FRAME_ENTRIES: Record<string, string> = {
     "virtual:plugin-frame": join(import.meta.dirname, "src/plugin_frame.tsx"),
-    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugin_highlight_frame.ts")
+    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugin_highlight_frame.ts"),
+    "virtual:plugin-print-frame": join(import.meta.dirname, "src/plugin_print_frame.ts")
 };
 
 /**
  * Provides the script that runs in each kind of sandboxed frame of a plugin, as text:
- * `virtual:plugin-frame` for the frame that displays a note, and `virtual:plugin-highlight-frame`
- * for the one that runs a `highlight` script. A frame has no origin to load modules from, so each
+ * `virtual:plugin-frame` for the frame that displays a note, `virtual:plugin-highlight-frame`
+ * for the one that runs a `highlight` script and `virtual:plugin-print-frame` for a `print` script. A frame has no origin to load modules from, so each
  * script is built into one file with all that it imports, and the app writes it into the document
  * of the frame. They are built apart, so a frame holds only what its kind uses.
  */

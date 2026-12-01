@@ -302,8 +302,7 @@ is the reference; its specs pass but for the two that need the editor to keep it
 - **The plugin bundle is the same as in the page.** The frame sets `__triliumPluginRuntime` to
   its own implementation, then imports the script from a `blob:` URL made of the text that the
   page sent. `importPlugin()` returns `undefined` for a sandboxed plugin, which is what keeps its
-  script out of the page: `getPluginNoteType()`, `getPluginNotePrinter()` and the startup run
-  all go through it. `canDisplayPluginNote()` answers the routing without importing.
+  script out of the page: `getPluginNoteType()` and the startup run go through it. `canDisplayPluginNote()` answers the routing without importing.
 - **The page keeps the note.** `PluginFrame` calls the host hooks (`pluginUi.useNoteContent()`,
   `useNotePreview()`, `useResource()`) and sends their values as `state` messages; the frame
   never asks for a note by ID. Saving stays in the page: the spaced update asks the frame for
@@ -356,7 +355,6 @@ is the reference; its specs pass but for the two that need the editor to keep it
     `vendor/soundfont.json` records. It passes `useResource("soundfont").url` as the
     `soundFontUrl` of abcjs, and the play button is disabled where the resource is not
     `installed` (standalone, mobile). A tune that names another instrument stays silent.
-  - Not done in the frame: `print`, which falls back to the saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
   sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without
@@ -374,7 +372,7 @@ is the reference; its specs pass but for the two that need the editor to keep it
 - **A plugin that fails** posts `failed`, and the page shows the message in place of the frame
   for that note. A frame that fires `load` twice went elsewhere and is removed.
 - **Not done**: storage for a plugin or for the app it embeds (draw.io forgets its language and
-  interface, and `hasChosenLanguage()` of the sample cannot read them), `print`, a sandboxed
+  interface, and `hasChosenLanguage()` of the sample cannot read them), a sandboxed
   plugin without note types, approval of a plugin that arrives by sync, and any check on a
   browser other than Chromium, on the desktop app or in standalone.
 
@@ -382,8 +380,8 @@ is the reference; its specs pass but for the two that need the editor to keep it
 
 A note type can name scripts beyond the entry script, each for one thing that it does. Each is
 built into a file of its own, loaded only where it is needed, and run in a frame that is given
-only what that thing needs. `highlight` is the first; `print` and the view are meant to follow,
-after which `index.js` has no role left for a note type.
+only what that thing needs: `highlight`, and `print` (see "Printing"). The view is meant to
+follow, after which `index.js` has no role left for a note type.
 
 - **The manifest names the source file**: `"highlight": "src/highlight.ts"` on a note type, a
   relative path with no segment that starts with a dot. `getPluginScriptFile()` gives its name
@@ -407,8 +405,8 @@ after which `index.js` has no role left for a note type.
   `{ type: "init", script }`: no note, no theme, no resources, no options.
 - **Each kind of frame has a script of its own.** The `plugin-frame` Vite plugin builds one per
   entry of `PLUGIN_FRAME_ENTRIES`: `virtual:plugin-frame` (22.7 KB minified, with Preact) and
-  `virtual:plugin-highlight-frame` (1.9 KB). A new kind of script (`print`) gets a source file
-  and an entry there, not a branch in an existing one, so that what one kind needs (a zoom
+  `virtual:plugin-highlight-frame` (1.9 KB) and `virtual:plugin-print-frame`. A new kind of
+  script gets a source file and an entry there, not a branch in an existing one, so that what one kind needs (a zoom
   library for the view) is not loaded by the others.
 - `usePluginHighlighting(editor, mime)` is what both split editors call (`SvgSplitEditor` of
   `plugin_ui.tsx` and `SplitEditorFrame`). It sends the whole source on each change,
@@ -449,23 +447,43 @@ nothing about a plugin note. A widget that shows the note can publish its own in
 ## Printing
 
 Printing belongs to the note type, not to a component it happens to use. The manifest declares
-it and the script implements it:
+it and a script of its own implements it (see "Scripts of a note type"):
 
-- `"printable": true` on a manifest note type enables the print and PDF entry of the note menu
-  (`isPluginNoteTypePrintable()`, read by `NoteActions.tsx`). It is known without importing the
-  plugin.
-- The entry script can export `print`: a `PluginNotePrinter` for each MIME type, called by the
-  print page (`printPluginNote()` in `print.tsx`) with `{ element, note, content }`. The print
-  page captures the note once the function returns or its promise resolves; a throw becomes the
-  print error report. `element` is attached and as wide as the page, so the plugin can measure.
-- **Without a `print` entry the saved picture is printed**, through `getRenderedContent()`, with
-  no plugin code. That is one image, which a page break can cut, so a note type whose content
-  runs over a page draws several elements in `print` (abcjs: `oneSvgPerLine` with
-  `responsive: "resize"`, and `break-inside: avoid` on each line).
+- A note type is printable, which enables the print and PDF entry of the note menu
+  (`isPluginNoteTypePrintable()`, read by `NoteActions.tsx`), when its manifest entry names a
+  `print` script or sets `"printable": true`. Both are known without running the plugin.
+- **`"print": "src/print.ts"`** names a script whose default export is a `PluginNotePrinter`:
+  `({ content, width }) => html`, sync or async. `printPluginNote()` in
+  `services/plugin_print.ts` runs it for the print page in a frame of its own
+  (`plugin_print_frame.ts`, `sandbox="allow-scripts"`, no resource, no `allow`), for a plugin of
+  either tier. The frame is `width` CSS pixels wide (the `clientWidth` of the print container),
+  off the page and not seen, so the script can measure in an element that it adds to the
+  document. It is given the content and nothing else, and is removed once it answers, as a
+  fixed element would print on every page. A throw, or no answer in `PRINT_TIMEOUT`, becomes
+  the print error report.
+- **The HTML goes into the print page, so `sanitizePrintedHtml()` is a security boundary.** The
+  print page has Trilium's origin and the user's session. A DOMPurify instance of its own
+  (HTML and SVG profiles) removes what runs; `FORBIDDEN_TAGS` removes `<style>`, forms, frames
+  and media; and a hook keeps `href`, `xlink:href` and `src` only as `#id` or, on an image, a
+  `data:` raster image, and drops any other attribute whose value could name an address in CSS
+  (`url()` of anything but `#id`, `image-set()`, an escape). A relative address is refused
+  too: it would be a request to Trilium with the session. DOMPurify also removes `<use>`.
+  Loosen none of it without a case in `plugin_print.spec.ts`, which runs under jsdom, as
+  DOMPurify does not work under happy-dom.
+- What stays: text, tables, `class`, `data-*`, `style` attributes (so `break-inside: avoid`)
+  and inline SVG. Content that runs over a page is several elements (abcjs: `oneSvgPerLine`
+  with `responsive: "resize"`, and `break-inside: avoid` on each line; the sample returns the
+  `innerHTML` of the element that abcjs drew into, not that element, which is an inline block).
+- **With `printable` alone the saved picture is printed**, through `getRenderedContent()`, with
+  no plugin code. That is one image, which a page break can cut.
 - The print page loads no theme, so `currentColor` is black there.
 - A plugin note inside a printed collection shows its saved picture, not what `print` draws.
-- A first version mounted the note type component on the print page and had `SvgSplitEditor`
-  turn into the picture there. It was dropped: it made printing a feature of the editor.
+- The scripts of a package share no code, so the music sheet carries abcjs twice (`index.js`
+  and `src/print.js`, about 0.5 MB each).
+- Rejected: the `print` export of the entry script, which drew into an element of the print
+  page (plugin code in the page, and nothing for a sandboxed plugin); pictures only (a list of
+  SVG shown as images needs no sanitizer, but fits a note type of pictures and no other); and
+  a first version that mounted the note type component on the print page.
 
 ## Resources
 

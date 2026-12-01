@@ -56,7 +56,7 @@
                         "pattern": "^bx[sl]?-[a-z0-9-]+$"
                     },
                     "printable": {
-                        "description": "Whether a note of this type can be printed and exported as PDF. It prints what the 'print' export of the entry script draws for this MIME type, or else the picture that the note type saves of the note.",
+                        "description": "Whether a note of this type can be printed and exported as PDF, as the picture that the note type saves of the note. A note type that names a 'print' script is printable without it.",
                         "type": "boolean"
                     },
                     "readOnly": {
@@ -73,6 +73,11 @@
                     },
                     "highlight": {
                         "description": "The script that colors the source of a note of this type in the code editor of Trilium, as the path of its source file relative to the directory of the plugin, such as 'src/highlight.ts'. Its default export is a SyntaxTokenizer. It is built into a file of its own and runs in a sandboxed frame that is given the source and nothing else.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.[jt]sx?$"
+                    },
+                    "print": {
+                        "description": "The script that draws a note of this type for paper, as the path of its source file relative to the directory of the plugin, such as 'src/print.ts'. Its default export is given the content of the note and the width of the paper, and returns HTML. It is built into a file of its own and runs in a sandboxed frame; Trilium prints the HTML once it has removed all that could run or load something.",
                         "type": "string",
                         "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.[jt]sx?$"
                     }

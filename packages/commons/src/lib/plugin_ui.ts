@@ -15,7 +15,6 @@
 import type { ComponentType, FunctionComponent } from "preact";
 
 import type { PluginOptionScope } from "./plugin_options.js";
-import type { ScriptFNote } from "./script_api.js";
 
 export type { PluginOptionScope } from "./plugin_options.js";
 export {
@@ -36,36 +35,39 @@ export {
 export type PluginNoteType = ComponentType;
 
 /**
- * Draws a note for paper into `job.element`. Printing starts once it returns, or once the
- * promise that it returns resolves.
+ * Draws a note for paper, as HTML. It is the default export of the script that the `print` of
+ * a note type names in the manifest, and runs in a frame of its own that is as wide as the
+ * paper, so it can measure what it draws in an element that it adds to the document. It must
+ * not import the UI runtime.
+ *
+ * Trilium prints the HTML once it has removed from it all that could run or load something:
+ * scripts, event handlers, `<style>` elements, forms, frames and every address but a `data:`
+ * image and a reference to an element of the same HTML (`#id`). Inline SVG and `style`
+ * attributes stay. Content that can be longer than a page is several elements, such as one
+ * `<svg>` per line of music, each with `break-inside: avoid`, so that a page break falls
+ * between two of them.
  *
  * @throws when the note cannot be drawn; the message is shown to the user and nothing is printed.
  */
-export type PluginNotePrinter = (job: PluginPrintJob) => void | Promise<void>;
+export type PluginNotePrinter = (job: PluginPrintJob) => string | Promise<string>;
 
-/** What a {@link PluginNotePrinter} draws, and where. */
+/** What a {@link PluginNotePrinter} draws. */
 export interface PluginPrintJob {
-    /**
-     * The element to draw into. It is in the document and as wide as the page, so text can be
-     * measured. Draw content that can be longer than a page as several elements, such as one
-     * `<svg>` per line of music, so that a page break falls between two of them.
-     */
-    element: HTMLElement;
-    note: ScriptFNote;
     /** The content of the note. */
     content: string;
+    /** The width of the paper between its margins, in CSS pixels, which the document is as wide as. */
+    width: number;
+}
+
+/** What a script that the `print` of a note type names in the manifest exports. */
+export interface PluginPrintModule {
+    default: PluginNotePrinter;
 }
 
 /** What the entry script of a plugin exports. */
 export interface PluginModule {
     /** The note types named in the manifest, by MIME type. */
     noteTypes?: Record<string, PluginNoteType>;
-    /**
-     * How the note types that the manifest marks `printable` are drawn for paper, by MIME type.
-     * A printable note type without an entry prints the picture that it saves of the note, as
-     * `SvgSplitEditor` does, which is a single picture that a page break can cut.
-     */
-    print?: Record<string, PluginNotePrinter>;
 }
 
 /**

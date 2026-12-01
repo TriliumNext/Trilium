@@ -31,3 +31,9 @@ declare module "virtual:plugin-highlight-frame" {
     const source: string;
     export default source;
 }
+
+/** The script of the sandboxed frame that runs a `print` script (`src/plugin_print_frame.ts`), built into one file. */
+declare module "virtual:plugin-print-frame" {
+    const source: string;
+    export default source;
+}

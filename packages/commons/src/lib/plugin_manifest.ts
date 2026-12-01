@@ -105,9 +105,9 @@ export interface PluginNoteTypeManifest {
     /** A Boxicons class without the `bx ` prefix, for example `bx-extension`. */
     icon?: string;
     /**
-     * Whether a note of this type can be printed and exported as PDF. It prints what the `print`
-     * export of the entry script draws for this MIME type, or else the picture that the note
-     * type saves of the note.
+     * Whether a note of this type can be printed and exported as PDF, as the picture that the
+     * note type saves of the note. A note type that names a {@link print} script is printable
+     * without it.
      */
     printable?: boolean;
     /**
@@ -137,6 +137,13 @@ export interface PluginNoteTypeManifest {
      * sandboxed frame that is given the source and nothing else, for a plugin of either tier.
      */
     highlight?: string;
+    /**
+     * The script that draws a note of this type for paper, named as {@link highlight} is. Its
+     * default export is given the content of the note and the width of the paper, and returns
+     * HTML. Trilium runs it in a sandboxed frame as wide as the paper, for a plugin of either
+     * tier, and prints the HTML once it has removed from it all that could run or load something.
+     */
+    print?: string;
 }
 
 /**
@@ -150,8 +157,9 @@ export function getPluginScriptFile(source: string) {
 /** The source files of the scripts that the manifest names beyond the entry script, each once. */
 export function getPluginScriptSources(manifest: PluginManifest) {
     const sources = new Set<string>();
-    for (const { highlight } of manifest.noteTypes ?? []) {
+    for (const { highlight, print } of manifest.noteTypes ?? []) {
         if (highlight) sources.add(highlight);
+        if (print) sources.add(print);
     }
     return [ ...sources ];
 }
@@ -184,7 +192,7 @@ export const PLUGIN_RESOURCE_ID_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 export const PLUGIN_RESOURCE_FILE_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.zip$/;
 
 /**
- * Must match the `highlight` pattern in `packages/plugin-sdk/manifest.schema.json`: a relative
+ * Must match the `highlight` and `print` patterns in `packages/plugin-sdk/manifest.schema.json`: a relative
  * path to a script, with no segment that starts with a dot.
  */
 export const PLUGIN_SCRIPT_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.[jt]sx?$/;
@@ -303,7 +311,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable, readOnly, fullWidth, editor, highlight } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, printable, readOnly, fullWidth, editor, highlight, print } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -332,10 +340,18 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
             || getPluginScriptFile(highlight) === PLUGIN_ENTRY_FILE)) {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'highlight' to be the path of a script, such as 'src/highlight.ts'.`);
         }
+        if (print !== undefined && (typeof print !== "string" || !PLUGIN_SCRIPT_PATTERN.test(print)
+            || getPluginScriptFile(print) === PLUGIN_ENTRY_FILE)) {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'print' to be the path of a script, such as 'src/print.ts'.`);
+        }
+        if (print !== undefined && highlight !== undefined && getPluginScriptFile(print) === getPluginScriptFile(highlight)) {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'print' and 'highlight' to be two scripts.`);
+        }
         noteTypes.push({
             mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
             ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth }),
-            ...(editor !== undefined && { editor }), ...(highlight !== undefined && { highlight })
+            ...(editor !== undefined && { editor }), ...(highlight !== undefined && { highlight }),
+            ...(print !== undefined && { print })
         });
     }
     return noteTypes;

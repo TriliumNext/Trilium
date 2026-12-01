@@ -64,6 +64,14 @@ describe("parsePluginManifest", () => {
         expect(getPluginScriptSources(highlighted)).toEqual([ "src/highlight.ts", "src/third/tokens.jsx" ]);
         expect(getPluginScriptSources(highlighted).map(getPluginScriptFile)).toEqual([ "src/highlight.js", "src/third/tokens.js" ]);
         expect(getPluginScriptSources(valid)).toEqual([]);
+        // The script that draws for paper is named the same way, and is another script.
+        for (const print of [ "src/print.css", "../print.ts", "index.js", 1 ]) {
+            expect(parse([ { ...noteType, print } ])).toThrow("'print'");
+        }
+        expect(parse([ { ...noteType, highlight: "src/a.ts", print: "src/a.js" } ])).toThrow("two scripts");
+        const printed = parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, highlight: "src/highlight.ts", print: "src/print.ts" } ] });
+        expect(printed.noteTypes?.[0]).toEqual({ ...noteType, highlight: "src/highlight.ts", print: "src/print.ts" });
+        expect(getPluginScriptSources(printed)).toEqual([ "src/highlight.ts", "src/print.ts" ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, fullWidth: true } ] }).noteTypes)
             .toEqual([ { ...noteType, fullWidth: true } ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, readOnly: false } ] }).noteTypes)
@@ -137,10 +145,11 @@ describe("parsePluginManifest", () => {
         expect(schema.properties.sandbox.type).toBe("boolean");
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor", "highlight" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor", "highlight", "print" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
         expect(noteType.properties.highlight.pattern).toBe(PLUGIN_SCRIPT_PATTERN.source);
+        expect(noteType.properties.print.pattern).toBe(PLUGIN_SCRIPT_PATTERN.source);
         const [ resourceSchema, bundledSchema ] = schema.properties.resources.items.oneOf;
         expect(bundledSchema.required).toEqual([ "id", "file" ]);
         expect(Object.keys(bundledSchema.properties)).toEqual([ "id", "file" ]);
