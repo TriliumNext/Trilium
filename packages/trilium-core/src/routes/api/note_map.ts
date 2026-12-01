@@ -123,10 +123,15 @@ export function buildLinkMap(
 /**
  * Returns the link map of `note`: the note and the notes within `filters.depth` of the
  * relations that `filters` draw, followed in either direction, and the relations between them.
+ * The descendant counts include only the notes `isCounted` accepts.
  */
-export function buildRootLinksMap(note: BNote, filters: RelationFilters & { depth: number }) {
+export function buildRootLinksMap(
+    note: BNote,
+    filters: RelationFilters & { depth: number },
+    isCounted: (noteId: string) => boolean = () => true
+) {
     const noteIds = new Set([ note.noteId, ...getNeighbors(note, filters) ]);
-    return buildMapOfNotes(noteIds, filters, () => true);
+    return buildMapOfNotes(noteIds, filters, isCounted);
 }
 
 /** Returns the notes of `noteIds` and the relations between them that `filters` draw. */

@@ -164,7 +164,7 @@ export function buildVisibleNoteMap(
 ) {
     const map = mapType === "tree" ? buildTreeMap(mapRoot, isVisible)
         : mapType === "link" ? buildLinkMap(mapRoot, filters, isVisible)
-            : buildRootLinksMap(mapRoot, filters);
+            : buildRootLinksMap(mapRoot, filters, isVisible);
     const notes = map.notes.filter(([ noteId ]) => isVisible(noteId));
     const noteIds = new Set(notes.map(([ noteId ]) => noteId));
     return {

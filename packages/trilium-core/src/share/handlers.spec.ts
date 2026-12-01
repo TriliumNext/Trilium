@@ -864,6 +864,9 @@ describe("share handlers", () => {
         const rootLinks = JSON.parse(String(noteMap("rootLinks", { depth: "1" }).body));
         expect(rootLinks.notes.map(([ noteId ]: [ string ]) => noteId).sort())
             .toEqual([ "mapReadable", "mapRoot" ]);
+        // Counted from the notes the caller can read: the hidden note and its child, not the locked
+        // or unshared ones.
+        expect(rootLinks.noteIdToDescendantCountMap).toEqual({ mapRoot: 3, mapReadable: 0 });
         expect(noteMap("bogus").status).toBe(404);
 
         expect(readJson("/share/api/relation-map/:noteId", { params: { noteId: "relationMap" } })
