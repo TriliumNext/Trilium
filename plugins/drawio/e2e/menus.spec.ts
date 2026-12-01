@@ -42,3 +42,19 @@ test("the menus keep what works on the device and leave out the website of draw.
     await items().filter({ hasText: /^Insert$/ }).first().hover();
     await expect(items().filter({ hasText: /^Template/ })).toBeVisible();
 });
+
+test("the interface can be picked under Extras, and the editor keeps it", async ({ trilium, page }) => {
+    await trilium.openNote(await trilium.createNote());
+    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(editor).toHaveClass(/geClassic/);
+
+    await editor.locator(".geMenubar > a.geItem", { hasText: /^Extras$/ }).click();
+    await editor.locator(".mxPopupMenu tr.mxPopupMenuItem", { hasText: /^Theme/ }).hover();
+    await editor.locator(".mxPopupMenu").last().locator("tr.mxPopupMenuItem", { hasText: /^Simple$/ }).click();
+    await expect(editor).toHaveClass(/geSimple/);
+
+    await page.reload();
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    await expect(editor).toHaveClass(/geSimple/);
+});

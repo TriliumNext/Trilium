@@ -157,10 +157,12 @@ function Editor({ url }: { url: string }) {
         }
     }, [ url, readOnly ]);
 
+    // `themes=1` offers Extras > Theme, which embed mode hides. The editor keeps the interface
+    // picked there in its settings, and starts in Classic until one is picked.
     return (
         <iframe
             ref={frameRef}
-            src={`${url}?embed=1&proto=json&configure=1&spin=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}${languageParam}`}
+            src={`${url}?embed=1&proto=json&configure=1&spin=1&themes=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}${languageParam}`}
             title="draw.io"
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
