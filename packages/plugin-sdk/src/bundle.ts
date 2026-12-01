@@ -35,6 +35,14 @@ export async function bundle(
         plugins: [ {
             name: "trilium-plugin-package",
             setup(build) {
+                // `onEnd` reads the manifest, which esbuild watches only when a resolved path names
+                // it, so the entry point is resolved here with the manifest as a watched file.
+                build.onResolve({ filter: /.*/ }, async ({ kind, path, resolveDir, pluginData }) => {
+                    if (kind !== "entry-point" || pluginData === RESOLVING_ENTRY) return undefined;
+                    const entry = await build.resolve(path, { kind, resolveDir, pluginData: RESOLVING_ENTRY });
+                    if (entry.errors.length) return { errors: entry.errors };
+                    return { path: entry.path, watchFiles: [ join(pluginDir, PLUGIN_MANIFEST_FILE) ] };
+                });
                 // The app provides these modules, so the bundle reads them from the app instead of holding a copy.
                 build.onResolve({ filter: /^@triliumnext\/plugin-sdk\/ui(\/jsx-runtime)?$/ }, ({ path }) => ({
                     path: path === UI_MODULE ? "ui" : "jsxRuntime",
@@ -52,7 +60,6 @@ export async function bundle(
                     }
 
                     try {
-                        // The manifest is read on every build, so that a watching build picks up its changes.
                         const manifest = readManifest(pluginDir);
                         await onPackage(manifest, zipSync({
                             [PLUGIN_MANIFEST_FILE]: strToU8(JSON.stringify(manifest)),
@@ -83,6 +90,8 @@ export async function bundle(
 }
 
 const UI_MODULE = "@triliumnext/plugin-sdk/ui";
+/** Marks the resolution of the entry point that the hook of `bundle()` asks esbuild for itself. */
+const RESOLVING_ENTRY = Symbol("resolving entry");
 
 export function readManifest(pluginDir: string) {
     return parsePluginManifest(JSON.parse(readFileSync(join(pluginDir, PLUGIN_MANIFEST_FILE), "utf8")));
