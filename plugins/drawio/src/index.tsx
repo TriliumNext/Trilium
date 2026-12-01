@@ -120,6 +120,12 @@ function Editor({ url }: { url: string }) {
                     break;
                 case "autosave":
                     if (typeof message.xml !== "string") break;
+                    // Some controls of the editor still change a read-only diagram (the table
+                    // button of the toolbar), so the change is undone and never kept or saved.
+                    if (readOnlyRef.current) {
+                        loadDiagram(frame, url, contentRef.current ?? "", true);
+                        break;
+                    }
                     contentRef.current = message.xml;
                     scheduleSaveRef.current();
                     // Trilium saves the change and guards it until then. While `modified` is set,

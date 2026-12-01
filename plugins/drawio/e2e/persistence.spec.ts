@@ -1,4 +1,4 @@
-import { expect, test } from "@triliumnext/plugin-sdk/test";
+import { expect, type Locator, test } from "@triliumnext/plugin-sdk/test";
 
 // These specs need the editor on the device, which offline.spec.ts downloads and which runs first.
 
@@ -108,3 +108,50 @@ test("a read-only diagram cannot be changed until the badge makes it editable", 
     await expect(canvas.getByText("Locked box")).toHaveCount(0);
     await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).not.toContain("Locked box");
 });
+
+test("what gets past the lock of a read-only diagram is undone, and editing once unlocked is kept", async ({ trilium, page }) => {
+    // The toolbar hides the table button in a narrower editor.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const note = await trilium.createNote({ content: diagram("Locked box") });
+    await trilium.addLabel(note, "readOnly");
+    await trilium.openNote(note);
+    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const canvas = editor.locator(".geDiagramContainer");
+    await expect(canvas.getByText("Locked box")).toBeVisible({ timeout: 45_000 });
+
+    // The table button of the toolbar stays enabled in a read-only editor, which draw.io does not lock.
+    await editor.locator(".geToolbar a.geButton[title='Table']").click();
+    await editor.locator(".mxPopupMenu td").first().click();
+    await expect.poll(() => liveDiagram(trilium.note.locator("iframe")), { timeout: 10_000 }).not.toContain("shape=table");
+
+    await trilium.readOnlyBadge.click();
+    await expect(trilium.readOnlyBadge).toHaveClass(/temporarily-editable-badge/);
+    expect(await liveDiagram(trilium.note.locator("iframe"))).not.toContain("shape=table");
+    await editor.locator(".geToolbar a.geButton[title='Table']").click();
+    await editor.locator(".mxPopupMenu td").first().click();
+    await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).toContain("shape=table");
+    expect(await trilium.savedContent(note)).toContain("Locked box");
+
+    // Locked again, the editor keeps what was saved while it was editable.
+    await trilium.readOnlyBadge.click();
+    await expect(trilium.readOnlyBadge).toHaveClass(/read-only-badge/);
+    await page.waitForTimeout(1_000);
+    expect(await liveDiagram(trilium.note.locator("iframe"))).toContain("shape=table");
+    expect(await trilium.savedContent(note)).toContain("shape=table");
+});
+
+/** The diagram that the editor shows, as draw.io exports it. */
+async function liveDiagram(frame: Locator) {
+    return frame.evaluate((element) => new Promise<string>((resolve) => {
+        const target = (element as HTMLIFrameElement).contentWindow;
+        const onMessage = (event: MessageEvent) => {
+            if (event.source !== target || typeof event.data !== "string") return;
+            const message = JSON.parse(event.data);
+            if (message.event !== "export" || !message.message?.probe) return;
+            window.removeEventListener("message", onMessage);
+            resolve(message.xml);
+        };
+        window.addEventListener("message", onMessage);
+        target?.postMessage(JSON.stringify({ action: "export", format: "xml", probe: true }), "*");
+    }));
+}
