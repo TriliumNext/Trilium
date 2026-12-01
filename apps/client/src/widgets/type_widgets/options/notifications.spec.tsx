@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../../../services/notification_sound", () => ({
+    defaultSoundUrl: "notification-sound.mp3",
     getCustomSoundUrl: (version?: string) => `api/notifications/sound?v=${version}`,
     uploadCustomSound: mocks.upload,
     resetCustomSound: mocks.reset
@@ -95,6 +96,17 @@ function button(page: HTMLElement, name: string) {
     return page.querySelector<HTMLButtonElement>(`button[name="${name}"]`);
 }
 
+/** The button with the bell before the switch of the sound alerts, which plays the sound. */
+function testButton(page: HTMLElement) {
+    const bell = toggleOf(page, "notification-sound").closest(".tn-card-option")
+        ?.querySelector(".tn-card-option-actions > button.icon-action > svg.bell-icon");
+    const test = bell?.parentElement;
+    if (!(test instanceof HTMLButtonElement)) {
+        throw new Error("No button plays the sound");
+    }
+    return test;
+}
+
 function toggleOf(page: HTMLElement, name: string) {
     const input = page.querySelector<HTMLInputElement>(`input[id^="${name}-"]`);
     if (!input) {
@@ -133,16 +145,16 @@ describe("the alerts card", () => {
         expect(soundRow(page)).toBeNull();
     });
 
-    it("offers Browse without a custom sound, and Play and Reset to default with one", async () => {
+    it("offers Browse without a custom sound, and Reset to default with one", async () => {
         const unset = await open();
         expect(button(unset, "browse-notification-sound-button")).not.toBeNull();
-        expect(button(unset, "play-notification-sound-button")).toBeNull();
+        expect(button(unset, "reset-notification-sound-button")).toBeNull();
 
         withCustomSound("ID3");
         const set = await open();
-        expect(button(set, "browse-notification-sound-button")).toBeNull();
-        expect(button(set, "play-notification-sound-button")).not.toBeNull();
-        expect(button(set, "reset-notification-sound-button")).not.toBeNull();
+        // The button before the switch of the sound alerts plays the sound.
+        expect([ ...soundRow(set)?.querySelectorAll("button") ?? [] ].map(({ name }) => name))
+            .toEqual([ "reset-notification-sound-button" ]);
 
         // A reset leaves the note empty, and an empty note is no custom sound.
         withCustomSound("");
@@ -155,7 +167,7 @@ describe("the alerts card", () => {
         await pick(page, file);
         expect(mocks.upload).toHaveBeenCalledWith(file);
         // The buttons follow the upload before froca brings the note.
-        expect(button(page, "play-notification-sound-button")).not.toBeNull();
+        expect(button(page, "reset-notification-sound-button")).not.toBeNull();
 
         const refusing = await open();
         for (const [ code, message ] of [
@@ -170,25 +182,29 @@ describe("the alerts card", () => {
         expect(button(refusing, "browse-notification-sound-button")).not.toBeNull();
     });
 
-    it("plays the custom sound, and resets it to the default one", async () => {
+    it("plays the default sound or the custom one, and resets it to the default one", async () => {
+        const unset = await open();
+        await act(async () => testButton(unset).click());
+        expect(FakeAudio.instances.map(({ src }) => src)).toEqual([ "notification-sound.mp3" ]);
+
         withCustomSound("ID3");
         const page = await open();
-        await act(async () => button(page, "play-notification-sound-button")?.click());
-        const [ first ] = FakeAudio.instances;
-        expect(first.src).toMatch(/^api\/notifications\/sound\?v=\w+$/);
-        expect(first.play).toHaveBeenCalled();
+        await act(async () => testButton(page).click());
+        const [ , custom ] = FakeAudio.instances;
+        expect(custom.src).toMatch(/^api\/notifications\/sound\?v=\w+$/);
+        expect(custom.play).toHaveBeenCalled();
 
         // A second press stops the sound and plays it from its start.
-        await act(async () => button(page, "play-notification-sound-button")?.click());
-        expect(first.pause).toHaveBeenCalled();
-        expect(FakeAudio.instances).toHaveLength(2);
+        await act(async () => testButton(page).click());
+        expect(custom.pause).toHaveBeenCalled();
+        expect(FakeAudio.instances).toHaveLength(3);
 
         await act(async () => button(page, "reset-notification-sound-button")?.click());
         expect(mocks.reset).toHaveBeenCalled();
         expect(button(page, "browse-notification-sound-button")).not.toBeNull();
     });
 
-    it("says when the custom sound does not play, and not when a press interrupts it", async () => {
+    it("says when the sound does not play, and not when a press interrupts it", async () => {
         withCustomSound("ID3");
         const page = await open();
         for (const [ name, isReported ] of [
@@ -201,7 +217,7 @@ describe("the alerts card", () => {
                 });
             });
             mocks.showError.mockClear();
-            await act(async () => button(page, "play-notification-sound-button")?.click());
+            await act(async () => testButton(page).click());
             expect(mocks.showError.mock.calls, name)
                 .toEqual(isReported ? [ [ "notification_settings.sound_play_failed" ] ] : []);
         }

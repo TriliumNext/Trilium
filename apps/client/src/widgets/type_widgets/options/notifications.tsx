@@ -4,13 +4,16 @@ import {
 } from "@triliumnext/commons/src/lib/notifications.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import type FBlob from "../../../entities/fblob";
 import { t } from "../../../services/i18n";
 import {
-    getCustomSoundUrl, resetCustomSound, uploadCustomSound
+    defaultSoundUrl, getCustomSoundUrl, resetCustomSound, uploadCustomSound
 } from "../../../services/notification_sound";
 import { NotificationRequestError } from "../../../services/notifications";
 import toast from "../../../services/toast";
 import { formatSize } from "../../../services/utils";
+import BellIcon from "../../notifications/BellIcon";
+import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import { FormFileUploadButton } from "../../react/FormFileUpload";
@@ -36,6 +39,23 @@ export default function NotificationSettings() {
 
 function AlertSettings() {
     const [ isSoundEnabled, setIsSoundEnabled ] = useTriliumOptionBool("notificationSoundEnabled");
+    const customSound = useCustomSound();
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+
+    useEffect(() => () => audioRef.current?.pause(), []);
+
+    function play() {
+        audioRef.current?.pause();
+        const url = customSound ? getCustomSoundUrl(customSound.blobId) : defaultSoundUrl;
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        audio.play().catch((e: unknown) => {
+            // A second press interrupts the first one, which is no failure.
+            if ((e as Error | null)?.name !== "AbortError") {
+                toast.showError(t("notification_settings.sound_play_failed"));
+            }
+        });
+    }
 
     return (
         <Card heading={t("notification_settings.alerts_title")}>
@@ -43,8 +63,15 @@ function AlertSettings() {
                 name="notification-sound"
                 label={t("notification_settings.sound")}
                 description={t("notification_settings.sound_description")}
+                actions={(
+                    <ActionButton
+                        icon={<BellIcon />}
+                        text={t("notification_settings.test_sound")}
+                        onClick={play}
+                    />
+                )}
                 subSectionsVisible={isSoundEnabled}
-                subSections={<CustomSoundSection />}
+                subSections={<CustomSoundSection stored={customSound} />}
             >
                 <FormToggle currentValue={isSoundEnabled} onChange={setIsSoundEnabled} />
             </OptionCardSection>
@@ -52,18 +79,15 @@ function AlertSettings() {
     );
 }
 
-/** "Browse..." while no custom sound is set, "Play" and "Reset to default" once one is. */
-function CustomSoundSection() {
-    const stored = useCustomSound();
+/** "Browse..." while no custom sound is set, "Reset to default" once one is. */
+function CustomSoundSection({ stored }: { stored: FBlob | null }) {
     // What the last request here made of the sound, until froca brings the change.
     const [ requested, setRequested ] = useState<boolean>();
     const [ isBusy, setIsBusy ] = useState(false);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
     const isSet = requested ?? !!stored;
     const maxSize = formatSize(NOTIFICATION_SOUND_MAX_BYTES);
 
     useEffect(() => setRequested(undefined), [ stored ]);
-    useEffect(() => () => audioRef.current?.pause(), []);
 
     async function change(request: () => Promise<void>, isSetAfter: boolean) {
         setIsBusy(true);
@@ -77,18 +101,6 @@ function CustomSoundSection() {
         }
     }
 
-    function play() {
-        audioRef.current?.pause();
-        const audio = new Audio(getCustomSoundUrl(stored?.blobId));
-        audioRef.current = audio;
-        audio.play().catch((e: unknown) => {
-            // A second press interrupts the first one, which is no failure.
-            if ((e as Error | null)?.name !== "AbortError") {
-                toast.showError(t("notification_settings.sound_play_failed"));
-            }
-        });
-    }
-
     return (
         <OptionCardSection
             className="custom-notification-sound"
@@ -96,15 +108,7 @@ function CustomSoundSection() {
             description={t("notification_settings.custom_sound_description", { size: maxSize })}
         >
             <span className="tn-card-option-actions">
-                {isSet ? <>
-                    <Button
-                        name="play-notification-sound-button"
-                        text={t("notification_settings.play")}
-                        icon="bx bx-play"
-                        size="micro"
-                        disabled={isBusy}
-                        onClick={play}
-                    />
+                {isSet ? (
                     <Button
                         name="reset-notification-sound-button"
                         text={t("notification_settings.reset_sound")}
@@ -112,7 +116,7 @@ function CustomSoundSection() {
                         disabled={isBusy}
                         onClick={() => change(resetCustomSound, false)}
                     />
-                </> : (
+                ) : (
                     <FormFileUploadButton
                         name="browse-notification-sound-button"
                         text={t("notification_settings.browse")}

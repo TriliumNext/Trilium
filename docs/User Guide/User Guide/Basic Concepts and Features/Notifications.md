@@ -45,7 +45,7 @@ To change the notification settings, go to <a class="reference-link" href="UI%20
 
 ### Sound
 
-_Sound alerts_ plays a sound with each toast and shakes the bell. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
+_Sound alerts_ plays a sound with each toast and shakes the bell. To hear the sound, press the <span class="tn-icon bx bx-bell"></span> button next to the switch. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
 
 ### Categories
 
