@@ -78,7 +78,9 @@
     "show-note-map": "在右侧边栏中显示笔记图谱",
     "focus-collection-properties": "将焦点移到集合的视图类型选择器",
     "focus-formatting-toolbar": "在固定格式工具栏与编辑器之间移动焦点",
-    "peek-left-pane": "以浮在内容上方的临时面板速览笔记树"
+    "peek-left-pane": "以浮在内容上方的临时面板速览笔记树",
+    "move-tab-left": "将当前标签页向左移动一位",
+    "move-tab-right": "将当前标签页向右移动一位"
   },
   "login": {
     "title": "登录",
@@ -380,7 +382,9 @@
     "show-note-info": "显示笔记信息",
     "show-note-paths": "显示笔记路径",
     "toggle-similar-notes": "切换相似笔记",
-    "peek-left-pane": "速览笔记树面板"
+    "peek-left-pane": "速览笔记树面板",
+    "move-tab-left": "左移标签页",
+    "move-tab-right": "右移标签页"
   },
   "share_theme": {
     "site-theme": "网站主题",
