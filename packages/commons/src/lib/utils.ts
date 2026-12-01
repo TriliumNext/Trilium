@@ -116,6 +116,14 @@ export function blobIdFromDigest(digest: Uint8Array): string {
 }
 
 /**
+ * Link parsing (`link.ts` on the client, `findInternalLinks()` on the server) matches only this
+ * character set, so a note ID outside it cannot be the target of a link.
+ */
+export function isValidEntityId(id: string) {
+    return /^[A-Za-z0-9_]{4,128}$/.test(id);
+}
+
+/**
  * Escapes `&`, `<`, `>`, `"` and `'`, so that the value can go into HTML text or a quoted
  * attribute.
  */

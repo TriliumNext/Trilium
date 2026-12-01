@@ -2,8 +2,9 @@
 
 A sensitive notification keeps its text in a **private text**, a row of its own that is sealed
 under a key derived from the data key. Outside a protected session, readers see only the public
-fields. The rules are in `service.ts`, `model.ts` (`makeTextPrivate()`) and `protected_text.ts`
-of `packages/trilium-core/src/services/notifications/`; what a card shows is in
+fields. The rules are in `service.ts`, `model.ts` and `protected_text.ts` of
+`packages/trilium-core/src/services/notifications/`, and in `makeTextPrivate()` of
+`packages/commons/src/lib/notification_rules.ts`; what a card shows is in
 `getNotificationText()` of `apps/client/src/services/notification_display.ts`.
 
 ## What makes a notification sensitive
@@ -94,6 +95,16 @@ private text stays in the backend's memory, so no session is needed to set it, a
 receive the private text only while a protected session is open. When its note is protected,
 here or through sync, `protectAbout()` of `transients.ts` makes it sensitive and its text private
 at once, and the next `transient-notifications` message carries the corrected view.
+
+A transient notification of the `window` scope follows the same rules in the client store, with
+`splitTransientText()` and `toTransientView()` of commons `notification_rules.ts`:
+
+- `froca.getNote()` tells once, at the creation, whether its note is protected or missing. A note
+  that is protected later does not change a card that already shows.
+- The store shows the private text while `glob.isProtectedSessionAvailable` is true: the page
+  loaded during a protected session, or `ws.ts` set it on a `protectedSessionLogin` message, which
+  reaches every window. The end of the session reloads the frontend, which ends the card. A window
+  that misses that broadcast reloads on the next `ping` that reports no session.
 
 ## Channels
 

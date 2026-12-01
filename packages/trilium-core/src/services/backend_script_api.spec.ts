@@ -272,6 +272,18 @@ describe("BackendScriptApi against the database", () => {
             ]);
             handle.dismiss();
             expect(getNotificationService().getPage().transients).toEqual([]);
+
+            // A backend has no window: it takes the shared scope, and refuses any other options.
+            const createWithOptions = api.notifications.createTransientNotification as (
+                input: { title: string }, options: unknown
+            ) => { dismiss(): void };
+            createWithOptions({ title: "Shared" }, { scope: "shared" }).dismiss();
+            for (const options of [ { scope: "window" }, { scope: "tab" }, "window" ]) {
+                expect(() => createWithOptions({ title: "Refused" }, options))
+                    .toThrow("invalid-input");
+            }
+            expect(getNotificationService().getPage().transients).toEqual([]);
+
             for (let index = 0; index < 10; index++) {
                 api.notifications.createTransientNotification({ title: `Operation ${index}` });
             }

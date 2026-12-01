@@ -35,7 +35,6 @@ import {
     isDatedAhead,
     isNotificationEntityName,
     isNotificationId,
-    makeTextPrivate,
     NotificationError,
     parseChannelRecord,
     parseContent,
@@ -748,27 +747,6 @@ describe("checkRefs", () => {
             [ { id: "a b", raisedAt: AT } ], [ { id: "a", raisedAt: NOW } ], [ "a" ] ]) {
             expect(() => checkRefs(refs)).toThrow(NotificationError);
         }
-    });
-});
-
-describe("makeTextPrivate", () => {
-    it("takes out the title, the description, the progress label and the captions", () => {
-        expect(makeTextPrivate({
-            v: 1, title: "Title", description: "Description", icon: "bx bx-bell",
-            link: "#root/abcd1234?searchTerms=private", progress: 0.5, progressLabel: "Half",
-            actions: [
-                { id: "a", caption: "Caption", icon: "bx bx-x" }, { id: "b", caption: "B" }
-            ],
-            handler: "spec:handler"
-        })).toEqual({
-            content: {
-                v: 1, icon: "bx bx-bell", progress: 0.5, handler: "spec:handler",
-                link: "#root/abcd1234",
-                actions: [ { id: "a", caption: "", icon: "bx bx-x" }, { id: "b", caption: "" } ]
-            },
-            text: { title: "Title", description: "Description" }
-        });
-        expect(makeTextPrivate({ v: 1 })).toEqual({ content: { v: 1 }, text: {} });
     });
 });
 

@@ -13,6 +13,7 @@ import type {
     TransientNotificationInput,
     TriliumNotification
 } from "@triliumnext/commons";
+import { readTransientScope } from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import { randomString } from "../utils/index.js";
 import { getNotificationService } from "./index.js";
@@ -55,8 +56,13 @@ export function createScriptNotificationApi(noteId: string): NotificationApi {
         },
         getById: async (id: string) => service().getById(id),
         getByTag: async (tag: string) => service().getByTag(tag),
-        createTransientNotification: (input: TransientNotificationInput) =>
-            new ScriptTransientHandle(input, producer)
+        createTransientNotification: (input: TransientNotificationInput, options?: unknown) => {
+            // A backend has no window of its own, so it takes the `shared` scope only.
+            if (readTransientScope(options) !== "shared") {
+                throw new NotificationError("invalid-input");
+            }
+            return new ScriptTransientHandle(input, producer);
+        }
     };
 }
 

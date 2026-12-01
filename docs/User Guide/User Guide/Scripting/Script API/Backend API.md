@@ -1633,7 +1633,7 @@ One generation of a notification: what a handler was given.
 
 ### <a id="type-TransientNotificationInput"></a>`TransientNotificationInput`
 
-A notification of an ongoing operation, which is never stored. Its backend holds it in memory and shows it to its own clients only, pinned at the top of the panel and without a toast. At most 2 KiB.
+A notification of an ongoing operation, which is never stored or synced. It shows pinned at the top of the panel, without a toast, in the windows of one server or desktop app. At most 2 KiB.
 
 ```typescript
 type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">

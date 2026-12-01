@@ -7,11 +7,12 @@
 import {
     NOTIFICATION_SCRIPT_HEADER, type NotificationErrorBody, type NotificationErrorCode
 } from "@triliumnext/commons";
+import { isNoteId } from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import type { Request, Response } from "../../http_interface";
 import { getLog } from "../../services/log.js";
 import { getNotificationService } from "../../services/notifications/index.js";
-import { isNoteId, NotificationError } from "../../services/notifications/model.js";
+import { NotificationError } from "../../services/notifications/model.js";
 import {
     isScriptNoteId, type NotificationProducer
 } from "../../services/notifications/service.js";

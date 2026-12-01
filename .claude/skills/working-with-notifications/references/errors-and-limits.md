@@ -21,7 +21,7 @@ input or row text. The list is `NOTIFICATION_ERROR_CODES` in
 | `category-off` | 409 | the category is turned off | none: the API gives `null` instead |
 | `stale-revision` | 409 | the stored revision is not the expected one | read again; the API gives `null` instead |
 | `not-found` | 404 | the ID has no current generation | none: `update()` gives `null` instead |
-| `transient-limit` | 409 | the backend holds 20 transient notifications, or the producer 10 | end the ones that are done |
+| `transient-limit` | 409 | the backend holds 20 transient notifications, or the producer 10; a window has 10 of the `window` scope, which is logged and has no request | end the ones that are done |
 | `not-owner` | 409 | a wrong token for a transient notification, or none in a `PUT` to an ID that exists (a `DELETE` without one is `invalid-input`) | use the token of its creation |
 | `not-initialized` | 409 | the database has not opened yet | raise after startup |
 | `rate-limit` | 409 | 10 enablings or 10 settings changes of a channel in an hour, or 5 test sends in a minute; for an email channel also the changes of its mail settings, its checks and its sign-in starts (see _Limits_) | wait |
@@ -46,7 +46,7 @@ What each surface does with them:
 | backend script | `create()`: category off, erased, late; `update()`: `not-found`, `stale-revision` | the promise rejects |
 | frontend script, client | the same | the promise rejects with `NotificationRequestError` |
 | transient handle, backend | | the call throws |
-| transient handle, frontend | | logged by code, never thrown |
+| transient handle, frontend | | logged by code, never thrown; options without a valid scope throw `invalid-input` at the creation |
 
 ## Delivery codes
 
@@ -98,9 +98,9 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 
 | Limit | Value | Defined in |
 | --- | --- | --- |
-| ID, tag, handler, action ID | `[A-Za-z0-9_.:-]`, 1 to 100 | `TOKEN` in `model.ts` |
-| icon | `[A-Za-z0-9 _-]`, 1 to 100 | `ICON` in `model.ts` |
-| actions | 5 | `MAX_ACTIONS` in `model.ts` |
+| ID, tag, handler, action ID | `[A-Za-z0-9_.:-]`, 1 to 100 | `TOKEN` in commons `notification_rules.ts` |
+| icon | `[A-Za-z0-9 _-]`, 1 to 100 | `ICON` in commons `notification_rules.ts` |
+| actions | 5 | `MAX_ACTIONS` in commons `notification_rules.ts` |
 | content, plain private text | 8 KiB each | `CONTENT_MAX_BYTES`, `PLAIN_PRIVATE_TEXT_MAX_BYTES` |
 | `raisedAt` ahead of the clock | 1 hour | `AHEAD_TOLERANCE_MS` |
 | toast after `raisedAt` | 10 minutes | `ALERT_WINDOW_MS` in `service.ts` |
@@ -114,6 +114,7 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | page of `GET /api/notifications` | 200 | `NOTIFICATION_PAGE_SIZE` |
 | refs in one state or dismiss request | 500 | `NOTIFICATION_MAX_REFS` |
 | transient notifications of a backend, of a producer | 20, 10 | `TRANSIENT_NOTIFICATION_LIMIT`, `..._PRODUCER_LIMIT` |
+| transient notifications of the `window` scope in one window | 10 | `WINDOW_TRANSIENT_NOTIFICATION_LIMIT` |
 | one transient notification | 2 KiB | `TRANSIENT_NOTIFICATION_MAX_BYTES` |
 | a client's transient notification ends | 1 minute after its last change | `TRANSIENT_NOTIFICATION_EXPIRY_MS` |
 | a client sends it again | every 20 seconds | `TRANSIENT_NOTIFICATION_REFRESH_MS` |

@@ -5684,12 +5684,14 @@
       "security": "Security notice",
       "softwareUpdate": "Software update"
     },
+    "copy-message": "Copy notification message",
     "remove": "Remove",
     "dismiss-anyway": "Dismiss anyway",
     "dismiss-anyway-confirm": "This notification waits for an action of the script that raised it. Dismiss it anyway?",
     "dismiss": "Dismiss",
     "action-generic": "Action {{number}}",
-    "handler-failed": "The action of the notification failed. The browser console has the details."
+    "handler-failed": "The action of the notification failed. The browser console has the details.",
+    "category-tooltip": "Notification category"
   },
   "notification_settings": {
     "alerts_title": "Alerts",

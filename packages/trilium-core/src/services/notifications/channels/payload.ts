@@ -5,6 +5,7 @@
  * gives it. The builder never reads the private text.
  */
 import type { NotificationChannelPayload } from "@triliumnext/commons";
+import { makeTextPrivate } from "@triliumnext/commons/src/lib/notification_rules.js";
 import { t } from "i18next";
 
 import becca from "../../../becca/becca.js";
@@ -12,9 +13,7 @@ import type BNotification from "../../../becca/entities/bnotification.js";
 import { getCrypto } from "../../encryption/crypto.js";
 import optionService from "../../options.js";
 import { encodeUtf8 } from "../../utils/binary.js";
-import {
-    describeRow, getReferencedNoteId, makeTextPrivate, type ViewContext
-} from "../model.js";
+import { describeRow, getReferencedNoteId, type ViewContext } from "../model.js";
 import { deriveKey } from "../protected_text.js";
 
 const DELIVERY_KEY_LABEL = "trilium:delivery-key:v1";

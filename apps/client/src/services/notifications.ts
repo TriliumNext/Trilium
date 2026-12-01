@@ -3,7 +3,8 @@
  *
  * The notifications of this backend, as the bell and the panel show them: a signal store that loads
  * the view of `GET /api/notifications` in pages and follows the entity changes that
- * `froca_updater.ts` passes to it. It implements `NotificationApi` for frontend code.
+ * `froca_updater.ts` passes to it. It implements `NotificationApi` for frontend code, and has the
+ * transient notifications of the `window` scope, which exist only in this window.
  */
 import { computed, signal } from "@preact/signals";
 import type {
@@ -12,15 +13,21 @@ import type {
     NotificationInput, NotificationListResponse, NotificationMarkKind, NotificationMarkRow,
     NotificationMarkState, NotificationPatch, NotificationPrivateTextUpdate, NotificationRef,
     NotificationState, TransientNotification, TransientNotificationHandle,
-    TransientNotificationInput, TransientNotificationPutRequest, TriliumNotification,
-    WebSocketMessage
+    TransientNotificationInput, TransientNotificationOptions, TransientNotificationPutRequest,
+    TriliumNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
+    checkTransientInput, type HeldTransientNotification, isNoteId, readTransientScope,
+    splitTransientText, toTransientView
+} from "@triliumnext/commons/src/lib/notification_rules.js";
+import {
     NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE, NOTIFICATION_SCRIPT_HEADER,
-    TRANSIENT_NOTIFICATION_REFRESH_MS
+    TRANSIENT_NOTIFICATION_REFRESH_MS, WINDOW_TRANSIENT_NOTIFICATION_LIMIT
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import type { EntityChange } from "../server_types.js";
+import froca from "./froca.js";
+import protectedSessionHolder from "./protected_session_holder.js";
 import server from "./server.js";
 import { randomSecret, randomString } from "./utils.js";
 import ws, { logError, subscribeToMessages, subscribeToReconnect } from "./ws.js";
@@ -68,7 +75,7 @@ export class NotificationStore implements NotificationApi {
     readonly unreadCount = computed(() => (this.isLoaded.value
         ? this.countNotifications((state) => state !== "read")
         : this.counts.value?.unread ?? 0));
-    /** The transient notifications of the backend, oldest first. */
+    /** The transient notifications of the backend and of this window, oldest first. */
     readonly transients = signal<readonly TransientNotification[]>([]);
     /**
      * The highest progress of the notifications and the transient ones, or -1 when none has a
@@ -99,7 +106,10 @@ export class NotificationStore implements NotificationApi {
      */
     private readonly shownMarks = new Map<string, NotificationMarkState>();
     private readonly waiters = new Map<string, Set<(notification: TriliumNotification) => void>>();
+    /** The transient notifications of the backend, by their IDs. */
     private transientById = new Map<string, TransientNotification>();
+    /** The transient notifications of the `window` scope, by their IDs. No backend has them. */
+    private readonly windowTransients = new Map<string, HeldTransientNotification>();
     /** The counter of the last transient message applied, `null` until a list is taken. */
     private transientSeq: number | null = null;
     /** Transient messages that wait for a list to be taken. */
@@ -124,8 +134,11 @@ export class NotificationStore implements NotificationApi {
                 runForwardedDelivery(message);
             } else if (message.type === "transient-notifications") {
                 this.onTransientMessage(message);
-            } else if (message.type === "notifications-due"
-                || message.type === "protectedSessionLogin") {
+            } else if (message.type === "notifications-due") {
+                void this.reload();
+            } else if (message.type === "protectedSessionLogin") {
+                // The notifications of the `window` scope show their private text from now on.
+                this.publishTransients();
                 void this.reload();
             }
         });
@@ -292,14 +305,34 @@ export class NotificationStore implements NotificationApi {
     }
 
     /**
-     * Shows a transient notification of this client, and returns its handle at once. A script
-     * passes its note, which the notification records as its producer.
+     * Shows a transient notification of this client, and returns its handle at once. In the
+     * `shared` scope, the backend gets it and every window shows it. In the `window` scope, only
+     * this window has it, and no request is sent. A script passes its note, which the notification
+     * records as its producer.
+     *
+     * @throws NotificationRequestError `invalid-input` for options without a valid scope.
      */
     createTransientNotification(
-        input: TransientNotificationInput, scriptNoteId?: string
+        input: TransientNotificationInput,
+        options?: TransientNotificationOptions,
+        scriptNoteId?: string
     ): TransientNotificationHandle {
-        const handle = new ClientTransientHandle(input, (id) => this.ownTransients.delete(id),
-            scriptNoteId);
+        const scope = readTransientScope(options);
+        if (scope === null) {
+            throw new NotificationRequestError("invalid-input");
+        }
+
+        const onEnd = (id: string) => this.ownTransients.delete(id);
+        let handle: ClientTransientHandle;
+        if (scope === "window") {
+            handle = new WindowTransientHandle(input, onEnd, {
+                producer: scriptNoteId === undefined ? "client" : `script:${scriptNoteId}`,
+                show: (shown) => this.showWindowTransient(shown),
+                hide: (id) => this.hideWindowTransient(id)
+            });
+        } else {
+            handle = new SharedTransientHandle(input, onEnd, scriptNoteId);
+        }
         this.ownTransients.set(handle.id, handle);
         return handle;
     }
@@ -539,8 +572,34 @@ export class NotificationStore implements NotificationApi {
     }
 
     private publishTransients() {
-        this.transients.value = [ ...this.transientById.values() ].sort((a, b) =>
+        const isSessionOpen = protectedSessionHolder.isProtectedSessionAvailable();
+        const ofWindow = [ ...this.windowTransients.values() ].map((held) =>
+            freezeNotification(toTransientView(held, isSessionOpen)));
+        this.transients.value = [ ...this.transientById.values(), ...ofWindow ].sort((a, b) =>
             compareText(a.createdAt, b.createdAt) || compareText(a.id, b.id));
+    }
+
+    /**
+     * Shows a notification of the `window` scope, or replaces it.
+     *
+     * @returns `false` for a new one when this window already has its limit of them.
+     */
+    private showWindowTransient(shown: ShownWindowTransient) {
+        const existing = this.windowTransients.get(shown.id);
+        if (!existing && this.windowTransients.size >= WINDOW_TRANSIENT_NOTIFICATION_LIMIT) {
+            return false;
+        }
+
+        const createdAt = existing?.createdAt ?? new Date().toISOString().replace("T", " ");
+        this.windowTransients.set(shown.id, { ...shown, createdAt });
+        this.publishTransients();
+        return true;
+    }
+
+    private hideWindowTransient(id: string) {
+        if (this.windowTransients.delete(id)) {
+            this.publishTransients();
+        }
     }
 
     private async sendDismissal(refs: NotificationRef[], reason: NotificationDismissReason) {
@@ -716,36 +775,17 @@ export class NotificationView {
 }
 
 /**
- * A transient notification of this client. It merges the changes of its setters and sends them in
- * order, at most four requests a second, and sends itself again every 20 seconds, since the backend
- * ends it a minute after its last change. A request that fails is logged by its code, and the next
- * change tries again. Each request includes the handle's own owner token, so the next change also
- * works after a creation whose answer was lost.
+ * The handle of a transient notification that this client created. It merges the changes of its
+ * setters into one input, and a subclass shows that input in its scope.
  */
-export class ClientTransientHandle implements TransientNotificationHandle {
+export abstract class ClientTransientHandle implements TransientNotificationHandle {
 
     readonly id = randomString(TRANSIENT_ID_LENGTH);
-    private readonly token = randomSecret(TRANSIENT_TOKEN_LENGTH);
-    private input: TransientNotificationInput;
-    /** Whether a request was sent, so that a dismissal sends a `DELETE`. */
-    private isSent = false;
-    /** Whether a request succeeded, so that the refreshes keep the notification alive. */
-    private isCreated = false;
-    private hasChanges = true;
-    private isDismissed = false;
-    private sending: Promise<void> | null = null;
-    private sendTimer: ReturnType<typeof setTimeout> | null = null;
-    private refreshTimer: ReturnType<typeof setTimeout> | null = null;
-    private lastSendMs = -Infinity;
+    protected input: TransientNotificationInput;
+    protected isDismissed = false;
 
-    /** @param scriptNoteId the note of the script that creates the notification. */
-    constructor(
-        input: TransientNotificationInput,
-        private readonly onEnd: (id: string) => void,
-        private readonly scriptNoteId?: string
-    ) {
+    constructor(input: TransientNotificationInput, private readonly onEnd: (id: string) => void) {
         this.input = { ...input };
-        this.scheduleSend();
     }
 
     setTitle(title: string) {
@@ -785,22 +825,22 @@ export class ClientTransientHandle implements TransientNotificationHandle {
         this.change({ sensitive: true });
     }
 
-    /** Ends the notification at once: the changes that wait are dropped. */
+    /** Ends the notification at once. A setter does nothing after it. */
     dismiss() {
         if (this.isDismissed) {
             return;
         }
 
         this.isDismissed = true;
-        for (const timer of [ this.sendTimer, this.refreshTimer ]) {
-            if (timer !== null) {
-                clearTimeout(timer);
-            }
-        }
-        this.sendTimer = this.refreshTimer = null;
         this.onEnd(this.id);
-        void this.end();
+        this.end();
     }
+
+    /** Shows the input after a change. Several changes of one task are shown as one. */
+    protected abstract publish(): void;
+
+    /** Removes the notification from where `publish()` showed it. */
+    protected abstract end(): void;
 
     private change(patch: TransientNotificationInput) {
         if (this.isDismissed) {
@@ -808,8 +848,55 @@ export class ClientTransientHandle implements TransientNotificationHandle {
         }
 
         this.input = { ...this.input, ...patch };
+        this.publish();
+    }
+
+}
+
+/**
+ * The handle of a transient notification of the `shared` scope. It sends the changes in order, at
+ * most four requests a second, and sends itself again every 20 seconds, since the backend ends it
+ * a minute after its last change. A request that fails is logged by its code, and the next change
+ * tries again. Each request includes the handle's own owner token, so the next change also works
+ * after a creation whose answer was lost.
+ */
+class SharedTransientHandle extends ClientTransientHandle {
+
+    private readonly token = randomSecret(TRANSIENT_TOKEN_LENGTH);
+    /** Whether a request was sent, so that a dismissal sends a `DELETE`. */
+    private isSent = false;
+    /** Whether a request succeeded, so that the refreshes keep the notification alive. */
+    private isCreated = false;
+    private hasChanges = true;
+    private sending: Promise<void> | null = null;
+    private sendTimer: ReturnType<typeof setTimeout> | null = null;
+    private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    private lastSendMs = -Infinity;
+
+    /** @param scriptNoteId the note of the script that creates the notification. */
+    constructor(
+        input: TransientNotificationInput,
+        onEnd: (id: string) => void,
+        private readonly scriptNoteId?: string
+    ) {
+        super(input, onEnd);
+        this.scheduleSend();
+    }
+
+    protected publish() {
         this.hasChanges = true;
         this.scheduleSend();
+    }
+
+    /** Drops the changes that wait, and ends the notification on the backend. */
+    protected end() {
+        for (const timer of [ this.sendTimer, this.refreshTimer ]) {
+            if (timer !== null) {
+                clearTimeout(timer);
+            }
+        }
+        this.sendTimer = this.refreshTimer = null;
+        void this.remove();
     }
 
     /** Sends the changes once the request in flight is done and a quarter second has passed. */
@@ -865,7 +952,7 @@ export class ClientTransientHandle implements TransientNotificationHandle {
     }
 
     /** Ends the notification on the backend once the request in flight is done. */
-    private async end() {
+    private async remove() {
         if (this.sending) {
             await this.sending;
         }
@@ -878,6 +965,99 @@ export class ClientTransientHandle implements TransientNotificationHandle {
                 { token: this.token }, SILENT_REFUSALS);
         } catch (e) {
             reportFailure("transient", e);
+        }
+    }
+
+}
+
+/** A notification of the `window` scope as its handle gives it. The store adds `createdAt`. */
+type ShownWindowTransient = Omit<HeldTransientNotification, "createdAt">;
+
+/** What a handle of the `window` scope gets from the store. */
+interface WindowTransientHost {
+    /** `script:<noteId>` for a script, or `client`. */
+    producer: string;
+    /** Shows or replaces the notification. Returns `false` when the window has its limit. */
+    show(shown: ShownWindowTransient): boolean;
+    hide(id: string): void;
+}
+
+/**
+ * The handle of a transient notification of the `window` scope. It works as the handle of the
+ * `shared` scope does, without a request: the changes of one task are merged, checked as a backend
+ * checks them, and shown. An input that fails a check is logged by its code, and the notification
+ * stays as it was until a change makes the input pass. A notification over the limit of the window
+ * is logged too, and the next change tries again.
+ */
+class WindowTransientHandle extends ClientTransientHandle {
+
+    /** Whether the notification is sensitive. No later change makes it plain again. */
+    private isSensitive = false;
+    /** Whether `checkNote()` has finished, after which the input can show. */
+    private isNoteChecked = false;
+    private isShowQueued = false;
+
+    constructor(
+        input: TransientNotificationInput,
+        onEnd: (id: string) => void,
+        private readonly host: WindowTransientHost
+    ) {
+        super(input, onEnd);
+        void this.checkNote();
+    }
+
+    /** Shows the input in a microtask, which runs after the other changes of the task. */
+    protected publish() {
+        if (this.isShowQueued || !this.isNoteChecked) {
+            return;
+        }
+
+        this.isShowQueued = true;
+        queueMicrotask(() => {
+            this.isShowQueued = false;
+            this.show();
+        });
+    }
+
+    protected end() {
+        this.host.hide(this.id);
+    }
+
+    /**
+     * Shows the first input once froca has loaded the note of the notification: a protected or a
+     * missing note makes it sensitive, as on a backend.
+     */
+    private async checkNote() {
+        const { noteId } = this.input;
+        if (isNoteId(noteId)) {
+            const isAboutSensitiveNote = await isSensitiveNote(noteId);
+            this.isSensitive ||= isAboutSensitiveNote;
+        }
+        this.isNoteChecked = true;
+        this.publish();
+    }
+
+    private show() {
+        if (this.isDismissed) {
+            return;
+        }
+
+        const checked = checkTransientInput(this.input, false);
+        if (typeof checked === "string") {
+            reportRefusal(checked);
+            return;
+        }
+
+        this.isSensitive ||= checked.isNamedSensitive;
+        const isShown = this.host.show({
+            id: this.id,
+            producer: this.host.producer,
+            noteId: checked.noteId,
+            isSensitive: this.isSensitive,
+            ...splitTransientText(checked, this.isSensitive)
+        });
+        if (!isShown) {
+            reportRefusal("transient-limit");
         }
     }
 
@@ -997,6 +1177,21 @@ export function getErrorCode(error: unknown): NotificationErrorCode {
 /** Logs a failure by a fixed text and its code: nothing of a row reaches the log. */
 function reportFailure(task: string, error: unknown) {
     logError(`A notification request failed: ${task}, ${getErrorCode(error)}.`);
+}
+
+/** Logs what the `window` scope refused, by a fixed text and the code. */
+function reportRefusal(code: NotificationErrorCode) {
+    logError(`A transient notification of the window scope was refused: ${code}.`);
+}
+
+/** Whether froca has the note as protected, or not at all: both make a notification sensitive. */
+async function isSensitiveNote(noteId: string) {
+    try {
+        const note = await froca.getNote(noteId, true);
+        return !note || note.isProtected;
+    } catch {
+        return true;
+    }
 }
 
 /** Loads the runner of frontend channels on first use, and runs it for an announced delivery. */

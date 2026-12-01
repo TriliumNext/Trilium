@@ -729,7 +729,11 @@ describe("notifications", () => {
         expect(getById).toHaveBeenCalledWith("spec");
         expect(getByTag).toHaveBeenCalledWith("tag");
         expect(api.notifications.createTransientNotification({ title: "Run" })).toBe(handle);
-        expect(createTransient).toHaveBeenCalledWith({ title: "Run" }, startNote.noteId);
+        expect(createTransient)
+            .toHaveBeenLastCalledWith({ title: "Run" }, undefined, startNote.noteId);
+        api.notifications.createTransientNotification({ title: "Run" }, { scope: "window" });
+        expect(createTransient)
+            .toHaveBeenLastCalledWith({ title: "Run" }, { scope: "window" }, startNote.noteId);
     });
 
     it("names the render note that runs the script instead of the script's note", async () => {
@@ -754,7 +758,8 @@ describe("notifications", () => {
             [ { title: "Rendered" }, renderNote.noteId ],
             [ { title: "Elsewhere" }, startNote.noteId ]
         ]);
-        expect(createTransient).toHaveBeenCalledWith({ title: "Run" }, renderNote.noteId);
+        expect(createTransient)
+            .toHaveBeenCalledWith({ title: "Run" }, undefined, renderNote.noteId);
     });
 
     it("registers handlers, but none under a built-in name or one no notification can give", () => {

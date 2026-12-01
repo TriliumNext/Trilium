@@ -96,6 +96,11 @@ export function subscribeToReconnect(listener: () => void) {
  * (WebSocket, Worker, etc.)
  */
 export async function dispatchMessage(message: WebSocketMessage) {
+    // Every window shows decrypted notes from now on, so an expiry `ping` must reload each one.
+    if (message.type === "protectedSessionLogin") {
+        glob.isProtectedSessionAvailable = true;
+    }
+
     // Notify all subscribers
     for (const messageHandler of messageHandlers) {
         messageHandler(message);

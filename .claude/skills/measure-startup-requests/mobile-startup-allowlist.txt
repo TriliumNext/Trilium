@@ -73,6 +73,7 @@
 /packages/commons/src/lib/mermaid_config.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
+/packages/commons/src/lib/notification_rules.ts
 /packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts
 /packages/commons/src/lib/promoted_attribute_definition_parser.ts

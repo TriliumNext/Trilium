@@ -160,11 +160,14 @@ describe("NotificationPanel", () => {
         expect(list?.querySelector(".is-transient")).toBeNull();
         expect(list && pinned?.compareDocumentPosition(list))
             .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(pinned?.classList.contains("is-alone")).toBe(false);
 
-        // An operation alone is no empty panel.
+        // An operation alone is no empty panel, and draws no delimiter under it.
         setStore([]);
         const alone = await renderPanel();
-        expect(alone.querySelector(".notification-panel-transients")).not.toBeNull();
+        const alonePinned = alone.querySelector(".notification-panel-transients");
+        expect(alonePinned).not.toBeNull();
+        expect(alonePinned?.classList.contains("is-alone")).toBe(true);
         expect(alone.querySelector(".no-items")).toBeNull();
     });
 

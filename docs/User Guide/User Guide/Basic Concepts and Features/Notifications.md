@@ -10,6 +10,7 @@ A number on the bell counts the notifications you haven't seen yet. A dot means 
 *   Click a notification to open its note, when it has one. This also marks it as read.
 *   To mark a notification as read, click the dot beside it.
 *   To mark the whole list as read, press <span class="tn-icon bx bx-check-double"></span> _Mark all as read_.
+*   To copy the title and the description of a notification, right-click it and select <span class="tn-icon bx bx-copy"></span> _Copy notification message_.
 *   To remove a notification, right-click it and select <span class="tn-icon bx bx-trash"></span> _Remove_.
 *   To remove all notifications, press <span class="tn-icon bx bx-trash"></span> _Clear all_. Notifications that need an answer stay in the list.
 
@@ -60,7 +61,7 @@ Channels forward important notifications outside Trilium, for example by email o
 
 ## Protected notes
 
-A notification about a [protected note](Notes/Protected%20Notes.md) keeps its details private. Open the protected session to see them. Until then, Trilium shows a general message, or the public text that the script supplied.
+A notification about a [protected note](Notes/Protected%20Notes.md) keeps its details private. Open the protected session to see them. Until then, Trilium shows a general message, or the public text that the script supplied. _Copy notification message_ copies the details only while the protected session is open.
 
 ## Using several devices
 

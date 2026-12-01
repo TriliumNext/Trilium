@@ -1,5 +1,5 @@
 :where(:root) {
-    --notification-panel-min-width: 500px;
+    --notification-panel-min-width: 450px;
     --notification-panel-max-width: 640px;
     --notification-panel-list-max-height: min(70vh, 640px);
     --notification-panel-transients-max-height: min(30vh, 240px);
@@ -53,6 +53,10 @@
         padding: 6px calc(6px + var(--tn-popup-padding));
         max-height: var(--notification-panel-transients-max-height);
         overflow-y: auto;
+
+        &.is-alone {
+            border-block-end: none;
+        }
     }
 
     .notification-panel-list {

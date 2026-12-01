@@ -17,12 +17,13 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 | --- | --- |
 | `packages/trilium-core/src/services/notifications/service.spec.ts` | a private service with a recording transport, raises, budgets, alerts, sensitivity |
 | `packages/trilium-core/src/services/notifications/transients.spec.ts` | transient notifications, tokens, limits, expiry |
+| `packages/commons/src/lib/notification_rules.spec.ts` | the checks of fields, and the check, the scope and the view of a transient notification |
 | `packages/trilium-core/src/routes/api/notifications.spec.ts` | the routes through `CoreApiTester` |
 | `packages/trilium-core/src/services/notifications/channels/forwarder.spec.ts` | a forwarder with a spec channel type, script channels, deliveries |
 | `packages/trilium-core/src/services/notifications/scenarios.spec.ts` | two databases that sync, through `SyncInstances` (`src/test/sync_instances.ts`) |
 | `apps/server/src/routes/api/notifications_http.spec.ts` | the routes over Express |
 | `apps/server/src/services/notifications/webhook.spec.ts` | a built-in type's `send()` |
-| `apps/client/src/services/notifications.spec.ts` | the store, with `ws.js` mocked |
+| `apps/client/src/services/notifications.spec.ts` | the store, with `ws.js` mocked; both scopes of transient notifications, with `froca.getNote()` spied for the `window` scope |
 | `apps/client/src/services/notification_display.spec.ts` | handlers, results, the default action |
 | `apps/client/src/test/notification_channels.ts` | `makeChannel()`, `makeWebhook()`, `makeForwarding()`, `makeList()` for the channels card |
 

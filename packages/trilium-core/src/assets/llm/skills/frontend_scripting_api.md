@@ -466,7 +466,7 @@ interface FrontendNotificationApi extends ScriptNotificationApi {
     /** Every notification with the tag, newest first. */
     getByTag(tag: string): Promise<Notification[]>;
     /** Shows a transient notification, and returns its handle at once. */
-    createTransientNotification(input: TransientNotificationInput): TransientNotificationHandle;
+    createTransientNotification(input: TransientNotificationInput, options?: TransientNotificationOptions): TransientNotificationHandle;
     /** Registers the handler of the notifications whose `handler` is `name`, such as `myscript:reminder`. */
     registerActionHandler(name: string, handler: NotificationActionHandler): void;
     getActionHandler(name: string): NotificationActionHandler | undefined;
@@ -762,8 +762,14 @@ interface NotificationRef {
     raisedAt: string;
 }
 
-/** A notification of an ongoing operation, which is never stored. */
+/** A notification of an ongoing operation, which is never stored or synced. */
 type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
+
+/** Where a transient notification of a frontend script shows. */
+interface TransientNotificationOptions {
+    /** `shared` by default: every window connected to the same server or desktop app shows the notification. `window`: only the window that runs the script shows it, and it ends with `dismiss()` or when that window reloads or closes. */
+    scope?: "shared" | "window";
+}
 
 type NotificationActionHandler = (context: NotificationActionContext) => NotificationActionResult | Promise<NotificationActionResult>;
 

@@ -1,13 +1,13 @@
 import type {
     FrontendNotificationApi, NotificationChannelDelivery, NotificationChannelPayload,
-    ToMarkdownResponse
+    ToMarkdownResponse, TransientNotificationOptions
 } from "@triliumnext/commons";
 import {
     BUILT_IN_NOTIFICATION_PREFIX, getScriptSourceNoteId
 } from "@triliumnext/commons/src/lib/notifications.js";
 import type {
     FrontendApi as PublicFrontendApi, ScriptFNote as PublicScriptFNote,
-    ScriptFrontendNotificationApi, ScriptLinkOptions
+    ScriptFrontendNotificationApi, ScriptLinkOptions, ScriptTransientNotificationOptions
 } from "@triliumnext/commons/src/lib/script_api.js";
 import { formatLogMessage } from "@triliumnext/commons/src/lib/utils.js";
 import DOMPurify from "dompurify";
@@ -576,8 +576,8 @@ function createScriptNotifications(scriptNoteId: string): FrontendNotificationAp
         dismiss: (target) => notificationStore.dismiss(target),
         getById: (id) => notificationStore.getById(id),
         getByTag: (tag) => notificationStore.getByTag(tag),
-        createTransientNotification: (input) =>
-            notificationStore.createTransientNotification(input, scriptNoteId),
+        createTransientNotification: (input, options) =>
+            notificationStore.createTransientNotification(input, options, scriptNoteId),
         registerActionHandler: (name, handler) => {
             if (typeof name !== "string" || !HANDLER_NAME.test(name)
                 || typeof handler !== "function") {
@@ -648,7 +648,9 @@ const _fnoteDriftGuard: [_MissingFNoteMembers] extends [never] ? true : _Missing
 const _linkOptionsDriftGuard: [_MissingLinkOptions] extends [never] ? true : _MissingLinkOptions = true;
 type _NotificationApiDrift =
     | Exclude<keyof ScriptFrontendNotificationApi, keyof FrontendNotificationApi>
-    | Exclude<keyof FrontendNotificationApi, keyof ScriptFrontendNotificationApi>;
+    | Exclude<keyof FrontendNotificationApi, keyof ScriptFrontendNotificationApi>
+    | Exclude<keyof ScriptTransientNotificationOptions, keyof TransientNotificationOptions>
+    | Exclude<keyof TransientNotificationOptions, keyof ScriptTransientNotificationOptions>;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const _notificationApiDriftGuard: [_NotificationApiDrift] extends [never]
     ? true
