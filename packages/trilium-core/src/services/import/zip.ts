@@ -516,7 +516,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
                 return `${attrName}="api/attachments/${target.attachmentId}/image/${title}"`;
             } else if (attrName === "src") {
-                return `src="api/images/${target.noteId}/${basename(url)}"`;
+                return `src="api/images/${target.noteId}/${encodeURIComponent(basename(url))}"`;
             }
 
             return match;
@@ -764,7 +764,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             mime = mimeOverride;
         }
 
-        if (type !== "file" && type !== "image") {
+        // A second data file of a note created earlier in this import is processed as that note.
+        let note = becca.getNote(noteId);
+        const contentType = note?.type ?? type;
+        const contentMime = note?.type ? note.mime : mime;
+
+        if (contentType !== "file" && contentType !== "image") {
             content = processStringOrBuffer(content);
         }
 
@@ -786,9 +791,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             frontmatterAttributes = parsed.attributes;
         }
 
-        content = processNoteContent(noteMeta, type, mime, content, noteTitle, filePath);
-
-        let note = becca.getNote(noteId);
+        content = processNoteContent(noteMeta, contentType, contentMime, content, noteTitle, filePath);
 
         const isProtected = importRootNote.isProtected && protectedSessionService.isProtectedSessionAvailable();
 
