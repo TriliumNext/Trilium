@@ -24,11 +24,10 @@ describe("ink paper", () => {
         // The lines run from edge to edge.
         for (const { x, width } of rows) expect([ x, width ]).toEqual([ 53, 794 ]);
 
-        // Dots on 5 mm squares, 42 across the width of A4, as in Xournal++.
+        // Dots where the lines of the grid cross, 32 apart.
         const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "dots" });
-        const step = 794 / 42;
-        expect([ ...new Set(dots.map(({ x }) => x)) ])
-            .toEqual(Array.from({ length: 41 }, (_, index) => Math.round(53 + (index + 1) * step)));
+        expect([ ...new Set(dots.map(({ x }) => x)) ]).toEqual(columns);
+        expect([ ...new Set(dots.map(({ y }) => y)) ]).toEqual(rows.map(({ y }) => y));
         for (const dot of dots) expect([ dot.fillStyle, dot.alpha ]).toEqual([ "rgb(0, 0, 0)", 0.3 ]);
 
         // Rules 32 apart, below a header of 80 pt, as in Xournal++.
@@ -54,17 +53,18 @@ describe("ink paper", () => {
             return recording;
         };
 
-        // Dots on triangles of 5 mm, as in Xournal++: columns √3/2 of a side apart, a side apart
-        // down a column, and every other column half a side lower. No dot lies along an edge.
-        const side = 794 / 42;
+        // Dots on the corners of the isometric grid's triangles, with sides of 32: columns √3/2 of
+        // a side apart, a side apart down a column, and every other column half a side lower. No
+        // dot lies along an edge.
+        const side = 32;
         const column = side * Math.sqrt(3) / 2;
         const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "isometric_dots" });
         const columns = [ ...new Set(dots.map(({ x }) => x)) ].sort((a, b) => a - b);
-        expect(columns).toEqual(roundedSteps(48, 53 + column, column));
+        expect(columns).toEqual(roundedSteps(28, 53 + column, column));
         const down = (x: number) => dots
             .filter((dot) => dot.x === x).map(({ y }) => y).sort((a, b) => a - b);
-        expect(down(columns[0])).toEqual(roundedSteps(16, side / 2, side));
-        expect(down(columns[1])).toEqual(roundedSteps(15, side, side));
+        expect(down(columns[0])).toEqual(roundedSteps(9, side / 2, side));
+        expect(down(columns[1])).toEqual(roundedSteps(9, side, side));
 
         // Triangles with sides of 32 in the grid's blue, as in RNote: vertical lines √3/2 of a side
         // apart, and lines at 30° each way through the corners of the triangles.
@@ -105,13 +105,14 @@ describe("ink paper", () => {
         expect(radii(1.5, 2)).toEqual([ 3 ]);
         // Each dot is centered on its point, and a rectangle draws the part of a dot cut by its edge.
         const fromTwo = paperDots(2, 0, 100, 100, infinite("dots", 2)).map(({ x }) => x);
-        expect([ ...new Set(fromTwo) ].sort((a, b) => a - b).slice(0, 3)).toEqual([ 0, 38, 76 ]);
+        expect([ ...new Set(fromTwo) ].sort((a, b) => a - b)).toEqual([ 0, 64 ]);
 
-        // Dots 5 mm apart are 9.5 pixels apart at a zoom of 0.5, and fade; at 0.2 they are gone.
+        // Dots 32 apart are 8 pixels apart at a zoom of 0.25, and so half as strong; at 0.1 they
+        // are gone.
         expect(alphas(1)).toEqual([ 0.3 ]);
-        expect(alphas(0.5)).toHaveLength(1);
-        expect(alphas(0.5)[0]).toBeCloseTo(0.3 * (794 / 84 - 4) / 8, 6);
-        expect(dotsAt(0.2)).toEqual([]);
+        expect(alphas(0.5)).toEqual([ 0.3 ]);
+        expect(alphas(0.25)).toEqual([ 0.15 ]);
+        expect(dotsAt(0.1)).toEqual([]);
 
         // Lines 32 apart are 8 pixels apart at a zoom of 0.25, and so half as strong.
         const lineAlphas = (paper: PaperScene["paper"], scale: number) => {

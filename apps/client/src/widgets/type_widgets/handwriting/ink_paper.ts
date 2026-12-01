@@ -1,5 +1,3 @@
-import { PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
-
 import { type InkLayout, type PageLayout, type PaperStyle, type SheetSize } from "./ink_document";
 
 /** What the paper is drawn from: the note's paper and layout, the view and the theme's colors. */
@@ -22,25 +20,20 @@ export interface PaperScene {
 }
 
 /**
- * The ruled and dotted paper as Xournal++ draws it, in world units, which are pixels at 96 DPI:
- * rules 24 pt apart below a header of 80 pt and above a footer of 60 pt, and dots on 5 mm squares,
- * 42 across an A4 page.
+ * The spacing of every paper, in world units, which are pixels at 96 DPI: the rules, the lines of
+ * the grid and the dots lie 32 apart, 24 pt as Xournal++ rules its paper and as RNote spaces all
+ * of its patterns, so that the dots mark where the lines of the grid cross.
  */
-const RULED_STEP = 32;
+const PAPER_STEP = 32;
+/** The ruled paper as Xournal++ draws it: below a header of 80 pt and above a footer of 60 pt. */
 const RULED_HEADER = 80 * 96 / 72;
 const RULED_FOOTER = 60 * 96 / 72;
-const DOT_STEP = PAGE_WIDTH / 42;
-/**
- * The grid as RNote draws it: squares of 32 world units in a pale blue, which is RNote's `#cce6ff`
- * over white and tints a dark background blue.
- */
-const GRID_STEP = 32;
+/** The grid in a pale blue, which is RNote's `#cce6ff` over white and tints a dark background blue. */
 const GRID_COLOR = "rgb(0, 130, 255)";
 const GRID_ALPHA = 0.2;
 /**
- * The isometric paper is made of equilateral triangles with vertical sides, as in Xournal++ and
- * RNote: the dots on sides of 5 mm, as Xournal++ draws them, and the grid on sides of `GRID_STEP`,
- * as RNote draws it. Columns of corners lie `ISOMETRIC_COLUMN` sides apart.
+ * The isometric papers are made of equilateral triangles with vertical sides of `PAPER_STEP`, as
+ * in Xournal++ and RNote. Columns of corners lie `ISOMETRIC_COLUMN` sides apart.
  */
 const ISOMETRIC_COLUMN = Math.sqrt(3) / 2;
 const ISOMETRIC_SLOPE = 1 / Math.sqrt(3);
@@ -184,26 +177,26 @@ function drawPattern(
 
     if (scene.paper === "ruled") {
         ctx.fillStyle = scene.textColor;
-        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(RULED_STEP);
+        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         const rules = page
-            ? lines(originY, y, height, RULED_HEADER, RULED_STEP, RULED_HEADER, page.height - RULED_FOOTER)
-            : lines(originY, y, height, 0, RULED_STEP, -Infinity, Infinity);
+            ? lines(originY, y, height, RULED_HEADER, PAPER_STEP, RULED_HEADER, page.height - RULED_FOOTER)
+            : lines(originY, y, height, 0, PAPER_STEP, -Infinity, Infinity);
         for (const py of rules) {
             ctx.fillRect(x, py, width, thickness);
         }
     } else if (scene.paper === "grid") {
         ctx.fillStyle = GRID_COLOR;
-        ctx.globalAlpha = GRID_ALPHA * fade(GRID_STEP);
+        ctx.globalAlpha = GRID_ALPHA * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
-        for (const py of gridLines(originY, y, height, page?.height ?? 0, GRID_STEP)) {
+        for (const py of gridLines(originY, y, height, page?.height ?? 0, PAPER_STEP)) {
             ctx.fillRect(x, py, width, thickness);
         }
-        for (const px of gridLines(originX, x, width, page?.width ?? 0, GRID_STEP)) {
+        for (const px of gridLines(originX, x, width, page?.width ?? 0, PAPER_STEP)) {
             ctx.fillRect(px, y, thickness, height);
         }
     } else if (scene.paper === "isometric_grid") {
-        const column = GRID_STEP * ISOMETRIC_COLUMN;
+        const column = PAPER_STEP * ISOMETRIC_COLUMN;
         ctx.fillStyle = GRID_COLOR;
         ctx.globalAlpha = GRID_ALPHA * fade(column);
         if (!ctx.globalAlpha) return;
@@ -213,16 +206,16 @@ function drawPattern(
         drawIsometricDiagonals(ctx, x, y, width, height, originX, originY, scale, thickness);
     } else {
         ctx.fillStyle = scene.textColor;
-        ctx.globalAlpha = DOT_ALPHA * fade(DOT_STEP);
+        ctx.globalAlpha = DOT_ALPHA * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         ctx.beginPath();
         if (scene.paper === "isometric_dots") {
             // Every other column starts half a side lower.
-            const column = DOT_STEP * ISOMETRIC_COLUMN;
-            addDots(2 * column, DOT_STEP);
-            addDots(2 * column, DOT_STEP, column, DOT_STEP / 2);
+            const column = PAPER_STEP * ISOMETRIC_COLUMN;
+            addDots(2 * column, PAPER_STEP);
+            addDots(2 * column, PAPER_STEP, column, PAPER_STEP / 2);
         } else {
-            addDots(DOT_STEP, DOT_STEP);
+            addDots(PAPER_STEP, PAPER_STEP);
         }
         ctx.fill();
     }
@@ -232,7 +225,7 @@ function drawPattern(
 /**
  * Strokes the lines of the isometric grid that run at 30° each way, in one path, over a rectangle
  * of `ctx` in device pixels. Each line crosses the vertical through the world point at `originX`,
- * `originY` at a multiple of `GRID_STEP`, so it meets the vertical lines at the triangles' corners.
+ * `originY` at a multiple of `PAPER_STEP`, so it meets the vertical lines at the triangles' corners.
  */
 function drawIsometricDiagonals(
     ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number,
@@ -255,10 +248,10 @@ function drawIsometricDiagonals(
     ctx.beginPath();
     for (const slope of [ ISOMETRIC_SLOPE, -ISOMETRIC_SLOPE ]) {
         // The lines `y = c + slope * x` that cross the rectangle.
-        const first = Math.ceil((top - Math.max(slope * left, slope * right)) / GRID_STEP);
-        const last = Math.floor((bottom - Math.min(slope * left, slope * right)) / GRID_STEP);
+        const first = Math.ceil((top - Math.max(slope * left, slope * right)) / PAPER_STEP);
+        const last = Math.floor((bottom - Math.min(slope * left, slope * right)) / PAPER_STEP);
         for (let k = first; k <= last; k++) {
-            const c = k * GRID_STEP;
+            const c = k * PAPER_STEP;
             ctx.moveTo(toDevice(originX, left), toDevice(originY, c + slope * left));
             ctx.lineTo(toDevice(originX, right), toDevice(originY, c + slope * right));
         }
