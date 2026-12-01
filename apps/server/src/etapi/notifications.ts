@@ -6,14 +6,15 @@
  * and maps its answer. The rules of notifications stay in the service.
  */
 import {
-    isBuiltInNotificationProducer, type NotificationErrorCode, type TriliumNotification
+    isBuiltInNotificationProducer, type NotificationErrorCode, type NotificationReach,
+    type TriliumNotification
 } from "@triliumnext/commons";
 import { isReservedName } from "@triliumnext/commons/src/lib/notification_rules.js";
-import { becca, notifications, sql_init as sqlInit } from "@triliumnext/core";
+import { becca, notifications, sql_init as sqlInit, utils } from "@triliumnext/core";
 import { logRouteFailure, refuse } from "@triliumnext/core/src/routes/api/notifications.js";
 import {
-    type FieldCheck, getLinkNoteId, NOTIFICATION_INPUT_CHECKS, NOTIFICATION_PATCH_CHECKS,
-    NotificationError
+    type FieldCheck, getLinkNoteId, NOTIFICATION_FILTER_CHECKS, NOTIFICATION_INPUT_CHECKS,
+    NOTIFICATION_PATCH_CHECKS, NotificationError
 } from "@triliumnext/core/src/services/notifications/model.js";
 import {
     getProducerName, isEtapiTokenId, type NotificationProducer
@@ -36,6 +37,12 @@ interface NotificationRouteOptions {
 type NotificationHandler<P extends ParamsDictionary> =
     (req: Request<P>, res: Response, nowMs: number) => void;
 
+/** A notification of a list answer: its JSON as the answer writes it, and the hash of that JSON. */
+interface ListEntry {
+    json: string;
+    hash: string;
+}
+
 const READ: NotificationRouteOptions = { permission: "notifications:read" };
 const WRITE: NotificationRouteOptions = { permission: "notifications:write", isStoredWrite: true };
 
@@ -52,6 +59,8 @@ const CREATE_PROPERTIES = [
 const UPDATE_PROPERTIES = [
     "title", "description", "icon", "progress", "progressLabel", "actions"
 ] as const;
+/** The parameters that select from the view: the fields of `NotificationFilter`. */
+const FILTER_PARAMETERS = [ "tag", "category", "state" ] as const;
 
 const CREATE_VALIDATORS = toValidatorMap(NOTIFICATION_INPUT_CHECKS, CREATE_PROPERTIES, {
     noteId: checkNoteExists,
@@ -60,6 +69,11 @@ const CREATE_VALIDATORS = toValidatorMap(NOTIFICATION_INPUT_CHECKS, CREATE_PROPE
 const PATCH_VALIDATORS = toValidatorMap(NOTIFICATION_PATCH_CHECKS, UPDATE_PROPERTIES, {
     state: checkMarkState
 });
+const LIST_VALIDATORS = toValidatorMap(NOTIFICATION_FILTER_CHECKS, FILTER_PARAMETERS, {});
+const SELECTION_VALIDATORS = toValidatorMap(NOTIFICATION_FILTER_CHECKS, FILTER_PARAMETERS, {
+    all: checkAll
+});
+const MARK_VALIDATORS = toValidatorMap({}, [], { state: checkMarkState });
 
 /** The fixed ETAPI message of each refusal code of the service. */
 const REFUSAL_MESSAGES: Partial<Record<NotificationErrorCode, string>> = {
@@ -81,6 +95,9 @@ const REFUSAL_MESSAGES: Partial<Record<NotificationErrorCode, string>> = {
 
 function register(router: Router) {
     notificationRoute(router, "post", "/etapi/notifications", WRITE, raiseNotification);
+    notificationRoute(router, "get", "/etapi/notifications", READ, listNotifications);
+    notificationRoute(router, "patch", "/etapi/notifications", WRITE, markNotifications);
+    notificationRoute(router, "delete", "/etapi/notifications", WRITE, clearNotifications);
     notificationRoute(router, "get", "/etapi/notifications/:id", READ, getNotification);
     notificationRoute(router, "patch", "/etapi/notifications/:id", WRITE, patchNotification);
     notificationRoute(router, "delete", "/etapi/notifications/:id", WRITE, dismissNotification);
@@ -89,7 +106,7 @@ function register(router: Router) {
 /** `POST /etapi/notifications`: 201 with a new notification, 200 with the stored generation. */
 function raiseNotification(req: Request, res: Response, nowMs: number) {
     const producer = getProducer(res);
-    const input = checkBody(req.body, CREATE_VALIDATORS);
+    const input = checkProperties(req.body, CREATE_VALIDATORS);
     if (!canRead(res)) {
         checkRaiseOwner(input.id, producer, nowMs);
     }
@@ -113,6 +130,37 @@ function raiseNotification(req: Request, res: Response, nowMs: number) {
     sendNotification(res, outcome === "new" ? 201 : 200, notification);
 }
 
+/** `GET /etapi/notifications`: the view, newest first, as the parameters select it. */
+function listNotifications(req: Request, res: Response, nowMs: number) {
+    const filter = checkProperties(req.query, LIST_VALIDATORS);
+    const view = notifications.getNotificationService()
+        .list(filter, { isPublicOnly: true, nowMs });
+    sendList(res, view.map(toListEntry));
+}
+
+/** `PATCH /etapi/notifications`: marks the selection as seen or read. */
+function markNotifications(req: Request, res: Response) {
+    const producer = getProducer(res);
+    const filter = getSelection(req);
+    const { state } = checkProperties(req.body, MARK_VALIDATORS);
+    if (state === undefined) {
+        throw new eu.EtapiError(400, "PROPERTY_VALIDATION_ERROR",
+            "Validation failed on property 'state': mandatory, but not set.");
+    }
+
+    const marked = notifications.getNotificationService()
+        .markMatching(filter, state, getReach(res, producer));
+    res.json({ marked });
+}
+
+/** `DELETE /etapi/notifications`: dismisses the standard notifications of the selection. */
+function clearNotifications(req: Request, res: Response) {
+    const producer = getProducer(res);
+    const filter = getSelection(req);
+    res.json(notifications.getNotificationService()
+        .dismissMatching(filter, getReach(res, producer)));
+}
+
 /** `GET /etapi/notifications/:id`: the current generation of the ID. */
 function getNotification(req: Request<{ id: string }>, res: Response, nowMs: number) {
     sendNotification(res, 200, getCurrent(req.params.id, nowMs));
@@ -124,7 +172,7 @@ function getNotification(req: Request<{ id: string }>, res: Response, nowMs: num
  */
 function patchNotification(req: Request<{ id: string }>, res: Response, nowMs: number) {
     const producer = getProducer(res);
-    const { state, ...patch } = checkBody(req.body, PATCH_VALIDATORS);
+    const { state, ...patch } = checkProperties(req.body, PATCH_VALIDATORS);
     const isUpdate = Object.keys(patch).length > 0;
     const current = findReached(req.params.id, res, producer, { isUpdate, nowMs });
     if (!current) {
@@ -270,6 +318,31 @@ function checkRaiseOwner(id: unknown, producer: NotificationProducer, nowMs: num
     }
 }
 
+/**
+ * The filter of a request for many. A request names at least one field, or `all=true`, so that a
+ * `DELETE` to a path whose ID is missing clears nothing.
+ *
+ * @throws EtapiError `NOTIFICATION_SELECTION_REQUIRED` for a request that selects nothing.
+ */
+function getSelection(req: Request) {
+    const { all, ...filter } = checkProperties(req.query, SELECTION_VALIDATORS);
+    if (Object.keys(filter).length === 0 && all !== "true") {
+        throw new eu.EtapiError(400, "NOTIFICATION_SELECTION_REQUIRED", "The request selects no "
+            + "notifications: give tag, category or state, or all=true.");
+    }
+    return filter;
+}
+
+/**
+ * What a request for many reaches: never a notification of Trilium itself, and for a token without
+ * the read flag only what the token raised.
+ */
+function getReach(res: Response, producer: NotificationProducer): NotificationReach {
+    return canRead(res)
+        ? { isBuiltInKept: true }
+        : { isBuiltInKept: true, producer: getProducerName(producer) };
+}
+
 /** The current generation of an ID. @throws NotificationError `not-found` for none. */
 function getCurrent(id: string, nowMs: number) {
     const notification = readNotification(id, nowMs);
@@ -299,17 +372,34 @@ function sendNotification(res: Response, status: number, notification: TriliumNo
     }
 }
 
+/** A notification as a list answer writes it, and the hash of that JSON. */
+function toListEntry(notification: TriliumNotification): ListEntry {
+    const json = JSON.stringify(mappers.mapNotificationToPojo(notification));
+    return { json, hash: utils.hashedBlobId(json) };
+}
+
 /**
- * The properties of a JSON body, each checked by its validators.
+ * Answers with a list and its `version`, the hash of the hashes of its notifications in their
+ * order. The version changes whenever the answer does, and for nothing else.
+ */
+function sendList(res: Response, entries: ListEntry[]) {
+    const version = utils.hashedBlobId(entries.map(({ hash }) => hash).join(""));
+    const notificationsJson = entries.map(({ json }) => json).join(",");
+    res.set("Cache-Control", "no-store").type("json")
+        .send(`{"notifications":[${notificationsJson}],"version":"${version}"}`);
+}
+
+/**
+ * The properties of a JSON body or of a query, each checked by its validators.
  *
  * @throws NotificationError `invalid-input` for a body that is no JSON object.
  */
-function checkBody(body: unknown, validators: ValidatorMap): Record<string, unknown> {
-    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+function checkProperties(source: unknown, validators: ValidatorMap): Record<string, unknown> {
+    if (typeof source !== "object" || source === null || Array.isArray(source)) {
         throw new NotificationError("invalid-input");
     }
     const checked: Record<string, unknown> = {};
-    eu.validateAndPatch(checked, body, validators);
+    eu.validateAndPatch(checked, source, validators);
     return checked;
 }
 
@@ -348,6 +438,11 @@ function checkLinkNoteExists(link: unknown) {
 /** `state` of an update: a mark, which is never taken back. */
 function checkMarkState(state: unknown) {
     return state === "seen" || state === "read" ? undefined : "is neither seen nor read";
+}
+
+/** `all` of a request for many: `true` selects every notification. */
+function checkAll(all: unknown) {
+    return all === "true" || all === "false" ? undefined : "is neither true nor false";
 }
 
 export default {

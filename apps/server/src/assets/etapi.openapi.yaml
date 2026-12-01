@@ -1154,6 +1154,143 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Error"
+        get:
+            summary: List notifications
+            description: |
+                Returns the notifications, newest first. `tag`, `category` and `state` select
+                from them: a notification must match each one that is given.
+
+                Every answer has a `version`, which names its content: two answers with the same
+                notifications in the same states have the same version.
+            tags: [Notifications]
+            operationId: getNotifications
+            parameters:
+                - $ref: "#/components/parameters/NotificationTagFilter"
+                - $ref: "#/components/parameters/NotificationCategoryFilter"
+                - $ref: "#/components/parameters/NotificationStateFilter"
+            responses:
+                "200":
+                    description: the selected notifications
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/NotificationList"
+                "400":
+                    description: a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        patch:
+            summary: Mark notifications
+            description: |
+                Marks every selected notification as seen or as read. The request selects with
+                `tag`, `category` and `state`, as the list does, or names every notification
+                with `all=true`. The notifications of Trilium itself are left as they are.
+            tags: [Notifications]
+            operationId: patchNotifications
+            parameters:
+                - $ref: "#/components/parameters/NotificationTagFilter"
+                - $ref: "#/components/parameters/NotificationCategoryFilter"
+                - $ref: "#/components/parameters/NotificationStateFilter"
+                - $ref: "#/components/parameters/NotificationSelectAll"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required:
+                                - state
+                            properties:
+                                state:
+                                    type: string
+                                    enum: [seen, read]
+            responses:
+                "200":
+                    description: notifications marked
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                type: object
+                                properties:
+                                    marked:
+                                        type: integer
+                                        description: the number of selected notifications, those that were marked already included
+                                        example: 3
+                "400":
+                    description: "the request selects nothing and has no `all=true` (`NOTIFICATION_SELECTION_REQUIRED`), or a parameter or a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        delete:
+            summary: Clear notifications
+            description: |
+                Dismisses the selected notifications, on every device. Persistent notifications
+                stay, as with _Clear all_ in the application: dismiss one of them by its id.
+                The notifications of Trilium itself stay too. The request selects with `tag`,
+                `category` and `state`, as the list does, or names every notification with
+                `all=true`.
+            tags: [Notifications]
+            operationId: deleteNotifications
+            parameters:
+                - $ref: "#/components/parameters/NotificationTagFilter"
+                - $ref: "#/components/parameters/NotificationCategoryFilter"
+                - $ref: "#/components/parameters/NotificationStateFilter"
+                - $ref: "#/components/parameters/NotificationSelectAll"
+            responses:
+                "200":
+                    description: notifications cleared
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                type: object
+                                properties:
+                                    dismissed:
+                                        type: integer
+                                        description: the number of dismissed notifications
+                                        example: 12
+                                    kept:
+                                        type: integer
+                                        description: the number of selected notifications that stay, which are the persistent ones and those of Trilium itself
+                                        example: 1
+                "400":
+                    description: "the request selects nothing and has no `all=true` (`NOTIFICATION_SELECTION_REQUIRED`), or a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
     /notifications/{id}:
         parameters:
             - name: id
@@ -1427,6 +1564,35 @@ components:
                 username is the ETAPI token.
                 To emphasize, do not use Trilium password here (won't work), only the generated
                 ETAPI token (from Options -> ETAPI)
+    parameters:
+        NotificationTagFilter:
+            name: tag
+            in: query
+            required: false
+            description: select the notifications with this tag
+            schema:
+                $ref: "#/components/schemas/NotificationId"
+        NotificationCategoryFilter:
+            name: category
+            in: query
+            required: false
+            description: select the notifications of this category
+            schema:
+                $ref: "#/components/schemas/NotificationCategory"
+        NotificationStateFilter:
+            name: state
+            in: query
+            required: false
+            description: select the notifications in this state
+            schema:
+                $ref: "#/components/schemas/NotificationState"
+        NotificationSelectAll:
+            name: all
+            in: query
+            required: false
+            description: select every notification. A request that marks or clears notifications needs it, or one of tag, category and state.
+            schema:
+                type: boolean
     schemas:
         CreateNoteDef:
             type: object
@@ -2111,3 +2277,17 @@ components:
                 state:
                     type: string
                     enum: [seen, read]
+        NotificationList:
+            type: object
+            required:
+                - notifications
+                - version
+            properties:
+                notifications:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Notification"
+                version:
+                    type: string
+                    description: Names the content of this answer. Two answers with the same notifications in the same states have the same version.
+                    example: 4Zb1yNqJf0TtQk2mXw8s
