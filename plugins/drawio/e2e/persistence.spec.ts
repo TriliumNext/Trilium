@@ -32,7 +32,14 @@ test("a diagram loads from the note, saves each change with its picture, and loa
     await expect.poll(() => trilium.savedContent(note), { timeout: 15_000 }).toContain("First box");
     await expect.poll(async () => await trilium.savedPicture(note), { timeout: 15_000 }).toContain("First box");
 
+    // Trilium has saved, so the editor does not ask whether to leave.
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+        dialogs.push(dialog.type());
+        void dialog.accept();
+    });
     await page.reload();
+    expect(dialogs).toEqual([]);
     await expect(canvas).toBeVisible({ timeout: 45_000 });
     await expect(canvas.getByText("First box")).toBeVisible();
 });

@@ -93,6 +93,9 @@ function Editor({ url }: { url: string }) {
                     if (typeof message.xml !== "string") break;
                     contentRef.current = message.xml;
                     scheduleSaveRef.current();
+                    // Trilium saves the change and guards it until then. While `modified` is set,
+                    // the editor asks whether to leave on every reload of the page.
+                    send(frame, url, { action: "status", modified: false });
                     break;
                 case "export": {
                     const id = message.message?.requestId;
