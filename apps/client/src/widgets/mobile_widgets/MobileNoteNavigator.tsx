@@ -323,25 +323,6 @@ export default function MobileNoteNavigator() {
             <div ref={scrollRef} className={clsx("mobile-navigator-scroll", showInitialLoader && "is-pending")}>
                 <div ref={bodyRef} className="mobile-navigator-body">
                     {!isHoisted && currentParentId === "root" && <WorkspaceCards onEnter={enterWorkspace} />}
-                    {isStacked && !isHoisted && currentParentId === "root" && (
-                        <BookmarkList
-                            renderRow={({ note, notePath, parentNoteId }) => (
-                                <NavigatorRow
-                                    key={note.noteId}
-                                    note={note}
-                                    parentNoteId={parentNoteId}
-                                    childNotePath={notePath}
-                                    isActive={note.noteId === activeNoteId}
-                                    isPending={note.noteId === pendingChildId}
-                                    isSpotlighted={false}
-                                    hideArchived={hideArchived}
-                                    onDrill={drillInto}
-                                    onOpen={openNotePath}
-                                    parentComponent={parentComponent}
-                                />
-                            )}
-                        />
-                    )}
                     {isStacked && parentNote && (
                         <div className="mobile-navigator-children-label">
                             {t("mobile_note_navigator.current_note")}
@@ -410,6 +391,25 @@ export default function MobileNoteNavigator() {
                             ))
                         )}
                     </div>
+                    {isStacked && !isHoisted && currentParentId === "root" && (
+                        <BookmarkList
+                            renderRow={({ note, notePath, parentNoteId }) => (
+                                <NavigatorRow
+                                    key={note.noteId}
+                                    note={note}
+                                    parentNoteId={parentNoteId}
+                                    childNotePath={notePath}
+                                    isActive={note.noteId === activeNoteId}
+                                    isPending={note.noteId === pendingChildId}
+                                    isSpotlighted={false}
+                                    hideArchived={hideArchived}
+                                    onDrill={drillInto}
+                                    onOpen={openNotePath}
+                                    parentComponent={parentComponent}
+                                />
+                            )}
+                        />
+                    )}
                 </div>
 
                 {showInitialLoader && (
