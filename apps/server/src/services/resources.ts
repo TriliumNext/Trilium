@@ -154,6 +154,15 @@ export class ResourceManager {
         }
     }
 
+    /**
+     * Forgets the resource `id`, whose files stay where they are. A download that fetches it fails
+     * at its next file.
+     */
+    unregister(id: string) {
+        this.definitions.delete(id);
+        this.directories.delete(id);
+    }
+
     /** Returns the directory holding the resource `id`, or `null` while it is not installed. */
     getPath(id: string) {
         const definition = this.getDefinition(id);

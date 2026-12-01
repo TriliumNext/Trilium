@@ -1,0 +1,15 @@
+{
+    "$schema": "../../manifest.schema.json",
+    "id": "hello_note_type",
+    "name": "Hello World note type",
+    "version": "0.0.1",
+    "apiVersion": 1,
+    "noteTypes": [
+        {
+            "mime": "application/x-hello-world",
+            "title": "Hello World",
+            "icon": "bx-happy",
+            "readOnly": false
+        }
+    ]
+}

@@ -3,7 +3,6 @@ import type { EntityChange } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import BBranch from "../becca/entities/bbranch.js";
-import noteTypesService from "../services/note_types.js";
 import { hashedBlobId, randomString } from "../services/utils/index.js";
 import * as cls from "./context.js";
 import * as utils from "./utils/index.js";
@@ -17,7 +16,6 @@ import { getVirtualNoteProvider } from "./virtual_notes.js";
 import ws from "./ws.js";
 import { default as eraseService } from "./erase.js";
 import becca_loader from "../becca/becca_loader.js";
-const noteTypes = noteTypesService.getNoteTypeNames();
 
 class ConsistencyChecks {
     private autoFix: boolean;
@@ -456,30 +454,7 @@ class ConsistencyChecks {
     }
 
     findLogicIssues() {
-        const noteTypesStr = noteTypes.map((nt) => `'${nt}'`).join(", ");
         const sql = getSql();
-
-        this.findAndFixIssues(
-            `
-                    SELECT noteId, type
-                    FROM notes
-                    WHERE isDeleted = 0
-                    AND type NOT IN (${noteTypesStr})`,
-            ({ noteId, type }) => {
-                if (this.autoFix) {
-                    const note = becca.getNote(noteId);
-                    if (!note) return;
-                    note.type = "file"; // file is a safe option to recover notes if the type is not known
-                    note.save();
-
-                    this.reloadNeeded = true;
-
-                    logFix(`Note '${noteId}' type has been change to file since it had invalid type '${type}'`);
-                } else {
-                    logError(`Note '${noteId}' has invalid type '${type}'`);
-                }
-            }
-        );
 
         this.findAndFixIssues(
             `

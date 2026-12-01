@@ -442,7 +442,7 @@ describe("Consistency checks over a corrupted database", () => {
         expect(sql().getValue("SELECT COUNT(*) FROM branches WHERE noteId = ? AND isDeleted = 0", [ serviceNoteId ])).toBe(1);
         expect(isLive("branches", "branchId", "CC_br_dupb2")).toBe(false);
 
-        expect(sql().getValue("SELECT type FROM notes WHERE noteId = 'CC_BADTYPE'")).toBe("file");
+        expect(sql().getValue("SELECT type FROM notes WHERE noteId = 'CC_BADTYPE'")).toBe("bogus");
         const contentOf = (noteId: string) => sql().getValue("SELECT content FROM blobs JOIN notes USING (blobId) WHERE noteId = ?", [ noteId ]);
         expect(sql().getValue("SELECT blobId FROM notes WHERE noteId = 'CC_NOBLOB_PROT'")).toBe("CC_missing3");
         expect(String(contentOf("CC_NULL_JSON"))).toBe("{}");

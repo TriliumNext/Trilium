@@ -6,6 +6,8 @@ import type FAttachment from "../entities/fattachment";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import LoadResults from "../services/load_results";
+import { loadPlugins } from "../services/plugins";
+import server from "../services/server";
 import { buildNote } from "../test/easy-froca";
 import NoteWrapperWidget, {
     hasBackgroundEffects, isAlwaysFullWidthByType, isFullWidthNote, markVisibleSplits
@@ -217,6 +219,28 @@ describe("isAlwaysFullWidthByType", () => {
         const plainJson = buildNote({ title: "Config", type: "file" });
         plainJson.mime = "application/json";
         expect(isAlwaysFullWidthByType(plainJson)).toBe(false);
+    });
+});
+
+describe("isAlwaysFullWidthByType for plugin notes", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("is true where the manifest marks the note type full width", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([ {
+            manifest: {
+                id: "shapes", name: "Shapes", version: "1.0.0", apiVersion: 1,
+                noteTypes: [
+                    { mime: "application/x-wide", title: "Wide", fullWidth: true },
+                    { mime: "application/x-narrow", title: "Narrow" }
+                ]
+            },
+            entryAttachmentId: "shapes"
+        } ]);
+        await loadPlugins(async () => ({}));
+
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Wide", type: "plugin", mime: "application/x-wide" }))).toBe(true);
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Narrow", type: "plugin", mime: "application/x-narrow" }))).toBe(false);
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Missing", type: "plugin", mime: "application/x-missing" }))).toBe(false);
     });
 });
 

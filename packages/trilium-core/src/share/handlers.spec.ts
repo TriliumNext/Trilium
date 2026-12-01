@@ -554,6 +554,15 @@ describe("share handlers", () => {
                 ]
             },
             {
+                id: "pluginNote",
+                type: "plugin",
+                mime: "text/vnd.abc",
+                content: "X:1",
+                attachments: [
+                    { id: "pluginExport", title: NOTE_TYPE_IMAGE_ATTACHMENTS.plugin, mime: "image/svg+xml" }
+                ]
+            },
+            {
                 id: "binaryExport",
                 type: "canvas",
                 mime: "application/json",
@@ -564,6 +573,7 @@ describe("share handlers", () => {
         stubAttachmentContent("canvasExport", `<svg id="export" onload="alert(1)"/>`);
         stubAttachmentContent("binaryAttachment", encodeUtf8("<svg id=\"binary\"/>"));
         stubAttachmentContent("handwritingExport", `<svg id="ink"/>`);
+        stubAttachmentContent("pluginExport", `<svg id="sheet"/>`);
         const image = (noteId: string) => request("/share/api/images/:noteId/:filename", {
             params: { noteId, filename: "x.svg" }
         });
@@ -582,6 +592,7 @@ describe("share handlers", () => {
         expect(image("binaryExport").body).toBe(`<svg id="fallback"/>`);
         expect(image("mindMapNote").body).toBe("<svg/>");
         expect(image("handwritingNote").body).toBe(`<svg id="ink"/>`);
+        expect(image("pluginNote").body).toBe(`<svg id="sheet"/>`);
 
         for (const content of [ "", "5", "{}", "{\"svg\":1}", "{\"svg\":\"\"}" ]) {
             const legacyNote = shaca.getNote("mindMapNote");

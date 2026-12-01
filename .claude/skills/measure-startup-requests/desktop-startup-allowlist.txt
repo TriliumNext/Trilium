@@ -43,6 +43,7 @@
 /api/note-map/*/backlink-count
 /api/notes/*/attachments
 /api/notes/*/metadata
+/api/plugins
 /api/script/startup
 /api/script/widgets
 /api/tree
@@ -151,6 +152,7 @@
 /src/services/oauth_status.ts
 /src/services/open.ts
 /src/services/options.ts
+/src/services/plugins.ts
 /src/services/protected_session.ts
 /src/services/protected_session_holder.ts
 /src/services/resizer.ts

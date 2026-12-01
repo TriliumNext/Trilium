@@ -11,7 +11,7 @@ import { hasCompactContent } from "@triliumnext/commons/src/lib/content_embeds.j
 import { isAcceptedImageMime } from "@triliumnext/commons/src/lib/image_mimes.js";
 import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.js";
 import {
-    getFileContentType, getNoteContentType, isMarkdownMime
+    getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
 } from "@triliumnext/commons/src/lib/notes.js";
 import DOMPurify from "dompurify";
 import { h, type JSX, render } from "preact";
@@ -368,6 +368,8 @@ export async function getRenderedContent(
         await renderWebView(entity, $renderedContent);
     } else if (type === "llmChat" && entity instanceof FNote) {
         await renderLlmChat(entity, $renderedContent, options);
+    } else if (type === "plugin" && entity instanceof FNote && await hasPluginPicture(entity)) {
+        await renderImage(entity, $renderedContent, options);
     } else if (entity instanceof FNote || entity instanceof FAttachment) {
         const icon = entity instanceof FNote
             ? entity.getIcon()
@@ -752,6 +754,12 @@ function getContentEditor(
             editor.setLoadedVersion?.(entity.noteId, blobId, content),
         saveNow: async () => await editor.saveNow?.(entity.noteId)
     } : undefined;
+}
+
+/** Whether a plugin note has the picture that its plugin drew of it, which only some plugin note types save. */
+async function hasPluginPicture(note: FNote) {
+    const attachments = await note.getAttachments();
+    return attachments.some((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
 }
 
 async function renderImage(entity: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {

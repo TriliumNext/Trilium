@@ -15,6 +15,7 @@ import type { PrintReport } from "../print";
 import attributes from "../services/attributes";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
+import { getPluginNoteType } from "../services/plugins";
 import protected_session_holder from "../services/protected_session_holder";
 import { isMobile } from "../services/utils";
 import { ExtendedNoteType, TYPE_MAPPINGS, TypeWidget } from "./note_types";
@@ -527,8 +528,11 @@ export async function getExtendedWidgetType(note: FNote | null | undefined, note
         resultingType = "editableCode";
     } else if (type === "launcher") {
         resultingType = "doc";
+    } else if (type === "plugin") {
+        resultingType = (await getPluginNoteType(note.mime)) ? "plugin" : "unsupported";
     } else {
-        resultingType = type;
+        // A note synced from a newer version of Trilium can have a type that this one does not know.
+        resultingType = Object.hasOwn(TYPE_MAPPINGS, type) ? type : "unsupported";
     }
 
     // A note whose blob was withheld by the sync server (device blob size limit) has empty content;
@@ -573,7 +577,7 @@ export async function getUnavailableReason(
 const BLOB_BACKED_TYPES = new Set<ExtendedNoteType>([
     "editableText", "readOnlyText", "editableCode", "readOnlyCode", "markdown",
     "file", "image", "mermaid", "canvas", "mindMap", "render", "spreadsheet",
-    "handwriting"
+    "handwriting", "plugin"
 ]);
 
 export function checkFullHeight(noteContext: NoteContext | undefined, type: ExtendedNoteType | undefined) {

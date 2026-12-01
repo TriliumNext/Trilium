@@ -1,0 +1,533 @@
+---
+name: developing-plugins
+description: >-
+  Use when working on Trilium's plugin system or on a plugin: the plugin package format
+  (`.triliumplugin`, `manifest.json`, `index.js`) and its JSON schema, installing a plugin
+  (`installPlugin()`, the hidden `_plugins` note, `GET /api/plugins`, `POST /etapi/plugins`), the
+  client loader (`apps/client/src/services/plugins.ts`, `loadPlugins()`, `getPluginNoteType()`),
+  the `plugin` note type and its type widget (`Plugin.tsx`), the "unsupported" screen shown for a
+  note no plugin displays or whose type is unknown, the plugin SDK and its `trilium-plugin`
+  command (`packages/plugin-sdk`: `lint`, `build`, `dev` with its own Trilium instance), the
+  example plugins, or a plugin kept in a repository of its own (such as
+  `../trilium-plugin-music-sheet`), or the UI runtime that plugins import as
+  `@triliumnext/plugin-sdk/ui` (`plugin_ui.ts` in commons, `plugin_ui.tsx` in the client:
+  Preact, `useNote()`, `SvgSplitEditor`). Covers the decisions already taken (plugins run in the
+  page as components in Trilium's own tree, storage as notes, routing by MIME type, Trilium
+  provides Preact), the traps already hit, how to test each layer, and what is not built yet (more
+  host components, permissions, uninstall, an install screen, publishing the SDK).
+  Also load it before exposing a hook or component to plugins or adding a field to the manifest.
+---
+
+# Developing plugins
+
+A **plugin** is frontend code, written and built outside Trilium, that an instance installs and
+runs. The system is young and lives on the `feat/plugins` branch. It aims to stay the smallest
+thing that works, so check "Not built yet" before assuming a feature exists, and prefer extending
+one of the pieces below over adding a new one.
+
+## Decisions that are settled
+
+- **A plugin is frontend only.** It has no backend code.
+- **The first version runs plugin code in the page, and a sandbox replaces it.** A plugin gets
+  the live note and Trilium's components, with the trust of a script note. The plan is to run a
+  plugin in a sandboxed iframe (opaque origin, network limited by CSP from the manifest) that
+  loads Trilium's own components, built for the frame as the share theme builds them, with
+  access to the one note it displays through messages. The API therefore is unstable: prefer
+  hooks and props that are data, and do not add a member that only works in the host's realm.
+- **Plugins are inert unless the config enables them.** `[Security] pluginsEnabled` in
+  `config.ini` (or `TRILIUM_SECURITY_PLUGINS_ENABLED`) is `false` by default. Without it
+  `arePluginsEnabled()` is `false`: `getInstalledPlugins()` lists none, `installPlugin()` throws
+  a `ForbiddenError` (403 `PLUGINS_DISABLED` over ETAPI) and `getPluginNoteTypeIcon()` returns
+  nothing. Every reader of the plugin notes goes through one of those three; a new one must too.
+  The flag is `CoreConfig.Security.pluginsEnabled`; standalone and mobile have no `config.ini`
+  and hard-code it to `false` in `toCoreConfig()`. The dev and test instance of the SDK sets
+  the environment variable.
+- **A note type is a component, and there is one way to write one.** Do not add a second kind of
+  note type (a `mount()` callback and a `renderSvg()` callback both existed and were removed).
+  A plugin that needs more gets a new hook or component in the UI runtime.
+- **An installed plugin is a note.** `installPlugin()` writes the note `_plugin_<id>` under the
+  hidden `_plugins` note: the manifest is the content, every other file of the package is an
+  attachment. It therefore syncs and needs no storage of its own in standalone or mobile.
+- **A plugin note type is the note type `plugin` plus a MIME type.** The MIME type says which
+  plugin displays the note. Plugins cannot add a `NoteType` of their own.
+- **The manifest declares, the script implements.** Titles, icons and MIME types are in the
+  manifest, so menus never need plugin code.
+- **Trilium provides the UI runtime.** A plugin imports Preact, the hooks and JSX from
+  `@triliumnext/plugin-sdk/ui`, never from `preact`. The build leaves that module out of the
+  bundle and the app supplies it, so a plugin carries no framework and a Preact upgrade is handled
+  in one place. Other apps with in-page plugins (Grafana, the WordPress block editor) do the same.
+- **Safe mode loads no plugin.** `getInstalledPlugins()` returns nothing under `TRILIUM_SAFE_MODE`.
+
+## The pieces
+
+| Piece | File | Role |
+|---|---|---|
+| Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, implemented | `apps/client/src/services/plugin_ui.tsx` | `pluginUi`, the object plugins receive, and `PluginNoteContext`, through which its members reach the note |
+| JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
+| Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
+| Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
+| Client loader | `apps/client/src/services/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
+| Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, `Unsupported` is the placeholder |
+| Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
+| CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev` and `test`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev and test instance) |
+| Test toolkit | `packages/plugin-sdk/src/test/` | `index.ts` is `@triliumnext/plugin-sdk/test`: Playwright's `test` and `expect` with the `trilium` fixture. `playwright.config.ts` is the configuration `trilium-plugin test` runs with |
+| What a plugin imports | `packages/plugin-sdk/src/`, `tsconfig.plugin.json` | `index.ts` (types), `ui.ts` and `jsx-runtime.ts` (types of the UI runtime), the `tsconfig` a plugin extends |
+| Examples | `packages/plugin-sdk/examples/` | `hello-world` logs at startup, `hello-note-type` is a note type |
+
+## Package and manifest
+
+A `.triliumplugin` file is a zip with `manifest.json` and `index.js` at its root. `index.js` is
+one bundled ES module: `build` inlines every npm dependency of the plugin into it.
+
+```json
+{
+    "$schema": "./node_modules/@triliumnext/plugin-sdk/manifest.schema.json",
+    "id": "music_sheet",
+    "name": "Music Sheet",
+    "version": "0.0.1",
+    "apiVersion": 1,
+    "noteTypes": [ { "mime": "text/vnd.abc", "title": "Music Sheet", "icon": "bx-music" } ]
+}
+```
+
+- **Read-only.** `"readOnly": true` on a manifest note type says that its notes honour `#readOnly`.
+  `isPluginNoteTypeReadOnlyCapable(mime)` (client `plugins.ts`) reads it, and both gates ask it:
+  `NoteContext.isReadOnlyIfKnown()`, which shows the badge and the menu entry that unlock the
+  note, and `useEffectiveReadOnly()`, which the host editors (`SvgSplitEditor`, `SplitEditor`,
+  `useNoteContent()`) read. Without it a plugin note is always editable and ignores the label,
+  as a lock that a note type ignores, or a lock with no badge to open it, are both worse. Auto
+  read-only by size does not apply to plugin notes. The field is optional so installed plugins
+  keep loading; `lint` warns about a note type that leaves it out (`getPluginManifestWarnings()`
+  in `plugin_manifest.ts`, which the CLI prints without failing).
+- **Full width.** `"fullWidth": true` on a manifest note type makes its notes take the full width
+  of the content, as canvas and Mermaid notes do, instead of the `maxContentWidth` set for text.
+  `isPluginNoteTypeFullWidth(mime)` (client `plugins.ts`) reads it for `isAlwaysFullWidthByType()`
+  in `note_wrapper.ts`. The commons `isFullWidthNoteType()`, which shared pages and attachments
+  read, knows no manifest, so a shared plugin note keeps the width of text. Leaving it out is
+  not worth a lint warning: the note just keeps the width of text.
+- `id` allows only lowercase letters, digits and underscores, because it becomes part of a note
+  ID. `hello-world` is invalid, `hello_world` is valid.
+- `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
+  schema rejects them, so the editor is stricter than the server.
+- **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
+  schema, and the sync assertions in `plugin_manifest.spec.ts`.
+
+## A note type
+
+The entry script exports `noteTypes`: a component for each MIME type the manifest lists
+(`src/index.tsx`). The component takes no props and reaches the note through the UI runtime:
+
+```tsx
+import type { PluginModule } from "@triliumnext/plugin-sdk";
+import { SvgSplitEditor, useNote } from "@triliumnext/plugin-sdk/ui";
+
+function MusicSheet() {
+    const note = useNote();
+    return <SvgSplitEditor renderSvg={(abc) => drawSheet(abc)} />;
+}
+
+export const noteTypes: PluginModule["noteTypes"] = {
+    "text/vnd.abc": MusicSheet
+};
+```
+
+- `Plugin.tsx` renders the component in Trilium's tree, so context, hooks and host components
+  work as in a built-in type widget. A component that throws shows its message in place of the
+  note; it does not take the app down.
+- **The component stays mounted from one note to the next** of the same MIME type, as a
+  built-in type widget does: the error boundary is not keyed on the note, so an editor in an
+  iframe (draw.io) does not load again. An error shows only for the note it happened on
+  (`PluginErrorBoundary` records the note), and the next note renders the component again.
+  State that belongs to one note must follow `useNote()`; `useNoteContent()` already does.
+  End-to-end specs switch notes through `treeNote()`: `openNote()` changes the URL, and the
+  note then shows in a second note view, next to the first, which stays mounted.
+- A MIME type the manifest lists and the script does not export is logged to the console and
+  skipped. It raises no toast and the plugin's other note types still register.
+- Plugin note types appear as a group of their own in the menus that create a note. They are
+  `static`, so the note type switcher does not offer them: switching would hand the content of
+  another type to the plugin.
+- A `plugin` note stores its content as text (`STRING_NOTE_TYPES`) and counts as content-backed
+  (`BLOB_BACKED_TYPES`), so a note whose content has not synced shows the download placeholder
+  and not an empty editor.
+
+## The UI runtime
+
+A plugin imports Preact, the hooks, JSX and Trilium's own hooks and components from
+`@triliumnext/plugin-sdk/ui`, never from `preact`. The build leaves that module out of the
+bundle and the app supplies it, as Grafana and the WordPress block editor do for their plugins.
+
+- `importPlugin()` sets `globalThis.__triliumPluginRuntime` (`PLUGIN_RUNTIME_GLOBAL`) to
+  `{ ui, jsxRuntime }` before it imports a plugin's script, so the runtime loads with the first
+  plugin that runs and not at startup.
+- `bundle.ts` compiles JSX with `jsxImportSource: "@triliumnext/plugin-sdk/ui"` and resolves
+  that module and its `jsx-runtime` to a stub that reads the global. A built `index.js` that
+  contains Preact means the plugin imported `preact` directly, or was built by a stale `dev`.
+- **To expose a hook or component**: declare it in commons `plugin_ui.ts` with `export declare`
+  and the props a plugin passes, then implement it in the client's `plugin_ui.tsx` and add it to
+  `pluginUi`. That object is typed as the commons module, so a missing or mismatched member
+  fails `pnpm typecheck`. This is the pattern of `script_api_preact.ts`.
+- A member that needs the note reads `PluginNoteContext`, which holds the `TypeWidgetProps` of
+  the note. The plugin passes only its own props; `SvgSplitEditor` takes `renderSvg`,
+  `placeholder`, `samples` and `highlight` and gets the note, its context and its parent component from there.
+- `samples` is a list of `{ name, content }` shown as buttons under an empty note. It is the
+  `samples` prop of `SplitEditor` itself, which Mermaid passes its sample diagrams to, so both
+  go through one path. The plugin supplies the names as plain text: plugins have no
+  translations yet.
+- `highlight` is a `SyntaxTokenizer`: `{ startState?, token(stream, state) }` returning a style
+  name (`SyntaxTokenStyle`) per token. It is CodeMirror's stream parser, declared in commons so
+  that a plugin needs no CodeMirror of its own, which must stay a single instance. The wrapper
+  hands it to `CodeMirror.setStreamLanguage()` through `editorRef`; that method keeps it in a
+  named compartment, so `setMimeType()` does not drop it. The plugin must pass the same object
+  on every render. A Lezer grammar or an editor extension from a plugin is not supported.
+- `renderPreview(element, content)` replaces `renderSvg` for a note type that changes its
+  picture after drawing it (the note that plays, a click on a note). The plugin draws one
+  `<svg>` with a `viewBox` into `element`, whose elements are then the ones on screen; the
+  internal `SvgSplitEditor` reads the saved picture back with `XMLSerializer`. It is called only
+  while the preview shows (not in source mode), and content that arrives meanwhile is drawn once
+  it does, as a hidden element cannot measure text. A library that sizes its container (abcjs
+  does) draws into an element of its own and moves the `<svg>` in: moving keeps the elements.
+- `previewActions` is a list of `{ icon, title, onClick, active?, disabled? }` that the wrapper
+  renders as `OverlayControlButton`s before the zoom buttons, through the `previewControls` slot
+  of the internal `SvgSplitEditor`. The plugin describes its buttons as data and never draws a
+  button over the content itself. They show only while a picture is drawn.
+- `useNote()` returns the live `FNote`, typed as `ScriptFNote`, the documented note type of
+  script notes. Reuse the script API's public types before declaring new ones.
+- `useNoteContent({ onContentChange, getContent })` is for a note type that draws its own
+  editor instead of `SvgSplitEditor`. It wraps `useEditorSpacedUpdate()`, so the save
+  indicator, conflicts, revisions and the save on leaving work as in a built-in type widget.
+  `onContentChange` receives the content once it loads and each version saved elsewhere, never
+  the editor's own save. `getContent()` returns `{ content, preview? }` or `undefined`, and can
+  be async; `preview` is SVG markup saved as `NOTE_TYPE_IMAGE_ATTACHMENTS.plugin` in the same
+  save, so the note gets the preview that `SvgSplitEditor` would give it. It returns
+  `{ scheduleSave(), readOnly }`; `scheduleSave()` does nothing on a read-only note.
+  `readOnly` follows `#readOnly` and the badge that unlocks the note for the view, where the
+  manifest marks the note type `readOnly` (see "Read-only").
+- The draw.io sample loads with `{ action: "load", xml, autosave: 1, readOnly }` (again on a
+  change from elsewhere, and when `readOnly` changes) and keeps the XML of each `autosave`
+  message as the content. The picture comes from `{ action: "export", format: "svg", asText:
+  true }` at save time, matched to its answer by an ID echoed in `message`, with a timeout after
+  which the note saves without one. **The XML of an `export` is always compressed** (draw.io
+  passes `compressed` on that path, whatever `compressXml` says), so it is never saved as the
+  content; the `autosave` XML is plain and readable by search and revisions.
+- `useNotePreview()` returns `{ status, url }` for the picture the note saved
+  (`plugin-export.svg`): `checking`, `missing` or `saved`. `url` carries the blob ID, so it
+  changes with the picture, and the hook reads the attachments again on `entitiesReloaded`.
+  `ImageViewer` is the viewer of image notes (`react/ImageViewer.tsx`) with only `src` and
+  `alt`, loaded on demand for its zoom library and given `ZOOM_PAN_HINTS`, without the keys
+  that move between the images of a folder. The draw.io sample shows the preview in it, under a
+  strip with the download button, where the editor is `missing` or `unsupported`; a note
+  without a preview keeps the centered offer.
+- `useLanguage()` is the display language of Trilium as a BCP 47 tag (`toLanguageTag()` of the
+  locale ID: `cn` is `zh-CN`, `pt_br` is `pt-BR`), so a plugin never learns Trilium's IDs.
+  A change of language reloads the client, so it is fixed for a page. The draw.io sample passes
+  it as `lang` (`zh-tw` and `pt-br` keep their region, other tags only the language) **only
+  while the user has not picked a language in the editor**: `lang` wins over the `language`
+  in the editor's `.drawio-config` (same origin, so readable from the plugin), which would make
+  the Language menu useless, and with `lang` set the menu checks it instead of "Automatic".
+- `useColorScheme()` is the host hook of the same name: `"light"` or `"dark"`, the theme of the
+  app in effect, and it renders the component again on a change. A plugin that embeds another
+  app passes it on. The draw.io sample puts `dark=1` or `dark=0` in the frame URL for the theme
+  at load (`dark=0` holds against a dark system) and sends a later change as the message
+  `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
+  `invokeAction` is documented; the two action names are from the source of draw.io.
+- Wrap a heavy host component in `lazy()`, as `SvgSplitEditor` is. The runtime is one object that
+  loads with the first plugin, including a plugin that runs at startup or never shows an editor,
+  and must not bring the code editor with it.
+- Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
+  `PLUGIN_API_VERSION`.
+- `SvgSplitEditor` is the editor of Mermaid notes. It brings its toolbar buttons with it (see
+  "Toolbar actions"). Export as SVG or PNG and copy image are still gated on the note type in
+  `NoteActions.tsx` and are not offered for a plugin note.
+- **The picture is the note's preview.** `SvgSplitEditor` saves it as the attachment
+  `NOTE_TYPE_IMAGE_ATTACHMENTS.plugin` (`plugin-export.svg`), the table that the image routes,
+  export, import and shared pages read. `GET /api/images/<noteId>` and its share twin serve it,
+  and `getRenderedContent()` shows it wherever a note is previewed (note lists, tooltips,
+  included notes). A plugin note without it, as a note type that does not use the editor has
+  none, answers 404 and shows its icon. Plugin notes are not in `PREVIEWED_TYPES`, which is
+  read synchronously, so an embed box of one starts compact.
+- **A shared plugin note is that picture**, in the pan and zoom viewer of images and mind maps
+  (`getContent()` in `share/content_renderer.ts`, `SHARE_HOSTED_NOTE_TYPES`, `SHARE_NOTE_VIEWS`
+  in the share theme). A plugin note without the attachment says it cannot be displayed. The
+  plugin does not run on a shared page: nothing serves its script to a visitor, and
+  `SvgSplitEditor` has no mode without an editing session. Running it there also means plugin
+  code in every visitor's browser on the share's origin.
+- **A picture drawn in `currentColor` is black wherever it is shown as an image**, since an
+  image has no surrounding text color. `followsColorScheme` on `SvgSplitEditor` (the host one
+  and the plugin one) adds a style to the picture that sets the color from the color scheme;
+  `themeCurrentColor()` writes it with `svg:root`, which matches only in an SVG document, so the
+  preview pane is unaffected. It is opt-in: Mermaid bakes its theme in at draw time and uses
+  `currentColor` for some strokes, so turning it on there needs its previews checked in both
+  themes. Canvas (`followColorScheme()` in `canvas/persistence.ts`) and handwriting
+  (`ink_thumbnail.ts`) use the same mechanism with a filter instead, as they have fixed colors.
+
+## Toolbar actions
+
+The note toolbar (`NoteActionsCustom.tsx`) decides most buttons from the note type, which says
+nothing about a plugin note. A widget that shows the note can publish its own instead:
+
+- `usePublishedNoteActions(noteContext, id, actions)` (`hooks/note_context.ts`) stores `actions`
+  under `id` in the `noteActions` context data, and `PublishedNoteActions` renders every
+  publisher's entry in the toolbar. Memoize `actions`, and build them from `NoteAction`, which is
+  a button on desktop and a menu row on mobile.
+- `SplitEditor` is the first publisher: `SplitEditorActions` holds the display mode switcher
+  and, unless the editor fixes its orientation (`forceOrientation`), the split orientation
+  button. Mermaid, Markdown, icon pack and plugin notes all get them this way, with no type
+  check. `withoutNoteActions` opts an editor out, as the SQL console does.
+- Publish only while the widget is the visible one for the note the context shows
+  (`isVisible`, `noteContext.noteId === note.noteId`): a type widget stays mounted, hidden,
+  after the note's type changes.
+- The buttons of a lazily loaded widget appear once it has mounted, later than the
+  type-gated ones. Moving the other built-in actions onto this channel is a separate cleanup,
+  to be done type by type.
+- Plugins cannot publish actions of their own yet: the hook is not in the UI runtime.
+
+## Printing
+
+Printing belongs to the note type, not to a component it happens to use. The manifest declares
+it and the script implements it:
+
+- `"printable": true` on a manifest note type enables the print and PDF entry of the note menu
+  (`isPluginNoteTypePrintable()`, read by `NoteActions.tsx`). It is known without importing the
+  plugin.
+- The entry script can export `print`: a `PluginNotePrinter` for each MIME type, called by the
+  print page (`printPluginNote()` in `print.tsx`) with `{ element, note, content }`. The print
+  page captures the note once the function returns or its promise resolves; a throw becomes the
+  print error report. `element` is attached and as wide as the page, so the plugin can measure.
+- **Without a `print` entry the saved picture is printed**, through `getRenderedContent()`, with
+  no plugin code. That is one image, which a page break can cut, so a note type whose content
+  runs over a page draws several elements in `print` (abcjs: `oneSvgPerLine` with
+  `responsive: "resize"`, and `break-inside: avoid` on each line).
+- The print page loads no theme, so `currentColor` is black there.
+- A plugin note inside a printed collection shows its saved picture, not what `print` draws.
+- A first version mounted the note type component on the print page and had `SvgSplitEditor`
+  turn into the picture there. It was dropped: it made printing a feature of the editor.
+
+## Resources
+
+A plugin that needs files too large for its package (the draw.io editor is a 54 MB archive)
+declares them, and Trilium's resource manager (`apps/server/src/services/resources.ts`, the one
+that downloads the transcription models) fetches them when the user agrees to.
+
+- **Manifest**: `resources` is a list of `{ id, title, description, license, work, author,
+  homepage, url, size, sha256 }`. Each is one zip archive at an `https:` URL. `license` must be
+  an SPDX ID that `LICENSES` in `resources.ts` has a notice for; a resource with another one is
+  logged and not offered.
+- **Not synced, not in the database.** A resource is downloaded on each device into the data
+  directory, verified against its SHA-256, and listed under Options with the other resources.
+- **Registration**: `syncPluginResources()` (`apps/server/src/services/plugin_resources.ts`)
+  registers the resources of the installed plugins as `plugin.<plugin-id>.<resource-id>`
+  (`getPluginResourceId()`, with hyphens for underscores) and forgets the ones a plugin dropped.
+  Nothing announces an install, so the resource routes call it first; it returns at once while
+  the plugin notes are unchanged.
+- **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:version/<path>` streams one
+  file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
+  archive kept open). `version` is the first 12 digits of the SHA-256, so the answer is cached
+  for good. There is no directory index: ask for `index.html` by name.
+- **Plugin side**: `useResource(id)` returns `{ status, url, size, download() }`. `status` is
+  `checking`, `unsupported`, `missing` or `installed`; `url` is the root of the archive, on
+  Trilium's origin; `download()` opens the host's download dialog (`requireResources()`).
+- **Server and desktop only.** The resource manager lives in `apps/server`, so standalone and
+  mobile report `unsupported` and a plugin needs a fallback there.
+- The files run on Trilium's origin, with the session of the user. That is the trust a plugin
+  has anyway, but it extends to whatever the archive holds, pinned by its hash.
+- `plugin_ui.tsx` imports the dialog service on demand: it pulls in the keyboard shortcuts,
+  which must not load with the UI runtime.
+- A test run keeps resources in `.trilium-test-resources` of the plugin, across runs.
+- The draw.io sample never loads the editor from another server: Trilium works offline, and a
+  remote editor is contacted before the user agreed to anything and is a second, unpinned
+  version. Until the resource is installed the note shows a button that calls `download()`;
+  then it loads `<url>index.html`. It does not pass `stealth=1`: measured on v32.7.10, the
+  editor served from the resource asks no other server for anything, at load or for shape
+  search, Mermaid, PNG and PDF export, and stealth only hides menu entries, among them
+  Insert > Template, which works from the local copy.
+  The entries of the Help menu that lead to the website of draw.io are hidden through the
+  configuration that the editor asks for with `configure=1`: `hideMenuItems` for the named
+  actions, and a `css` rule for the search of the online help, which has no name.
+  Where the status is `unsupported` it says that the note cannot be edited there.
+- The dialog's main button is Download, or Verify when the archive is already in place and only
+  its hash is checked, as after a copy by hand. `acceptResourceDownload()` of the test fixture
+  clicks either.
+
+## When a plugin loads
+
+- `whenPluginsListed()` makes one request at startup, `GET /api/plugins`, and fills
+  `pluginNoteTypeMappings` from the manifests. The note type menus and `FNote.getIcon()` read
+  that list synchronously, so the tree (`note_tree.ts`) and the tabs (`app_startup.ts`) wait
+  for it before their first render. A new consumer that renders note icons at startup must wait
+  for it too, or it shows the default `bx-extension` icon until its next refresh.
+- **A plugin note shows the icon of its manifest entry.** `FNote.getIcon()` passes it to
+  `getNoteIcon()` as `pluginIcon`, which ranks it after an `#iconClass` label and the workspace
+  icon. On the server, `BNote.getIcon()` and `SNote.getIcon()` pass the same icon, which
+  `getPluginNoteTypeIcon()` in core `plugins.ts` reads from the manifests, so shared pages and
+  exports show it too. A note whose plugin is not installed falls back to `bx-extension`.
+- **A plugin that provides note types is imported the first time one of its notes is
+  displayed**, by `getPluginNoteType()`, which `getExtendedWidgetType()` calls. A plugin can
+  therefore bundle a large library at no cost to startup.
+- **A plugin without note types is imported at startup** by `runStartupPlugins()`, once the
+  app is up, since nothing else would run it.
+- A script that fails to import raises one toast, and its notes show the unsupported screen.
+  Each import is kept, so a plugin runs once per page load.
+
+## The unsupported screen
+
+`getExtendedWidgetType()` resolves to `unsupported` in two cases, each with its own message:
+
+- a `plugin` note whose MIME type no loaded plugin provides;
+- a note whose type this version does not know, as a newer version can sync one in.
+
+The consistency checks no longer turn a note of unknown type into a file note. Do not add that
+back: the rewrite would sync and destroy the note on the instance that understands it. Only the
+note view handles an unknown type so far; the tree icon, search, export and shared pages are not
+audited. The sync version has not been bumped for the `plugin` type.
+
+## The CLI and dev mode
+
+```bash
+pnpm --filter @triliumnext/plugin-sdk example:dev            # hello-world
+pnpm --filter @triliumnext/plugin-sdk example:note-type:dev  # hello-note-type
+node packages/plugin-sdk/src/cli.ts <lint|build|dev> <plugin directory>
+```
+
+- `lint` validates the manifest. If the plugin has a `tsconfig.json`, it also typechecks with
+  the plugin's own `typescript` dependency and fails when that is missing. The in-repo examples
+  have no `tsconfig.json`; `pnpm typecheck` covers them through the SDK's.
+- `build` writes `dist/<id>-<version>.triliumplugin`.
+- `dev` starts a Trilium instance of its own, in-process from the server sources, modelled on
+  `apps/script-deployer/src/dev.ts`. It needs no ETAPI token and no login
+  (`TRILIUM_GENERAL_NOAUTHENTICATION`). The first run creates an empty database in `.trilium-dev`
+  inside the plugin directory. Each rebuild calls `installPlugin()` directly, then
+  `ws.reloadFrontend()`. The port is `TRILIUM_PORT`, 37843 by default.
+- `lint` and `build` run under Node's type stripping alone. The server sources need tsx, so `dev`
+  starts `dev.ts` in a child process with the tsx loader.
+- A change to core or server code needs the dev instance restarted. Client code is served by
+  Vite and needs only a page reload.
+
+## End-to-end tests of a plugin
+
+A plugin is tested in a real browser against a real Trilium, because what breaks is the seam
+with the host (the bundle, the loader, the print page) and because a drawing library needs real
+layout: abcjs calls `getBBox()`, which happy-dom does not implement. There is no mocked UI
+runtime for component tests, on purpose: it would mock the part that changes.
+
+```bash
+pnpm test                      # in the plugin repository: trilium-plugin test
+pnpm test . print --headed     # arguments after the directory go to Playwright
+CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browsers cannot run
+```
+
+- `trilium-plugin test` starts `dev.ts` with `TRILIUM_PLUGIN_TEST`: an empty database in
+  `.trilium-test/<port>` on every run, the plugin built once as `build` makes it (minified, no watch),
+  port `TRILIUM_PORT` or 37844. The CLI waits until `GET /api/plugins` lists the plugin, since
+  the instance listens before it installs, and refuses to start when the port is in use, as the instance of another run would answer in
+  its place (set `TRILIUM_PORT` to run two at once). It then runs Playwright on the specs in `e2e/` with
+  `src/test/playwright.config.ts`, and stops the instance. The instance logs to
+  `test-output/server.log`; the report and traces of failed specs are in `test-output/` too.
+- A spec imports `test` and `expect` from `@triliumnext/plugin-sdk/test` and takes the
+  `trilium` fixture (`Trilium` in `src/test/index.ts`). **The fixture owns Trilium's selectors**;
+  a spec that needs a new part of the app gets a member there, not a selector of its own.
+  - `createNote({ content, mime, title })` goes through ETAPI, which needs no token on an
+    instance without authentication. `openNote()`, `treeNote()`, `noteIcon`.
+  - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
+    `savedPicture()` (polls the image route until the picture is saved).
+  - `savedContent()` reads the content through ETAPI, for a spec of saving.
+  - `noteSplit` is the pane of the open note, with the class `full-content-width` for a full-width note.
+  - `addLabel()` gives a note a label through ETAPI; `readOnlyBadge` is the read-only or
+    temporarily-editable badge by the title.
+  - Printing: `openPrintMenuItem()`, `openPrintPage()` (sets the viewport to the printable
+    width of the paper and waits for `window._noteReady`; throws on a print error), `printout`,
+    `countPrintedPages()` (prints to PDF) and `countPagesWithoutCuts(blocks)`.
+- **A page break is not in the DOM.** To check that nothing is cut, compare the pages of the
+  PDF with `countPagesWithoutCuts()`, which packs the given blocks onto pages from their
+  positions. A box that cannot break (the inline block of abcjs) moves whole to the next page
+  and gives one page more.
+- From one print page to the next only the URL fragment changes, which loads nothing and
+  leaves the old `_noteReady`; `openPrintPage()` goes through `about:blank` for that reason.
+- The specs share one instance and one set of open tabs, so they run in one worker. Each spec
+  creates the notes it needs.
+- The plugin's `tsconfig.json` includes `e2e`, so `lint` typechecks the specs.
+- `../trilium-plugin-music-sheet/music-sheet/e2e` is the reference. Sound is not tested: playback
+  downloads a soundfont.
+- The examples in `packages/plugin-sdk/examples` have no specs yet.
+
+## A plugin in its own repository
+
+`../trilium-plugin-music-sheet` is the reference: a pnpm workspace with one plugin per directory
+(`music-sheet`, `drawio`), each run from its own directory. A plugin's `package.json` depends on the SDK through
+`"@triliumnext/plugin-sdk": "link:../../Notes/packages/plugin-sdk"`, which provides the
+`trilium-plugin` command, the API types and the schema path. Its `tsconfig.json` extends
+`@triliumnext/plugin-sdk/tsconfig.plugin.json`, which sets up JSX, and it has `typescript` as a
+dev dependency. `pnpm dev`, `pnpm build`, `pnpm lint` and `pnpm test` then work there. A library is added with `pnpm add` and an `import`; the build
+inlines it. The link ties the repository to that relative path until the SDK is published.
+
+## Traps already hit
+
+- **Never import `note_types.ts` from the startup path.** That module translates its titles when
+  it loads. `plugins.ts` is imported by `app_startup.ts`, before the locale is ready, and a value
+  import from it left every built-in note type title empty. `plugins.ts` imports only types from
+  it, and `note_types.ts` reads `pluginNoteTypeMappings`.
+- **The client's startup requests are gated.** A new request or module at startup fails
+  `pnpm dev:check-startup` until it is accepted with `--update` (`measure-startup-requests` skill).
+- **The entry script is imported from a blob URL.** Its text comes from the attachment blob
+  route, which is answered in-page in standalone and mobile. The attachment download routes do not
+  serve a content type a module import accepts.
+- **A running `dev` keeps the SDK it started with.** It rebuilds on a change to the plugin's
+  sources, not to `packages/plugin-sdk` or to core. A `dev` started before the UI runtime
+  existed bundled real Preact into the plugin (190 KB instead of 3 KB). Restart `dev` after an
+  SDK change before judging a bundle.
+- **Check for the dev database before the server opens it.** Opening creates `document.db`, so a
+  later existence check never sees a first run.
+- **Forward signals to the dev child.** Without it, terminating the CLI left the server running
+  and the next run failed on a busy port.
+- **`_plugins` exists only after `checkHiddenSubtree()`.** A core spec that installs a plugin
+  calls it in `beforeAll`.
+- **A spec that installs or lists a plugin enables plugins first.** The spec setups start core
+  without a config, so the flag is `false`: set `pluginsEnabled` on core's config (`config` from
+  `./config.js` in core, `getConfig()` in a server spec, as the server's own `config` object is
+  not the one core reads there) and put the old value back afterwards.
+- **Do not kill dev servers by pattern.** `pkill -f` and `pgrep -f` match the shell that runs
+  them, and the user often has a dev instance of their own running. Use a port of your own
+  (`TRILIUM_PORT`) for a test run and let `timeout` end it.
+- **The internal API needs a CSRF token**, so `curl` can read `GET /api/plugins` on a dev
+  instance but cannot create a note there.
+
+## Testing
+
+| Layer | Spec | Run |
+|---|---|---|
+| Manifest and schema | `packages/commons/src/lib/plugin_manifest.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_manifest --run` |
+| Install and list | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
+| ETAPI install | `apps/server/spec/etapi/install-plugin.spec.ts` | `pnpm --filter server test install-plugin` |
+| Loader and mappings | `apps/client/src/services/plugins.spec.ts` | `pnpm --filter client test services/plugins.spec` |
+| Print page | `apps/client/src/print.spec.tsx` | `pnpm --filter client test src/print.spec` |
+| Widgets and UI runtime | `apps/client/src/widgets/type_widgets/Plugin.spec.tsx` | `pnpm --filter client test type_widgets/Plugin.spec` |
+| Routing | `apps/client/src/widgets/NoteDetail.spec.ts` | `pnpm --filter client test widgets/NoteDetail.spec` |
+
+The loader takes the import function as a parameter, because happy-dom cannot import a blob URL.
+The CLI has no specs: run `lint`, `build` and a short `dev` on an example instead, then read
+`GET /api/plugins` on the dev instance. What a plugin renders is covered by the plugin's own
+end-to-end specs (see "End-to-end tests of a plugin"), which also exercise the client side of
+the plugin system against a real instance.
+
+## Not built yet
+
+- **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
+  `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  controls, dialogs and the other hooks of the script API are added as plugins need them.
+- **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
+  plugin first needs it.
+- **The sandbox.** See "Decisions that are settled". Until it exists, nothing limits what a
+  plugin does, which is why plugins are disabled by default.
+- **Permissions.** Not implemented. They become enforceable with the sandbox (network hosts in
+  the manifest, applied as the CSP of the frame); for code that runs in the page they could only
+  be advisory.
+- **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
+  flag is read from `config.ini` and the environment only.
+- **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.
+- **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
+  `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or
+  URL for the schema.
+- **User Guide and changelog.** `Advanced Usage/Plugins.md` covers enabling plugins, what they
+  can reach and the planned sandbox, and must follow any change to those. Writing a plugin is
+  not documented for users, and there is no changelog entry yet.

@@ -1,6 +1,6 @@
 import { closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { undo } from "@codemirror/commands";
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, language, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { EditorView, showTooltip, type ViewUpdate } from "@codemirror/view";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -512,6 +512,31 @@ describe("CodeMirror", () => {
             // which CodeMirror would reject as a duplicate config.
             expect(() => editor?.setNamedExtension("wrap", [])).not.toThrow();
             expect(() => editor?.setNamedExtension("other", EditorState.readOnly.of(false))).not.toThrow();
+        });
+
+        it("highlights with a stream tokenizer, which outlasts a MIME type change", async () => {
+            const view = build();
+            editor = view;
+            view.setText("# note\nplain");
+            view.setStreamLanguage({
+                token(stream) {
+                    if (stream.match(/^#.*/)) return "comment";
+                    stream.next();
+                    return null;
+                }
+            });
+            const nodeNames = () => {
+                const names: string[] = [];
+                syntaxTree(view.state).iterate({ enter: (node) => void names.push(node.name) });
+                return names;
+            };
+            expect(nodeNames()).toContain("comment");
+
+            await view.setMimeType("text/vnd.abc");
+            expect(nodeNames()).toContain("comment");
+
+            view.setStreamLanguage(null);
+            expect(view.state.facet(language)).toBeNull();
         });
     });
 

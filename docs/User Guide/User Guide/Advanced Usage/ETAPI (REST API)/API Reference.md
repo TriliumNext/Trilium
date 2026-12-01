@@ -3497,6 +3497,88 @@ Create a database backup under a given name
     </div>
     </div>
 
+### Install a plugin
+
+`POST /plugins` · `installPlugin`
+
+Installs a plugin package (a `.triliumplugin` file), replacing an installed plugin of the same ID. Plugins are experimental, and the instance refuses the package unless `[Security] pluginsEnabled` is set in its `config.ini`.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Query parameters**
+
+| Name | Description |
+| --- | --- |
+| `reload` | `string`  <br>If "true", every connected client reloads once the plugin is installed. Meant for plugin development. One of `true`, `false`. |
+
+**Request body** (required)
+
+*   `application/octet-stream`: `string (binary)`
+
+**Responses**
+
+=== "200: the manifest of the installed plugin"
+
+    *   `application/json; charset=utf-8`: `object`
+
+    ```json
+    {}
+    ```
+
+=== "403: plugins are disabled on this instance"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
 ### Get instance metrics
 
 `GET /metrics` · `getMetrics`

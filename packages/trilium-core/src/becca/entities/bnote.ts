@@ -11,6 +11,7 @@ import eventService from "../../services/events.js";
 import handlers from "../../services/handlers.js";
 import noteService from "../../services/notes.js";
 import optionService from "../../services/options.js";
+import { getPluginNoteTypeIcon } from "../../services/plugins.js";
 import protectedSessionService from "../../services/protected_session.js";
 import searchService from "../../services/search/services/search.js";
 import { normalizeSearchText, tokenizeNormalizedText } from "../../services/search/utils/text_utils.js";
@@ -1622,7 +1623,8 @@ class BNote extends AbstractBeccaEntity<BNote> {
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
             workspaceIconClass: undefined,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
 
         return `tn-icon ${icon}`;

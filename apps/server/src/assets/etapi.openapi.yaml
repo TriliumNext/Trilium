@@ -1197,6 +1197,46 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Error"
+    /plugins:
+        post:
+            summary: Install a plugin
+            description: Installs a plugin package (a `.triliumplugin` file), replacing an installed plugin of the same ID. Plugins are experimental, and the instance refuses the package unless `[Security] pluginsEnabled` is set in its `config.ini`.
+            tags: [Application]
+            operationId: installPlugin
+            parameters:
+                - name: reload
+                  in: query
+                  required: false
+                  description: If "true", every connected client reloads once the plugin is installed. Meant for plugin development.
+                  schema:
+                      type: string
+                      enum: ["true", "false"]
+            requestBody:
+                required: true
+                content:
+                    application/octet-stream:
+                        schema:
+                            type: string
+                            format: binary
+            responses:
+                "200":
+                    description: the manifest of the installed plugin
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                type: object
+                "403":
+                    description: plugins are disabled on this instance
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
     /metrics:
         get:
             summary: Get instance metrics

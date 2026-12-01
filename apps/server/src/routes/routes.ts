@@ -9,6 +9,7 @@ import etapiBackupRoute from "../etapi/backup.js";
 import etapiBranchRoutes from "../etapi/branches.js";
 import etapiMetricsRoute from "../etapi/metrics.js";
 import etapiNoteRoutes from "../etapi/notes.js";
+import etapiPluginRoutes from "../etapi/plugins.js";
 import etapiRevisionsRoutes from "../etapi/revisions.js";
 import etapiSpecRoute from "../etapi/spec.js";
 import etapiSpecialNoteRoutes from "../etapi/special_notes.js";
@@ -199,6 +200,7 @@ function register(app: express.Application) {
     etapiSpecialNoteRoutes.register(router);
     etapiSpecRoute.register(router);
     etapiBackupRoute.register(router);
+    etapiPluginRoutes.register(router);
     etapiMetricsRoute.register(router);
 
     // OCR API
@@ -212,6 +214,8 @@ function register(app: express.Application) {
     apiRoute(PST, "/api/resources/download/:downloadId/cancel", resourcesRoute.cancelDownload);
     asyncApiRoute(DEL, "/api/resources/foreign/:name", resourcesRoute.deleteForeign);
     asyncApiRoute(DEL, "/api/resources/:id", resourcesRoute.deleteResource);
+    asyncRoute(GET, "/api/plugins/:pluginId/resources/:resourceId/:version/*path", [auth.checkApiAuthOrElectron],
+        resourcesRoute.getPluginResourceFile, null);
 
     app.use("", router);
 

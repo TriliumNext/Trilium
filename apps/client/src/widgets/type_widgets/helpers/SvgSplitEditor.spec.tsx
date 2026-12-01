@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import server from "../../../services/server";
 import type { SplitEditorProps } from "./SplitEditor";
-import SvgSplitEditor from "./SvgSplitEditor";
+import SvgSplitEditor, { themeCurrentColor } from "./SvgSplitEditor";
 
 // react-zoom-pan-pinch measures its boxes, which happy-dom cannot do. This fake keeps the parts the
 // controls drive: `zoomIn`/`zoomOut` add their step to the current scale and clamp it to the given
@@ -153,6 +153,113 @@ describe("SvgSplitEditor", () => {
         expect(controls().zoomOut.disabled).toBe(false);
 
         unmount();
+        container.remove();
+    });
+
+    it("gives the picture a style for its currentColor only when asked to follow the color scheme", async () => {
+        const style = "<style>svg:root { color: #000; } @media (prefers-color-scheme: dark) { svg:root { color: #ededed; } }</style>";
+        const nested = `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor"><svg><path/></svg></svg>`;
+        expect(themeCurrentColor(nested))
+            .toBe(`<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor">${style}<svg><path/></svg></svg>`);
+        expect(themeCurrentColor("")).toBe("");
+        expect(themeCurrentColor("<svg/>")).toBe("<svg/>");
+
+        const pictureStyles = async (followsColorScheme: boolean) => {
+            const container = document.createElement("div");
+            document.body.appendChild(container);
+            await act(async () => {
+                render(<SvgSplitEditor {...svgSplitEditorProps(SVG_MARKUP)} followsColorScheme={followsColorScheme} />, container);
+            });
+            await vi.waitFor(() => expect(container.querySelector(".render-container svg")).not.toBeNull());
+            const count = container.querySelectorAll(".render-container svg > style").length;
+            act(() => render(null, container));
+            container.remove();
+            return count;
+        };
+        expect(await pictureStyles(false)).toBe(0);
+        expect(await pictureStyles(true)).toBe(1);
+    });
+
+    it("lets the note type draw into the preview, once it shows, and saves what it drew", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const drawn: string[] = [];
+        const renderPreview = (element: HTMLElement, content: string) => {
+            drawn.push(content.split("\n")[0]);
+            const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            picture.setAttribute("data-source", content.split("\n")[0]);
+            element.replaceChildren(picture);
+        };
+        const mountWith = async (labels: Record<string, string>) => {
+            const container = document.createElement("div");
+            document.body.appendChild(container);
+            const props = { ...svgSplitEditorProps(SVG_MARKUP, labels), renderSvg: undefined, renderPreview };
+            await act(async () => render(<SvgSplitEditor {...props} />, container));
+            return { container, props };
+        };
+
+        const { container } = await mountWith({});
+        await vi.waitFor(() => expect(container.querySelector(".render-container svg[data-source='gantt']")).not.toBeNull());
+        await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith(
+            "notes/note1/attachments?matchBy=title",
+            expect.objectContaining({ content: expect.stringContaining(`data-source="gantt"`) })
+        ));
+
+        // The picture is the element that was drawn, so a change made to it stays through a render.
+        const picture = container.querySelector(".render-container svg");
+        picture?.setAttribute("data-marked", "");
+        await act(async () => container.querySelector<HTMLButtonElement>(".svg-preview-controls button:last-child")?.click());
+        expect(container.querySelector(".render-container svg")).toBe(picture);
+        expect(picture?.hasAttribute("data-marked")).toBe(true);
+
+        await act(async () => editor.loadContent?.("flowchart LR"));
+        await vi.waitFor(() => expect(container.querySelector("svg[data-source='flowchart LR']")).not.toBeNull());
+        act(() => render(null, container));
+        container.remove();
+
+        // In source mode the preview is hidden, so the content waits for it to show.
+        drawn.length = 0;
+        const hidden = await mountWith({ displayMode: "source" });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(drawn).toEqual([]);
+        hidden.props.note.getLabelValue = () => "split";
+        await act(async () => render(<SvgSplitEditor {...hidden.props} note={{ ...hidden.props.note } as typeof hidden.props.note} />, hidden.container));
+        await vi.waitFor(() => expect(drawn).toEqual([ "gantt" ]));
+        act(() => render(null, hidden.container));
+        hidden.container.remove();
+    });
+
+    it("draws one content at a time, skipping the content that a newer one replaced while it waited", async () => {
+        vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const started: string[] = [];
+        const finishers: (() => void)[] = [];
+        const renderPreview = (element: HTMLElement, content: string) => new Promise<void>((resolve) => {
+            const source = content.split("\n")[0];
+            started.push(source);
+            finishers.push(() => {
+                const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                picture.setAttribute("data-source", source);
+                element.replaceChildren(picture);
+                resolve();
+            });
+        });
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        const props = { ...svgSplitEditorProps(SVG_MARKUP), renderSvg: undefined, renderPreview };
+        await act(async () => render(<SvgSplitEditor {...props} />, container));
+        await vi.waitFor(() => expect(started).toEqual([ "gantt" ]));
+
+        // Not awaited: the render that `loadContent` starts ends only once its draw has finished.
+        act(() => void editor.loadContent?.("B"));
+        act(() => void editor.loadContent?.("C"));
+        // The newest draw that started finishes first.
+        for (let finish = finishers.pop(); finish; finish = finishers.pop()) {
+            await act(async () => finish());
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+
+        expect(started).toEqual([ "gantt", "C" ]);
+        expect(container.querySelector(".render-container svg")?.getAttribute("data-source")).toBe("C");
+        act(() => render(null, container));
         container.remove();
     });
 

@@ -1,4 +1,5 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
+import type { ComponentChildren } from "preact";
 import {
     useCallback, useContext, useDebugValue, useEffect, useLayoutEffect, useRef, useState
 } from "preact/hooks";
@@ -9,6 +10,7 @@ import type { NoteContextDataMap } from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import type { ViewScope } from "../../../services/link";
 import options from "../../../services/options";
+import { isPluginNoteTypeReadOnlyCapable } from "../../../services/plugins";
 import protected_session_holder from "../../../services/protected_session_holder";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import type { ReactWrappedWidget } from "../../basic_widget";
@@ -206,7 +208,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
  * Synchronous effective read-only state for widgets that honor the `#readOnly` label
  * (mermaid, canvas, mind map, spreadsheet). Combines the label with the temporary
  * "enable editing" toggle (driven by `readOnlyTemporarilyDisabled`) so clicking the
- * read-only badge unlocks the widget.
+ * read-only badge unlocks the widget. A plugin note honours the label only where its manifest
+ * marks the note type `readOnly`, as it shows no badge otherwise.
  */
 export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext: NoteContext | undefined) {
     const [ readOnlyLabel ] = useNoteLabelBoolean(note, "readOnly");
@@ -222,6 +225,7 @@ export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext
         }
     });
 
+    if (note?.type === "plugin" && !isPluginNoteTypeReadOnlyCapable(note.mime)) return false;
     return readOnlyLabel && !tempDisabled;
 }
 
@@ -373,6 +377,32 @@ export function useSetContextData<K extends keyof NoteContextDataMap>(
             noteContext.clearContextData(key);
         };
     }, [noteContext, key, value]);
+}
+
+/**
+ * Publishes toolbar actions for the note shown in `noteContext`, which `NoteActionsCustom` renders
+ * with its own. Several publishers can coexist, each under its own `id`.
+ *
+ * @param actions what to render, or a falsy value to publish nothing. Memoize it: a new value is published again.
+ */
+export function usePublishedNoteActions(
+    noteContext: NoteContext | null | undefined,
+    id: string,
+    actions: ComponentChildren
+) {
+    useEffect(() => {
+        if (!noteContext || !actions) return;
+
+        noteContext.setContextData("noteActions", { ...noteContext.getContextData("noteActions"), [id]: actions });
+        return () => {
+            const others = Object.entries(noteContext.getContextData("noteActions") ?? {}).filter(([ key ]) => key !== id);
+            if (others.length > 0) {
+                noteContext.setContextData("noteActions", Object.fromEntries(others));
+            } else {
+                noteContext.clearContextData("noteActions");
+            }
+        };
+    }, [ noteContext, id, actions ]);
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { CKTextEditor, TriliumVim } from "@triliumnext/ckeditor5";
 import type CodeMirror from "@triliumnext/codemirror";
+import type { ComponentChildren } from "preact";
 
 import type FNote from "../entities/fnote.js";
 import froca from "../services/froca.js";
@@ -10,6 +11,7 @@ import {
 import options from "../services/options.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
+import { isPluginNoteTypeReadOnlyCapable } from "../services/plugins.js";
 import { shouldRedirectPinnedNavigation } from "../services/tab_pinning.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
@@ -76,6 +78,11 @@ export type PdfSectionData<T> =
     | ({ status: "ready"; loadToken: string } & T);
 
 export interface NoteContextDataMap {
+    /**
+     * The toolbar actions of the widgets that show the note, by publisher. `NoteActionsCustom`
+     * renders them; `usePublishedNoteActions()` publishes them.
+     */
+    noteActions: Record<string, ComponentChildren>;
     toc: HeadingContext;
     /** Published by the type widget of a document whose outline comes from its ToC cache. */
     tocDocument: TocDocumentState;
@@ -453,7 +460,8 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         const isPdf = this.note.type === "file" && this.note.mime === "application/pdf";
         const isReadOnlyCapableCollection = this.note.type === "book"
             && READ_ONLY_CAPABLE_VIEW_TYPES.includes(this.note.getLabelValue("viewType") ?? "");
-        if (!isPdf && !isReadOnlyCapableCollection
+        const isReadOnlyCapablePlugin = this.note.type === "plugin" && isPluginNoteTypeReadOnlyCapable(this.note.mime);
+        if (!isPdf && !isReadOnlyCapableCollection && !isReadOnlyCapablePlugin
                 && !READ_ONLY_CAPABLE_TYPES.includes(this.note.type)) {
             return false;
         }

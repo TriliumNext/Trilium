@@ -1,0 +1,309 @@
+/**
+ * @module
+ * What a plugin imports from `@triliumnext/plugin-sdk/ui`: the user interface runtime that Trilium
+ * provides, so that a plugin does not bundle one of its own.
+ *
+ * The plugin build leaves this module out of the bundle and reads it from the running app. Every
+ * export is therefore plugin API: removing or changing one needs a new `PLUGIN_API_VERSION`.
+ *
+ * The Preact exports are real. The members marked `declare` exist only in the client, whose
+ * `plugin_ui.tsx` implements them and fails to compile when one is missing or differs.
+ *
+ * Not re-exported from the commons index, which the backend loads and which must not import Preact.
+ */
+
+import type { ComponentType, FunctionComponent } from "preact";
+
+import type { ScriptFNote } from "./script_api.js";
+
+export {
+    cloneElement, type ComponentChildren, type ComponentType, createContext, createRef, Fragment, h,
+    isValidElement, type JSX, type RefObject, render, toChildArray, type VNode
+} from "preact";
+export {
+    useCallback, useContext, useEffect, useErrorBoundary, useId, useImperativeHandle, useLayoutEffect,
+    useMemo, useReducer, useRef, useState
+} from "preact/hooks";
+
+/**
+ * A component that displays a note. It takes no props and reads the note through {@link useNote}.
+ *
+ * It stays mounted when the user opens another note of the same MIME type, as Trilium's own
+ * editors do, so state that belongs to one note must follow {@link useNote}.
+ */
+export type PluginNoteType = ComponentType;
+
+/**
+ * Draws a note for paper into `job.element`. Printing starts once it returns, or once the
+ * promise that it returns resolves.
+ *
+ * @throws when the note cannot be drawn; the message is shown to the user and nothing is printed.
+ */
+export type PluginNotePrinter = (job: PluginPrintJob) => void | Promise<void>;
+
+/** What a {@link PluginNotePrinter} draws, and where. */
+export interface PluginPrintJob {
+    /**
+     * The element to draw into. It is in the document and as wide as the page, so text can be
+     * measured. Draw content that can be longer than a page as several elements, such as one
+     * `<svg>` per line of music, so that a page break falls between two of them.
+     */
+    element: HTMLElement;
+    note: ScriptFNote;
+    /** The content of the note. */
+    content: string;
+}
+
+/** What the entry script of a plugin exports. */
+export interface PluginModule {
+    /** The note types named in the manifest, by MIME type. */
+    noteTypes?: Record<string, PluginNoteType>;
+    /**
+     * How the note types that the manifest marks `printable` are drawn for paper, by MIME type.
+     * A printable note type without an entry prints the picture that it saves of the note, as
+     * `SvgSplitEditor` does, which is a single picture that a page break can cut.
+     */
+    print?: Record<string, PluginNotePrinter>;
+}
+
+/** The note that the calling note type component displays. */
+export declare function useNote(): ScriptFNote;
+
+/**
+ * Whether the theme of the app is light or dark at the moment. The component renders again when
+ * the user changes the theme, and when the system changes it for a theme that follows the system.
+ */
+export declare function useColorScheme(): "light" | "dark";
+
+/**
+ * The language that Trilium displays, as a BCP 47 tag such as `de`, `zh-CN` or `pt-BR`. A change
+ * of language reloads the app, so it does not change while a component is mounted.
+ */
+export declare function useLanguage(): string;
+
+/** How a note type that draws its own editor loads the content of the note and saves it. */
+export interface NoteContentEditor {
+    /**
+     * Shows `content` in the editor: the content of the note once it loads, then each version
+     * that is saved elsewhere, such as by another device or a restored revision. Content that the
+     * editor saved itself is not passed back.
+     */
+    onContentChange(content: string): void;
+    /**
+     * Reads what to save, some time after {@link NoteContentHandle.scheduleSave} and before the
+     * note closes.
+     *
+     * @returns the content, or `undefined` when the editor has nothing to save yet.
+     */
+    getContent(): NoteContentToSave | undefined | Promise<NoteContentToSave | undefined>;
+}
+
+/** What {@link NoteContentEditor.getContent} saves. */
+export interface NoteContentToSave {
+    /** The content of the note. */
+    content: string;
+    /**
+     * The picture of the note as SVG markup, which Trilium shows where the note is previewed:
+     * note lists, tooltips, included notes and shared pages.
+     */
+    preview?: string;
+}
+
+/** What {@link useNoteContent} returns. */
+export interface NoteContentHandle {
+    /** Saves the content after a short delay, which a change made during it extends. */
+    scheduleSave(): void;
+    /**
+     * Whether the note is read-only, by its `#readOnly` label. {@link scheduleSave} does nothing
+     * then, and the editor should not accept changes.
+     */
+    readOnly: boolean;
+}
+
+/**
+ * Loads the content of the note into an editor that the note type draws itself, and saves it
+ * with the save indicator, the conflict handling and the save on leaving of Trilium's own editors.
+ */
+export declare function useNoteContent(editor: NoteContentEditor): NoteContentHandle;
+
+/** The picture that the note saved of itself, as {@link NoteContentToSave.preview} or `SvgSplitEditor` saves it. */
+export interface NotePreview {
+    /**
+     * - `checking`: not known yet.
+     * - `missing`: the note has no picture, as a note that was never edited.
+     * - `saved`: the note has one, at {@link url}.
+     */
+    status: "checking" | "missing" | "saved";
+    /** The address of the picture while it is saved. It changes each time the picture does. */
+    url?: string;
+}
+
+/**
+ * The picture that the note saved of itself, which a note type can show where it cannot run its
+ * editor. The component renders again when the picture changes, such as by a save on another device.
+ */
+export declare function useNotePreview(): NotePreview;
+
+export interface ImageViewerProps {
+    /** The address of the image, such as {@link NotePreview.url}. */
+    src: string;
+    /** What the image shows, for assistive technology. */
+    alt?: string;
+}
+
+/**
+ * Shows an image fitted to its container, which the user can zoom and pan with the wheel, a
+ * pinch, the keyboard or the zoom buttons over it. It is the viewer of image notes, and fills
+ * its container.
+ */
+export declare const ImageViewer: FunctionComponent<ImageViewerProps>;
+
+/** A resource that the manifest of the plugin declares, on this device. */
+export interface PluginResource {
+    /**
+     * - `checking`: not known yet.
+     * - `unsupported`: this app cannot download resources, as when it runs in a browser without a server.
+     * - `missing`: not downloaded.
+     * - `installed`: downloaded, and its files are at {@link url}.
+     */
+    status: "checking" | "unsupported" | "missing" | "installed";
+    /**
+     * The root of the archive while it is installed, ending in `/`. The file `a/b.js` of the
+     * archive is at `url + "a/b.js"`, on the origin of the app.
+     */
+    url?: string;
+    /** The size of the download, in bytes. */
+    size: number;
+    /**
+     * Asks the user to download the resource, and shows the download.
+     *
+     * @returns whether the resource is installed once the dialog closes.
+     */
+    download(): Promise<boolean>;
+}
+
+/**
+ * The resource of the given ID from the `resources` of the manifest. The component renders again
+ * when its status changes.
+ *
+ * @throws when the manifest declares no such resource.
+ */
+export declare function useResource(id: string): PluginResource;
+
+export interface SvgSplitEditorProps {
+    /**
+     * Draws the content of the note. Called again each time the content changes.
+     *
+     * @returns the picture as SVG markup.
+     * @throws when the content cannot be drawn; the message is shown to the user.
+     */
+    renderSvg?(content: string): string | Promise<string>;
+    /**
+     * Draws the content of the note into `element`, as one `<svg>` element with a `viewBox` and
+     * no fixed size, in place of {@link renderSvg}. Use it when the note type changes the picture
+     * after drawing it, as the elements it draws are the ones on screen: to mark the note of a
+     * tune that is playing, or to react to a click. Trilium reads the saved picture from
+     * `element`.
+     *
+     * It is called only while the preview is shown, so it can measure text. `element` keeps what
+     * the last call drew.
+     *
+     * @throws when the content cannot be drawn; the message is shown to the user.
+     */
+    renderPreview?(element: HTMLElement, content: string): void | Promise<void>;
+    /** The text an empty editor shows. */
+    placeholder?: string;
+    /**
+     * Set this for a picture drawn in `currentColor`. Where the picture is shown as an image (a
+     * note list, a tooltip, an exported file) that color is then black in a light theme and
+     * near-white in a dark one, instead of always black.
+     */
+    followsColorScheme?: boolean;
+    /** Content offered under an empty note, each as a button that writes it to the note. */
+    samples?: NoteSample[];
+    /**
+     * Colors the source in the editor. Pass the same object on every render, such as a constant
+     * of the module.
+     */
+    highlight?: SyntaxTokenizer<any>;
+    /** Buttons shown over the picture, before the zoom buttons. */
+    previewActions?: PreviewAction[];
+}
+
+/** A button over the preview of a note. */
+export interface PreviewAction {
+    /** A Boxicons class without the `bx ` prefix, for example `bx-play`. */
+    icon: string;
+    /** What the button does, shown on hover. It also identifies the button, so each one needs its own. */
+    title: string;
+    onClick(): void;
+    /** Shows the button as switched on. */
+    active?: boolean;
+    disabled?: boolean;
+}
+
+/**
+ * Splits the source into tokens for syntax highlighting, one line at a time. This is the stream
+ * parser of CodeMirror, which the editor runs.
+ */
+export interface SyntaxTokenizer<State = unknown> {
+    /** The state at the start of the document. It must hold only plain values, as the editor copies it. */
+    startState?(): State;
+    /**
+     * Reads one token from `stream`, which must advance, and returns how to color it.
+     *
+     * @returns one or more of the names in {@link SyntaxTokenStyle} separated by spaces, or `null` for plain text.
+     */
+    token(stream: SyntaxTokenStream, state: State): string | null;
+}
+
+/** How a token is colored. The theme of the editor decides the color of each name. */
+export type SyntaxTokenStyle = "comment" | "string" | "string-2" | "number" | "keyword" | "atom" | "variable"
+    | "variable-2" | "def" | "type" | "builtin" | "operator" | "bracket" | "punctuation" | "meta" | "tag"
+    | "attribute" | "property" | "qualifier" | "header" | "link" | "quote" | "error";
+
+/** The line that a {@link SyntaxTokenizer} reads, with a position that moves forward through it. */
+export interface SyntaxTokenStream {
+    /** The whole line. */
+    string: string;
+    /** The position in the line. */
+    pos: number;
+    /** Whether the position is at the start of the line. */
+    sol(): boolean;
+    /** Whether the position is at the end of the line. */
+    eol(): boolean;
+    /** The next character, without moving past it. */
+    peek(): string | undefined;
+    /** Moves past the next character and returns it. */
+    next(): string | void;
+    /** Moves past the next character if it matches. */
+    eat(match: string | RegExp | ((char: string) => boolean)): string | void;
+    /** Moves past every next character that matches, and says whether there was one. */
+    eatWhile(match: string | RegExp | ((char: string) => boolean)): boolean;
+    /** Moves past whitespace, and says whether there was any. */
+    eatSpace(): boolean;
+    /** Moves to the end of the line. */
+    skipToEnd(): void;
+    /**
+     * Matches the text at the position, and moves past it unless `consume` is `false`. A regular
+     * expression must start with `^`.
+     */
+    match(pattern: string | RegExp, consume?: boolean, caseInsensitive?: boolean): boolean | RegExpMatchArray | null;
+    /** The text of the token read so far. */
+    current(): string;
+}
+
+/** Content that the user can start a note from. */
+export interface NoteSample {
+    /** The text of the button. */
+    name: string;
+    /** What the note contains once the user picks the sample. */
+    content: string;
+}
+
+/**
+ * Displays the note as text that is drawn as a picture, such as a diagram or sheet music: the
+ * source in the code editor next to the picture, which the user can zoom and pan. It saves the
+ * note as the user types.
+ */
+export declare const SvgSplitEditor: FunctionComponent<SvgSplitEditorProps>;

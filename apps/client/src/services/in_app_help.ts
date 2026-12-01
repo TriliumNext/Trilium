@@ -21,7 +21,8 @@ export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
     text: null,
     webView: null,
     spreadsheet: null,
-    llmChat: null
+    llmChat: null,
+    plugin: null
 };
 
 export const byBookType: Record<ViewTypeOptions, string | null> = {
