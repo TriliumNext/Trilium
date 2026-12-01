@@ -1,4 +1,5 @@
 import optionsApiRoute from "./api/options";
+import pluginOptionsApiRoute from "./api/plugin_options";
 import treeApiRoute from "./api/tree";
 import keysApiRoute from "./api/keys";
 import notesApiRoute from "./api/notes";
@@ -406,6 +407,8 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
     apiRoute(PST, "/api/script/run/:noteId", scriptRoute.run);
     apiRoute(GET, "/api/script/startup", scriptRoute.getStartupBundles);
     apiRoute(GET, "/api/plugins", getInstalledPlugins);
+    apiRoute(GET, "/api/plugins/:pluginId/options", pluginOptionsApiRoute.getOptions);
+    apiRoute(PUT, "/api/plugins/:pluginId/options/:scope/:key", pluginOptionsApiRoute.setOption);
     apiRoute(GET, "/api/script/widgets", scriptRoute.getWidgetBundles);
     apiRoute(PST, "/api/script/bundle/:noteId", scriptRoute.getBundle);
     apiRoute(GET, "/api/script/relation/:noteId/:relationName", scriptRoute.getRelationBundles);

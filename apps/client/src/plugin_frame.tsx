@@ -323,10 +323,14 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     return <div className="tn-split-preview" ref={elementRef} />;
 }
 
+function usePluginOptions(): ui.PluginOptions {
+    throw new Error("A sandboxed plugin cannot read or write its options yet.");
+}
+
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 const frameUi: typeof ui = {
     ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
-    SvgSplitEditor, Button
+    usePluginOptions, SvgSplitEditor, Button
 };
 
 const BASE_STYLES = `

@@ -1,6 +1,8 @@
 import { toLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
+import type { PluginOptionScope, PluginOptionValues } from "@triliumnext/commons";
 import { getPluginResourceId, isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import { parsePluginOptionName } from "@triliumnext/commons/src/lib/plugin_options.js";
 import type CodeMirror from "@triliumnext/codemirror";
 import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
@@ -88,6 +90,51 @@ function useResource(id: string): ui.PluginResource {
             return installed;
         }
     }), [ status, key, manifest.id, id, resource, managerId, check ]);
+}
+
+function usePluginOptions(scope: PluginOptionScope): ui.PluginOptions {
+    const { note } = useTypeWidgetProps();
+    const pluginId = getPluginManifestOfMime(note.mime)?.id;
+    if (!pluginId) {
+        throw new Error("No installed plugin displays this note.");
+    }
+    const [ values, setValues ] = useState<Record<string, string>>();
+
+    const load = useCallback(async () => {
+        const options = await server.get<PluginOptionValues>(`plugins/${pluginId}/options`);
+        setValues(options[scope]);
+    }, [ pluginId, scope ]);
+    useEffect(() => {
+        setValues(undefined);
+        void load();
+    }, [ load ]);
+    // Another tab or device wrote an option of this scope.
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getPluginOptionNames().some((name) => {
+            const option = parsePluginOptionName(name);
+            return option?.pluginId === pluginId && option.scope === scope;
+        })) {
+            void load();
+        }
+    });
+
+    return useMemo(() => ({
+        status: values ? "ready" : "loading",
+        values: values ?? {},
+        async set(key: string, value: string) {
+            const path = `plugins/${pluginId}/options/${scope}/${encodeURIComponent(key)}`;
+            await server.put(path, { value });
+            setValues((current) => {
+                const next = { ...current };
+                if (value) {
+                    next[key] = value;
+                } else {
+                    delete next[key];
+                }
+                return next;
+            });
+        }
+    }), [ values, pluginId, scope ]);
 }
 
 /**
@@ -212,5 +259,5 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, highli
 /** The module that plugins import as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 export const pluginUi: typeof ui = {
     ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
-    SvgSplitEditor, Button
+    usePluginOptions, SvgSplitEditor, Button
 };

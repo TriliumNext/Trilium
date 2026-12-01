@@ -14,8 +14,10 @@
 
 import type { ComponentType, FunctionComponent } from "preact";
 
+import type { PluginOptionScope } from "./plugin_options.js";
 import type { ScriptFNote } from "./script_api.js";
 
+export type { PluginOptionScope } from "./plugin_options.js";
 export {
     cloneElement, type ComponentChildren, type ComponentType, createContext, createRef, Fragment, h,
     isValidElement, type JSX, type RefObject, render, toChildArray, type VNode
@@ -213,6 +215,28 @@ export interface PluginResource {
  * @throws when the manifest declares no such resource.
  */
 export declare function useResource(id: string): PluginResource;
+
+/** The options of the plugin in one scope, as {@link usePluginOptions} gives them. */
+export interface PluginOptions {
+    /** `loading` until the values arrive. */
+    status: "loading" | "ready";
+    /** The values by key. A key that was never written, or was written empty, is absent. */
+    values: Record<string, string>;
+    /**
+     * Writes `key`, which is 1 to 128 letters, digits, `.`, `_` or `-`. An empty value removes it.
+     *
+     * @throws when the key is invalid, or the plugin's options would hold more than a mebibyte.
+     */
+    set(key: string, value: string): Promise<void>;
+}
+
+/**
+ * The options of the plugin: settings that Trilium keeps for it, `synced` across the devices of
+ * the user or `local` to this one. They are never part of an export or a shared page, and no
+ * other plugin reads them. The component renders again when a value changes, also from another
+ * device.
+ */
+export declare function usePluginOptions(scope: PluginOptionScope): PluginOptions;
 
 export interface SvgSplitEditorProps {
     /**
