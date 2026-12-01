@@ -2636,7 +2636,9 @@
     "toggle-on": "Защитить заметку"
   },
   "note-map": {
-    "button-link-map": "Карта связей",
+    "button-link-map_one": "Карта связей",
+    "button-link-map_few": "",
+    "button-link-map_many": "",
     "button-tree-map": "Карта дерева"
   },
   "database_integrity_check": {
