@@ -96,6 +96,29 @@ describe("plugins", () => {
         expect(iconOf("text/x-with-icon")).toBe("tn-icon bx bx-star");
     });
 
+    it("skips a note under the plugins that is no loadable plugin, and lists none without the plugins note", async () => {
+        const api = CoreApiTester.build();
+        const listedIds = async () => (await api.get<InstalledPlugin[]>("/api/plugins")).body.map((plugin) => plugin.manifest.id);
+        await getContext().init(() => installPlugin(buildPackage({ ...MANIFEST, id: "typed_files" }, { "index.js": "", "data.unknown-type": "x", "assets/": "" })));
+        // A directory of the archive is no file, so it is no attachment.
+        const files = becca.getNoteOrThrow("_plugin_typed_files").getAttachments();
+        expect(Object.fromEntries(files.map((file) => [ file.title, file.mime ]))).toEqual({
+            "index.js": "text/javascript", "data.unknown-type": "application/octet-stream"
+        });
+
+        // A manifest without the entry script it names, as a sync that has not brought it yet leaves.
+        getContext().init(() => noteService.createNewNote({
+            parentNoteId: "_plugins", noteId: "_plugin_no_script", title: "No script", type: "code", mime: "application/json",
+            content: JSON.stringify({ ...MANIFEST, id: "no_script" })
+        }));
+        expect(await listedIds()).toContain("typed_files");
+        expect(await listedIds()).not.toContain("no_script");
+
+        vi.spyOn(becca, "getNote").mockReturnValue(null);
+        expect(await listedIds()).toEqual([]);
+        expect(getPluginNoteTypeIcon("text/x-with-icon")).toBeUndefined();
+    });
+
     it("rejects a package without a valid manifest or entry script", async () => {
         const install = (zip: Uint8Array) => getContext().init(() => installPlugin(zip));
 

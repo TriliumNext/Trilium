@@ -49,6 +49,18 @@ describe("etapi/plugins", () => {
         expect(reloadFrontend).toHaveBeenCalledTimes(1);
     });
 
+    it("answers with a server error when installing fails for another reason", async () => {
+        vi.spyOn(ws, "reloadFrontend").mockImplementation(() => {
+            throw new Error("The clients cannot be reached.");
+        });
+        const manifest = { id: "failing_plugin", name: "Failing plugin", version: "1.0.0", apiVersion: 1 };
+        const pluginPackage = zipSync({ "manifest.json": strToU8(JSON.stringify(manifest)), "index.js": strToU8("") });
+
+        const response = await install(pluginPackage, "?reload=true").expect(500);
+        expect(response.body.code).not.toBe("INVALID_PLUGIN_PACKAGE");
+        vi.restoreAllMocks();
+    });
+
     it("rejects a missing or invalid package", async () => {
         const empty = await install(new Uint8Array()).expect(400);
         expect(empty.body.code).toBe("PLUGIN_PACKAGE_REQUIRED");
