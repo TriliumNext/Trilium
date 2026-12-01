@@ -57,3 +57,30 @@ test("a diagram saved elsewhere replaces the one shown", async ({ trilium, reque
     await expect(canvas.getByText("After")).toBeVisible();
     await expect(canvas.getByText("Before")).toHaveCount(0);
 });
+
+test("switching to another diagram keeps the editor and saves each diagram to its own note", async ({ trilium, page }) => {
+    const first = await trilium.createNote({ content: diagram("First note") });
+    const second = await trilium.createNote({ content: diagram("Second note") });
+    await trilium.openNote(first);
+    const editor = trilium.note.locator("iframe").contentFrame().locator("body");
+    const canvas = editor.locator(".geDiagramContainer");
+    await expect(canvas.getByText("First note")).toBeVisible({ timeout: 45_000 });
+    // A mark on the document of the editor, which a reload would lose.
+    await editor.evaluate((body) => body.setAttribute("data-loaded-once", ""));
+
+    // Through the tree, as the user switches notes in a tab.
+    await trilium.treeNote(second).click();
+    await expect(canvas.getByText("Second note")).toBeVisible();
+    await expect(canvas.getByText("First note")).toHaveCount(0);
+    await expect(editor).toHaveAttribute("data-loaded-once", "");
+
+    await canvas.click({ position: { x: 600, y: 400 } });
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("Delete");
+    await expect.poll(() => trilium.savedContent(second), { timeout: 15_000 }).not.toContain("Second note");
+
+    await trilium.treeNote(first).click();
+    await expect(canvas.getByText("First note")).toBeVisible();
+    await expect(editor).toHaveAttribute("data-loaded-once", "");
+    expect(await trilium.savedContent(first)).toBe(diagram("First note"));
+});
