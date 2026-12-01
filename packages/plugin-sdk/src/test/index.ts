@@ -88,6 +88,22 @@ export class Trilium {
         await expect(this.note.locator(".note-detail-plugin.visible")).toBeVisible({ timeout: 60_000 });
     }
 
+    /** Gives a note a label, such as `readOnly`. */
+    async addLabel({ noteId }: CreatedNote, name: string, value = "") {
+        const response = await this.request.post("/etapi/attributes", {
+            data: { noteId, type: "label", name, value }
+        });
+        expect(response.status(), await response.text()).toBe(201);
+    }
+
+    /**
+     * The badge of a read-only note, next to its title. A click makes the note editable for the
+     * view, and the badge then reads that it is temporarily editable.
+     */
+    get readOnlyBadge() {
+        return this.page.locator(".note-split:not(.hidden-ext) .title-row").locator(".read-only-badge, .temporarily-editable-badge");
+    }
+
     /** The icon of the open note, next to its title. Its class is the icon of the note. */
     get noteIcon() {
         return this.page.locator(".note-split:not(.hidden-ext) .title-row .note-icon");

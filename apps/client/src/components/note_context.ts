@@ -50,7 +50,8 @@ const READ_ONLY_CAPABLE_TYPES: string[] = [
     "spreadsheet",
     "noteMap",
     "relationMap",
-    "render"
+    "render",
+    "plugin"
 ];
 
 /**

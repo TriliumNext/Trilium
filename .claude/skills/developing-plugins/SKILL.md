@@ -178,6 +178,9 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   be async; `preview` is SVG markup saved as `NOTE_TYPE_IMAGE_ATTACHMENTS.plugin` in the same
   save, so the note gets the preview that `SvgSplitEditor` would give it. It returns
   `{ scheduleSave(), readOnly }`; `scheduleSave()` does nothing on a read-only note.
+  `readOnly` follows `#readOnly` and the badge that unlocks the note for the view: `plugin` is in
+  `READ_ONLY_CAPABLE_TYPES` (`note_context.ts`), without which the note is read-only with no
+  badge to unlock it. Auto read-only by size does not apply to plugin notes.
 - The draw.io sample loads with `{ action: "load", xml, autosave: 1, readOnly }` (again on a
   change from elsewhere, and when `readOnly` changes) and keeps the XML of each `autosave`
   message as the content. The picture comes from `{ action: "export", format: "svg", asText:
@@ -391,6 +394,8 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
   - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
     `savedPicture()` (polls the image route until the picture is saved).
   - `savedContent()` reads the content through ETAPI, for a spec of saving.
+  - `addLabel()` gives a note a label through ETAPI; `readOnlyBadge` is the read-only or
+    temporarily-editable badge by the title.
   - Printing: `openPrintMenuItem()`, `openPrintPage()` (sets the viewport to the printable
     width of the paper and waits for `window._noteReady`; throws on a print error), `printout`,
     `countPrintedPages()` (prints to PDF) and `countPagesWithoutCuts(blocks)`.

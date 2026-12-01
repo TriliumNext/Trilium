@@ -109,6 +109,24 @@ describe("NoteContext read-only capability", () => {
         expect(await noteContext.isReadOnly()).toBe(true);
     });
 
+    it("makes a plugin note read-only by its label alone, and editable for the view once enabled", async () => {
+        options.load({ autoReadonlySizeCode: 1 });
+        const large = buildNote({ title: "Diagram", type: "plugin", mime: "application/vnd.jgraph.mxfile", content: "<mxfile/>" });
+        noteContext.noteId = large.noteId;
+        expect(await noteContext.isReadOnly()).toBe(false);
+
+        const locked = buildNote({
+            "title": "Locked diagram", "type": "plugin", "mime": "application/vnd.jgraph.mxfile", "#readOnly": ""
+        });
+        noteContext.noteId = locked.noteId;
+        noteContext.resetViewScope();
+        expect(await noteContext.isReadOnly()).toBe(true);
+
+        const viewScope = noteContext.viewScope;
+        if (viewScope) viewScope.readOnlyTemporarilyDisabled = true;
+        expect(await noteContext.isReadOnly()).toBe(false);
+    });
+
     it("keeps a note whose content cannot be saved read-only, even once editing is enabled", async () => {
         const note = buildNote({ title: "Help page", type: "text" });
         note.isContentWritable = false;
