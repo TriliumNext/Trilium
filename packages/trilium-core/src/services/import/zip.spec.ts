@@ -1463,6 +1463,38 @@ describe("attribute handling on import", () => {
         expect(importedNote.getOwnedLabelValue("run")).toBeNull();
         expect(importedNote.getOwnedLabelValue("harmless")).not.toContain("onerror");
     });
+
+    it("disables a dangerous attribute whose name only reads as one after sanitization", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost2",
+                title: "Disguised Attr Host",
+                type: "code",
+                mime: "application/javascript;env=frontend",
+                dataFileName: "Disguised Attr Host.js",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "ru&#110;", value: "frontendStartup" },
+                    { type: "label", name: "r<x>un", value: "mobileStartup" },
+                    { type: "label", name: "wid<!-- -->get", value: "" },
+                    { type: "relation", name: "render&#78;ote", value: "safeAttrHost2" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Disguised Attr Host.js": "api.showMessage('x');" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-disguised", { textImportedAsText: true, safeImport: true });
+        const attributes = importedNote.getOwnedAttributes().map((a) => `${a.type}:${a.name}=${a.value}`).sort();
+
+        expect(attributes).toEqual([
+            "label:disabled:run=frontendStartup",
+            "label:disabled:run=mobileStartup",
+            "label:disabled:widget=",
+            `relation:disabled:renderNote=${importedNote.noteId}`
+        ]);
+    });
 }, 60_000);
 
 describe("link and image rewriting on import", () => {
