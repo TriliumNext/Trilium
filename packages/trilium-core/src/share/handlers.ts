@@ -80,7 +80,8 @@ export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareR
     try {
         shacaLoader.ensureLoad();
 
-        return route.handle(req);
+        const canRead = (note: SNote) => hasCredentialAccess(note, req);
+        return shaca.withContentReader(canRead, () => route.handle(req));
     } catch (e: unknown) {
         if (e instanceof ShareReplyError) {
             return e.reply;

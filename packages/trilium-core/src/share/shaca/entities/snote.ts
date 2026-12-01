@@ -93,7 +93,16 @@ class SNote extends AbstractShacaEntity {
         return this.getVisibleChildNotes().length > 0;
     }
 
+    /** The note's content, empty when `shaca.canReadContent()` refuses the note. */
     getContent(silentNotFoundError = false) {
+        if (!this.shaca.canReadContent(this)) {
+            return this.hasStringContent() ? "" : new Uint8Array();
+        }
+
+        return this.readBlob(silentNotFoundError);
+    }
+
+    protected readBlob(silentNotFoundError: boolean) {
         const row = sql.getRow<Pick<BlobRow, "content">>(/*sql*/`SELECT content FROM blobs WHERE blobId = ?`, [this.blobId]);
 
         if (!row) {
