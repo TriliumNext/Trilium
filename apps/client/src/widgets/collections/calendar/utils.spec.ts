@@ -1,8 +1,12 @@
+import rrulePlugin from "@fullcalendar/rrule";
+import { Calendar } from "fullcalendar";
+import dayGridPlugin from "fullcalendar/daygrid";
 import { describe, expect, it } from "vitest";
 
 import { AttributeRow, BranchRow } from "../../../services/load_results";
 import { buildNote } from "../../../test/easy-froca";
-import { formatDateToLocalISO, formatTimeToLocalISO, getMonthsInDateRange, getTimedDurationMinutes, isAttributeChangeAffecting, isBranchChangeAffecting, offsetDate, parseStartEndDateFromEvent, parseStartEndTimeFromEvent } from "./utils";
+import { buildEvents } from "./event_builder";
+import { formatDateToLocalISO, formatTimeToLocalISO, getMonthsInDateRange, getTimedDurationMinutes, isAttributeChangeAffecting, isBranchChangeAffecting, offsetDate, parseStartEndDateFromEvent, parseStartEndTimeFromEvent, updateEventTitles } from "./utils";
 
 /**
  * A moment built in the machine's own zone, which is what the calendar hands these functions: a
@@ -226,5 +230,34 @@ describe("getTimedDurationMinutes", () => {
     it("has no duration without both times", () => {
         expect(getTimedDurationMinutes({ startDate: "2026-06-05" })).toBeNull();
         expect(getTimedDurationMinutes({ startDate: "2026-06-05", startTime: "09:00" })).toBeNull();
+    });
+});
+
+describe("updateEventTitles", () => {
+    it("renames every occurrence of a recurring event, and only the notes named", async () => {
+        const recurring = buildNote({ title: "Standup", "#startDate": "2026-10-05", "#recurrence": "FREQ=DAILY;COUNT=3" });
+        const single = buildNote({ title: "Dentist", "#startDate": "2026-10-12" });
+        const untouched = buildNote({ title: "Gym", "#startDate": "2026-10-14" });
+        const element = document.createElement("div");
+        document.body.append(element);
+        const calendar = new Calendar(element, {
+            plugins: [ dayGridPlugin, rrulePlugin ],
+            initialView: "dayGridMonth",
+            initialDate: "2026-10-12",
+            events: await buildEvents([ recurring.noteId, single.noteId, untouched.noteId ])
+        });
+        calendar.render();
+        try {
+            recurring.title = "Daily sync";
+            single.title = "Orthodontist";
+            untouched.title = "Swimming";
+            updateEventTitles(calendar, new Set([ recurring.noteId, single.noteId ]));
+
+            const titles = calendar.getEvents().map(({ title }) => title).sort();
+            expect(titles).toEqual([ "Daily sync", "Daily sync", "Daily sync", "Gym", "Orthodontist" ]);
+        } finally {
+            calendar.destroy();
+            element.remove();
+        }
     });
 });
