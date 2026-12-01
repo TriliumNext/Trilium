@@ -271,6 +271,28 @@ describe("Plugin type widget", () => {
         expect(image.dataset.hints).toBe(String(ZOOM_PAN_HINTS.length));
     });
 
+    it("keeps the picture of the note on display when the one of an earlier note arrives late", async () => {
+        let resolveSlow: (attachments: { title: string, blobId: string }[]) => void = () => {};
+        const slow = new Promise<{ title: string, blobId: string }[]>((resolve) => {
+            resolveSlow = resolve;
+        });
+        const first = { noteId: "n1", title: "First", mime: "application/x-one", getAttachments: () => slow };
+        const second = { noteId: "n2", title: "Second", mime: "application/x-one", getAttachments: async () => [] };
+        getPluginNoteType.mockResolvedValue(function NoteType() {
+            const preview = pluginUi.useNotePreview();
+            return <p>{preview.url ?? preview.status}</p>;
+        });
+        const show = (note: object) => act(async () => render(<Plugin {...props(note as Partial<FNote>)} />, container));
+
+        await show(first);
+        await vi.waitFor(() => expect(container.textContent).toBe("checking"));
+        await show(second);
+        await vi.waitFor(() => expect(container.textContent).toBe("missing"));
+
+        await act(async () => resolveSlow([ { title: "plugin-export.svg", blobId: "b1" } ]));
+        expect(container.textContent).toBe("missing");
+    });
+
     it("tells a note type the language of Trilium as a standard language tag", async () => {
         getPluginNoteType.mockResolvedValue(() => <p>{pluginUi.useLanguage()}</p>);
         const shown: string[] = [];

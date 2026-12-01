@@ -7,7 +7,7 @@ import type CodeMirror from "@triliumnext/codemirror";
 import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
 import { lazy, Suspense } from "preact/compat";
-import { useCallback, useContext, useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { useEditorSpacedUpdate } from "../widgets/react/hooks/editor.js";
 import { useTriliumEvent } from "../widgets/react/hooks/events.js";
@@ -114,8 +114,13 @@ function useNotePreview(): ui.NotePreview {
     const { note } = useTypeWidgetProps();
     const [ preview, setPreview ] = useState<ui.NotePreview>({ status: "checking" });
 
+    // The component stays mounted from one note to the next, so the answer for an earlier note,
+    // or an earlier one for this note, can arrive after a later request was made.
+    const latestRequest = useRef(0);
     const refresh = useCallback(async () => {
+        const request = ++latestRequest.current;
         const attachments = await note.getAttachments();
+        if (request !== latestRequest.current) return;
         const picture = attachments.find((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
         setPreview(picture
             ? { status: "saved", url: getNoteImageUrl(note.noteId, note.title, `blobId=${picture.blobId}`) }
