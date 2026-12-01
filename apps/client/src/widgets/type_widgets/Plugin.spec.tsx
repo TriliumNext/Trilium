@@ -1,3 +1,4 @@
+import type { InstalledPlugin } from "@triliumnext/commons";
 import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,11 +66,12 @@ import {
 import server from "../../services/server";
 import { ParentComponent } from "../react/react_utils";
 import Plugin, { Unsupported } from "./Plugin";
+import PluginFrame from "./PluginFrame";
 import type { TypeWidgetProps } from "./type_widget";
 
 // Custom properties as the app declares them. A plugin frame is given all but the ones of the text editor.
 document.head.append(Object.assign(document.createElement("style"), {
-    textContent: "body { --tn-spec-color: red; --ck-spec: 1px; }"
+    textContent: "body { --tn-spec-color: red; --ck-spec: 1px; } .unused { --tn-spec-unset: 1px; } @media all { body { --tn-spec-media: blue; } } @font-face { font-family: spec; }"
 }));
 
 const container = document.createElement("div");
@@ -89,6 +91,33 @@ function Hosted(widgetProps: TypeWidgetProps) {
             <HookCaller />
         </PluginNoteContext.Provider>
     );
+}
+
+/** Renders the plugin note type for a note, as `NoteDetail` does. */
+const widgetHost = new Component();
+function showPlugin(note: object) {
+    return act(async () => render((
+        <ParentComponent.Provider value={widgetHost}>
+            <Plugin {...props({ type: "plugin", getAttachments: async () => [], ...note } as unknown as Partial<FNote>)} />
+        </ParentComponent.Provider>
+    ), container));
+}
+
+/** Loads a frame that a plugin note rendered, and gives what the page posted to it and the port that the frame answers over. */
+async function connectFrame(frame: HTMLIFrameElement) {
+    const pluginWindow = { postMessage: vi.fn() };
+    Object.defineProperty(frame, "contentWindow", { value: [ pluginWindow ], configurable: true });
+    await act(async () => void frame.dispatchEvent(new Event("load")));
+    const [ init, , [ port ] ] = pluginWindow.postMessage.mock.calls[0] as [ Record<string, any>, string, MessagePort[] ];
+    const received: Record<string, any>[] = [];
+    port.onmessage = ({ data }) => received.push(data);
+    const known = (key: string) => received.findLast((message) => message.type === "state" && key in message.state)?.state[key]
+        ?? init.state[key];
+    const sendFromFrame = (message: object) => act(async () => {
+        port.postMessage(message);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    return { init, port, received, known, sendFromFrame };
 }
 
 describe("Plugin type widget", () => {
@@ -219,8 +248,14 @@ describe("Plugin type widget", () => {
         ), container));
         await vi.waitFor(() => expect(container.textContent).toBe("missing"));
 
-        // Saved on another device, which the sync reports.
+        // Saved on another device, which the sync reports. A picture of another note is not read.
         attachments = [ { title: "other.png", blobId: "b0" }, { title: "plugin-export.svg", blobId: "b1" } ];
+        const otherNote = new LoadResults([]);
+        otherNote.addAttachmentRow({ attachmentId: "a2", ownerId: "n2", title: "plugin-export.svg" } as never);
+        await act(async () => {
+            await host.handleEvent("entitiesReloaded", { loadResults: otherNote });
+        });
+        expect(container.textContent).toBe("missing");
         const loadResults = new LoadResults([]);
         loadResults.addAttachmentRow({ attachmentId: "a1", ownerId: "n1", title: "plugin-export.svg" } as never);
         await act(async () => {
@@ -311,7 +346,9 @@ describe("Plugin type widget", () => {
         expect(init).toMatchObject({ type: "init", script: "export const noteTypes = {};", mime });
         expect(init.state).toMatchObject({ note: { noteId: "n1", title: "Flow", type: "plugin", mime }, language: "en", readOnly: false });
         expect(init.state.themeVariables).toContain("--tn-spec-color: red");
+        expect(init.state.themeVariables).toContain("--tn-spec-media: blue");
         expect(init.state.themeVariables).not.toContain("--ck-spec");
+        expect(init.state.themeVariables).not.toContain("--tn-spec-unset");
         await vi.waitFor(() => expect(known("resources")).toEqual({ big_editor: { status: "installed", url: expect.stringMatching(new RegExp(`^${resourceRoot}k1/[\\w-]+/$`)), size: 9 } }));
         await vi.waitFor(() => expect(known("preview")).toEqual({ status: "missing" }));
 
@@ -525,6 +562,143 @@ describe("Plugin type widget", () => {
         expect(container.textContent).toContain("No abcjs");
         logged.mockRestore();
         displayMode.value = null;
+        port.close();
+    });
+
+    it("reports a plugin whose script does not load, and keeps only the script of the plugin on display", async () => {
+        const mime = "application/x-boxed";
+        getPluginOfMime.mockReturnValue(undefined);
+        await showPlugin({ noteId: "n1", mime });
+        expect(container.innerHTML).toBe("");
+        const plugin = () => ({ manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" }) as unknown as InstalledPlugin;
+        expect(() => render(<PluginFrame plugin={plugin()} />, document.createElement("div"))).toThrow("A plugin frame displays a note.");
+
+        for (const [ error, message ] of [ [ new Error("No entry script"), "No entry script" ], [ "plain failure", "plain failure" ] ]) {
+            getPluginOfMime.mockReturnValue(plugin());
+            loadPluginScript.mockRejectedValueOnce(error);
+            await showPlugin({ noteId: "n1", mime });
+            await vi.waitFor(() => expect(container.textContent).toContain(message));
+            expect(container.querySelector("iframe")).toBeNull();
+        }
+
+        // A plugin that is replaced while its script loads leaves no trace, whether it then loads or fails.
+        const late: { resolve(script: string): void, reject(error: Error): void }[] = [];
+        for (const outcome of [ "resolve", "reject" ] as const) {
+            loadPluginScript.mockReturnValueOnce(new Promise((resolve, reject) => late.push({ resolve, reject })));
+            getPluginOfMime.mockReturnValue(plugin());
+            await showPlugin({ noteId: "n1", mime });
+            loadPluginScript.mockResolvedValueOnce("CURRENT");
+            getPluginOfMime.mockReturnValue(plugin());
+            await showPlugin({ noteId: "n1", mime });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            await act(async () => {
+                if (outcome === "resolve") late[0].resolve("LATE");
+                else late[1].reject(new Error("Late failure"));
+            });
+            expect(container.querySelector("iframe")).toBe(frame);
+            expect(frame.getAttribute("srcdoc")).not.toContain("LATE");
+            expect(container.textContent).not.toContain("Late failure");
+        }
+    });
+
+    it("sends the frame the saved picture, and the content that loaded before it connected", async () => {
+        const mime = "application/x-boxed";
+        const plugin = {
+            manifest: { id: "boxed", name: "Boxed", resources: [ { id: "editor", file: "vendor/editor.zip" } ] },
+            entryAttachmentId: "e1"
+        };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        vi.spyOn(server, "getWithSilentErrors").mockResolvedValue({ installed: true, key: "k1" });
+        const get = vi.spyOn(server, "get").mockResolvedValue({ synced: {}, local: {} });
+        vi.spyOn(server, "put").mockRejectedValue("offline");
+        const fetchPicture = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<svg/>"));
+        const withPicture = (blobId: string) => async () => [ { title: "plugin-export.svg", blobId } ];
+
+        await showPlugin({ noteId: "n1", title: "Flow", mime, getAttachments: withPicture("b1") });
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+
+        // Nothing is saved before the frame can be asked, and the content that loaded meanwhile is sent once it connects.
+        const { options } = spacedUpdates.at(-1) ?? expect.unreachable();
+        expect(await options.getData()).toBeUndefined();
+        await act(async () => options.onContentChange("<early/>"));
+        const { init, port, received, known, sendFromFrame } = await connectFrame(frame);
+        await vi.waitFor(() => expect(received).toContainEqual({ type: "content", content: "<early/>" }));
+
+        // A resource of the package is never downloaded, so it has no size to report.
+        expect(init.state.resources.editor.size).toBe(0);
+
+        // The picture is fetched with the session of the page, which the frame does not have.
+        await vi.waitFor(() => expect(known("preview")).toMatchObject({ status: "saved", picture: expect.anything() }));
+        expect(fetchPicture).toHaveBeenCalledWith("api/images/n1/Flow?blobId=b1");
+        fetchPicture.mockResolvedValueOnce(new Response("", { status: 404, statusText: "Not Found" }));
+        await showPlugin({ noteId: "n2", title: "Gone", mime, getAttachments: withPicture("b2") });
+        await vi.waitFor(() => expect(known("preview")).toEqual({ status: "missing" }));
+
+        // A picture that arrives after the note changed is dropped.
+        let deliver: (response: Response) => void = () => {};
+        fetchPicture.mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
+        await showPlugin({ noteId: "n3", title: "Slow", mime, getAttachments: withPicture("b3") });
+        await vi.waitFor(() => expect(fetchPicture).toHaveBeenCalledWith("api/images/n3/Slow?blobId=b3"));
+        await showPlugin({ noteId: "n4", title: "Plain", mime });
+        await vi.waitFor(() => expect(known("note")).toMatchObject({ noteId: "n4" }));
+        await act(async () => deliver(new Response("<svg/>")));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(known("preview")).toEqual({ status: "missing" });
+
+        // A resource of the package is there once the plugin is, with no download dialog; one that
+        // the manifest does not declare is never installed.
+        await sendFromFrame({ type: "download", id: 0, resourceId: "editor" });
+        await sendFromFrame({ type: "download", id: 1, resourceId: "undeclared" });
+        await vi.waitFor(() => expect(received.filter((message) => message.type === "downloaded")).toEqual([
+            { type: "downloaded", id: 0, installed: true },
+            { type: "downloaded", id: 1, installed: false }
+        ]));
+        expect(requireResources).not.toHaveBeenCalled();
+
+        // A scope is read once however often the frame asks, and a write answers with why it failed.
+        await sendFromFrame({ type: "watchOptions", scope: "synced" });
+        await sendFromFrame({ type: "watchOptions", scope: "synced" });
+        await vi.waitFor(() => expect(known("options")).toEqual({ synced: {} }));
+        expect(get.mock.calls.filter(([ url ]) => url === "plugins/boxed/options")).toHaveLength(1);
+        await sendFromFrame({ type: "setOption", id: 2, scope: "synced", key: "ui", value: "min" });
+        await sendFromFrame({ type: "setOption", id: 3, scope: "shared", key: "ui", value: "min" });
+        await vi.waitFor(() => expect(received.filter((message) => message.type === "optionSet")).toEqual([
+            { type: "optionSet", id: 2, error: "offline" },
+            { type: "optionSet", id: 3, error: "No options are read in the scope 'shared'." }
+        ]));
+        port.close();
+    });
+
+    it("draws only the latest picture that the split editor asked for", async () => {
+        const mime = "application/x-sheet";
+        getPluginOfMime.mockReturnValue({
+            manifest: { id: "sheets", name: "Sheets", noteTypes: [ { mime, title: "Sheet", editor: "split" } ] },
+            entryAttachmentId: "e1"
+        });
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        displayMode.value = null;
+        await showPlugin({ noteId: "n1", title: "Tune", mime });
+        const frame = await vi.waitFor(() => container.querySelector<HTMLIFrameElement>(".plugin-frame-stage iframe") ?? expect.unreachable());
+        const editorProps = () => splitEditorProps.at(-1) as Record<string, any>;
+
+        // A draw that a newer one replaces before the frame connects ends with no picture.
+        const replaced = editorProps().renderSvg("X:0") as Promise<string>;
+        const latest = editorProps().renderSvg("X:1") as Promise<string>;
+        expect(await replaced).toBe("");
+        const { port, received, sendFromFrame } = await connectFrame(frame);
+        const draws = () => received.filter((message) => message.type === "draw");
+        await vi.waitFor(() => expect(draws()).toMatchObject([ { content: "X:1" } ]));
+        // The frame answers a draw that it skipped with no picture.
+        await sendFromFrame({ type: "drawn", id: draws()[0].id });
+        expect(await latest).toBe("");
+
+        // Without `followsColorScheme`, the picture is shown as the plugin drew it.
+        const plain = editorProps().renderSvg("X:2") as Promise<string>;
+        await vi.waitFor(() => expect(draws()).toHaveLength(2));
+        await sendFromFrame({ type: "drawn", id: draws()[1].id, picture: "<svg/>" });
+        expect(await plain).toBe("<svg/>");
         port.close();
     });
 

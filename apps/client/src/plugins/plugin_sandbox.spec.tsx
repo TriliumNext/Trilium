@@ -27,6 +27,7 @@ const pluginWindows = new Map<string, { postMessage: ReturnType<typeof vi.fn> }>
 Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
     configurable: true,
     get(this: HTMLIFrameElement) {
+        if (this.title === "windowless") return [];
         let pluginWindow = pluginWindows.get(this.title);
         if (!pluginWindow) {
             pluginWindow = { postMessage: vi.fn() };
@@ -188,6 +189,7 @@ describe("plugin sandbox", () => {
         const rejected = expect(pending).rejects.toThrow("no tokenizer");
         port.postMessage({ type: "failed", message: "The highlight script has no tokenizer as its default export." });
         await rejected;
+        port.postMessage({ type: "failed", message: "Reported again." });
         await expect(highlighter.tokenize("b")).rejects.toThrow("no tokenizer");
         expect(received).toHaveLength(1);
         expect(logged).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("'src/highlight.js' of the plugin 'broken'"), expect.any(Error));
@@ -197,6 +199,22 @@ describe("plugin sandbox", () => {
         loadPluginScript.mockRejectedValue(new Error("The plugin 'unread' has no script 'src/highlight.js'."));
         await expect(getPluginHighlighter("text/x-unread")?.tokenize("a")).rejects.toThrow("no script");
         expect(document.querySelector("body > iframe[title=unread]")).toBeNull();
+
+        // So does a frame whose document did not load the frame of the script.
+        getPluginOfMime.mockReturnValue(pluginOf("windowless", "text/x-windowless", "src/highlight.ts"));
+        loadPluginScript.mockResolvedValue("export default {};");
+        await expect(getPluginHighlighter("text/x-windowless")?.tokenize("a")).rejects.toThrow("did not load");
+
+        // An editor of such a note stays plain, with nothing more reported.
+        const editor = { getText: () => "a", setTokenRanges: vi.fn(), addUpdateListener: vi.fn(() => () => {}) };
+        function Editor() {
+            usePluginHighlighting(editor as unknown as CodeMirror, "text/x-windowless");
+            return null;
+        }
+        await act(async () => render(<Editor />, container));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(editor.setTokenRanges).not.toHaveBeenCalled();
+        expect(logged).toHaveBeenCalledTimes(3);
         logged.mockRestore();
         port.close();
     });

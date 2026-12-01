@@ -72,4 +72,18 @@ describe("tokenize", () => {
         };
         expect(tokenize("ab", lookahead)).toEqual([ { from: 0, to: 1, style: "atom" } ]);
     });
+
+    it("reads nothing past the end of a line, and matches only at the position of the stream", () => {
+        const seen: unknown[] = [];
+        tokenize("ab", {
+            token(stream) {
+                const lookahead = stream.match(/^a/, false);
+                seen.push(stream.match("a", false), stream.pos, stream.match(/b/), Array.isArray(lookahead) && lookahead[0], stream.pos);
+                stream.skipToEnd();
+                seen.push(stream.next(), stream.peek(), stream.eat(() => true), stream.eat(/./), stream.eat("b"));
+                return null;
+            }
+        });
+        expect(seen).toEqual([ true, 0, null, "a", 0, undefined, undefined, undefined, undefined, undefined ]);
+    });
 });

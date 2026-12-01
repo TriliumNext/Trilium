@@ -84,6 +84,12 @@ describe("printing a plugin note", () => {
         await vi.advanceTimersByTimeAsync(60_000);
         await late;
         expect(document.querySelector("iframe.plugin-print-frame")).toBeNull();
+        vi.useRealTimers();
+
+        // A frame whose document did not load the frame of the script.
+        Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", { configurable: true, get: () => [] });
+        await expect(printPluginNote(MIME, "X:1", 720)).rejects.toThrow("did not load");
+        expect(document.querySelector("iframe.plugin-print-frame")).toBeNull();
     });
 });
 
