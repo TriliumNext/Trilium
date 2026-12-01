@@ -1,9 +1,10 @@
 import type { InstalledPlugin } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import { CoreApiTester } from "../test/api_tester";
+import config from "./config.js";
 import { getContext } from "./context.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import { getPlatform } from "./platform.js";
@@ -20,8 +21,35 @@ function buildPackage(manifest: object | null, files: Record<string, string>) {
 const MANIFEST = { id: "spec_plugin", name: "Spec plugin", version: "1.0.0", apiVersion: 1 };
 
 describe("plugins", () => {
+    const originalPluginsEnabled = config.Security.pluginsEnabled;
+
     beforeAll(() => getContext().init(() => hiddenSubtreeService.checkHiddenSubtree()));
-    afterEach(() => vi.restoreAllMocks());
+    beforeEach(() => {
+        config.Security.pluginsEnabled = true;
+    });
+    afterEach(() => {
+        config.Security.pluginsEnabled = originalPluginsEnabled;
+        vi.restoreAllMocks();
+    });
+
+    it("lists, runs and installs nothing unless the config enables plugins", async () => {
+        const api = CoreApiTester.build();
+        const disabledManifest = {
+            ...MANIFEST, id: "disabled_plugin", noteTypes: [ { mime: "text/x-disabled", title: "Disabled", icon: "bx-block" } ]
+        };
+        const install = () => getContext().init(() => installPlugin(buildPackage(disabledManifest, { "index.js": "" })));
+        const listedIds = async () => (await api.get<InstalledPlugin[]>("/api/plugins")).body.map((plugin) => plugin.manifest.id);
+
+        await install();
+        expect(await listedIds()).toContain("disabled_plugin");
+        expect(getPluginNoteTypeIcon("text/x-disabled")).toBe("bx bx-block");
+
+        config.Security.pluginsEnabled = false;
+        expect(await listedIds()).toEqual([]);
+        expect(getPluginNoteTypeIcon("text/x-disabled")).toBeUndefined();
+        await expect(install()).rejects.toThrow("Plugins are disabled");
+        expect(becca.getNote("_plugin_disabled_plugin")).not.toBeNull();
+    });
 
     it("installs a package as a note, lists it and replaces it on reinstall", async () => {
         const api = CoreApiTester.build();

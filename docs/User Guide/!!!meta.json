@@ -10655,6 +10655,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "L62QA7B2XPUT",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "L62QA7B2XPUT"
+                            ],
+                            "title": "Plugins",
+                            "notePosition": 300,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "plugins",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-plug",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Plugins.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "HAIOFBoYIIdO",
                             "notePath": [
                                 "pOsGYCXsbNQG",

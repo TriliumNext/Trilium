@@ -1,8 +1,8 @@
-import { becca, ws } from "@triliumnext/core";
+import { becca, getConfig, ws } from "@triliumnext/core";
 import { Application } from "express";
 import { strToU8, zipSync } from "fflate";
 import supertest from "supertest";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import config from "../../src/services/config.js";
 import { login } from "./utils.js";
@@ -11,6 +11,7 @@ let app: Application;
 let token: string;
 
 const USER = "etapi";
+const originalPluginsEnabled = getConfig().Security.pluginsEnabled;
 
 describe("etapi/plugins", () => {
     beforeAll(async () => {
@@ -18,6 +19,12 @@ describe("etapi/plugins", () => {
         const buildApp = (await (import("../../src/app.js"))).default;
         app = await buildApp();
         token = await login(app);
+    });
+    beforeEach(() => {
+        getConfig().Security.pluginsEnabled = true;
+    });
+    afterAll(() => {
+        getConfig().Security.pluginsEnabled = originalPluginsEnabled;
     });
 
     function install(body: Uint8Array, query = "") {
@@ -48,5 +55,14 @@ describe("etapi/plugins", () => {
 
         const invalid = await install(zipSync({ "index.js": strToU8("") })).expect(400);
         expect(invalid.body.code).toBe("INVALID_PLUGIN_PACKAGE");
+    });
+
+    it("refuses a package while the config leaves plugins disabled", async () => {
+        getConfig().Security.pluginsEnabled = false;
+        const manifest = { id: "refused_plugin", name: "Refused plugin", version: "1.0.0", apiVersion: 1 };
+
+        const refused = await install(zipSync({ "manifest.json": strToU8(JSON.stringify(manifest)), "index.js": strToU8("") })).expect(403);
+        expect(refused.body.code).toBe("PLUGINS_DISABLED");
+        expect(becca.getNote("_plugin_refused_plugin")).toBeNull();
     });
 });

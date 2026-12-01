@@ -28,11 +28,20 @@ one of the pieces below over adding a new one.
 ## Decisions that are settled
 
 - **A plugin is frontend only.** It has no backend code.
-- **Plugin code runs in the page, inside Trilium's own component tree, for good.** A plugin gets
-  the live note and Trilium's components, with the trust of a script note. An iframe sandbox was
-  the earlier plan and was dropped: a real plugin needs the `FNote` and the host editor, and
-  neither can cross a frame. Permissions can therefore only be advisory. A sandbox, if it comes,
-  is a separate and restricted class of plugin.
+- **The first version runs plugin code in the page, and a sandbox replaces it.** A plugin gets
+  the live note and Trilium's components, with the trust of a script note. The plan is to run a
+  plugin in a sandboxed iframe (opaque origin, network limited by CSP from the manifest) that
+  loads Trilium's own components, built for the frame as the share theme builds them, with
+  access to the one note it displays through messages. The API therefore is unstable: prefer
+  hooks and props that are data, and do not add a member that only works in the host's realm.
+- **Plugins are inert unless the config enables them.** `[Security] pluginsEnabled` in
+  `config.ini` (or `TRILIUM_SECURITY_PLUGINS_ENABLED`) is `false` by default. Without it
+  `arePluginsEnabled()` is `false`: `getInstalledPlugins()` lists none, `installPlugin()` throws
+  a `ForbiddenError` (403 `PLUGINS_DISABLED` over ETAPI) and `getPluginNoteTypeIcon()` returns
+  nothing. Every reader of the plugin notes goes through one of those three; a new one must too.
+  The flag is `CoreConfig.Security.pluginsEnabled`; standalone and mobile have no `config.ini`
+  and hard-code it to `false` in `toCoreConfig()`. The dev and test instance of the SDK sets
+  the environment variable.
 - **A note type is a component, and there is one way to write one.** Do not add a second kind of
   note type (a `mount()` callback and a `renderSvg()` callback both existed and were removed).
   A plugin that needs more gets a new hook or component in the UI runtime.
@@ -473,6 +482,10 @@ inlines it. The link ties the repository to that relative path until the SDK is 
   and the next run failed on a busy port.
 - **`_plugins` exists only after `checkHiddenSubtree()`.** A core spec that installs a plugin
   calls it in `beforeAll`.
+- **A spec that installs or lists a plugin enables plugins first.** The spec setups start core
+  without a config, so the flag is `false`: set `pluginsEnabled` on core's config (`config` from
+  `./config.js` in core, `getConfig()` in a server spec, as the server's own `config` object is
+  not the one core reads there) and put the old value back afterwards.
 - **Do not kill dev servers by pattern.** `pkill -f` and `pgrep -f` match the shell that runs
   them, and the user often has a dev instance of their own running. Use a port of your own
   (`TRILIUM_PORT`) for a test run and let `timeout` end it.
@@ -504,10 +517,17 @@ the plugin system against a real instance.
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
-- **Permissions.** Not implemented, and advisory at best: a manifest could name what the plugin
-  uses, shown at install, but nothing can enforce it for code that runs in the page.
+- **The sandbox.** See "Decisions that are settled". Until it exists, nothing limits what a
+  plugin does, which is why plugins are disabled by default.
+- **Permissions.** Not implemented. They become enforceable with the sandbox (network hosts in
+  the manifest, applied as the CSP of the frame); for code that runs in the page they could only
+  be advisory.
+- **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
+  flag is read from `config.ini` and the environment only.
 - **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.
 - **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
   `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or
   URL for the schema.
-- **User Guide and changelog.** Nothing is documented for users yet.
+- **User Guide and changelog.** `Advanced Usage/Plugins.md` covers enabling plugins, what they
+  can reach and the planned sandbox, and must follow any change to those. Writing a plugin is
+  not documented for users, and there is no changelog entry yet.

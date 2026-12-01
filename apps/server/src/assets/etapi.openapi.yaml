@@ -1200,7 +1200,7 @@ paths:
     /plugins:
         post:
             summary: Install a plugin
-            description: Installs a plugin package (a `.triliumplugin` file), replacing an installed plugin of the same ID.
+            description: Installs a plugin package (a `.triliumplugin` file), replacing an installed plugin of the same ID. Plugins are experimental, and the instance refuses the package unless `[Security] pluginsEnabled` is set in its `config.ini`.
             tags: [Application]
             operationId: installPlugin
             parameters:
@@ -1225,6 +1225,12 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 type: object
+                "403":
+                    description: plugins are disabled on this instance
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
                 default:
                     description: unexpected error
                     content:

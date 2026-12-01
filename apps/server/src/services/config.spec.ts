@@ -441,6 +441,7 @@ corsAllowOrigin=https://ini-cors.com
             expect(config.Security.backendScriptingEnabled).toBe(false);
             expect(config.Security.sqlConsoleEnabled).toBe(false);
             expect(config.Security.allowLanAccess).toBe(false);
+            expect(config.Security.pluginsEnabled).toBe(false);
         });
     });
 });

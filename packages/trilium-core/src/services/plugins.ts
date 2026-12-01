@@ -3,7 +3,8 @@ import {
 } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
-import { ValidationError } from "../errors";
+import { ForbiddenError, ValidationError } from "../errors";
+import config from "./config.js";
 import mimeService from "./import/mime.js";
 import noteService from "./notes.js";
 import { getPlatform } from "./platform.js";
@@ -21,6 +22,13 @@ export const PLUGINS_NOTE_ID = "_plugins";
  * every other file of the package as an attachment.
  */
 export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
+    if (!arePluginsEnabled()) {
+        throw new ForbiddenError(
+            "Plugins are disabled. Set [Security] pluginsEnabled=true in config.ini or "
+            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable. WARNING: Plugins are not sandboxed and have full access to your notes."
+        );
+    }
+
     const files = new Map<string, Uint8Array>();
     await getZipProvider().readZipFile(zip, async (entry, readContent) => {
         if (!entry.fileName.endsWith("/")) {
@@ -63,9 +71,20 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     return manifest;
 }
 
-/** Lists the installed plugins, leaving out a note that is not a loadable plugin. Safe mode lists none. */
+/**
+ * Whether the instance runs plugins, which `[Security] pluginsEnabled` of `config.ini` decides.
+ * Without it the plugin notes stay in the database and sync, but nothing lists, runs or installs one.
+ */
+export function arePluginsEnabled() {
+    return config.Security.pluginsEnabled;
+}
+
+/**
+ * Lists the installed plugins, leaving out a note that is not a loadable plugin. Safe mode lists
+ * none, and neither does an instance where {@link arePluginsEnabled} is `false`.
+ */
 export function getInstalledPlugins(): InstalledPlugin[] {
-    if (getPlatform().getEnv("TRILIUM_SAFE_MODE")) {
+    if (!arePluginsEnabled() || getPlatform().getEnv("TRILIUM_SAFE_MODE")) {
         return [];
     }
 
@@ -92,6 +111,10 @@ export function getInstalledPlugins(): InstalledPlugin[] {
  * so the manifests are parsed once and again only after a plugin is installed or changed.
  */
 export function getPluginNoteTypeIcon(mime: string) {
+    if (!arePluginsEnabled()) {
+        return undefined;
+    }
+
     const pluginNotes = becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? [];
     const version = pluginNotes.map((note) => `${note.noteId}:${note.blobId}`).join(",");
     if (noteTypeIcons?.version !== version) {

@@ -1,4 +1,4 @@
-import { installPlugin, ValidationError, ws } from "@triliumnext/core";
+import { ForbiddenError, installPlugin, ValidationError, ws } from "@triliumnext/core";
 import type { Router } from "express";
 
 import eu from "./etapi_utils.js";
@@ -17,6 +17,8 @@ function register(router: Router) {
         }).catch((e) => {
             if (e instanceof ValidationError) {
                 eu.sendError(res, 400, "INVALID_PLUGIN_PACKAGE", e.message);
+            } else if (e instanceof ForbiddenError) {
+                eu.sendError(res, 403, "PLUGINS_DISABLED", e.message);
             } else {
                 next(e);
             }

@@ -23,6 +23,7 @@ export interface CoreConfig {
         backendScriptingEnabled: boolean;
         sqlConsoleEnabled: boolean;
         allowLanAccess: boolean;
+        pluginsEnabled: boolean;
     };
 }
 
@@ -39,7 +40,8 @@ const EMPTY_CONFIG: CoreConfig = {
     Security: {
         backendScriptingEnabled: false,
         sqlConsoleEnabled: false,
-        allowLanAccess: false
+        allowLanAccess: false,
+        pluginsEnabled: false
     }
 };
 
