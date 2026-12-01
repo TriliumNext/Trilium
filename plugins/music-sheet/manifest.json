@@ -15,5 +15,11 @@
             "editor": "split",
             "highlight": "src/highlight.ts"
         }
+    ],
+    "resources": [
+        {
+            "id": "soundfont",
+            "file": "vendor/dist/soundfont.zip"
+        }
     ]
 }

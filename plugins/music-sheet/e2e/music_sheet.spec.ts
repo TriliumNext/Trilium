@@ -62,12 +62,32 @@ test.describe("a music sheet note", () => {
         await expect.poll(() => trilium.previewPicture()).toContain(">Cooley's<");
     });
 
-    test("puts a play button over the sheet, next to the zoom buttons", async ({ trilium }) => {
+    test("plays the tune with the sounds that the plugin ships, from the button next to the zoom buttons", async ({ trilium, page }) => {
+        const sounds: string[] = [];
+        const refused: string[] = [];
+        page.on("requestfinished", (request) => void (request.url().endsWith(".mp3") && sounds.push(request.url())));
+        page.on("requestfailed", (request) => void refused.push(`${request.failure()?.errorText}: ${request.url()}`));
         const note = await trilium.createNote({ content: "X:1\nT:Scale\nK:C\nCDEF GABc|" });
         await trilium.openNote(note);
         await expect(trilium.previewAction("Play")).toBeEnabled();
         await expect(trilium.previewAction("Stop")).toHaveCount(0);
-        // The sound is not checked.
         await expect(trilium.previewControls.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+        // The button is in the page and the synthesizer in the frame of the plugin, which is
+        // allowed to start the sound of a click made in the page. `active` marks a tune that plays,
+        // not one that still loads.
+        await trilium.previewAction("Play").click();
+        await expect(trilium.previewAction("Stop")).toHaveClass(/\bactive\b/);
+        // The eight notes of the scale, each from the server of Trilium and from no other.
+        expect(sounds).toHaveLength(8);
+        const { origin } = new URL(page.url());
+        for (const sound of sounds) {
+            expect(sound).toMatch(/\/acoustic_grand_piano-mp3\/[A-G]b?\d\.mp3$/);
+            expect(new URL(sound).origin).toBe(origin);
+        }
+        expect(refused).toEqual([]);
+
+        await trilium.previewAction("Stop").click();
+        await expect(trilium.previewAction("Play")).toBeEnabled();
     });
 });

@@ -1,12 +1,14 @@
 import type { PluginModule, PluginNotePrinter } from "@triliumnext/plugin-sdk";
-import { SvgSplitEditor, useCallback } from "@triliumnext/plugin-sdk/ui";
+import { SvgSplitEditor, useCallback, useResource } from "@triliumnext/plugin-sdk/ui";
 import { renderAbc, type TuneObject } from "abcjs";
 
 import { usePlayback } from "./playback";
 import { SAMPLES } from "./samples";
 
 function MusicSheet() {
-    const playback = usePlayback();
+    // The sounds come with the plugin. Where Trilium cannot serve them, the tune cannot be played.
+    const soundfont = useResource("soundfont");
+    const playback = usePlayback(soundfont.status === "installed" ? soundfont.url : undefined);
     const { setTune } = playback;
     const renderSvg = useCallback((abc: string) => {
         const { picture, tune } = renderSheet(abc);
@@ -18,7 +20,7 @@ function MusicSheet() {
         <SvgSplitEditor
             renderSvg={renderSvg}
             previewActions={[ playback.state === "stopped"
-                ? { icon: "bx-play", title: "Play", onClick: playback.play }
+                ? { icon: "bx-play", title: "Play", onClick: playback.play, disabled: !playback.canPlay }
                 : { icon: "bx-stop", title: "Stop", onClick: playback.stop, active: playback.state === "playing" }
             ]}
             followsColorScheme
