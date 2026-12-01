@@ -51,15 +51,26 @@ function sendError(res: Response, statusCode: number, code: string, message: str
 
 /** Accepts a request with a valid token, or any request where authentication is turned off. */
 function checkEtapiAuth(req: Request, res: Response, next: NextFunction) {
-    const token = etapiTokenService.getTokenByAuthHeader(req.headers.authorization);
-    if (!token && !noAuthentication) {
+    const access = resolveAccess(req.headers.authorization);
+    if (!access) {
         sendError(res, 401, "NOT_AUTHENTICATED", "Not authenticated");
         return;
     }
 
-    const access: EtapiAccess = { token, permissions: etapiTokenService.getPermissions(token) };
     res.locals.etapiAccess = access;
     next();
+}
+
+/**
+ * The token and the flags of a request with this `Authorization` header, or `null` for a request
+ * that is not authenticated.
+ */
+function resolveAccess(authorization: string | undefined): EtapiAccess | null {
+    const token = etapiTokenService.getTokenByAuthHeader(authorization);
+    if (!token && !noAuthentication) {
+        return null;
+    }
+    return { token, permissions: etapiTokenService.getPermissions(token) };
 }
 
 /** The token and the flags of a request that `checkEtapiAuth` accepted. */
@@ -244,6 +255,7 @@ export default {
     sendError,
     route,
     getAccess,
+    resolveAccess,
     createPermissionError,
     NOT_AUTHENTICATED_ROUTE,
     GENERIC_CODE,

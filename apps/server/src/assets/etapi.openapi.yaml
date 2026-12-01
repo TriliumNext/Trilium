@@ -1161,13 +1161,31 @@ paths:
                 from them: a notification must match each one that is given.
 
                 Every answer has a `version`, which names its content: two answers with the same
-                notifications in the same states have the same version.
+                notifications in the same states have the same version. A request that sends
+                that `version` is answered with 204 while the list has not changed. With `wait`,
+                such a request is held until the list changes, for that many seconds at most: a
+                long poll.
             tags: [Notifications]
             operationId: getNotifications
             parameters:
                 - $ref: "#/components/parameters/NotificationTagFilter"
                 - $ref: "#/components/parameters/NotificationCategoryFilter"
                 - $ref: "#/components/parameters/NotificationStateFilter"
+                - name: version
+                  in: query
+                  required: false
+                  description: the `version` of an earlier answer. While the list has that version, the answer is 204. An empty value counts as none.
+                  schema:
+                      type: string
+                - name: wait
+                  in: query
+                  required: false
+                  description: with `version`, the seconds to wait for another version before answering 204. Keep it below the timeout of a reverse proxy in front of Trilium.
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 60
+                  example: 50
             responses:
                 "200":
                     description: the selected notifications
@@ -1175,8 +1193,21 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/NotificationList"
+                "204":
+                    description: the list still has the given version
                 "400":
                     description: a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "429":
+                    description: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)
+                    headers:
+                        Retry-After:
+                            description: an estimate of the seconds until a place can be free. Another client can take it first.
+                            schema:
+                                type: integer
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -2289,5 +2320,5 @@ components:
                         $ref: "#/components/schemas/Notification"
                 version:
                     type: string
-                    description: Names the content of this answer. Two answers with the same notifications in the same states have the same version.
+                    description: Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change.
                     example: 4Zb1yNqJf0TtQk2mXw8s

@@ -79,6 +79,17 @@ export function syncInRows(rows: PeerRow[]) {
     })));
 }
 
+/** Applies the deletion of a note as a pull does: the note leaves Becca at once. */
+export function syncInDeletedNote(noteId: string) {
+    const row = sql.getRow<Record<string, unknown>>("SELECT * FROM notes WHERE noteId = ?",
+        [ noteId ]);
+    syncIn([ {
+        entityName: "notes",
+        entityId: noteId,
+        row: { ...row, isDeleted: 1, utcDateModified: formatUtcDateTime(Date.now()) }
+    } ]);
+}
+
 /** A token with an ID that only a peer makes, and the header value that names it. */
 export function storePeerToken(etapiTokenId: string, secret: string) {
     const at = formatUtcDateTime(Date.now());

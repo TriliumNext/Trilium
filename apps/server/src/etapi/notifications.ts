@@ -10,11 +10,11 @@ import {
     type TriliumNotification
 } from "@triliumnext/commons";
 import { isReservedName } from "@triliumnext/commons/src/lib/notification_rules.js";
-import { becca, notifications, sql_init as sqlInit, utils } from "@triliumnext/core";
+import { becca, notifications, sql_init as sqlInit } from "@triliumnext/core";
 import { logRouteFailure, refuse } from "@triliumnext/core/src/routes/api/notifications.js";
 import {
-    type FieldCheck, getLinkNoteId, NOTIFICATION_FILTER_CHECKS, NOTIFICATION_INPUT_CHECKS,
-    NOTIFICATION_PATCH_CHECKS, NotificationError
+    checkFilter, type FieldCheck, getLinkNoteId, NOTIFICATION_FILTER_CHECKS,
+    NOTIFICATION_INPUT_CHECKS, NOTIFICATION_PATCH_CHECKS, NotificationError
 } from "@triliumnext/core/src/services/notifications/model.js";
 import {
     getProducerName, isEtapiTokenId, type NotificationProducer
@@ -26,6 +26,9 @@ import config from "../services/config.js";
 import type { EtapiPermission, ValidatorFunc, ValidatorMap } from "./etapi-interface.js";
 import eu from "./etapi_utils.js";
 import mappers from "./mappers.js";
+import NotificationWaits, {
+    getListVersion, sendList, sendUnchanged, toListEntry
+} from "./notification_waits.js";
 import v from "./validators.js";
 
 interface NotificationRouteOptions {
@@ -36,12 +39,6 @@ interface NotificationRouteOptions {
 
 type NotificationHandler<P extends ParamsDictionary> =
     (req: Request<P>, res: Response, nowMs: number) => void;
-
-/** A notification of a list answer: its JSON as the answer writes it, and the hash of that JSON. */
-interface ListEntry {
-    json: string;
-    hash: string;
-}
 
 const READ: NotificationRouteOptions = { permission: "notifications:read" };
 const WRITE: NotificationRouteOptions = { permission: "notifications:write", isStoredWrite: true };
@@ -69,7 +66,10 @@ const CREATE_VALIDATORS = toValidatorMap(NOTIFICATION_INPUT_CHECKS, CREATE_PROPE
 const PATCH_VALIDATORS = toValidatorMap(NOTIFICATION_PATCH_CHECKS, UPDATE_PROPERTIES, {
     state: checkMarkState
 });
-const LIST_VALIDATORS = toValidatorMap(NOTIFICATION_FILTER_CHECKS, FILTER_PARAMETERS, {});
+const LIST_VALIDATORS = toValidatorMap(NOTIFICATION_FILTER_CHECKS, FILTER_PARAMETERS, {
+    version: checkVersion,
+    wait: checkWait
+});
 const SELECTION_VALIDATORS = toValidatorMap(NOTIFICATION_FILTER_CHECKS, FILTER_PARAMETERS, {
     all: checkAll
 });
@@ -92,6 +92,11 @@ const REFUSAL_MESSAGES: Partial<Record<NotificationErrorCode, string>> = {
     "budget": "Too many notifications were raised or changed in the last minute.",
     "daily-budget": "The token raised or changed too many notifications in the last day."
 };
+
+const notificationWaits = new NotificationWaits({
+    getService: () => notifications.getNotificationService(),
+    checkAccess: checkReadAccess
+});
 
 function register(router: Router) {
     notificationRoute(router, "post", "/etapi/notifications", WRITE, raiseNotification);
@@ -130,12 +135,33 @@ function raiseNotification(req: Request, res: Response, nowMs: number) {
     sendNotification(res, outcome === "new" ? 201 : 200, notification);
 }
 
-/** `GET /etapi/notifications`: the view, newest first, as the parameters select it. */
+/**
+ * `GET /etapi/notifications`: the view, newest first, as the parameters select it. A request with
+ * the `version` of the answer gets 204; with `wait`, it waits for another version first.
+ */
 function listNotifications(req: Request, res: Response, nowMs: number) {
-    const filter = checkProperties(req.query, LIST_VALIDATORS);
-    const view = notifications.getNotificationService()
-        .list(filter, { isPublicOnly: true, nowMs });
-    sendList(res, view.map(toListEntry));
+    const { version, wait, ...parameters } = checkProperties(req.query, LIST_VALIDATORS);
+    const filter = checkFilter(parameters);
+    if (typeof version === "string" && typeof wait === "string") {
+        notificationWaits.wait({
+            res,
+            filter,
+            version,
+            waitMs: Number(wait) * 1000,
+            tokenId: eu.getAccess(res).token?.etapiTokenId ?? null,
+            authorization: req.headers.authorization
+        }, nowMs);
+        return;
+    }
+
+    const entries = notifications.getNotificationService()
+        .list(filter, { isPublicOnly: true, nowMs }).map(toListEntry);
+    const current = getListVersion(entries);
+    if (version === current) {
+        sendUnchanged(res);
+    } else {
+        sendList(res, entries, current);
+    }
 }
 
 /** `PATCH /etapi/notifications`: marks the selection as seen or read. */
@@ -372,21 +398,16 @@ function sendNotification(res: Response, status: number, notification: TriliumNo
     }
 }
 
-/** A notification as a list answer writes it, and the hash of that JSON. */
-function toListEntry(notification: TriliumNotification): ListEntry {
-    const json = JSON.stringify(mappers.mapNotificationToPojo(notification));
-    return { json, hash: utils.hashedBlobId(json) };
-}
-
 /**
- * Answers with a list and its `version`, the hash of the hashes of its notifications in their
- * order. The version changes whenever the answer does, and for nothing else.
+ * The refusal of a waiting request whose token was deleted or lost the read flag, or `null` while
+ * it can read the list.
  */
-function sendList(res: Response, entries: ListEntry[]) {
-    const version = utils.hashedBlobId(entries.map(({ hash }) => hash).join(""));
-    const notificationsJson = entries.map(({ json }) => json).join(",");
-    res.set("Cache-Control", "no-store").type("json")
-        .send(`{"notifications":[${notificationsJson}],"version":"${version}"}`);
+function checkReadAccess(authorization: string | undefined) {
+    const access = eu.resolveAccess(authorization);
+    if (!access) {
+        return new eu.EtapiError(401, "NOT_AUTHENTICATED", "Not authenticated");
+    }
+    return access.permissions.has(READ.permission) ? null : eu.createPermissionError();
 }
 
 /**
@@ -443,6 +464,18 @@ function checkMarkState(state: unknown) {
 /** `all` of a request for many: `true` selects every notification. */
 function checkAll(all: unknown) {
     return all === "true" || all === "false" ? undefined : "is neither true nor false";
+}
+
+/** `version` of the list: the version of an earlier answer, or an empty text for none. */
+function checkVersion(version: unknown) {
+    return typeof version === "string" ? undefined : WRONG_VALUE;
+}
+
+/** `wait` of the list: whole seconds, from 1 to 60. */
+function checkWait(wait: unknown) {
+    const isSeconds = typeof wait === "string" && /^\d+$/.test(wait)
+        && Number(wait) >= 1 && Number(wait) <= 60;
+    return isSeconds ? undefined : "is not a whole number of seconds from 1 to 60";
 }
 
 export default {
