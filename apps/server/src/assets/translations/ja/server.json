@@ -78,7 +78,9 @@
     "show-note-map": "右ペインにノートマップを表示",
     "focus-collection-properties": "コレクションの表示タイプセレクターにフォーカスを移動",
     "focus-formatting-toolbar": "固定の書式設定ツールバーとエディター間でフォーカスを移動",
-    "peek-left-pane": "コンテンツの上に浮かぶ一時的なパネルとしてノートツリーを表示する"
+    "peek-left-pane": "コンテンツの上に浮かぶ一時的なパネルとしてノートツリーを表示する",
+    "move-tab-left": "アクティブなタブを 1 つ左に移動",
+    "move-tab-right": "アクティブなタブを 1 つ右に移動"
   },
   "keyboard_action_names": {
     "back-in-note-history": "ノートの履歴を戻る",
@@ -189,7 +191,9 @@
     "show-note-info": "ノート情報を表示",
     "show-note-paths": "ノートパスを表示",
     "toggle-similar-notes": "類似ノートの表示を切り替え",
-    "peek-left-pane": "ツリーペインをピーク表示"
+    "peek-left-pane": "ツリーペインをピーク表示",
+    "move-tab-left": "タブを左に移動",
+    "move-tab-right": "タブを右に移動"
   },
   "login": {
     "title": "ログイン",
