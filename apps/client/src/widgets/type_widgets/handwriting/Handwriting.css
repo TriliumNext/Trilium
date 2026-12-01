@@ -11,6 +11,15 @@
         z-index: 1040;
     }
 
+    .handwriting-surface.light-paper,
+    &:has(> .handwriting-surface.light-paper) .handwriting-text-layer {
+        --main-background-color: white;
+        --main-text-color: black;
+        --main-border-color: #dbdbdb;
+        --note-list-view-content-background: #b1b1b133;
+        color-scheme: light;
+    }
+
     .handwriting-surface {
         position: absolute;
         inset: 0;
@@ -353,5 +362,24 @@
 @keyframes handwriting-lasso-ants {
     to {
         stroke-dashoffset: -10;
+    }
+}
+
+.handwriting-container {
+    .handwriting-technical-info {
+        @media (max-width: 991px) {
+            top: 68px;
+        }
+    }
+
+    &:fullscreen,
+    &.handwriting-page-fullscreen {
+        .handwriting-technical-info {
+            top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+
+            @media (max-width: 991px) {
+                top: calc(68px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+            }
+        }
     }
 }

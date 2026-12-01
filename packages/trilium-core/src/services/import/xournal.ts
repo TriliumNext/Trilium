@@ -378,11 +378,13 @@ function convertPaper(style: string | undefined) {
         case "staves":
             return "ruled";
         case "graph":
-        case "isograph":
             return "grid";
+        case "isograph":
+            return "isometric_grid";
         case "dotted":
-        case "isodotted":
             return "dots";
+        case "isodotted":
+            return "isometric_dots";
         default:
             return "blank";
     }

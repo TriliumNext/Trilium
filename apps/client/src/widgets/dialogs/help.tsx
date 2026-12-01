@@ -47,6 +47,7 @@ export default function HelpDialog() {
                         <KeyboardShortcut commands="closeActiveTab" description={t("help.closeActiveTab")} />
                         <KeyboardShortcut commands="activateNextTab" description={t("help.activateNextTab")} />
                         <KeyboardShortcut commands="activatePreviousTab" description={t("help.activatePreviousTab")} />
+                        <KeyboardShortcut commands={["moveActiveTabLeft", "moveActiveTabRight"]} description={t("help.moveActiveTab")} />
                     </ul>
                 </Card>
 

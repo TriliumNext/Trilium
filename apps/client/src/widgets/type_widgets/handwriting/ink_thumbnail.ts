@@ -15,6 +15,8 @@ const MARGIN = 16;
 const THUMBNAIL_AUTO_COLOR = "#000";
 /** Matches `DRAWING_DARK_FILTER` of the canvas notes, so both pictures darken alike. */
 const DARK_FILTER = "invert(93%) hue-rotate(180deg)";
+/** The class of a layer that {@link DARK_FILTER} turns dark, unique to keep the style scoped. */
+const THEMED_CLASS = "handwriting-themed";
 /**
  * The format of a thumbnail that shows pictures, which a PNG would make several times heavier.
  * WebP keeps the transparency around them, and a browser that cannot write it writes a PNG.
@@ -37,11 +39,26 @@ export interface ThumbnailContent {
     whenImagesLoaded(): Promise<void>;
     /** Returns the picture under the images, such as the first page of a PDF, and where it lies. */
     getBackground?(): { picture: Picture, rect: { x: number, y: number, width: number, height: number } } | undefined;
+    /** Whether the note is drawn in light colors in a dark theme too, which leaves every layer as it is. */
+    isLightPaper?(): boolean;
     /**
      * Returns the text of the text boxes, as it is laid out now. With `within`, only the boxes
      * that can reach into it are asked for.
      */
     getTexts?(within?: Bounds): MeasuredTextBox[];
+}
+
+/**
+ * A canvas of the thumbnail. The pictures of the images lie on a layer of their own, which keeps
+ * its colors in a dark theme, between the PDF page under them and the ink over them.
+ */
+interface ThumbnailLayer {
+    canvas: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    /** Whether a dark theme shows the layer with {@link DARK_FILTER}. */
+    themed: boolean;
+    /** Whether the layer holds a picture, and not only ink. */
+    hasPictures: boolean;
 }
 
 /** A picture of a thumbnail, and the version of the thumbnail that it shows. */
@@ -58,8 +75,10 @@ export interface ThumbnailExport {
  */
 export default class InkThumbnail {
 
-    private canvas: HTMLCanvasElement | undefined;
-    private ctx: CanvasRenderingContext2D | undefined;
+    /** The layers of the picture, from the bottom up: the last one holds the ink. */
+    private layers: ThumbnailLayer[] = [];
+    /** The canvases of the layers, kept from one drawing to the next. */
+    private canvases: HTMLCanvasElement[] = [];
     private layout: InkLayout = "pages";
     /** The part of the world that the canvas shows, or `undefined` while there are no strokes. */
     private area: Bounds | undefined;
@@ -71,8 +90,6 @@ export default class InkThumbnail {
     private savedVersion = 0;
     /** Counts the documents loaded, so that an export can tell it outlived its own. */
     private loads = 0;
-    /** Whether the canvas holds the picture of an image, and not only ink. */
-    private hasPictures = false;
 
     constructor(private content: ThumbnailContent) {}
 
@@ -104,14 +121,15 @@ export default class InkThumbnail {
     add(stroke: Stroke) {
         if (!this.shows(stroke.bounds)) return;
         this.version++;
-        if (this.isStale || !this.ctx || !this.area) {
+        const inkLayer = this.layers.at(-1);
+        if (this.isStale || !inkLayer || !this.area) {
             this.isStale = true;
         } else if (this.layout === "infinite" && !contains(this.area, stroke.bounds)) {
             this.isStale = true;
         } else if (this.texts.some((text) => intersects(text.bounds, stroke.bounds))) {
             this.isStale = true;
         } else {
-            fillStroke(this.ctx, stroke);
+            fillStroke(inkLayer.ctx, stroke);
         }
     }
 
@@ -135,17 +153,21 @@ export default class InkThumbnail {
             if (loads !== this.loads) return undefined;
             this.redraw();
         }
-        const { canvas, area } = this;
-        if (!canvas || !area || !canvas.width || !canvas.height) {
+        const { layers, area } = this;
+        const width = layers[0]?.canvas.width ?? 0;
+        const height = layers[0]?.canvas.height ?? 0;
+        if (!area || !width || !height) {
             return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>`, version };
         }
 
-        const png = await toDataUrl(canvas, this.hasPictures ? PICTURE_TYPE : "image/png");
+        const urls = await Promise.all(layers.map(({ canvas, hasPictures }) =>
+            toDataUrl(canvas, hasPictures ? PICTURE_TYPE : "image/png")));
         if (loads !== this.loads) return undefined;
-        const { width, height } = canvas;
+        const images = layers.map(({ themed }, index) =>
+            `<image ${themed ? `class="${THEMED_CLASS}" ` : ""}href="${urls[index]}" width="${width}" height="${height}"/>`);
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
-            + `<style>@media (prefers-color-scheme: dark) { svg { filter: ${DARK_FILTER}; } }</style>`
-            + `<image href="${png}" width="${width}" height="${height}"/></svg>`;
+            + `<style>@media (prefers-color-scheme: dark) { .${THEMED_CLASS} { filter: ${DARK_FILTER}; } }</style>`
+            + `${images.join("")}</svg>`;
         return { svg, version };
     }
 
@@ -166,43 +188,55 @@ export default class InkThumbnail {
         const area = firstSheet ?? getContentArea([ ...this.content.getAll(), ...images, ...texts ]);
         this.area = area;
         this.texts = [];
-        if (!area) {
-            if (this.canvas) this.canvas.width = this.canvas.height = 0;
-            return;
-        }
+        this.layers = [];
+        if (!area) return;
 
-        const areaWidth = area.maxX - area.minX;
-        const areaHeight = area.maxY - area.minY;
-        const scale = Math.min(1, MAX_WIDTH / areaWidth, MAX_HEIGHT / areaHeight);
-        this.canvas ??= document.createElement("canvas");
-        // Setting the size clears the canvas and its transform.
-        this.canvas.width = Math.ceil(areaWidth * scale);
-        this.canvas.height = Math.ceil(areaHeight * scale);
-        this.ctx ??= this.canvas.getContext("2d") ?? undefined;
-        const ctx = this.ctx;
-        if (!ctx) return;
-
-        ctx.setTransform(scale, 0, 0, scale, -area.minX * scale, -area.minY * scale);
-        this.hasPictures = false;
+        const themed = !this.content.isLightPaper?.();
         const background = this.content.getBackground?.();
-        if (background) {
-            const { x, y, width, height } = background.rect;
-            ctx.drawImage(background.picture, x, y, width, height);
-            this.hasPictures = true;
-        }
-        for (const image of images) {
+        const pictures = images.flatMap((image) => {
             const picture = intersects(area, image.bounds) && this.content.getPicture(image);
-            if (!picture) continue;
-            ctx.drawImage(picture, image.x, image.y, image.width, image.height);
-            this.hasPictures = true;
+            return picture ? [ { image, picture } ] : [];
+        });
+        const under = background ? this.addLayer(area, themed) : undefined;
+        if (under && background) {
+            const { x, y, width, height } = background.rect;
+            under.ctx.drawImage(background.picture, x, y, width, height);
+            under.hasPictures = true;
         }
+        if (pictures.length) {
+            const layer = this.addLayer(area, false);
+            if (!layer) return;
+            for (const { image, picture } of pictures) {
+                layer.ctx.drawImage(picture, image.x, image.y, image.width, image.height);
+            }
+            layer.hasPictures = true;
+        }
+        const ink = under && !pictures.length ? under : this.addLayer(area, themed);
+        if (!ink) return;
         for (const stroke of this.content.query(area)) {
-            fillStroke(ctx, stroke);
+            fillStroke(ink.ctx, stroke);
         }
         this.texts = texts.filter((text) => intersects(area, text.bounds));
         for (const text of this.texts) {
-            drawTextBox(ctx, text, THUMBNAIL_AUTO_COLOR);
+            drawTextBox(ink.ctx, text, THUMBNAIL_AUTO_COLOR);
         }
+    }
+
+    /** Adds a layer over the others, cleared and scaled to show `area`. */
+    private addLayer(area: Bounds, themed: boolean): ThumbnailLayer | undefined {
+        const areaWidth = area.maxX - area.minX;
+        const areaHeight = area.maxY - area.minY;
+        const scale = Math.min(1, MAX_WIDTH / areaWidth, MAX_HEIGHT / areaHeight);
+        const canvas = this.canvases[this.layers.length] ??= document.createElement("canvas");
+        // Setting the size clears the canvas and its transform.
+        canvas.width = Math.ceil(areaWidth * scale);
+        canvas.height = Math.ceil(areaHeight * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return undefined;
+        ctx.setTransform(scale, 0, 0, scale, -area.minX * scale, -area.minY * scale);
+        const layer = { canvas, ctx, themed, hasPictures: false };
+        this.layers.push(layer);
+        return layer;
     }
 }
 

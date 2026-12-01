@@ -6,6 +6,8 @@ import type { InkTextBox } from "./ink_document";
 import TextBoxLayer from "./TextBoxLayer";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+// `TextBoxLayer` preloads the editor without awaiting it, and CKEditor can finish loading after teardown.
+vi.mock("./TextBoxEditor", () => ({ default: () => null }));
 // KaTeX checks for standards mode when it loads, and happy-dom has no `document.compatMode`.
 vi.hoisted(() => {
     Object.defineProperty(document, "compatMode", { value: "CSS1Compat", configurable: true });

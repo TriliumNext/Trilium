@@ -3,7 +3,7 @@
 
 A Note map is a note type which displays a standalone version of the feature of the same name: <a class="reference-link" href="../Advanced%20Usage/Note%20Map%20(Link%20map%2C%20Tree%20map).md">Note Map (Link map, Tree map)</a>. Consult that page for more information on how the note map works and what it displays.
 
-Once created, the note map will display the relations between notes. Only the notes that are part of the parent of the note map will be displayed (including their children).
+Once created, the note map displays its root note in three views: the _Link map_ of the notes linked to it and from it, the _Subtree links_ between the notes of its subtree, and the _Tree map_ of that subtree. It opens on the subtree links.
 
 ## Root note
 
@@ -23,4 +23,7 @@ The note map can be customized using the following <a class="reference-link" hr
 | --- | --- |
 | `#mapIncludeRelation` | Comma-delimited relation names to include from the note map. |
 | `#mapExcludeRelation` | Comma-delimited relation names to exclude from the note map. |
+| `#mapType` | The view the map is drawn in: `rootLinks` for the link map, `link` for the subtree links (the default) or `tree` for the tree map. It is also set by the buttons over the map. |
+| `#mapDepth` | How many links the link map follows away from the root note, from `1` to `5` (`2` by default). It can also be set from the map itself, see <a class="reference-link" href="../Advanced%20Usage/Note%20Map%20(Link%20map%2C%20Tree%20map).md">Note Map (Link map, Tree map)</a>. |
+| `#mapShowAllNotes` | Draws the map however many notes it holds, instead of asking first when there are more than 4,000. |
 | `#mapRootNoteId` | The ID of the note the map roots from, or `hoisted`. See the root note section above for more information. |

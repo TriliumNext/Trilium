@@ -1,6 +1,7 @@
 import {
     _getModelData as getModelData, _getViewData as getViewData, _setModelData as setModelData,
-    BlockQuote, ClassicEditor, Essentials, Heading, LinkEditing, type ModelElement, Paragraph
+    BlockQuote, ClassicEditor, ClipboardPipeline, Essentials, Heading, LinkEditing,
+    type ModelElement, Paragraph
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -62,6 +63,48 @@ describe("ReferenceLink", () => {
 
         expect(getReferenceLinkTitle).not.toHaveBeenCalled();
         expect(findReference(editor)).toBeUndefined();
+    });
+
+    describe("pasted links to notes (#12842)", () => {
+        /** A link of this page as Chromium writes it when copying rendered content. */
+        const absolute = (hash: string) => new URL(hash, document.baseURI).href;
+
+        function paste(html: string) {
+            setModelData(editor.model, "<paragraph>[]</paragraph>");
+            editor.plugins.get(ClipboardPipeline).fire("inputTransformation", {
+                content: editor.data.processor.toView(html),
+                dataTransfer: { getData: () => "", setData: () => {} },
+                method: "paste"
+            });
+            return editor.getData();
+        }
+
+        it("makes the links of this page that Chromium made absolute relative again", () => {
+            expect(paste(`<a href="${absolute("#root/abc?block=x")}">text</a>`))
+                .toBe('<p><a href="#root/abc?block=x">text</a></p>');
+            expect(paste(`<a class="reference-link" href="${absolute("#root/p/abc")}">T</a>`))
+                .toBe('<p><a class="reference-link" href="#root/p/abc">Some title</a></p>');
+        });
+
+        it("keeps the links of other pages and other anchors", () => {
+            for (const href of [
+                "https://example.com/#root/abc",
+                "https://example.com/docs#root",
+                absolute("#rootcause"),
+                absolute("#heading"),
+                "#root/abc"
+            ]) {
+                const escaped = href.replaceAll("&", "&amp;");
+                expect(paste(`<a href="${escaped}">text</a>`))
+                    .toBe(`<p><a href="${escaped}">text</a></p>`);
+            }
+        });
+
+        it("keeps an anchor without an address and one whose address is not a URL", () => {
+            expect(paste(`<a name="top">text</a>`)).toBe("<p>text</p>");
+            expect(paste(`<a href="http://[bad#root/abc">text</a>`))
+                .toBe(`<p><a href="http://[bad#root/abc">text</a></p>`);
+        });
     });
 
     describe("anchored insertion during the title fetch (#10663)", () => {

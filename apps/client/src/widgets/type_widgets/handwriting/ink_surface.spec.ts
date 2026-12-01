@@ -206,6 +206,26 @@ describe("ink surface input", () => {
         expect(JSON.parse(surface.serialize()).objects[0]).toEqual(first);
     });
 
+    it("leaves out the samples of a pen that is not touching the screen", () => {
+        const sample = (y: number, x: number, pressure: number) => new PointerEvent("pointermove", {
+            pointerId: 1, pointerType: "pen", clientX: x, clientY: y, buttons: pressure ? 1 : 0, pressure
+        });
+        pointer("pointerdown", "pen", 1, 100);
+        const move = new PointerEvent("pointermove", {
+            pointerId: 1, pointerType: "pen", clientX: 50, clientY: 120, button: 0, buttons: 1, pressure: 0.5, bubbles: true
+        });
+        const coalesced = [ sample(110, 80, 0), sample(110, 50, 0.6), sample(120, 50, 0.5) ];
+        Object.assign(move, { getCoalescedEvents: () => coalesced });
+        container.dispatchEvent(move);
+        pointer("pointermove", "pen", 1, 140);
+        pointer("pointerup", "pen", 1, 140);
+
+        const [ stroke ] = parseInkDocument(surface.serialize()).strokes;
+        expect(stroke.bounds.maxX - stroke.bounds.minX).toBe(2 * stroke.size);
+        const pressures = stroke.points.filter((_, index) => index % 3 === 2).map((pressure) => Math.round(pressure * 10) / 10);
+        expect(pressures).toEqual([ 0.5, 0.6, 0.5, 0.5 ]);
+    });
+
     it("pans with a pen or a mouse while space is held or the pan tool is picked", async () => {
         const strokeCount = () => parseInkDocument(surface.serialize()).strokes.length;
         surface.spacePanning = true;
@@ -634,6 +654,39 @@ describe("ink surface input", () => {
         expect(fills).not.toContain("#004f8b");
     });
 
+    it("draws the note in light colors in a dark theme while its paper is always light", () => {
+        const style = document.createElement("style");
+        style.textContent = `div.dark { color: rgb(240, 240, 240); background-color: rgb(20, 20, 20); }
+            div.dark.light-paper { color: rgb(0, 0, 0); background-color: rgb(255, 255, 255); }`;
+        document.head.append(style);
+        surface.destroy();
+        vi.spyOn(container, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+        container.classList.add("dark");
+        surface = new InkSurface(container, { onChange, onGesture, onStateChange });
+        const stroke = createStroke({
+            tool: "pen", color: "#004f8b", size: 3, simulatePressure: false, points: [ 10, 10, 0.5, 60, 10, 0.5 ], order: 0
+        });
+        fills.length = 0;
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [ stroke ], lightPaper: true });
+        expect(container.classList.contains("light-paper")).toBe(true);
+        expect(fills).toEqual([ "#004f8b" ]);
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ lightPaper: true }));
+
+        fills.length = 0;
+        surface.setLightPaper(false);
+        expect(container.classList.contains("light-paper")).toBe(false);
+        expect(fills).toEqual([ "#74c3ff" ]);
+        expect(JSON.parse(surface.serialize())).not.toHaveProperty("lightPaper");
+        expect(onChange).toHaveBeenCalledOnce();
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ lightPaper: false }));
+
+        surface.setLightPaper(true);
+        expect(JSON.parse(surface.serialize())).toMatchObject({ lightPaper: true });
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [] });
+        expect(container.classList.contains("light-paper")).toBe(false);
+        style.remove();
+    });
+
     it("erases the parts of strokes the eraser covers, in one step to undo", () => {
         const strokes = () => parseInkDocument(surface.serialize()).strokes;
         const drag = (pointerId: number, fromX: number, toX: number) => {
@@ -814,6 +867,13 @@ describe("ink surface input", () => {
             surface.load(parseInkDocument(surface.serialize()));
             expect(hasSelection()).toBe(false);
             expect(loadImage).toHaveBeenCalledOnce();
+
+            // A dark theme shows the picture in its own colors, with no darkened copy made of it.
+            container.style.backgroundColor = "rgb(20, 20, 20)";
+            drawImages.length = 0;
+            surface.refreshTheme();
+            expect(drawImages).toContainEqual([ picture, 40, 70, 320, 160 ]);
+            expect(drawImages).not.toContainEqual([ picture, 0, 0, 300, 150 ]);
         });
 
         it("saves each object with an ID and a time of its own, in drawing order", () => {

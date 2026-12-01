@@ -189,6 +189,7 @@ export { type CoreConfig, initConfig, getConfig } from "./services/config";
 export { default as imageService } from "./services/image";
 export { t } from "i18next";
 export type { RequestProvider, ExecOpts, CookieJar, FetchApiOpts, FetchResourceOpts, FetchedResource } from "./services/request";
+export { RequestStallError, RequestStatusError } from "./services/request";
 export type * from "./meta";
 export type {
     QueryString, QueryValue, Request, RequestHeaders, Response, ResponseLocals

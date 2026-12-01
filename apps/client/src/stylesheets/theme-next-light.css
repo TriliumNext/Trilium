@@ -462,7 +462,8 @@
     --selection-background-color: hsl(var(--custom-color-hue), 100%, 37.5%, 0.16);
 }
 
-.note-book-card.with-hue {
+.note-book-card.with-hue,
+.dashboard-widget.with-hue {
     --card-background-color: hsl(var(--custom-color-hue), 21%, 94%);
     --card-background-hover-color: hsl(var(--custom-color-hue), 21%, 87%);
 }

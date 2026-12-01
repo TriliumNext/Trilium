@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { getFitPadding, getHopDistances, mixColors, rgb2hex, toMapType, usesReaderPreference, withAlpha } from "./utils";
+import {
+    getFitPadding, getHopDistances, isInView, isRootedAtCurrentNote, mixColors, rgb2hex, toMapType, withAlpha
+} from "./utils";
 
 describe("getHopDistances", () => {
     const link = (source: string, target: string) => ({ source, target });
@@ -79,7 +81,8 @@ describe("withAlpha", () => {
 });
 
 describe("toMapType", () => {
-    it("only reads the tree map out of the label, the link map standing for anything else", () => {
+    it("reads the link map and the tree map out of the label, the subtree links standing for anything else", () => {
+        expect(toMapType("rootLinks")).toBe("rootLinks");
         expect(toMapType("tree")).toBe("tree");
         expect(toMapType("link")).toBe("link");
         expect(toMapType("nonsense")).toBe("link");
@@ -88,15 +91,13 @@ describe("toMapType", () => {
     });
 });
 
-describe("usesReaderPreference", () => {
+describe("isRootedAtCurrentNote", () => {
     it("is the connections tab's map and the same map expanded, and no other", () => {
-        // Which of the two maps those draw is the reader's own preference; everywhere else it is the
-        // note's, asked for through its `mapType` label.
-        expect(usesReaderPreference("sidebar")).toBe(true);
-        expect(usesReaderPreference("expanded")).toBe(true);
+        expect(isRootedAtCurrentNote("sidebar")).toBe(true);
+        expect(isRootedAtCurrentNote("expanded")).toBe(true);
 
-        expect(usesReaderPreference("type")).toBe(false);
-        expect(usesReaderPreference("hoisted")).toBe(false);
+        expect(isRootedAtCurrentNote("type")).toBe(false);
+        expect(isRootedAtCurrentNote("hoisted")).toBe(false);
     });
 });
 
@@ -118,5 +119,18 @@ describe("getFitPadding", () => {
         expect(getFitPadding("expanded", 500)).toBe(50);
         expect(getFitPadding("type", 500)).toBe(30);
         expect(getFitPadding("hoisted", 500)).toBe(30);
+    });
+});
+
+describe("isInView", () => {
+    const view = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+
+    it("takes a point in the view, or within the margin around it", () => {
+        expect(isInView(50, 25, view, 0)).toBe(true);
+        expect(isInView(100, 50, view, 0)).toBe(true);
+        expect(isInView(-5, 25, view, 0)).toBe(false);
+        expect(isInView(-5, 25, view, 10)).toBe(true);
+        expect(isInView(50, 61, view, 10)).toBe(false);
+        expect(isInView(111, 25, view, 10)).toBe(false);
     });
 });

@@ -638,6 +638,7 @@ function toHex(color: unknown) {
 
 function convertPaper(pattern: unknown) {
     if (typeof pattern !== "string") return "blank";
+    if (pattern === "isometric_grid" || pattern === "isometric_dots") return pattern;
     if (pattern.includes("grid")) return "grid";
     if (pattern.includes("dots")) return "dots";
     if (pattern.includes("lines")) return "ruled";

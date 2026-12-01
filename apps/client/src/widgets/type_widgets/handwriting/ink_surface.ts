@@ -29,6 +29,8 @@ export type EraserMode = (typeof ERASER_MODES)[number];
 export interface InkSurfaceState {
     zoom: number;
     paper: PaperStyle;
+    /** Whether the note is drawn in light colors in a dark theme too. */
+    lightPaper: boolean;
     layout: InkLayout;
     canUndo: boolean;
     canRedo: boolean;
@@ -204,6 +206,7 @@ export default class InkSurface {
     private extra: Record<string, unknown> | undefined;
     private penErasing = false;
     private paper: PaperStyle = "ruled";
+    private lightPaper = false;
     private layout: InkLayout = "pages";
     private pages = new PageLayout();
     /** Counts the documents loaded, to tell when a PDF opens for a note no longer shown. */
@@ -229,7 +232,7 @@ export default class InkSurface {
     private zoomReportTimer: ReturnType<typeof setTimeout> | undefined;
     private autoColor = "#000";
     private backgroundColor = "#fff";
-    /** Whether the theme's background is dark, in which images are shown dark too. */
+    /** Whether the theme's background is dark, in which the pages of a PDF are shown dark too. */
     private isDark = false;
     /** The color that each ink color is drawn in, in the theme of `isDark`. */
     private inkColors = new Map<string, string>();
@@ -298,7 +301,7 @@ export default class InkSurface {
             redrawBounds: (bounds) => this.redrawBounds(bounds),
             paint: (ctx, strokes, images) => {
                 for (const image of images) {
-                    this.images.drawImage(ctx, image, this.autoColor, this.isDark);
+                    this.images.drawImage(ctx, image, this.autoColor);
                 }
                 for (const stroke of strokes) {
                     this.fillStroke(ctx, stroke);
@@ -328,6 +331,7 @@ export default class InkSurface {
                 await Promise.all([ this.images.whenLoaded(), this.pdf.prepareFirstPage() ]);
             },
             getBackground: () => this.pdf.getFirstPage(),
+            isLightPaper: () => this.lightPaper,
             // The height of a box is not known before it is measured, so one above `within` counts.
             getTexts: (within) => this.options.measureTexts?.(within
                 ? this.texts.filter(({ x, y, width }) => y <= within.maxY && x <= within.maxX && x + width >= within.minX)
@@ -414,6 +418,7 @@ export default class InkSurface {
         this.pages = new PageLayout(doc.sheets);
         this.pdf.retain(this.getPdfs());
         this.paper = doc.paper;
+        this.applyLightPaper(doc.lightPaper ?? false);
         this.layout = doc.layout;
         this.thumbnail.reset(doc.layout);
         this.pageCount = this.countPages();
@@ -446,6 +451,7 @@ export default class InkSurface {
     serialize() {
         return serializeInkDocument({
             paper: this.paper,
+            lightPaper: this.lightPaper,
             layout: this.layout,
             view: this.getCenterView(),
             strokes: this.strokes,
@@ -871,6 +877,21 @@ export default class InkSurface {
         this.paper = paper;
         this.cancelZoomSettle();
         this.redrawAll();
+        this.reportState();
+        this.options.onChange();
+    }
+
+    /**
+     * Draws the note in light colors in a dark theme too, or in the colors of the theme. The
+     * `light-paper` class gives the surface the colors of a light theme, which `redrawAll()` reads.
+     */
+    setLightPaper(lightPaper: boolean) {
+        if (lightPaper === this.lightPaper) return;
+        this.applyLightPaper(lightPaper);
+        this.thumbnail.invalidate();
+        this.cancelZoomSettle();
+        this.redrawAll();
+        this.liveStroke.redraw();
         this.reportState();
         this.options.onChange();
     }
@@ -1483,6 +1504,7 @@ export default class InkSurface {
         this.options.onStateChange({
             zoom: this.zoom,
             paper: this.paper,
+            lightPaper: this.lightPaper,
             layout: this.layout,
             canUndo: this.undoStack.length > 0,
             canRedo: this.redoStack.length > 0,
@@ -1564,6 +1586,11 @@ export default class InkSurface {
 
     private showTiles() {
         this.tiles.show({ scale: this.zoom * this.dpr, tx: this.tx, ty: this.ty });
+    }
+
+    private applyLightPaper(lightPaper: boolean) {
+        this.lightPaper = lightPaper;
+        this.container.classList.toggle("light-paper", lightPaper);
     }
 
     private redrawAll() {
@@ -1648,7 +1675,7 @@ export default class InkSurface {
         };
         this.pdf.draw(ctx, bounds, this.isDark);
         const hides = (image: InkImage) => this.selection.hides(image);
-        this.images.draw(ctx, bounds, this.autoColor, this.isDark, hides);
+        this.images.draw(ctx, bounds, this.autoColor, hides);
         for (const stroke of this.index.query(bounds)) {
             if (!this.selection.hides(stroke)) this.fillStroke(ctx, stroke);
         }

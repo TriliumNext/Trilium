@@ -4,7 +4,8 @@
 }
 
 .note-map-widget {
-    .tn-overlay-control-group {
+    .tn-overlay-control-group,
+    .technical-info {
         z-index: 10;
     }
 
@@ -14,6 +15,20 @@
 
     .note-map-link-distance .slider {
         width: 150px;
+    }
+
+    .note-map-too-many-notes,
+    .note-map-layout-progress {
+        position: absolute;
+        inset: 0;
+        height: auto;
+    }
+
+    .note-map-too-many-notes-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.5em;
     }
 }
 
@@ -57,5 +72,9 @@
 
     .style-resolver-anchor-icon {
         color: var(--note-icon-color, var(--main-background-color));
+    }
+
+    .style-resolver-accent {
+        color: var(--link-color);
     }
 }

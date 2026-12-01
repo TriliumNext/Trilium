@@ -1,8 +1,11 @@
 import "./NoteMap.css";
 
+import {
+    DEFAULT_LINK_MAP_DEPTH, LINK_MAP_DEPTHS, type LinkMapDepth, toLinkMapDepth
+} from "@triliumnext/commons/src/lib/server_api.js";
 import ForceGraph from "force-graph";
 import { RefObject } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
 import type NoteContext from "../../components/note_context";
@@ -13,26 +16,26 @@ import { resolveIconGlyphs, warmIconFonts } from "../../services/icon_glyphs";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
+import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
-import { useNoteLabel } from "../react/hooks/note";
-import { useColorScheme, useTriliumOption } from "../react/hooks/options";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useNote, useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteProperty } from "../react/hooks/note";
+import { useColorScheme } from "../react/hooks/options";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
-import OverlayControlGroup, { OverlayControlButton, ZoomControls } from "../react/OverlayControlGroup";
+import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown, ZoomControls } from "../react/OverlayControlGroup";
 import Slider from "../react/Slider";
+import TechnicalInfo, { type TechnicalFigures, TechnicalInfoToggle, useTechnicalInfoShown } from "../react/TechnicalInfo";
 import { ZOOM_STEP } from "../react/zoom_pan";
 import {
     loadNotesAndRelations, NoteMapLinkObject, NoteMapNodeObject, NotesAndRelationsData
 } from "./data";
-import { MapTypeOverlayButtons } from "./MapTypeSwitcher";
-import { CssData, type MapRendering, setupRendering } from "./rendering";
-import {
-    isRootedAtCurrentNote, MapType, NOTE_MAP_TYPE_OPTION, NoteMapWidgetMode, rgb2hex, toMapType,
-    usesReaderPreference
-} from "./utils";
+import { computeLayout, isLaidOutBeforeShown } from "./layout";
+import { CssData, type MapRendering, type MapStats, setupRendering } from "./rendering";
+import { isRootedAtCurrentNote, MapType, NoteMapWidgetMode, rgb2hex, toMapType } from "./utils";
 
 /** Maximum number of notes to render in the note map before showing a warning. */
-const MAX_NOTES_THRESHOLD = 1_000;
+const MAX_NOTES_THRESHOLD = 4_000;
 
 interface NoteMapProps {
     note: FNote;
@@ -44,14 +47,21 @@ interface NoteMapProps {
     onOpenNote?: (noteId: string) => void;
     /** The note context the map is shown in, which can make a read-only note temporarily editable. */
     noteContext?: NoteContext;
+    /** Hides the depth menu, for a static export, which holds the link map at the saved depth only. */
+    depthFixed?: boolean;
 }
 
-export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext }: NoteMapProps) {
+export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext, depthFixed }: NoteMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const styleResolverRef = useRef<HTMLDivElement>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isRootedAtNote = isRootedAtCurrentNote(widgetMode);
     const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");
+    const [ depth, setDepth ] = useMapDepth(note, isReadOnly, widgetMode === "sidebar" ? 1 : DEFAULT_LINK_MAP_DEPTH);
+    /** The depth the map is loaded with, which only the link map has. */
+    const loadedDepth = mapType === "rootLinks" ? depth : undefined;
+    const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
 
     const graphRef =
         useRef<ForceGraph<NoteMapNodeObject, NoteMapLinkObject> | undefined>(undefined);
@@ -63,24 +73,34 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     const containerSize = useElementSize(parentRef);
     const [ fixNodes, setFixNodes ] = useState(false);
     const [ linkDistance, setLinkDistance ] = useState(40);
+    const linkDistanceRef = useRef(linkDistance);
+    linkDistanceRef.current = linkDistance;
+    /** The link distance the shown map was laid out at. */
+    const laidOutDistanceRef = useRef<number | undefined>(undefined);
     const [ tooManyNotes, setTooManyNotes ] = useState<number | null>(null);
-    const [ bypassLimit, setBypassLimit ] = useState(false);
-    const notesAndRelationsRef = useRef<NotesAndRelationsData | undefined>(undefined);
+    /** How much of a large map is laid out, from 0 to 1, while `computeLayout()` runs before it is shown. */
+    const [ layoutProgress, setLayoutProgress ] = useState<number | null>(null);
+    /** Whether this view ignores the note limit, in place of `#mapShowAllNotes`, set by Show map and on a read-only note. */
+    const [ limitOverride, setLimitOverride ] = useState<boolean>();
+    const [ showAllNotes, setShowAllNotes ] = useNoteLabelBoolean(note, "mapShowAllNotes");
+    const ignoresLimit = limitOverride ?? showAllNotes;
+    /** The data the graph is drawing, and the signal aborted when the graph is discarded. */
+    const [ shownMap, setShownMap ] = useState<{ data: NotesAndRelationsData; signal: AbortSignal }>();
     const renderingRef = useRef<MapRendering | undefined>(undefined);
     const [ canZoomIn, setCanZoomIn ] = useState(true);
     const [ canZoomOut, setCanZoomOut ] = useState(true);
 
+    const parentNoteId = useParentNoteId(note, noteContext);
     const mapRootId = useMemo(() => {
-        if (note.noteId && isRootedAtCurrentNote(widgetMode)) {
+        if (note.noteId && isRootedAtNote) {
             return note.noteId;
         } else if (mapRootIdLabel === "hoisted") {
             return hoisted_note.getHoistedNoteId();
         } else if (mapRootIdLabel) {
             return mapRootIdLabel;
         }
-        return defaultRootNoteId ?? appContext.tabManager.getActiveContext()?.parentNoteId ?? null;
-
-    }, [ note ]);
+        return defaultRootNoteId ?? parentNoteId ?? null;
+    }, [ note, isRootedAtNote, mapRootIdLabel, defaultRootNoteId, parentNoteId ]);
 
     // Build the note graph instance.
     useEffect(() => {
@@ -101,12 +121,13 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
         // Navigating away mid-load must not let the outgoing note's data land on the new graph.
         let disposed = false;
+        const layoutAbort = new AbortController();
         let rendering: MapRendering | undefined;
         const labelValues = (name: string) => note.getLabels(name).map(l => l.value) ?? [];
         const excludeRelations = labelValues("mapExcludeRelation");
         const includeRelations = labelValues("mapIncludeRelation");
         Promise.all([
-            loadNotesAndRelations(mapRootId, excludeRelations, includeRelations, mapType, widgetMode === "sidebar"),
+            loadNotesAndRelations(mapRootId, { excludeRelations, includeRelations, depth: loadedDepth }, mapType),
             // Awaited alongside the notes rather than after them: a canvas asked to draw from a font
             // it does not have yet says nothing and draws tofu, and the map is painted the moment its
             // data lands. Every pack's font, since which of them the map wears is not known until the
@@ -116,7 +137,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             if (disposed || !containerRef.current || !styleResolverRef.current) return;
 
             // Guard against rendering too many notes which would freeze the browser.
-            if (notesAndRelations.nodes.length > MAX_NOTES_THRESHOLD && !bypassLimit) {
+            if (notesAndRelations.nodes.length > MAX_NOTES_THRESHOLD && !ignoresLimit) {
                 setTooManyNotes(notesAndRelations.nodes.length);
                 return;
             }
@@ -127,8 +148,8 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
 
             // Configure rendering properties.
             rendering = setupRendering(graph, {
-                note,
                 mapRootId,
+                mapType,
                 noteIdToSizeMap: notesAndRelations.noteIdToSizeMap,
                 cssData,
                 notesAndRelations,
@@ -163,32 +184,80 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                     link_context_menu.openContextMenu(node.id, e);
                 });
 
-            // Set data
-            graph.graphData(notesAndRelations);
-            notesAndRelationsRef.current = notesAndRelations;
+            const linkDistance = linkDistanceRef.current;
+            const showData = () => {
+                graph.d3Force("link")?.distance(linkDistance);
+                graph.graphData(notesAndRelations);
+                laidOutDistanceRef.current = linkDistance;
+                setShownMap({ data: notesAndRelations, signal: layoutAbort.signal });
+            };
+            if (!isLaidOutBeforeShown(notesAndRelations.nodes.length)) {
+                showData();
+                return;
+            }
+
+            setLayoutProgress(0);
+            void computeLayout(notesAndRelations, {
+                linkDistance,
+                signal: layoutAbort.signal,
+                onProgress: (progress) => setLayoutProgress(roundProgress(progress))
+            }).then((finished) => {
+                if (!finished) return;
+                setLayoutProgress(null);
+                showData();
+                rendering?.frame();
+            });
         });
 
         return () => {
             disposed = true;
+            layoutAbort.abort();
+            setLayoutProgress(null);
             rendering?.teardown();
             renderingRef.current = undefined;
+            setShownMap(undefined);
             // Stops the render loop; without it the discarded graph keeps animating against a
             // detached canvas for the rest of the session.
             graph._destructor();
             container.replaceChildren();
         };
-    }, [ note, mapType, bypassLimit, themeStyle ]);
+    }, [ note, mapRootId, mapType, loadedDepth, ignoresLimit, themeStyle ]);
 
     useEffect(() => {
-        if (!graphRef.current || !notesAndRelationsRef.current) return;
-        graphRef.current.d3Force("link")?.distance(linkDistance);
-        graphRef.current.graphData(notesAndRelationsRef.current);
-    }, [ linkDistance, mapType ]);
+        const graph = graphRef.current;
+        if (!graph || !shownMap || shownMap.signal.aborted || laidOutDistanceRef.current === linkDistance) return;
+        const { data } = shownMap;
+        laidOutDistanceRef.current = linkDistance;
+        graph.d3Force("link")?.distance(linkDistance);
+        if (!isLaidOutBeforeShown(data.nodes.length)) {
+            graph.graphData(data);
+            return;
+        }
 
-    // React to container size
-    useEffect(() => {
+        // The graph does not simulate such a map, so it is laid out again here. The map is redrawn
+        // as the notes move, which shows what the slider does while it is dragged.
+        const abort = new AbortController();
+        const stop = () => abort.abort();
+        shownMap.signal.addEventListener("abort", stop);
+        graph.autoPauseRedraw(false);
+        void computeLayout(data, { linkDistance, signal: abort.signal }).then((finished) => {
+            if (finished) graph.autoPauseRedraw(true);
+        });
+        return () => {
+            shownMap.signal.removeEventListener("abort", stop);
+            stop();
+        };
+    }, [ linkDistance, shownMap ]);
+
+    // Setting the canvas size clears it, and Firefox can paint it blank before the graph's next
+    // animation frame. `resumeAnimation()` redraws at once, and the layout effect runs before paint.
+    useLayoutEffect(() => {
         if (!containerSize || !graphRef.current) return;
-        graphRef.current.width(containerSize.width).height(containerSize.height);
+        graphRef.current
+            .pauseAnimation()
+            .width(containerSize.width)
+            .height(containerSize.height)
+            .resumeAnimation();
     }, [ containerSize?.width, containerSize?.height, mapType ]);
 
     // Fixing nodes when dragged.
@@ -205,34 +274,54 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
     }, [ fixNodes, mapType ]);
 
     useEffect(() => {
-        setBypassLimit(false);
-    }, [ note, mapType ]);
-
-    if (tooManyNotes && !bypassLimit) {
-        return (
-            <NoItems
-                icon="bx bxs-network-chart"
-                text={t("note_map.too-many-notes", { count: tooManyNotes })}
-            >
-                <Button
-                    text={t("note_map.show-anyway")}
-                    kind="primary"
-                    size="small"
-                    onClick={() => setBypassLimit(true)}
-                />
-            </NoItems>
-        );
-    }
+        setLimitOverride(undefined);
+    }, [ note, mapType, loadedDepth ]);
 
     return (
         <div className="note-map-widget">
-            {/* The sidebar offers the map type in its card's header instead, where the pane keeps the
-                controls of a widget (see sidebar/NoteMap.tsx), and neither pinning nor link distance:
-                its map is rebuilt for every note it is read for, so both would be gone by the next. */}
+            {/* The sidebar map has no overlay: it is rebuilt for every note it is read for, so pinning and
+                link distance would be gone by the next, and its expanded map holds the depth and the
+                tree map. */}
             {widgetMode !== "sidebar" && (
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
-                        <MapTypeOverlayButtons mapType={mapType} setMapType={setMapType} />
+                        <MapTypeOverlayButtons mapRootId={mapRootId} depth={depth} mapType={mapType} setMapType={setMapType} />
+                        <OverlayControlDropdown
+                            title={t("common.more_actions")}
+                            icon="bx-dots-vertical-rounded"
+                            menuIndicator
+                        >
+                            {mapType === "rootLinks" && !depthFixed && (
+                                <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
+                                    {LINK_MAP_DEPTHS.map((value) => (
+                                        <FormListItem
+                                            key={value}
+                                            checkable
+                                            checked={depth === value}
+                                            onClick={() => setDepth(value)}
+                                        >
+                                            {getDepthLabel(value)}
+                                        </FormListItem>
+                                    ))}
+                                </FormDropdownSubmenu>
+                            )}
+                            <FormListToggleableItem
+                                icon="bx bx-tachometer"
+                                title={t("note_map.note-limit")}
+                                helpTooltip={t("note_map.note-limit-description")}
+                                currentValue={!ignoresLimit}
+                                onChange={(limited) => {
+                                    if (isReadOnly) {
+                                        setLimitOverride(!limited);
+                                    } else {
+                                        setLimitOverride(undefined);
+                                        void setShowAllNotes(!limited);
+                                    }
+                                }}
+                            />
+                            <FormDropdownDivider />
+                            <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={setShowsTechnicalInfo} />
+                        </OverlayControlDropdown>
                     </OverlayControlGroup>
 
                     <OverlayControlGroup className="note-map-layout-controls" placement="bottom-start" overCanvas>
@@ -275,36 +364,168 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 <span class="style-resolver-background" />
                 <span class="style-resolver-anchor" />
                 <span class="style-resolver-anchor-icon" />
+                <span class="style-resolver-accent" />
             </div>
             <div ref={containerRef} className="note-map-container" />
+
+            {showsTechnicalInfo && widgetMode !== "sidebar" && (
+                <TechnicalInfo getFigures={() => getMapFigures(renderingRef.current?.getStats())} />
+            )}
+
+            {layoutProgress !== null && (
+                <NoItems
+                    className="note-map-layout-progress"
+                    icon="bx bx-network-chart"
+                    text={t("note_map.layout-progress", { percent: Math.round(layoutProgress * 100) })}
+                    size={widgetMode === "sidebar" ? "small" : "normal"}
+                />
+            )}
+
+            {tooManyNotes && !ignoresLimit && (
+                <NoItems
+                    className="note-map-too-many-notes"
+                    icon="bx bx-tachometer"
+                    text={t("note_map.too-many-notes", { count: tooManyNotes })}
+                    size={widgetMode === "sidebar" ? "small" : "normal"}
+                >
+                    <div className="note-map-too-many-notes-actions">
+                        <Button
+                            text={t("note_map.show-anyway")}
+                            kind="primary"
+                            size="small"
+                            onClick={() => setLimitOverride(true)}
+                        />
+                        {!isReadOnly && (
+                            <Button
+                                text={t("note_map.always-show")}
+                                size="small"
+                                title={t("note_map.always-show-title")}
+                                onClick={() => setShowAllNotes(true)}
+                            />
+                        )}
+                    </div>
+                </NoItems>
+            )}
         </div>
     );
 }
 
+/** What `TechnicalInfo` shows of a map, once it is drawn. */
+export function getMapFigures(stats: MapStats | undefined): TechnicalFigures | undefined {
+    if (!stats) return undefined;
+    const { width, height, dpr, drawTime } = stats;
+    return {
+        width, height, dpr,
+        lines: [
+            drawTime !== undefined && t("note_map.technical_info_drawing", { time: drawTime.toFixed(1) }),
+            t("note_map.technical_info_notes", { count: stats.notes }),
+            t("note_map.technical_info_relations", { count: stats.relations }),
+            t("note_map.technical_info_zoom", { zoom: stats.zoom.toFixed(2) })
+        ]
+    };
+}
+
+/** The progress in steps of 5%, so that the map is not rendered again for every slice of the layout. */
+function roundProgress(progress: number) {
+    return Math.floor(progress * 20) / 20;
+}
+
 /**
- * Which of the two maps to draw, and how to ask for the other one.
- *
- * The connections tab's map is a lens on whatever note is being read, so which map it draws is the
- * reader's own preference and is kept as an option (see {@link usesReaderPreference}). Everywhere
- * else the map is a note's own thing — a note map note or a hoisted map — and the
- * note it belongs to says which to draw through its `mapType` label. A read-only note keeps its
- * label, so the reader's choice holds only while the note is shown, as on a shared page.
+ * Which view of the note map to draw. A map of the note being read starts on its link map and keeps the
+ * reader's choice only while the note is shown, as the note is not a map of its own. A note map
+ * note reads its `mapType` label; a read-only one keeps its label, so the reader's choice holds only
+ * while the note is shown, as on a shared page.
  */
 function useMapType(note: FNote, widgetMode: NoteMapWidgetMode, isReadOnly: boolean): [ MapType, (mapType: MapType) => void ] {
     const [ label, setLabel ] = useNoteLabel(note, "mapType");
-    const [ option, setOption ] = useTriliumOption(NOTE_MAP_TYPE_OPTION);
     const [ viewedMapType, setViewedMapType ] = useState<MapType>();
 
     useEffect(() => setViewedMapType(undefined), [ note ]);
 
-    if (usesReaderPreference(widgetMode)) {
-        return [ toMapType(option), (mapType) => void setOption(mapType) ];
+    if (isRootedAtCurrentNote(widgetMode)) {
+        return [ viewedMapType ?? "rootLinks", setViewedMapType ];
     }
 
     return isReadOnly
         ? [ viewedMapType ?? toMapType(label), setViewedMapType ]
         : [ toMapType(label), setLabel ];
 }
+
+/**
+ * How many relations the link map follows away from its root, read from the `mapDepth` label of the
+ * note the map belongs to. A read-only note keeps its label, so the reader's choice holds only while
+ * the note is shown, as with {@link useMapType}.
+ */
+function useMapDepth(
+    note: FNote, isReadOnly: boolean, defaultDepth: LinkMapDepth
+): [ number, (depth: number) => void ] {
+    const [ label, setLabel ] = useNoteLabelInt(note, "mapDepth");
+    const [ viewedDepth, setViewedDepth ] = useState<number>();
+
+    useEffect(() => setViewedDepth(undefined), [ note ]);
+
+    return isReadOnly
+        ? [ viewedDepth ?? toLinkMapDepth(label, defaultDepth), setViewedDepth ]
+        : [ toLinkMapDepth(label, defaultDepth), setLabel ];
+}
+
+/**
+ * The parent note a note map note without `#mapRootNoteId` draws: the parent in the path of its note
+ * context while the note is still under it, or else its first parent. A drag in the tree moves the
+ * note without changing the path of its note context, so the parent is read again when the
+ * branches of the note change.
+ */
+function useParentNoteId(note: FNote, noteContext: NoteContext | undefined) {
+    const [ contextParentNoteId, setContextParentNoteId ] = useState(noteContext?.parentNoteId);
+    const [ , setBranchChanges ] = useState(0);
+    useEffect(() => setContextParentNoteId(noteContext?.parentNoteId), [ noteContext ]);
+    useTriliumEvent("noteSwitched", ({ noteContext: switched }) => {
+        if (switched === noteContext) {
+            setContextParentNoteId(switched.parentNoteId);
+        }
+    });
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getBranchRows().some((branch) => branch.noteId === note.noteId)) {
+            setBranchChanges((count) => count + 1);
+        }
+    });
+
+    const parentNoteIds = note.getParentNoteIds();
+    if (contextParentNoteId && parentNoteIds.includes(contextParentNoteId)) {
+        return contextParentNoteId;
+    }
+    return parentNoteIds[0];
+}
+
+/** The label of a link map depth in the _Linked notes_ menu. */
+function getDepthLabel(depth: number) {
+    if (depth === 1) return t("note_map.linked-notes-direct");
+    return t("note_map.linked-notes-up-to", { count: depth });
+}
+
+/** The choice between the views of the note map, as buttons of an `OverlayControlGroup` over the map. */
+function MapTypeOverlayButtons({ mapRootId, depth, mapType, setMapType }: {
+    mapRootId: string | null;
+    depth: number;
+    mapType: MapType;
+    setMapType: (mapType: MapType) => void;
+}) {
+    const title = useNoteProperty(useNote(mapRootId), "title") ?? "";
+    return MAP_TYPES.map(({ type, icon, text }) => (
+        <OverlayControlButton
+            key={type}
+            icon={icon} title={t(text, type === "rootLinks" ? { title, count: depth } : { title })}
+            active={mapType === type}
+            onClick={() => setMapType(type)}
+        />
+    ));
+}
+
+const MAP_TYPES: { type: MapType; icon: string; text: string }[] = [
+    { type: "rootLinks", icon: "bx-network-chart", text: "note-map.button-link-map" },
+    { type: "link", icon: "bx-shape-polygon", text: "note-map.button-subtree-links" },
+    { type: "tree", icon: "bx-sitemap", text: "note-map.button-tree-map" }
+];
 
 /**
  * What the map is drawn in, asked of the theme through elements wearing the colours it is after: a
@@ -323,6 +544,7 @@ function getCssData(container: HTMLElement, styleResolver: HTMLElement): CssData
         mutedTextColor: rgb2hex(window.getComputedStyle(styleResolver).color),
         backgroundColor: colorOf(".style-resolver-background"),
         anchorColor: colorOf(".style-resolver-anchor"),
-        anchorIconColor: colorOf(".style-resolver-anchor-icon")
+        anchorIconColor: colorOf(".style-resolver-anchor-icon"),
+        accentColor: colorOf(".style-resolver-accent")
     };
 }

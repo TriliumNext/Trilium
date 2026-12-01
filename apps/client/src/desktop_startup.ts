@@ -78,6 +78,7 @@ async function initOnElectron() {
     // follow the OS color scheme.
     onEffectiveThemeStyleChange(() => syncNativeWindowWithTheme());
     electronContextMenu.setupContextMenu();
+    electronContextMenu.setupPlainTextPaste();
 }
 
 /**

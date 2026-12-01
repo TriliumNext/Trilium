@@ -243,6 +243,19 @@ describe("NoteWrapperWidget attachment width", () => {
         expect(widget.$widget.hasClass("full-content-width")).toBe(false);
     });
 
+    it("widens the split for the note map of a note, not for the note", () => {
+        const note = buildNote({ title: "Text", type: "text" });
+        const widget = new NoteWrapperWidget();
+        widget.render();
+
+        widget.setNoteContextEvent({
+            noteContext: { note, viewScope: { viewMode: "note-map" } } as unknown as NoteContext
+        });
+        expect(widget.$widget.hasClass("full-content-width")).toBe(true);
+        showNote(widget, note);
+        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+    });
+
     it("widens the split once an attachment it does not hold yet has loaded", async () => {
         const note = buildNote({ title: "Owner", type: "text" });
         vi.spyOn(froca, "getAttachment").mockImplementation(async (attachmentId) => {

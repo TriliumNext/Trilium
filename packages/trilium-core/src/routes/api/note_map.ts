@@ -1,7 +1,9 @@
 import BAttribute from "../../becca/entities/battribute";
 import BNote from "../../becca/entities/bnote";
 import becca from "../../becca/becca";
-import type { BacklinkCountResponse, BacklinksResponse, NoteMapNote } from "@triliumnext/commons";
+import {
+    type BacklinkCountResponse, type BacklinksResponse, type NoteMapNote, toLinkMapDepth
+} from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import { findExcerpts, findLlmChatExcerpts, findMindMapExcerpts } from "../../services/backlink_excerpts";
@@ -52,76 +54,42 @@ function buildDescendantCountMap(noteIdsToCount: string[], isCounted: (noteId: s
 
     return noteIdToCountMap;
 }
-function getNeighbors(note: BNote, depth: number): string[] {
-    if (depth === 0) {
-        return [];
-    }
 
-    const retNoteIds: string[] = [];
-
-    function isIgnoredRelation(relation: BAttribute) {
-        return ["relationMapLink", "template", "inherit", "image", "ancestor"].includes(relation.name);
-    }
-
-    // forward links
-    for (const relation of note.getRelations()) {
-        if (isIgnoredRelation(relation)) {
-            continue;
-        }
-
-        const targetNote = relation.getTargetNote();
-
-        if (!targetNote || targetNote.isLabelTruthy("excludeFromNoteMap")) {
-            continue;
-        }
-
-        retNoteIds.push(targetNote.noteId);
-
-        for (const noteId of getNeighbors(targetNote, depth - 1)) {
-            retNoteIds.push(noteId);
-        }
-    }
-
-    // backward links
-    for (const relation of note.getTargetRelations()) {
-        if (isIgnoredRelation(relation)) {
-            continue;
-        }
-
-        const sourceNote = relation.getNote();
-
-        if (!sourceNote || sourceNote.isLabelTruthy("excludeFromNoteMap")) {
-            continue;
-        }
-
-        retNoteIds.push(sourceNote.noteId);
-
-        for (const noteId of getNeighbors(sourceNote, depth - 1)) {
-            retNoteIds.push(noteId);
-        }
-    }
-
-    return retNoteIds;
+/** The relations a note map draws or leaves out, by name. */
+interface RelationFilters {
+    excludeRelations: string[];
+    /** The only relations drawn, or all of them when empty. */
+    includeRelations: string[];
 }
 
 function getLinkMap(req: Request<{ noteId: string }>) {
-    const toNames = (data: unknown) => (data instanceof Array ? data.map(String) : []);
-    return buildLinkMap(becca.getNoteOrThrow(req.params.noteId), {
-        excludeRelations: toNames(req.body.excludeRelations),
-        includeRelations: toNames(req.body.includeRelations)
+    return buildLinkMap(becca.getNoteOrThrow(req.params.noteId), toRelationFilters(req.body));
+}
+
+function getRootLinksMap(req: Request<{ noteId: string }>) {
+    return buildRootLinksMap(becca.getNoteOrThrow(req.params.noteId), {
+        ...toRelationFilters(req.body),
+        depth: toLinkMapDepth(req.body.depth)
     });
 }
 
+function toRelationFilters(body: Record<string, unknown>): RelationFilters {
+    const toNames = (data: unknown) => (data instanceof Array ? data.map(String) : []);
+    return {
+        excludeRelations: toNames(body.excludeRelations),
+        includeRelations: toNames(body.includeRelations)
+    };
+}
+
 /**
- * Returns the notes of the link map of `mapRootNote` (its subtree, or a search note's results, and
- * the notes within three relations of it) and the relations between them, which `filters` narrow.
+ * Returns the link map of `mapRootNote`: the notes of its subtree, or a search note's results, and
+ * the relations between them that `filters` draw.
  */
 export function buildLinkMap(
     mapRootNote: BNote,
-    filters: { excludeRelations: string[]; includeRelations: string[] },
+    filters: RelationFilters,
     isCounted: (noteId: string) => boolean = () => true
 ) {
-
     // if the map root itself has "excludeFromNoteMap" attribute (journal typically) then there wouldn't be anything
     // to display, so we'll just ignore it
     const ignoreExcludeFromNoteMap = mapRootNote.isLabelTruthy("excludeFromNoteMap");
@@ -131,9 +99,6 @@ export function buildLinkMap(
     // archive, so there we keep the archived notes instead of hiding them.
     const includeArchived = mapRootNote.isArchived;
     let unfilteredNotes;
-
-    const excludeRelations = new Set(filters.excludeRelations);
-    const includeRelations = new Set(filters.includeRelations);
 
     if (mapRootNote.type === "search") {
         // for search notes, we want to consider the direct search results only without the descendants
@@ -152,10 +117,25 @@ export function buildLinkMap(
         noteIds.delete(mapRootNote.noteId);
     }
 
-    for (const noteId of getNeighbors(mapRootNote, 3)) {
-        noteIds.add(noteId);
-    }
+    return buildMapOfNotes(noteIds, filters, isCounted);
+}
 
+/**
+ * Returns the link map of `note`: the note and the notes within `filters.depth` of the
+ * relations that `filters` draw, followed in either direction, and the relations between them.
+ * The descendant counts include only the notes `isCounted` accepts.
+ */
+export function buildRootLinksMap(
+    note: BNote,
+    filters: RelationFilters & { depth: number },
+    isCounted: (noteId: string) => boolean = () => true
+) {
+    const noteIds = new Set([ note.noteId, ...getNeighbors(note, filters) ]);
+    return buildMapOfNotes(noteIds, filters, isCounted);
+}
+
+/** Returns the notes of `noteIds` and the relations between them that `filters` draw. */
+function buildMapOfNotes(noteIds: Set<string>, filters: RelationFilters, isCounted: (noteId: string) => boolean) {
     const noteIdsArray = Array.from(noteIds);
 
     const notes: NoteMapNote[] = noteIdsArray.map((noteId) => {
@@ -166,25 +146,10 @@ export function buildLinkMap(
 
     const links = Object.values(becca.attributes)
         .filter((rel) => {
-            if (rel.type !== "relation" || rel.name === "relationMapLink" || rel.name === "template" || rel.name === "inherit") {
-                return false;
-            } else if (!noteIds.has(rel.noteId) || !noteIds.has(rel.value)) {
-                return false;
-            } else if (rel.name === "imageLink") {
-                const parentNote = becca.getNote(rel.noteId);
-                /* v8 ignore next 3 -- defensive guard: rel.noteId is already constrained to noteIds (existing notes) */
-                if (!parentNote) {
-                    return false;
-                }
-
-                return !parentNote.getChildNotes().find((childNote) => childNote.noteId === rel.value);
-            } else if (includeRelations.size != 0 && !includeRelations.has(rel.name)) {
-                return false;
-            } else if (excludeRelations.has(rel.name)) {
+            if (rel.type !== "relation" || !noteIds.has(rel.noteId) || !noteIds.has(rel.value)) {
                 return false;
             }
-            return true;
-
+            return isDrawnRelation(rel, filters);
         })
         .map((rel) => ({
             id: `${rel.noteId}-${rel.name}-${rel.value}`,
@@ -199,6 +164,69 @@ export function buildLinkMap(
         links
     };
 }
+
+/**
+ * Whether a link map draws `rel`. An `imageLink` from a note to its own child is the child's image
+ * embedded in the note, which the tree already shows.
+ */
+function isDrawnRelation(rel: BAttribute, { excludeRelations, includeRelations }: RelationFilters) {
+    if (rel.name === "relationMapLink" || rel.name === "template" || rel.name === "inherit") {
+        return false;
+    } else if (rel.name === "imageLink") {
+        const parentNote = becca.getNote(rel.noteId);
+        /* v8 ignore next 3 -- defensive guard: rel.noteId is already constrained to noteIds (existing notes) */
+        if (!parentNote) {
+            return false;
+        }
+
+        if (parentNote.getChildNotes().some((childNote) => childNote.noteId === rel.value)) {
+            return false;
+        }
+    }
+
+    if (includeRelations.length !== 0 && !includeRelations.includes(rel.name)) {
+        return false;
+    }
+    return !excludeRelations.includes(rel.name);
+}
+
+/**
+ * Returns the notes within `filters.depth` relations of `note`, followed in either direction, each
+ * once, through the relations `filters` draw. A note with `#excludeFromNoteMap` is left out, and the
+ * walk does not continue through it.
+ */
+function getNeighbors(note: BNote, filters: RelationFilters & { depth: number }): string[] {
+    const visited = new Set<string>([ note.noteId ]);
+    let frontier = [ note ];
+
+    for (let level = 0; level < filters.depth && frontier.length > 0; level++) {
+        const next: BNote[] = [];
+
+        for (const current of frontier) {
+            const forward = current.getRelations()
+                .map((relation) => [ relation, relation.getTargetNote() ] as const);
+            const backward = current.getTargetRelations()
+                .map((relation) => [ relation, relation.getNote() ] as const);
+
+            for (const [ relation, neighbor ] of [ ...forward, ...backward ]) {
+                if (IGNORED_NEIGHBOR_RELATIONS.has(relation.name) || !neighbor || visited.has(neighbor.noteId)
+                    || neighbor.isLabelTruthy("excludeFromNoteMap") || !isDrawnRelation(relation, filters)) {
+                    continue;
+                }
+
+                visited.add(neighbor.noteId);
+                next.push(neighbor);
+            }
+        }
+
+        frontier = next;
+    }
+
+    visited.delete(note.noteId);
+    return [ ...visited ];
+}
+
+const IGNORED_NEIGHBOR_RELATIONS = new Set([ "relationMapLink", "template", "inherit", "image", "ancestor" ]);
 
 function getTreeMap(req: Request<{ noteId: string }>) {
     return buildTreeMap(becca.getNoteOrThrow(req.params.noteId));
@@ -345,6 +373,7 @@ function getBacklinkCount(req: Request<{ noteId: string }>): BacklinkCountRespon
 
 export default {
     getLinkMap,
+    getRootLinksMap,
     getTreeMap,
     getBacklinks,
     getBacklinkCount

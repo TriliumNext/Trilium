@@ -195,7 +195,10 @@
     "preparing_export": "正在准备导出…",
     "export_in_progress_with_total": "已导出 {{progressCount}} / {{totalCount}} 条笔记",
     "format": "格式",
-    "format_html_name": "HTML"
+    "format_html_name": "HTML",
+    "format_docx_name": "Word 文档",
+    "format_docx_description": "可在 Word、Google Docs 和 LibreOffice 中打开",
+    "result_single_docx": "一份 Word 文档（.docx），保留颜色、表格、列表和图片。图表和嵌入笔记不会包含在内。"
   },
   "doc_notes": {
     "hidden": "<p>隐藏树用于记录各种应用程序级数据，这些数据大部分时间可以对用户视图隐藏。</p><p>请确保您知道自己在做什么。此子树中的错误更改可能会导致应用程序崩溃。</p>",
@@ -305,7 +308,8 @@
     "extracting": "已提取 {{progress}} / {{total}} 项内容",
     "processing": "已处理 {{progress}} / {{total}} 条笔记",
     "throttled": "服务正在对请求进行速率限制；导入操作正在等待访问恢复……",
-    "throttled-with-total": "已导入 {{progress}} 条笔记，共 {{total}} 条——服务正在对请求进行速率限制，等待访问恢复……"
+    "throttled-with-total": "已导入 {{progress}} 条笔记，共 {{total}} 条——服务正在对请求进行速率限制，等待访问恢复……",
+    "drawingImportedAsHandwriting": "将 RNote 和 Xournal++ 绘图导入为手写笔记，而非文件"
   },
   "include_note": {
     "dialog_title": "包含笔记",
@@ -710,7 +714,8 @@
     "calendar_hide_routine_events": "将每周重复 {{days}} 天或以上的定时事件从月视图、年视图和列表视图中隐藏。无论其值为何都会生效。",
     "exclude_from_llm": "对 AI 聊天和 MCP 服务器隐藏此笔记。将标签设为可继承，即可一并隐藏其下方的笔记。",
     "bookmark_open_mode": "点击启动栏中笔记的按钮时，笔记的打开方式：<code>当前标签页</code>（默认）、<code>新建标签页</code>、<code>新建分栏</code>、<code>新建窗口</code> 或 <code>快速编辑</code>。适用于书签、拖放到启动栏的笔记以及书签文件夹中的笔记。",
-    "vim_mode": "在这篇文本笔记中开启 Vim 模式；将值设为 <code>false</code> 则关闭，将无视本设备的 Vim 模式选项如何设置。"
+    "vim_mode": "在这篇文本笔记中开启 Vim 模式；将值设为 <code>false</code> 则关闭，将无视本设备的 Vim 模式选项如何设置。",
+    "docx_template": "将该笔记导出为 Word 文档时，内容会写入其中的 Word 文档（一篇文件笔记），并沿用它的样式、页眉、页脚和页面设置。通常设为可继承。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -823,7 +828,8 @@
     "convert_confirm": "你确定要将附件 '{{title}}' 转换为单独的笔记吗？",
     "convert_success": "附件 '{{title}}' 已转换为笔记。",
     "enter_new_name": "请输入附件的新名称",
-    "rename_attachment_title": "重命名附件"
+    "rename_attachment_title": "重命名附件",
+    "annotate_pdf": "手写批注"
   },
   "calendar": {
     "mon": "一",
@@ -1008,7 +1014,13 @@
     "search_in_note_short": "查找",
     "note_attachments_short": "附件",
     "note_settings": "笔记设置",
-    "convert_block_references_changed": "指向本笔记各块的引用中，已失效的有 {{lost}} 个，另有 {{moved}} 个改指向了别的块。转换前保存的版本仍保留笔记原来的样子。"
+    "convert_block_references_changed": "指向本笔记各块的引用中，已失效的有 {{lost}} 个，另有 {{moved}} 个改指向了别的块。转换前保存的版本仍保留笔记原来的样子。",
+    "convert_to_handwriting": "转换为手写笔记…",
+    "annotate_pdf": "手写批注",
+    "convert_to_handwriting_warning": "画布中的手绘笔画、文本和图片会连同它们的颜色和大小一并保留。形状、线条和箭头会变成图片，可以移动，但无法再编辑。其余所有元素都会被移除，文本和图片也会失去旋转角度。\n\n转换前会先保存当前笔记的一个版本，以便你恢复画布。是否继续？",
+    "convert_to_handwriting_successful": "笔记已转换为手写笔记。",
+    "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
+    "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。"
   },
   "onclick_button": {
     "no_click_handler": "按钮组件'{{componentId}}'没有定义点击处理程序"
@@ -1674,10 +1686,10 @@
     "sunday": "周日",
     "monday": "周一",
     "first-week-of-the-year": "一年的第一周",
-    "first-week-contains-first-day": "第一周包含一年的第一天",
-    "first-week-contains-first-thursday": "第一周包含当年第一个星期四（ISO 8601）",
-    "first-week-has-minimum-days": "第一周有最小天数",
-    "min-days-in-first-week": "第一周的最小天数",
+    "first-week-contains-first-day": "包含1月1日的那一周",
+    "first-week-contains-first-thursday": "新年中至少有4天的第一周（ISO 8601，周一为一周起始日时）",
+    "first-week-has-minimum-days": "新年中至少有选定天数的第一周",
+    "min-days-in-first-week": "新年中的最少天数",
     "first-week-warning": "更改此设置可能导致与现有周笔记产生重复。",
     "formatting-locale": "日期和数字格式",
     "tuesday": "周二",
@@ -1728,8 +1740,6 @@
     "save_password": "保存密码",
     "password_stored": "备份密码已保存。",
     "password_not_stored": "备份密码保存失败。",
-    "encryption_not_disabled": "备份密码已移除，但加密无法关闭。在你重新开启加密之前，备份将不会被加密。",
-    "encryption_not_enabled": "备份密码已保存，但无法开启加密。在你开启加密之前，备份将不会被加密。",
     "compressed": "已压缩",
     "encrypted": "已加密",
     "backups_summary_other": "{{count}} 个备份，最近一个在 {{age}} 前。",
@@ -2036,7 +2046,8 @@
     "note-types": "笔记类型",
     "built-in-templates": "内置模板",
     "more": "更多",
-    "widget-preset-sample": "来自小组件的问候"
+    "widget-preset-sample": "来自小组件的问候",
+    "handwriting": "手写"
   },
   "protect_note": {
     "toggle-on": "保护笔记"
@@ -2957,8 +2968,8 @@
     "disclaimer": "这些选项处于实验阶段，可能导致系统不稳定。请谨慎使用。"
   },
   "tab_history_navigation_buttons": {
-    "go-back": "返回上一笔记",
-    "go-forward": "前往下一笔记"
+    "go-back": "单击返回上一笔记，长按或右键查看历史记录",
+    "go-forward": "单击前往下一笔记，长按或右键查看历史记录"
   },
   "breadcrumb_badges": {
     "read_only_explicit": "只读",
@@ -5410,7 +5421,7 @@
     "badge_on_tooltip": "已为这篇笔记启用 Vim 模式。点击关闭。",
     "badge_off_tooltip": "已为这篇笔记禁用 Vim 模式。点击开启。",
     "menu_note": "Vim 模式",
-    "menu_settings": "设置",
+    "menu_settings": "选项",
     "menu_help": "帮助",
     "menu_note_description": "仅应用于这篇笔记。",
     "menu_note_description_subtree": "应用于这篇笔记及其下的笔记。"
@@ -5430,5 +5441,79 @@
   },
   "scroll_rail": {
     "show_highlights": "高亮"
+  },
+  "handwriting": {
+    "pen": "笔",
+    "highlighter": "荧光笔",
+    "eraser": "橡皮擦",
+    "eraser_stroke": "整笔擦除",
+    "eraser_partial": "局部擦除",
+    "finger_drawing": "手指绘制",
+    "pressure_sensitivity": "压感",
+    "pressure_off": "关闭",
+    "pressure_low": "低",
+    "pressure_normal": "正常",
+    "pressure_high": "高",
+    "pressure_maximum": "最大",
+    "pressure_custom": "自定义",
+    "undo": "撤销",
+    "redo": "重做",
+    "zoom_to_fit": "适应窗口",
+    "layout": "布局",
+    "layout_pages": "分页",
+    "layout_infinite": "无限画布",
+    "paper": "纸张",
+    "paper_ruled": "横线",
+    "paper_grid": "网格",
+    "paper_dots": "点阵",
+    "paper_blank": "空白",
+    "thicker": "更粗",
+    "thinner": "更细",
+    "reset_thickness": "重置粗细",
+    "size_fine": "细",
+    "size_medium": "中",
+    "size_bold": "粗",
+    "color_text": "文字颜色",
+    "color_red": "红色",
+    "color_blue": "蓝色",
+    "color_green": "绿色",
+    "color_purple": "紫色",
+    "color_yellow": "黄色",
+    "color_pink": "粉色",
+    "color_cyan": "青色",
+    "color_orange": "橙色",
+    "color_light_green": "浅绿",
+    "color_aquamarine": "碧绿",
+    "color_light_blue": "浅蓝",
+    "color_custom": "自定义颜色…",
+    "page_counter": "{{current}} / {{total}}",
+    "pan": "平移",
+    "select": "选择",
+    "insert": "插入",
+    "insert_image": "图片…",
+    "duplicate_selection": "创建副本",
+    "delete_selection": "删除",
+    "insert_pdf": "PDF…",
+    "insert_note": "笔记…",
+    "insert_note_title": "在纸面上显示一篇笔记",
+    "insert_note_self": "手写笔记无法显示它自己。",
+    "remove_pdf": "移除 PDF",
+    "pdf_number": "PDF {{number}}",
+    "pdf_failed": "无法添加 PDF「{{name}}」。",
+    "annotate_failed": "无法打开 PDF「{{title}}」进行批注。",
+    "image_failed": "无法添加图片「{{name}}」。",
+    "text": "文本",
+    "text_box_empty": "双击即可输入",
+    "delete_text_box": "移除文本框",
+    "open_note_box": "在新标签页中打开笔记",
+    "delete_note_box": "移除笔记",
+    "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
+    "technical_info": "技术信息",
+    "technical_info_fps": "每秒 {{fps}} 帧",
+    "technical_info_slowest_frame": "最慢一帧：{{time}} 毫秒",
+    "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
+    "technical_info_strokes": "笔画数：{{count}}",
+    "technical_info_tiles": "图块数：{{count}}",
+    "technical_info_surface": "绘图面：{{width}}×{{height}}，倍率 {{ratio}}×"
   }
 }

@@ -217,7 +217,21 @@ describe("Note map service (branch coverage)", () => {
         expect(ids).toContain("treeChildExcl");
     });
 
-    it("getLinkMap: includes neighbors, applies includeRelations / excludeRelations filters", () => {
+    it("getLinkMap: draws the subtree and the links inside it, never notes outside it", () => {
+        buildNote({ id: "secOutside", title: "Outside", "~back": "secRoot" });
+        const mapRoot = buildNote({
+            id: "secRoot",
+            title: "Section root",
+            "~out": "secOutside",
+            children: [ { id: "secChild", title: "Child", "~sibling": "secOther" }, { id: "secOther", title: "Other" } ]
+        });
+
+        const res = note_map.getLinkMap(req(mapRoot.noteId, { depth: 5 })) as LinkMapResponse;
+        expect(res.notes.map((n) => n[0]).sort()).toEqual([ "secChild", "secOther", "secRoot" ]);
+        expect(res.links.map((l) => l.name)).toEqual([ "sibling" ]);
+    });
+
+    it("getLinkMap: applies includeRelations / excludeRelations filters", () => {
         const mapRoot = buildNote({
             id: "lmRoot",
             title: "LM root",
@@ -327,7 +341,41 @@ describe("Note map service (branch coverage)", () => {
         spy.mockRestore();
     });
 
-    it("getNeighbors: ignores configured relations and excludeFromNoteMap targets/sources", () => {
+    it("getRootLinksMap: draws the note and its links, not its subtree", () => {
+        buildNote({ id: "conLinked", title: "Linked" });
+        const note = buildNote({
+            id: "conRoot",
+            title: "Root links root",
+            "~rel": "conLinked",
+            children: [ { id: "conChild", title: "Unlinked child" } ]
+        });
+        const lonely = buildNote({ id: "conLonely", title: "Lonely", "#excludeFromNoteMap": "true" });
+
+        const res = note_map.getRootLinksMap(req(note.noteId)) as LinkMapResponse;
+        expect(res.notes.map((n) => n[0]).sort()).toEqual([ "conLinked", "conRoot" ]);
+        expect(res.links.map((l) => l.name)).toEqual([ "rel" ]);
+
+        // A note with no links is still on its own map, excluded from note maps or not.
+        const alone = note_map.getRootLinksMap(req(lonely.noteId)) as LinkMapResponse;
+        expect(alone.notes.map((n) => n[0])).toEqual([ "conLonely" ]);
+    });
+
+    it("getRootLinksMap: follows only the relations the filters draw", () => {
+        buildNote({ id: "conFriend", title: "Friend" });
+        buildNote({ id: "conEnemy", title: "Enemy" });
+        buildNote({ id: "conImage", title: "Image from elsewhere", type: "image" });
+        const note = buildNote({
+            id: "conFiltered", title: "Filtered", "~friend": "conFriend", "~enemy": "conEnemy", "~imageLink": "conImage"
+        });
+        const ids = (body: Record<string, unknown>) => (note_map.getRootLinksMap(req(note.noteId, body)) as LinkMapResponse)
+            .notes.map((n) => n[0]).sort();
+
+        expect(ids({ includeRelations: [ "friend" ] })).toEqual([ "conFiltered", "conFriend" ]);
+        expect(ids({ excludeRelations: [ "friend" ] })).toEqual([ "conEnemy", "conFiltered", "conImage" ]);
+        expect(ids({ excludeRelations: [ "imageLink" ] })).toEqual([ "conEnemy", "conFiltered", "conFriend" ]);
+    });
+
+    it("getRootLinksMap: ignores configured relations and excludeFromNoteMap targets/sources", () => {
         const excludedTarget = buildNote({ id: "nbExcluded", title: "Excluded", "#excludeFromNoteMap": "true" });
         const mapRoot = buildNote({
             id: "nbRoot",
@@ -337,44 +385,54 @@ describe("Note map service (branch coverage)", () => {
         });
         // a source pointing INTO the root, but the source is excluded
         buildNote({ id: "nbSourceExcluded", title: "Src excl", "#excludeFromNoteMap": "true", "~back": "nbRoot" });
+        // a note that targets the root via an ignored relation
+        buildNote({ id: "bwTemplateSrc", title: "Template src", "~template": "nbRoot" });
 
-        const res = note_map.getLinkMap(req(mapRoot.noteId)) as LinkMapResponse;
-        const ids = res.notes.map((n) => n[0]);
-        expect(ids).not.toContain("nbExcluded");
-        expect(ids).not.toContain("nbSourceExcluded");
+        const res = note_map.getRootLinksMap(req(mapRoot.noteId)) as LinkMapResponse;
+        expect(res.notes.map((n) => n[0])).toEqual([ "nbRoot" ]);
         expect(excludedTarget).toBeDefined();
     });
 
-    it("getNeighbors: walks forward and backward links across depth", () => {
-        // root -> a -> b (forward chain), and c -> root (backward)
+    it("getRootLinksMap: walks forward and backward links across depth", () => {
+        // root -> a -> b (forward chain), and d -> c -> root (backward chain)
         buildNote({ id: "depthB", title: "B" });
         buildNote({ id: "depthA", title: "A", "~rel": "depthB" });
         const mapRoot = buildNote({ id: "depthRoot", title: "Root", "~rel": "depthA" });
         buildNote({ id: "depthC", title: "C", "~rel": "depthRoot" });
+        buildNote({ id: "depthD", title: "D", "~rel": "depthC" });
 
-        const res = note_map.getLinkMap(req(mapRoot.noteId)) as LinkMapResponse;
-        const ids = res.notes.map((n) => n[0]);
-        expect(ids).toEqual(expect.arrayContaining([ "depthA", "depthB", "depthC" ]));
+        const res = note_map.getRootLinksMap(req(mapRoot.noteId)) as LinkMapResponse;
+        expect(res.notes.map((n) => n[0]).sort()).toEqual([ "depthA", "depthB", "depthC", "depthD", "depthRoot" ]);
     });
 
-    it("getNeighbors: ignores incoming ignored relations (e.g. template) on the backward pass", () => {
-        const mapRoot = buildNote({ id: "bwIgnoreRoot", title: "BW ignore root" });
-        // a note that targets the root via an ignored relation -> backward loop continues
-        buildNote({ id: "bwTemplateSrc", title: "Template src", "~template": "bwIgnoreRoot" });
+    it("getRootLinksMap: follows as many relations as the requested depth, 2 by default", () => {
+        // depthChainRoot -> depthChain1 -> ... -> depthChain6
+        for (let i = 6; i >= 1; i--) {
+            buildNote({ id: `depthChain${i}`, title: `Chain ${i}`, ...(i < 6 ? { "~rel": `depthChain${i + 1}` } : {}) });
+        }
+        const mapRoot = buildNote({ id: "depthChainRoot", title: "Chain root", "~rel": "depthChain1" });
+        const reached = (body: Record<string, unknown>) => (note_map.getRootLinksMap(req(mapRoot.noteId, body)) as LinkMapResponse)
+            .notes.map((n) => n[0]).filter((id) => id.startsWith("depthChain") && id !== "depthChainRoot").sort();
 
-        const res = note_map.getLinkMap(req(mapRoot.noteId)) as LinkMapResponse;
-        expect(res.notes.map((n) => n[0])).not.toContain("bwTemplateSrc");
+        expect(reached({})).toEqual([ "depthChain1", "depthChain2" ]);
+        expect(reached({ depth: 1 })).toEqual([ "depthChain1" ]);
+        expect(reached({ depth: 5 })).toEqual([ "depthChain1", "depthChain2", "depthChain3", "depthChain4", "depthChain5" ]);
+        for (const invalid of [ 0, "", 9 ]) {
+            expect(reached({ depth: invalid })).toEqual([ "depthChain1", "depthChain2" ]);
+        }
     });
 
-    it("getNeighbors: walks backward links recursively beyond depth 1", () => {
-        // chain of backward links into the root: D -> C -> root
-        const mapRoot = buildNote({ id: "bwRoot", title: "BW root" });
-        buildNote({ id: "bwC", title: "C", "~rel": "bwRoot" });
-        buildNote({ id: "bwD", title: "D", "~rel": "bwC" });
+    it("getRootLinksMap: walks each note's relations once however many paths reach it", () => {
+        // two paths from the root to the shared note: root -> left -> shared and root -> right -> shared
+        const shared = buildNote({ id: "diamondShared", title: "Shared" });
+        buildNote({ id: "diamondLeft", title: "Left", "~rel": "diamondShared" });
+        buildNote({ id: "diamondRight", title: "Right", "~rel": "diamondShared" });
+        const mapRoot = buildNote({ id: "diamondRoot", title: "Root", "~a": "diamondLeft", "~b": "diamondRight" });
+        const spy = vi.spyOn(shared, "getTargetRelations");
 
-        const res = note_map.getLinkMap(req(mapRoot.noteId)) as LinkMapResponse;
-        const ids = res.notes.map((n) => n[0]);
-        expect(ids).toEqual(expect.arrayContaining([ "bwC", "bwD" ]));
+        note_map.getRootLinksMap(req(mapRoot.noteId, { depth: 3 }));
+        expect(spy).toHaveBeenCalledTimes(1);
+        spy.mockRestore();
     });
 
     it("updateDescendantCountMapForSearch: search parent aggregates child counts", () => {
@@ -510,6 +568,12 @@ describe("Note map API (core)", () => {
         expect(res.status).toBe(200);
         expect(Array.isArray(res.body.notes)).toBe(true);
         expect(Array.isArray(res.body.links)).toBe(true);
+    });
+
+    it("returns the link map of a note", async () => {
+        const res = await api.post<LinkMapResponse>("/api/note-map/root/rootLinks", { body: { depth: 1 } });
+        expect(res.status).toBe(200);
+        expect(res.body.notes.map((n) => n[0])).toContain("root");
     });
 
     it("returns backlinks and backlink-count for a linked note", async () => {

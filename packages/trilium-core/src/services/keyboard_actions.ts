@@ -323,6 +323,22 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            actionName: "moveActiveTabLeft",
+            friendlyName: t("keyboard_action_names.move-tab-left"),
+            iconClass: "bx bx-chevrons-left",
+            defaultShortcuts: isElectron() ? ["CommandOrControl+Shift+PageUp"] : [],
+            description: t("keyboard_actions.move-tab-left"),
+            scope: "window"
+        },
+        {
+            actionName: "moveActiveTabRight",
+            friendlyName: t("keyboard_action_names.move-tab-right"),
+            iconClass: "bx bx-chevrons-right",
+            defaultShortcuts: isElectron() ? ["CommandOrControl+Shift+PageDown"] : [],
+            description: t("keyboard_actions.move-tab-right"),
+            scope: "window"
+        },
+        {
             actionName: "openNewWindow",
             friendlyName: t("keyboard_action_names.open-new-window"),
             iconClass: "bx bx-window-open",

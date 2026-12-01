@@ -7,6 +7,8 @@ Trilium implements a **bidirectional synchronization system** that allows users 
 *   Protected note synchronization
 *   Efficient bandwidth usage
 
+To see the requests a sync actually makes, record one with <a class="reference-link" href="Synchronisation/Tracing%20a%20sync.md">Tracing a sync</a>.
+
 ## Sync Architecture
 
 ```

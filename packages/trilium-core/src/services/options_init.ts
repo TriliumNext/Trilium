@@ -223,7 +223,6 @@ const defaultOptions: DefaultOption[] = [
     { name: "presentationSidebarVisible", value: "true", isSynced: false },
     // Synced, unlike the rest of the pane's state: which map to read connections as is a preference
     // rather than where a window happens to be left standing.
-    { name: "rightPaneNoteMapType", value: "link", isSynced: true },
     { name: "nativeTitleBarVisible", value: "false", isSynced: false },
     { name: "eraseEntitiesAfterTimeInSeconds", value: "604800", isSynced: true }, // default is 7 days
     { name: "eraseEntitiesAfterTimeScale", value: "86400", isSynced: true }, // default 86400 seconds = Day
@@ -463,7 +462,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "codeBlockThemeLight", "codeBlockThemeDark", "textNoteScrollRailHighlightsEnabled",
     "textNoteStickyTableHeadersEnabled", "textNoteVimModeEnabled", "textNoteVimModeNoticeShown",
     "layoutOrientation", "noteTitleStyle", "backgroundEffects", "mcpEnabled",
-    "notificationsSilent"
+    "notificationsSilent", "handwritingFingerDrawing", "handwritingPressureSensitivity",
+    "handwritingEraserMode"
 ] as const satisfies readonly OptionNames[];
 
 /**

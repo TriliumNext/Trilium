@@ -348,6 +348,8 @@ export type CommandMappings = {
     openNewTab: CommandData;
     activateNextTab: CommandData;
     activatePreviousTab: CommandData;
+    moveActiveTabLeft: CommandData;
+    moveActiveTabRight: CommandData;
     openNewWindow: CommandData;
     toggleTray: CommandData;
     firstTab: CommandData;
@@ -402,11 +404,6 @@ export type CommandMappings = {
          * at the tab and shouldn't reflow the content around it. An already docked pane stays docked.
          */
         peek?: boolean;
-        /**
-         * The id of a widget of that tab (see `RightPanelWidget`) to expand, so that an entry point
-         * aimed at one widget doesn't land on it collapsed.
-         */
-        expandWidgetId?: string;
     };
     printActiveNote: CommandData;
     exportAsPdf: CommandData;
@@ -585,6 +582,8 @@ type EventMappings = {
         ntxId: string | null;
         pinned: boolean;
     };
+    /** The tab manager reordered its tabs; the tab row follows the model order. */
+    tabsReordered: {};
     refreshNoteList: {
         noteId: string;
     };

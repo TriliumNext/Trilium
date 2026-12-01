@@ -196,7 +196,7 @@ function checkApiAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 /**
- * Guards the six routes that a sync client calls after its login, which accept only a sync session.
+ * Guards the routes that a sync client calls after its login, which accept only a sync session.
  * A first sync reaches them without a login, as it reaches every route while the database is not
  * initialized.
  */

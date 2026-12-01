@@ -1338,6 +1338,20 @@ export interface NoteMapPostResponse {
     noteIdToDescendantCountMap: Record<string, number>;
 }
 
+/** The numbers of relations a link map can follow away from its root, from fewest to most. */
+export const LINK_MAP_DEPTHS = [ 1, 2, 3, 4, 5 ] as const;
+
+export type LinkMapDepth = (typeof LINK_MAP_DEPTHS)[number];
+
+/** The number of relations a link map follows when its note has no valid `mapDepth` label. */
+export const DEFAULT_LINK_MAP_DEPTH: LinkMapDepth = 2;
+
+/** Reads a link map depth from a label value or a request, falling back to `fallback`. */
+export function toLinkMapDepth(value: unknown, fallback: LinkMapDepth = DEFAULT_LINK_MAP_DEPTH): LinkMapDepth {
+    const depth = Number(value);
+    return LINK_MAP_DEPTHS.find((candidate) => candidate === depth) ?? fallback;
+}
+
 export interface UpdateAttributeResponse {
     attributeId: string;
 }

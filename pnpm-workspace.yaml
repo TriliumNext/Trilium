@@ -128,6 +128,7 @@ patchedDependencies:
   appdmg@0.6.6: patches/appdmg@0.6.6.patch
   exceljs@4.4.0: patches/exceljs@4.4.0.patch
   react-zoom-pan-pinch@4.4.0: patches/react-zoom-pan-pinch@4.4.0.patch
+  vite-prerender-plugin@0.5.13: patches/vite-prerender-plugin@0.5.13.patch
 
 allowBuilds:
   "@parcel/watcher": false

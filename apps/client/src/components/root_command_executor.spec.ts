@@ -41,3 +41,24 @@ describe("showLaunchBarSubtreeCommand", () => {
             "openInTreePopup", { noteIdOrPath: "_lbRoot", hoistedNoteId: "_lbRoot" });
     });
 });
+
+describe("toggleRibbonTabNoteMapCommand", () => {
+    it("opens the link map of the active note in the quick edit popup", () => {
+        vi.spyOn(utils, "isMobile").mockReturnValue(false);
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        const triggerEvent = vi.spyOn(appContext, "triggerEvent").mockResolvedValue(undefined);
+        let notePath: string | null = "root/note";
+        appContext.tabManager = {
+            getActiveContext: () => ({ notePath }) as NoteContext
+        } as unknown as TabManager;
+
+        new RootCommandExecutor().toggleRibbonTabNoteMapCommand();
+        expect(triggerCommand).toHaveBeenCalledExactlyOnceWith(
+            "openInPopup", { noteIdOrPath: "root/note", viewScope: { viewMode: "note-map" } });
+        expect(triggerEvent).not.toHaveBeenCalled();
+
+        notePath = null;
+        new RootCommandExecutor().toggleRibbonTabNoteMapCommand();
+        expect(triggerCommand).toHaveBeenCalledOnce();
+    });
+});

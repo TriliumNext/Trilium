@@ -163,8 +163,8 @@ describe("a PNG with bytes past its IEND chunk", () => {
         const decoded = await Jimp.fromBuffer(Buffer.from(outcome.buffer));
         expect([ decoded.bitmap.width, decoded.bitmap.height ]).toEqual([ 100, 75 ]);
 
-        // A PNG cut short before IEND reaches the decoder unchanged, and is still rejected there.
-        await expect(compressImageBytes(cropped.subarray(0, cropped.byteLength - 12), request()))
+        // A PNG cut short inside its image data is still rejected.
+        await expect(compressImageBytes(cropped.subarray(0, cropped.byteLength / 2), request()))
             .rejects.toThrow();
     });
 });

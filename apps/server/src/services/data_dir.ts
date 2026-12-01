@@ -135,29 +135,33 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
 
     const onAnotherMount = documentMount && other?.mount && documentMount.id !== other.mount.id;
     if (other && onAnotherMount && !fs.existsSync(documentPath)) {
-        stopStartup(banner("TRILIUM DID NOT START: YOUR DOCUMENT IS ON ANOTHER PATH", [
-            `There is no document at ${documentPath}, but ${other.dir} holds one, on another mount.`,
-            "Starting would create a new, empty document instead of opening your notes.",
+        stopStartup(banner("TRILIUM DID NOT START: YOUR NOTES ARE IN ANOTHER FOLDER", [
+            "Trilium keeps your notes in this folder, but there are none in it:",
+            `  ${documentDir}`,
+            "There are notes in this folder instead:",
+            `  ${other.dir}`,
+            "Trilium stopped so that it does not start you over with no notes.",
+            "",
+            "To fix this, do one of these:",
+            "  - Mount your volume at the folder Trilium uses:",
+            `      -v /path/on/host:${documentDir}`,
+            "  - Or tell Trilium to use the folder your notes are in:",
+            process.env.TRILIUM_DOCUMENT_PATH
+                ? `      -e TRILIUM_DOCUMENT_PATH=${pathJoin(other.dir, "document.db")}`
+                : `      -e TRILIUM_DATA_DIR=${other.dir}`,
             ...(other.dir === oldPathDir ? [
                 "",
-                `Docker images up to v0.105 also found a volume mounted at ${other.dir};`,
-                "newer images do not. If you used v0.106 to v0.108 with this mount, the notes you wrote",
-                "with them were stored inside that container, not on the volume. If the old container",
-                "still exists (docker ps -a), stop it and copy the directory holding its document out",
-                "before removing it:",
+                "Why this happened: Trilium v0.105 and older also used this folder. Newer versions do not.",
+                "If you ran v0.106 to v0.108 like this, the notes you wrote with them are not on your",
+                "volume. They are inside the container you ran them in. If that container still exists",
+                "(check with docker ps -a), copy them out before you remove it:",
                 "  docker stop <old container>",
                 `  docker cp <old container>:${documentDir} ./trilium-data-recent`
             ] : []),
             "",
-            `To fix this, mount the directory that holds your document at ${documentDir}:`,
-            `  -v /path/on/host:${documentDir}`,
-            "Or point Trilium at the directory it is in now:",
-            process.env.TRILIUM_DOCUMENT_PATH
-                ? `  -e TRILIUM_DOCUMENT_PATH=${pathJoin(other.dir, "document.db")}`
-                : `  -e TRILIUM_DATA_DIR=${other.dir}`,
-            "",
-            `To start a new document anyway, stop Trilium and move every file in ${other.dir}`,
-            "elsewhere together: document.db-wal can hold changes that document.db does not have yet."
+            "To start over with no notes on purpose, stop Trilium and move every file out of",
+            `  ${other.dir}`,
+            "Move them all together: document.db-wal can hold your latest changes."
         ]));
     }
 
@@ -166,14 +170,37 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
     }
 
     if (mounts.find(documentPath)?.id === documentPath) {
-        console.warn(banner("WARNING: PART OF YOUR NOTES IS NOT ON A VOLUME", [
-            `${documentPath} is mounted on its own, but SQLite keeps document.db-wal next to it, in`,
-            `${documentDir}, which is inside this container. Changes not yet written back to document.db`,
-            "are lost if the container is recreated without a clean stop, as is everything else in that",
-            "directory.",
+        console.warn(banner("WARNING: SOME OF YOUR CHANGES ARE NOT SAVED ON YOUR VOLUME", [
+            "Only this file is mounted from your volume:",
+            `  ${documentPath}`,
+            "Trilium also writes files next to it, in a folder inside the container. One of them,",
+            "document.db-wal, holds your latest changes until they are copied into document.db.",
+            "If the container is replaced without a clean stop, those changes are lost, along with",
+            "everything else in that folder.",
             "",
-            "To fix this, mount the directory that holds document.db instead of the file:",
+            "To fix this, mount the whole folder instead of the file, with document.db in it:",
             `  -v /path/on/host:${documentDir}`
+        ]));
+        return;
+    }
+
+    if (documentMount.kind === "memory") {
+        console.warn(banner("WARNING: YOUR NOTES WILL BE DELETED WHEN THIS CONTAINER STOPS", [
+            "Your notes are in this folder:",
+            `  ${documentDir}`,
+            documentMount.id === documentDir
+                ? "It is a tmpfs mount, which keeps files in memory only. Stopping or restarting"
+                : `It is on a tmpfs mount at ${documentMount.id}, which keeps files in memory only. Stopping or restarting`,
+            "the container deletes everything in it, including your notes.",
+            "",
+            "To keep your notes, do this before the container stops:",
+            "  1. In Trilium, open Options > Backup and click \"Backup now\".",
+            "  2. Copy the backup out of the container (docker cp cannot read a tmpfs mount):",
+            `       docker exec <this container> tar -C ${dataDirs.BACKUP_DIR} -cf - . > trilium-backup.tar`,
+            "  3. Unpack trilium-backup.tar. It holds a .db or a .tnbackup file.",
+            "  4. Replace the tmpfs mount with an empty volume:",
+            `       -v /path/on/host:${documentDir}`,
+            "  5. Start Trilium. On the setup screen, choose \"Restore from backup\" and pick that file."
         ]));
         return;
     }
@@ -182,54 +209,49 @@ function checkContainerDocument(dataDirs: { TRILIUM_DATA_DIR: string; DOCUMENT_P
     const unusedVolumeDir = usedVolumeDir
         ?? defaultDirs.find((dir) => dir !== documentDir && fs.existsSync(dir)
             && mounts.find(dir)?.kind === "volume");
-    const inMemory = documentMount.kind === "memory";
-    console.warn(banner("WARNING: YOUR NOTES ARE NOT ON A VOLUME AND WILL BE LOST", [
-        ...(inMemory ? [
-            `Trilium keeps its document in ${documentDir}, which ${documentMount.id === documentDir
-                ? "is" : `is on ${documentMount.id},`} a tmpfs mount:`,
-            "its files are kept in memory only and are lost when the container stops."
-        ] : [
-            `Trilium keeps its document in ${documentDir}, which is not on a volume, so it is`,
-            "stored inside this container and is deleted when the container is recreated, for",
-            "example by pulling a new image."
-        ]),
+    console.warn(banner("WARNING: YOUR NOTES WILL BE DELETED WHEN THIS CONTAINER IS REPLACED", [
+        "Your notes are in this folder:",
+        `  ${documentDir}`,
+        "It is inside the container, not on a volume. Updating to a new image replaces the",
+        "container and deletes everything in it, including your notes.",
         "",
-        ...describeUnusedVolume(usedVolumeDir, unusedVolumeDir, inMemory),
-        ...(inMemory ? [
-            "If you have notes to keep, save them before the container stops, which clears that",
-            "directory. docker cp cannot read a tmpfs mount, so make a backup in Trilium",
-            "(Options > Backup > Backup now), which writes one consistent file, and copy it out:",
-            `  docker exec <this container> tar -C ${dataDirs.BACKUP_DIR} -cf - . > trilium-backup.tar`,
-            "",
-            `Then mount an empty volume at ${documentDir}:`,
-            `  -v /path/on/host:${documentDir}`,
-            "and on Trilium's setup screen, choose Restore from backup and pick the file unpacked",
-            "from trilium-backup.tar, a .db or a .tnbackup file (with compression or encryption on)."
-        ] : [
-            "If you have notes to keep, stop the container (do not remove it) and copy that whole",
-            "directory out first, so document.db and document.db-wal are copied together:",
-            "  docker stop <this container>",
-            `  docker cp <this container>:${documentDir} ./trilium-data-recent`,
-            "",
-            unusedVolumeDir
-                ? `Then mount that volume at ${documentDir} instead:`
-                : `Then mount a volume at ${documentDir}:`,
-            `  -v /path/on/host:${documentDir}`
-        ])
+        ...describeVolumeSteps(documentDir, usedVolumeDir, unusedVolumeDir)
     ]));
 }
 
-/** Says which volume the document could have been on, if any. */
-function describeUnusedVolume(
-    usedVolumeDir: string | undefined, unusedVolumeDir: string | undefined, inMemory: boolean
-) {
+/**
+ * Lists what the volumes hold and the steps that keep the notes in a container's own storage. A
+ * volume with an older document holds a separate set of notes, so the steps keep both.
+ */
+function describeVolumeSteps(documentDir: string, usedVolumeDir: string | undefined, unusedVolumeDir: string | undefined) {
+    const saveSteps = [
+        "To keep your notes:",
+        "  1. Stop the container. Do not remove it.",
+        "       docker stop <this container>",
+        "  2. Copy your notes out of it:",
+        `       docker cp <this container>:${documentDir} ./trilium-data-recent`
+    ];
     if (usedVolumeDir) {
-        return [ `${usedVolumeDir} is on a volume and holds an older document that Trilium does not use.` ];
+        return [
+            "Your volume has a different, older set of notes, which Trilium is not using:",
+            `  ${usedVolumeDir}`,
+            "",
+            ...saveSteps,
+            "  3. Mount that volume at the folder Trilium uses, and Trilium opens the older notes:",
+            `       -v /path/on/host:${documentDir}`,
+            "     The copy from step 2 is a separate set: the notes you wrote since. Keep it. To bring",
+            "     those notes over, open the copy in a second Trilium and export them."
+        ];
     }
-    if (unusedVolumeDir) {
-        return [ `A volume is mounted at ${unusedVolumeDir}, which Trilium does not use.` ];
-    }
-    return inMemory ? [] : [ "No volume is mounted at that directory or above it." ];
+    return [
+        ...(unusedVolumeDir
+            ? [ "You mounted a volume here, but Trilium does not use it:", `  ${unusedVolumeDir}` ]
+            : [ "No volume is mounted there." ]),
+        "",
+        ...saveSteps,
+        "  3. Put the copied files in a folder on the host, and mount it at the folder Trilium uses:",
+        `       -v /path/on/host:${documentDir}`
+    ];
 }
 
 /**

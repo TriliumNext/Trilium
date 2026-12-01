@@ -36,6 +36,8 @@ const enum KeyboardActionNamesEnum {
     reopenLastTab,
     activateNextTab,
     activatePreviousTab,
+    moveActiveTabLeft,
+    moveActiveTabRight,
     openNewWindow,
     openTodayNote,
     toggleTray,

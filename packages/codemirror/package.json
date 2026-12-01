@@ -68,7 +68,7 @@
     "@replit/codemirror-lang-nix": "6.0.1",
     "@replit/codemirror-vim": "6.4.0",
     "@ssddanbrown/codemirror-lang-smarty": "1.0.0",
-    "@ssddanbrown/codemirror-lang-twig": "1.0.0",
+    "@ssddanbrown/codemirror-lang-twig": "1.1.1",
     "@triliumnext/commons": "workspace:*",
     "codemirror-lang-elixir": "4.0.1",
     "codemirror-lang-hcl": "0.2.0",

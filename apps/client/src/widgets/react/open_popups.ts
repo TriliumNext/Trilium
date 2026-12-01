@@ -16,3 +16,17 @@ export function registerOpenPopup(close: () => void) {
 export function closeOpenPopups() {
     for (const close of [ ...openPopups ]) close();
 }
+
+/**
+ * Calls `listener` with the frame that a press inside an iframe or an Electron `<webview>` moved
+ * the focus to. The page hears no `pointerdown` for such a press, only the window's `blur`.
+ * Returns the function that stops listening.
+ */
+export function onFramePress(listener: (frame: Element) => void) {
+    const onBlur = () => {
+        const frame = document.activeElement;
+        if (frame?.matches("iframe, webview")) listener(frame);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+}

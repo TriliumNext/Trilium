@@ -33,7 +33,7 @@ describe("buildShareData", () => {
                     "#mapExcludeRelation": "template", "#mapIncludeRelation": "related" },
                 { id: "twinMap", type: "noteMap", content: "", "#mapIncludeRelation": "related",
                     "#mapExcludeRelation": "template", "#mapRootNoteId": "calendar" },
-                { id: "plainMap", type: "noteMap", content: "", "#mapRootNoteId": "calendar" },
+                { id: "plainMap", type: "noteMap", content: "", "#mapRootNoteId": "calendar", "#mapDepth": "4" },
                 { id: "hoistedMap", type: "noteMap", content: "", "#mapRootNoteId": "hoisted" },
                 { id: "parentMap", type: "noteMap", content: "" },
                 { id: "render", type: "render", content: "", "~renderNote": "script" },
@@ -78,6 +78,9 @@ describe("buildShareData", () => {
             "data/note-map/3.json",
             "data/note-map/4.json",
             "data/note-map/5.json",
+            "data/note-map/6.json",
+            "data/note-map/7.json",
+            "data/note-map/8.json",
             "data/relation-map/relations.json",
             "data/rows.json",
             "data/script/script.json"
@@ -105,8 +108,10 @@ describe("buildShareData", () => {
         expect(Object.keys(read("data/relation-map/relations.json").noteTitles))
             .toEqual([ "event" ]);
         expect(Object.keys(rows.noteMaps).sort()).toEqual([
-            "calendar/link?", "calendar/link?exclude=template&include=related", "calendar/tree?",
-            "calendar/tree?exclude=template&include=related", "siteRoot/link?", "siteRoot/tree?"
+            "calendar/link?", "calendar/link?exclude=template&include=related",
+            "calendar/rootLinks?depth=4", "calendar/rootLinks?exclude=template&include=related&depth=2",
+            "calendar/tree?", "calendar/tree?exclude=template&include=related",
+            "siteRoot/link?", "siteRoot/rootLinks?depth=2", "siteRoot/tree?"
         ]);
         const treeMap = read(rows.noteMaps["calendar/tree?exclude=template&include=related"]);
         expect(treeMap.notes.map(([ noteId ]: [ string ]) => noteId).sort())

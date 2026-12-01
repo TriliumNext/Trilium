@@ -6,18 +6,13 @@ The connections tab groups together all the information about the current note a
 > [!NOTE]
 > It's generally best to keep only the desired sections expanded as each of the sections have to retrieve additional data that might not otherwise be needed. While collapsed, the sections do not retrieve any additional data.
 
-## Note map
+## Link map
 
-The note map displays a graph which shows the relation between the current notes and other notes on the hierarchy. There are two types of visualizations, which can be selected from the top-right part of the section:
+The link map shows the notes the current note links to and the notes that link to it, through links and [relations](../../../Advanced%20Usage/Attributes/Relations.md). Its place in the note tree plays no part, so its child notes are only shown if they are linked.
 
-*   The _Link map_ (<span class="tn-icon bx bx-network-chart"></span>), which displays the [relations](../../../Advanced%20Usage/Attributes/Relations.md) between notes.
-*   The _Tree map_ (<span class="tn-icon bx bx-sitemap"></span>), which displays the hierarchical structure.
+The map can also be expanded by pressing the <span class="tn-icon bx bx-expand-alt"></span> button in the top-right of the section. When expanded, the map is displayed in a separate dialog, which also shows the notes linked to those. Its _Linked notes_ menu sets how many links the map follows, in the dialog and in the sidebar, and the buttons in the top-left corner switch to the <span class="tn-icon bx bx-shape-polygon"></span> _Subtree links_ or the <span class="tn-icon bx bx-sitemap"></span> _Tree map_ of the note, until you navigate to another note. Alternatively, all other sections can be collapsed, which will make the link map taller and the sidebar can be dragged to make for more lateral space.
 
-The sidebar will remember which visualization is selected, as a global option. Note that note maps also have a `#mapType` which describes which visualization to use, but the sidebar deliberately ignores that to keep consistency when switching between notes.
-
-The map can also be expanded by pressing the <span class="tn-icon bx bx-expand-alt"></span> button in the top-right of the section. When expanded, the map is displayed in a separate dialog. Alternatively, all other sections can be collapsed, which will make the note map taller and the sidebar can be dragged to make for more lateral space.
-
-The note map view inside the sidebar is deliberately more compact in order to fit the space: the link map would also show notes that don't have a link to the current note from the hierarchy (creating a cloud of dots) but this is only shown while the map is expanded. Similarly, the link strength and pin configuration buttons are not displayed here.
+The link map inside the sidebar is deliberately more compact in order to fit the space: the link strength and pin configuration buttons are not displayed here, and neither is the _Linked notes_ menu: set it on the expanded map instead, and the sidebar uses the same setting for that note.
 
 See also:
 

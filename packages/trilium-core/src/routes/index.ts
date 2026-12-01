@@ -321,11 +321,17 @@ export function buildSharedApiRoutes({
 
     asyncApiRoute(PST, "/api/sync/test", syncApiRoute.testSync);
     asyncApiRoute(PST, "/api/sync/now", syncApiRoute.syncNow);
+    apiRoute(PST, "/api/sync/download-blob/:blobId", syncApiRoute.downloadBlobNow);
     apiRoute(PST, "/api/sync/fill-entity-changes", syncApiRoute.fillEntityChanges);
     apiRoute(PST, "/api/sync/force-full-sync", syncApiRoute.forceFullSync);
     apiRoute(PST, "/api/sync/confirm-alone", syncApiRoute.confirmAlone);
     route(GET, "/api/sync/check", [checkSyncAuth], syncApiRoute.checkSync, apiResultHandler);
     route(GET, "/api/sync/changed", [checkSyncAuth], syncApiRoute.getChanged, apiResultHandler);
+    route(GET, "/api/sync/blobs/:blobId", [checkSyncAuth], syncApiRoute.getBlob);
+    route(PUT, "/api/sync/blobs/:blobId",
+        [checkSyncAuth], syncApiRoute.uploadBlob, apiResultHandler);
+    route(PST, "/api/sync/blob-sizes",
+        [checkSyncAuth], syncApiRoute.getBlobSizes, apiResultHandler);
     asyncRoute(PUT, "/api/sync/update", [checkSyncAuth], syncApiRoute.update, apiResultHandler);
     route(PST, "/api/sync/finished", [checkSyncAuth], syncApiRoute.syncFinished, apiResultHandler);
     route(PST, "/api/sync/check-entity-changes",
@@ -392,6 +398,7 @@ export function buildSharedApiRoutes({
 
     apiRoute(PST, "/api/note-map/:noteId/tree", noteMapRoute.getTreeMap);
     apiRoute(PST, "/api/note-map/:noteId/link", noteMapRoute.getLinkMap);
+    apiRoute(PST, "/api/note-map/:noteId/rootLinks", noteMapRoute.getRootLinksMap);
     apiRoute(GET, "/api/note-map/:noteId/backlinks", noteMapRoute.getBacklinks);
     apiRoute(GET, "/api/note-map/:noteId/backlink-count", noteMapRoute.getBacklinkCount);
 

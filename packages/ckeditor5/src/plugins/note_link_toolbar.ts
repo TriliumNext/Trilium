@@ -11,7 +11,7 @@ import {
     LinkEmbedPreviewButtonView, type LinkEmbedPreviewNavigateEvent
 } from './link_embed/link_embed_toolbar.js';
 import {
-    getAttachmentId, getNoteId, getReferenceTitleSync, getSelectedReference
+    getAttachmentId, getNoteId, getReferenceTitleSync, getSelectedReference, NOTE_LINK
 } from './referencelink.js';
 
 export const UNLINK_REFERENCE_COMMAND = 'unlinkReference';
@@ -116,8 +116,6 @@ class UnlinkReferenceCommand extends Command {
     }
 }
 
-/** A link to a note or to an attachment of one, as opposed to a web address or an anchor. */
-export const NOTE_LINK = /^#root(?:[/?]|$)/;
 
 /**
  * The text of the button that follows the link `href` to a note, an attachment, or blocks or an

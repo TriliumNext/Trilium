@@ -1,6 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { keepFocusOnSurface } from "./Handwriting";
+import { getInkFigures, keepFocusOnSurface } from "./Handwriting";
+
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+
+describe("getInkFigures", () => {
+    it("gives the lines and the size of the surface, with the stroke time only while one is drawn", () => {
+        const stats = { strokes: 3, tiles: 12, width: 800, height: 600, dpr: 2, strokeDrawTime: undefined as number | undefined };
+        const surface = { getStats: () => stats };
+
+        expect(getInkFigures(undefined)).toBeUndefined();
+        expect(getInkFigures(surface)).toEqual({
+            width: 800, height: 600, dpr: 2,
+            lines: [ false, "handwriting.technical_info_strokes", "handwriting.technical_info_tiles" ]
+        });
+        stats.strokeDrawTime = 0.4;
+        expect(getInkFigures(surface)?.lines[0]).toBe("handwriting.technical_info_stroke");
+    });
+});
 
 describe("keepFocusOnSurface", () => {
     it("keeps a click on a control of the note from taking the focus away from the surface", () => {

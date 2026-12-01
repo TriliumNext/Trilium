@@ -568,13 +568,15 @@ describe("data_dir.ts unit tests", () => {
             stubFiles("/.dockerenv", `${oldDir}/document.db`);
 
             const message = exitMessage(() => getDataDirs(dataDir));
-            expect(message).toContain("!!! TRILIUM DID NOT START: YOUR DOCUMENT IS ON ANOTHER PATH");
-            expect(message).toContain(`There is no document at ${dataDir}/document.db, but ${oldDir} holds one, on another mount.`);
-            expect(message).toContain(`Docker images up to v0.105 also found a volume mounted at ${oldDir};`);
+            expect(message).toContain("!!! TRILIUM DID NOT START: YOUR NOTES ARE IN ANOTHER FOLDER");
+            expect(message).toContain(`Trilium keeps your notes in this folder, but there are none in it:\n  ${dataDir}\n`
+                + `There are notes in this folder instead:\n  ${oldDir}\n`
+                + "Trilium stopped so that it does not start you over with no notes.");
+            expect(message).toContain(`  - Mount your volume at the folder Trilium uses:\n      -v /path/on/host:${dataDir}\n`
+                + `  - Or tell Trilium to use the folder your notes are in:\n      -e TRILIUM_DATA_DIR=${oldDir}`);
+            expect(message).toContain("Why this happened: Trilium v0.105 and older also used this folder.");
             expect(message).toContain(`  docker stop <old container>\n  docker cp <old container>:${dataDir} ./trilium-data-recent`);
-            expect(message).toContain(`  -v /path/on/host:${dataDir}`);
-            expect(message).toContain(`  -e TRILIUM_DATA_DIR=${oldDir}`);
-            expect(message).toContain(`move every file in ${oldDir}\nelsewhere together`);
+            expect(message).toContain(`move every file out of\n  ${oldDir}\nMove them all together: document.db-wal`);
             expect(message).not.toContain("move document.db");
         });
 
@@ -582,8 +584,8 @@ describe("data_dir.ts unit tests", () => {
             stubMounts("/data");
             stubFiles("/.dockerenv", "/data/document.db");
             const atData = exitMessage(() => getDataDirs(dataDir));
-            expect(atData).toContain(`There is no document at ${dataDir}/document.db, but /data holds one, on another mount.`);
-            expect(atData).toContain("  -e TRILIUM_DATA_DIR=/data");
+            expect(atData).toContain(`there are none in it:\n  ${dataDir}\nThere are notes in this folder instead:\n  /data\n`);
+            expect(atData).toContain("      -e TRILIUM_DATA_DIR=/data");
             expect(atData).not.toContain("v0.105");
 
             // A volume holding a data directory, while TRILIUM_DOCUMENT_PATH points elsewhere.
@@ -591,9 +593,9 @@ describe("data_dir.ts unit tests", () => {
             stubMounts("/srv");
             stubFiles("/.dockerenv", "/srv/trilium-data/document.db");
             const withDocumentPath = exitMessage(() => getDataDirs(dataDir));
-            expect(withDocumentPath).toContain("There is no document at /notes/document.db, but /srv/trilium-data holds one");
-            expect(withDocumentPath).toContain("  -v /path/on/host:/notes");
-            expect(withDocumentPath).toContain("  -e TRILIUM_DOCUMENT_PATH=/srv/trilium-data/document.db");
+            expect(withDocumentPath).toContain("there are none in it:\n  /notes\nThere are notes in this folder instead:\n  /srv/trilium-data\n");
+            expect(withDocumentPath).toContain("      -v /path/on/host:/notes");
+            expect(withDocumentPath).toContain("      -e TRILIUM_DOCUMENT_PATH=/srv/trilium-data/document.db");
         });
 
         it("prefers a document on another mount to one on the same mount", () => {
@@ -602,7 +604,7 @@ describe("data_dir.ts unit tests", () => {
             stubFiles("/.dockerenv", `${dataDir}/document.db`, `${oldDir}/document.db`);
 
             const message = exitMessage(() => getDataDirs("/home/node/second-instance"));
-            expect(message).toContain(`There is no document at /home/node/second-instance/document.db, but ${oldDir} holds one`);
+            expect(message).toContain(`there are none in it:\n  /home/node/second-instance\nThere are notes in this folder instead:\n  ${oldDir}\n`);
         });
 
         it("in Kubernetes, which creates no marker file – exits the same way", () => {
@@ -629,15 +631,17 @@ describe("data_dir.ts unit tests", () => {
             expect(warnings()).toHaveLength(3);
             const [ bothDocuments, oldPath, noVolume ] = warnings();
             for (const message of warnings()) {
-                expect(message).toContain("!!! WARNING: YOUR NOTES ARE NOT ON A VOLUME AND WILL BE LOST");
-                expect(message).toContain(`Trilium keeps its document in ${dataDir}, which is not on a volume`);
-                expect(message).toContain(`  docker stop <this container>\n  docker cp <this container>:${dataDir} ./trilium-data-recent`);
+                expect(message).toContain("!!! WARNING: YOUR NOTES WILL BE DELETED WHEN THIS CONTAINER IS REPLACED");
+                expect(message).toContain(`Your notes are in this folder:\n  ${dataDir}\nIt is inside the container, not on a volume.`);
+                expect(message).toContain("  1. Stop the container. Do not remove it.\n       docker stop <this container>\n"
+                    + `  2. Copy your notes out of it:\n       docker cp <this container>:${dataDir} ./trilium-data-recent`);
             }
-            expect(bothDocuments).toContain(`${oldDir} is on a volume and holds an older document that Trilium does not use.`);
-            expect(bothDocuments).toContain(`Then mount that volume at ${dataDir} instead:\n  -v /path/on/host:${dataDir}`);
-            expect(oldPath).toContain(`A volume is mounted at ${oldDir}, which Trilium does not use.`);
-            expect(noVolume).toContain("No volume is mounted at that directory or above it.");
-            expect(noVolume).toContain(`Then mount a volume at ${dataDir}:\n  -v /path/on/host:${dataDir}`);
+            expect(bothDocuments).toContain(`Your volume has a different, older set of notes, which Trilium is not using:\n  ${oldDir}\n`);
+            expect(bothDocuments).toContain(`Trilium opens the older notes:\n       -v /path/on/host:${dataDir}\n`
+                + "     The copy from step 2 is a separate set: the notes you wrote since. Keep it.");
+            expect(oldPath).toContain(`You mounted a volume here, but Trilium does not use it:\n  ${oldDir}\n`);
+            expect(noVolume).toContain("No volume is mounted there.\n\nTo keep your notes:");
+            expect(noVolume).toContain(`mount it at the folder Trilium uses:\n       -v /path/on/host:${dataDir}`);
             expect(console.error).not.toHaveBeenCalled();
         });
 
@@ -652,19 +656,19 @@ describe("data_dir.ts unit tests", () => {
             stubMounts([ "/home/node", "tmpfs" ]);
             getDataDirs(dataDir);
 
-            expect(warnings()).toHaveLength(3);
-            expect(warnings()[2]).toContain(`Trilium keeps its document in ${dataDir}, which is on /home/node, a tmpfs mount:`);
+            expect(warnings()[2]).toContain("It is on a tmpfs mount at /home/node, which keeps files in memory only.");
             const [ message ] = warnings();
-            expect(message).toContain("a tmpfs mount:\nits files are kept in memory only");
-            expect(message).toContain(`Trilium keeps its document in ${dataDir}, which is a tmpfs mount:`);
-            expect(message).toContain("docker cp cannot read a tmpfs mount, so make a backup in Trilium\n"
-                + "(Options > Backup > Backup now)");
-            expect(message).toContain(`  docker exec <this container> tar -C ${dataDir}/backup -cf - . > trilium-backup.tar`);
-            expect(message).toContain(`Then mount an empty volume at ${dataDir}:\n  -v /path/on/host:${dataDir}\n`
-                + "and on Trilium's setup screen, choose Restore from backup and pick the file unpacked\n"
-                + "from trilium-backup.tar, a .db or a .tnbackup file");
-            expect(message).not.toContain("as document.db");
-            expect(message).not.toContain("docker cp <this container>");
+            expect(message).toContain("!!! WARNING: YOUR NOTES WILL BE DELETED WHEN THIS CONTAINER STOPS");
+            expect(message).toContain(`Your notes are in this folder:\n  ${dataDir}\nIt is a tmpfs mount, which keeps files in memory only.`);
+            expect(message).toContain([
+                "  1. In Trilium, open Options > Backup and click \"Backup now\".",
+                "  2. Copy the backup out of the container (docker cp cannot read a tmpfs mount):",
+                `       docker exec <this container> tar -C ${dataDir}/backup -cf - . > trilium-backup.tar`,
+                "  3. Unpack trilium-backup.tar. It holds a .db or a .tnbackup file.",
+                "  4. Replace the tmpfs mount with an empty volume:",
+                `       -v /path/on/host:${dataDir}`,
+                "  5. Start Trilium. On the setup screen, choose \"Restore from backup\" and pick that file."
+            ].join("\n"));
             expect(message).not.toContain("docker stop");
             expect(message).not.toContain("No volume is mounted");
         });
@@ -676,9 +680,9 @@ describe("data_dir.ts unit tests", () => {
 
             expect(warnings()).toHaveLength(1);
             const [ message ] = warnings();
-            expect(message).toContain("!!! WARNING: PART OF YOUR NOTES IS NOT ON A VOLUME");
-            expect(message).toContain(`${dataDir}/document.db is mounted on its own, but SQLite keeps document.db-wal next to it`);
-            expect(message).toContain(`mount the directory that holds document.db instead of the file:\n  -v /path/on/host:${dataDir}`);
+            expect(message).toContain("!!! WARNING: SOME OF YOUR CHANGES ARE NOT SAVED ON YOUR VOLUME");
+            expect(message).toContain(`Only this file is mounted from your volume:\n  ${dataDir}/document.db\n`);
+            expect(message).toContain(`mount the whole folder instead of the file, with document.db in it:\n  -v /path/on/host:${dataDir}`);
         });
 
         it("w/ TRILIUM_DOCUMENT_PATH – judges and copies the directory that holds the document", () => {
@@ -693,9 +697,9 @@ describe("data_dir.ts unit tests", () => {
 
             expect(warnings()).toHaveLength(1);
             const [ message ] = warnings();
-            expect(message).toContain("Trilium keeps its document in /notes, which is not on a volume");
-            expect(message).toContain("  docker cp <this container>:/notes ./trilium-data-recent");
-            expect(message).toContain("Then mount a volume at /notes:\n  -v /path/on/host:/notes");
+            expect(message).toContain("Your notes are in this folder:\n  /notes\nIt is inside the container, not on a volume.");
+            expect(message).toContain("       docker cp <this container>:/notes ./trilium-data-recent");
+            expect(message).toContain("       -v /path/on/host:/notes");
         });
 
         it("starts quietly when the document is on a volume, or another document is on the same mount", () => {

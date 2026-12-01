@@ -153,6 +153,10 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapRootNoteId", valueType: "text" },
     { type: "label", name: "mapExcludeRelation", valueType: "text" },
     { type: "label", name: "mapIncludeRelation", valueType: "text" },
+    // How many relations the link map follows away from its root, 1 to 5.
+    { type: "label", name: "mapDepth", valueType: "number", hasUserValue: true },
+    // Draws the note map however many notes it holds, without the warning shown above 4,000.
+    { type: "label", name: "mapShowAllNotes", valueType: "boolean" },
     // Keeps a note out of the note map -- unless the map is rooted at it, which journals rely on.
     { type: "label", name: "excludeFromNoteMap", valueType: "boolean" },
     { type: "label", name: "excludeFromLlm", valueType: "boolean" },
@@ -342,9 +346,9 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapShape", valueType: "text", hasUserValue: true },
     // The coordinates of an image map's top-left and bottom-right corners, as `x,y x,y`.
     { type: "label", name: "map:imageBounds", valueType: "text", hasUserValue: true },
-    // Which note map a note map note draws; anything but `tree` is read as `link`.
+    // Which view a note map note draws; anything but `rootLinks` or `tree` is read as `link`.
     { type: "label", name: "mapType", valueType: "select", hasUserValue: true, selectOptions: [
-        "link", "tree"
+        "rootLinks", "link", "tree"
     ] },
     // A built-in style's name, or the URL of a raster tileset. A tileset is switched off rather than
     // removed when the map goes back to a built-in style, so its URL is kept for switching back.

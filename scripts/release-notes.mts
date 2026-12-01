@@ -67,11 +67,11 @@ const SEPARATELY_SHIPPED_AREAS = /^(?:(?:web-)?clipper|website)\b/;
  */
 export const AREAS = [
     "Attributes", "Authentication", "Board", "Calendar", "Code", "Collections", "Desktop",
-    "Drawing canvases", "ETAPI", "Flatpak", "General", "Geo map", "Import and export", "Interface",
-    "Launch bar", "LLM", "Markdown", "Mermaid", "Mind map", "PDF", "Performance", "Printing",
-    "Quick edit", "Relation map", "Render notes", "Scripting", "Search", "Server", "Settings",
-    "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes", "Tabs",
-    "Templates", "Text editor", "Tree", "Web clipper"
+    "Drawing canvases", "ETAPI", "Flatpak", "General", "Geo map", "Handwriting",
+    "Import and export", "Interface", "Launch bar", "LLM", "Markdown", "Mermaid", "Mind map", "PDF",
+    "Performance", "Printing", "Quick edit", "Relation map", "Render notes", "Scripting", "Search",
+    "Server", "Settings", "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes",
+    "Tabs", "Templates", "Text editor", "Tree", "Web clipper"
 ];
 /** Sections whose entries must name an area. */
 const AREA_SECTIONS = new Set<string>([ "Bugfixes", "Improvements" ]);
@@ -93,6 +93,7 @@ export const AREA_NAMES: Record<string, string> = {
     "desktop": "Desktop",
     "etapi": "ETAPI",
     "geomap": "Geo map",
+    "handwriting": "Handwriting",
     "collections/geomap": "Geo map",
     "import": "Import and export",
     "export": "Import and export",
