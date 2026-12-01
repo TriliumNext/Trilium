@@ -88,6 +88,14 @@ export class Trilium {
         await expect(this.note.locator(".note-detail-plugin.visible")).toBeVisible({ timeout: 60_000 });
     }
 
+    /**
+     * The pane of the open note. It has the class `full-content-width` for a note that takes the
+     * full width of the content.
+     */
+    get noteSplit() {
+        return this.page.locator(".note-split:not(.hidden-ext)");
+    }
+
     /** Gives a note a label, such as `readOnly`. */
     async addLabel({ noteId }: CreatedNote, name: string, value = "") {
         const response = await this.request.post("/etapi/attributes", {

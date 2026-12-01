@@ -5,6 +5,7 @@ import type NoteContext from "../components/note_context.js";
 import type FNote from "../entities/fnote.js";
 import attributeService from "../services/attributes.js";
 import froca from "../services/froca.js";
+import { isPluginNoteTypeFullWidth } from "../services/plugins.js";
 import utils from "../services/utils.js";
 import { isContentRightToLeft } from "../utils/formatters.js";
 import type BasicWidget from "./basic_widget.js";
@@ -290,6 +291,10 @@ export function isAlwaysFullWidthByType(note: FNote) {
     }
 
     if (isFullWidthNoteType(note.type, note.mime)) {
+        return true;
+    }
+
+    if (note.type === "plugin" && isPluginNoteTypeFullWidth(note.mime)) {
         return true;
     }
 

@@ -75,6 +75,11 @@ export function isPluginNoteTypeReadOnlyCapable(mime: string) {
     return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime)?.readOnly === true;
 }
 
+/** Whether an installed plugin marks notes of type `plugin` and the given MIME type as full width. */
+export function isPluginNoteTypeFullWidth(mime: string) {
+    return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime)?.fullWidth === true;
+}
+
 /** Whether an installed plugin marks notes of type `plugin` and the given MIME type as printable. */
 export function isPluginNoteTypePrintable(mime: string) {
     return printableMimes.has(mime);

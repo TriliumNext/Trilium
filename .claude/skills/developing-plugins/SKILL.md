@@ -92,6 +92,12 @@ one bundled ES module: `build` inlines every npm dependency of the plugin into i
   read-only by size does not apply to plugin notes. The field is optional so installed plugins
   keep loading; `lint` warns about a note type that leaves it out (`getPluginManifestWarnings()`
   in `plugin_manifest.ts`, which the CLI prints without failing).
+- **Full width.** `"fullWidth": true` on a manifest note type makes its notes take the full width
+  of the content, as canvas and Mermaid notes do, instead of the `maxContentWidth` set for text.
+  `isPluginNoteTypeFullWidth(mime)` (client `plugins.ts`) reads it for `isAlwaysFullWidthByType()`
+  in `note_wrapper.ts`. The commons `isFullWidthNoteType()`, which shared pages and attachments
+  read, knows no manifest, so a shared plugin note keeps the width of text. Leaving it out is
+  not worth a lint warning: the note just keeps the width of text.
 - `id` allows only lowercase letters, digits and underscores, because it becomes part of a note
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
@@ -417,6 +423,7 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
   - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
     `savedPicture()` (polls the image route until the picture is saved).
   - `savedContent()` reads the content through ETAPI, for a spec of saving.
+  - `noteSplit` is the pane of the open note, with the class `full-content-width` for a full-width note.
   - `addLabel()` gives a note a label through ETAPI; `readOnlyBadge` is the read-only or
     temporarily-editable badge by the title.
   - Printing: `openPrintMenuItem()`, `openPrintPage()` (sets the viewport to the printable

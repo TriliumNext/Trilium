@@ -44,6 +44,9 @@ describe("parsePluginManifest", () => {
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, printable: true } ] }).noteTypes)
             .toEqual([ { ...noteType, printable: true } ]);
         expect(parse([ { ...noteType, readOnly: 1 } ])).toThrow("'readOnly'");
+        expect(parse([ { ...noteType, fullWidth: "yes" } ])).toThrow("'fullWidth'");
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, fullWidth: true } ] }).noteTypes)
+            .toEqual([ { ...noteType, fullWidth: true } ]);
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, readOnly: false } ] }).noteTypes)
             .toEqual([ { ...noteType, readOnly: false } ]);
     });
@@ -103,7 +106,7 @@ describe("parsePluginManifest", () => {
         expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
         const resourceSchema = schema.properties.resources.items;

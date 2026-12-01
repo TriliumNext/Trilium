@@ -85,6 +85,11 @@ export interface PluginNoteTypeManifest {
      * `trilium-plugin lint` warns about it.
      */
     readOnly?: boolean;
+    /**
+     * Whether a note of this type takes the full width of the content, as canvas and Mermaid
+     * notes do, instead of the width that the user set for text.
+     */
+    fullWidth?: boolean;
 }
 
 /** An installed plugin, as `GET /api/plugins` lists it. */
@@ -205,7 +210,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable, readOnly } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, printable, readOnly, fullWidth } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -224,9 +229,12 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         if (readOnly !== undefined && typeof readOnly !== "boolean") {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'readOnly' to be true or false.`);
         }
+        if (fullWidth !== undefined && typeof fullWidth !== "boolean") {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'fullWidth' to be true or false.`);
+        }
         noteTypes.push({
             mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
-            ...(readOnly !== undefined && { readOnly })
+            ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth })
         });
     }
     return noteTypes;
