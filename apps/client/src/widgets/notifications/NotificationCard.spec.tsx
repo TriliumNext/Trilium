@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const opened = vi.hoisted(() => ({ result: true, runNotificationAction: vi.fn() }));
 const copyTextWithToast = vi.hoisted(() => vi.fn());
 
-vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../../services/i18n", () => ({
+    t: (key: string, options?: { name?: string }) =>
+        (options?.name === undefined ? key : `${key}: ${options.name}`)
+}));
 vi.mock("../../services/clipboard_ext", () => ({ copyTextWithToast }));
 // The real i18n is not initialized under test; the stub renders the components that it wires in.
 vi.mock("react-i18next", () => ({
@@ -196,6 +199,21 @@ describe("NotificationCard", () => {
         expect(fromClient.querySelector(".notification-card-info")?.textContent).toBe(
             `${formatDateTime(RAISED_AT)} • notification_settings.categories.general`
             + " • notifications.source-client");
+    });
+
+    it("names the ETAPI token that raised it, as text, or ETAPI without a name", async () => {
+        const sourceOf = async (overrides: Partial<TriliumNotification>) =>
+            (await renderCard(makeNotification(overrides)))
+                .querySelector(".notification-card-source")?.textContent;
+
+        expect(await sourceOf({ producer: "etapi:aBcD1234EfGh", etapiTokenName: "Backup job" }))
+            .toBe("notifications.source-etapi: Backup job");
+        expect(await sourceOf({ producer: "etapi:aBcD1234EfGh" }))
+            .toBe("notifications.source-etapi-unnamed");
+        expect(await sourceOf({ producer: "etapi" })).toBe("notifications.source-etapi-unnamed");
+        expect(await sourceOf({
+            producer: "etapi:aBcD1234EfGh", etapiTokenName: "Back\u{202E}up <b>job</b>"
+        })).toBe("notifications.source-etapi: Back[U+202E]up <b>job</b>");
     });
 
     it("shows a progress bar, which moves without end for a negative progress", async () => {

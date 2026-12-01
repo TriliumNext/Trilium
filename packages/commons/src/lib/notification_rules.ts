@@ -10,10 +10,12 @@ import {
     type NotificationAction,
     type NotificationContent,
     type NotificationErrorCode,
+    type NotificationFilter,
     TRANSIENT_NOTIFICATION_MAX_BYTES,
     TRANSIENT_NOTIFICATION_SCOPES,
     type TransientNotification,
-    type TransientNotificationScope
+    type TransientNotificationScope,
+    type TriliumNotification
 } from "./notifications.js";
 import { isValidEntityId } from "./utils.js";
 
@@ -225,6 +227,24 @@ export function copyAction({ id, caption, icon }: NotificationAction): Notificat
 /** Whether a value has the charset and length of an ID, a tag, a handler or a producer. */
 export function isToken(value: unknown): value is string {
     return typeof value === "string" && TOKEN.test(value);
+}
+
+/**
+ * Whether a value is an ID that a raise takes: a token that a client sends unchanged in a URL path.
+ * A client resolves `.` and `..` as steps of the path before it sends a request.
+ */
+export function isPathSafeId(value: unknown): value is string {
+    return isToken(value) && value !== "." && value !== "..";
+}
+
+/** Whether a notification matches each field that the filter gives. */
+export function matchesNotificationFilter(
+    notification: Pick<TriliumNotification, "tag" | "category" | "state">,
+    filter: NotificationFilter
+) {
+    return (filter.tag === undefined || notification.tag === filter.tag)
+        && (filter.category === undefined || notification.category === filter.category)
+        && (filter.state === undefined || notification.state === filter.state);
 }
 
 export function isNoteId(value: unknown): value is string {

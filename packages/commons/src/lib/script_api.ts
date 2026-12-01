@@ -1118,8 +1118,13 @@ export interface ScriptNotification extends ScriptNotificationInput {
     type: "standard" | "persistent";
     attentionLevel: "low" | "medium" | "high";
     state: "pending" | "seen" | "read";
-    /** What raised the notification: a built-in feature, `script:<noteId>` or `client`. */
+    /**
+     * What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI
+     * token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token.
+     */
     producer: string;
+    /** The current name of the ETAPI token that raised the notification, if known. */
+    etapiTokenName?: string;
 }
 
 /** One generation of a notification: what a handler was given. */

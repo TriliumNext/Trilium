@@ -14,6 +14,7 @@ import {
 import {
     checkTransientInput,
     type HeldTransientNotification,
+    isPathSafeId,
     isReservedName,
     isToken,
     makeTextPrivate,
@@ -77,7 +78,7 @@ export default class TransientNotifications {
      *         that exists, and a create beyond the limits.
      */
     put(id: unknown, input: unknown, producer: TransientProducer, token?: unknown): string {
-        if (!isToken(id) || (token !== undefined && !isOwnerToken(token))) {
+        if (!isPathSafeId(id) || (token !== undefined && !isOwnerToken(token))) {
             throw new NotificationError("invalid-input");
         }
         if (!producer.isBuiltIn && isReservedName(id)) {

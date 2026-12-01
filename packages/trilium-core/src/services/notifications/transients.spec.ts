@@ -111,6 +111,15 @@ describe("transient notifications", () => {
             .toBe("reserved-name");
         expect(codeOf(() => registry.put("trilium:spec", { title: "T", handler: "trilium:x" },
             BUILT_IN))).toBeNull();
+        // A URL path cannot contain these IDs, so no producer gets them; ending one ends nothing.
+        for (const producer of [ CLIENT_A, SCRIPT, BUILT_IN ]) {
+            for (const id of [ ".", ".." ]) {
+                expect(codeOf(() => registry.put(id, { title: "T" }, producer)), id)
+                    .toBe("invalid-input");
+            }
+        }
+        expect(codeOf(() => registry.dismiss(".", "x".repeat(32)))).toBeNull();
+        expect(codeOf(() => registry.put("...", { title: "T" }, CLIENT_A))).toBeNull();
 
         const overhead = JSON.stringify({
             content: { v: 1, title: "T", description: "" }, privateText: null

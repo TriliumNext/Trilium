@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
     type CheckedTransientInput, checkTransientInput, compactContent, copyAction,
-    type HeldTransientNotification, isActionList, isIcon, isLineText, isNoteId, isProgress,
-    isReservedName, isText, isToken, makeTextPrivate, MAX_ACTIONS, readTransientScope,
-    splitTransientText, toPrivateText, toTransientView
+    type HeldTransientNotification, isActionList, isIcon, isLineText, isNoteId, isPathSafeId,
+    isProgress, isReservedName, isText, isToken, makeTextPrivate, matchesNotificationFilter,
+    MAX_ACTIONS, readTransientScope, splitTransientText, toPrivateText, toTransientView
 } from "./notification_rules.js";
 import { TRANSIENT_NOTIFICATION_MAX_BYTES } from "./notifications.js";
 
@@ -54,6 +54,34 @@ describe("the checks of fields", () => {
         expect(isReservedName("trilium:keyring")).toBe(true);
         expect([ "spec:trilium:x", "Trilium:x", "", undefined, null ].some(isReservedName))
             .toBe(false);
+    });
+
+    it("take an ID that a path carries as it is, which neither . nor .. is", () => {
+        for (const id of [ "...", ".a", "a.", "a", "spec:a_b.c-1", "a".repeat(100) ]) {
+            expect(isPathSafeId(id), id).toBe(true);
+        }
+        for (const id of [ ".", "..", "a b", "", "a".repeat(101), 5, null ]) {
+            expect(isPathSafeId(id), String(id)).toBe(false);
+        }
+    });
+});
+
+describe("matchesNotificationFilter", () => {
+    it("matches each field that the filter gives, and everything for an empty filter", () => {
+        const notification = { tag: "spec:tag", category: "reminder", state: "seen" } as const;
+        expect(matchesNotificationFilter(notification, {})).toBe(true);
+        expect(matchesNotificationFilter(notification, { tag: "spec:tag" })).toBe(true);
+        expect(matchesNotificationFilter(notification, { tag: "spec:other" })).toBe(false);
+        expect(matchesNotificationFilter(notification, { category: "reminder" })).toBe(true);
+        expect(matchesNotificationFilter(notification, { category: "general" })).toBe(false);
+        expect(matchesNotificationFilter(notification, { state: "seen" })).toBe(true);
+        expect(matchesNotificationFilter(notification, { state: "pending" })).toBe(false);
+        expect(matchesNotificationFilter(notification,
+            { tag: "spec:tag", category: "reminder", state: "seen" })).toBe(true);
+        expect(matchesNotificationFilter(notification,
+            { tag: "spec:tag", category: "reminder", state: "read" })).toBe(false);
+        expect(matchesNotificationFilter({ category: "general", state: "pending" },
+            { tag: "spec:tag" })).toBe(false);
     });
 });
 

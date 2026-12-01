@@ -13,6 +13,7 @@ import {
     type NotificationPrivateTextRow,
     type NotificationRow
 } from "@triliumnext/commons";
+import { isLineText } from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import becca from "../../becca/becca.js";
 import BNotification from "../../becca/entities/bnotification.js";
@@ -47,6 +48,9 @@ import {
     type ViewContext,
     type ViewEntry
 } from "./model.js";
+
+/** The characters of the name of an ETAPI token that a view gives at most. */
+const ETAPI_TOKEN_NAME_MAX_LENGTH = 200;
 
 /** The row of a new generation without its key and dates, which the store computes. */
 export type GenerationInput =
@@ -203,6 +207,32 @@ export function transactional<T>(fn: () => T): T {
 /** The newest entity change of this database. */
 export function getMaxEntityChangeId() {
     return entityChangesService.getMaxEntityChangeId();
+}
+
+/** The names and the IDs of at most `limit` entity changes after `changeId`, oldest first. */
+export function getChangesSince(changeId: number, limit: number) {
+    return getSql().getRows<{ id: number; entityName: string; entityId: string }>(/*sql*/`
+        SELECT id, entityName, entityId FROM entity_changes WHERE id > ? ORDER BY id LIMIT ?`,
+    [ changeId, limit ]);
+}
+
+/**
+ * The name of an ETAPI token: the one in Becca, else the one of its row, which stays after the
+ * token is deleted. Sync checks no row of a token, so a name counts only as a line of text, and is
+ * cut to 200 characters.
+ *
+ * @returns `null` for a token that this database never had, and for a name that is no such text.
+ */
+export function getEtapiTokenName(etapiTokenId: string): string | null {
+    const name: unknown = becca.getEtapiToken(etapiTokenId)?.name
+        ?? getSql().getValue<unknown>("SELECT name FROM etapi_tokens WHERE etapiTokenId = ?",
+            [ etapiTokenId ]);
+    if (typeof name !== "string") {
+        return null;
+    }
+
+    const shown = name.substring(0, ETAPI_TOKEN_NAME_MAX_LENGTH);
+    return shown !== "" && isLineText(shown) ? shown : null;
 }
 
 /** The `raisedAt` of a raise of `id` that has none: see `getDefaultRaisedAtMs()`. */

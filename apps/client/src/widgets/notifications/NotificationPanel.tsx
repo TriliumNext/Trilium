@@ -1,9 +1,11 @@
 import "./NotificationPanel.css";
 
 import type { NotificationCounts, TriliumNotification } from "@triliumnext/commons";
-import { NOTIFICATION_LIVE_LIMIT } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    isEtapiNotificationProducer, NOTIFICATION_LIVE_LIMIT
+} from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
-import { RefObject } from "preact";
+import { type ComponentChild, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
@@ -135,22 +137,30 @@ function PanelNotices({ counts }: { counts: NotificationCounts }) {
         <div className="notification-panel-notices">
             {isFull && <Alert type="warning">{t("notifications.limit-reached")}</Alert>}
             {counts.dailyBudgetReached.map((producer) => (
-                <Alert key={producer} type="warning">
-                    {producer.startsWith(SCRIPT_PRODUCER_PREFIX)
-                        ? <Trans
-                            i18nKey="notifications.daily-budget-script"
-                            components={{
-                                script: <NoteLink
-                                    notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
-                                    noPreview
-                                /> as React.ReactElement
-                            }}
-                        />
-                        : t("notifications.daily-budget-client")}
-                </Alert>
+                <Alert key={producer} type="warning">{renderDailyBudgetNotice(producer)}</Alert>
             ))}
         </div>
     );
+}
+
+/** Names a producer whose raises are dropped for the day: a script note, a token, or a client. */
+function renderDailyBudgetNotice(producer: string): ComponentChild {
+    if (producer.startsWith(SCRIPT_PRODUCER_PREFIX)) {
+        return (
+            <Trans
+                i18nKey="notifications.daily-budget-script"
+                components={{
+                    script: <NoteLink
+                        notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
+                        noPreview
+                    /> as React.ReactElement
+                }}
+            />
+        );
+    }
+    return isEtapiNotificationProducer(producer)
+        ? t("notifications.daily-budget-etapi")
+        : t("notifications.daily-budget-client");
 }
 
 /**

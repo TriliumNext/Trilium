@@ -5675,8 +5675,11 @@
     "limit-reached": "This device holds as many notifications as it can and takes no new ones. Clear some to make room.",
     "daily-budget-script": "The script <script /> reached its daily limit of notifications, so its new ones are dropped for now.",
     "daily-budget-client": "A frontend script reached its daily limit of notifications, so its new ones are dropped for now.",
+    "daily-budget-etapi": "An ETAPI client reached its daily limit of notifications, so its new ones are dropped for now.",
     "source-script": "From the script <script />",
     "source-client": "From a frontend script",
+    "source-etapi": "Via ETAPI: {{name}}",
+    "source-etapi-unnamed": "Via ETAPI",
     "enter-protected-session": "Enter the protected session to see the details.",
     "category-title": {
       "general": "Notification",

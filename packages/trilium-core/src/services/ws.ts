@@ -214,6 +214,19 @@ function sendTransactionEntityChangesToAllClients() {
         if (message) {
             messagingProvider.sendMessageToAllClients(message);
         }
+        if (entityChangeIds.length > 0) {
+            notifyNotificationListeners();
+        }
+    }
+}
+
+/** Has the notification service look at the committed changes. A failure is logged by its code. */
+function notifyNotificationListeners() {
+    try {
+        getNotificationService().notifyChanged();
+    } catch (e) {
+        const code = e instanceof NotificationError ? e.code : "internal";
+        getLog().error(`Could not tell the notification listeners of a change: ${code}.`);
     }
 }
 

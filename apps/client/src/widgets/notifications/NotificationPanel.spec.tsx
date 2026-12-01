@@ -228,18 +228,20 @@ describe("NotificationPanel", () => {
     it("says when the device takes no new ones, and which producers are dropped", async () => {
         const script = buildNote({ title: "Flooding script" });
         setStore(makeNotifications(1), true, counts({
-            live: 1000, dailyBudgetReached: [ `script:${script.noteId}`, "client" ]
+            live: 1000,
+            dailyBudgetReached: [ `script:${script.noteId}`, "client", "etapi:aBcD1234EfGh" ]
         }));
         const panel = await renderPanel();
         const notices = [ ...panel.querySelectorAll(".notification-panel-notices .alert") ];
 
-        expect(notices).toHaveLength(3);
+        expect(notices).toHaveLength(4);
         expect(notices[0].textContent).toBe("notifications.limit-reached");
         expect(notices[1].querySelector("[data-i18n-key]")?.getAttribute("data-i18n-key"))
             .toBe("notifications.daily-budget-script");
         await vi.waitFor(() => expect(notices[1].querySelector("a")?.textContent)
             .toContain("Flooding script"));
         expect(notices[2].textContent).toBe("notifications.daily-budget-client");
+        expect(notices[3].textContent).toBe("notifications.daily-budget-etapi");
 
         setStore(makeNotifications(1), true, counts({ live: 999 }));
         const calm = await renderPanel();
