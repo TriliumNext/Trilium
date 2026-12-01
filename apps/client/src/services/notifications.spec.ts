@@ -1147,28 +1147,33 @@ describe("transient notifications and handlers", () => {
             expect(withHandler("both")).not.toHaveProperty("title");
             expect(JSON.stringify(store.transients.value)).not.toContain("Plain now");
 
-            // The session of the backend opens, whichever window entered the password.
+            // The store reads the session from `glob`, which `ws.ts` sets before the handlers run.
             ws.messageHandlers[0]({ type: "protectedSessionLogin" });
-            expect(withHandler("named")).toEqual(expect.objectContaining({
-                sensitive: true, protectedTitle: "Bank", protectedDescription: "Statement"
-            }));
-            expect(withHandler("named")).not.toHaveProperty("title");
-            expect(withHandler("both")).toEqual(expect.objectContaining({
-                sensitive: true, protectedTitle: "Plain now"
-            }));
+            expect(JSON.stringify(store.transients.value))
+                .not.toMatch(/Bank|Statement|Plain now/);
 
-            // With a private text of its own, the root text stays public as written.
-            const backup = store.createTransientNotification(
-                { title: "Backup", handler: "own" }, { scope: "window" });
-            backup.setProtectedDescription("Of the bank notes");
-            await settle();
-            expect(withHandler("own")).toEqual(expect.objectContaining({
-                title: "Backup", sensitive: true, protectedDescription: "Of the bank notes"
-            }));
-
-            // A page that loads during a protected session shows the private text from the start.
+            // The session of the backend opens, whichever window entered the password.
             uncheckedGlob.isProtectedSessionAvailable = true;
             try {
+                ws.messageHandlers[0]({ type: "protectedSessionLogin" });
+                expect(withHandler("named")).toEqual(expect.objectContaining({
+                    sensitive: true, protectedTitle: "Bank", protectedDescription: "Statement"
+                }));
+                expect(withHandler("named")).not.toHaveProperty("title");
+                expect(withHandler("both")).toEqual(expect.objectContaining({
+                    sensitive: true, protectedTitle: "Plain now"
+                }));
+
+                // With a private text of its own, the root text stays public as written.
+                const backup = store.createTransientNotification(
+                    { title: "Backup", handler: "own" }, { scope: "window" });
+                backup.setProtectedDescription("Of the bank notes");
+                await settle();
+                expect(withHandler("own")).toEqual(expect.objectContaining({
+                    title: "Backup", sensitive: true, protectedDescription: "Of the bank notes"
+                }));
+
+                // A page that loads during a protected session shows the private text at once.
                 const loadedInSession = new NotificationStore();
                 loadedInSession.createTransientNotification(
                     { title: "Bank", sensitive: true }, { scope: "window" });

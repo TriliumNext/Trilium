@@ -164,6 +164,29 @@ describe("dispatchMessage", () => {
         expect(utilsCtrl.reloadFrontendApp).not.toHaveBeenCalled();
     });
 
+    it("tracks a protected session that another window opened", async () => {
+        const ws = await loadWs();
+        (window as any).glob.isProtectedSessionAvailable = false;
+        const seenByHandlers: unknown[] = [];
+        const handler = (message: WebSocketMessage) => {
+            if (message.type === "protectedSessionLogin") {
+                seenByHandlers.push((window as any).glob.isProtectedSessionAvailable);
+            }
+        };
+        ws.subscribeToMessages(handler);
+        try {
+            await ws.dispatchMessage({ type: "protectedSessionLogin" } as WebSocketMessage);
+        } finally {
+            ws.unsubscribeToMessage(handler);
+        }
+        expect(seenByHandlers).toEqual([ true ]);
+
+        await ws.dispatchMessage(
+            { type: "ping", protectedSessionAvailable: false } as WebSocketMessage);
+        expect(utilsCtrl.reloadFrontendApp)
+            .toHaveBeenCalledWith(expect.stringContaining("protected session"));
+    });
+
     it("ignores unknown message types", async () => {
         const ws = await loadWs();
         await ws.dispatchMessage({ type: "totally-unknown" } as any);

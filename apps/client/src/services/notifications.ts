@@ -110,8 +110,6 @@ export class NotificationStore implements NotificationApi {
     private transientById = new Map<string, TransientNotification>();
     /** The transient notifications of the `window` scope, by their IDs. No backend has them. */
     private readonly windowTransients = new Map<string, HeldTransientNotification>();
-    /** Whether a protected session started since the page loaded. Its end reloads the page. */
-    private hasProtectedSessionStarted = false;
     /** The counter of the last transient message applied, `null` until a list is taken. */
     private transientSeq: number | null = null;
     /** Transient messages that wait for a list to be taken. */
@@ -140,7 +138,6 @@ export class NotificationStore implements NotificationApi {
                 void this.reload();
             } else if (message.type === "protectedSessionLogin") {
                 // The notifications of the `window` scope show their private text from now on.
-                this.hasProtectedSessionStarted = true;
                 this.publishTransients();
                 void this.reload();
             }
@@ -575,8 +572,7 @@ export class NotificationStore implements NotificationApi {
     }
 
     private publishTransients() {
-        const isSessionOpen = this.hasProtectedSessionStarted
-            || protectedSessionHolder.isProtectedSessionAvailable();
+        const isSessionOpen = protectedSessionHolder.isProtectedSessionAvailable();
         const ofWindow = [ ...this.windowTransients.values() ].map((held) =>
             freezeNotification(toTransientView(held, isSessionOpen)));
         this.transients.value = [ ...this.transientById.values(), ...ofWindow ].sort((a, b) =>

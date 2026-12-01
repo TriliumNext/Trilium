@@ -101,9 +101,10 @@ A transient notification of the `window` scope follows the same rules in the cli
 
 - `froca.getNote()` tells once, at the creation, whether its note is protected or missing. A note
   that is protected later does not change a card that already shows.
-- The store shows the private text once a `protectedSessionLogin` message came, or when the page
-  loaded during a protected session. The end of the session reloads the frontend, which ends the
-  card.
+- The store shows the private text while `glob.isProtectedSessionAvailable` is true: the page
+  loaded during a protected session, or `ws.ts` set it on a `protectedSessionLogin` message, which
+  reaches every window. The end of the session reloads the frontend, which ends the card. A window
+  that misses that broadcast reloads on the next `ping` that reports no session.
 
 ## Channels
 
