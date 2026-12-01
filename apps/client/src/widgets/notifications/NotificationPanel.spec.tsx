@@ -2,6 +2,8 @@ import type { NotificationCounts, TriliumNotification } from "@triliumnext/commo
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const alerts = vi.hoisted(() => ({ playSound: vi.fn() }));
+
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("react-i18next", () => ({
     Trans: ({ i18nKey, components }: {
@@ -10,6 +12,7 @@ vi.mock("react-i18next", () => ({
         <span data-i18n-key={i18nKey}>{Object.values(components)}</span>
     )
 }));
+vi.mock("../../services/notification_alerts", () => ({ playSound: alerts.playSound }));
 
 import notificationStore from "../../services/notifications";
 import options from "../../services/options";
@@ -165,7 +168,7 @@ describe("NotificationPanel", () => {
         expect(alone.querySelector(".no-items")).toBeNull();
     });
 
-    it("says that it holds none once loaded, and shows a spinner until then", async () => {
+    it("shows a spinner until it loads, then says that it holds none under a bell", async () => {
         setStore([], false);
         const loading = await renderPanel();
         expect(loading.querySelector(".notification-panel-loading .bx-spin")).not.toBeNull();
@@ -174,6 +177,18 @@ describe("NotificationPanel", () => {
         setStore([], true);
         const empty = await renderPanel();
         expect(empty.querySelector(".no-items")?.textContent).toBe("notifications.empty");
+
+        // A click on the bell shakes it and plays the sound of notifications.
+        const bell = empty.querySelector(".no-items > svg.bell-icon");
+        if (!bell) {
+            throw new Error("The bell was not drawn");
+        }
+        expect(bell.classList).not.toContain("is-shaking");
+        await act(async () => {
+            bell.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        });
+        expect(bell.classList).toContain("is-shaking");
+        expect(alerts.playSound).toHaveBeenCalledOnce();
     });
 
     it("marks all as read, clears all, and turns the sound and the toasts off", async () => {

@@ -14,6 +14,7 @@ interface BellIconProps {
     hasIndeterminateProgress?: boolean;
     /** Counts the shakes of the bell. The icon shakes each time the count grows. */
     shakes?: number;
+    onClick?: () => void;
 }
 
 /**
@@ -24,7 +25,7 @@ interface BellIconProps {
  * an indeterminate one, and it shakes when the bell rings.
  */
 export default function BellIcon({
-    silent, progress = -1, hasIndeterminateProgress, shakes = 0
+    silent, progress = -1, hasIndeterminateProgress, shakes = 0, onClick
 }: BellIconProps) {
     // At 0 the top edge of the clip is on the rim's edge, so the fill stays hidden.
     const hasProgress = progress > 0;
@@ -47,6 +48,7 @@ export default function BellIcon({
             )}
             viewBox="0 0 24 24"
             aria-hidden="true"
+            onClick={onClick}
             onAnimationEnd={() => setShownShakes(shakes)}
         >
             <path

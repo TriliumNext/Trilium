@@ -71,6 +71,10 @@
         justify-content: center;
         padding: 24px;
     }
+
+    .notification-panel-empty .bell-icon {
+        cursor: pointer;
+    }
 }
 
 /* The breakpoint must match `NARROW_LAYOUT` in services/utils.ts. */

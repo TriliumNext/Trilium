@@ -4,7 +4,7 @@
  * The alert of a notification. Every tab of this backend shows a toast. While sound alerts are on,
  * the one tab of this browser profile that claims the alert also rings the bell: it plays the sound
  * and shakes the bell icon. A silent device shows no toast and plays no sound, but still shakes the
- * bell. Loaded on the first alert.
+ * bell. Loaded on the first alert, or with the notification panel.
  */
 import { effect } from "@preact/signals";
 import type { TriliumNotification } from "@triliumnext/commons";
@@ -194,7 +194,7 @@ async function ringBell() {
 }
 
 /** Plays the custom sound, or the default one where the custom one is not set or does not play. */
-async function playSound() {
+export async function playSound() {
     const url = await getAlertSoundUrl().catch(() => defaultSoundUrl);
     try {
         await play(url);
