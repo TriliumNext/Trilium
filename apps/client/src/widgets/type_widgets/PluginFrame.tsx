@@ -3,7 +3,7 @@ import "./PluginFrame.css";
 import type CodeMirror from "@triliumnext/codemirror";
 import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
-import { isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import { isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
 import type { PluginOptions, PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
@@ -18,6 +18,7 @@ import { loadPluginScript } from "../../services/plugins";
 import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
+import { OverlayControlButton } from "../react/OverlayControlGroup";
 import { resolveDisplayMode } from "./helpers/split_editor_mode";
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
@@ -147,6 +148,20 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
         }
     }, [ canDraw, sendDraw ]);
 
+    // The buttons of the plugin are drawn here, over the frame, as the other controls of the
+    // preview are. Only the known members of what the frame sent reach a button.
+    const previewControls = useMemo(() => {
+        const actions = (options.previewActions ?? []).filter(({ icon, title }) => (
+            typeof title === "string" && typeof icon === "string" && PLUGIN_ICON_PATTERN.test(icon)));
+        if (!actions.length) return undefined;
+        return actions.map(({ icon, title, active, disabled }) => (
+            <OverlayControlButton
+                key={title} icon={icon} title={title} active={active === true} disabled={disabled === true}
+                onClick={() => post({ type: "previewAction", title })}
+            />
+        ));
+    }, [ options.previewActions, post ]);
+
     const renderSvg = useCallback(async (content: string) => {
         const picture = await new Promise<string>((resolve, reject) => {
             const draw = { content, resolve, reject };
@@ -173,6 +188,7 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
                 noteType="plugin"
                 renderSvg={renderSvg}
                 preview={frame.element}
+                previewControls={previewControls}
                 editorRef={setEditor}
                 placeholder={options.placeholder}
                 samples={options.samples}

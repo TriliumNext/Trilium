@@ -321,8 +321,17 @@ is the reference; its specs pass but for the two that need the editor to keep it
     given, which is from before the frame's options arrived.
   - The frame of the note does not color the source: that is the `highlight` script, in a
     frame of its own, so the preview is mounted only once a display mode shows it.
-  - Not done in the frame: zoom and pan of the preview, `previewActions`, and `print`, which
-    falls back to the saved picture.
+  - `previewActions` are drawn by the page, over the frame, as `OverlayControlButton`s: the
+    frame sends `icon`, `title`, `active` and `disabled` with the `splitEditor` message, and the
+    page builds each button from those four alone (an icon must match `PLUGIN_ICON_PATTERN`).
+    A click goes back as `previewAction` with the title, and the frame calls the `onClick` of
+    the action that has it. The click therefore happens in the page: the frame gets no user
+    activation from it, which a plugin that starts audio needs.
+  - The play button of the music sheet shows and reaches the plugin, but plays nothing: the
+    policy of the frame refuses the download of the soundfont (`connect-src`). It needs the
+    soundfont as a resource, or a manifest entry for network hosts.
+  - Not done in the frame: zoom and pan of the preview, and `print`, which falls back to the
+    saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
   sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without

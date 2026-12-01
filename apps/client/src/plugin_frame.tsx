@@ -84,10 +84,15 @@ export type HostMessage =
     /** Answers {@link FrameMessage} `setOption`, with why the option could not be written. */
     | { type: "optionSet", id: number, error?: string }
     /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
-    | { type: "draw", id: number, content: string };
+    | { type: "draw", id: number, content: string }
+    /** The user clicked the button over the preview that has the given title. */
+    | { type: "previewAction", title: string };
 
 /** What the `SvgSplitEditor` of a plugin passes that the page shows itself. */
-export type SplitEditorOptions = Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme">;
+export interface SplitEditorOptions extends Pick<ui.SvgSplitEditorProps, "placeholder" | "samples" | "followsColorScheme"> {
+    /** The buttons over the preview, which the page draws. A click comes back as `previewAction`. */
+    previewActions?: Omit<ui.PreviewAction, "onClick">[];
+}
 
 export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
@@ -223,6 +228,11 @@ async function receive(message: HostMessage) {
             optionWrites.delete(message.id);
             if (message.error === undefined) write?.resolve();
             else write?.reject(new Error(message.error));
+            break;
+        }
+        case "previewAction": {
+            const actions = splitEditor?.props.current.previewActions ?? [];
+            actions.find(({ title, disabled }) => title === message.title && !disabled)?.onClick();
             break;
         }
         case "draw":
@@ -391,11 +401,17 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     const elementRef = useRef<HTMLDivElement>(null);
 
     const { placeholder, followsColorScheme } = props;
-    // Compared by value, as a plugin can build the list anew on each render.
+    // Compared by value, as a plugin can build the lists anew on each render.
     const samples = JSON.stringify(props.samples);
+    const previewActions = JSON.stringify(props.previewActions?.map(({ icon, title, active, disabled }) => (
+        { icon, title, active, disabled })));
     useEffect(() => {
-        send({ type: "splitEditor", options: { placeholder, followsColorScheme, samples: samples && JSON.parse(samples) } });
-    }, [ placeholder, followsColorScheme, samples ]);
+        send({ type: "splitEditor", options: {
+            placeholder, followsColorScheme,
+            samples: samples && JSON.parse(samples),
+            previewActions: previewActions && JSON.parse(previewActions)
+        } });
+    }, [ placeholder, followsColorScheme, samples, previewActions ]);
 
     useEffect(() => {
         if (!elementRef.current) return;

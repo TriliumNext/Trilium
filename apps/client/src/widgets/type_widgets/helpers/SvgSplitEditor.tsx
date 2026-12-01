@@ -219,14 +219,18 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
                     pictureRef={renderPreview ? setPictureEl : undefined}
                 />
             )}
-            previewButtons={!!svg && !preview && (
+            previewButtons={!!svg && (preview ? !!previewControls && (
+                <OverlayControlGroup className="svg-preview-controls" placement="bottom-end">
+                    {previewControls}
+                </OverlayControlGroup>
+            ) : (
                 <SvgZoomControls zoom={zoom}>
                     {previewControls}
                     {/* At the leading end of the group rather than in the corner opposite, which the
                         render-error card spans the full width of. */}
                     {!isMobile() && <ShortcutHintOverlayButton />}
                 </SvgZoomControls>
-            )}
+            ))}
             {...props}
         />
     );

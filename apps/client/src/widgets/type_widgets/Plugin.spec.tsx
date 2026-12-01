@@ -521,6 +521,26 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "splitEditor", options });
         expect(editorProps()).toMatchObject({ placeholder: "X:1", samples: options.samples });
 
+        // The buttons of the plugin are drawn by the page, over the frame, from what the frame
+        // says of them. A click is sent back by the title of the button, and nothing else of
+        // what the frame sent reaches the button.
+        const previewActions = [
+            { icon: "bx-play", title: "Play", className: "injected", onClick: "x" },
+            { icon: "bx-stop", title: "Stop", active: true, disabled: true },
+            { icon: "bx-play injected", title: "Bad icon" },
+            { icon: "bx-play" }
+        ];
+        await sendFromFrame({ type: "splitEditor", options: { ...options, previewActions } });
+        const buttons = [ ...container.querySelectorAll<HTMLButtonElement>(".fake-split-editor > button") ];
+        expect(buttons.map((button) => button.disabled)).toEqual([ false, true ]);
+        expect(buttons[0].classList.contains("bx-play")).toBe(true);
+        expect(buttons[0].classList.contains("injected")).toBe(false);
+        expect(buttons[1].classList.contains("active")).toBe(true);
+        buttons[0].click();
+        await vi.waitFor(() => expect(received).toContainEqual({ type: "previewAction", title: "Play" }));
+        await sendFromFrame({ type: "splitEditor", options });
+        expect(container.querySelectorAll(".fake-split-editor > button")).toHaveLength(0);
+
         // The source is colored by the `highlight` script, in a frame of its own: this frame is
         // not asked, and the preview waits for the first display mode that shows it.
         const codeEditor = {};
