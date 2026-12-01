@@ -38,6 +38,8 @@ async function deleteResource(req: Request<{ id: string }>) {
 
 /** `DELETE /api/resources/foreign/:name`: deletes an entry of the resources directory that is no resource. */
 async function deleteForeign(req: Request<{ name: string }>) {
+    // The outdated archive of a plugin resource is a foreign entry, and can still be open.
+    await closePluginResourceArchives();
     await resources.deleteForeign(req.params.name);
 }
 

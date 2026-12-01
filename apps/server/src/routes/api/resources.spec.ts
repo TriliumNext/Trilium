@@ -10,12 +10,19 @@ const resources = vi.hoisted(() => ({
     deleteForeign: vi.fn()
 }));
 
+const pluginResources = vi.hoisted(() => ({
+    closePluginResourceArchives: vi.fn(),
+    findPluginResourceFile: vi.fn(),
+    syncPluginResources: vi.fn()
+}));
+
 vi.mock("../../services/resources.js", () => ({ default: resources }));
+vi.mock("../../services/plugin_resources.js", () => pluginResources);
 
 import resourcesRoute from "./resources.js";
 
 beforeEach(() => {
-    for (const mock of Object.values(resources)) {
+    for (const mock of [ ...Object.values(resources), ...Object.values(pluginResources) ]) {
         mock.mockReset();
     }
 });
@@ -61,6 +68,11 @@ describe("resources API", () => {
         expect(resources.cancelDownload).toHaveBeenCalledExactlyOnceWith("d1");
         expect(resources.delete).toHaveBeenCalledExactlyOnceWith("ocr");
         expect(resources.deleteForeign).toHaveBeenCalledExactlyOnceWith("stray");
+
+        // Windows deletes no file that is open, and an outdated archive of a plugin is a foreign entry.
+        const [ closeBeforeDelete, closeBeforeDeleteForeign ] = pluginResources.closePluginResourceArchives.mock.invocationCallOrder;
+        expect(closeBeforeDelete).toBeLessThan(resources.delete.mock.invocationCallOrder[0]);
+        expect(closeBeforeDeleteForeign).toBeLessThan(resources.deleteForeign.mock.invocationCallOrder[0]);
     });
 });
 
