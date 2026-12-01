@@ -44,7 +44,7 @@ The cursor is a ring as wide as the line that the tool draws.
     *   While a pen touches the screen or hovers just above it, and for half a second after, touching the screen does nothing until every finger is lifted. A hand that lands shortly before the pen and moves the page puts it back where it was.
     *   Three or more fingers on the screen at once count as a resting hand too, and neither scroll, zoom nor undo.
 *   With a mouse, scroll to move up and down, hold <kbd>Shift</kbd> while scrolling to move sideways, and hold <kbd>Ctrl</kbd> while scrolling to zoom. Dragging with the middle button also moves the page, as does a pen button that the tablet maps to it.
-*   To move the page with a pen or a mouse, select the <span class="tn-icon bx bx-move"></span> _Pan_ tool and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
+*   To move the page with a pen or a mouse, select the <span class="tn-icon bx bxs-hand"></span> _Hand (panning tool)_ and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
 *   With the _Pages_ layout, the buttons beside undo and redo show which page is on screen and the number of pages. The <span class="tn-icon bx bx-chevron-up"></span> and <span class="tn-icon bx bx-chevron-down"></span> buttons, or <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, go to the top of the previous or next page without changing the zoom.
 *   The buttons in the bottom-right corner zoom in and out, between 25% and 800%. Pressing the percentage goes back to 100%.
 *   To see the whole width of the page, press the <span class="tn-icon bx bx-target-lock"></span> _Zoom to fit_ button. On an infinite canvas, it fits the width of the ink instead. Either way, the part of the note on screen stays in view.
@@ -194,7 +194,7 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Shift</kbd>+<kbd>P</kbd> | Select the highlighter. |
 | <kbd>E</kbd> | Select the eraser. |
 | <kbd>V</kbd> | Select the select tool. |
-| <kbd>H</kbd> | Select the pan tool. |
+| <kbd>H</kbd> | Select the hand tool, which moves the page. |
 | <kbd>T</kbd> | Select the text tool. |
 | <kbd>[</kbd> and <kbd>]</kbd> | Make the line, or the selected strokes, thinner or thicker. |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo. |
