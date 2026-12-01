@@ -86,7 +86,8 @@
     "no_headings_or_anchors": "Diese Notiz enthält keine Überschriften oder Anker.",
     "title_from_heading": "Wenn nicht festgelegt, wird immer die Überschrift verwendet",
     "title_from_attachment": "Wenn nicht festgelegt, wird immer der Titel des Anhangs verwendet",
-    "select_note_for_targets": "Notiz auswählen, um verlinkbare Überschriften und Anker anzuzeigen."
+    "select_note_for_targets": "Notiz auswählen, um verlinkbare Überschriften und Anker anzuzeigen.",
+    "inspecting_note": "Notiz-Struktur untersuchen"
   },
   "branch_prefix": {
     "edit_branch_prefix": "Zweigpräfix bearbeiten",
@@ -105,14 +106,22 @@
     "bulk_actions": "Massenaktionen",
     "include_descendants": "Unternotizen der ausgewählten Notizen einbeziehen",
     "chosen_actions": "Ausgewählte Aktionen",
-    "execute_bulk_actions_one": "Massenaktionen ausführen",
-    "execute_bulk_actions_other": "",
+    "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden.",
+    "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden.",
     "bulk_actions_executed": "Massenaktionen wurden erfolgreich ausgeführt.",
     "none_yet": "Noch keine ... Fügen Sie eine Aktion hinzu, indem Sie oben auf eine der verfügbaren Aktionen klicken.",
     "labels": "Labels",
     "relations": "Relationen",
     "notes": "Notizen",
-    "other": "Andere"
+    "other": "Andere",
+    "selected_notes": "Ausgewählte Notizen",
+    "remove_from_selection": "Aus der Auswahl entfernen",
+    "affected_note_count_one": "Die Aktion wird auf {{count}} Notiz angewendet.",
+    "affected_note_count_other": "Die Aktion wird auf {{count}} Notizen angewendet.",
+    "add_action": "Aktion hinzufügen",
+    "remove_action": "Diese Aktion entfernen",
+    "no_actions_to_execute": "Zuerst eine Aktion hinzufügen.",
+    "no_notes_to_execute_on": "Keine der ausgewählten Notizen existiert noch."
   },
   "clone_to": {
     "clone_notes_to": "Notizen klonen nach...",
@@ -184,7 +193,10 @@
     "result_single_html": "Eine einzelne HTML-Datei. Bilder und Anhänge werden darin eingebettet.",
     "result_single_markdown": "Eine einzelne Markdown-Datei (.md).",
     "preparing_export": "Export wird vorbereitet …",
-    "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert"
+    "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
+    "format_docx_name": "Word Dokument",
+    "format_docx_description": "Kann von Word, Google Docs oder LibreOffice geöffnet werden",
+    "result_single_docx": "Ein Word Dokument (.docx), dass Farben, Tabellen, Listen und Bilder enthält. Diagramme und eingebettete Notizen werden nicht übernommen."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
@@ -241,7 +253,8 @@
     "title": "Spickzettel",
     "editShortcuts": "Tastenkombinationen bearbeiten",
     "toggleArchivedNotes": "Archivierte Notizen anzeigen/ausblenden",
-    "openAiAssistant": "Den KI-Assistenten für die Auswahl öffnen"
+    "openAiAssistant": "Den KI-Assistenten für die Auswahl öffnen",
+    "moveActiveTab": "aktiven Tab nach links/rechts verschieben"
   },
   "import": {
     "importIntoNote": "In Notiz importieren",
