@@ -15,11 +15,10 @@ import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_SANDBOX, usePluginHighlighting } from "../../services/plugin_sandbox";
 import { PluginNoteContext, pluginUi } from "../../services/plugin_ui";
 import { loadPluginScript } from "../../services/plugins";
-import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
+import { useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
 import { OverlayControlButton } from "../react/OverlayControlGroup";
-import { resolveDisplayMode } from "./helpers/split_editor_mode";
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
 const CONTENT_TIMEOUT = 30_000;
@@ -35,8 +34,8 @@ interface Failure {
  * origin: it has no session, reaches no server, and learns of the note only what this component
  * sends it. `plugin_frame.tsx` is the script of the frame, and the other end of the port.
  *
- * The frame is the whole note, or the preview of a split editor for a note type whose manifest
- * entry sets `editor` to `split`. It stays from one note to the next, as the component of a
+ * The frame is the whole note, or it only draws the pictures of a split editor, unseen, for a
+ * note type whose manifest entry sets `editor` to `split`. It stays from one note to the next, as the component of a
  * plugin in the page does.
  */
 export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
@@ -92,16 +91,18 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
         if (frame.isConnected && contentRef.current !== undefined) frame.post({ type: "content", content: contentRef.current });
     }, [ frame.isConnected ]);
 
-    return frame.element;
+    return <>{frame.failure}{frame.element}</>;
 }
 
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("./helpers/SvgSplitEditor"));
 
 /**
- * A frame that is the preview of a split editor. The source editor, the samples and the saving of
- * the content and of the picture are the page's own: the frame is sent the content to draw, and
- * answers with the picture.
+ * A frame that draws the pictures of a split editor. The source editor, the samples, the preview
+ * with its zoom and the saving of the content and of the picture are the page's own: the frame is
+ * sent the content to draw and answers with the picture, which the page shows as an image. The
+ * frame itself is kept off screen, with a size, as a note type can need a layout to measure what
+ * it draws.
  */
 function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
     const props = usePluginNote();
@@ -130,9 +131,7 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
         }
     }, []));
 
-    // A frame that is not shown has no layout, and a note type can need one to measure what it draws.
-    const [ displayMode ] = useNoteLabel(note, "displayMode");
-    const canDraw = frame.isConnected && resolveDisplayMode(displayMode, readOnly) !== "source";
+    const canDraw = frame.isConnected;
     const canDrawRef = useRef(canDraw);
     canDrawRef.current = canDraw;
     const { post } = frame;
@@ -148,8 +147,7 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
         }
     }, [ canDraw, sendDraw ]);
 
-    // The buttons of the plugin are drawn here, over the frame, as the other controls of the
-    // preview are. Only the known members of what the frame sent reach a button.
+    // The buttons of the plugin are drawn here, with the other controls of the preview. Only the known members of what the frame sent reach a button.
     const previewControls = useMemo(() => {
         const actions = (options.previewActions ?? []).filter(({ icon, title }) => (
             typeof title === "string" && typeof icon === "string" && PLUGIN_ICON_PATTERN.test(icon)));
@@ -181,26 +179,33 @@ function SplitEditorFrame({ plugin }: { plugin: InstalledPlugin }) {
     }, [ sendDraw ]);
 
     return (
-        <Suspense fallback={null}>
-            <LazySvgSplitEditor
-                {...props}
-                attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
-                noteType="plugin"
-                renderSvg={renderSvg}
-                preview={frame.element}
-                previewControls={previewControls}
-                editorRef={setEditor}
-                placeholder={options.placeholder}
-                samples={options.samples}
-            />
-        </Suspense>
+        <>
+            <div className="plugin-frame-stage" aria-hidden="true">{frame.element}</div>
+            {frame.failure ?? (
+                <Suspense fallback={null}>
+                    <LazySvgSplitEditor
+                        {...props}
+                        attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
+                        noteType="plugin"
+                        renderSvg={renderSvg}
+                        pictureAsImage
+                        previewControls={previewControls}
+                        editorRef={setEditor}
+                        placeholder={options.placeholder}
+                        samples={options.samples}
+                    />
+                </Suspense>
+            )}
+        </>
     );
 }
 
 /** The frame of a plugin, as the component that places it uses it. */
 interface Frame {
-    /** The frame, or the failure of the plugin in its place. */
+    /** The frame, which is hidden while {@link failure} is shown. */
     element: ComponentChildren;
+    /** Why the plugin failed on the note on display, to show in place of the frame. */
+    failure: ComponentChildren;
     /** Whether the frame has loaded and has been given the port, so that {@link post} reaches it. */
     isConnected: boolean;
     post(message: HostMessage): void;
@@ -346,7 +351,6 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             {optionScopes.map((scope) => (
                 <OptionsLink key={scope} scope={scope} report={reportOptions} />
             ))}
-            {isFailureShown && <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime: note.mime, message: failure.message })} />}
             {frameDocument && (
                 <iframe
                     className="plugin-frame"
@@ -359,7 +363,12 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             )}
         </>
     );
-    return useMemo(() => ({ element, isConnected, post }), [ element, isConnected, post ]);
+    const failureElement = isFailureShown
+        ? <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime: note.mime, message: failure.message })} />
+        : undefined;
+    return useMemo(() => (
+        { element, failure: failureElement, isConnected, post }
+    ), [ element, failureElement, isConnected, post ]);
 }
 
 /** Follows one resource of the manifest, which the frame cannot ask the server about itself. */

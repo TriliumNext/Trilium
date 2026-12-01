@@ -8,3 +8,13 @@
         display: none;
     }
 }
+
+.plugin-frame-stage {
+    position: fixed;
+    top: 0;
+    left: -10000px;
+    width: 1024px;
+    height: 768px;
+    visibility: hidden;
+    pointer-events: none;
+}

@@ -91,8 +91,8 @@ const listeners = new Set<() => void>();
 let content: string | undefined;
 let contentEditor: ui.NoteContentEditor | undefined;
 
-/** The split editor that the plugin renders, with the element that it draws into. */
-let splitEditor: { props: { current: ui.SvgSplitEditorProps }, element: HTMLElement } | undefined;
+/** The split editor that the plugin renders, which draws the pictures that the page asks for. */
+let splitEditor: { props: { current: ui.SvgSplitEditorProps } } | undefined;
 /** The draw that waits for the split editor to render, or for the draw before it. */
 let waitingDraw: (HostMessage & { type: "draw" }) | undefined;
 let isDrawing = false;
@@ -169,25 +169,16 @@ async function receive(message: HostMessage) {
     }
 }
 
-/** Draws the content that waits, one draw at a time, as they share the element that they draw into. */
+/** Draws the content that waits, one draw at a time, as a note type can draw in the one document. */
 async function drawWaiting() {
     if (isDrawing || !splitEditor) return;
     isDrawing = true;
     while (waitingDraw && splitEditor) {
         const { id, content: source } = waitingDraw;
         waitingDraw = undefined;
-        const { props, element } = splitEditor;
+        const { props } = splitEditor;
         try {
-            let picture: string;
-            if (props.current.renderPreview) {
-                await props.current.renderPreview(element, source);
-                const drawn = element.querySelector("svg");
-                picture = drawn ? new XMLSerializer().serializeToString(drawn) : "";
-            } else {
-                picture = await props.current.renderSvg?.(source) ?? "";
-                element.innerHTML = picture;
-            }
-            send({ type: "drawn", id, picture });
+            send({ type: "drawn", id, picture: await props.current.renderSvg(source) });
         } catch (e) {
             send({ type: "drawn", id, error: toMessage(e) });
         }
@@ -313,13 +304,13 @@ function ImageViewer({ src, alt }: ui.ImageViewerProps) {
 }
 
 /**
- * The preview of the split editor, which fills the frame. The source editor, the samples and the
- * saving of the picture are in the page, which sends the content to draw.
+ * The split editor, of which the frame holds only what draws. The source editor, the samples,
+ * the preview and the saving of the picture are in the page, which sends the content to draw and
+ * shows the picture that comes back. The frame itself is not shown.
  */
 function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     const propsRef = useRef(props);
     propsRef.current = props;
-    const elementRef = useRef<HTMLDivElement>(null);
 
     const { placeholder, followsColorScheme } = props;
     // Compared by value, as a plugin can build the lists anew on each render.
@@ -335,8 +326,7 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
     }, [ placeholder, followsColorScheme, samples, previewActions ]);
 
     useEffect(() => {
-        if (!elementRef.current) return;
-        const registered = { props: propsRef, element: elementRef.current };
+        const registered = { props: propsRef };
         splitEditor = registered;
         void drawWaiting();
         return () => {
@@ -344,7 +334,7 @@ function SvgSplitEditor(props: ui.SvgSplitEditorProps) {
         };
     }, []);
 
-    return <div className="tn-split-preview" ref={elementRef} />;
+    return null;
 }
 
 function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
@@ -391,6 +381,4 @@ body { background: transparent; color: var(--main-text-color); }
 .tn-button:disabled { opacity: var(--cmd-button-disabled-opacity); cursor: default; }
 .tn-button:focus-visible { outline: 2px solid var(--input-focus-outline-color); }
 .tn-image-viewer { display: block; width: 100%; height: 100%; object-fit: contain; }
-.tn-split-preview { width: 100%; height: 100%; }
-.tn-split-preview > svg { display: block; width: 100%; height: 100%; }
 `;

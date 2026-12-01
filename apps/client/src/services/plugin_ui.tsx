@@ -233,7 +233,7 @@ function ImageViewer(props: ui.ImageViewerProps) {
 // Loaded on demand, as the split editor brings in the code editor.
 const LazySvgSplitEditor = lazy(() => import("../widgets/type_widgets/helpers/SvgSplitEditor.js"));
 
-function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
+function SvgSplitEditor({ renderSvg, placeholder, samples, followsColorScheme, previewActions }: ui.SvgSplitEditorProps) {
     const props = useTypeWidgetProps();
     const [ editor, setEditor ] = useState<CodeMirror | null>(null);
     usePluginHighlighting(editor, props.note.mime);
@@ -244,7 +244,7 @@ function SvgSplitEditor({ renderSvg, renderPreview, placeholder, samples, follow
                 {...props}
                 attachmentTitle={NOTE_TYPE_IMAGE_ATTACHMENTS.plugin}
                 renderSvg={renderSvg}
-                renderPreview={renderPreview}
+                pictureAsImage
                 followsColorScheme={followsColorScheme}
                 noteType="plugin"
                 placeholder={placeholder}

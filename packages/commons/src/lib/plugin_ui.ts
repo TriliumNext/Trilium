@@ -251,23 +251,19 @@ export interface SvgSplitEditorProps {
     /**
      * Draws the content of the note. Called again each time the content changes.
      *
+     * Trilium shows the picture as an image, in a viewer that zooms and pans, and saves the same
+     * picture as the preview of the note. An image runs no script, takes no click and loads
+     * nothing from elsewhere, so the picture must hold all that it shows: a font that the system
+     * lacks and a linked image are missing from it. Give it a `viewBox` and no fixed size, so
+     * that it fits the pane.
+     *
+     * A library that measures what it draws can do so in an element of the document that it
+     * adds and removes: the document has a layout, although it is not shown.
+     *
      * @returns the picture as SVG markup.
      * @throws when the content cannot be drawn; the message is shown to the user.
      */
-    renderSvg?(content: string): string | Promise<string>;
-    /**
-     * Draws the content of the note into `element`, as one `<svg>` element with a `viewBox` and
-     * no fixed size, in place of {@link renderSvg}. Use it when the note type changes the picture
-     * after drawing it, as the elements it draws are the ones on screen: to mark the note of a
-     * tune that is playing, or to react to a click. Trilium reads the saved picture from
-     * `element`.
-     *
-     * It is called only while the preview is shown, so it can measure text. `element` keeps what
-     * the last call drew.
-     *
-     * @throws when the content cannot be drawn; the message is shown to the user.
-     */
-    renderPreview?(element: HTMLElement, content: string): void | Promise<void>;
+    renderSvg(content: string): string | Promise<string>;
     /** The text an empty editor shows. */
     placeholder?: string;
     /**

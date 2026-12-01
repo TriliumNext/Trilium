@@ -183,13 +183,17 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
 - The source of a split editor is colored by the `highlight` script of the note type, not by a
   prop: see "Scripts of a note type". A Lezer grammar or an editor extension from a plugin is
   not supported, as CodeMirror must stay a single instance.
-- `renderPreview(element, content)` replaces `renderSvg` for a note type that changes its
-  picture after drawing it (the note that plays, a click on a note). The plugin draws one
-  `<svg>` with a `viewBox` into `element`, whose elements are then the ones on screen; the
-  internal `SvgSplitEditor` reads the saved picture back with `XMLSerializer`. It is called only
-  while the preview shows (not in source mode), and content that arrives meanwhile is drawn once
-  it does, as a hidden element cannot measure text. A library that sizes its container (abcjs
-  does) draws into an element of its own and moves the `<svg>` in: moving keeps the elements.
+- **A split editor shows a picture, and nothing live.** `renderSvg(content)` returns SVG markup,
+  which Trilium shows as an image (`pictureAsImage` of the internal `SvgSplitEditor`: an `<img>`
+  with a `blob:` address in the page's own zoom and pan viewer) and saves as the preview of the
+  note. This holds for a plugin of either tier. An image runs nothing, takes no click and loads
+  nothing, so the picture needs a `viewBox`, no fixed size, system fonts or text as paths, and
+  embedded images. A library that measures (abcjs) draws into an element that it adds to the
+  document and removes, then serializes the `<svg>`.
+  - `renderPreview(element, content)`, which drew live elements into the preview, was removed:
+    it put the preview in the frame of the plugin, which then needed its own zoom, pan, buttons
+    and keyboard, and it cost the music sheet only the click on a note and the marking of the
+    notes that play. A note type that needs a live surface draws the whole note (draw.io).
 - `previewActions` is a list of `{ icon, title, onClick, active?, disabled? }` that the wrapper
   renders as `OverlayControlButton`s before the zoom buttons, through the `previewControls` slot
   of the internal `SvgSplitEditor`. The plugin describes its buttons as data and never draws a
@@ -305,23 +309,25 @@ is the reference; its specs pass but for the two that need the editor to keep it
   (`readThemeVariables()`, without `--ck-*`), with the font. Web fonts do not load in the frame.
 - **Host components are reimplemented, not shared.** `Button` and `ImageViewer` are plain
   elements in the frame (no zoom and pan yet).
-- **The split editor is split between the two sides.** A note type whose manifest entry sets
+- **A split editor keeps its frame off screen.** A note type whose manifest entry sets
   `"editor": "split"` gets the page's own `SvgSplitEditor` (`SplitEditorFrame` in
-  `PluginFrame.tsx`), with the frame as its `preview`. The manifest says so because the page
-  places the frame before the plugin loads, and moving an iframe reloads it. The source editor,
-  the samples, the error card and the saving of the content and of the picture are the page's.
-  The frame's `SvgSplitEditor` fills the frame with the element that `renderPreview` draws
-  into (or the markup of `renderSvg`), sends `placeholder`, `samples` and `followsColorScheme`
-  as a `splitEditor` message, and answers each `draw` message with the picture as `drawn`.
-  The music sheet sample runs this way.
-  - Draws are sent only while the frame is connected and the preview shows: a frame that is
-    not shown has no layout, and abcjs measures. The latest content waits.
+  `PluginFrame.tsx`), and its frame only draws: `.plugin-frame-stage` places it off screen with
+  a size, as `display: none` would leave it without a layout to measure in. The manifest says
+  so because the page lays the note out before the plugin loads. The source editor, the
+  samples, the preview with its zoom, the error card and the saving are the page's. The
+  frame's `SvgSplitEditor` renders nothing: it sends `placeholder`, `samples`,
+  `followsColorScheme` and the `previewActions` as a `splitEditor` message, and answers each
+  `draw` message with the markup of `renderSvg` as `drawn`. The music sheet sample runs this way.
+  - Draws are sent once the frame is connected, in every display mode, so the saved picture
+    follows the source in source mode too. The latest content waits for the connection.
+  - A failure of the plugin shows in place of the editor (`Frame.failure`), as the frame is
+    not seen.
   - The page colors the picture (`themeCurrentColor()`) in its `renderSvg`, not through the
     `followsColorScheme` prop: the code editor keeps the `onContentChanged` that it was first
     given, which is from before the frame's options arrived.
   - The frame of the note does not color the source: that is the `highlight` script, in a
-    frame of its own, so the preview is mounted only once a display mode shows it.
-  - `previewActions` are drawn by the page, over the frame, as `OverlayControlButton`s: the
+    frame of its own.
+  - `previewActions` are drawn by the page, before the zoom buttons, as `OverlayControlButton`s: the
     frame sends `icon`, `title`, `active` and `disabled` with the `splitEditor` message, and the
     page builds each button from those four alone (an icon must match `PLUGIN_ICON_PATTERN`).
     A click goes back as `previewAction` with the title, and the frame calls the `onClick` of
@@ -330,8 +336,7 @@ is the reference; its specs pass but for the two that need the editor to keep it
   - The play button of the music sheet shows and reaches the plugin, but plays nothing: the
     policy of the frame refuses the download of the soundfont (`connect-src`). It needs the
     soundfont as a resource, or a manifest entry for network hosts.
-  - Not done in the frame: zoom and pan of the preview, and `print`, which falls back to the
-    saved picture.
+  - Not done in the frame: `print`, which falls back to the saved picture.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
   sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without
@@ -584,8 +589,9 @@ CHROME_BIN=$(which chromium) pnpm test   # NixOS, where Playwright's own browser
   a spec that needs a new part of the app gets a member there, not a selector of its own.
   - `createNote({ content, mime, title })` goes through ETAPI, which needs no token on an
     instance without authentication. `openNote()`, `treeNote()`, `noteIcon`.
-  - Split editor: `source`, `preview`, `typeSource()`, `sample(name)`, `previewAction(title)`,
-    `savedPicture()` (polls the image route until the picture is saved).
+  - Split editor: `source`, `preview` (the image), `previewPicture()` (its SVG markup, as a
+    spec cannot look inside an image), `previewControls`, `typeSource()`, `sample(name)`,
+    `previewAction(title)`, `savedPicture()` (polls the image route until the picture is saved).
   - `savedContent()` reads the content through ETAPI, for a spec of saving.
   - Sandbox: `pluginFrame` is the document that a sandboxed plugin draws in, and
     `probeSandbox()` tries from it what a plugin must not reach (storage, cookie, the page, and

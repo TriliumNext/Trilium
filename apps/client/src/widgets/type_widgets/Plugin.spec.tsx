@@ -476,7 +476,7 @@ describe("Plugin type widget", () => {
         port.close();
     });
 
-    it("makes the frame of a sandboxed plugin the preview of the split editor, and asks it for each picture", async () => {
+    it("keeps the frame of a sandboxed split editor off screen, and asks it for each picture, which the page shows", async () => {
         const mime = "application/x-sheet";
         const plugin = {
             manifest: { id: "sheets", name: "Sheets", sandbox: true, noteTypes: [ { mime, title: "Sheet", editor: "split" } ] },
@@ -495,9 +495,14 @@ describe("Plugin type widget", () => {
         const editorProps = () => splitEditorProps.at(-1) as Record<string, any>;
 
         await show();
-        // The frame is inside the editor of the page, which is given the note and where to save the picture.
-        const frame = await vi.waitFor(() => container.querySelector<HTMLIFrameElement>(".fake-split-editor iframe") ?? expect.unreachable());
-        expect(editorProps()).toMatchObject({ attachmentTitle: "plugin-export.svg", noteType: "plugin", note: { noteId: "n1" } });
+        // The frame is next to the editor of the page, not in it: it only draws. The editor is
+        // given the note and where to save the picture, which it shows as an image.
+        const frame = await vi.waitFor(() => container.querySelector<HTMLIFrameElement>(".plugin-frame-stage iframe") ?? expect.unreachable());
+        expect(container.querySelector(".fake-split-editor iframe")).toBeNull();
+        expect(editorProps()).toMatchObject({
+            attachmentTitle: "plugin-export.svg", noteType: "plugin", note: { noteId: "n1" }, pictureAsImage: true
+        });
+        expect(editorProps().preview).toBeUndefined();
         // The page's own editor loads and saves the content: the frame is not asked for it.
         expect(spacedUpdates).toHaveLength(editorsBefore);
 
@@ -521,7 +526,7 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "splitEditor", options });
         expect(editorProps()).toMatchObject({ placeholder: "X:1", samples: options.samples });
 
-        // The buttons of the plugin are drawn by the page, over the frame, from what the frame
+        // The buttons of the plugin are drawn by the page, over the picture, from what the frame
         // says of them. A click is sent back by the title of the button, and nothing else of
         // what the frame sent reaches the button.
         const previewActions = [
@@ -542,7 +547,7 @@ describe("Plugin type widget", () => {
         expect(container.querySelectorAll(".fake-split-editor > button")).toHaveLength(0);
 
         // The source is colored by the `highlight` script, in a frame of its own: this frame is
-        // not asked, and the preview waits for the first display mode that shows it.
+        // not asked.
         const codeEditor = {};
         await act(async () => editorProps().editorRef(codeEditor));
         expect(usePluginHighlighting).toHaveBeenLastCalledWith(codeEditor, mime);
@@ -556,17 +561,20 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "drawn", id: draws()[1].id, error: "No such key" });
         await failing;
 
-        // A frame that is not shown cannot measure, so it is sent the latest content once it shows.
+        // The frame has a layout in every display mode, so it also draws while only the source
+        // shows, which keeps the saved picture up to date.
         displayMode.value = "source";
         await show();
-        const replaced = editorProps().renderSvg("X:2") as Promise<string>;
-        void editorProps().renderSvg("X:3");
-        expect(await replaced).toBe("");
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        expect(draws()).toHaveLength(2);
-        displayMode.value = "split";
-        await show();
-        await vi.waitFor(() => expect(draws().map(({ content }) => content)).toEqual([ "X:0", "X:bad", "X:3" ]));
+        void editorProps().renderSvg("X:2");
+        await vi.waitFor(() => expect(draws().map(({ content }) => content)).toEqual([ "X:0", "X:bad", "X:2" ]));
+
+        // A plugin that fails is reported in place of the editor, as its frame is not seen.
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        await sendFromFrame({ type: "failed", message: "No abcjs" });
+        expect(container.querySelector(".fake-split-editor")).toBeNull();
+        expect(container.textContent).toContain("No abcjs");
+        logged.mockRestore();
+        displayMode.value = null;
         port.close();
     });
 

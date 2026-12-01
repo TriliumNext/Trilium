@@ -63,8 +63,13 @@ export class Trilium {
     readonly note: Locator;
     /** The text of the source editor of a note that uses the split editor. */
     readonly source: Locator;
-    /** The picture in the preview of a note that uses the split editor. */
+    /**
+     * The picture in the preview of a note that uses the split editor: an image, whose markup
+     * {@link previewPicture} reads. It is not there while the note has no picture.
+     */
     readonly preview: Locator;
+    /** The zoom buttons over the preview, which also hold the buttons of the plugin. */
+    readonly previewControls: Locator;
     /** What a `print` export drew, on the print page. */
     readonly printout: Locator;
 
@@ -74,10 +79,8 @@ export class Trilium {
         this.manifest = parsePluginManifest(JSON.parse(readFileSync(join(PLUGIN_DIR, PLUGIN_MANIFEST_FILE), "utf8")));
         this.note = page.locator(".note-split:not(.hidden-ext) .note-detail");
         this.source = this.note.locator(".note-detail-split-editor .cm-content");
-        // A sandboxed plugin draws the picture in its frame, which is the preview pane.
-        this.preview = this.manifest.sandbox
-            ? this.pluginFrame.locator(".tn-split-preview")
-            : this.note.locator(".svg-preview-root .render-container");
+        this.preview = this.note.locator(".svg-preview-root .render-container img");
+        this.previewControls = this.note.locator(".svg-preview-controls");
         this.printout = page.locator("body > div > main");
     }
 
@@ -296,6 +299,15 @@ export class Trilium {
         const response = await this.request.get(`/etapi/notes/${noteId}/content`);
         expect(response.status()).toBe(200);
         return response.text();
+    }
+
+    /**
+     * The picture that the preview of the split editor shows, as SVG markup, or nothing while it
+     * shows none. The preview is an image, so a spec cannot look for an element in it.
+     */
+    async previewPicture() {
+        if (await this.preview.count() === 0) return "";
+        return this.preview.evaluate(async (image: HTMLImageElement) => (await fetch(image.src)).text());
     }
 
     /**
