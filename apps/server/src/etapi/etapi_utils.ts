@@ -150,14 +150,19 @@ function route<P extends ParamsDictionary>(
     router[method](path, checkEtapiAuth, (req: Request<P>, res: Response, next: NextFunction) => {
         const { permission } = options;
         if (permission && !getAccess(res).permissions.has(permission)) {
-            const refusal = new EtapiError(403, "PERMISSION_DENIED",
-                "The token lacks the permission for this request.");
+            const refusal = createPermissionError();
             logRefusal(method, path, refusal);
             sendError(res, refusal.statusCode, refusal.code, refusal.message);
             return;
         }
         processRequest(req, res, routeHandler, next, method, path);
     });
+}
+
+/** The refusal of a request that its token has no permission for. */
+function createPermissionError() {
+    return new EtapiError(403, "PERMISSION_DENIED",
+        "The token lacks the permission for this request.");
 }
 
 function NOT_AUTHENTICATED_ROUTE<P extends ParamsDictionary>(router: Router, method: HttpMethod, path: string, middleware: RequestHandler[], routeHandler: SyncRouteRequestHandler<P>) {
@@ -239,6 +244,7 @@ export default {
     sendError,
     route,
     getAccess,
+    createPermissionError,
     NOT_AUTHENTICATED_ROUTE,
     GENERIC_CODE,
     validateAndPatch,
