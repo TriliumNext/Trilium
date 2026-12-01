@@ -176,6 +176,42 @@
           filter = workspaceSourceFilter;
           src = ./.;
         };
+        # pnpm2nix drops the packages whose `os`/`cpu` exclude the build platform, but
+        # removes a snapshot's reference to one only when it reads `name@version`. A
+        # reference with a suffix, such as electron-installer-dmg's optional
+        # `appdmg: 0.6.6(patch_hash=…)`, survives and points at a package without a
+        # `resolution`, which crashes pnpm's hoisted install ("Cannot use 'in' operator
+        # to search for 'directory' in undefined"). Remove those references first,
+        # using the platform names pnpm2nix derives from `stdenv.hostPlatform`.
+        targetOs =
+          if stdenv.hostPlatform.isLinux then "linux"
+          else if stdenv.hostPlatform.isDarwin then "darwin"
+          else null;
+        targetCpu =
+          if stdenv.hostPlatform.isx86_64 then "x64"
+          else if stdenv.hostPlatform.isAarch64 then "arm64"
+          else null;
+        pnpmLockYaml =
+          pkgs.runCommand "pnpm-lock.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-lock.yaml} lock.json
+              jq --argjson os '${builtins.toJSON targetOs}' --argjson cpu '${builtins.toJSON targetCpu}' '
+                def compatible:
+                  ($os == null or .os == null or (.os | index($os)) != null)
+                  and ($cpu == null or .cpu == null or (.cpu | index($cpu)) != null);
+                ([.packages | to_entries[] | select(.value | compatible | not) | {(.key): true}]
+                  | add // {}) as $incompatible
+                | def prune:
+                    with_entries(select(
+                      $incompatible[.key + "@" + (.value | sub("\\(.*$"; ""))] | not));
+                  .snapshots |= map_values(
+                    (if .dependencies then .dependencies |= prune else . end)
+                    | (if .optionalDependencies then .optionalDependencies |= prune else . end))
+              ' lock.json > $out
+            '';
         packageJson = builtins.fromJSON (builtins.readFile ./package.json);
         packageJsonDesktop = builtins.fromJSON (builtins.readFile ./apps/desktop/package.json);
 
@@ -193,7 +229,7 @@
 
             src = fullCleanSource ./.;
             packageJSON = ./package.json;
-            pnpmLockYaml = ./pnpm-lock.yaml;
+            inherit pnpmLockYaml;
 
             workspace = workspaceSource;
             pnpmWorkspaceYaml = ./pnpm-workspace.yaml;
