@@ -3,6 +3,7 @@ import { act } from "preact/test-utils";
 import { useState } from "preact/hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
 import {
     DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, parseInkSettings, useInkSettings
 } from "./InkRails";
@@ -102,7 +103,11 @@ describe("InkRail", () => {
     });
 
     it("opens the picker from the swatch in use or before there is a custom color, and keeps what it picks", () => {
-        const cases: [ string, string | undefined ][] = [ [ "#123456", "#123456" ], [ DEFAULT_INK_SETTINGS.pen.color, undefined ] ];
+        // A custom color that is also one of the swatches counts as in use too.
+        const preset = DEFAULT_COLOR_PALETTE[0];
+        const cases: [ string, string | undefined ][] = [
+            [ "#123456", "#123456" ], [ preset, preset ], [ DEFAULT_INK_SETTINGS.pen.color, undefined ]
+        ];
         for (const [ color, customColor ] of cases) {
             const { onChange, swatch, picker, openPicker } = renderRail(color, customColor);
             act(() => swatch.click());

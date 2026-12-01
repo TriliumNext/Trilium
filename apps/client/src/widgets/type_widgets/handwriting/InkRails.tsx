@@ -118,7 +118,7 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
                     text={<span className="handwriting-swatch handwriting-swatch-custom" style={swatchColor ? swatchStyle(swatchColor) : undefined} />}
                     active={isCustomColor}
                     onClick={() => {
-                        if (customColor && !isCustomColor) onChange({ color: customColor });
+                        if (customColor && swatchColor !== color) onChange({ color: customColor });
                         else customInputRef.current?.click();
                     }}
                 />
