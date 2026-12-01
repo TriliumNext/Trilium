@@ -3,8 +3,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useErrorBoundary, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
-import { PluginNoteContext } from "../../services/plugin_ui";
-import { getPluginNoteType, getSandboxedPluginOfMime } from "../../services/plugins";
+import { PluginNoteContext } from "../../plugins/plugin_ui";
+import { getPluginNoteType, getSandboxedPluginOfMime } from "../../plugins/plugins";
 import NoItems from "../react/NoItems";
 import PluginFrame from "./PluginFrame";
 import { TypeWidgetProps } from "./type_widget";

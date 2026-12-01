@@ -18,7 +18,7 @@ vi.mock("./services/content_renderer", () => ({
     default: { getRenderedContent: h.getRenderedContent }
 }));
 
-vi.mock("./services/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
+vi.mock("./plugins/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
 
 vi.mock("./widgets/collections/NoteList", async () => {
     const { useContext } = await import("preact/hooks");

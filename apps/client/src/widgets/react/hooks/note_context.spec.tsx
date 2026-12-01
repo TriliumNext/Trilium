@@ -7,7 +7,7 @@ import Component from "../../../components/component";
 import NoteContext from "../../../components/note_context";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
-import { loadPlugins } from "../../../services/plugins";
+import { loadPlugins } from "../../../plugins/plugins";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";

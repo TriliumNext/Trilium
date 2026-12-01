@@ -1,10 +1,10 @@
 /**
  * @module
  * The script of the sandboxed frame that displays a note with the entry script of a plugin. It
- * is the other implementation of `@triliumnext/plugin-sdk/ui`, next to `services/plugin_ui.tsx`:
+ * is the other implementation of `@triliumnext/plugin-sdk/ui`, next to `plugins/plugin_ui.tsx`:
  * the plugin calls the same hooks, and here they talk to the page over a message port, as the
- * frame has no origin and reaches nothing of Trilium itself. `PluginFrame.tsx` is the page's end
- * of the port.
+ * frame has no origin and reaches nothing of Trilium itself.
+ * `widgets/type_widgets/PluginFrame.tsx` is the page's end of the port.
  *
  * The `plugin-frame` Vite plugin builds this file into one script (`virtual:plugin-frame`), which
  * the page writes into the document of the frame, so it must import nothing of the app. Each

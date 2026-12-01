@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ViewScope } from "../services/navigation_state.js";
 import options from "../services/options.js";
-import { loadPlugins } from "../services/plugins.js";
+import { loadPlugins } from "../plugins/plugins.js";
 import server from "../services/server.js";
 import utils from "../services/utils.js";
 import { buildNote } from "../test/easy-froca.js";

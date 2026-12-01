@@ -2,7 +2,7 @@
 // DOMPurify needs the DOM traversal of a browser, which happy-dom lacks.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PrintAnswer } from "../plugin_print_frame";
+import type { PrintAnswer } from "./frame/plugin_print_frame";
 import { printPluginNote, sanitizePrintedHtml } from "./plugin_print";
 import * as plugins from "./plugins";
 

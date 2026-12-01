@@ -15,7 +15,7 @@ import type { PrintReport } from "../print";
 import attributes from "../services/attributes";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
-import { canDisplayPluginNote } from "../services/plugins";
+import { canDisplayPluginNote } from "../plugins/plugins";
 import protected_session_holder from "../services/protected_session_holder";
 import { isMobile } from "../services/utils";
 import { ExtendedNoteType, TYPE_MAPPINGS, TypeWidget } from "./note_types";

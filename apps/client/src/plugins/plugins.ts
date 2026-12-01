@@ -1,10 +1,10 @@
 import type { InstalledPlugin } from "@triliumnext/commons";
 import type { PluginModule } from "@triliumnext/commons/src/lib/plugin_ui.js";
 
-import { t } from "./i18n.js";
-import type { NoteTypeMapping } from "./note_types.js";
-import server from "./server.js";
-import toastService from "./toast.js";
+import { t } from "../services/i18n.js";
+import type { NoteTypeMapping } from "../services/note_types.js";
+import server from "../services/server.js";
+import toastService from "../services/toast.js";
 
 type ModuleImporter = (url: string) => Promise<unknown>;
 

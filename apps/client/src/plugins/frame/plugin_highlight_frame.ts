@@ -2,7 +2,7 @@
  * @module
  * The script of the sandboxed frame that runs the `highlight` script of a plugin. It answers each
  * source that the page sends with its tokens, and gives the script nothing else: no UI runtime,
- * no note and no theme. `services/plugin_sandbox.ts` is the page's end of the port.
+ * no note and no theme. `plugins/plugin_sandbox.ts` is the page's end of the port.
  *
  * The `plugin-frame` Vite plugin builds this file into one script
  * (`virtual:plugin-highlight-frame`), which the page writes into the document of the frame, so it

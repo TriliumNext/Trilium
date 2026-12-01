@@ -198,7 +198,7 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
  * @returns `false` when the note type names no such script, and nothing is drawn.
  */
 async function printPluginNote(note: FNote, element: HTMLElement) {
-    const { printPluginNote: print } = await import("./services/plugin_print");
+    const { printPluginNote: print } = await import("./plugins/plugin_print");
     const content = (await note.getBlob())?.content ?? "";
     const html = await print(note.mime, content, element.clientWidth);
     if (html === undefined) return false;

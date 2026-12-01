@@ -2,10 +2,10 @@ import type { PluginNoteTypeManifest } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../entities/fnote.js";
-import { findNoteTypeMapping, isCurrentNoteType } from "./note_types.js";
+import { findNoteTypeMapping, isCurrentNoteType } from "../services/note_types.js";
+import server from "../services/server.js";
+import toastService from "../services/toast.js";
 import { canDisplayPluginNote, getPluginOfMime, getSandboxedPluginOfMime, loadPluginScript, getPluginManifestOfMime, getPluginNoteType, getPluginNoteTypeIcon, isPluginNoteTypePrintable, isPluginNoteTypeFullWidth, isPluginNoteTypeReadOnlyCapable, loadPlugins, pluginNoteTypeMappings } from "./plugins.js";
-import server from "./server.js";
-import toastService from "./toast.js";
 
 const MIME = "application/x-example";
 

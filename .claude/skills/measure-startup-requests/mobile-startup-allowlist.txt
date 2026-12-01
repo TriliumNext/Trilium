@@ -169,7 +169,7 @@
 /src/services/open.ts
 /src/services/options.ts
 /src/services/pending_renders.ts
-/src/services/plugins.ts
+/src/plugins/plugins.ts
 /src/services/protected_session.ts
 /src/services/protected_session_holder.ts
 /src/services/resizer.ts

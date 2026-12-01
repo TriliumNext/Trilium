@@ -2,7 +2,7 @@
  * @module
  * The script of the sandboxed frame that runs the `print` script of a plugin. The frame is as
  * wide as the paper and is not shown. It is given the content of one note, answers with what the
- * script made of it, and is then removed. `services/plugin_print.ts` is the page's end of the port.
+ * script made of it, and is then removed. `plugins/plugin_print.ts` is the page's end of the port.
  *
  * The `plugin-frame` Vite plugin builds this file into one script (`virtual:plugin-print-frame`),
  * which the page writes into the document of the frame, so it must import nothing of the app.

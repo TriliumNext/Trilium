@@ -4,7 +4,7 @@ description: >-
   Use when working on Trilium's plugin system or on a plugin: the plugin package format
   (`.triliumplugin`, `manifest.json`, `index.js`) and its JSON schema, installing a plugin
   (`installPlugin()`, the hidden `_plugins` note, `GET /api/plugins`, `POST /etapi/plugins`), the
-  client loader (`apps/client/src/services/plugins.ts`, `loadPlugins()`, `getPluginNoteType()`),
+  client loader (`apps/client/src/plugins/plugins.ts`, `loadPlugins()`, `getPluginNoteType()`),
   the `plugin` note type and its type widget (`Plugin.tsx`), the "unsupported" screen shown for a
   note no plugin displays or whose type is unknown, the plugin SDK and its `trilium-plugin`
   command (`packages/plugin-sdk`: `lint`, `build`, `dev` with its own Trilium instance), the
@@ -61,19 +61,24 @@ one of the pieces below over adding a new one.
 
 ## The pieces
 
+The client's own plugin code is in `apps/client/src/plugins/`: the loader, the UI runtime and the
+page's end of the frames. `frame/` under it holds what is built into the scripts of the frames,
+which must import nothing from outside that folder but commons and Preact. The type widgets
+(`Plugin.tsx`, `PluginFrame.tsx`) stay in `widgets/type_widgets/` with the others.
+
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
 | UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
-| UI runtime, implemented | `apps/client/src/services/plugin_ui.tsx` | `pluginUi`, the object plugins receive, and `PluginNoteContext`, through which its members reach the note |
+| UI runtime, implemented | `apps/client/src/plugins/plugin_ui.tsx` | `pluginUi`, the object plugins receive, and `PluginNoteContext`, through which its members reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
-| Client loader | `apps/client/src/services/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
+| Client loader | `apps/client/src/plugins/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `getPluginNoteType(mime)` imports a plugin on first use, `runStartupPlugins()` runs the ones without note types, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders the plugin's component inside `PluginNoteContext` and an error boundary, or `PluginFrame` for a sandboxed plugin; `Unsupported` is the placeholder |
 | Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame of a note and bridges the host hooks to it over a message port |
-| Sandbox, shared | `apps/client/src/services/plugin_sandbox.ts` | `buildFrameDocument()` writes the document and policy of every plugin frame; `getPluginHighlighter()` and `usePluginHighlighting()` run a `highlight` script in a frame of its own |
-| Sandbox, frame side | `apps/client/src/plugin_frame.tsx` | The UI runtime as a sandboxed plugin gets it, in the frame that displays a note: the same hooks over the port. `plugin_highlight_frame.ts` is the script of a highlighter frame (only `tokenize()`, no Preact), and `plugin_frame_start.ts` is what both start with. Each is built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
+| Sandbox, shared | `apps/client/src/plugins/plugin_sandbox.ts` | `buildFrameDocument()` writes the document and policy of every plugin frame; `getPluginHighlighter()` and `usePluginHighlighting()` run a `highlight` script in a frame of its own |
+| Sandbox, frame side | `apps/client/src/plugins/frame/plugin_frame.tsx` | The UI runtime as a sandboxed plugin gets it, in the frame that displays a note: the same hooks over the port. `plugin_highlight_frame.ts` is the script of a highlighter frame (only `tokenize()`, no Preact), and `plugin_frame_start.ts` is what both start with. Each is built into one script by the `plugin-frame` Vite plugin (`virtual:plugin-frame`) |
 | Routing | `getExtendedWidgetType()` in `apps/client/src/widgets/NoteDetail.tsx` | Picks `plugin` or `unsupported` |
 | CLI | `packages/plugin-sdk/src/` | `cli.ts` (`lint`, `build`, starts `dev` and `test`), `bundle.ts` (esbuild and zip), `dev.ts` (the dev and test instance) |
 | Test toolkit | `packages/plugin-sdk/src/test/` | `index.ts` is `@triliumnext/plugin-sdk/test`: Playwright's `test` and `expect` with the `trilium` fixture. `playwright.config.ts` is the configuration `trilium-plugin test` runs with |
@@ -454,7 +459,7 @@ it and a script of its own implements it (see "Scripts of a note type"):
   `print` script or sets `"printable": true`. Both are known without running the plugin.
 - **`"print": "src/print.ts"`** names a script whose default export is a `PluginNotePrinter`:
   `({ content, width }) => html`, sync or async. `printPluginNote()` in
-  `services/plugin_print.ts` runs it for the print page in a frame of its own
+  `plugins/plugin_print.ts` runs it for the print page in a frame of its own
   (`plugin_print_frame.ts`, `sandbox="allow-scripts"`, no resource, no `allow`), for a plugin of
   either tier. The frame is `width` CSS pixels wide (the `clientWidth` of the print container),
   off the page and not seen, so the script can measure in an element that it adds to the

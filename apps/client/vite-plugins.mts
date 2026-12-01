@@ -436,9 +436,9 @@ interface ShareThemeOptions {
 
 /** The source of the script of each kind of plugin frame, by the module that provides it as text. */
 const PLUGIN_FRAME_ENTRIES: Record<string, string> = {
-    "virtual:plugin-frame": join(import.meta.dirname, "src/plugin_frame.tsx"),
-    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugin_highlight_frame.ts"),
-    "virtual:plugin-print-frame": join(import.meta.dirname, "src/plugin_print_frame.ts")
+    "virtual:plugin-frame": join(import.meta.dirname, "src/plugins/frame/plugin_frame.tsx"),
+    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugins/frame/plugin_highlight_frame.ts"),
+    "virtual:plugin-print-frame": join(import.meta.dirname, "src/plugins/frame/plugin_print_frame.ts")
 };
 
 /**

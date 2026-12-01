@@ -19,11 +19,11 @@ const {
     language: { id: "en" }
 }));
 
-vi.mock("../../services/plugins", () => ({
+vi.mock("../../plugins/plugins", () => ({
     getPluginNoteType, getPluginManifestOfMime, getSandboxedPluginOfMime, loadPluginScript
 }));
-vi.mock("../../services/plugin_sandbox", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../services/plugin_sandbox")>(), usePluginHighlighting
+vi.mock("../../plugins/plugin_sandbox", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../plugins/plugin_sandbox")>(), usePluginHighlighting
 }));
 vi.mock("virtual:plugin-frame", () => ({ default: "RUNTIME" }));
 vi.mock("../../services/dialog", () => ({ requireResources }));
@@ -63,7 +63,7 @@ vi.mock("./helpers/SvgSplitEditor", () => ({
 import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
 import LoadResults from "../../services/load_results";
-import { pluginUi } from "../../services/plugin_ui";
+import { pluginUi } from "../../plugins/plugin_ui";
 import server from "../../services/server";
 import { ParentComponent } from "../react/react_utils";
 import { ZOOM_PAN_HINTS } from "../react/zoom_pan_keyboard";

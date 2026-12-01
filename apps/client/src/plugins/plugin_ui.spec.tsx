@@ -7,11 +7,11 @@ const { getPluginManifestOfMime } = vi.hoisted(() => ({ getPluginManifestOfMime:
 vi.mock("./plugins", () => ({ getPluginManifestOfMime }));
 
 import Component from "../components/component";
+import LoadResults from "../services/load_results";
+import server from "../services/server";
 import { ParentComponent } from "../widgets/react/react_utils";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget";
-import LoadResults from "./load_results";
 import { PluginNoteContext, pluginUi } from "./plugin_ui";
-import server from "./server";
 
 const container = document.createElement("div");
 document.body.appendChild(container);

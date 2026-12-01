@@ -9,17 +9,17 @@ import { createContext } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import { getCurrentLanguage } from "../services/i18n.js";
+import { getNoteImageUrl } from "../services/image_urls.js";
+import server from "../services/server.js";
 import { useEditorSpacedUpdate } from "../widgets/react/hooks/editor.js";
 import { useTriliumEvent } from "../widgets/react/hooks/events.js";
 import { useEffectiveReadOnly } from "../widgets/react/hooks/note_context.js";
 import { useColorScheme } from "../widgets/react/hooks/options.js";
 import { OverlayControlButton } from "../widgets/react/OverlayControlGroup.js";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget.js";
-import { getCurrentLanguage } from "./i18n.js";
-import { getNoteImageUrl } from "./image_urls.js";
 import { usePluginHighlighting } from "./plugin_sandbox.js";
 import { getPluginManifestOfMime } from "./plugins.js";
-import server from "./server.js";
 
 /** What the type widget of the note gives to the note type component of a plugin and to the members below. */
 export const PluginNoteContext = createContext<TypeWidgetProps | null>(null);
@@ -85,7 +85,7 @@ function useResource(id: string): ui.PluginResource {
             // A resource from the package is never downloaded, and is there once the plugin has synced.
             if (isBundledResource(resource)) return check();
             // Imported on demand, as the dialog service brings in the keyboard shortcuts.
-            const { requireResources } = await import("./dialog.js");
+            const { requireResources } = await import("../services/dialog.js");
             const installed = await requireResources([ managerId ]);
             await check();
             return installed;

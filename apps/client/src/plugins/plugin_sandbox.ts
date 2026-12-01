@@ -4,7 +4,7 @@ import type { InstalledPlugin } from "@triliumnext/commons";
 import { getPluginScriptFile } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { useEffect } from "preact/hooks";
 
-import type { HighlightAnswer, HighlightInit, HighlightRequest } from "../plugin_highlight_frame";
+import type { HighlightAnswer, HighlightInit, HighlightRequest } from "./frame/plugin_highlight_frame";
 import { getPluginOfMime, loadPluginScript } from "./plugins.js";
 
 /** What a plugin frame can do beyond showing a page: run scripts, and save a file that the user asks for. */

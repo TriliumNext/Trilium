@@ -11,7 +11,7 @@ import {
 import options from "../services/options.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
-import { isPluginNoteTypeReadOnlyCapable } from "../services/plugins.js";
+import { isPluginNoteTypeReadOnlyCapable } from "../plugins/plugins.js";
 import { shouldRedirectPinnedNavigation } from "../services/tab_pinning.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";

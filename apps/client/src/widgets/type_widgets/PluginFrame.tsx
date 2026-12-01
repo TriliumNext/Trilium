@@ -10,11 +10,11 @@ import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugin_frame";
+import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugins/frame/plugin_frame";
 import { t } from "../../services/i18n";
-import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../services/plugin_sandbox";
-import { PluginNoteContext, pluginUi } from "../../services/plugin_ui";
-import { loadPluginScript } from "../../services/plugins";
+import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
+import { PluginNoteContext, pluginUi } from "../../plugins/plugin_ui";
+import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import NoItems from "../react/NoItems";
@@ -32,7 +32,7 @@ interface Failure {
 /**
  * Displays a note with the note type of a sandboxed plugin, which runs in a frame without an
  * origin: it has no session, reaches no server, and learns of the note only what this component
- * sends it. `plugin_frame.tsx` is the script of the frame, and the other end of the port.
+ * sends it. `plugins/frame/plugin_frame.tsx` is the script of the frame, and the other end of the port.
  *
  * The frame is the whole note, or it only draws the pictures of a split editor, unseen, for a
  * note type whose manifest entry sets `editor` to `split`. It stays from one note to the next, as the component of a

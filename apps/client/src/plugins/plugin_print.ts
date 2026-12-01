@@ -1,7 +1,7 @@
 import { getPluginScriptFile } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import DOMPurify from "dompurify";
 
-import type { PrintAnswer, PrintInit } from "../plugin_print_frame";
+import type { PrintAnswer, PrintInit } from "./frame/plugin_print_frame";
 import { buildFrameDocument } from "./plugin_sandbox.js";
 import { getPluginOfMime, loadPluginScript, whenPluginsListed } from "./plugins.js";
 

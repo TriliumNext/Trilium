@@ -4,7 +4,7 @@ import { getNoteIcon, isHandwritingNote, isMarkdownMime } from "@triliumnext/com
 import cssClassManager from "../services/css_class_manager.js";
 import type { Froca } from "../services/froca-interface.js";
 import noteAttributeCache from "../services/note_attribute_cache.js";
-import { getPluginNoteTypeIcon } from "../services/plugins.js";
+import { getPluginNoteTypeIcon } from "../plugins/plugins.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
 import utils from "../services/utils.js";

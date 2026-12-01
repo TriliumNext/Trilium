@@ -25,7 +25,7 @@ import type LoadResults from "../services/load_results.js";
 import type { AttributeRow, BranchRow } from "../services/load_results.js";
 import noteCreateService from "../services/note_create.js";
 import options from "../services/options.js";
-import { whenPluginsListed } from "../services/plugins.js";
+import { whenPluginsListed } from "../plugins/plugins.js";
 import server from "../services/server.js";
 import { buildShareLink } from "../services/share_link.js";
 import shortcutService from "../services/shortcuts.js";
