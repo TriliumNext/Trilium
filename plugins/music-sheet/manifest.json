@@ -4,7 +4,6 @@
     "name": "Music Sheet",
     "version": "0.0.1",
     "apiVersion": 1,
-    "sandbox": true,
     "noteTypes": [
         {
             "mime": "text/vnd.abc",
