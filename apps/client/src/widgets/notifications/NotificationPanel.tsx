@@ -2,6 +2,7 @@ import "./NotificationPanel.css";
 
 import type { NotificationCounts, TriliumNotification } from "@triliumnext/commons";
 import { NOTIFICATION_LIVE_LIMIT } from "@triliumnext/commons/src/lib/notifications.js";
+import clsx from "clsx";
 import { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
@@ -57,7 +58,8 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
             <PanelHeader notifications={notifications} />
             {counts && <PanelNotices counts={counts} />}
             {transients.length > 0 && (
-                <div className="notification-panel-transients">
+                <div className={clsx("notification-panel-transients",
+                    notifications.length === 0 && "is-alone")}>
                     {transients.map((transient) => (
                         <TransientNotificationCard key={transient.id} notification={transient} />
                     ))}
