@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     getPluginManifestWarnings, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
-    PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
+    PLUGIN_RESOURCE_FILE_PATTERN, PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
 describe("parsePluginManifest", () => {
@@ -101,6 +101,17 @@ describe("parsePluginManifest", () => {
         }
     });
 
+    it("validates a resource that comes in the package", () => {
+        const bundled = { id: "editor", file: "vendor/dist/editor.zip" };
+        expect(parsePluginManifest({ ...valid, resources: [ { ...bundled, title: "Ignored" } ] }).resources).toEqual([ bundled ]);
+
+        const parse = (resources: unknown) => () => parsePluginManifest({ ...valid, resources });
+        for (const file of [ "", "editor.tar", "/abs/editor.zip", "../editor.zip", "vendor/../editor.zip", ".hidden/editor.zip", "a b.zip", 1 ]) {
+            expect(parse([ { ...bundled, file } ]), String(file)).toThrow("'file'");
+        }
+        expect(parse([ { ...bundled, url: resource.url } ])).toThrow("not both");
+    });
+
     it("agrees with the JSON schema of the plugin SDK", () => {
         const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
 
@@ -112,7 +123,11 @@ describe("parsePluginManifest", () => {
         expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
-        const resourceSchema = schema.properties.resources.items;
+        const [ resourceSchema, bundledSchema ] = schema.properties.resources.items.oneOf;
+        expect(bundledSchema.required).toEqual([ "id", "file" ]);
+        expect(Object.keys(bundledSchema.properties)).toEqual([ "id", "file" ]);
+        expect(bundledSchema.properties.id.pattern).toBe(PLUGIN_RESOURCE_ID_PATTERN.source);
+        expect(bundledSchema.properties.file.pattern).toBe(PLUGIN_RESOURCE_FILE_PATTERN.source);
         expect(resourceSchema.required).toEqual(Object.keys(resource));
         expect(Object.keys(resourceSchema.properties)).toEqual(Object.keys(resource));
         expect(resourceSchema.properties.id.pattern).toBe(PLUGIN_RESOURCE_ID_PATTERN.source);

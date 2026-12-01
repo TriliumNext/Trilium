@@ -9,7 +9,7 @@ import { getContext } from "./context.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import { getPlatform } from "./platform.js";
 import noteService from "./notes.js";
-import { getPluginNoteTypeIcon, installPlugin } from "./plugins.js";
+import { getPluginFile, getPluginNoteTypeIcon, installPlugin } from "./plugins.js";
 
 function buildPackage(manifest: object | null, files: Record<string, string>) {
     return zipSync({
@@ -75,6 +75,25 @@ describe("plugins", () => {
 
         vi.spyOn(getPlatform(), "getEnv").mockImplementation((key) => (key === "TRILIUM_SAFE_MODE" ? "1" : undefined));
         expect((await api.get<InstalledPlugin[]>("/api/plugins")).body).toEqual([]);
+    });
+
+    it("keeps a binary file of the package, under its path, for the plugin that it came with", async () => {
+        const archive = new Uint8Array([ 0x50, 0x4b, 0x05, 0x06, 0, 255, 128, 7 ]);
+        const pluginPackage = zipSync({
+            "manifest.json": strToU8(JSON.stringify({ ...MANIFEST, id: "file_plugin" })),
+            "index.js": strToU8(""),
+            "vendor/dist/editor.zip": archive
+        });
+        await getContext().init(() => installPlugin(pluginPackage));
+
+        const file = getPluginFile("file_plugin", "vendor/dist/editor.zip");
+        expect(file?.mime).toBe("application/zip");
+        expect([ ...(file?.getContent() ?? []) ]).toEqual([ ...archive ]);
+        expect(getPluginFile("file_plugin", "missing.zip")).toBeNull();
+        expect(getPluginFile("other_plugin", "vendor/dist/editor.zip")).toBeNull();
+
+        config.Security.pluginsEnabled = false;
+        expect(getPluginFile("file_plugin", "vendor/dist/editor.zip")).toBeNull();
     });
 
     it("gives a plugin note the icon of its plugin's manifest, also after the plugin changes", async () => {

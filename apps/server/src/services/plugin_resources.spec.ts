@@ -1,4 +1,4 @@
-import type { InstalledPlugin, PluginResourceManifest } from "@triliumnext/commons";
+import type { InstalledPlugin, PluginDownloadedResourceManifest, PluginResourceManifest } from "@triliumnext/commons";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,14 +10,17 @@ const core = vi.hoisted(() => ({
     plugins: [] as InstalledPlugin[],
     /** Stands for the content of the plugin notes, which a change of plugin changes. */
     blobId: "b0",
-    errors: [] as string[]
+    errors: [] as string[],
+    /** The files of the plugin package, by their path, as `getPluginFile()` finds them. */
+    files: new Map<string, { blobId: string, getContent(): Uint8Array }>()
 }));
 
 vi.mock("@triliumnext/core", async (importOriginal) => ({
     ...await importOriginal<typeof import("@triliumnext/core")>(),
     getInstalledPlugins: () => core.plugins,
     becca: { getNote: () => ({ getChildNotes: () => [ { noteId: "_plugin_x", blobId: core.blobId } ] }) },
-    getLog: () => ({ info() {}, error: (message: string) => core.errors.push(message) })
+    getLog: () => ({ info() {}, error: (message: string) => core.errors.push(message) }),
+    getPluginFile: (pluginId: string, file: string) => (pluginId === "my_plugin" ? core.files.get(file) ?? null : null)
 }));
 vi.mock("./session_secret.js", () => ({ default: "a session secret" }));
 vi.mock("./data_dir.js", () => ({ default: { RESOURCES_DIR: path.join(os.tmpdir(), `trilium-plugin-resources-${process.pid}`) } }));
@@ -32,7 +35,7 @@ import { ResourceManager } from "./resources.js";
 let baseDir = "";
 let manager: ResourceManager;
 let archive: Buffer;
-let resource: PluginResourceManifest;
+let resource: PluginDownloadedResourceManifest;
 
 beforeEach(async () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "trilium-plugin-resources-"));
@@ -82,10 +85,10 @@ describe("plugin resources", () => {
 
     it("serves the files of an installed archive, under the key of that archive only", async () => {
         const root = "https://notes.example.com/trilium/";
-        const key = getPluginResourceKey("my_plugin", resource, root);
+        const key = getPluginResourceKey("my_plugin", resource.id, resource.sha256, root);
         expect(key).toMatch(/^[0-9a-f]{32}$/);
-        expect(getPluginResourceKey("my_plugin", { ...resource, sha256: "0".repeat(64) }, root)).not.toBe(key);
-        expect(getPluginResourceKey("other_plugin", resource, root)).not.toBe(key);
+        expect(getPluginResourceKey("my_plugin", resource.id, "0".repeat(64), root)).not.toBe(key);
+        expect(getPluginResourceKey("other_plugin", resource.id, resource.sha256, root)).not.toBe(key);
         const find = (filePath: string, v = key, pluginId = "my_plugin", resourceId = resource.id, r = root) =>
             findPluginResourceFile(pluginId, resourceId, v, r, filePath, manager);
         expect(await find("index.html")).toBeNull();
@@ -98,7 +101,7 @@ describe("plugin resources", () => {
         // The key vouches for the address of the app, which the policy of the file names as its
         // only source: under another address, the same key opens nothing.
         expect(await find("index.html", key, "my_plugin", resource.id, "https://evil.example.com/")).toBeNull();
-        expect(getPluginResourceKey("my_plugin", resource, "https://evil.example.com/")).not.toBe(key);
+        expect(getPluginResourceKey("my_plugin", resource.id, resource.sha256, "https://evil.example.com/")).not.toBe(key);
         const file = await find("js/app.min.js");
         expect(file?.size).toBe(6);
         expect(await readAll(file)).toBe("run();");
@@ -118,6 +121,37 @@ describe("plugin resources", () => {
         await closePluginResourceArchives();
         await manager.delete("plugin.my-plugin.big-editor");
         expect(await find("index.html")).toBeNull();
+    });
+});
+
+describe("bundled plugin resources", () => {
+    it("serves the files of an archive that came in the package, under the key of its blob", async () => {
+        const root = "https://notes.example.com/";
+        const bundled = { id: "editor", file: "vendor/editor.zip" };
+        setPlugins([ bundled ]);
+        core.files.clear();
+        const find = (filePath: string, key: string) => findPluginResourceFile("my_plugin", "editor", key, root, filePath, manager);
+
+        // Without its attachment, as before the plugin finished syncing, nothing is served.
+        expect(getPluginResourceAccess("my_plugin", "editor", root, manager)?.installed).toBe(false);
+        expect(await find("index.html", getPluginResourceKey("my_plugin", "editor", "", root))).toBeNull();
+
+        core.files.set(bundled.file, { blobId: "blob1", getContent: () => new Uint8Array(archive) });
+        const access = getPluginResourceAccess("my_plugin", "editor", root, manager);
+        expect(access).toEqual({ installed: true, key: getPluginResourceKey("my_plugin", "editor", "blob1", root) });
+        expect(await readAll(await find("js/app.min.js", access?.key ?? ""))).toBe("run();");
+        // It is never offered for download.
+        expect((await manager.getStatus()).resources).toEqual([]);
+
+        // A new archive is a new blob: the old key opens nothing, and the new one opens the new files.
+        core.files.set(bundled.file, {
+            blobId: "blob2", getContent: () => new Uint8Array(fs.readFileSync(path.join(baseDir, "next.zip")))
+        });
+        fs.writeFileSync(path.join(baseDir, "next.zip"), await buildZip({ "js/app.min.js": "next();" }));
+        expect(await find("js/app.min.js", access?.key ?? "")).toBeNull();
+        const next = getPluginResourceAccess("my_plugin", "editor", root, manager)?.key ?? "";
+        expect(await readAll(await find("js/app.min.js", next))).toBe("next();");
+        expect(await find("index.html", next)).toBeNull();
     });
 });
 

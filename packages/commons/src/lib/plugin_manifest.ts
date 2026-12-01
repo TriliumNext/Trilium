@@ -41,15 +41,40 @@ export interface PluginManifest {
     sandbox?: boolean;
     /** The note types the plugin displays. Each one is a note of type `plugin` with the given MIME type. */
     noteTypes?: PluginNoteTypeManifest[];
-    /** The archives that the plugin needs at run time and that are too large for its package. */
+    /** The zip archives of files that the plugin serves to itself at run time, such as an editor it embeds. */
     resources?: PluginResourceManifest[];
 }
 
 /**
- * A zip archive that Trilium downloads when the user agrees to, keeps on the device outside the
- * database, and serves to the plugin file by file. The plugin reads it with `useResource()`.
+ * A zip archive that Trilium serves to the plugin file by file. The plugin reads it with
+ * `useResource()`, the same way whether the archive comes in the package or is downloaded.
  */
-export interface PluginResourceManifest {
+export type PluginResourceManifest = PluginBundledResourceManifest | PluginDownloadedResourceManifest;
+
+/**
+ * A resource that comes in the plugin package. Trilium stores it with the plugin, as an
+ * attachment of the plugin note, so it syncs with the plugin and is never downloaded.
+ */
+export interface PluginBundledResourceManifest {
+    /** Names the resource within the plugin: a lowercase letter, then lowercase letters, digits or underscores. */
+    id: string;
+    /**
+     * The archive, as a path relative to the directory of the plugin, which is also its name in
+     * the package. `trilium-plugin build` puts it in the package.
+     */
+    file: string;
+}
+
+/** Whether a resource comes in the plugin package, as opposed to being downloaded. */
+export function isBundledResource(resource: PluginResourceManifest): resource is PluginBundledResourceManifest {
+    return "file" in resource;
+}
+
+/**
+ * A resource too large for the plugin package, which Trilium downloads when the user agrees to
+ * and keeps on the device outside the database.
+ */
+export interface PluginDownloadedResourceManifest {
     /** Names the resource within the plugin: a lowercase letter, then lowercase letters, digits or underscores. */
     id: string;
     /** The name of the resource in the download dialog. */
@@ -113,6 +138,12 @@ export const PLUGIN_MIME_PATTERN = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$
 
 /** Must match the `id` pattern of a resource in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_RESOURCE_ID_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+/**
+ * Must match the `file` pattern of a resource in `packages/plugin-sdk/manifest.schema.json`: a
+ * relative path to a `.zip` file, with no segment that starts with a dot.
+ */
+export const PLUGIN_RESOURCE_FILE_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.zip$/;
 
 /** Must match the `sha256` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_SHA256_PATTERN = /^[0-9a-f]{64}$/;
@@ -181,6 +212,13 @@ function parseResources(value: unknown): PluginResourceManifest[] {
             }
             return field;
         };
+        if ("file" in fields) {
+            if ("url" in fields) {
+                throw new Error(`The resource '${id}' in the plugin manifest needs either a 'file' or a 'url', not both.`);
+            }
+            resources.push({ id, file: text("file", PLUGIN_RESOURCE_FILE_PATTERN) });
+            continue;
+        }
         if (typeof size !== "number" || !Number.isInteger(size) || size <= 0) {
             throw new Error(`The resource '${id}' in the plugin manifest needs a valid 'size'.`);
         }

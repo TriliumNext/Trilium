@@ -43,7 +43,7 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     }
 
     getSql().transactional(() => {
-        const noteId = `_plugin_${manifest.id}`;
+        const noteId = getPluginNoteId(manifest.id);
         const note = becca.getNote(noteId) ?? noteService.createNewNote({
             noteId,
             parentNoteId: PLUGINS_NOTE_ID,
@@ -69,6 +69,17 @@ export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
     });
 
     return manifest;
+}
+
+/**
+ * The attachment that holds the file `fileName` of the package of an installed plugin, such as
+ * the archive of a resource that comes in the package.
+ */
+export function getPluginFile(pluginId: string, fileName: string) {
+    if (!getInstalledPlugins().some(({ manifest }) => manifest.id === pluginId)) {
+        return null;
+    }
+    return becca.getNote(getPluginNoteId(pluginId))?.getAttachmentByTitle(fileName) ?? null;
 }
 
 /**
@@ -134,6 +145,10 @@ export function getPluginNoteTypeIcon(mime: string) {
 }
 
 let noteTypeIcons: { version: string, icons: Map<string, string> } | undefined;
+
+function getPluginNoteId(pluginId: string) {
+    return `_plugin_${pluginId}`;
+}
 
 function readManifest(file: Uint8Array | undefined) {
     if (!file) {

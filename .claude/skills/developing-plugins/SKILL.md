@@ -373,12 +373,25 @@ it and the script implements it:
 
 ## Resources
 
-A plugin that needs files too large for its package (the draw.io editor is a 54 MB archive)
-declares them, and Trilium's resource manager (`apps/server/src/services/resources.ts`, the one
-that downloads the transcription models) fetches them when the user agrees to.
+A resource is a zip archive of files that a plugin serves to itself, such as an editor it
+embeds. It comes in one of two forms, which the plugin reads the same way:
 
-- **Manifest**: `resources` is a list of `{ id, title, description, license, work, author,
-  homepage, url, size, sha256 }`. Each is one zip archive at an `https:` URL. `license` must be
+- **Bundled** (`{ id, file }`, `PluginBundledResourceManifest`): the archive is in the plugin
+  package. `file` is its path in the plugin directory and its name in the package (a relative
+  path to a `.zip`, no segment starting with a dot). `trilium-plugin build` adds it, stored
+  without compressing it again, and watches it in `dev`; `installPlugin()` keeps it as an
+  attachment of the plugin note (`getPluginFile()` in core), so it syncs with the plugin. The
+  server reads it from the attachment into memory (`yauzl.fromBufferPromise`), and the key of
+  its files is derived from the attachment's blob ID instead of a SHA-256. It is never
+  registered with the resource manager and is `installed` once the attachment is there. The
+  draw.io sample builds its archive reproducibly with `vendor/build.ts` and bundles it.
+- **Downloaded**: too large for the package, fetched by Trilium's resource manager
+  (`apps/server/src/services/resources.ts`, the one that downloads the transcription models)
+  when the user agrees to. The rest of this section is about this form unless it says otherwise.
+
+- **Manifest**: a downloaded resource is `{ id, title, description, license, work, author,
+  homepage, url, size, sha256 }` (`PluginDownloadedResourceManifest`), one zip archive at an
+  `https:` URL. `isBundledResource()` tells the two forms apart. `license` must be
   an SPDX ID that `LICENSES` in `resources.ts` has a notice for; a resource with another one is
   logged and not offered.
 - **Not synced, not in the database.** A resource is downloaded on each device into the data
@@ -390,14 +403,16 @@ that downloads the transcription models) fetches them when the user agrees to.
   the plugin notes are unchanged.
 - **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>` streams one
   file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
-  archive kept open). `key` changes with the SHA-256, so the answer is cached for good (see
+  archive kept open). `key` changes with the archive (its SHA-256, or the blob of a bundled
+  one), so the answer is cached for good (see
   "Sandboxed plugins" for what else it is). There is no directory index: ask for `index.html`
   by name.
 - **Plugin side**: `useResource(id)` returns `{ status, url, size, download() }`. `status` is
   `checking`, `unsupported`, `missing` or `installed`; `url` is the root of the archive, on
   Trilium's origin; `download()` opens the host's download dialog (`requireResources()`).
-- **Server and desktop only.** The resource manager lives in `apps/server`, so standalone and
-  mobile report `unsupported` and a plugin needs a fallback there.
+- **Server and desktop only**, bundled resources included: the route and its key live in
+  `apps/server`, so standalone and mobile report `unsupported` and a plugin needs a fallback
+  there. Serving a bundled archive from core is the next step, and needs a key that core can make.
 - The files run as sandboxed pages, without the origin of Trilium or the session of the user,
   for a plugin of either tier.
 - `plugin_ui.tsx` imports the dialog service on demand: it pulls in the keyboard shortcuts,
@@ -405,8 +420,8 @@ that downloads the transcription models) fetches them when the user agrees to.
 - A test run keeps resources in `.trilium-test-resources` of the plugin, across runs.
 - The draw.io sample never loads the editor from another server: Trilium works offline, and a
   remote editor is contacted before the user agreed to anything and is a second, unpinned
-  version. Until the resource is installed the note shows a button that calls `download()`;
-  then it loads `<url>index.html`. It does not pass `stealth=1`: measured on v32.7.10, the
+  version. It bundles the editor, so it loads `<url>index.html` at once on the server and
+  desktop; the button that calls `download()` only shows for a downloaded resource. It does not pass `stealth=1`: measured on v32.7.10, the
   editor served from the resource asks no other server for anything, at load or for shape
   search, Mermaid, PNG and PDF export, and stealth only hides menu entries, among them
   Insert > Template, which works from the local copy.

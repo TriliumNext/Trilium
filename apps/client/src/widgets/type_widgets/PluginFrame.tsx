@@ -1,6 +1,7 @@
 import "./PluginFrame.css";
 
 import type { InstalledPlugin } from "@triliumnext/commons";
+import { isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import type { PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -102,7 +103,9 @@ export default function PluginFrame({ plugin }: { plugin: InstalledPlugin }) {
 
     const resourceHandles = useRef(new Map<string, PluginResource>());
     const [ resources, setResources ] = useState<FrameState["resources"]>(() => Object.fromEntries(
-        (manifest.resources ?? []).map(({ id, size }) => [ id, { status: "checking", size } ])));
+        (manifest.resources ?? []).map((resource) => [
+            resource.id, { status: "checking", size: isBundledResource(resource) ? 0 : resource.size }
+        ])));
     const reportResource = useCallback((id: string, resource: PluginResource) => {
         resourceHandles.current.set(id, resource);
         setResources((known) => ({ ...known, [id]: { status: resource.status, url: resource.url, size: resource.size } }));

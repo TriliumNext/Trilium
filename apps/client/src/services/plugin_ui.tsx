@@ -1,6 +1,6 @@
 import { toLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
-import { getPluginResourceId } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import { getPluginResourceId, isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import type CodeMirror from "@triliumnext/codemirror";
 import * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
@@ -61,9 +61,11 @@ function useResource(id: string): ui.PluginResource {
                 `plugins/${manifest.id}/resources/${id}?root=${encodeURIComponent(getAppRoot())}`);
             setKey(access.key);
             setStatus(access.installed ? "installed" : "missing");
+            return access.installed;
         } catch {
             // The standalone and mobile apps have no resource manager.
             setStatus("unsupported");
+            return false;
         }
     }, [ manifest.id, id ]);
     useEffect(() => {
@@ -75,15 +77,17 @@ function useResource(id: string): ui.PluginResource {
         url: status === "installed" && key
             ? `${getAppRoot()}api/plugins/${manifest.id}/resources/${id}/${key}/${toBase64Url(getAppRoot())}/`
             : undefined,
-        size: resource.size,
+        size: isBundledResource(resource) ? 0 : resource.size,
         async download() {
+            // A resource from the package is never downloaded, and is there once the plugin has synced.
+            if (isBundledResource(resource)) return check();
             // Imported on demand, as the dialog service brings in the keyboard shortcuts.
             const { requireResources } = await import("./dialog.js");
             const installed = await requireResources([ managerId ]);
             await check();
             return installed;
         }
-    }), [ status, key, manifest.id, id, resource.size, managerId, check ]);
+    }), [ status, key, manifest.id, id, resource, managerId, check ]);
 }
 
 /**

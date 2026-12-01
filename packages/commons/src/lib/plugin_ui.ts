@@ -196,7 +196,7 @@ export interface PluginResource {
      * archive is at `url + "a/b.js"`, on the origin of the app.
      */
     url?: string;
-    /** The size of the download, in bytes. */
+    /** The size of the download, in bytes, or 0 for a resource that comes in the plugin package. */
     size: number;
     /**
      * Asks the user to download the resource, and shows the download.
