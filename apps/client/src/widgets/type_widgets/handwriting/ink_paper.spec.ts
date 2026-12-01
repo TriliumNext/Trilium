@@ -24,14 +24,14 @@ describe("ink paper", () => {
         // The lines run from edge to edge.
         for (const { x, width } of rows) expect([ x, width ]).toEqual([ 53, 794 ]);
 
-        // Dots on 5 mm squares, 42 across the width of A4, as in Xournal++.
-        const dots = inPaperColor("dots", "rgb(0, 0, 0)", 0.16);
-        const step = 794 / 42;
-        expect([ ...new Set(dots.map(({ x }) => x)) ])
-            .toEqual(Array.from({ length: 41 }, (_, index) => Math.round(53 + (index + 1) * step)));
+        // Dots where the lines of the grid cross, 32 apart.
+        const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "dots" });
+        expect([ ...new Set(dots.map(({ x }) => x)) ]).toEqual(columns);
+        expect([ ...new Set(dots.map(({ y }) => y)) ]).toEqual(rows.map(({ y }) => y));
+        for (const dot of dots) expect([ dot.fillStyle, dot.alpha ]).toEqual([ "rgb(0, 130, 255)", 0.3 ]);
 
         // Rules 32 apart, below a header of 80 pt, as in Xournal++.
-        const rules = inPaperColor("ruled", "rgb(0, 0, 0)", 0.16).map(({ y }) => y);
+        const rules = inPaperColor("ruled", "rgb(0, 130, 255)", 0.2).map(({ y }) => y);
         expect([ ...new Set(rules) ]).toEqual([ 107, 139, 171, 203, 235, 267, 299 ]);
 
         // A sheet of 400 by 250 is centered on the middle of an A4 sheet, so spans 250 to 650
@@ -39,7 +39,7 @@ describe("ink paper", () => {
         const small = new PageLayout([ { width: 400, height: 250 } ]);
         const sheets = paperLines("blank", small).filter(({ width }) => width === 400);
         expect(sheets.map(({ x, y, height }) => [ x, y, height ])).toEqual([ [ 250, 0, 250 ] ]);
-        const smallRules = inPaperColor("ruled", "rgb(0, 0, 0)", 0.16, small);
+        const smallRules = inPaperColor("ruled", "rgb(0, 130, 255)", 0.2, small);
         expect([ ...new Set(smallRules.map(({ y }) => y)) ]).toEqual([ 107, 139 ]);
         for (const { x, width } of smallRules) expect([ x, width ]).toEqual([ 250, 400 ]);
         const smallGrid = inPaperColor("grid", "rgb(0, 130, 255)", 0.2, small).filter(({ width }) => width === 1);
@@ -53,18 +53,18 @@ describe("ink paper", () => {
             return recording;
         };
 
-        // Dots on triangles of 5 mm, as in Xournal++: columns √3/2 of a side apart, a side apart
-        // down a column, and every other column half a side lower. No dot lies along an edge.
-        const side = 794 / 42;
+        // Dots on the corners of the isometric grid's triangles, with sides of 32: columns √3/2 of
+        // a side apart, a side apart down a column, and every other column half a side lower. No
+        // dot lies along an edge.
+        const side = 32;
         const column = side * Math.sqrt(3) / 2;
-        const dots = draw("isometric_dots").fillRects
-            .filter(({ fillStyle, alpha }) => fillStyle === "rgb(0, 0, 0)" && alpha === 0.16);
+        const dots = paperDots(0, 0, 900, 300, { ...PAGE_SCENE, paper: "isometric_dots" });
         const columns = [ ...new Set(dots.map(({ x }) => x)) ].sort((a, b) => a - b);
-        expect(columns).toEqual(roundedSteps(48, 53 + column, column));
+        expect(columns).toEqual(roundedSteps(28, 53 + column, column));
         const down = (x: number) => dots
             .filter((dot) => dot.x === x).map(({ y }) => y).sort((a, b) => a - b);
-        expect(down(columns[0])).toEqual(roundedSteps(16, side / 2, side));
-        expect(down(columns[1])).toEqual(roundedSteps(15, side, side));
+        expect(down(columns[0])).toEqual(roundedSteps(9, side / 2, side));
+        expect(down(columns[1])).toEqual(roundedSteps(9, side, side));
 
         // Triangles with sides of 32 in the grid's blue, as in RNote: vertical lines √3/2 of a side
         // apart, and lines at 30° each way through the corners of the triangles.
@@ -89,7 +89,57 @@ describe("ink paper", () => {
         // Enough lines to cross the whole page in the view each way.
         expect(segments.length).toBeGreaterThan(2 * (300 + 794 / Math.sqrt(3)) / 32 - 2);
     });
+
+    it("grows the dots with the zoom, and fades the paper as its lines and dots crowd together", () => {
+        const infinite = (paper: PaperScene["paper"], scale: number, dpr = 1) =>
+            ({ ...PAGE_SCENE, paper, layout: "infinite" as const, tx: 0, scale: scale * dpr, dpr });
+        const dotsAt = (scale: number, dpr = 1) => paperDots(0, 0, 400 * dpr, 400 * dpr, infinite("dots", scale, dpr));
+        const radii = (scale: number, dpr = 1) => [ ...new Set(dotsAt(scale, dpr).map(({ radius }) => radius)) ];
+        const alphas = (scale: number) => [ ...new Set(dotsAt(scale).map(({ alpha }) => alpha)) ];
+
+        // A dot is 2 world units across, and stays between 1.5 and 4 pixels of the screen.
+        expect(radii(1)).toEqual([ 1 ]);
+        expect(radii(1.5)).toEqual([ 1.5 ]);
+        expect(radii(4)).toEqual([ 2 ]);
+        expect(radii(0.6)).toEqual([ 0.75 ]);
+        expect(radii(1.5, 2)).toEqual([ 3 ]);
+        // Each dot is centered on its point, and a rectangle draws the part of a dot cut by its edge.
+        const fromTwo = paperDots(2, 0, 100, 100, infinite("dots", 2)).map(({ x }) => x);
+        expect([ ...new Set(fromTwo) ].sort((a, b) => a - b)).toEqual([ 0, 64 ]);
+
+        // Dots 32 apart are 8 pixels apart at a zoom of 0.25, and so half as strong; at 0.1 they
+        // are gone.
+        expect(alphas(1)).toEqual([ 0.3 ]);
+        expect(alphas(0.5)).toEqual([ 0.3 ]);
+        expect(alphas(0.25)).toEqual([ 0.15 ]);
+        expect(dotsAt(0.1)).toEqual([]);
+
+        // Lines 32 apart are 8 pixels apart at a zoom of 0.25, and so half as strong.
+        const lineAlphas = (paper: PaperScene["paper"], scale: number) => {
+            const { ctx, fillRects } = recordingContext();
+            drawPaper(ctx, 0, 0, 400, 400, infinite(paper, scale));
+            return [ ...new Set(fillRects.slice(1).map(({ alpha }) => alpha)) ];
+        };
+        expect(lineAlphas("ruled", 1)).toEqual([ 0.2 ]);
+        expect(lineAlphas("ruled", 0.25)).toEqual([ 0.1 ]);
+        expect(lineAlphas("grid", 0.25)).toEqual([ 0.1 ]);
+        expect(lineAlphas("grid", 0.1)).toEqual([]);
+
+        // A paper faded out leaves the context as it was, for the images drawn over it next.
+        for (const paper of [ "ruled", "grid", "dots", "isometric_grid", "isometric_dots" ] as const) {
+            const { ctx } = recordingContext();
+            drawPaper(ctx, 0, 0, 400, 400, infinite(paper, 0.01));
+            expect(ctx.globalAlpha, paper).toBe(1);
+        }
+    });
 });
+
+/** The dots `drawPaper()` draws over a rectangle, by their centers and radii in device pixels. */
+function paperDots(x: number, y: number, width: number, height: number, scene: PaperScene) {
+    const { ctx, fills } = recordingContext();
+    drawPaper(ctx, x, y, width, height, scene);
+    return fills.flatMap(({ arcs, alpha, fillStyle }) => arcs.map((arc) => ({ ...arc, alpha, fillStyle })));
+}
 
 const PAGE_SCENE: PaperScene = {
     paper: "blank", layout: "pages", pages: new PageLayout(), pageCount: 1,
@@ -102,18 +152,37 @@ function roundedSteps(count: number, first: number, step: number) {
     return Array.from({ length: count }, (_, index) => Math.round(first + index * step));
 }
 
-/** A 2D context that records its `fillRect()` and `stroke()` calls and does nothing else. */
+/**
+ * A 2D context that records its `fillRect()`, `stroke()` and `fill()` calls, keeps `globalAlpha`
+ * across `save()` and `restore()`, and does nothing else.
+ */
 function recordingContext() {
     const fillRects: { x: number, y: number, width: number, height: number, alpha: number, fillStyle: string }[] = [];
     const strokes: {
         segments: [number, number][][], alpha: number, strokeStyle: string, lineWidth: number
     }[] = [];
+    const fills: { arcs: { x: number, y: number, radius: number }[], alpha: number, fillStyle: string }[] = [];
     let segments: [number, number][][] = [];
+    let arcs: { x: number, y: number, radius: number }[] = [];
     const target: Record<string | symbol, unknown> = {
         globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 1
     };
+    const saved: unknown[] = [];
+    target.save = () => {
+        saved.push(target.globalAlpha);
+    };
+    target.restore = () => {
+        if (saved.length) target.globalAlpha = saved.pop();
+    };
     target.beginPath = () => {
         segments = [];
+        arcs = [];
+    };
+    target.arc = (x: number, y: number, radius: number) => {
+        arcs.push({ x, y, radius });
+    };
+    target.fill = () => {
+        fills.push({ arcs, alpha: target.globalAlpha as number, fillStyle: target.fillStyle as string });
     };
     target.moveTo = (x: number, y: number) => {
         segments.push([ [ x, y ] ]);
@@ -135,5 +204,5 @@ function recordingContext() {
     const ctx = new Proxy(target, {
         get: (object, key) => (key in object ? object[key] : (object[key] = () => {}))
     }) as unknown as CanvasRenderingContext2D;
-    return { ctx, fillRects, strokes };
+    return { ctx, fillRects, strokes, fills };
 }

@@ -1349,6 +1349,16 @@ describe("ink surface input", () => {
             sheets: [ [ 1280, 720 ], [ 1280, 720 ], [ 1280, 720 ], [ 600, 800, 0, 0 ] ]
         });
         expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(1);
+
+        // On the infinite canvas, removing a PDF keeps the layout, and the sheets stay for the pages.
+        surface.setLayout("infinite");
+        surface.removePdf(OTHER);
+        expect(notes.destroy).toHaveBeenCalledOnce();
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ pdfs: [], layout: "infinite" }));
+        expect(JSON.parse(surface.serialize())).toMatchObject({
+            layout: "infinite",
+            sheets: [ [ 1280, 720 ], [ 1280, 720 ], [ 1280, 720 ], [ 600, 800 ] ]
+        });
     });
 
     it("adds a PDF after the ink of a note, and not to a note loaded while it opens", async () => {
@@ -1507,13 +1517,20 @@ describe("ink surface input", () => {
 
 /**
  * A 2D context whose methods do nothing, as happy-dom draws no canvas, except that `fillRect()`
- * calls are recorded in `fillRects` with their `fillStyle` in `fillRectStyles`, and the `fillStyle`
- * of `fill()` calls in `fills`.
+ * calls are recorded in `fillRects` with their `fillStyle` in `fillRectStyles`, the `fillStyle`
+ * of `fill()` calls in `fills`, and `globalAlpha` is kept across `save()` and `restore()`.
  */
 function stubContext(
     canvas: HTMLCanvasElement, fillRects: number[][], fillRectStyles: unknown[], fills: unknown[], drawImages: unknown[][]
 ) {
     const target: Record<string | symbol, unknown> = { globalAlpha: 1 };
+    const saved: unknown[] = [];
+    target.save = () => {
+        saved.push(target.globalAlpha);
+    };
+    target.restore = () => {
+        if (saved.length) target.globalAlpha = saved.pop();
+    };
     target.drawImage = (...args: unknown[]) => drawImages.push(args);
     target.fillRect = (x: number, y: number, width: number, height: number) => {
         const offset = getViewOffset(canvas);

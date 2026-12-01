@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getInkFigures, keepFocusOnSurface } from "./Handwriting";
+import { getInkFigures, getKeyboardZoom, keepFocusOnSurface, ZOOM_STEP } from "./Handwriting";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
@@ -16,6 +16,22 @@ describe("getInkFigures", () => {
         });
         stats.strokeDrawTime = 0.4;
         expect(getInkFigures(surface)?.lines[0]).toBe("handwriting.technical_info_stroke");
+    });
+});
+
+describe("getKeyboardZoom", () => {
+    it("zooms the note with the zoom chords of the application, and leaves every other key alone", () => {
+        const press = (key: string, modifiers: { ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean } = {}) =>
+            getKeyboardZoom({ key, ctrlKey: false, metaKey: false, altKey: false, ...modifiers });
+
+        expect(press("=", { ctrlKey: true })).toBe(ZOOM_STEP);
+        expect(press("+", { ctrlKey: true })).toBe(ZOOM_STEP);
+        expect(press("-", { metaKey: true })).toBe(1 / ZOOM_STEP);
+        expect(press("0", { ctrlKey: true })).toBe("reset");
+
+        expect(press("=")).toBeUndefined();
+        expect(press("-", { ctrlKey: true, altKey: true })).toBeUndefined();
+        expect(press("z", { ctrlKey: true })).toBeUndefined();
     });
 });
 

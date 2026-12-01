@@ -4438,7 +4438,7 @@
     "color_light_blue": "Light blue",
     "color_custom": "Custom color...",
     "page_counter": "{{current}} / {{total}}",
-    "pan": "Pan",
+    "pan": "Hand (panning tool)",
     "select": "Select",
     "insert": "Insert",
     "insert_image": "Image...",

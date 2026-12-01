@@ -516,7 +516,7 @@ export default class InkSurface {
             sheets.push({ width: PAGE_WIDTH, height: PAGE_HEIGHT });
         }
         const pages = pdf.sizes.slice(0, MAX_SHEETS - first);
-        this.setSheets([ ...sheets, ...pages.map((size, page) => ({ ...size, source: { url, page } })) ]);
+        this.setSheets([ ...sheets, ...pages.map((size, page) => ({ ...size, source: { url, page } })) ], "pages");
         this.goToPage(first);
         this.options.onChange();
         return true;
@@ -524,7 +524,7 @@ export default class InkSurface {
 
     /**
      * Takes the pages of the PDF at `url` off their sheets, which stay as they are, with the ink
-     * and the images on them.
+     * and the images on them. The layout stays as it is.
      */
     removePdf(url: string) {
         if (!this.getPdfs().includes(url)) return;
@@ -534,10 +534,10 @@ export default class InkSurface {
         this.options.onChange();
     }
 
-    /** Lays the note out in pages with `sheets` as its first ones, and draws it again. */
-    private setSheets(sheets: SheetSpec[]) {
+    /** Makes `sheets` the first sheets of the pages, lays the note out in `layout` and draws it again. */
+    private setSheets(sheets: SheetSpec[], layout = this.layout) {
         this.pages = new PageLayout(sheets);
-        this.layout = "pages";
+        this.layout = layout;
         this.thumbnail.setLayout(this.layout);
         this.pageCount = this.countPages();
         this.cancelZoomSettle();

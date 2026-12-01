@@ -23,7 +23,7 @@ export const TOOLS: ToolbarTool[] = [
     { tool: "eraser", icon: "bx-eraser", title: () => t("handwriting.eraser"), key: "e" },
     { tool: "select", icon: "bx-pointer", title: () => t("handwriting.select"), key: "v" },
     { tool: "text", icon: "bx-text", title: () => t("handwriting.text"), key: "t" },
-    { tool: "pan", icon: "bx-move", title: () => t("handwriting.pan"), key: "h" }
+    { tool: "pan", icon: "bxs-hand", title: () => t("handwriting.pan"), key: "h" }
 ];
 
 /** A tool of the toolbar: one of the surface, or the text tool, which `TextBoxLayer` handles. */
