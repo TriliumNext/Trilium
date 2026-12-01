@@ -2,7 +2,6 @@ import type { PluginModule, PluginNotePrinter } from "@triliumnext/plugin-sdk";
 import { SvgSplitEditor, useCallback } from "@triliumnext/plugin-sdk/ui";
 import { type ClickListener, renderAbc, synth, type TuneObject } from "abcjs";
 
-import { ABC_HIGHLIGHT } from "./highlight";
 import { usePlayback } from "./playback";
 import { SAMPLES } from "./samples";
 
@@ -23,7 +22,6 @@ function MusicSheet() {
             followsColorScheme
             placeholder={"X:1\nT:Title\nK:C\nCDEF GABc|"}
             samples={SAMPLES}
-            highlight={ABC_HIGHLIGHT}
         />
     );
 }

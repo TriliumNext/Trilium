@@ -1,4 +1,4 @@
-import type { SyntaxTokenizer, SyntaxTokenStyle } from "@triliumnext/plugin-sdk/ui";
+import type { SyntaxTokenizer, SyntaxTokenStyle } from "@triliumnext/plugin-sdk";
 
 interface AbcState {
     /** How the rest of the line is colored, on a line that starts with an information field. */
@@ -13,7 +13,7 @@ const FIELD_STYLES: Record<string, SyntaxTokenStyle> = {
 };
 
 /** Colors ABC notation: fields, comments, chord symbols, decorations, bar lines, pitches and durations. */
-export const ABC_HIGHLIGHT: SyntaxTokenizer<AbcState> = {
+const ABC_HIGHLIGHT: SyntaxTokenizer<AbcState> = {
     startState: () => ({ field: null }),
 
     token(stream, state) {
@@ -62,3 +62,5 @@ export const ABC_HIGHLIGHT: SyntaxTokenizer<AbcState> = {
         return null;
     }
 };
+
+export default ABC_HIGHLIGHT;

@@ -12,7 +12,8 @@
             "icon": "bx-music",
             "printable": true,
             "readOnly": true,
-            "editor": "split"
+            "editor": "split",
+            "highlight": "src/highlight.ts"
         }
     ]
 }
