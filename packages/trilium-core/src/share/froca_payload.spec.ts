@@ -54,6 +54,27 @@ describe("hosted view data", () => {
             .toEqual([ "exportedCalendar", "_template_calendar" ]);
     });
 
+    it("lists the branches to the children of each note, so froca loads deeper notes", () => {
+        const shared = buildShareNote({ id: "calendar", children: [
+            { id: "folder", children: [
+                { "id": "event", "#startDate": "2026-12-01" },
+                { "id": "hidden", "#shareHiddenFromTree": "" },
+                { id: "locked" }
+            ] }
+        ] });
+        const branches = (rows: FrocaRows) =>
+            rows.branches.map((row) => [ row.parentNoteId, row.noteId ]);
+
+        const rows = buildFrocaPayload(shared, (note) => note.noteId !== "locked");
+        expect(rows.notes.map((row) => row.noteId)).toEqual([ "calendar", "folder" ]);
+        expect(branches(rows)).toEqual([ [ "calendar", "folder" ], [ "folder", "event" ] ]);
+
+        const folder = shaca.getNote("folder");
+        expect(folder && branches(buildFrocaRows([ folder ]))).toEqual([
+            [ "folder", "event" ], [ "folder", "locked" ]
+        ]);
+    });
+
     it("embeds no user note named like a template, nor any share credentials", () => {
         buildNote({ "id": "_template_team_docs", "#shareCredentials": "secret", "#apiKey": "key" });
         buildNote({ id: "_hidden", children: [ { id: "_templates", children: [
