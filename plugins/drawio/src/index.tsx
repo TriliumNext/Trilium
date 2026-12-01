@@ -1,7 +1,7 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    ImageViewer, type PluginResource, useColorScheme, useEffect, useNote, useNoteContent, useNotePreview, useRef,
-    useResource, useState
+    ImageViewer, type PluginResource, useColorScheme, useEffect, useLanguage, useNote, useNoteContent, useNotePreview,
+    useRef, useResource, useState
 } from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
@@ -72,6 +72,8 @@ function Editor({ url }: { url: string }) {
     // The editor loads in the theme of the moment. A later change is sent to it, which keeps the
     // diagram, where a new URL would load the editor again.
     const [ loadedScheme ] = useState(colorScheme);
+    const language = useLanguage();
+    const [ languageParam ] = useState(() => (hasChosenLanguage() ? "" : `&lang=${toDrawioLanguage(language)}`));
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const isReadyRef = useRef(false);
@@ -152,7 +154,7 @@ function Editor({ url }: { url: string }) {
     return (
         <iframe
             ref={frameRef}
-            src={`${url}?embed=1&proto=json&configure=1&spin=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}`}
+            src={`${url}?embed=1&proto=json&configure=1&spin=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}${languageParam}`}
             title="draw.io"
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
@@ -208,6 +210,30 @@ function exportPicture(frame: HTMLIFrameElement, url: string, pending: Map<numbe
         pending.set(requestId, settle);
         send(frame, url, { action: "export", format: "svg", asText: true, requestId });
     });
+}
+
+/**
+ * Whether the user picked a language in the Language menu of the editor, which keeps it in its
+ * settings. Its "Automatic" entry clears it, and then the editor takes the language of Trilium,
+ * which the `lang` parameter passes. That parameter also wins over a picked language, so it is
+ * passed only when none is. The editor is on the origin of Trilium, so its settings are readable.
+ */
+function hasChosenLanguage() {
+    try {
+        const settings = JSON.parse(localStorage.getItem(".drawio-config") ?? "null") as { language?: unknown } | null;
+        return typeof settings?.language === "string" && settings.language !== "";
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The code of the editor for a language tag. Its translations are named by language alone, apart
+ * from `zh-tw` and `pt-br`; it shows English for one that it does not have.
+ */
+function toDrawioLanguage(tag: string) {
+    const lower = tag.toLowerCase();
+    return lower === "zh-tw" || lower === "pt-br" ? lower : lower.split("-")[0];
 }
 
 function send(frame: HTMLIFrameElement, url: string, message: object) {
