@@ -168,6 +168,19 @@ describe("ink paper", () => {
         expect(createPaperLines("blank", area)).toBeUndefined();
     });
 
+    it("leaves the dots off an area too large to hold them, and keeps the lines", () => {
+        // 32000 units square is about 1M dots, the most drawn.
+        const square = (side: number) => ({ minX: 0, minY: 0, maxX: side, maxY: side });
+        expect(createPaperLines("dots", square(31000))?.querySelector("path")).not.toBeNull();
+        expect(createPaperLines("isometric_dots", square(20000))?.querySelector("path")).not.toBeNull();
+
+        for (const paper of [ "dots", "isometric_dots" ] as const) {
+            expect(createPaperLines(paper, square(100000))).toBeUndefined();
+        }
+        // Lines are not capped.
+        expect(createPaperLines("grid", square(100000))?.querySelector("path")).not.toBeNull();
+    });
+
     it("draws the paper of a sheet from its corner, off its edges, as drawPaper() draws a page", () => {
         const sheet = { x: 100, y: 1000, width: 200, height: 300 };
         const area = { minX: 100, minY: 1000, maxX: 300, maxY: 1300 };

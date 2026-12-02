@@ -52,6 +52,11 @@ const DOT_MIN_DIAMETER = 1.5;
 const DOT_MAX_DIAMETER = 4;
 const DOT_ALPHA = 0.3;
 /**
+ * The most dots `createPaperLines()` draws, about 32000 units square. A canvas stretched past
+ * it by a far stroke would take gigabytes of path data, and its dots would print as specks.
+ */
+const MAX_PAPER_DOTS = 1_000_000;
+/**
  * The spacing on screen, in CSS pixels, below which the lines or the dots of the paper start to
  * fade as the view zooms out, and at which they are gone.
  */
@@ -269,7 +274,8 @@ function drawIsometricDiagonals(
  * keeps its place under it. On a `sheet` of a note laid out in pages, the lines and dots start
  * from its top left corner and stay off its edges, and the rules leave its header and footer, as
  * `drawPaper()` draws a page. Each line and dot is a path of its own rather than a tile of a
- * pattern, which a PDF would hold as a picture blurred at any zoom.
+ * pattern, which a PDF would hold as a picture blurred at any zoom. An area that would take more
+ * than `MAX_PAPER_DOTS` dots gets no paper.
  */
 export function createPaperLines(paper: PaperStyle, area: Bounds, sheet?: Sheet): SVGGElement | undefined {
     if (paper === "blank") return undefined;
@@ -333,9 +339,13 @@ export function createPaperLines(paper: PaperStyle, area: Bounds, sheet?: Sheet)
 
     // The dots, each a circle drawn as two arcs, gathered from a radius beyond the area.
     const r = DOT_DIAMETER / 2;
+    let dots = 0;
     const addDots = (stepX: number, stepY: number, startX = 0, startY = 0) => {
         const rows = positions("y", stepY, startY, span("y", sheet ? 0 : r));
-        for (const x of positions("x", stepX, startX, span("x", sheet ? 0 : r))) {
+        const columns = positions("x", stepX, startX, span("x", sheet ? 0 : r));
+        dots += rows.length * columns.length;
+        if (dots > MAX_PAPER_DOTS) return;
+        for (const x of columns) {
             for (const y of rows) d.push(`M${round(x - r)} ${round(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`);
         }
     };
@@ -346,6 +356,7 @@ export function createPaperLines(paper: PaperStyle, area: Bounds, sheet?: Sheet)
     } else {
         addDots(PAPER_STEP, PAPER_STEP);
     }
+    if (dots > MAX_PAPER_DOTS) return undefined;
     group.append(createSvgElement("path", { d: d.join(""), fill: PAPER_COLOR, opacity: DOT_ALPHA }));
     return group;
 }
