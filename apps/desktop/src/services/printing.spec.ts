@@ -357,13 +357,14 @@ describe("setupPrintingHandlers", () => {
                 pageSize: "A4", landscape: false, scale: 1, displayHeaderFooter: true
             }));
 
+            // 1331px is 998.25pt, which Chromium would round up to a page wider than the content.
             await fireOn("export-as-pdf-preview", {
                 ...PDF_OPTS, landscape: true, scale: 0.5, margins: "minimum",
-                documentPageSize: { width: 1280, height: 720 }
+                documentPageSize: { width: 1331, height: 748 }
             });
             const opts = h.printToPDF.mock.calls.at(-1)?.[0] as Electron.PrintToPDFOptions;
             expect(opts).toMatchObject({
-                pageSize: { width: 1280 / 96, height: 720 / 96 },
+                pageSize: { width: 998 / 72, height: 561 / 72 },
                 margins: { top: 0, right: 0, bottom: 0, left: 0 },
                 displayHeaderFooter: false
             });

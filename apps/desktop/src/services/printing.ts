@@ -112,10 +112,13 @@ export function getPdfPageOptions(
     { landscape, pageSize, scale, margins, documentPageSize }: ExportAsPdfOpts
 ): Electron.PrintToPDFOptions {
     if (documentPageSize) {
+        // Chromium rounds a page up to whole points, and Reveal.js centers the content in the
+        // wider page, which leaves an unpainted column. A page rounded down keeps it at the edge.
+        const toInches = (pixels: number) => Math.floor(pixels * POINTS_PER_CSS_PIXEL) / POINTS_PER_INCH;
         return {
             pageSize: {
-                width: documentPageSize.width / CSS_PIXELS_PER_INCH,
-                height: documentPageSize.height / CSS_PIXELS_PER_INCH
+                width: toInches(documentPageSize.width),
+                height: toInches(documentPageSize.height)
             },
             margins: parseMargins("none"),
             displayHeaderFooter: false
@@ -172,6 +175,8 @@ export function getPrintPageOptions(
 }
 
 const CSS_PIXELS_PER_INCH = 96;
+const POINTS_PER_INCH = 72;
+const POINTS_PER_CSS_PIXEL = POINTS_PER_INCH / CSS_PIXELS_PER_INCH;
 const MM_PER_INCH = 25.4;
 
 /** The short and the long edge of each paper size of `#printPageSize`, in inches. */
