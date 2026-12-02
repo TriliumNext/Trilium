@@ -5,7 +5,8 @@
  * the requests to its token endpoint, the access token of an attempt and its refresh, the mark of a
  * refresh token that the provider refused, and the daily keep-alive of a sign-in that stays
  * unused. A refresh is bound to the installation and the grant that it started from, and writes
- * nothing once either changed.
+ * nothing once either changed. Refreshed tokens that the keyring refuses to store stay in memory,
+ * and the next attempt or keep-alive writes them again.
  */
 import { EMAIL_DEFAULT_TENANT, type EmailOAuthProvider } from "@triliumnext/commons";
 import { date_utils as dateUtils, getKeyring } from "@triliumnext/core";
@@ -30,7 +31,6 @@ import oauth, {
 import {
     type AccessToken,
     createTokenProvider,
-    type RefreshedTokens,
     type TokenProvider,
     TokenProviderError,
     type TokenSnapshot
@@ -78,6 +78,17 @@ interface GrantSnapshot extends TokenSnapshot {
     signIn: EmailOAuthSignIn;
 }
 
+/** The tokens of a refresh, as they replace the stored ones. */
+type TokenUpdate = Pick<EmailTokens,
+    "accessToken" | "refreshToken" | "accessTokenExpiresAt" | "refreshedAt">;
+
+/** The token provider of a grant, and the refreshed tokens that the keyring has not stored yet. */
+interface GrantState {
+    grant: Grant;
+    provider: TokenProvider;
+    pending: TokenUpdate | null;
+}
+
 /** A write of refreshed tokens that found another grant, or none. */
 class GrantChanged extends Error {
 
@@ -88,7 +99,7 @@ class GrantChanged extends Error {
 
 }
 
-const providers = new Map<string, { grant: Grant; provider: TokenProvider }>();
+const providers = new Map<string, GrantState>();
 let keepAliveTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** The configuration of the OAuth client of a sign-in, with the endpoints of its provider. */
@@ -146,7 +157,8 @@ export function isTokenSize(...tokens: string[]) {
 
 /**
  * The access token of an attempt: the stored one while it is valid for another minute, a
- * refreshed one otherwise.
+ * refreshed one otherwise. Writes the tokens of an earlier refresh that the keyring refused
+ * first.
  *
  * @throws ChannelSendError `auth`, deferred, for a channel that is not signed in, that signed in
  *         or out meanwhile, or whose refresh token the provider refused; `network`, deferred, for
@@ -157,11 +169,12 @@ export async function getAccessToken(
     entry: EmailEntry,
     signal: AbortSignal
 ): Promise<AccessToken> {
-    const grant = toGrant(channelId, entry);
+    const state = getState(toGrant(channelId, entry));
+    await savePending(state);
     try {
-        return await getProvider(grant).get(signal);
+        return await state.provider.get(signal);
     } catch (e) {
-        throw await toSendError(grant, e, signal);
+        throw await toSendError(state.grant, e, signal);
     }
 }
 
@@ -176,11 +189,12 @@ export async function renewAccessToken(
     entry: EmailEntry,
     signal: AbortSignal
 ): Promise<AccessToken> {
-    const grant = toGrant(channelId, entry);
+    const state = getState(toGrant(channelId, entry));
+    await savePending(state);
     try {
-        return await getProvider(grant).refresh(signal);
+        return await state.provider.refresh(signal);
     } catch (e) {
-        throw await toSendError(grant, e, signal);
+        throw await toSendError(state.grant, e, signal);
     }
 }
 
@@ -232,16 +246,20 @@ export async function keepSignInsAlive(now = Date.now()) {
             ? getEmailEntry(channelId)
             : null;
         const tokens = entry && entry !== "unknown" ? getTokens(entry) : undefined;
-        if (!entry || entry === "unknown" || !tokens || tokens.isRefused
-            || now - parseTime(tokens.refreshedAt) < KEEP_ALIVE_AGE_MS) {
+        if (!entry || entry === "unknown" || !tokens || tokens.isRefused) {
             continue;
         }
-        const grant = toGrant(channelId, entry);
+        const state = getState(toGrant(channelId, entry));
+        const refreshedAt = state.pending?.refreshedAt ?? tokens.refreshedAt;
+        await savePending(state);
+        if (now - parseTime(refreshedAt) < KEEP_ALIVE_AGE_MS) {
+            continue;
+        }
         try {
-            await getProvider(grant).refresh(AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS));
+            await state.provider.refresh(AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS));
         } catch (e) {
             if (isRefusedGrant(e)) {
-                await markRefused(grant);
+                await markRefused(state.grant);
                 // The bell says that the channel must sign in again.
                 notifyAddressChanged(channelId);
             }
@@ -257,20 +275,29 @@ function toGrant(channelId: string, entry: EmailEntry): Grant {
     };
 }
 
-/** The token provider of a grant, which shares one refresh among the attempts of the grant. */
-function getProvider(grant: Grant): TokenProvider {
+/** The state of a grant. Its token provider shares one refresh among the attempts of the grant. */
+function getState(grant: Grant): GrantState {
     const key = JSON.stringify([ grant.channelId, grant.installation, grant.grantId ]);
     const known = providers.get(key);
     if (known) {
-        return known.provider;
+        return known;
     }
-    const provider = createTokenProvider<GrantSnapshot>({
-        read: () => readTokens(grant),
-        refresh: (refreshToken, { signIn }, signal) => refresh(signIn, refreshToken, signal),
-        write: (tokens) => writeTokens(grant, tokens)
-    });
-    providers.set(key, { grant, provider });
-    return provider;
+    const state: GrantState = {
+        grant,
+        pending: null,
+        provider: createTokenProvider<GrantSnapshot>({
+            read: () => readTokens(state),
+            refresh: (refreshToken, { signIn }, signal) => refresh(signIn, refreshToken, signal),
+            write: (tokens) => writeTokens(state, {
+                accessToken: tokens.accessToken,
+                refreshToken: tokens.refreshToken,
+                accessTokenExpiresAt: tokens.expiresAt,
+                refreshedAt: dateUtils.utcNowDateTime()
+            })
+        })
+    };
+    providers.set(key, state);
+    return state;
 }
 
 /**
@@ -294,16 +321,20 @@ async function refresh(
     return answer;
 }
 
-/** The stored tokens of a grant, while it is the current one of its channel. */
-function readTokens(grant: Grant): GrantSnapshot | undefined {
+/**
+ * The tokens of a grant while it is the current one of its channel: the pending ones of the
+ * grant, the stored ones otherwise.
+ */
+function readTokens({ grant, pending }: GrantState): GrantSnapshot | undefined {
     const entry = getEmailEntry(grant.channelId);
     if (!entry || entry === "unknown" || entry.signIn.method !== "oauth2") {
         return undefined;
     }
-    const tokens = getCurrentTokens(entry, grant, getKeyring().getStatus().installation);
-    if (!tokens) {
+    const stored = getCurrentTokens(entry, grant, getKeyring().getStatus().installation);
+    if (!stored) {
         return undefined;
     }
+    const tokens = { ...stored, ...pending };
     return {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
@@ -314,30 +345,39 @@ function readTokens(grant: Grant): GrantSnapshot | undefined {
 
 /**
  * Writes refreshed tokens, guarded by the revision and the installation, while the grant is
- * current. A write that the keyring refuses with the installation unchanged, and not as stale,
- * lets the attempt go on with the tokens from memory.
+ * current. They stay pending until written, so a write that the keyring refuses with the
+ * installation unchanged, and not as stale, lets the attempts go on with them from memory.
  *
  * @throws GrantChanged when the grant is no longer current.
  */
-async function writeTokens(grant: Grant, refreshed: RefreshedTokens) {
-    let isWritten: boolean;
+async function writeTokens(state: GrantState, update: TokenUpdate) {
+    state.pending = update;
+    let isWritten = false;
     try {
-        isWritten = await updateTokens(grant, (tokens) => ({
-            ...tokens,
-            accessToken: refreshed.accessToken,
-            refreshToken: refreshed.refreshToken,
-            accessTokenExpiresAt: refreshed.expiresAt,
-            refreshedAt: dateUtils.utcNowDateTime()
-        }));
+        isWritten = await updateTokens(state.grant, (tokens) => ({ ...tokens, ...update }));
     } catch (e) {
         if (e instanceof NotificationError && e.code !== "stale-revision"
-            && getKeyring().getStatus().installation === grant.installation) {
+            && getKeyring().getStatus().installation === state.grant.installation) {
             return;
         }
-        throw new GrantChanged();
+    }
+    if (state.pending === update) {
+        state.pending = null;
     }
     if (!isWritten) {
         throw new GrantChanged();
+    }
+}
+
+/** Writes the pending tokens of a grant again. */
+async function savePending(state: GrantState) {
+    if (!state.pending) {
+        return;
+    }
+    try {
+        await writeTokens(state, state.pending);
+    } catch {
+        // A refused write keeps the tokens pending; a changed grant drops them.
     }
 }
 

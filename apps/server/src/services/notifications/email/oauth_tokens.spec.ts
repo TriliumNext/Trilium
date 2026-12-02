@@ -345,6 +345,33 @@ describe("a refresh that the settings overtake", () => {
             expect(await failureOf(getAccessToken("mailA", entry, signal())))
                 .toMatchObject({ code: "auth", isDeferred: true });
         });
+
+    it("keeps the tokens that the keyring refused in memory, and stores them at a later attempt",
+        async () => {
+            const entry = await signedIn("mailA", { accessTokenExpiresAt: Date.now() });
+            safeFetch.mockImplementation(async () => tokenAnswer());
+            keyring.failure = new KeyringError("failed");
+            await getAccessToken("mailA", entry, signal());
+            expect(await getAccessToken("mailA", entry, signal()))
+                .toEqual({ token: "access-2", isRefreshed: false });
+            expect(safeFetch).toHaveBeenCalledTimes(1);
+
+            safeFetch.mockImplementation(async () =>
+                tokenAnswer({ access_token: "access-3", refresh_token: "refresh-3" }));
+            expect(await renewAccessToken("mailA", entry, signal()))
+                .toEqual({ token: "access-3", isRefreshed: true });
+            expect(new URLSearchParams(String(safeFetch.mock.calls[1]?.[1]?.body))
+                .get("refresh_token")).toBe("refresh-2");
+
+            keyring.failure = null;
+            expect(await getAccessToken("mailA", entry, signal()))
+                .toEqual({ token: "access-3", isRefreshed: false });
+            expect(safeFetch).toHaveBeenCalledTimes(2);
+            expect(getStoredTokens("mailA")).toMatchObject({
+                accessToken: "access-3", refreshToken: "refresh-3"
+            });
+            expect(getStoredTokens("mailA")?.refreshedAt).not.toBe(SIGNED_IN_AT);
+        });
 });
 
 describe("the keep-alive", () => {
@@ -368,6 +395,24 @@ describe("the keep-alive", () => {
         expect(getStoredTokens("mailOld")).toMatchObject({ accessToken: "access-2" });
         expect(getStoredTokens("mailRecent")).toMatchObject({ accessToken: "access-1" });
     });
+
+    it("stores the tokens that the keyring refused, and counts their age from their refresh",
+        async () => {
+            const now = Date.now();
+            const entry = await signedIn("mailA",
+                { accessTokenExpiresAt: now, refreshedAt: toTime(now - 8 * DAY) });
+            safeFetch.mockImplementation(async () => tokenAnswer());
+            keyring.failure = new KeyringError("failed");
+            await getAccessToken("mailA", entry, signal());
+
+            keyring.failure = null;
+            safeFetch.mockImplementation(async () => tokenAnswer({ access_token: "access-3" }));
+            await keepSignInsAlive(now);
+            expect(safeFetch).toHaveBeenCalledTimes(1);
+            expect(getStoredTokens("mailA")).toMatchObject({
+                accessToken: "access-2", refreshToken: "refresh-2"
+            });
+        });
 
     it("marks a refused one and tells the channel, and swallows a failure that can pass",
         async () => {
