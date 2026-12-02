@@ -1,5 +1,19 @@
+div:has(> main > svg.handwriting-print),
+main:has(> svg.handwriting-print) {
+    height: 100%;
+}
+
+main:has(> svg.handwriting-print) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 svg.handwriting-print {
     display: block;
+    flex-shrink: 0;
+    max-width: 100%;
+    max-height: 100%;
     overflow: hidden;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
