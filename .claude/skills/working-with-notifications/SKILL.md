@@ -1,6 +1,6 @@
 ---
 name: working-with-notifications
-description: Use when code or a script raises, changes, reads or dismisses notifications of the bell, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
+description: Use when code, a script or an ETAPI client raises, changes, reads or dismisses notifications, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), ETAPI clients (`/etapi/notifications` with its long poll, `/etapi/transient-notifications`, the two flags of a token), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
 ---
 
 # Working with notifications
@@ -9,29 +9,31 @@ The bell and its panel show notifications. A **stored notification** is a synced
 device shows. A **transient notification** is a progress card that lives in the memory of one
 backend, or of one window. A **channel** forwards `high` notifications outside Trilium.
 
-This skill is the consumer side: how a built-in feature, client code or a script raises, changes,
-reads and dismisses notifications, gives them buttons, shows progress, and how to write a custom
-channel, as a script or as a built-in type. It does not cover changing the system itself (the sync
-rules, marks, the delivery record, channel switchings); for that, read
+This skill is the consumer side: how a built-in feature, client code, a script or an ETAPI client
+raises, changes, reads and dismisses notifications, gives them buttons, shows progress, and how to
+write a custom channel, as a script or as a built-in type. It does not cover changing the system
+itself (the sync rules, marks, the delivery record, channel switchings); for that, read
 `packages/trilium-core/src/services/notifications/` and its specs.
 
 What the user sees is in the User Guide: `Basic Concepts and Features/Notifications.md`,
-`Basic Concepts and Features/Notifications/Notification channels.md` and
-`Scripting/Notifications in scripts.md`. A change of behavior updates them in the same change
+`Basic Concepts and Features/Notifications/Notification channels.md`,
+`Scripting/Notifications in scripts.md` and
+`Advanced Usage/ETAPI (REST API)/Notifications through ETAPI.md`; the ETAPI routes are also in
+`apps/server/src/assets/etapi.openapi.yaml`. A change of behavior updates them in the same change
 (writing-documentation skill).
 
 ## The model
 
 | Term | Meaning |
 | --- | --- |
-| `id` | The caller's name for a notification: `[A-Za-z0-9_.:-]`, 1 to 100 characters. Generated when absent. |
+| `id` | The caller's name for a notification: `[A-Za-z0-9_.:-]`, 1 to 100 characters. A raise refuses `.` and `..`, which a URL path cannot carry (`isPathSafeId()`). Generated when absent. |
 | generation | One raise of an `id` at one `raisedAt`. Its key is `notificationId`. The view shows the newest generation of each `id`. |
 | `state` | `pending`, then `seen`, then `read`. A mark is written once and never goes back. |
 | `type` | `standard`, or `persistent`: _Remove_ and _Clear all_ leave it; its handler, the API's `dismiss()`, _Dismiss anyway_ and deleting its note remove it. |
 | `attentionLevel` | `low` counts on the bell. `medium` adds a 10-second toast, and a sound with a shake of the bell. `high` adds a toast that stays, and channels forward it. |
 | `category` | `general`, `reminder`, `security` or `softwareUpdate`. A raise in a category that the user turned off stores nothing. |
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
-| producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), or `client`. Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names and the built-in handlers. |
+| producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), `client`, or `etapi:<etapiTokenId>` of an ETAPI token (`etapi` for a request without a token). Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names, the built-in handlers and what an ETAPI token reaches. |
 | transient | A progress card, never stored, never synced. In the `shared` scope the backend keeps it and all its windows show it; in the `window` scope one window keeps and shows it. |
 | channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 
@@ -43,6 +45,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | A backend script | `api.notifications` | [producers](references/producers.md) |
 | A frontend script | `api.notifications`, with `registerActionHandler()` | [producers](references/producers.md), [action handlers](references/action-handlers.md) |
 | Client UI | `notificationStore` and the hooks of `widgets/react/hooks/notifications.ts` | [producers](references/producers.md) |
+| A program outside Trilium | the ETAPI routes `/etapi/notifications` and `/etapi/transient-notifications` | [producers](references/producers.md) |
 | Progress of an operation | `createTransientNotification()`, with `{ scope: "window" }` for one window only | [transient notifications](references/transient-notifications.md) |
 | Buttons on a notification | `actions`, `handler` and a registered handler | [action handlers](references/action-handlers.md) |
 | A notification about a protected note | `noteId`, `protectedTitle`, `sensitive` | [sensitive notifications](references/sensitive-notifications.md) |
@@ -53,9 +56,10 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 
 ## Reference files
 
-- [references/producers.md](references/producers.md): the four ways to raise (core, backend
-  script, frontend script, client code), what each returns and throws, CLS and transactions, the
-  REST routes and the WebSocket messages.
+- [references/producers.md](references/producers.md): the five ways to raise (core, backend
+  script, frontend script, client code, ETAPI), what each returns and throws, CLS and
+  transactions, the REST routes, the ETAPI routes with the flags and what a token reaches, and the
+  WebSocket messages.
 - [references/stored-notifications.md](references/stored-notifications.md): each field and its
   check, IDs and generations, the outcomes of a raise, updates, dismissals, reads, alerts, the
   history and the limits of an instance.
@@ -75,9 +79,10 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
   handoff, deferred and permanent failures, generations and notices, the client dialog, with the
   webhook and the email channel as the references.
 - [references/errors-and-limits.md](references/errors-and-limits.md): every error code with its
-  HTTP status and cause, the delivery codes and skip reasons, every limit and where it is defined.
-- [references/testing.md](references/testing.md): the fixtures of the core, forwarder and client
-  specs, and their traps.
+  HTTP status, ETAPI code and cause, the delivery codes and skip reasons, every limit and where it
+  is defined.
+- [references/testing.md](references/testing.md): the fixtures of the core, forwarder, client and
+  ETAPI specs, and their traps.
 
 ## Rules that bite
 
@@ -91,7 +96,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
    `raised-ahead`.
 3. **A `noteId` that the instance does not hold makes the notification sensitive** (a typo, or a
    note that has not synced yet), and the mark syncs to every device. Its text moves to the private
-   text, which is dropped without a protected session.
+   text, which is dropped without a protected session. ETAPI refuses such a `noteId` instead.
    ([sensitive notifications](references/sensitive-notifications.md))
 4. **`update()` is not for progress.** Each call syncs and draws from the producer's budget of 30 a
    minute. Show progress with a transient notification.
@@ -119,9 +124,9 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 12. **The `trilium:` prefix belongs to built-in producers** (IDs, tags, handlers). Client code
     raises as `client`, or as the note of the script that calls it, never as a built-in
     producer, so a built-in feature raises its notifications in core.
-13. **At 800 stored notifications, an instance takes nothing new from scripts and clients** (from
-    built-in producers at 1,000), not even the replacement of an existing `id`. Persistent
-    notifications are never trimmed, so they fill it.
+13. **At 800 stored notifications, an instance takes nothing new from scripts, clients and ETAPI
+    tokens** (from built-in producers at 1,000), not even the replacement of an existing `id`.
+    Persistent notifications are never trimmed, so they fill it.
 
 ## Where the code is
 
@@ -132,14 +137,16 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `packages/commons/src/lib/script_api.ts` | the `Script*` types of the script API reference, drift-guarded against the above |
 | `packages/trilium-core/src/services/notifications/index.ts` | `getNotificationService()`, the built-in notices |
 | `packages/trilium-core/src/services/notifications/service.ts` | raises, updates, dismissals, budgets, alerts, housekeeping |
-| `packages/commons/src/lib/notification_rules.ts` | the rules that a backend and a window share: the checks of fields, `makeTextPrivate()`, and `checkTransientInput()`, `readTransientScope()`, `splitTransientText()` and `toTransientView()` of transient notifications |
-| `packages/trilium-core/src/services/notifications/model.ts` | the checks (`checkInput()`, `checkPatch()`), `NotificationError` |
+| `packages/commons/src/lib/notification_rules.ts` | the rules that a backend and a window share: the checks of fields (`FieldCheck`, `hasValidFields()`, `isPathSafeId()`), `matchesNotificationFilter()`, `makeTextPrivate()`, and `TRANSIENT_NOTIFICATION_CHECKS`, `checkTransientInput()`, `readTransientScope()`, `splitTransientText()` and `toTransientView()` of transient notifications |
+| `packages/trilium-core/src/services/notifications/model.ts` | the tables of field checks (`NOTIFICATION_INPUT_CHECKS`, `NOTIFICATION_PATCH_CHECKS`, `NOTIFICATION_FILTER_CHECKS`), the checks (`checkInput()`, `checkPatch()`, `checkFilter()`), `NotificationError` |
 | `packages/trilium-core/src/services/notifications/script_api.ts` | `api.notifications` of backend scripts |
 | `packages/trilium-core/src/services/notifications/transients.ts` | the transient notifications of a backend |
 | `packages/trilium-core/src/services/notifications/channels/` | channel types and registry, script channels, payload, body template, forwarder |
 | `packages/trilium-core/src/routes/api/notifications.ts` | the notification routes, `STATUS_OF_CODE` |
 | `packages/trilium-core/src/routes/api/notification_channels.ts` | the channel routes |
 | `apps/server/src/services/notifications/` | the webhook and email types (`email/`), their entries in the keyring (`channel_secrets.ts`), the delivery record file |
+| `apps/server/src/etapi/notifications.ts` | the ETAPI routes: the flag of each route, the producer of a token, what a token reaches, `toEtapiError()` |
+| `apps/server/src/etapi/notification_waits.ts` | `NotificationWaits`, the long poll of the ETAPI list |
 | `apps/client/src/services/notifications.ts` | the client store, `NotificationRequestError` |
 | `apps/client/src/services/notification_display.ts` | text, icon, shown actions, `runNotificationAction()` (lazy) |
 | `apps/client/src/services/notification_channels.ts` | the frontend channel runner and the card's requests (lazy) |

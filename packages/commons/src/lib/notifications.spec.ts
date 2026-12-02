@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getNotificationState, getScriptSourceNoteId, isBuiltInNotificationProducer,
-    NOTIFICATION_MARK_KINDS
+    getEtapiTokenIdOfProducer, getNotificationState, getScriptSourceNoteId,
+    isBuiltInNotificationProducer, isEtapiNotificationProducer, NOTIFICATION_MARK_KINDS
 } from "./notifications.js";
 
 describe("getNotificationState", () => {
@@ -45,5 +45,20 @@ describe("isBuiltInNotificationProducer", () => {
         expect(isBuiltInNotificationProducer("aBcD1234EfGh")).toBe(false);
         expect(isBuiltInNotificationProducer("Trilium:keyring")).toBe(false);
         expect(isBuiltInNotificationProducer("my-trilium:keyring")).toBe(false);
+    });
+});
+
+describe("the producers of ETAPI", () => {
+    it("tell a token or a request without one, and give the ID of the token", () => {
+        expect(isEtapiNotificationProducer("etapi")).toBe(true);
+        expect(isEtapiNotificationProducer("etapi:aBcD1234EfGh")).toBe(true);
+        for (const producer of [ "etapix", "script:x", "client", "trilium:etapi" ]) {
+            expect(isEtapiNotificationProducer(producer), producer).toBe(false);
+        }
+
+        expect(getEtapiTokenIdOfProducer("etapi:aBcD1234EfGh")).toBe("aBcD1234EfGh");
+        for (const producer of [ "etapi", "etapi:", "etapix", "script:x", "client" ]) {
+            expect(getEtapiTokenIdOfProducer(producer), producer).toBeNull();
+        }
     });
 });

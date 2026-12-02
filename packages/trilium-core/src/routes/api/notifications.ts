@@ -189,8 +189,13 @@ function toRefusal(e: unknown): [ number, NotificationErrorBody ] {
     if (e instanceof NotificationError && e.code !== "internal") {
         return refuse(e.code);
     }
-    getLog().error(`A notification route failed: internal.${getStackFrames(e)}`);
+    logRouteFailure(e);
     throw new Error("internal");
+}
+
+/** Logs a failure of a notification route by the stack frames of its error, not its message. */
+export function logRouteFailure(error: unknown) {
+    getLog().error(`A notification route failed: internal.${getStackFrames(error)}`);
 }
 
 export function refuse(code: NotificationErrorCode): [ number, NotificationErrorBody ] {

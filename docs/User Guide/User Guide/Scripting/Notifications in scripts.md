@@ -194,6 +194,7 @@ In the list, the notification links to the script note that raised it. Backend s
 
 *   Register the handler in every window where the buttons should work. Where no handler is registered, the buttons are hidden, and a persistent notification offers _Dismiss anyway_ instead.
 *   Name the handler after your script, as in `guide:journal`. Names use the same characters as IDs, and names that start with `trilium:` are reserved for Trilium.
+*   A handler runs for every notification that names it, including the notifications raised by other scripts or by other programs. Before a handler changes a note, it is recommended to check `notification.producer`. It is `script:` followed by the ID of the note of a backend script, `client` for a frontend script, or `etapi:` followed by the ID of an ETAPI token.
 *   If the handler throws an error, the notification stays as it was, a toast says that the action failed, and the error is in the browser console.
 *   If the notification changed while the handler ran, for example on another device, a returned update is dropped. A returned dismissal removes only the notification the handler received, not one raised again in the meantime.
 
@@ -383,7 +384,7 @@ See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/P
 
 *   A backend script can raise or update 30 notifications a minute, and 500 a day. All frontend scripts share one such budget. When a script reaches its daily limit, the list says so.
 *   A notification can hold up to 8 KiB of text and actions.
-*   A server or a desktop app shows up to 20 transient notifications at once, each up to 2 KiB. Up to 10 of them can come from one backend script, or from all frontend scripts together. Besides these, each window shows up to 10 transient notifications of the `window` scope.
+*   A server or a desktop app shows up to 15 transient notifications from scripts and other programs at the same time, each up to 2 KiB. Up to 10 of them can come from one backend script, or from all frontend scripts together. Besides these, each window shows up to 10 transient notifications of the `window` scope.
 *   When the user has turned off the category of a notification, `create()` resolves to `null` and nothing is stored.
 
 `create()`, `update()` and `dismiss()` reject with an error whose message is a short code:
@@ -452,3 +453,4 @@ Good to know:
 
 *   <a class="reference-link" href="Script%20API/Frontend%20API.md">Frontend API</a> and <a class="reference-link" href="Script%20API/Backend%20API.md">Backend API</a> for every method and field.
 *   <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications.md">Notifications</a> for what the user sees.
+*   <a class="reference-link" href="../Advanced%20Usage/ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a> for raising notifications from other programs.

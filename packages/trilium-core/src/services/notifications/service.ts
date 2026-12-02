@@ -3,23 +3,29 @@
  *
  * The notification service: raises, updates, marks and dismissals, the private text of sensitive
  * notifications, budgets and the limit on what an instance admits, alerts, housekeeping, the timer
- * of rows dated ahead, and the listeners for notes and synced rows. It reaches the database through
- * its store alone.
+ * of rows dated ahead, the listeners for notes and synced rows, and the subscriptions to changes of
+ * the view. It reaches the database through its store alone.
  */
 import {
+    ETAPI_NOTIFICATION_PRODUCER,
+    getEtapiTokenIdOfProducer,
+    isBuiltInNotificationProducer,
     NOTIFICATION_DISMISS_REASONS,
     NOTIFICATION_LIVE_LIMIT,
     NOTIFICATION_LIVE_LIMIT_FOR_OTHERS,
     NOTIFICATION_PAGE_SIZE,
     type NotificationCategory,
+    type NotificationClearResult,
     type NotificationContent,
     type NotificationCounts,
     type NotificationDismissResponse,
+    type NotificationFilter,
     type NotificationListResponse,
     type NotificationMarkRow,
     type NotificationPatch,
     type NotificationPrivateContent,
     type NotificationPrivateTextUpdate,
+    type NotificationReach,
     type NotificationRow,
     type NoteRow,
     type TriliumNotification,
@@ -31,6 +37,7 @@ import {
     isReservedName,
     isToken,
     makeTextPrivate,
+    matchesNotificationFilter,
     type PrivateText
 } from "@triliumnext/commons/src/lib/notification_rules.js";
 import { t } from "i18next";
@@ -44,6 +51,7 @@ import { randomString } from "../utils/index.js";
 import {
     AHEAD_TOLERANCE_MS,
     checkContentSize,
+    checkFilter,
     checkInput,
     checkPatch,
     checkPlainPrivateTextSize,
@@ -77,13 +85,15 @@ import TransientNotifications from "./transients.js";
 export type NotificationStore = typeof storeModule;
 
 /**
- * Who raises: a built-in feature by its name, a backend script by its note, or a client by its
- * session, with the note of the frontend script that sends the request.
+ * Who raises: a built-in feature by its name, a backend script by its note, a client by its
+ * session, with the note of the frontend script that sends the request, or an ETAPI request by its
+ * token. An ETAPI request without a token comes only from a server without authentication.
  */
 export type NotificationProducer =
     | { kind: "built-in"; name: string }
     | { kind: "script"; noteId: string }
-    | { kind: "client"; sessionId?: string; scriptNoteId?: string };
+    | { kind: "client"; sessionId?: string; scriptNoteId?: string }
+    | { kind: "etapi"; tokenId?: string };
 
 export interface NotificationTransport {
     /** Sends a message to every client of this backend. */
@@ -99,6 +109,42 @@ export interface CreateResult {
     outcome: RaiseOutcome | "queued";
     /** The new or the stored generation, `null` for the other outcomes. */
     notification: TriliumNotification | null;
+}
+
+export interface ViewOptions {
+    /** Leaves the private text closed, also while a protected session is open. */
+    isPublicOnly?: boolean;
+    /**
+     * The moment at which the current generation of an ID is found. The calls of one request pass
+     * the same moment, so that each finds the generation that the others found.
+     */
+    nowMs?: number;
+}
+
+export interface CreateOptions extends ViewOptions {
+    /**
+     * What a raise does when its generation is stored already. `complete`, the default, checks and
+     * counts it as a raise and, for the producer of the stored row, fills the private text that the
+     * generation lacks. `return` returns the stored generation before the category, the budgets and
+     * the limit are checked, draws from no budget and writes nothing.
+     */
+    whenStored?: "complete" | "return";
+}
+
+/**
+ * What a reader that keeps a view compares, to learn whether it is still the view: it is while
+ * `seq` is the one that `getViewStamp()` returns and the clock is within the span.
+ */
+export interface ViewStamp {
+    /** Grows with each committed change that `subscribeToChanges()` reports. */
+    seq: number;
+    /** The moment of the stamp. A clock set back behind it can show another view. */
+    validFromMs: number;
+    /**
+     * The first moment after `validFromMs` at which a generation or an erasure dated ahead comes
+     * within the hour, or `null` when none is ahead.
+     */
+    validUntilMs: number | null;
 }
 
 export interface NotificationServiceDependencies {
@@ -131,6 +177,12 @@ const PRODUCER_MINUTE_BUDGET = 30;
 const SHARED_MINUTE_BUDGET = 120;
 const DAILY_BUDGET = 500;
 const GENERATED_ID_LENGTH = 16;
+/** The entity changes that one look reads at most. More grow `seq` unread. */
+const LOOK_LIMIT = 1000;
+/** The tables whose rows the view reads. */
+const VIEW_ENTITY_NAMES = new Set([
+    "notifications", "notification_marks", "notification_private_texts"
+]);
 
 export default class NotificationService {
 
@@ -161,6 +213,16 @@ export default class NotificationService {
     private dueAtMs: number | null = null;
     private lastDueFireMs = -Infinity;
     private lastDueCheckMs = 0;
+    private readonly changeListeners = new Set<() => void>();
+    /** Grows with each change of what the view depends on: see `getViewStamp()`. */
+    private seq = 0;
+    /** The `seq` of the last call of the change listeners. */
+    private notifiedSeq = 0;
+    /** The newest entity change that the last look found. */
+    private lookedChangeId = 0;
+    /** `validUntilMs` of the stamp, computed at `computedAtMs` for `seq`. */
+    private viewBound: { seq: number; computedAtMs: number; validUntilMs: number | null } | null =
+        null;
 
     constructor(dependencies: NotificationServiceDependencies) {
         this.store = dependencies.store;
@@ -170,22 +232,36 @@ export default class NotificationService {
         this.transients = new TransientNotifications({
             transport: this.transport,
             isNoteSensitive: (noteId) => this.isNoteSensitive(noteId),
-            isProtectedSessionOpen: () => isProtectedSessionAvailable()
+            isProtectedSessionOpen: () => isProtectedSessionAvailable(),
+            getEtapiTokenName: (producer) => this.getEtapiTokenName(producer)
         });
     }
 
     /**
      * Raises a notification by the rules of a raise. A built-in producer over its budget is
-     * queued, and its raise is written once the budget allows.
+     * queued, and its raise is written once the budget allows. A raise of a stored generation
+     * writes only for the producer of the stored row.
      *
      * @returns the outcome, with the notification for `new` and `stored`.
      * @throws NotificationError for input that fails a check, a budget or the limit. Each check
      *         runs before the first write.
      */
-    create(input: unknown, producer: NotificationProducer): CreateResult {
-        const nowMs = Date.now();
+    create(
+        input: unknown,
+        producer: NotificationProducer,
+        options: CreateOptions = {}
+    ): CreateResult {
+        const nowMs = options.nowMs ?? Date.now();
         const isBuiltIn = producer.kind === "built-in";
         const checked = checkInput(input, isBuiltIn, nowMs);
+        if (options.whenStored === "return" && checked.id !== undefined
+            && checked.raisedAtMs !== undefined) {
+            const stored = this.store.getNotification(
+                getNotificationId(checked.id, checked.raisedAtMs));
+            if (stored) {
+                return { outcome: "stored", notification: this.toView(stored, nowMs, options) };
+            }
+        }
         if (this.settings.isCategoryOff(checked.category)) {
             return { outcome: "categoryOff", notification: null };
         }
@@ -216,12 +292,18 @@ export default class NotificationService {
 
         const notificationId = getNotificationId(id, raisedAtMs);
         const stored = outcome === "stored" ? this.store.getNotification(notificationId) : null;
+        if (stored && stored.producer !== getProducerName(producer)) {
+            this.budgets.draw(getBudgetKey(producer), getBudgetName(producer), isBuiltIn, nowMs);
+            return { outcome, notification: this.toView(stored, nowMs, options) };
+        }
+
         const linkNoteId = checked.content.link === undefined
             ? null : getLinkNoteId(checked.content.link);
-        const isSensitive = checked.isNamedSensitive
-            || this.store.hasMark(notificationId, "sensitive")
-            || !!stored?.isSensitive
-            || this.isNoteSensitive(checked.noteId ?? linkNoteId);
+        // A stored generation keeps the sensitivity of its row, whatever a second raise passes.
+        const isSensitive = stored
+            ? describeRow(stored, this.store.getViewContext(nowMs)).isSensitive
+            : checked.isNamedSensitive || this.store.hasMark(notificationId, "sensitive")
+                || this.isNoteSensitive(checked.noteId ?? linkNoteId);
         // Root text that comes without private text is not trusted for a sensitive one.
         const made = isSensitive && !checked.privateText
             ? makeTextPrivate(checked.content)
@@ -260,7 +342,7 @@ export default class NotificationService {
             if (outcome === "new") {
                 this.queueAlert(notificationId);
             }
-            return { outcome, notification: this.toView(notification, nowMs) };
+            return { outcome, notification: this.toView(notification, nowMs, options) };
         });
     }
 
@@ -275,9 +357,10 @@ export default class NotificationService {
         id: unknown,
         patch: unknown,
         producer: NotificationProducer,
-        expected?: unknown
+        expected?: unknown,
+        options: ViewOptions = {}
     ): TriliumNotification {
-        const nowMs = Date.now();
+        const nowMs = options.nowMs ?? Date.now();
         const isBuiltIn = producer.kind === "built-in";
         if (!isToken(id) || (expected !== undefined && typeof expected !== "string")) {
             throw new NotificationError("invalid-input");
@@ -334,7 +417,7 @@ export default class NotificationService {
             if (privateContent !== null) {
                 this.store.writePrivateText(notification.notificationId, privateContent, nowMs);
             }
-            return this.toView(notification, nowMs);
+            return this.toView(notification, nowMs, options);
         });
     }
 
@@ -381,12 +464,12 @@ export default class NotificationService {
     }
 
     /** Erases the current generation of an ID. */
-    dismissById(id: unknown) {
+    dismissById(id: unknown, options: ViewOptions = {}) {
         if (!isToken(id)) {
             throw new NotificationError("invalid-input");
         }
 
-        const nowMs = Date.now();
+        const nowMs = options.nowMs ?? Date.now();
         this.store.transactional(() => {
             const notification = this.getCurrent(id, this.store.getViewContext(nowMs));
             if (notification) {
@@ -396,8 +479,8 @@ export default class NotificationService {
     }
 
     /**
-     * Creates a transient notification, or replaces one with its owner token. One of a client ends
-     * a minute after its last change, and one of backend code with the process.
+     * Creates a transient notification, or replaces one with its owner token. One of a client or
+     * of ETAPI ends a minute after its last change, and one of backend code with the process.
      *
      * @returns the owner token.
      * @throws NotificationError for input that fails a check, a missing or wrong token for an ID
@@ -408,7 +491,7 @@ export default class NotificationService {
             name: getProducerName(producer),
             key: getBudgetKey(producer),
             isBuiltIn: producer.kind === "built-in",
-            expires: producer.kind === "client"
+            expires: producer.kind !== "built-in" && producer.kind !== "script"
         }, token);
     }
 
@@ -417,14 +500,14 @@ export default class NotificationService {
         this.transients.dismiss(id, token);
     }
 
-    getById(id: unknown): TriliumNotification | null {
+    getById(id: unknown, options: ViewOptions = {}): TriliumNotification | null {
         if (!isToken(id)) {
             throw new NotificationError("invalid-input");
         }
 
-        const nowMs = Date.now();
+        const nowMs = options.nowMs ?? Date.now();
         const notification = this.getCurrent(id, this.store.getViewContext(nowMs));
-        return notification ? this.toView(notification, nowMs) : null;
+        return notification ? this.toView(notification, nowMs, options) : null;
     }
 
     /** Every shown notification with the tag, newest first. */
@@ -432,12 +515,64 @@ export default class NotificationService {
         if (!isToken(tag)) {
             throw new NotificationError("invalid-input");
         }
+        return this.list({ tag });
+    }
+
+    /**
+     * The view, newest first, of the notifications that match the filter.
+     *
+     * @throws NotificationError `invalid-input` for a filter that fails a check.
+     */
+    list(filter?: unknown, options: ViewOptions = {}): TriliumNotification[] {
+        const checked = checkFilter(filter);
+        const nowMs = options.nowMs ?? Date.now();
+        const keys = this.getKeys(options);
+        return this.selectEntries(checked, {}, nowMs)
+            .map((entry) => this.entryToView(entry, keys));
+    }
+
+    /**
+     * Writes the mark of the state for every notification that matches and that the reach takes.
+     *
+     * @returns their number, the notifications that were marked already included.
+     */
+    markMatching(filter: unknown, state: unknown, reach: NotificationReach = {}): number {
+        const checked = checkFilter(filter);
+        if (state !== "seen" && state !== "read") {
+            throw new NotificationError("invalid-input");
+        }
 
         const nowMs = Date.now();
-        const keys = getNotificationKeys();
-        return resolveView(this.store.getStoredNotifications(), this.store.getViewContext(nowMs))
-            .filter(({ row }) => row.tag === tag)
-            .map((entry) => this.entryToView(entry, keys));
+        return this.store.transactional(() => {
+            const entries = this.selectEntries(checked, reach, nowMs)
+                .filter(({ row }) => !reach.isBuiltInKept || !isBuiltInRow(row));
+            for (const { row } of entries) {
+                this.store.writeMark(row.notificationId, state, nowMs);
+            }
+            return entries.length;
+        });
+    }
+
+    /**
+     * Erases the standard notifications that match and that the reach takes, and counts what it
+     * left of them: the persistent ones and, where the reach keeps them, the built-in ones.
+     */
+    dismissMatching(filter: unknown, reach: NotificationReach = {}): NotificationClearResult {
+        const checked = checkFilter(filter);
+        const nowMs = Date.now();
+        return this.store.transactional(() => {
+            const erased: string[] = [];
+            let kept = 0;
+            for (const { row } of this.selectEntries(checked, reach, nowMs)) {
+                if (row.type === "persistent" || (reach.isBuiltInKept && isBuiltInRow(row))) {
+                    kept++;
+                } else {
+                    erased.push(row.notificationId);
+                }
+            }
+            this.store.eraseNotifications(erased, nowMs);
+            return { dismissed: erased.length, kept };
+        });
     }
 
     /**
@@ -503,6 +638,64 @@ export default class NotificationService {
             ...this.openPrivateFields(entityId, getNotificationKeys())
         };
         return update;
+    }
+
+    /**
+     * Calls the listener after each committed change of a notification, a mark or a private text,
+     * or of a note that a stored notification refers to. The view also changes by time alone, at
+     * `validUntilMs` of its stamp, which a listener that keeps a view watches for itself.
+     *
+     * @returns a function that ends the subscription.
+     */
+    subscribeToChanges(listener: () => void): () => void {
+        if (this.changeListeners.size === 0) {
+            this.look();
+            this.notifiedSeq = this.seq;
+        }
+
+        const entry = () => listener();
+        this.changeListeners.add(entry);
+        return () => {
+            this.changeListeners.delete(entry);
+        };
+    }
+
+    /** Calls the change listeners when `seq` grew since their last call. `ws` calls it. */
+    notifyChanged() {
+        if (this.changeListeners.size === 0) {
+            return;
+        }
+
+        this.look();
+        if (this.seq === this.notifiedSeq) {
+            return;
+        }
+        this.notifiedSeq = this.seq;
+        for (const listener of [ ...this.changeListeners ]) {
+            try {
+                listener();
+            } catch {
+                getLog().error("A listener of notification changes failed: internal.");
+            }
+        }
+    }
+
+    /** The stamp of the view at `nowMs`, by the entity changes up to now. */
+    getViewStamp(options: { nowMs?: number } = {}): ViewStamp {
+        const nowMs = options.nowMs ?? Date.now();
+        this.look();
+        let bound = this.viewBound;
+        if (!bound || bound.seq !== this.seq || nowMs < bound.computedAtMs
+            || (bound.validUntilMs !== null && nowMs >= bound.validUntilMs)) {
+            const earliestMs = this.store.getEarliestTimeAhead(nowMs);
+            bound = {
+                seq: this.seq,
+                computedAtMs: nowMs,
+                validUntilMs: earliestMs === null ? null : earliestMs - AHEAD_TOLERANCE_MS
+            };
+            this.viewBound = bound;
+        }
+        return { seq: this.seq, validFromMs: nowMs, validUntilMs: bound.validUntilMs };
     }
 
     /**
@@ -919,13 +1112,69 @@ export default class NotificationService {
         return current;
     }
 
+    /** The entries of the view that match the filter and the producer of a reach, newest first. */
+    private selectEntries(filter: NotificationFilter, reach: NotificationReach, nowMs: number) {
+        return resolveView(this.store.getStoredNotifications(), this.store.getViewContext(nowMs))
+            .filter(({ row, state }) =>
+                matchesNotificationFilter(
+                    { tag: row.tag ?? undefined, category: row.category, state }, filter)
+                && (reach.producer === undefined || row.producer === reach.producer));
+    }
+
+    /**
+     * Grows `seq` when an entity change since the last look changed what the view depends on, or
+     * when the changes cannot be read: more than a look reads, or a history that went back.
+     */
+    private look() {
+        const maxId = this.store.getMaxEntityChangeId();
+        if (maxId === this.lookedChangeId) {
+            return;
+        }
+
+        if (maxId < this.lookedChangeId || maxId - this.lookedChangeId > LOOK_LIMIT
+            || this.isViewChange(this.store.getChangesSince(this.lookedChangeId, LOOK_LIMIT))) {
+            this.seq++;
+        }
+        this.lookedChangeId = maxId;
+    }
+
+    /** Whether a change is of a table of the view, or of a note that a stored row refers to. */
+    private isViewChange(changes: { entityName: string; entityId: string }[]) {
+        const noteIds = new Set<string>();
+        for (const { entityName, entityId } of changes) {
+            if (VIEW_ENTITY_NAMES.has(entityName)) {
+                return true;
+            }
+            if (entityName === "notes") {
+                noteIds.add(entityId);
+            }
+        }
+
+        if (noteIds.size === 0) {
+            return false;
+        }
+        return this.store.getStoredNotifications().some(({ noteId, content }) => {
+            const referencedNoteId = getReferencedNoteId(noteId, content);
+            return referencedNoteId !== null && noteIds.has(referencedNoteId);
+        });
+    }
+
     private isNoteSensitive(noteId: string | null) {
         return noteId !== null && this.store.getNoteProtection(noteId) !== "plain";
     }
 
-    private toView(notification: BNotification, nowMs: number): TriliumNotification {
+    /** The keys of the private text, or `null` for a reader of the public text alone. */
+    private getKeys(options: ViewOptions) {
+        return options.isPublicOnly ? null : getNotificationKeys();
+    }
+
+    private toView(
+        notification: BNotification,
+        nowMs: number,
+        options: ViewOptions = {}
+    ): TriliumNotification {
         const entry = describeRow(notification, this.store.getViewContext(nowMs));
-        return this.entryToView(entry, getNotificationKeys());
+        return this.entryToView(entry, this.getKeys(options));
     }
 
     /** The notification as a reader gets it, with its private text while a session is open. */
@@ -952,11 +1201,21 @@ export default class NotificationService {
         if (row.noteId !== null) {
             view.noteId = row.noteId;
         }
+        const etapiTokenName = this.getEtapiTokenName(row.producer);
+        if (etapiTokenName !== null) {
+            view.etapiTokenName = etapiTokenName;
+        }
         copyContent(view, content);
         if (isSensitive) {
             view.sensitive = true;
         }
         return Object.assign(view, this.openPrivateFields(row.notificationId, keys));
+    }
+
+    /** The name of the ETAPI token of an `etapi:<etapiTokenId>` producer, or `null`. */
+    private getEtapiTokenName(producer: string) {
+        const etapiTokenId = getEtapiTokenIdOfProducer(producer);
+        return etapiTokenId === null ? null : this.store.getEtapiTokenName(etapiTokenId);
     }
 
     /** The fields of a generation's private text that open under the keys. */
@@ -1097,7 +1356,8 @@ export class RaiseBudgets {
 
 /**
  * The `producer` value of a row: a built-in name, `script:<noteId>` of a backend or a frontend
- * script, or `client` for a request that names no script.
+ * script, `client` for a request that names no script, or `etapi:<etapiTokenId>` of an ETAPI
+ * token, `etapi` for an ETAPI request without one.
  */
 export function getProducerName(producer: NotificationProducer) {
     switch (producer.kind) {
@@ -1109,12 +1369,27 @@ export function getProducerName(producer: NotificationProducer) {
             return producer.scriptNoteId === undefined
                 ? "client"
                 : `script:${producer.scriptNoteId}`;
+        case "etapi":
+            return producer.tokenId === undefined
+                ? ETAPI_NOTIFICATION_PRODUCER
+                : `${ETAPI_NOTIFICATION_PRODUCER}:${producer.tokenId}`;
     }
 }
 
 /** Whether a value is a note ID short enough for its `script:<noteId>` to pass the row check. */
 export function isScriptNoteId(value: unknown): value is string {
     return isNoteId(value) && isToken(getProducerName({ kind: "script", noteId: value }));
+}
+
+/** Whether a value is an ETAPI token ID whose `etapi:<etapiTokenId>` passes the row check. */
+export function isEtapiTokenId(value: unknown): value is string {
+    return typeof value === "string" && value !== ""
+        && isToken(getProducerName({ kind: "etapi", tokenId: value }));
+}
+
+/** Whether a generation has a reserved ID or a built-in producer. */
+function isBuiltInRow(row: BNotification) {
+    return isReservedName(row.id) || isBuiltInNotificationProducer(row.producer);
 }
 
 /** The key of a producer's budget. A client has one per session, whichever script it names. */

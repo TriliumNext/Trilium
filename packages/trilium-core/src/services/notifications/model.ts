@@ -14,6 +14,7 @@ import {
     NOTIFICATION_MARK_KINDS,
     NOTIFICATION_MAX_REFS,
     NOTIFICATION_PROTECTED_NOTES_SETTINGS,
+    NOTIFICATION_STATES,
     NOTIFICATION_TYPES,
     type NotificationAttentionLevel,
     type NotificationCategory,
@@ -23,6 +24,8 @@ import {
     type NotificationChannelStatus,
     type NotificationContent,
     type NotificationErrorCode,
+    type NotificationFilter,
+    type NotificationInput,
     type NotificationMarkKind,
     type NotificationPatch,
     type NotificationPrivateContent,
@@ -32,10 +35,13 @@ import {
 import {
     compactContent,
     copyAction,
+    type FieldCheck,
+    hasValidFields,
     isActionList,
     isIcon,
     isLineText,
     isNoteId,
+    isPathSafeId,
     isProgress,
     isReservedName,
     isText,
@@ -326,6 +332,53 @@ function isAboutSensitiveNote(
     return noteId !== null && isNoteSensitive(noteId);
 }
 
+/** The check of each field that a caller passes to `create()`. */
+export const NOTIFICATION_INPUT_CHECKS: Record<keyof NotificationInput, FieldCheck> = {
+    id: isPathSafeId,
+    title: isLineText,
+    description: isText,
+    protectedTitle: isLineText,
+    protectedDescription: isText,
+    icon: isIcon,
+    noteId: isNoteId,
+    link: isLink,
+    tag: isToken,
+    category: (value) => isOneOf(NOTIFICATION_CATEGORIES, value),
+    type: (value) => isOneOf(NOTIFICATION_TYPES, value),
+    attentionLevel: (value) => isOneOf(NOTIFICATION_ATTENTION_LEVELS, value),
+    progress: isProgress,
+    progressLabel: isLineText,
+    actions: isActionList,
+    handler: isToken,
+    raisedAt: isUtcDateTime,
+    sensitive: isBoolean
+};
+
+/** The check of each field that a caller passes to `update()`, the same as for a raise. */
+export const NOTIFICATION_PATCH_CHECKS: Record<keyof NotificationPatch, FieldCheck> = {
+    title: NOTIFICATION_INPUT_CHECKS.title,
+    description: NOTIFICATION_INPUT_CHECKS.description,
+    protectedTitle: NOTIFICATION_INPUT_CHECKS.protectedTitle,
+    protectedDescription: NOTIFICATION_INPUT_CHECKS.protectedDescription,
+    icon: NOTIFICATION_INPUT_CHECKS.icon,
+    progress: NOTIFICATION_INPUT_CHECKS.progress,
+    progressLabel: NOTIFICATION_INPUT_CHECKS.progressLabel,
+    actions: NOTIFICATION_INPUT_CHECKS.actions,
+    sensitive: NOTIFICATION_INPUT_CHECKS.sensitive
+};
+
+/** The check of each field of a filter of the view. */
+export const NOTIFICATION_FILTER_CHECKS: Record<keyof NotificationFilter, FieldCheck> = {
+    tag: isToken,
+    category: NOTIFICATION_INPUT_CHECKS.category,
+    state: (value) => isOneOf(NOTIFICATION_STATES, value)
+};
+
+/** Whether a value is a date in the form that Trilium stores: see `parseUtcDateTime()`. */
+export function isUtcDateTime(value: unknown): value is string {
+    return parseUtcDateTime(value) !== null;
+}
+
 /** A raise as `checkInput()` returns it, with the defaults filled in. */
 export interface CheckedInput {
     /** `undefined` when the caller passed none, and the service generates one. */
@@ -351,25 +404,16 @@ export interface CheckedInput {
  * @throws NotificationError with the code of the first check that fails.
  */
 export function checkInput(input: unknown, isBuiltIn: boolean, nowMs: number): CheckedInput {
-    if (!isPlainObject(input)) {
+    if (!isPlainObject(input) || !hasValidFields(input, NOTIFICATION_INPUT_CHECKS)) {
         throw new NotificationError("invalid-input");
     }
 
     const { id, title, description, protectedTitle, protectedDescription, icon, noteId, link } =
-        input;
-    const { tag, progress, progressLabel, actions, handler, raisedAt, sensitive } = input;
-    const { category = "general", type = "standard", attentionLevel = "medium" } = input;
-    if (!isOptional(id, isToken) || !isOptional(title, isLineText)
-        || !isOptional(description, isText) || !isOptional(protectedTitle, isLineText)
-        || !isOptional(protectedDescription, isText) || !isOptional(icon, isIcon)
-        || !isOptional(noteId, isNoteId) || !isOptional(link, isLink) || !isOptional(tag, isToken)
-        || !isOneOf(NOTIFICATION_CATEGORIES, category) || !isOneOf(NOTIFICATION_TYPES, type)
-        || !isOneOf(NOTIFICATION_ATTENTION_LEVELS, attentionLevel)
-        || !isOptional(progress, isProgress) || !isOptional(progressLabel, isLineText)
-        || !isOptional(actions, isActionList) || !isOptional(handler, isToken)
-        || !isOptional(raisedAt, isString) || !isOptional(sensitive, isBoolean)) {
-        throw new NotificationError("invalid-input");
-    }
+        input as NotificationInput;
+    const { tag, progress, progressLabel, actions, handler, raisedAt, sensitive } =
+        input as NotificationInput;
+    const { category = "general", type = "standard", attentionLevel = "medium" } =
+        input as NotificationInput;
     if (!isBuiltIn && [ id, tag, handler ].some(isReservedName)) {
         throw new NotificationError("reserved-name");
     }
@@ -421,20 +465,13 @@ export function checkInput(input: unknown, isBuiltIn: boolean, nowMs: number): C
  * @throws NotificationError with the code of the first check that fails.
  */
 export function checkPatch(patch: unknown): NotificationPatch {
-    if (!isPlainObject(patch)) {
+    if (!isPlainObject(patch) || !hasValidFields(patch, NOTIFICATION_PATCH_CHECKS)) {
         throw new NotificationError("invalid-input");
     }
 
-    const { title, description, protectedTitle, protectedDescription, icon, progress } = patch;
-    const { progressLabel, actions, sensitive } = patch;
-    if (!isOptional(title, isLineText) || !isOptional(description, isText)
-        || !isOptional(protectedTitle, isLineText) || !isOptional(protectedDescription, isText)
-        || !isOptional(icon, isIcon) || !isOptional(progress, isProgress)
-        || !isOptional(progressLabel, isLineText) || !isOptional(actions, isActionList)
-        || !isOptional(sensitive, isBoolean)) {
-        throw new NotificationError("invalid-input");
-    }
-
+    const { title, description, protectedTitle, protectedDescription, icon, progress } =
+        patch as NotificationPatch;
+    const { progressLabel, actions, sensitive } = patch as NotificationPatch;
     const checked: NotificationPatch = {
         title, description, protectedTitle, protectedDescription, icon, progress, progressLabel,
         sensitive, actions: actions?.map(copyAction)
@@ -443,6 +480,33 @@ export function checkPatch(patch: unknown): NotificationPatch {
         if (checked[key] === undefined) {
             delete checked[key];
         }
+    }
+    return checked;
+}
+
+/**
+ * Checks a filter of the view. Without a filter, every notification matches.
+ *
+ * @throws NotificationError `invalid-input` for a filter that fails a check.
+ */
+export function checkFilter(filter: unknown): NotificationFilter {
+    if (filter === undefined) {
+        return {};
+    }
+    if (!isPlainObject(filter) || !hasValidFields(filter, NOTIFICATION_FILTER_CHECKS)) {
+        throw new NotificationError("invalid-input");
+    }
+
+    const { tag, category, state } = filter as NotificationFilter;
+    const checked: NotificationFilter = {};
+    if (tag !== undefined) {
+        checked.tag = tag;
+    }
+    if (category !== undefined) {
+        checked.category = category;
+    }
+    if (state !== undefined) {
+        checked.state = state;
     }
     return checked;
 }

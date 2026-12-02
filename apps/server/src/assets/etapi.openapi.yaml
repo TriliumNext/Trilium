@@ -35,6 +35,9 @@ tags:
     - name: Calendar
       description: Day, week, month and year notes of the journal, and the inbox note.
       x-icon: bx bx-calendar
+    - name: Notifications
+      description: Notifications, and transient notifications that show the progress of an operation.
+      x-icon: bx bx-bell
     - name: Tokens
       description: Obtaining and revoking ETAPI tokens with the password.
       x-icon: bx bx-key
@@ -1095,6 +1098,410 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Error"
+    /notifications:
+        post:
+            summary: Raise a notification
+            description: |
+                Raises a notification, which syncs to every device. Its card names the token
+                that raised it. A request with an `id` that is stored already, and without
+                `raisedAt`, replaces that notification with a new, unread one.
+
+                A request with an `id` and a `raisedAt` can be sent again after its answer was
+                lost: while that notification is stored, the answer is 200 with it, nothing is
+                stored and no budget is counted.
+            tags: [Notifications]
+            operationId: createNotification
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateNotification"
+            responses:
+                "201":
+                    description: notification raised
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Notification"
+                "200":
+                    description: a notification with the given id and raisedAt is stored already; it is returned, and nothing is written
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Notification"
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); the notification has no title, noteId or link (`NOTIFICATION_INVALID_INPUT`); its id, tag or handler starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`); its raisedAt is more than an hour ahead (`NOTIFICATION_RAISED_AHEAD`); or it is over 8 KiB (`NOTIFICATION_TOO_LARGE`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: "nothing was stored: the notification, or a later one with its id, was dismissed (`NOTIFICATION_DISMISSED`); a later one with its id is stored (`NOTIFICATION_SUPERSEDED`); its category is turned off (`NOTIFICATION_CATEGORY_OFF`); the instance stores as many notifications as it takes (`NOTIFICATION_FULL`); or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "429":
+                    description: "the token raised or changed 30 notifications in a minute (`NOTIFICATION_BUDGET`) or 500 in a day (`NOTIFICATION_DAILY_BUDGET`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        get:
+            summary: List notifications
+            description: |
+                Returns the notifications, newest first. `tag`, `category` and `state` select
+                from them: a notification must match each one that is given.
+
+                Every answer has a `version`, which names its content: two answers with the same
+                notifications in the same states have the same version. A request that sends
+                that `version` is answered with 204 while the list has not changed. With `wait`,
+                such a request is held until the list changes, for that many seconds at most: a
+                long poll.
+            tags: [Notifications]
+            operationId: getNotifications
+            parameters:
+                - $ref: "#/components/parameters/NotificationTagFilter"
+                - $ref: "#/components/parameters/NotificationCategoryFilter"
+                - $ref: "#/components/parameters/NotificationStateFilter"
+                - name: version
+                  in: query
+                  required: false
+                  description: the `version` of an earlier answer. While the list has that version, the answer is 204. An empty value counts as none.
+                  schema:
+                      type: string
+                - name: wait
+                  in: query
+                  required: false
+                  description: with `version`, the seconds to wait for another version before answering 204. Keep it below the timeout of a reverse proxy in front of Trilium.
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 60
+                  example: 50
+            responses:
+                "200":
+                    description: the selected notifications
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/NotificationList"
+                "204":
+                    description: the list still has the given version
+                "400":
+                    description: a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "429":
+                    description: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)
+                    headers:
+                        Retry-After:
+                            description: an estimate of the seconds until a place can be free. Another client can take it first.
+                            schema:
+                                type: integer
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        patch:
+            summary: Mark notifications
+            description: |
+                Marks every selected notification as seen or as read. The request selects with
+                `tag`, `category` and `state`, as the list does, or names every notification
+                with `all=true`. The notifications of Trilium itself are left as they are.
+            tags: [Notifications]
+            operationId: patchNotifications
+            parameters:
+                - $ref: "#/components/parameters/NotificationTagFilter"
+                - $ref: "#/components/parameters/NotificationCategoryFilter"
+                - $ref: "#/components/parameters/NotificationStateFilter"
+                - $ref: "#/components/parameters/NotificationSelectAll"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required:
+                                - state
+                            properties:
+                                state:
+                                    type: string
+                                    enum: [seen, read]
+            responses:
+                "200":
+                    description: notifications marked
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                type: object
+                                properties:
+                                    marked:
+                                        type: integer
+                                        description: the number of selected notifications, those that were marked already included
+                                        example: 3
+                "400":
+                    description: "the request selects nothing and has no `all=true` (`NOTIFICATION_SELECTION_REQUIRED`), or a parameter or a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        delete:
+            summary: Clear notifications
+            description: |
+                Dismisses the selected notifications, on every device. Persistent notifications
+                stay, as with _Clear all_ in the application: dismiss one of them by its id.
+                The notifications of Trilium itself stay too. The request selects with `tag`,
+                `category` and `state`, as the list does, or names every notification with
+                `all=true`.
+            tags: [Notifications]
+            operationId: deleteNotifications
+            parameters:
+                - $ref: "#/components/parameters/NotificationTagFilter"
+                - $ref: "#/components/parameters/NotificationCategoryFilter"
+                - $ref: "#/components/parameters/NotificationStateFilter"
+                - $ref: "#/components/parameters/NotificationSelectAll"
+            responses:
+                "200":
+                    description: notifications cleared
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                type: object
+                                properties:
+                                    dismissed:
+                                        type: integer
+                                        description: the number of dismissed notifications
+                                        example: 12
+                                    kept:
+                                        type: integer
+                                        description: the number of selected notifications that stay, which are the persistent ones and those of Trilium itself
+                                        example: 1
+                "400":
+                    description: "the request selects nothing and has no `all=true` (`NOTIFICATION_SELECTION_REQUIRED`), or a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+    /notifications/{id}:
+        parameters:
+            - name: id
+              in: path
+              required: true
+              description: the id of the notification. No notification has the id `.` or `..`, which a client would resolve as steps of the path.
+              schema:
+                  $ref: "#/components/schemas/NotificationId"
+        get:
+            summary: Get a notification
+            description: Returns the notification with the given id
+            tags: [Notifications]
+            operationId: getNotificationById
+            responses:
+                "200":
+                    description: notification response
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Notification"
+                "404":
+                    description: no notification has the given id (`NOTIFICATION_NOT_FOUND`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        patch:
+            summary: Update a notification
+            description: |
+                Changes the text, the icon, the progress and the buttons of a notification, marks
+                it as seen or read, or both. A change of the text shows no new toast and keeps
+                the state. Every other field needs a new raise.
+
+                The text can be changed only by the token that raised the notification. A
+                notification of Trilium itself, whose id starts with `trilium:`, can be read and
+                cannot be changed, marked or dismissed.
+            tags: [Notifications]
+            operationId: patchNotificationById
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/PatchNotification"
+            responses:
+                "200":
+                    description: notification updated
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Notification"
+                "400":
+                    description: the id starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "404":
+                    description: no notification has the given id (`NOTIFICATION_NOT_FOUND`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: the request changes the text of a notification that another producer raised (`NOTIFICATION_NOT_OWNER`), or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "429":
+                    description: "the token raised or changed too many notifications (`NOTIFICATION_BUDGET`, `NOTIFICATION_DAILY_BUDGET`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        delete:
+            summary: Dismiss a notification
+            description: Dismisses the notification with the given id, on every device. A persistent notification is dismissed too. A notification of Trilium itself is not.
+            tags: [Notifications]
+            operationId: deleteNotificationById
+            responses:
+                "204":
+                    description: notification dismissed, or no notification had the given id
+                "400":
+                    description: the id starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+    /transient-notifications/{id}:
+        parameters:
+            - name: id
+              in: path
+              required: true
+              description: an id of the caller's choice, other than `.` and `..`
+              schema:
+                  $ref: "#/components/schemas/NotificationId"
+        put:
+            summary: Show a transient notification
+            description: |
+                Shows a transient notification, or replaces the one with the given id. A
+                transient notification shows the progress of an operation at the top of the
+                list, without a toast. It is never stored, shows only in the windows of the
+                instance that received the request, and ends a minute after its last `PUT`.
+                Send it again every 20 to 30 seconds while the operation runs.
+
+                Only the token that showed a transient notification can replace or end it.
+            tags: [Notifications]
+            operationId: putTransientNotification
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/TransientNotification"
+            responses:
+                "204":
+                    description: transient notification shown
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); the notification has no title or noteId, or the id is not valid (`NOTIFICATION_INVALID_INPUT`); its id or handler starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`); or it is over 2 KiB (`NOTIFICATION_TOO_LARGE`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: "another token, a script or Trilium itself shows a transient notification with the given id (`NOTIFICATION_NOT_OWNER`); or the token shows 10 transient notifications, or the instance shows as many as it takes (`NOTIFICATION_TRANSIENT_LIMIT`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+        delete:
+            summary: End a transient notification
+            description: Ends the transient notification with the given id, which the token showed.
+            tags: [Notifications]
+            operationId: deleteTransientNotification
+            responses:
+                "204":
+                    description: transient notification ended, or none had the given id
+                "409":
+                    description: another token, a script or Trilium itself shows the transient notification with the given id (`NOTIFICATION_NOT_OWNER`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
     /auth/login:
         post:
             summary: Log in
@@ -1255,6 +1662,35 @@ components:
                 username is the ETAPI token.
                 To emphasize, do not use Trilium password here (won't work), only the generated
                 ETAPI token (from Options -> ETAPI)
+    parameters:
+        NotificationTagFilter:
+            name: tag
+            in: query
+            required: false
+            description: select the notifications with this tag
+            schema:
+                $ref: "#/components/schemas/NotificationId"
+        NotificationCategoryFilter:
+            name: category
+            in: query
+            required: false
+            description: select the notifications of this category
+            schema:
+                $ref: "#/components/schemas/NotificationCategory"
+        NotificationStateFilter:
+            name: state
+            in: query
+            required: false
+            description: select the notifications in this state
+            schema:
+                $ref: "#/components/schemas/NotificationState"
+        NotificationSelectAll:
+            name: all
+            in: query
+            required: false
+            description: select every notification. A request that marks or clears notifications needs it, or one of tag, category and state.
+            schema:
+                type: boolean
     schemas:
         CreateNoteDef:
             type: object
@@ -1772,3 +2208,215 @@ components:
                 timestamp:
                     type: string
                     example: "2024-12-01T12:00:00.000Z"
+        NotificationId:
+            type: string
+            pattern: "^[A-Za-z0-9_.:-]{1,100}$"
+            example: backup
+        NotificationCategory:
+            type: string
+            enum: [general, reminder, security, softwareUpdate]
+        NotificationState:
+            type: string
+            enum: [pending, seen, read]
+        NotificationAction:
+            type: object
+            description: A button of a notification. It shows only where a frontend script registered the handler of the notification.
+            required:
+                - id
+                - caption
+            properties:
+                id:
+                    $ref: "#/components/schemas/NotificationId"
+                caption:
+                    type: string
+                icon:
+                    type: string
+                    example: bx bx-check
+        CreateNotification:
+            type: object
+            description: A notification needs a title, a noteId or a link.
+            properties:
+                id:
+                    $ref: "#/components/schemas/NotificationId"
+                    description: Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated.
+                title:
+                    type: string
+                    description: One line of plain text. Without it, the title of the note of noteId shows.
+                description:
+                    type: string
+                    description: Plain text, which can have line breaks.
+                icon:
+                    type: string
+                    description: An icon class. By default, the icon of the category.
+                    example: bx bx-calendar
+                noteId:
+                    $ref: "#/components/schemas/EntityId"
+                    description: The note that the notification is about. A click opens it. The note must exist.
+                link:
+                    type: string
+                    description: A place inside a note, as an internal link. Use it instead of noteId. The note must exist.
+                    example: "#root/evnnmvHTCgIn?block=xyz"
+                tag:
+                    $ref: "#/components/schemas/NotificationId"
+                    description: A name shared by a group of notifications.
+                category:
+                    $ref: "#/components/schemas/NotificationCategory"
+                    description: Defaults to general. A notification of a category that the user turned off is not stored.
+                type:
+                    type: string
+                    enum: [standard, persistent]
+                    default: standard
+                    description: A persistent notification stays until its handler or a request dismisses it by its id.
+                attentionLevel:
+                    type: string
+                    enum: [low, medium, high]
+                    default: medium
+                    description: low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it.
+                progress:
+                    type: number
+                    description: From 0 to 1. A negative value shows a moving bar.
+                progressLabel:
+                    type: string
+                actions:
+                    type: array
+                    maxItems: 5
+                    items:
+                        $ref: "#/components/schemas/NotificationAction"
+                handler:
+                    $ref: "#/components/schemas/NotificationId"
+                    description: The name of the handler of the actions, which a frontend script registers.
+                raisedAt:
+                    $ref: "#/components/schemas/UtcDateTime"
+                    description: When the event happened, at most an hour ahead. With it, a second request with the same id stores nothing new, also after the notification was dismissed, so the request can be sent again.
+        Notification:
+            type: object
+            description: |
+                A stored notification. The text of a notification about a protected note is
+                private: ETAPI does not return it, and marks the notification as sensitive.
+            properties:
+                id:
+                    $ref: "#/components/schemas/NotificationId"
+                    readOnly: true
+                raisedAt:
+                    $ref: "#/components/schemas/UtcDateTime"
+                    readOnly: true
+                updatedAt:
+                    $ref: "#/components/schemas/UtcDateTime"
+                    readOnly: true
+                state:
+                    $ref: "#/components/schemas/NotificationState"
+                    description: A PATCH can set seen or read. A state never goes back.
+                type:
+                    type: string
+                    enum: [standard, persistent]
+                    readOnly: true
+                category:
+                    $ref: "#/components/schemas/NotificationCategory"
+                    readOnly: true
+                attentionLevel:
+                    type: string
+                    enum: [low, medium, high]
+                    readOnly: true
+                producer:
+                    type: string
+                    readOnly: true
+                    description: "What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself."
+                    example: etapi:evnnmvHTCgIn
+                tag:
+                    $ref: "#/components/schemas/NotificationId"
+                    readOnly: true
+                noteId:
+                    $ref: "#/components/schemas/EntityId"
+                    readOnly: true
+                title:
+                    type: string
+                description:
+                    type: string
+                icon:
+                    type: string
+                link:
+                    type: string
+                    readOnly: true
+                progress:
+                    type: number
+                progressLabel:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/NotificationAction"
+                handler:
+                    $ref: "#/components/schemas/NotificationId"
+                    readOnly: true
+                sensitive:
+                    type: boolean
+                    readOnly: true
+                    description: true for a notification whose text is private.
+        PatchNotification:
+            type: object
+            properties:
+                title:
+                    type: string
+                    description: An empty text clears the title.
+                description:
+                    type: string
+                    description: An empty text clears the description.
+                icon:
+                    type: string
+                progress:
+                    type: number
+                progressLabel:
+                    type: string
+                actions:
+                    type: array
+                    maxItems: 5
+                    items:
+                        $ref: "#/components/schemas/NotificationAction"
+                state:
+                    type: string
+                    enum: [seen, read]
+        NotificationList:
+            type: object
+            required:
+                - notifications
+                - version
+            properties:
+                notifications:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Notification"
+                version:
+                    type: string
+                    description: Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change.
+                    example: 4Zb1yNqJf0TtQk2mXw8s
+        TransientNotification:
+            type: object
+            description: A transient notification needs a title or a noteId. It holds 2 KiB at most.
+            properties:
+                title:
+                    type: string
+                    description: One line of plain text. Without it, the title of the note of noteId shows.
+                description:
+                    type: string
+                    description: Plain text, which can have line breaks.
+                icon:
+                    type: string
+                    description: An icon class.
+                    example: bx bx-import
+                noteId:
+                    $ref: "#/components/schemas/EntityId"
+                    description: The note that the operation works on. A click opens it. The note must exist.
+                progress:
+                    type: number
+                    description: From 0 to 1. A negative value shows a moving bar.
+                progressLabel:
+                    type: string
+                    example: 40 of 100
+                actions:
+                    type: array
+                    maxItems: 5
+                    items:
+                        $ref: "#/components/schemas/NotificationAction"
+                handler:
+                    $ref: "#/components/schemas/NotificationId"
+                    description: The name of the handler of the actions, which a frontend script registers.

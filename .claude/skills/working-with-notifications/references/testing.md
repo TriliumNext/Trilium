@@ -23,6 +23,13 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 | `packages/trilium-core/src/services/notifications/scenarios.spec.ts` | two databases that sync, through `SyncInstances` (`src/test/sync_instances.ts`) |
 | `apps/server/src/routes/api/notifications_http.spec.ts` | the routes over Express |
 | `apps/server/src/services/notifications/webhook.spec.ts` | a built-in type's `send()` |
+| `apps/server/spec/etapi/notifications.spec.ts` | the ETAPI routes of one notification, what a token reaches, read-only, the ID `.` |
+| `apps/server/spec/etapi/notifications-list.spec.ts` | the list and its version, marking and clearing many |
+| `apps/server/spec/etapi/notifications-wait.spec.ts` | the long poll against the real service, with its commit hook |
+| `apps/server/spec/etapi/transient-notifications.spec.ts` | the transient routes, owner tokens, the 15 of 20 |
+| `apps/server/spec/etapi/permissions.spec.ts` | the flag of a route on an app of its own, 401 before 403, the log line of a refusal |
+| `apps/server/spec/etapi/notification_utils.ts` | `raiseAs()`, `clearNotifications()`, `peerRow()` and `syncInRow()`, `storePeerToken()`, `loginPage()`, `setReadOnly()`, `spyOnOutput()` |
+| `apps/server/src/etapi/notification_waits.spec.ts` | `NotificationWaits` with a fake service, a `FakeResponse` and fake timers |
 | `apps/client/src/services/notifications.spec.ts` | the store, with `ws.js` mocked; both scopes of transient notifications, with `froca.getNote()` spied for the `window` scope |
 | `apps/client/src/services/notification_display.spec.ts` | handlers, results, the default action |
 | `apps/client/src/test/notification_channels.ts` | `makeChannel()`, `makeWebhook()`, `makeForwarding()`, `makeList()` for the channels card |
@@ -145,6 +152,47 @@ for a helper that calls `noteService.createNewNote()` inside `cls.init()`.
   `runNotificationAction(notification, action)` of `notification_display.ts`, and assert the
   store's `update()` or `dismiss()` calls.
 - The channels card and its dialogs: the fixtures of `apps/client/src/test/notification_channels.ts`.
+
+## ETAPI
+
+The ETAPI specs build the server with `buildApp()` and send requests with supertest. The
+notifications specs run under `pnpm --filter server test notifications`, which leaves out
+`notification_waits.spec.ts` and `permissions.spec.ts`.
+
+- **Spy on the forwarder before `buildApp()`**:
+  `vi.spyOn(notifications.getNotificationForwarder(), "start").mockResolvedValue()`. `buildApp()`
+  starts the forwarder once Becca has loaded, and it raises notices of its own, such as
+  `trilium:forwarding:paused`, seconds later, in the middle of a test.
+- **Two tokens**: call `login(app)` of `spec/etapi/utils.ts` twice. The producer of a token is
+  `` `etapi:${token.split("_")[0]}` ``. A token with a name comes from `POST /etapi/auth/login`
+  with `tokenName`, and one whose ID cannot name a producer from `storePeerToken()`, as a peer
+  sends it.
+- **A token without a flag**: every token has both, so spy on
+  `etapiTokenService.getPermissions` with `mockReturnValue(new Set([ "notifications:write" ]))`,
+  and restore the mocks in `afterEach`.
+- **Stop the service in `beforeEach` and `afterEach`**, and clear the tables with
+  `clearNotifications()`: the budgets of a token and its transient notifications outlive a test.
+- **The commit hook of a spec that waits.** `spec/setup.ts` gives the database an empty
+  `onTransactionCommit()`, and `ws` calls `notifyChanged()` only once it has a messaging
+  provider. `notifications-wait.spec.ts` calls `initMessaging()` with a fake provider and
+  `ws.init()` once, and spies on `getSql().params.onTransactionCommit` to call
+  `ws.sendTransactionEntityChangesToAllClients()`, as `core_init.ts` does. Without both, a
+  waiting request gets its answer only at its deadline. It also stubs
+  `consistency_checks.startConsistencyChecks` and waits for a quiet event loop
+  (`waitForQuietEventLoop()`), since the checks and the work after the start of the app block the
+  event loop in the middle of the timed answers.
+- **A path sent as it is.** A client such as `fetch()` resolves `.` and `..` segments before it
+  sends a request, so `/etapi/notifications/.` reaches the collection. `getAsIs()` of
+  `notifications.spec.ts` writes the request on a `net` socket with `Connection: close` and reads
+  until the server ends it. Send it with `socket.write()`, not `socket.end(data)`: a socket that
+  ends its side makes the server drop the answer.
+- **Rows of other producers**: `peerRow()` with `syncInRow()` or `syncInRows()` applies rows as a
+  pull does, also with an ID such as `.` or a time dated ahead; `raiseAs()` raises through the
+  service as a script or Trilium itself.
+- **Read-only**: `setReadOnly()` sets both `config.General.readOnly` and the SQL service's flag.
+- **The log**: `spyOnOutput()` collects the log and the console. A refusal is one info line,
+  `<METHOD> <route path> refused with <status> <code>`; assert that no value of the request
+  reaches `written()`.
 
 ## Scripts and channel scripts
 

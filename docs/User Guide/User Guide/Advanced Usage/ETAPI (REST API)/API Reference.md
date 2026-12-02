@@ -3209,6 +3209,1469 @@ Returns a year note for a given year (format YYYY, e.g., 2022). The note is crea
     </div>
     </div>
 
+## <span class="tn-icon bx bx-bell"></span> Notifications
+
+Notifications, and transient notifications that show the progress of an operation.
+
+### List notifications
+
+`GET /notifications` · `getNotifications`
+
+Returns the notifications, newest first. `tag`, `category` and `state` select from them: a notification must match each one that is given.
+
+Every answer has a `version`, which names its content: two answers with the same notifications in the same states have the same version. A request that sends that `version` is answered with 204 while the list has not changed. With `wait`, such a request is held until the list changes, for that many seconds at most: a long poll.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Query parameters**
+
+| Name | Description |
+| --- | --- |
+| `tag` | [`NotificationId`](#schema-NotificationId)  <br>select the notifications with this tag |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>select the notifications of this category |
+| `state` | [`NotificationState`](#schema-NotificationState)  <br>select the notifications in this state |
+| `version` | `string`  <br>the `version` of an earlier answer. While the list has that version, the answer is 204. An empty value counts as none. |
+| `wait` | `integer`  <br>with `version`, the seconds to wait for another version before answering 204. Keep it below the timeout of a reverse proxy in front of Trilium. |
+
+**Responses**
+
+=== "200: the selected notifications"
+
+    *   `application/json; charset=utf-8`: [`NotificationList`](#schema-NotificationList)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `notifications`  <br>_required_ | array of [`Notification`](#schema-Notification) |
+    | `version`  <br>_required_ | `string`  <br>Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change. |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "notifications": [
+            {
+                "id": "backup",
+                "raisedAt": "2021-12-31 19:18:11.930Z",
+                "updatedAt": "2021-12-31 19:18:11.930Z",
+                "state": "pending",
+                "type": "standard",
+                "category": "general",
+                "attentionLevel": "low",
+                "producer": "etapi:evnnmvHTCgIn",
+                "tag": "backup",
+                "noteId": "evnnmvHTCgIn",
+                "title": "string",
+                "description": "string",
+                "icon": "string",
+                "link": "string",
+                "progress": 0,
+                "progressLabel": "string",
+                "actions": [
+                    {
+                        "id": "backup",
+                        "caption": "string",
+                        "icon": "bx bx-check"
+                    }
+                ],
+                "handler": "backup",
+                "sensitive": true
+            }
+        ],
+        "version": "4Zb1yNqJf0TtQk2mXw8s"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "204: the list still has the given version"
+
+    No content.
+
+=== "400: a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "429: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
+
+    **Response headers**
+
+    | Name | Description |
+    | --- | --- |
+    | `Retry-After` | `integer`  <br>an estimate of the seconds until a place can be free. Another client can take it first. |
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Raise a notification
+
+`POST /notifications` · `createNotification`
+
+Raises a notification, which syncs to every device. Its card names the token that raised it. A request with an `id` that is stored already, and without `raisedAt`, replaces that notification with a new, unread one.
+
+A request with an `id` and a `raisedAt` can be sent again after its answer was lost: while that notification is stored, the answer is 200 with it, nothing is stored and no budget is counted.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Request body** (required)
+
+*   `application/json`: [`CreateNotification`](#schema-CreateNotification)
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `id` | [`NotificationId`](#schema-NotificationId)  <br>Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated. |
+| `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
+| `description` | `string`  <br>Plain text, which can have line breaks. |
+| `icon` | `string`  <br>An icon class. By default, the icon of the category. |
+| `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
+| `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
+| `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
+| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. One of `low`, `medium`, `high`. |
+| `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `handler` | [`NotificationId`](#schema-NotificationId)  <br>The name of the handler of the actions, which a frontend script registers. |
+| `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime)  <br>When the event happened, at most an hour ahead. With it, a second request with the same id stores nothing new, also after the notification was dismissed, so the request can be sent again. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "id": "backup",
+    "title": "string",
+    "description": "string",
+    "icon": "bx bx-calendar",
+    "noteId": "evnnmvHTCgIn",
+    "link": "#root/evnnmvHTCgIn?block=xyz",
+    "tag": "backup",
+    "category": "general",
+    "type": "standard",
+    "attentionLevel": "medium",
+    "progress": 0,
+    "progressLabel": "string",
+    "actions": [
+        {
+            "id": "backup",
+            "caption": "string",
+            "icon": "bx bx-check"
+        }
+    ],
+    "handler": "backup",
+    "raisedAt": "2021-12-31 19:18:11.930Z"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "200: a notification with the given id and raisedAt is stored already; it is returned, and nothing is written"
+
+    *   `application/json; charset=utf-8`: [`Notification`](#schema-Notification)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `id` | [`NotificationId`](#schema-NotificationId) |
+    | `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
+    | `type` | `string`  <br>One of `standard`, `persistent`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
+    | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
+    | `tag` | [`NotificationId`](#schema-NotificationId) |
+    | `noteId` | [`EntityId`](#schema-EntityId) |
+    | `title` | `string` |
+    | `description` | `string` |
+    | `icon` | `string` |
+    | `link` | `string` |
+    | `progress` | `number` |
+    | `progressLabel` | `string` |
+    | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+    | `handler` | [`NotificationId`](#schema-NotificationId) |
+    | `sensitive` | `boolean`  <br>true for a notification whose text is private. |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "id": "backup",
+        "raisedAt": "2021-12-31 19:18:11.930Z",
+        "updatedAt": "2021-12-31 19:18:11.930Z",
+        "state": "pending",
+        "type": "standard",
+        "category": "general",
+        "attentionLevel": "low",
+        "producer": "etapi:evnnmvHTCgIn",
+        "tag": "backup",
+        "noteId": "evnnmvHTCgIn",
+        "title": "string",
+        "description": "string",
+        "icon": "string",
+        "link": "string",
+        "progress": 0,
+        "progressLabel": "string",
+        "actions": [
+            {
+                "id": "backup",
+                "caption": "string",
+                "icon": "bx bx-check"
+            }
+        ],
+        "handler": "backup",
+        "sensitive": true
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "201: notification raised"
+
+    *   `application/json; charset=utf-8`: [`Notification`](#schema-Notification)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `id` | [`NotificationId`](#schema-NotificationId) |
+    | `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
+    | `type` | `string`  <br>One of `standard`, `persistent`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
+    | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
+    | `tag` | [`NotificationId`](#schema-NotificationId) |
+    | `noteId` | [`EntityId`](#schema-EntityId) |
+    | `title` | `string` |
+    | `description` | `string` |
+    | `icon` | `string` |
+    | `link` | `string` |
+    | `progress` | `number` |
+    | `progressLabel` | `string` |
+    | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+    | `handler` | [`NotificationId`](#schema-NotificationId) |
+    | `sensitive` | `boolean`  <br>true for a notification whose text is private. |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "id": "backup",
+        "raisedAt": "2021-12-31 19:18:11.930Z",
+        "updatedAt": "2021-12-31 19:18:11.930Z",
+        "state": "pending",
+        "type": "standard",
+        "category": "general",
+        "attentionLevel": "low",
+        "producer": "etapi:evnnmvHTCgIn",
+        "tag": "backup",
+        "noteId": "evnnmvHTCgIn",
+        "title": "string",
+        "description": "string",
+        "icon": "string",
+        "link": "string",
+        "progress": 0,
+        "progressLabel": "string",
+        "actions": [
+            {
+                "id": "backup",
+                "caption": "string",
+                "icon": "bx bx-check"
+            }
+        ],
+        "handler": "backup",
+        "sensitive": true
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); the notification has no title, noteId or link (`NOTIFICATION_INVALID_INPUT`); its id, tag or handler starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`); its raisedAt is more than an hour ahead (`NOTIFICATION_RAISED_AHEAD`); or it is over 8 KiB (`NOTIFICATION_TOO_LARGE`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: nothing was stored: the notification, or a later one with its id, was dismissed (`NOTIFICATION_DISMISSED`); a later one with its id is stored (`NOTIFICATION_SUPERSEDED`); its category is turned off (`NOTIFICATION_CATEGORY_OFF`); the instance stores as many notifications as it takes (`NOTIFICATION_FULL`); or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "429: the token raised or changed 30 notifications in a minute (`NOTIFICATION_BUDGET`) or 500 in a day (`NOTIFICATION_DAILY_BUDGET`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Clear notifications
+
+`DELETE /notifications` · `deleteNotifications`
+
+Dismisses the selected notifications, on every device. Persistent notifications stay, as with _Clear all_ in the application: dismiss one of them by its id. The notifications of Trilium itself stay too. The request selects with `tag`, `category` and `state`, as the list does, or names every notification with `all=true`.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Query parameters**
+
+| Name | Description |
+| --- | --- |
+| `tag` | [`NotificationId`](#schema-NotificationId)  <br>select the notifications with this tag |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>select the notifications of this category |
+| `state` | [`NotificationState`](#schema-NotificationState)  <br>select the notifications in this state |
+| `all` | `boolean`  <br>select every notification. A request that marks or clears notifications needs it, or one of tag, category and state. |
+
+**Responses**
+
+=== "200: notifications cleared"
+
+    *   `application/json; charset=utf-8`: `object`
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `dismissed` | `integer`  <br>the number of dismissed notifications |
+    | `kept` | `integer`  <br>the number of selected notifications that stay, which are the persistent ones and those of Trilium itself |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "dismissed": 12,
+        "kept": 1
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: the request selects nothing and has no `all=true` (`NOTIFICATION_SELECTION_REQUIRED`), or a parameter is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Mark notifications
+
+`PATCH /notifications` · `patchNotifications`
+
+Marks every selected notification as seen or as read. The request selects with `tag`, `category` and `state`, as the list does, or names every notification with `all=true`. The notifications of Trilium itself are left as they are.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Query parameters**
+
+| Name | Description |
+| --- | --- |
+| `tag` | [`NotificationId`](#schema-NotificationId)  <br>select the notifications with this tag |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>select the notifications of this category |
+| `state` | [`NotificationState`](#schema-NotificationState)  <br>select the notifications in this state |
+| `all` | `boolean`  <br>select every notification. A request that marks or clears notifications needs it, or one of tag, category and state. |
+
+**Request body** (required)
+
+*   `application/json`: `object`
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `state`  <br>_required_ | `string`  <br>One of `seen`, `read`. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "state": "seen"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "200: notifications marked"
+
+    *   `application/json; charset=utf-8`: `object`
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `marked` | `integer`  <br>the number of selected notifications, those that were marked already included |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "marked": 3
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: the request selects nothing and has no `all=true` (`NOTIFICATION_SELECTION_REQUIRED`), or a parameter or a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Get a notification
+
+`GET /notifications/{id}` · `getNotificationById`
+
+Returns the notification with the given id
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>the id of the notification. No notification has the id `.` or `..`, which a client would resolve as steps of the path. |
+
+**Responses**
+
+=== "200: notification response"
+
+    *   `application/json; charset=utf-8`: [`Notification`](#schema-Notification)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `id` | [`NotificationId`](#schema-NotificationId) |
+    | `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
+    | `type` | `string`  <br>One of `standard`, `persistent`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
+    | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
+    | `tag` | [`NotificationId`](#schema-NotificationId) |
+    | `noteId` | [`EntityId`](#schema-EntityId) |
+    | `title` | `string` |
+    | `description` | `string` |
+    | `icon` | `string` |
+    | `link` | `string` |
+    | `progress` | `number` |
+    | `progressLabel` | `string` |
+    | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+    | `handler` | [`NotificationId`](#schema-NotificationId) |
+    | `sensitive` | `boolean`  <br>true for a notification whose text is private. |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "id": "backup",
+        "raisedAt": "2021-12-31 19:18:11.930Z",
+        "updatedAt": "2021-12-31 19:18:11.930Z",
+        "state": "pending",
+        "type": "standard",
+        "category": "general",
+        "attentionLevel": "low",
+        "producer": "etapi:evnnmvHTCgIn",
+        "tag": "backup",
+        "noteId": "evnnmvHTCgIn",
+        "title": "string",
+        "description": "string",
+        "icon": "string",
+        "link": "string",
+        "progress": 0,
+        "progressLabel": "string",
+        "actions": [
+            {
+                "id": "backup",
+                "caption": "string",
+                "icon": "bx bx-check"
+            }
+        ],
+        "handler": "backup",
+        "sensitive": true
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "404: no notification has the given id (`NOTIFICATION_NOT_FOUND`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Dismiss a notification
+
+`DELETE /notifications/{id}` · `deleteNotificationById`
+
+Dismisses the notification with the given id, on every device. A persistent notification is dismissed too. A notification of Trilium itself is not.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>the id of the notification. No notification has the id `.` or `..`, which a client would resolve as steps of the path. |
+
+**Responses**
+
+=== "204: notification dismissed, or no notification had the given id"
+
+    No content.
+
+=== "400: the id starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Update a notification
+
+`PATCH /notifications/{id}` · `patchNotificationById`
+
+Changes the text, the icon, the progress and the buttons of a notification, marks it as seen or read, or both. A change of the text shows no new toast and keeps the state. Every other field needs a new raise.
+
+The text can be changed only by the token that raised the notification. A notification of Trilium itself, whose id starts with `trilium:`, can be read and cannot be changed, marked or dismissed.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>the id of the notification. No notification has the id `.` or `..`, which a client would resolve as steps of the path. |
+
+**Request body** (required)
+
+*   `application/json`: [`PatchNotification`](#schema-PatchNotification)
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `title` | `string`  <br>An empty text clears the title. |
+| `description` | `string`  <br>An empty text clears the description. |
+| `icon` | `string` |
+| `progress` | `number` |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `state` | `string`  <br>One of `seen`, `read`. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "title": "string",
+    "description": "string",
+    "icon": "string",
+    "progress": 0,
+    "progressLabel": "string",
+    "actions": [
+        {
+            "id": "backup",
+            "caption": "string",
+            "icon": "bx bx-check"
+        }
+    ],
+    "state": "seen"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "200: notification updated"
+
+    *   `application/json; charset=utf-8`: [`Notification`](#schema-Notification)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `id` | [`NotificationId`](#schema-NotificationId) |
+    | `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
+    | `type` | `string`  <br>One of `standard`, `persistent`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
+    | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
+    | `tag` | [`NotificationId`](#schema-NotificationId) |
+    | `noteId` | [`EntityId`](#schema-EntityId) |
+    | `title` | `string` |
+    | `description` | `string` |
+    | `icon` | `string` |
+    | `link` | `string` |
+    | `progress` | `number` |
+    | `progressLabel` | `string` |
+    | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+    | `handler` | [`NotificationId`](#schema-NotificationId) |
+    | `sensitive` | `boolean`  <br>true for a notification whose text is private. |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "id": "backup",
+        "raisedAt": "2021-12-31 19:18:11.930Z",
+        "updatedAt": "2021-12-31 19:18:11.930Z",
+        "state": "pending",
+        "type": "standard",
+        "category": "general",
+        "attentionLevel": "low",
+        "producer": "etapi:evnnmvHTCgIn",
+        "tag": "backup",
+        "noteId": "evnnmvHTCgIn",
+        "title": "string",
+        "description": "string",
+        "icon": "string",
+        "link": "string",
+        "progress": 0,
+        "progressLabel": "string",
+        "actions": [
+            {
+                "id": "backup",
+                "caption": "string",
+                "icon": "bx bx-check"
+            }
+        ],
+        "handler": "backup",
+        "sensitive": true
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: the id starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "404: no notification has the given id (`NOTIFICATION_NOT_FOUND`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: the request changes the text of a notification that another producer raised (`NOTIFICATION_NOT_OWNER`), or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "429: the token raised or changed too many notifications (`NOTIFICATION_BUDGET`, `NOTIFICATION_DAILY_BUDGET`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Show a transient notification
+
+`PUT /transient-notifications/{id}` · `putTransientNotification`
+
+Shows a transient notification, or replaces the one with the given id. A transient notification shows the progress of an operation at the top of the list, without a toast. It is never stored, shows only in the windows of the instance that received the request, and ends a minute after its last `PUT`. Send it again every 20 to 30 seconds while the operation runs.
+
+Only the token that showed a transient notification can replace or end it.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>an id of the caller's choice, other than `.` and `..` |
+
+**Request body** (required)
+
+*   `application/json`: [`TransientNotification`](#schema-TransientNotification)
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
+| `description` | `string`  <br>Plain text, which can have line breaks. |
+| `icon` | `string`  <br>An icon class. |
+| `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the operation works on. A click opens it. The note must exist. |
+| `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `handler` | [`NotificationId`](#schema-NotificationId)  <br>The name of the handler of the actions, which a frontend script registers. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "title": "string",
+    "description": "string",
+    "icon": "bx bx-import",
+    "noteId": "evnnmvHTCgIn",
+    "progress": 0,
+    "progressLabel": "40 of 100",
+    "actions": [
+        {
+            "id": "backup",
+            "caption": "string",
+            "icon": "bx bx-check"
+        }
+    ],
+    "handler": "backup"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "204: transient notification shown"
+
+    No content.
+
+=== "400: a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); the notification has no title or noteId, or the id is not valid (`NOTIFICATION_INVALID_INPUT`); its id or handler starts with `trilium:` (`NOTIFICATION_RESERVED_NAME`); or it is over 2 KiB (`NOTIFICATION_TOO_LARGE`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: another token, a script or Trilium itself shows a transient notification with the given id (`NOTIFICATION_NOT_OWNER`); or the token shows 10 transient notifications, or the instance shows as many as it takes (`NOTIFICATION_TRANSIENT_LIMIT`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### End a transient notification
+
+`DELETE /transient-notifications/{id}` · `deleteTransientNotification`
+
+Ends the transient notification with the given id, which the token showed.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>an id of the caller's choice, other than `.` and `..` |
+
+**Responses**
+
+=== "204: transient notification ended, or none had the given id"
+
+    No content.
+
+=== "409: another token, a script or Trilium itself shows the transient notification with the given id (`NOTIFICATION_NOT_OWNER`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
 ## <span class="tn-icon bx bx-key"></span> Tokens
 
 Obtaining and revoking ETAPI tokens with the password.
@@ -3886,3 +5349,115 @@ Instance and database metrics, as served by GET /etapi/metrics?format=json
 | `statistics.lastModified` | `string \| null` |
 | `statistics.databaseSizeBytes` | `integer \| null` |
 | `timestamp` | `string` |
+
+### <a id="schema-NotificationId"></a>`NotificationId`
+
+Type: `string`
+
+Matches `^[A-Za-z0-9_.:-]{1,100}$`.
+
+Example: `backup`
+
+### <a id="schema-NotificationCategory"></a>`NotificationCategory`
+
+Type: `string`
+
+One of `general`, `reminder`, `security`, `softwareUpdate`.
+
+### <a id="schema-NotificationState"></a>`NotificationState`
+
+Type: `string`
+
+One of `pending`, `seen`, `read`.
+
+### <a id="schema-NotificationAction"></a>`NotificationAction`
+
+A button of a notification. It shows only where a frontend script registered the handler of the notification.
+
+| Property | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
+| `caption`  <br>_required_ | `string` |
+| `icon` | `string` |
+
+### <a id="schema-CreateNotification"></a>`CreateNotification`
+
+A notification needs a title, a noteId or a link.
+
+| Property | Description |
+| --- | --- |
+| `id` | [`NotificationId`](#schema-NotificationId)  <br>Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated. |
+| `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
+| `description` | `string`  <br>Plain text, which can have line breaks. |
+| `icon` | `string`  <br>An icon class. By default, the icon of the category. |
+| `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
+| `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
+| `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
+| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. One of `low`, `medium`, `high`. |
+| `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `handler` | [`NotificationId`](#schema-NotificationId)  <br>The name of the handler of the actions, which a frontend script registers. |
+| `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime)  <br>When the event happened, at most an hour ahead. With it, a second request with the same id stores nothing new, also after the notification was dismissed, so the request can be sent again. |
+
+### <a id="schema-Notification"></a>`Notification`
+
+A stored notification. The text of a notification about a protected note is private: ETAPI does not return it, and marks the notification as sensitive.
+
+| Property | Description |
+| --- | --- |
+| `id` | [`NotificationId`](#schema-NotificationId) |
+| `raisedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+| `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
+| `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
+| `type` | `string`  <br>One of `standard`, `persistent`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
+| `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
+| `tag` | [`NotificationId`](#schema-NotificationId) |
+| `noteId` | [`EntityId`](#schema-EntityId) |
+| `title` | `string` |
+| `description` | `string` |
+| `icon` | `string` |
+| `link` | `string` |
+| `progress` | `number` |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `handler` | [`NotificationId`](#schema-NotificationId) |
+| `sensitive` | `boolean`  <br>true for a notification whose text is private. |
+
+### <a id="schema-PatchNotification"></a>`PatchNotification`
+
+| Property | Description |
+| --- | --- |
+| `title` | `string`  <br>An empty text clears the title. |
+| `description` | `string`  <br>An empty text clears the description. |
+| `icon` | `string` |
+| `progress` | `number` |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `state` | `string`  <br>One of `seen`, `read`. |
+
+### <a id="schema-NotificationList"></a>`NotificationList`
+
+| Property | Description |
+| --- | --- |
+| `notifications`  <br>_required_ | array of [`Notification`](#schema-Notification) |
+| `version`  <br>_required_ | `string`  <br>Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change. |
+
+### <a id="schema-TransientNotification"></a>`TransientNotification`
+
+A transient notification needs a title or a noteId. It holds 2 KiB at most.
+
+| Property | Description |
+| --- | --- |
+| `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
+| `description` | `string`  <br>Plain text, which can have line breaks. |
+| `icon` | `string`  <br>An icon class. |
+| `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the operation works on. A click opens it. The note must exist. |
+| `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
+| `progressLabel` | `string` |
+| `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
+| `handler` | [`NotificationId`](#schema-NotificationId)  <br>The name of the handler of the actions, which a frontend script registers. |

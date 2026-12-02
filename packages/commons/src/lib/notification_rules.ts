@@ -10,10 +10,13 @@ import {
     type NotificationAction,
     type NotificationContent,
     type NotificationErrorCode,
+    type NotificationFilter,
     TRANSIENT_NOTIFICATION_MAX_BYTES,
     TRANSIENT_NOTIFICATION_SCOPES,
     type TransientNotification,
-    type TransientNotificationScope
+    type TransientNotificationInput,
+    type TransientNotificationScope,
+    type TriliumNotification
 } from "./notifications.js";
 import { isValidEntityId } from "./utils.js";
 
@@ -47,7 +50,7 @@ export interface CheckedTransientInput {
 /** What a backend or a window keeps of a transient notification, and makes its view from. */
 export interface HeldTransientNotification {
     id: string;
-    /** The name of a built-in producer, `script:<noteId>` or `client`. */
+    /** The `producer` of `TransientNotification`. */
     producer: string;
     /** When it was created, in UTC. */
     createdAt: string;
@@ -56,6 +59,24 @@ export interface HeldTransientNotification {
     privateText: PrivateText;
     isSensitive: boolean;
 }
+
+/** Checks the value of one field that a caller passes. */
+export type FieldCheck = (value: unknown) => boolean;
+
+/** The check of each field that a caller passes for a transient notification. */
+export const TRANSIENT_NOTIFICATION_CHECKS: Record<keyof TransientNotificationInput, FieldCheck> = {
+    title: isLineText,
+    description: isText,
+    protectedTitle: isLineText,
+    protectedDescription: isText,
+    icon: isIcon,
+    noteId: isNoteId,
+    progress: isProgress,
+    progressLabel: isLineText,
+    actions: isActionList,
+    handler: isToken,
+    sensitive: isBoolean
+};
 
 /**
  * Checks what a caller passes for a transient notification: the fields of a raise that it takes,
@@ -68,20 +89,14 @@ export function checkTransientInput(
     input: unknown,
     isBuiltIn: boolean
 ): CheckedTransientInput | NotificationErrorCode {
-    if (!isPlainObject(input)) {
+    if (!isPlainObject(input) || !hasValidFields(input, TRANSIENT_NOTIFICATION_CHECKS)) {
         return "invalid-input";
     }
 
-    const { title, description, protectedTitle, protectedDescription, icon, noteId } = input;
-    const { progress, progressLabel, actions, handler, sensitive } = input;
-    if (!isOptional(title, isLineText) || !isOptional(description, isText)
-        || !isOptional(protectedTitle, isLineText) || !isOptional(protectedDescription, isText)
-        || !isOptional(icon, isIcon) || !isOptional(noteId, isNoteId)
-        || !isOptional(progress, isProgress) || !isOptional(progressLabel, isLineText)
-        || !isOptional(actions, isActionList) || !isOptional(handler, isToken)
-        || !isOptional(sensitive, isBoolean)) {
-        return "invalid-input";
-    }
+    const { title, description, protectedTitle, protectedDescription, icon, noteId } =
+        input as TransientNotificationInput;
+    const { progress, progressLabel, actions, handler, sensitive } =
+        input as TransientNotificationInput;
     if (!isBuiltIn && isReservedName(handler)) {
         return "reserved-name";
     }
@@ -227,6 +242,24 @@ export function isToken(value: unknown): value is string {
     return typeof value === "string" && TOKEN.test(value);
 }
 
+/**
+ * Whether a value is an ID that a raise takes: a token that a client sends unchanged in a URL path.
+ * A client resolves `.` and `..` as steps of the path before it sends a request.
+ */
+export function isPathSafeId(value: unknown): value is string {
+    return isToken(value) && value !== "." && value !== "..";
+}
+
+/** Whether a notification matches each field that the filter gives. */
+export function matchesNotificationFilter(
+    notification: Pick<TriliumNotification, "tag" | "category" | "state">,
+    filter: NotificationFilter
+) {
+    return (filter.tag === undefined || notification.tag === filter.tag)
+        && (filter.category === undefined || notification.category === filter.category)
+        && (filter.state === undefined || notification.state === filter.state);
+}
+
 export function isNoteId(value: unknown): value is string {
     return typeof value === "string" && isValidEntityId(value);
 }
@@ -249,6 +282,15 @@ export function isProgress(value: unknown): value is number {
 
 export function isActionList(value: unknown): value is NotificationAction[] {
     return Array.isArray(value) && value.length <= MAX_ACTIONS && value.every(isAction);
+}
+
+/** Whether each field of the table that the object gives passes the check of the table. */
+export function hasValidFields(
+    object: Record<string, unknown>,
+    checks: Record<string, FieldCheck>
+) {
+    return Object.entries(checks).every(([ field, check ]) =>
+        object[field] === undefined || check(object[field]));
 }
 
 function isAction(value: unknown): value is NotificationAction {

@@ -40,6 +40,11 @@ api.notifications.registerActionHandler("tasks:reminder", async ({ action, notif
   start, give its note `#run=frontendStartup` and `#run=mobileStartup`.
 - **Name it after the script, not after one notification.** One handler serves every notification
   that names it: tell them apart by `notification.id`, `notification.tag` or `action.id`.
+- **Check the producer before acting.** Any producer can name a handler that does not start with
+  `trilium:`: another script, a page, or a program outside Trilium through ETAPI, with a title, a
+  `noteId` and action IDs of its choice. A handler that changes notes acts only for the producers
+  it expects, such as `script:<noteId>` of the script that raises its notifications, and ignores
+  the rest.
 
 ## What the handler receives
 
@@ -101,9 +106,9 @@ notificationStore.registerActionHandler("trilium:reminders", handleReminderActio
 
 ## Buttons on a backend notification
 
-A backend script, or core, raises the notification with `actions` and `handler`, and the client
-registers the handler: a frontend script, or the store for a built-in one. On a device where no
-window registered it, the buttons stay hidden.
+A backend script, core or an ETAPI client raises the notification with `actions` and `handler`,
+and the client registers the handler: a frontend script, or the store for a built-in one. On a
+device where no window registered it, the buttons stay hidden.
 
 ## Sensitive notifications
 

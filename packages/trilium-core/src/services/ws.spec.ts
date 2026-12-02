@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
 import { initMessaging } from "./messaging/index.js";
+import { getNotificationService } from "./notifications/index.js";
 import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
@@ -296,6 +297,24 @@ describe("ws service (real DB)", () => {
         ).not.toThrow();
         // The message is still sent despite the per-entity error.
         expect(sentAll.length).toBe(before + 1);
+    });
+
+    it("tells the notification service of a transaction with entity changes", () => {
+        const notifyChanged = vi.spyOn(getNotificationService(), "notifyChanged");
+        const ids = [ insertEntityChange("notifications", "wsSyncedNotification"), ecIds[0] ];
+        cls.init(() => {
+            cls.set("entityChangeIds", ids);
+            ws.sendTransactionEntityChangesToAllClients();
+        });
+        expect(notifyChanged).toHaveBeenCalledOnce();
+
+        cls.init(() => ws.sendTransactionEntityChangesToAllClients());
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        cls.init(() => {
+            cls.set("entityChangeIds", ids);
+            ws.sendTransactionEntityChangesToAllClients();
+        });
+        expect(notifyChanged).toHaveBeenCalledOnce();
     });
 
     it("does not send when the entity changes query yields no rows", () => {

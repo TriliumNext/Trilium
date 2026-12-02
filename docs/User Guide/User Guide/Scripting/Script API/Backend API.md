@@ -237,7 +237,7 @@ The `api` global available inside **backend** script notes (`application/javascr
         </tr>
         <tr>
             <td><code>notifications</code></td>
-            <td><p><a href="#type-NotificationApi"><code>NotificationApi</code></a><br>The notifications of the bell: raise, change and dismiss them, and show transient notifications of an operation, with the script's note as their source. Each call works at once, inside the script's transaction. A script raises at most 30 notifications a minute and 500 a day, updates included. The handlers of actions run in the frontend only. A custom request handler that raises notifications lets whoever can reach its URL put text into the bell and into the channels that forward notifications.</p></td>
+            <td><p><a href="#type-NotificationApi"><code>NotificationApi</code></a><br>Notifications: raise, change and dismiss them, and show transient notifications of an operation, with the script's note as their source. Each call works at once, inside the script's transaction. A script raises at most 30 notifications a minute and 500 a day, updates included. The handlers of actions run in the frontend only. A custom request handler that raises notifications lets whoever can reach its URL put text into the bell and into the channels that forward notifications.</p></td>
         </tr>
         <tr>
             <td><code>secrets</code></td>
@@ -1612,7 +1612,8 @@ A stored notification, as `api.notifications` gives it.
 | `type` | `"standard" \| "persistent"`  <br>`standard` by default. A `persistent` notification leaves only when its handler dismisses it, or when the user confirms "Dismiss anyway". |
 | `attentionLevel` | `"low" \| "medium" \| "high"`  <br>`medium` by default. A fresh `medium` or `high` notification shows a toast and plays a sound; the toast of a `high` one stays until it is closed. A `low` one only counts in the bell. |
 | `state` | `"pending" \| "seen" \| "read"` |
-| `producer` | `string`  <br>What raised the notification: a built-in feature, `script:<noteId>` or `client`. |
+| `producer` | `string`  <br>What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. |
+| `etapiTokenName`  <br>_optional_ | `string`  <br>The current name of the ETAPI token that raised the notification, if known. |
 
 ### <a id="type-NotificationPatch"></a>`NotificationPatch`
 

@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
     type CheckedTransientInput, checkTransientInput, compactContent, copyAction,
-    type HeldTransientNotification, isActionList, isIcon, isLineText, isNoteId, isProgress,
-    isReservedName, isText, isToken, makeTextPrivate, MAX_ACTIONS, readTransientScope,
-    splitTransientText, toPrivateText, toTransientView
+    type HeldTransientNotification, isActionList, isIcon, isLineText, isNoteId, isPathSafeId,
+    isProgress, isReservedName, isText, isToken, makeTextPrivate, matchesNotificationFilter,
+    MAX_ACTIONS, readTransientScope, splitTransientText, toPrivateText, toTransientView,
+    TRANSIENT_NOTIFICATION_CHECKS
 } from "./notification_rules.js";
-import { TRANSIENT_NOTIFICATION_MAX_BYTES } from "./notifications.js";
+import {
+    TRANSIENT_NOTIFICATION_MAX_BYTES, type TransientNotificationInput
+} from "./notifications.js";
 
 const BELL = String.fromCharCode(7);
 /** A control character of the C1 block, which no text takes. */
@@ -54,6 +57,34 @@ describe("the checks of fields", () => {
         expect(isReservedName("trilium:keyring")).toBe(true);
         expect([ "spec:trilium:x", "Trilium:x", "", undefined, null ].some(isReservedName))
             .toBe(false);
+    });
+
+    it("take an ID that a path carries as it is, which neither . nor .. is", () => {
+        for (const id of [ "...", ".a", "a.", "a", "spec:a_b.c-1", "a".repeat(100) ]) {
+            expect(isPathSafeId(id), id).toBe(true);
+        }
+        for (const id of [ ".", "..", "a b", "", "a".repeat(101), 5, null ]) {
+            expect(isPathSafeId(id), String(id)).toBe(false);
+        }
+    });
+});
+
+describe("matchesNotificationFilter", () => {
+    it("matches each field that the filter gives, and everything for an empty filter", () => {
+        const notification = { tag: "spec:tag", category: "reminder", state: "seen" } as const;
+        expect(matchesNotificationFilter(notification, {})).toBe(true);
+        expect(matchesNotificationFilter(notification, { tag: "spec:tag" })).toBe(true);
+        expect(matchesNotificationFilter(notification, { tag: "spec:other" })).toBe(false);
+        expect(matchesNotificationFilter(notification, { category: "reminder" })).toBe(true);
+        expect(matchesNotificationFilter(notification, { category: "general" })).toBe(false);
+        expect(matchesNotificationFilter(notification, { state: "seen" })).toBe(true);
+        expect(matchesNotificationFilter(notification, { state: "pending" })).toBe(false);
+        expect(matchesNotificationFilter(notification,
+            { tag: "spec:tag", category: "reminder", state: "seen" })).toBe(true);
+        expect(matchesNotificationFilter(notification,
+            { tag: "spec:tag", category: "reminder", state: "read" })).toBe(false);
+        expect(matchesNotificationFilter({ category: "general", state: "pending" },
+            { tag: "spec:tag" })).toBe(false);
     });
 });
 
@@ -174,6 +205,32 @@ describe("checkTransientInput", () => {
         const half = Math.floor(room / 2);
         expect(withDescription(E_ACUTE.repeat(half))).toMatchObject({ noteId: null });
         expect(withDescription(E_ACUTE.repeat(half + 1))).toBe("too-large");
+    });
+
+    it("checks each field by the table of transient checks", () => {
+        /** A value that the check of each field takes, and one that it refuses. */
+        const samples: Record<keyof TransientNotificationInput, [ unknown, unknown ]> = {
+            title: [ "Title", "a\nb" ],
+            description: [ "a\nb", "a\tb" ],
+            protectedTitle: [ "Title", "a\nb" ],
+            protectedDescription: [ "a\nb", "a\tb" ],
+            icon: [ "bx bx-bell", "bx\"" ],
+            noteId: [ "abcd1234", "ab cd" ],
+            progress: [ 0.5, 1.5 ],
+            progressLabel: [ "Half", "a\nb" ],
+            actions: [ [ { id: "a", caption: "A" } ], [ { caption: "A" } ] ],
+            handler: [ "spec:handler", "a b" ],
+            sensitive: [ true, "yes" ]
+        };
+        for (const [ field, [ good, bad ] ] of Object.entries(samples)) {
+            const check = TRANSIENT_NOTIFICATION_CHECKS[field as keyof TransientNotificationInput];
+            expect(check(good), field).toBe(true);
+            expect(check(bad), field).toBe(false);
+            expect(checkTransientInput({ title: "t", [field]: bad }, false), field)
+                .toBe("invalid-input");
+        }
+        expect(Object.keys(TRANSIENT_NOTIFICATION_CHECKS).sort())
+            .toEqual(Object.keys(samples).sort());
     });
 });
 

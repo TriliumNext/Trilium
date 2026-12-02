@@ -1,10 +1,13 @@
-import type { NotificationMarkKind } from "@triliumnext/commons";
+import type {
+    NotificationFilter, NotificationInput, NotificationMarkKind
+} from "@triliumnext/commons";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { hashedBlobId } from "../utils/index.js";
 import {
     AHEAD_TOLERANCE_MS,
     checkChannelRecordRow,
+    checkFilter,
     checkInput,
     checkMarkRow,
     checkNotificationRow,
@@ -35,6 +38,9 @@ import {
     isDatedAhead,
     isNotificationEntityName,
     isNotificationId,
+    NOTIFICATION_FILTER_CHECKS,
+    NOTIFICATION_INPUT_CHECKS,
+    NOTIFICATION_PATCH_CHECKS,
     NotificationError,
     parseChannelRecord,
     parseContent,
@@ -368,6 +374,12 @@ describe("checkNotificationRow", () => {
         expect(checkNotificationRow(notificationRow({
             noteId: "abcd", content: JSON.stringify({ v: 1, title: "No link" })
         }))).toBeNull();
+        // A raise refuses these IDs, and a row that has one stays valid.
+        for (const id of [ ".", ".." ]) {
+            expect(checkNotificationRow(notificationRow({
+                id, notificationId: getNotificationId(id, NOW)
+            })), id).toBeNull();
+        }
     });
 
     it("refuses what is not a row, and a row with other columns", () => {
@@ -694,6 +706,8 @@ describe("checkInput", () => {
             "invalid-input" ],
         [ "an ID with a space", { title: "t", id: "a b" }, "invalid-input" ],
         [ "an ID of 101 characters", { title: "t", id: "a".repeat(101) }, "invalid-input" ],
+        [ "the ID .", { title: "t", id: "." }, "invalid-input" ],
+        [ "the ID ..", { title: "t", id: ".." }, "invalid-input" ],
         [ "an unknown category", { title: "t", category: "other" }, "invalid-input" ],
         [ "an icon with a quote", { title: "t", icon: "bx\"" }, "invalid-input" ],
         [ "an address as link", { title: "t", link: "https://example.com" }, "invalid-input" ],
@@ -725,6 +739,84 @@ describe("checkInput", () => {
         expect(codeOf({ title: "t", id: "trilium:x", tag: "trilium:y", handler: "trilium:z" },
             true)).toBeNull();
     });
+
+    it("refuses the IDs that a path cannot carry from every producer", () => {
+        for (const id of [ ".", ".." ]) {
+            expect(codeOf({ title: "t", id }, true), id).toBe("invalid-input");
+        }
+        expect(check({ title: "t", id: "..." }).id).toBe("...");
+    });
+});
+
+describe("the tables of field checks", () => {
+    /** A value that the check of each field takes, and one that it refuses. */
+    const INPUT_SAMPLES: Record<keyof NotificationInput, [ unknown, unknown ]> = {
+        id: [ "spec:a", "." ],
+        title: [ "Title", "a\nb" ],
+        description: [ "a\nb", "a\tb" ],
+        protectedTitle: [ "Title", "a\nb" ],
+        protectedDescription: [ "a\nb", "a\tb" ],
+        icon: [ "bx bx-bell", "bx\"" ],
+        noteId: [ "abcd1234", "ab.cd" ],
+        link: [ "#root/abcd1234", "https://example.com" ],
+        tag: [ "spec:tag", "a b" ],
+        category: [ "reminder", "other" ],
+        type: [ "persistent", "transient" ],
+        attentionLevel: [ "high", "urgent" ],
+        progress: [ 0.5, 1.5 ],
+        progressLabel: [ "Half", "a\nb" ],
+        actions: [ [ { id: "a", caption: "A" } ], [ { caption: "A" } ] ],
+        handler: [ "spec:handler", "a b" ],
+        raisedAt: [ AT, "2026-11-27T12:00:00.000Z" ],
+        sensitive: [ true, "yes" ]
+    };
+    const FILTER_SAMPLES: Record<keyof NotificationFilter, [ unknown, unknown ]> = {
+        tag: [ "spec:tag", [ "a", "b" ] ],
+        category: [ "security", "other" ],
+        state: [ "pending", "unread" ]
+    };
+
+    it("check each field of an input, of a patch and of a filter", () => {
+        for (const [ field, [ good, bad ] ] of Object.entries(INPUT_SAMPLES)) {
+            const check = NOTIFICATION_INPUT_CHECKS[field as keyof NotificationInput];
+            expect(check(good), field).toBe(true);
+            expect(check(bad), field).toBe(false);
+        }
+        expect(Object.keys(NOTIFICATION_INPUT_CHECKS).sort())
+            .toEqual(Object.keys(INPUT_SAMPLES).sort());
+
+        // A patch checks its fields as a raise does.
+        expect(Object.keys(NOTIFICATION_PATCH_CHECKS).sort()).toEqual([
+            "actions", "description", "icon", "progress", "progressLabel", "protectedDescription",
+            "protectedTitle", "sensitive", "title"
+        ]);
+        for (const [ field, check ] of Object.entries(NOTIFICATION_PATCH_CHECKS)) {
+            expect(check, field).toBe(NOTIFICATION_INPUT_CHECKS[field as keyof NotificationInput]);
+        }
+
+        for (const [ field, [ good, bad ] ] of Object.entries(FILTER_SAMPLES)) {
+            const check = NOTIFICATION_FILTER_CHECKS[field as keyof NotificationFilter];
+            expect(check(good), field).toBe(true);
+            expect(check(bad), field).toBe(false);
+        }
+        expect(Object.keys(NOTIFICATION_FILTER_CHECKS).sort())
+            .toEqual(Object.keys(FILTER_SAMPLES).sort());
+    });
+});
+
+describe("checkFilter", () => {
+    it("keeps the fields of a filter that are given, and an empty filter selects all", () => {
+        expect(checkFilter(undefined)).toEqual({});
+        expect(checkFilter({})).toEqual({});
+        expect(checkFilter({ tag: "spec:tag", category: "reminder", state: "read", other: 1 }))
+            .toEqual({ tag: "spec:tag", category: "reminder", state: "read" });
+        expect(checkFilter({ state: "pending", tag: undefined })).toEqual({ state: "pending" });
+
+        for (const filter of [ null, [], "spec:tag", { tag: "a b" }, { tag: [ "a", "b" ] },
+            { category: "other" }, { state: "unread" }, { state: 1 } ]) {
+            expect(() => checkFilter(filter), JSON.stringify(filter)).toThrow(NotificationError);
+        }
+    });
 });
 
 describe("checkPatch", () => {
@@ -747,6 +839,9 @@ describe("checkRefs", () => {
             [ { id: "a b", raisedAt: AT } ], [ { id: "a", raisedAt: NOW } ], [ "a" ] ]) {
             expect(() => checkRefs(refs)).toThrow(NotificationError);
         }
+        // The rows that exist keep the wider rule of IDs.
+        expect(checkRefs([ { id: ".", raisedAt: AT }, { id: "..", raisedAt: AT } ]))
+            .toEqual([ { id: ".", raisedAtMs: NOW }, { id: "..", raisedAtMs: NOW } ]);
     });
 });
 

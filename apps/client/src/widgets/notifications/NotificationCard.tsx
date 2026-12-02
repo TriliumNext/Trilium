@@ -1,7 +1,9 @@
 import "./NotificationCard.css";
 
 import type { TransientNotification, TriliumNotification } from "@triliumnext/commons";
-import { isBuiltInNotificationProducer } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    isBuiltInNotificationProducer, isEtapiNotificationProducer
+} from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
 import type { ComponentChild, ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
@@ -230,7 +232,7 @@ function NotificationInfo({ notification }: { notification: ShownNotification })
         );
     }
     if (!isBuiltInNotificationProducer(notification.producer)) {
-        parts.push(<NotificationSource producer={notification.producer} />);
+        parts.push(<NotificationSource notification={notification} />);
     }
     if (parts.length === 0) {
         return null;
@@ -239,23 +241,35 @@ function NotificationInfo({ notification }: { notification: ShownNotification })
     return <div className="notification-card-info">{joinElements(parts, " • ")}</div>;
 }
 
-/** Names what raised a notification that is not built in: a script note, or a client. */
-function NotificationSource({ producer }: { producer: string }) {
-    return (
-        <span className="notification-card-source">
-            {producer.startsWith(SCRIPT_PRODUCER_PREFIX)
-                ? <Trans
-                    i18nKey="notifications.source-script"
-                    components={{
-                        script: <NoteLink
-                            notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
-                            noPreview
-                        /> as React.ReactElement
-                    }}
-                />
-                : t("notifications.source-client")}
-        </span>
-    );
+/** Names what raised a notification that is not built in: a script note, a token, or a client. */
+function NotificationSource({ notification }: { notification: ShownNotification }) {
+    return <span className="notification-card-source">{renderSource(notification)}</span>;
+}
+
+function renderSource(notification: ShownNotification): ComponentChild {
+    const { producer } = notification;
+    if (producer.startsWith(SCRIPT_PRODUCER_PREFIX)) {
+        return (
+            <Trans
+                i18nKey="notifications.source-script"
+                components={{
+                    script: <NoteLink
+                        notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
+                        noPreview
+                    /> as React.ReactElement
+                }}
+            />
+        );
+    }
+    if (!isEtapiNotificationProducer(producer)) {
+        return t("notifications.source-client");
+    }
+
+    // Only the name gets its bidi controls marked: a translation can contain its own.
+    const name = notification.etapiTokenName;
+    return name
+        ? t("notifications.source-etapi", { name: markBidiControls(name) })
+        : t("notifications.source-etapi-unnamed");
 }
 
 /** The dot of an unread notification: a check on hover, focus or press, which marks it read. */

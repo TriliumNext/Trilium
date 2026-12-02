@@ -2,10 +2,12 @@ import type { NotificationRow, WebSocketMessage } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
+import BEtapiToken from "../../becca/entities/betapi_token.js";
 import BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
 import * as cls from "../context.js";
 import { addDeviceRecordEntries, readDeviceRecord } from "../device_records.js";
+import entityChangesService from "../entity_changes.js";
 import { getLog } from "../log.js";
 import noteService from "../notes.js";
 import optionService from "../options.js";
@@ -13,7 +15,7 @@ import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService, { getLastSyncedBatchTime } from "../sync_update.js";
 import TaskContext from "../task_context.js";
-import { randomString } from "../utils/index.js";
+import { newEntityId, randomString } from "../utils/index.js";
 import { getNotificationService, raiseWrongCodeNotice } from "./index.js";
 import { formatUtcDateTime, getMarkId, getNotificationId, NotificationError } from "./model.js";
 import {
@@ -23,6 +25,8 @@ import {
     sealPrivateText
 } from "./protected_text.js";
 import NotificationService, {
+    type CreateOptions,
+    isEtapiTokenId,
     type NotificationProducer,
     type NotificationStore,
     RaiseBudgets
@@ -43,6 +47,8 @@ const FRONTEND_SCRIPT: NotificationProducer = {
 };
 const SCRIPT: NotificationProducer = { kind: "script", noteId: "spec0script" };
 const BUILT_IN: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
+const ETAPI_A: NotificationProducer = { kind: "etapi", tokenId: "specTokenAaa" };
+const ETAPI_B: NotificationProducer = { kind: "etapi", tokenId: "specTokenBbb" };
 const TABLES = [
     "notifications", "notification_marks", "notification_private_texts",
     "notification_channel_records"
@@ -414,6 +420,49 @@ describe("transient notifications", () => {
         vi.advanceTimersByTime(MINUTE);
         expect(service.getPage().transients?.map(({ id }) => id)).toEqual([ "spec-script" ]);
         expect(codeOf(() => service.dismissTransient("spec-script", token))).toBe("not-owner");
+    });
+
+    it("of an ETAPI request end a minute after their last change", () => {
+        const owner = service.putTransient("spec-etapi", { title: "Backup" }, ETAPI_A);
+        service.putTransient("spec-none", { title: "Without a token" }, { kind: "etapi" });
+        service.putTransient("spec-script", { title: "Script" }, SCRIPT);
+
+        vi.advanceTimersByTime(40 * SECOND);
+        service.putTransient("spec-etapi", { title: "Backup", progress: 0.5 }, ETAPI_A, owner);
+        vi.advanceTimersByTime(20 * SECOND);
+        expect(service.getPage().transients?.map(({ id }) => id))
+            .toEqual([ "spec-etapi", "spec-script" ]);
+        vi.advanceTimersByTime(40 * SECOND);
+        expect(service.getPage().transients?.map(({ id }) => id)).toEqual([ "spec-script" ]);
+    });
+
+    it("of an ETAPI token give the current name of the token", () => {
+        const token = cls.init(() =>
+            new BEtapiToken({ name: "Photo import", tokenHash: "spec-hash" }).save());
+        const tokenId = token.etapiTokenId ?? "";
+        const owner = service.putTransient("spec-named", { title: "Import" },
+            { kind: "etapi", tokenId });
+        service.putTransient("spec-unknown", { title: "Import" }, ETAPI_A);
+        service.putTransient("spec-none", { title: "Import" }, { kind: "etapi" });
+        expect(service.getPage().transients?.map(({ producer, etapiTokenName }) =>
+            [ producer, etapiTokenName ])).toEqual([
+            [ `etapi:${tokenId}`, "Photo import" ], [ "etapi:specTokenAaa", undefined ],
+            [ "etapi", undefined ]
+        ]);
+
+        vi.advanceTimersByTime(0);
+        cls.init(() => {
+            token.name = "Nightly import";
+            token.save();
+        });
+        service.putTransient("spec-named", { title: "Import", progress: 0.5 },
+            { kind: "etapi", tokenId }, owner);
+        vi.advanceTimersByTime(300);
+        const messages = sent.filter(({ type }) => type === "transient-notifications");
+        expect(messages).toHaveLength(2);
+        expect(messages[1]).toMatchObject({
+            changed: [ { id: "spec-named", etapiTokenName: "Nightly import" } ]
+        });
     });
 
     it("count the limit of 10 per session of a client", () => {
@@ -1045,5 +1094,504 @@ describe("the notices of the security records", () => {
         vi.advanceTimersByTime(30 * MINUTE);
         cls.init(() => raiseWrongCodeNotice(8));
         expect(noticeOf()?.description).toContain("8");
+    });
+});
+
+describe("the producer of an ETAPI request", () => {
+    function makeToken(name: unknown) {
+        return cls.init(() =>
+            new BEtapiToken({ name: name as string, tokenHash: "spec-hash" }).save());
+    }
+
+    it("stores the token as the producer, and counts the budget of each token", () => {
+        expect(createStored({ id: "spec:etapi:a" }, ETAPI_A).producer).toBe("etapi:specTokenAaa");
+        expect(createStored({ id: "spec:etapi:none" }, { kind: "etapi" }).producer)
+            .toBe("etapi");
+        expect(codeOf(() => create({ id: "trilium:spec:etapi" }, ETAPI_A)))
+            .toBe("reserved-name");
+
+        for (let index = 1; index < 30; index++) {
+            create({ id: `spec:etapi:budget:${index}` }, ETAPI_A);
+        }
+        expect(codeOf(() => create({ id: "spec:etapi:over" }, ETAPI_A))).toBe("budget");
+        expect(create({ id: "spec:etapi:b" }, ETAPI_B).outcome).toBe("new");
+    });
+
+    it("takes a token ID as a producer while the producer passes the row check", () => {
+        expect(isEtapiTokenId(newEntityId())).toBe(true);
+        expect(isEtapiTokenId("a".repeat(94))).toBe(true);
+        for (const id of [ "a b", "a".repeat(95), "", 12, undefined ]) {
+            expect(isEtapiTokenId(id), String(id)).toBe(false);
+        }
+    });
+
+    it("gives the current name of the token, also once it is deleted", () => {
+        const token = makeToken("Backup job");
+        const tokenId = token.etapiTokenId ?? "";
+        const producer: NotificationProducer = { kind: "etapi", tokenId };
+        expect(createStored({ id: "spec:name" }, producer).etapiTokenName).toBe("Backup job");
+
+        cls.init(() => {
+            token.name = "Nightly backup";
+            token.save();
+        });
+        expect(getById("spec:name")?.etapiTokenName).toBe("Nightly backup");
+        cls.init(() => token.markAsDeletedSimple());
+        expect(becca.getEtapiToken(tokenId)).toBeNull();
+        expect(getById("spec:name")?.etapiTokenName).toBe("Nightly backup");
+
+        // Neither a token that this instance never had nor a request without one has a name.
+        expect(createStored({ id: "spec:name:unknown" }, ETAPI_A)).not.toHaveProperty(
+            "etapiTokenName");
+        expect(createStored({ id: "spec:name:none" }, { kind: "etapi" })).not.toHaveProperty(
+            "etapiTokenName");
+        expect(createStored({ id: "spec:name:script" }, SCRIPT)).not.toHaveProperty(
+            "etapiTokenName");
+    });
+
+    it("gives a name only as a line of text of 200 characters at most", () => {
+        // Sync checks no row of a token, so Becca contains the row as a peer sent it.
+        const tokenOf = (etapiTokenId: string, name: unknown): NotificationProducer => {
+            new BEtapiToken({ etapiTokenId, name: name as string, tokenHash: "spec-hash" });
+            return { kind: "etapi", tokenId: etapiTokenId };
+        };
+        expect(createStored({ id: "spec:name:number" }, tokenOf("specNumber01", 5)))
+            .not.toHaveProperty("etapiTokenName");
+        expect(createStored({ id: "spec:name:lines" }, tokenOf("specLines001", "a\nb")))
+            .not.toHaveProperty("etapiTokenName");
+        expect(createStored({ id: "spec:name:empty" }, tokenOf("specEmpty001", "")))
+            .not.toHaveProperty("etapiTokenName");
+        expect(createStored({ id: "spec:name:long" }, tokenOf("specLong0001", "n".repeat(10_000)))
+            .etapiTokenName).toBe("n".repeat(200));
+    });
+});
+
+describe("a raise of a stored generation", () => {
+    function createWith(
+        input: Record<string, unknown>,
+        producer: NotificationProducer,
+        options?: CreateOptions
+    ) {
+        return cls.init(() => service.create({ title: "Title", ...input }, producer, options));
+    }
+
+    it("is answered before its checks with whenStored: return, and writes nothing", () => {
+        const input = { id: "spec:return", raisedAt: AT };
+        const stored = createStored(input, ETAPI_A);
+        const changeId = store.getMaxEntityChangeId();
+        for (let index = 0; index < 40; index++) {
+            expect(createWith(input, ETAPI_A, { whenStored: "return" }))
+                .toEqual({ outcome: "stored", notification: stored });
+        }
+        expect(store.getMaxEntityChangeId()).toBe(changeId);
+        // The forty calls drew nothing from the budget: the token raises 29 more in this minute.
+        for (let index = 1; index < 30; index++) {
+            expect(create({ id: `spec:return:${index}` }, ETAPI_A).outcome).toBe("new");
+        }
+        expect(codeOf(() => create(input, ETAPI_A))).toBe("budget");
+        expect(createWith(input, ETAPI_A, { whenStored: "return" }).outcome).toBe("stored");
+
+        disabledCategories.push("general");
+        expect(createWith(input, ETAPI_A, { whenStored: "return" }).outcome).toBe("stored");
+        expect(createWith(input, ETAPI_B).outcome).toBe("categoryOff");
+        disabledCategories.length = 0;
+
+        cls.init(() => getSql().transactional(() => {
+            for (let index = 0; index < 800; index++) {
+                storeRow(`spec:return:fill:${index}`, NOW - DAY - index, { type: "persistent" });
+            }
+        }));
+        const filled = store.getMaxEntityChangeId();
+        expect(createWith(input, ETAPI_A, { whenStored: "return" }).outcome).toBe("stored");
+        expect(codeOf(() => createWith({ id: "spec:return:full" }, ETAPI_B))).toBe("full");
+        expect(store.getMaxEntityChangeId()).toBe(filled);
+        expect(getById("spec:return")).toEqual(stored);
+    });
+
+    it("writes for the producer of the row alone, and takes its sensitivity from the row", () => {
+        protectedSessionService.setDataKey(DATA_KEY);
+        const secret = createNote("Secret note", true);
+        protectedSessionService.resetDataKey();
+        const input = { id: "spec:again", raisedAt: AT, title: "Original", description: "Plain" };
+        const stored = createStored(input, ETAPI_A);
+        const content = storedRow(stored.notificationId)?.content;
+
+        for (const isSessionOpen of [ false, true ]) {
+            if (isSessionOpen) {
+                protectedSessionService.setDataKey(DATA_KEY);
+            }
+            for (const producer of [ SCRIPT, ETAPI_B, ETAPI_A ]) {
+                const again = create({ ...input, title: "Planted", noteId: secret.noteId,
+                    sensitive: true }, producer);
+                expect(again.outcome).toBe("stored");
+                expect(again.notification).toMatchObject({
+                    title: "Original", description: "Plain", producer: "etapi:specTokenAaa"
+                });
+                expect(again.notification?.sensitive).toBeUndefined();
+            }
+            expect(storedRow(stored.notificationId)).toEqual({ isSensitive: 0, content });
+            expect(store.getMarkKinds(stored.notificationId)).toEqual([]);
+            expect(store.getPrivateText(stored.notificationId)).toBeNull();
+        }
+
+        // The same producer still fills the private text that a sensitive generation lacks.
+        protectedSessionService.resetDataKey();
+        const sensitive = { id: "spec:again:sensitive", raisedAt: AT, sensitive: true,
+            title: "Real title" };
+        create(sensitive, ETAPI_A);
+        protectedSessionService.setDataKey(DATA_KEY);
+        expect(create(sensitive, SCRIPT).notification?.protectedTitle).toBeUndefined();
+        expect(create(sensitive, ETAPI_A).notification?.protectedTitle).toBe("Real title");
+    });
+
+    it("erases what sync left of another producer when the producer of the newer raises", () => {
+        const older = storeRow("spec:two", NOW - 2 * MINUTE, { producer: "script:spec0peer" });
+        const newer = storeRow("spec:two", NOW - MINUTE, { producer: "etapi:specTokenAaa" });
+        expect(getById("spec:two")?.notificationId).toBe(newer.notificationId);
+
+        const raised = createStored({ id: "spec:two" }, ETAPI_A);
+        expect(store.isErased(older.notificationId)).toBe(true);
+        expect(store.isErased(newer.notificationId)).toBe(true);
+        expect(getById("spec:two")?.notificationId).toBe(raised.notificationId);
+
+        // Housekeeping erases such a hidden generation in the same way.
+        const hidden = storeRow("spec:two:house", NOW - 2 * MINUTE,
+            { producer: "script:spec0peer" });
+        const shown = storeRow("spec:two:house", NOW - MINUTE,
+            { producer: "etapi:specTokenAaa" });
+        cls.init(() => service.runHousekeeping());
+        expect(store.isErased(hidden.notificationId)).toBe(true);
+        expect(getById("spec:two:house")?.notificationId).toBe(shown.notificationId);
+    });
+
+    it("refuses the IDs . and .. from every producer, and a row of one still works", () => {
+        for (const producer of [ CLIENT, SCRIPT, BUILT_IN, ETAPI_A ]) {
+            for (const id of [ ".", ".." ]) {
+                expect(codeOf(() => create({ id }, producer)), id).toBe("invalid-input");
+                expect(codeOf(() => service.putTransient(id, { title: "T" }, producer)), id)
+                    .toBe("invalid-input");
+            }
+        }
+
+        const dot = storeRow(".", NOW);
+        const dots = storeRow("..", NOW);
+        expect(getById(".")?.notificationId).toBe(dot.notificationId);
+        expect(update(".", { title: "Changed" }).title).toBe("Changed");
+        cls.init(() => service.setState([ { id: ".", raisedAt: AT } ], "read"));
+        expect(getById(".")?.state).toBe("read");
+        cls.init(() => service.dismissById("."));
+        expect(getById(".")).toBeNull();
+        cls.init(() => service.dismiss([ { id: "..", raisedAt: AT } ], "user"));
+        expect(store.isErased(dots.notificationId)).toBe(true);
+    });
+});
+
+describe("views without the private text", () => {
+    it("open no private text for a reader that asks for the public text alone", () => {
+        const getPrivateText = vi.fn(store.getPrivateText);
+        service = makeService({ getPrivateText });
+        protectedSessionService.setDataKey(DATA_KEY);
+        const publicOnly = { isPublicOnly: true };
+
+        const created = cls.init(() => service.create({ id: "spec:public", title: "Public",
+            protectedTitle: "Private title", protectedDescription: "Private description" },
+        SCRIPT, publicOnly)).notification;
+        expect(created).toMatchObject({ title: "Public", sensitive: true });
+        expect(created).not.toHaveProperty("protectedTitle");
+        expect(created).not.toHaveProperty("protectedDescription");
+
+        getPrivateText.mockClear();
+        const read = [ cls.init(() => service.getById("spec:public", publicOnly)),
+            ...cls.init(() => service.list(undefined, publicOnly)) ];
+        expect(read).toHaveLength(2);
+        for (const view of read) {
+            expect(view).not.toHaveProperty("protectedTitle");
+            expect(view).not.toHaveProperty("protectedDescription");
+        }
+        expect(getPrivateText).not.toHaveBeenCalled();
+
+        // A patch of the title keeps the private description, which a read with the keys gives.
+        const updated = cls.init(() => service.update("spec:public", { title: "New title" },
+            SCRIPT, undefined, publicOnly));
+        expect(updated).not.toHaveProperty("protectedTitle");
+        expect(updated).not.toHaveProperty("protectedDescription");
+        expect(getById("spec:public")).toMatchObject({
+            title: "Public", protectedTitle: "New title",
+            protectedDescription: "Private description"
+        });
+    });
+});
+
+describe("the list and what acts on a selection", () => {
+    function list(filter?: unknown) {
+        return cls.init(() => service.list(filter)).map(({ id }) => id);
+    }
+
+    function stateOf(id: string) {
+        return getById(id)?.state;
+    }
+
+    it("lists the view newest first, selected by tag, category and state", () => {
+        const at = (secondsAgo: number) => formatUtcDateTime(NOW - secondsAgo * SECOND);
+        createStored({ id: "spec:list:a", tag: "spec:x", raisedAt: at(4) });
+        const b = createStored({ id: "spec:list:b", tag: "spec:x", category: "reminder",
+            raisedAt: at(3) });
+        const c = createStored({ id: "spec:list:c", tag: "spec:y", category: "reminder",
+            raisedAt: at(2) });
+        createStored({ id: "spec:list:d", category: "security", raisedAt: at(1) });
+        cls.init(() => service.setState([ b ], "seen"));
+        cls.init(() => service.setState([ c ], "read"));
+
+        expect(list()).toEqual([ "spec:list:d", "spec:list:c", "spec:list:b", "spec:list:a" ]);
+        expect(list({ tag: "spec:x" })).toEqual([ "spec:list:b", "spec:list:a" ]);
+        expect(list({ category: "reminder" })).toEqual([ "spec:list:c", "spec:list:b" ]);
+        expect(list({ state: "pending" })).toEqual([ "spec:list:d", "spec:list:a" ]);
+        expect(list({ tag: "spec:x", category: "reminder", state: "seen" }))
+            .toEqual([ "spec:list:b" ]);
+        expect(list({ tag: "spec:x", state: "read" })).toEqual([]);
+        expect(cls.init(() => service.getByTag("spec:x")))
+            .toEqual(cls.init(() => service.list({ tag: "spec:x" })));
+
+        expect(codeOf(() => service.list({ state: "unread" }))).toBe("invalid-input");
+        expect(codeOf(() => service.getByTag(undefined))).toBe("invalid-input");
+    });
+
+    it("marks what a filter selects within a reach, and counts it", () => {
+        const tag = "spec:mark";
+        const mark = (filter: unknown, state: unknown, reach?: object) =>
+            cls.init(() => service.markMatching(filter, state, reach));
+        createStored({ id: "spec:mark:own", tag }, ETAPI_A);
+        createStored({ id: "spec:mark:other", tag }, SCRIPT);
+        createStored({ id: "trilium:spec:mark", tag }, BUILT_IN);
+        createStored({ id: "spec:mark:built-in", tag }, BUILT_IN);
+        createStored({ id: "spec:mark:untagged" }, ETAPI_A);
+
+        expect(mark({ tag }, "seen", { producer: "etapi:specTokenAaa" })).toBe(1);
+        expect(stateOf("spec:mark:own")).toBe("seen");
+        expect(stateOf("spec:mark:other")).toBe("pending");
+
+        expect(mark({ tag }, "read", { isBuiltInKept: true })).toBe(2);
+        expect([ "spec:mark:own", "spec:mark:other" ].map(stateOf)).toEqual([ "read", "read" ]);
+        expect([ "trilium:spec:mark", "spec:mark:built-in" ].map(stateOf))
+            .toEqual([ "pending", "pending" ]);
+
+        // What a selection finds marked counts too, and a mark is never lowered.
+        expect(mark({ tag, state: "read" }, "seen")).toBe(2);
+        expect(stateOf("spec:mark:own")).toBe("read");
+        expect(mark({ tag }, "seen")).toBe(4);
+        expect(stateOf("trilium:spec:mark")).toBe("seen");
+        expect(stateOf("spec:mark:untagged")).toBe("pending");
+
+        expect(codeOf(() => service.markMatching({ tag }, "pending"))).toBe("invalid-input");
+        expect(codeOf(() => service.markMatching({ tag: "a b" }, "seen"))).toBe("invalid-input");
+    });
+
+    it("clears the standard notifications of a selection within a reach, and counts the rest",
+        () => {
+            const tag = "spec:clear";
+            const clear = (filter: unknown, reach?: object) =>
+                cls.init(() => service.dismissMatching(filter, reach));
+            createStored({ id: "spec:clear:own", tag }, ETAPI_A);
+            createStored({ id: "spec:clear:own:kept", tag, type: "persistent" }, ETAPI_A);
+            createStored({ id: "spec:clear:other", tag }, SCRIPT);
+            createStored({ id: "trilium:spec:clear", tag }, BUILT_IN);
+            createStored({ id: "spec:clear:built-in", tag }, BUILT_IN);
+            createStored({ id: "spec:clear:untagged" }, ETAPI_A);
+
+            expect(clear({ tag }, { producer: "etapi:specTokenAaa" }))
+                .toEqual({ dismissed: 1, kept: 1 });
+            expect(getById("spec:clear:own")).toBeNull();
+            expect(list({ tag })).toEqual(expect.arrayContaining([
+                "spec:clear:own:kept", "spec:clear:other", "trilium:spec:clear"
+            ]));
+
+            expect(clear({ tag }, { isBuiltInKept: true })).toEqual({ dismissed: 1, kept: 3 });
+            expect(getById("spec:clear:other")).toBeNull();
+            expect(clear({ tag })).toEqual({ dismissed: 2, kept: 1 });
+            expect(list({ tag })).toEqual([ "spec:clear:own:kept" ]);
+            expect(getById("spec:clear:untagged")).not.toBeNull();
+            expect(codeOf(() => service.dismissMatching({ category: "other" })))
+                .toBe("invalid-input");
+        });
+
+    it("clears more notifications than a request of refs names", () => {
+        cls.init(() => getSql().transactional(() => {
+            for (let index = 0; index < 501; index++) {
+                storeRow(`spec:clear:many:${index}`, NOW - index, {
+                    tag: "spec:many", attentionLevel: "high"
+                });
+            }
+        }));
+        cls.init(() => service.runHousekeeping());
+        expect(list({ tag: "spec:many" })).toHaveLength(501);
+
+        expect(cls.init(() => service.dismissMatching({ tag: "spec:many" })))
+            .toEqual({ dismissed: 501, kept: 0 });
+        expect(list({ tag: "spec:many" })).toEqual([]);
+    });
+});
+
+describe("the moment of a request", () => {
+    it("finds the generation of the moment that a caller passes", () => {
+        const shown = createStored({ id: "spec:moment",
+            raisedAt: formatUtcDateTime(NOW - MINUTE) }, ETAPI_A);
+        const ahead = storeRow("spec:moment", NOW + HOUR + 1, { producer: "script:spec0peer" });
+        const options = { nowMs: Date.now() };
+        vi.advanceTimersByTime(2);
+        // The generation of the peer comes within the hour between the moment and now.
+        expect(getById("spec:moment")?.notificationId).toBe(ahead.notificationId);
+
+        expect(cls.init(() => service.getById("spec:moment", options))?.notificationId)
+            .toBe(shown.notificationId);
+        expect(cls.init(() => service.update("spec:moment", { title: "Changed" }, ETAPI_A,
+            undefined, options)).notificationId).toBe(shown.notificationId);
+        const raised = cls.init(() => service.create({ id: "spec:moment", title: "Again" },
+            ETAPI_A, options));
+        expect(raised.outcome).toBe("new");
+        expect(raised.notification?.raisedAt).toBe(formatUtcDateTime(options.nowMs));
+        cls.init(() => service.dismissById("spec:moment", options));
+
+        expect(store.isErased(shown.notificationId)).toBe(true);
+        expect(getById("spec:moment")?.notificationId).toBe(ahead.notificationId);
+        expect(storedRow(ahead.notificationId)?.content).toContain("Stored title");
+    });
+});
+
+describe("changes of the view", () => {
+    /** Writes entity changes that no reader of the view looks at. */
+    function writeOtherChanges(count: number) {
+        cls.init(() => getSql().transactional(() => {
+            for (let index = 0; index < count; index++) {
+                entityChangesService.putEntityChange({
+                    entityName: "spec_changes", entityId: `spec-${index}`, hash: "spec",
+                    isErased: false, utcDateChanged: AT, isSynced: false
+                });
+            }
+        }));
+    }
+
+    afterEach(() => {
+        cls.init(() => getSql().execute("DELETE FROM entity_changes WHERE entityName = ?",
+            [ "spec_changes" ]));
+    });
+
+    it("calls a listener after a change of what the view depends on, until it ends", () => {
+        const named = createNote("Named note");
+        const linked = createNote("Linked note");
+        const unnamed = createNote("Unnamed note");
+        const listener = vi.fn();
+        const unsubscribe = service.subscribeToChanges(listener);
+        const notifyChanged = () => {
+            service.notifyChanged();
+            const count = listener.mock.calls.length;
+            listener.mockClear();
+            return count;
+        };
+        expect(notifyChanged()).toBe(0);
+
+        const notification = createStored({ id: "spec:listen", noteId: named.noteId });
+        createStored({ id: "spec:listen:link", link: `#root/${linked.noteId}` });
+        expect(notifyChanged()).toBe(1);
+        expect(notifyChanged()).toBe(0);
+
+        cls.init(() => service.setState([ notification ], "seen"));
+        expect(notifyChanged()).toBe(1);
+        cls.init(() => store.writePrivateText(notification.notificationId,
+            sealPrivateText({
+                encryptionKey: deriveKey(DATA_KEY, NOTIFICATION_KEY_LABEL),
+                macKey: deriveKey(DATA_KEY, NOTIFICATION_MAC_LABEL)
+            }, notification.notificationId, { title: "Private" })));
+        expect(notifyChanged()).toBe(1);
+
+        for (const note of [ named, linked ]) {
+            cls.init(() => {
+                note.title = `${note.title} renamed`;
+                note.save();
+            });
+            expect(notifyChanged(), note.title).toBe(1);
+        }
+        cls.init(() => {
+            unnamed.title = "Renamed";
+            unnamed.save();
+        });
+        writeOtherChanges(3);
+        expect(notifyChanged()).toBe(0);
+
+        // A deletion of a named note that sync brings, and a notification that sync brings.
+        const noteRow = getSql().getRow<Record<string, unknown>>(
+            "SELECT * FROM notes WHERE noteId = ?", [ named.noteId ]);
+        syncIn("notes", named.noteId, {
+            ...noteRow, isDeleted: 1, utcDateModified: formatUtcDateTime(NOW + SECOND)
+        });
+        expect(notifyChanged()).toBe(1);
+        const row = rowOf("spec:listen:synced", NOW);
+        syncIn("notifications", row.notificationId, row);
+        expect(notifyChanged()).toBe(1);
+
+        unsubscribe();
+        createStored({ id: "spec:listen:ended" });
+        expect(notifyChanged()).toBe(0);
+    });
+
+    it("grows seq at the commit of a change, and only for what the view depends on", () => {
+        const getChangesSince = vi.fn(store.getChangesSince);
+        service = makeService({ getChangesSince });
+        const unnamed = createNote("Unnamed note");
+        const first = service.getViewStamp().seq;
+
+        createStored({ id: "spec:seq" });
+        expect(service.getViewStamp().seq).toBe(first + 1);
+        expect(service.getViewStamp().seq).toBe(first + 1);
+        cls.init(() => {
+            unnamed.title = "Saved again";
+            unnamed.save();
+        });
+        writeOtherChanges(990);
+        expect(service.getViewStamp().seq).toBe(first + 1);
+        expect(getChangesSince).toHaveBeenCalled();
+
+        // More changes than one look reads grow it unread.
+        getChangesSince.mockClear();
+        writeOtherChanges(1001);
+        expect(service.getViewStamp().seq).toBe(first + 2);
+        expect(getChangesSince).not.toHaveBeenCalled();
+    });
+
+    it("calls the listeners for a growth that a stamp found first", () => {
+        const listener = vi.fn();
+        service.subscribeToChanges(listener);
+        createStored({ id: "spec:stamp:first" });
+        service.getViewStamp();
+        service.notifyChanged();
+        service.notifyChanged();
+        expect(listener).toHaveBeenCalledOnce();
+    });
+
+    it("holds until the next generation or erasure dated ahead comes within the hour", () => {
+        expect(service.getViewStamp()).toEqual({
+            seq: expect.any(Number), validFromMs: NOW, validUntilMs: null
+        });
+
+        storeRow("spec:span:a", NOW + 2 * HOUR);
+        storeRow("spec:span:b", NOW + 2 * HOUR + SECOND);
+        const erased = storeRow("spec:span:erased", NOW + 3 * HOUR);
+        cls.init(() => store.eraseNotifications([ erased.notificationId ]));
+        expect(service.getViewStamp().validUntilMs).toBe(NOW + HOUR);
+
+        vi.setSystemTime(NOW + HOUR);
+        expect(service.getViewStamp()).toMatchObject({
+            validFromMs: NOW + HOUR, validUntilMs: NOW + HOUR + SECOND
+        });
+        vi.setSystemTime(NOW + HOUR + SECOND);
+        expect(service.getViewStamp().validUntilMs).toBe(NOW + 2 * HOUR);
+        vi.setSystemTime(NOW + 2 * HOUR);
+        expect(service.getViewStamp().validUntilMs).toBeNull();
+
+        // A clock that goes back dates the generations ahead again.
+        vi.setSystemTime(NOW);
+        expect(service.getViewStamp())
+            .toMatchObject({ validFromMs: NOW, validUntilMs: NOW + HOUR });
+        expect(service.getViewStamp({ nowMs: NOW + HOUR + 500 }).validUntilMs)
+            .toBe(NOW + HOUR + SECOND);
     });
 });

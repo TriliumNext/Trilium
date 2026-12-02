@@ -10035,6 +10035,41 @@
                                     "format": "markdown",
                                     "dataFileName": "API Reference.md",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "E4FREE4MQt7x",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "tC7s2alapj8V",
+                                        "pgxEVkzLl1OP",
+                                        "E4FREE4MQt7x"
+                                    ],
+                                    "title": "Notifications through ETAPI",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "notifications",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-bell",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notifications through ETAPI.md",
+                                    "attachments": []
                                 }
                             ]
                         },

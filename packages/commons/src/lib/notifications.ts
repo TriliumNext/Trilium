@@ -18,7 +18,8 @@ export type NotificationType = typeof NOTIFICATION_TYPES[number];
 export const NOTIFICATION_ATTENTION_LEVELS = [ "low", "medium", "high" ] as const;
 export type NotificationAttentionLevel = typeof NOTIFICATION_ATTENTION_LEVELS[number];
 
-export type NotificationState = "pending" | "seen" | "read";
+export const NOTIFICATION_STATES = [ "pending", "seen", "read" ] as const;
+export type NotificationState = typeof NOTIFICATION_STATES[number];
 
 /** The states that a client can write. `pending` is the state without a mark. */
 export type NotificationMarkState = Exclude<NotificationState, "pending">;
@@ -107,8 +108,35 @@ export interface TriliumNotification extends NotificationInput {
     type: NotificationType;
     attentionLevel: NotificationAttentionLevel;
     state: NotificationState;
-    /** The name of a built-in producer, `script:<noteId>` or `client`. */
+    /**
+     * The name of a built-in producer, `script:<noteId>`, `etapi:<etapiTokenId>`, `etapi` for an
+     * ETAPI request without a token, or `client`.
+     */
     producer: string;
+    /** The current name of the ETAPI token of an `etapi:<etapiTokenId>` producer, if known. */
+    etapiTokenName?: string;
+}
+
+/** Selects notifications of the view. A notification matches each field that is given. */
+export interface NotificationFilter {
+    tag?: string;
+    category?: NotificationCategory;
+    state?: NotificationState;
+}
+
+/** Narrows what `markMatching()` and `dismissMatching()` act on. */
+export interface NotificationReach {
+    /** Only the notifications that this producer raised. */
+    producer?: string;
+    /** Leaves the notifications with a reserved ID or of a built-in producer as they are. */
+    isBuiltInKept?: boolean;
+}
+
+/** What `dismissMatching()` erased, and what it left of the selection. */
+export interface NotificationClearResult {
+    dismissed: number;
+    /** The persistent notifications and, where the reach keeps them, the built-in ones. */
+    kept: number;
 }
 
 /** Names one generation: what a user or a handler was looking at. */
@@ -148,8 +176,13 @@ export interface TransientNotification extends TransientNotificationInput {
     id: string;
     /** Tells a transient notification apart from a stored one, whose type is never this. */
     type: "transient";
-    /** The name of a built-in producer, `script:<noteId>` or `client`. */
+    /**
+     * The name of a built-in producer, `script:<noteId>`, `etapi:<etapiTokenId>`, `etapi` for an
+     * ETAPI request without a token, or `client`.
+     */
     producer: string;
+    /** The current name of the ETAPI token of an `etapi:<etapiTokenId>` producer, if known. */
+    etapiTokenName?: string;
     /** When it was created, in UTC. */
     createdAt: string;
 }
@@ -215,6 +248,8 @@ export interface FrontendNotificationApi extends NotificationApi {
 
 /** The prefix of the IDs, handlers, tags and producers that only built-in producers use. */
 export const BUILT_IN_NOTIFICATION_PREFIX = "trilium:";
+/** The producer of an ETAPI request without a token, and the prefix of a token's producer. */
+export const ETAPI_NOTIFICATION_PRODUCER = "etapi";
 /** The request header that names the note of the frontend script that sends the request. */
 export const NOTIFICATION_SCRIPT_HEADER = "trilium-script-note-id";
 /** The number of notifications in a page of `GET /api/notifications`. */
@@ -227,13 +262,15 @@ export const NOTIFICATION_LIVE_LIMIT = 1000;
 export const NOTIFICATION_LIVE_LIMIT_FOR_OTHERS = 800;
 /** The transient notifications that a backend holds at most. */
 export const TRANSIENT_NOTIFICATION_LIMIT = 20;
+/** The transient notifications of all producers that are not built in, at most. */
+export const TRANSIENT_NOTIFICATION_LIMIT_FOR_OTHERS = 15;
 /** The transient notifications of one producer that a backend holds at most. */
 export const TRANSIENT_NOTIFICATION_PRODUCER_LIMIT = 10;
 /** The limit of transient notifications of the `window` scope in one window. */
 export const WINDOW_TRANSIENT_NOTIFICATION_LIMIT = 10;
 /** The size of a transient notification, written out as JSON, at most. */
 export const TRANSIENT_NOTIFICATION_MAX_BYTES = 2 * 1024;
-/** A transient notification of a client ends this long after its last update. */
+/** A transient notification of a client or of ETAPI ends this long after its last update. */
 export const TRANSIENT_NOTIFICATION_EXPIRY_MS = 60_000;
 /** A client sends its transient notification again this often, so that it does not expire. */
 export const TRANSIENT_NOTIFICATION_REFRESH_MS = 20_000;
@@ -422,6 +459,20 @@ export interface NotificationDismissResponse {
 /** Whether a `producer` value names a built-in producer. */
 export function isBuiltInNotificationProducer(producer: string) {
     return producer.startsWith(BUILT_IN_NOTIFICATION_PREFIX);
+}
+
+/** Whether a `producer` value names an ETAPI token, or an ETAPI request without one. */
+export function isEtapiNotificationProducer(producer: string) {
+    return producer === ETAPI_NOTIFICATION_PRODUCER
+        || producer.startsWith(`${ETAPI_NOTIFICATION_PRODUCER}:`);
+}
+
+/** The ID of the ETAPI token of an `etapi:<etapiTokenId>` producer, or `null` for another. */
+export function getEtapiTokenIdOfProducer(producer: string) {
+    const prefix = `${ETAPI_NOTIFICATION_PRODUCER}:`;
+    return producer.startsWith(prefix) && producer.length > prefix.length
+        ? producer.substring(prefix.length)
+        : null;
 }
 
 /** A note as `getScriptSourceNoteId()` reads it. The notes of the client and of the backend fit. */

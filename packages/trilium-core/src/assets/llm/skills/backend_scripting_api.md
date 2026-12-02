@@ -112,7 +112,7 @@ interface BackendApi {
     backupNow(backupName: string): Promise<string>;
     /** Enables the complete duplication of the specified original note and all its children into the specified parent note. */
     duplicateSubtree(origNoteId: string, newParentNoteId: string): NoteAndBranch;
-    /** The notifications of the bell: raise, change and dismiss them, and show transient notifications of an operation, with the script's note as their source. */
+    /** Notifications: raise, change and dismiss them, and show transient notifications of an operation, with the script's note as their source. */
     notifications: NotificationApi;
     /** The secrets of the script's note in this device's keyring, for code that the user approved on this device. */
     secrets: SecretsApi;
@@ -871,8 +871,10 @@ interface Notification extends NotificationInput {
     /** `medium` by default. */
     attentionLevel: "low" | "medium" | "high";
     state: "pending" | "seen" | "read";
-    /** What raised the notification: a built-in feature, `script:<noteId>` or `client`. */
+    /** What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. */
     producer: string;
+    /** The current name of the ETAPI token that raised the notification, if known. */
+    etapiTokenName?: string;
 }
 
 /** What `api.notifications.update()` changes. */
