@@ -59,6 +59,10 @@
     outline-offset: 8px;
 }
 
+.slide-editor .include-note .cm-editor {
+    font-size: calc(var(--r-main-font-size) * 0.65);
+}
+
 .slide-editor-pending {
     position: absolute;
     top: 0;
