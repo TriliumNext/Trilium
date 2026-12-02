@@ -293,18 +293,22 @@ describe("NotificationWaits", () => {
             expect(service.getViewStamp).toHaveBeenCalled();
         });
 
-    it("leaves no entry and no timer behind a closed connection", async () => {
-        const { waits, commit } = createWaits();
+    it("leaves no entry, no timer and no listener behind a closed connection", async () => {
+        const { waits, commit, listeners } = createWaits();
         const shown = notification();
         commit([ { notification: shown } ]);
         const version = versionOf([ shown ]);
+        expectList(ask(waits, { version: versionOf([]) }), [ shown ]);
+        expect(listeners.size).toBe(0);
         const waiting = Array.from({ length: 10 }, () => ask(waits, { version }));
+        expect(listeners.size).toBe(1);
         expect(refused(waits, { version })).toBeDefined();
 
         for (const res of waiting) {
             res.emit("close");
         }
         expect(vi.getTimerCount()).toBe(0);
+        expect(listeners.size).toBe(0);
         const added = notification();
         commit([ { notification: added }, { notification: shown } ]);
         expect(vi.getTimerCount()).toBe(0);
@@ -312,11 +316,13 @@ describe("NotificationWaits", () => {
         // A response that closes after its answer frees no place.
         const answered = Array.from({ length: 10 },
             () => ask(waits, { version: versionOf([ added, shown ]) }));
+        expect(listeners.size).toBe(1);
         commit([ { notification: shown } ]);
         await vi.advanceTimersByTimeAsync(100);
         for (const res of answered) {
             expectList(res, [ shown ]);
         }
+        expect(listeners.size).toBe(0);
         const full = Array.from({ length: 10 }, () => ask(waits, { version }));
         for (const res of answered) {
             res.emit("close");
@@ -542,7 +548,7 @@ function createWaits() {
         checkAccess: (authorization) => refusals.get(authorization ?? "") ?? null
     });
     return {
-        waits, service, refusals, callListeners,
+        waits, service, refusals, listeners, callListeners,
         /** Sets the view as a committed change does, and calls the listeners unless held back. */
         commit(next: FakeEntry[], { isCalled = true } = {}) {
             entries = next;

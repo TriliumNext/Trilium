@@ -414,8 +414,15 @@ describe("froca_updater - revisions / options / etapi_tokens", () => {
         expect(triggerSpy).toHaveBeenCalledTimes(1);
     });
 
-    it("marks etapi token changes", async () => {
-        await process([ec({ entityName: "etapi_tokens", entityId: "tok1", entity: { isDeleted: false } as any })]);
+    it("marks etapi token changes, and hands their IDs to the notification store", async () => {
+        const applySpy = vi.spyOn(notificationStore, "applyEtapiTokenChanges")
+            .mockImplementation(() => {});
+        await process([
+            ec({ entityName: "etapi_tokens", entityId: "tok1",
+                entity: { isDeleted: false } as any }),
+            ec({ entityName: "blobs", entityId: "blob1" })
+        ]);
+        expect(applySpy).toHaveBeenCalledWith([ "tok1" ]);
         expect(triggerSpy).toHaveBeenCalledTimes(1);
         // Assert the recorded state, not just that the event fired.
         expect(triggerSpy).toHaveBeenCalledWith("entitiesReloaded", expect.anything());

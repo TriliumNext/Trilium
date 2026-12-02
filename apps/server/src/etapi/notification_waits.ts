@@ -77,7 +77,8 @@ export default class NotificationWaits {
     private timer: ReturnType<typeof setTimeout> | null = null;
     /** When the waiting requests are compared after a change, on the monotonic clock. */
     private wakeAt: number | null = null;
-    private isSubscribed = false;
+    /** Ends the subscription to the changes of the service, `null` while no request waits. */
+    private unsubscribe: (() => void) | null = null;
 
     constructor(dependencies: NotificationWaitsDependencies) {
         this.dependencies = dependencies;
@@ -90,7 +91,6 @@ export default class NotificationWaits {
      * @throws EtapiError `NOTIFICATION_WAIT_LIMIT` at a bound, with a `Retry-After` header.
      */
     wait(request: WaitRequest, nowMs: number) {
-        this.subscribe();
         const selection = this.select(request.filter, nowMs, new Map());
         if (selection.version !== request.version) {
             sendList(request.res, selection.entries, selection.version);
@@ -107,15 +107,14 @@ export default class NotificationWaits {
             }
         };
         request.res.on("close", waiter.onClose);
+        this.subscribe();
         this.waiters.add(waiter);
         this.arm();
     }
 
     private subscribe() {
-        if (!this.isSubscribed) {
-            this.dependencies.getService().subscribeToChanges(() => this.onChange());
-            this.isSubscribed = true;
-        }
+        this.unsubscribe ??= this.dependencies.getService()
+            .subscribeToChanges(() => this.onChange());
     }
 
     /** Sets the comparison of the waiting requests for 100 ms after the first change of a burst. */
@@ -153,7 +152,10 @@ export default class NotificationWaits {
             "Too many requests are waiting for a change of the notifications. Try again later.");
     }
 
-    /** Sets the one timer for the next wake, moment of the view or deadline. */
+    /**
+     * Sets the one timer for the next wake, moment of the view or deadline. Without a waiting
+     * request, it ends the subscription instead.
+     */
     private arm() {
         if (this.timer !== null) {
             clearTimeout(this.timer);
@@ -161,6 +163,8 @@ export default class NotificationWaits {
         }
         if (this.waiters.size === 0) {
             this.wakeAt = null;
+            this.unsubscribe?.();
+            this.unsubscribe = null;
             return;
         }
 

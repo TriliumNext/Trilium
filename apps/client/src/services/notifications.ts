@@ -21,8 +21,9 @@ import {
     splitTransientText, toTransientView
 } from "@triliumnext/commons/src/lib/notification_rules.js";
 import {
-    NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE, NOTIFICATION_SCRIPT_HEADER,
-    TRANSIENT_NOTIFICATION_REFRESH_MS, WINDOW_TRANSIENT_NOTIFICATION_LIMIT
+    getEtapiTokenIdOfProducer, NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE,
+    NOTIFICATION_SCRIPT_HEADER, TRANSIENT_NOTIFICATION_REFRESH_MS,
+    WINDOW_TRANSIENT_NOTIFICATION_LIMIT
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import type { EntityChange } from "../server_types.js";
@@ -169,6 +170,23 @@ export class NotificationStore implements NotificationApi {
             }
         }
         this.publish();
+    }
+
+    /**
+     * Loads the view again when a notification or a transient one comes from a changed ETAPI
+     * token, so that its card shows the current `etapiTokenName`.
+     */
+    applyEtapiTokenChanges(etapiTokenIds: string[]) {
+        if (!this.isStarted || etapiTokenIds.length === 0) {
+            return;
+        }
+
+        const changedIds = new Set(etapiTokenIds);
+        const isShown = [ ...this.notifications.value, ...this.transients.value ]
+            .some(({ producer }) => changedIds.has(getEtapiTokenIdOfProducer(producer) ?? ""));
+        if (isShown) {
+            void this.reload();
+        }
     }
 
     /** Loads the view again, in pages. The view shown so far stays until the last page is in. */

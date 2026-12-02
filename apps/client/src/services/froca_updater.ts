@@ -56,6 +56,9 @@ async function processEntityChanges(changes: EntityChange[]) {
 
     notificationStore.applyEntityChanges(
         entityChanges.filter(({ entityName }) => NOTIFICATION_ENTITY_NAMES.has(entityName)));
+    notificationStore.applyEtapiTokenChanges(entityChanges
+        .filter(({ entityName }) => entityName === "etapi_tokens")
+        .map(({ entityId }) => entityId));
 
     // froca is supposed to contain all notes currently being visible to the users in the tree / otherwise being processed
     // and their complete "ancestor relationship", so it's always possible to go up in the hierarchy towards the root.

@@ -443,6 +443,43 @@ describe("NotificationStore", () => {
         expect(store.notifications.value).toEqual([ due, kept ]);
     });
 
+    it("loads again when the ETAPI token of a notification or a transient one changes",
+        async () => {
+            const stored = makeNotification("stored", 1,
+                { producer: "etapi:tokenA", etapiTokenName: "Old A" });
+            const transient: TransientNotification = {
+                id: "transient", type: "transient", producer: "etapi:tokenB",
+                createdAt: "2026-11-27 10:00:00.000Z", title: "Transient",
+                etapiTokenName: "Old B"
+            };
+            let page: NotificationListResponse = {
+                notifications: [ stored ], changeId: 5, counts: countsOf([ stored ]),
+                transients: [ transient ], transientSeq: 1
+            };
+            const get = vi.fn(async () => page);
+            server.getWithSilentErrors = get as typeof server.getWithSilentErrors;
+            const store = new NotificationStore();
+            store.start();
+            await store.whenLoaded();
+            expect(get).toHaveBeenCalledOnce();
+
+            store.applyEtapiTokenChanges([ "tokenC" ]);
+            expect(get).toHaveBeenCalledOnce();
+
+            page = { ...page, notifications: [ { ...stored, etapiTokenName: "New A" } ] };
+            store.applyEtapiTokenChanges([ "tokenA" ]);
+            await store.whenLoaded();
+            expect(store.notifications.value.map(({ etapiTokenName }) => etapiTokenName))
+                .toEqual([ "New A" ]);
+
+            page = { ...page, transients: [ { ...transient, etapiTokenName: "New B" } ] };
+            store.applyEtapiTokenChanges([ "tokenB" ]);
+            await store.whenLoaded();
+            expect(store.transients.value.map(({ etapiTokenName }) => etapiTokenName))
+                .toEqual([ "New B" ]);
+            expect(get).toHaveBeenCalledTimes(3);
+        });
+
     it("sends seen and read marks in batches of the generations that were shown", async () => {
         vi.useFakeTimers();
         const view = Array.from({ length: 250 },
