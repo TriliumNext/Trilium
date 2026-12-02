@@ -468,7 +468,9 @@ export interface ElectronPrintingApi {
      * resulting bytes for the in-app preview. Result is delivered via
      * {@link onExportAsPdfPreviewResult}.
      * @param opts The note path, the page size, orientation, scale, margins and page ranges, and a
-     * `requestId` the result echoes back.
+     * `requestId` the result echoes back. `documentPageSize` (`{ width, height }` in CSS pixels)
+     * replaces the page size, orientation, scale and margins for a document laid out page by page,
+     * such as a presentation.
      */
     exportAsPdfPreview(opts: Record<string, unknown>): void;
 

@@ -309,7 +309,11 @@ export async function loadCustomCss(note: FNote) {
 }
 
 /** index.ts holds the splash up until the note has rendered. */
-window.addEventListener("error", (e) => console.error("[print] Uncaught error in the print page:", e.error ?? e.message));
+window.addEventListener("error", (e) => {
+    // A resize that causes another in the same frame is delivered on the next frame; nothing is lost.
+    if (String(e.message).startsWith("ResizeObserver loop")) return;
+    console.error("[print] Uncaught error in the print page:", e.error ?? e.message);
+});
 window.addEventListener("unhandledrejection", (e) => console.error("[print] Unhandled rejection in the print page:", e.reason));
 
 export const ready = main().catch((error: unknown) => {

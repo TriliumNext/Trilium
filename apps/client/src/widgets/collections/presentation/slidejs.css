@@ -36,6 +36,10 @@
     container-type: size;
 }
 
+html.reveal-print .reveal .pdf-page {
+    container-type: size;
+}
+
 .reveal .slides {
     text-align: start;
 

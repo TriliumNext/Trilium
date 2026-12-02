@@ -248,6 +248,26 @@ describe("setupPrintingHandlers", () => {
             expect(e.sender.send).toHaveBeenCalledWith("print-done", { type: "error", message: "plain string failure", stack: undefined });
         });
 
+        it("collects the print window's errors, except the ResizeObserver loop notifications", async () => {
+            await fireOn("print-note", { notePath: "root/abc" });
+            const setupScript = h.executeJavaScript.mock.calls[0]?.[0];
+            if (typeof setupScript !== "string") throw new Error("No error-handler setup script.");
+
+            const listeners: Record<string, (event: unknown) => void> = {};
+            const printWindow: { _printWindowErrors?: unknown[]; addEventListener(name: string, listener: (event: unknown) => void): void } = {
+                addEventListener: (name, listener) => { listeners[name] = listener; }
+            };
+            new Function("window", "console", setupScript)(printWindow, { error: () => {} });
+            listeners.error?.({ message: "ResizeObserver loop completed with undelivered notifications." });
+            listeners.error?.({ message: "ResizeObserver loop limit exceeded" });
+            expect(printWindow._printWindowErrors).toEqual([]);
+
+            listeners.error?.({ message: "boom", filename: "print.tsx", lineno: 1, colno: 2 });
+            expect(printWindow._printWindowErrors).toEqual([
+                expect.objectContaining({ type: "error", message: "Uncaught error: boom at print.tsx:1:2" })
+            ]);
+        });
+
         it("survives a failed error-handler injection and a failed note-ready wait", async () => {
             // First executeJavaScript (error-handler setup) rejects → caught and ignored.
             // Second executeJavaScript (note-ready) rejects → propagates as an error payload.
@@ -329,6 +349,27 @@ describe("setupPrintingHandlers", () => {
             h.loadURL.mockRejectedValue("load string");
             const e2 = await fireOn("export-as-pdf-preview", PDF_OPTS);
             expect(e2.sender.send).toHaveBeenCalledWith("export-as-pdf-preview-result", { notePath: "root/abc", requestId: 7, error: "load string" });
+        });
+
+        it("renders a document with its own page size on pages of that size, without margins or footer", async () => {
+            await fireOn("export-as-pdf-preview", PDF_OPTS);
+            expect(h.printToPDF).toHaveBeenLastCalledWith(expect.objectContaining({
+                pageSize: "A4", landscape: false, scale: 1, displayHeaderFooter: true
+            }));
+
+            await fireOn("export-as-pdf-preview", {
+                ...PDF_OPTS, landscape: true, scale: 0.5, margins: "minimum",
+                documentPageSize: { width: 1280, height: 720 }
+            });
+            const opts = h.printToPDF.mock.calls.at(-1)?.[0] as Electron.PrintToPDFOptions;
+            expect(opts).toMatchObject({
+                pageSize: { width: 1280 / 96, height: 720 / 96 },
+                margins: { top: 0, right: 0, bottom: 0, left: 0 },
+                displayHeaderFooter: false
+            });
+            expect(opts.landscape).toBeUndefined();
+            expect(opts.scale).toBeUndefined();
+            expect(opts.footerTemplate).toBeUndefined();
         });
     });
 
@@ -456,6 +497,29 @@ describe("setupPrintingHandlers", () => {
             const opts = h.print.mock.calls[0][0] as { pageSize: string; scaleFactor: number };
             expect(opts.pageSize).toBe("Tabloid");
             expect(opts.scaleFactor).toBe(100);
+        });
+
+        it("prints a document with its own page size on the chosen paper in landscape, scaled to fit", async () => {
+            const printPage = async (pageSize: string) => {
+                await fireOn("print-from-preview", {
+                    ...PDF_OPTS, pageSize, landscape: false, scale: 0.5, margins: "minimum", silent: true,
+                    documentPageSize: { width: 1280, height: 720 }
+                });
+                return h.print.mock.calls.at(-1)?.[0] as Electron.WebContentsPrintOptions;
+            };
+
+            // 11in across is 1056px of the 1280px slide.
+            expect(await printPage("Letter")).toMatchObject({
+                pageSize: "Letter",
+                landscape: true,
+                scaleFactor: 82,
+                margins: { top: 0, right: 0, bottom: 0, left: 0 },
+                silent: true
+            });
+            // 297mm across is 1122px.
+            expect(await printPage("A4")).toMatchObject({ pageSize: "A4", landscape: true, scaleFactor: 87 });
+            // 17in across would fit 1632px, but 11in down is 1056px of the 720px slide.
+            expect(await printPage("Ledger")).toMatchObject({ pageSize: "Tabloid", scaleFactor: 127 });
         });
 
         it("shows an error box on failure but not on cancel, and signals done", async () => {

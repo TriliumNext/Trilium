@@ -101,6 +101,7 @@ Not all <a class="reference-link" href="../../Note%20Types.md">Note Types</a> 
 *   For <a class="reference-link" href="../../Collections.md">Collections</a>, the following are supported:
     *   <a class="reference-link" href="../../Collections/List%20View.md">List View</a>, allowing to print multiple notes at once while preserving hierarchy (similar to a book).
     *   <a class="reference-link" href="../../Collections/Presentation.md">Presentation</a>, where each slide/sub-note is displayed.
+        *   Each slide is printed on a page of its own and looks as it does in the presentation. _Save as PDF_ makes each page the size of the slide; a printer prints the slides in landscape on the chosen page size, scaled to fit. The page orientation, scale and margins are not offered in the print preview.
         *   Most note types are supported, especially the ones that have an image representation such as <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> and <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a>.
     *   <a class="reference-link" href="../../Collections/Table.md">Table</a>, where the table is rendered in a print-friendly way.
         *   Tables that are too complex (especially if they have multiple columns) might not fit properly, however tables with a large number of rows are supported thanks to pagination.

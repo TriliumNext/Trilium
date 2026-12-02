@@ -1,3 +1,7 @@
+/** The size Reveal.js lays a slide out at, before scaling it to the viewport. */
+export const SLIDE_WIDTH = 1280;
+export const SLIDE_HEIGHT = 720;
+
 const MAX_FIT_ATTEMPTS = 8;
 /**
  * The least share of a proportional shrink that a zoom step must take off the overflow. Below it the
@@ -56,10 +60,15 @@ export function fitSlideContent(content: HTMLElement) {
     }
 }
 
-/** Returns how many times larger the content is than the slide, as measured on screen. */
+/**
+ * Returns how many times larger the content is than the slide, as measured on screen. Printing
+ * stacks every page in `.slides` and lays each slide out at {@link SLIDE_HEIGHT} without scaling.
+ */
 function measureOverflow(content: HTMLElement) {
     const slides = content.closest<HTMLElement>(".slides");
-    const slidesHeight = slides?.getBoundingClientRect().height;
+    const slidesHeight = content.closest(".reveal-print")
+        ? SLIDE_HEIGHT
+        : slides?.getBoundingClientRect().height;
     if (!slidesHeight || !content.clientWidth) return 0;
 
     const heightRatio = content.getBoundingClientRect().height / slidesHeight;

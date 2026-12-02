@@ -52,6 +52,17 @@ interface ExportAsPdfOpts {
     scale: number;
     margins: string;
     pageRanges: string;
+    /**
+     * The size of every page in CSS pixels, for a document laid out page by page such as a
+     * presentation. It replaces `pageSize`, `landscape`, `margins` and `scale`, and the pages get
+     * no footer.
+     */
+    documentPageSize?: DocumentPageSize;
+}
+
+export interface DocumentPageSize {
+    width: number;
+    height: number;
 }
 
 interface PreviewOpts extends ExportAsPdfOpts {
@@ -95,6 +106,88 @@ export function parseMargins(margins: string): Electron.Margins {
 
     return uniform(10);
 }
+
+/** The page layout of `printToPDF()`: the paper of the print options, or the document's own pages. */
+export function getPdfPageOptions(
+    { landscape, pageSize, scale, margins, documentPageSize }: ExportAsPdfOpts
+): Electron.PrintToPDFOptions {
+    if (documentPageSize) {
+        return {
+            pageSize: {
+                width: documentPageSize.width / CSS_PIXELS_PER_INCH,
+                height: documentPageSize.height / CSS_PIXELS_PER_INCH
+            },
+            margins: parseMargins("none"),
+            displayHeaderFooter: false
+        };
+    }
+
+    return {
+        landscape,
+        pageSize,
+        scale,
+        margins: parseMargins(margins),
+        displayHeaderFooter: true,
+        headerTemplate: `<div></div>`,
+        footerTemplate: `
+            <div class="pageNumber" style="width: 100%; text-align: center; font-size: 10pt;">
+            </div>
+        `
+    };
+}
+
+/**
+ * The page layout of `print()`, as {@link getPdfPageOptions} gives it for `printToPDF()`. A printer
+ * cannot be relied on to take a page of the document's own size, so a document with one prints on
+ * the chosen paper in landscape, scaled so that a page fits the paper, as presentation software
+ * prints slides.
+ */
+export function getPrintPageOptions(
+    { landscape, pageSize, scale, margins, documentPageSize }: ExportAsPdfOpts
+): Electron.WebContentsPrintOptions {
+    // "Ledger" and "Tabloid" are the same physical size (11×17 in); Electron's
+    // print() API only recognises "Tabloid", so we map "Ledger" to "Tabloid".
+    const printPageSize = pageSize === "Ledger" ? "Tabloid" : pageSize;
+
+    if (documentPageSize) {
+        const [ shortEdge, longEdge ] = PAPER_SIZES_IN_INCHES[pageSize] ?? PAPER_SIZES_IN_INCHES.Letter;
+        const fit = Math.min(
+            longEdge * CSS_PIXELS_PER_INCH / documentPageSize.width,
+            shortEdge * CSS_PIXELS_PER_INCH / documentPageSize.height
+        );
+        return {
+            landscape: true,
+            pageSize: printPageSize,
+            scaleFactor: Math.floor(fit * 100),
+            margins: parseMargins("none")
+        };
+    }
+
+    return {
+        landscape,
+        pageSize: printPageSize,
+        scaleFactor: Math.round(scale * 100),
+        margins: parseMargins(margins)
+    };
+}
+
+const CSS_PIXELS_PER_INCH = 96;
+const MM_PER_INCH = 25.4;
+
+/** The short and the long edge of each paper size of `#printPageSize`, in inches. */
+const PAPER_SIZES_IN_INCHES: Record<ExportAsPdfOpts["pageSize"], [ number, number ]> = {
+    A0: [ 841 / MM_PER_INCH, 1189 / MM_PER_INCH ],
+    A1: [ 594 / MM_PER_INCH, 841 / MM_PER_INCH ],
+    A2: [ 420 / MM_PER_INCH, 594 / MM_PER_INCH ],
+    A3: [ 297 / MM_PER_INCH, 420 / MM_PER_INCH ],
+    A4: [ 210 / MM_PER_INCH, 297 / MM_PER_INCH ],
+    A5: [ 148 / MM_PER_INCH, 210 / MM_PER_INCH ],
+    A6: [ 105 / MM_PER_INCH, 148 / MM_PER_INCH ],
+    Legal: [ 8.5, 14 ],
+    Letter: [ 8.5, 11 ],
+    Tabloid: [ 11, 17 ],
+    Ledger: [ 11, 17 ]
+};
 
 /** Convert "1-5, 8, 11-13" into PageRanges array form expected by webContents.print. */
 export function parsePageRangesForPrint(pageRanges: string): { from: number; to: number }[] | undefined {
@@ -209,6 +302,9 @@ async function loadPrintPage(browserWindow: Electron.BrowserWindow, notePath: st
         (function() {
             window._printWindowErrors = [];
             window.addEventListener("error", (e) => {
+                // A resize that causes another in the same frame is delivered on the next frame, as
+                // when a presentation zooms a slide to fit; the browser still reports it as an error.
+                if (String(e.message).startsWith("ResizeObserver loop")) return;
                 const errorMsg = "Uncaught error: " + e.message + " at " + e.filename + ":" + e.lineno + ":" + e.colno;
                 console.error(errorMsg);
                 if (e.error?.stack) console.error(e.error.stack);
@@ -273,7 +369,8 @@ export function setupPrintingHandlers() {
         }
     });
 
-    electron.ipcMain.on("export-as-pdf", async (e, { title, notePath, landscape, pageSize, scale, margins, pageRanges }: ExportAsPdfOpts) => {
+    electron.ipcMain.on("export-as-pdf", async (e, opts: ExportAsPdfOpts) => {
+        const { title, notePath, pageRanges } = opts;
         try {
             const { browserWindow, printReport } = await getBrowserWindowForPrinting(e, notePath, "exporting_pdf");
 
@@ -292,21 +389,12 @@ export function setupPrintingHandlers() {
                 let buffer: Buffer;
                 try {
                     buffer = await browserWindow.webContents.printToPDF({
-                        landscape,
-                        pageSize,
-                        scale,
-                        margins: parseMargins(margins),
+                        ...getPdfPageOptions(opts),
                         pageRanges: pageRanges || undefined,
                         preferCSSPageSize: false,
                         generateDocumentOutline: true,
                         generateTaggedPDF: true,
-                        printBackground: true,
-                        displayHeaderFooter: true,
-                        headerTemplate: `<div></div>`,
-                        footerTemplate: `
-                            <div class="pageNumber" style="width: 100%; text-align: center; font-size: 10pt;">
-                            </div>
-                        `
+                        printBackground: true
                     });
                 } catch (_e) {
                     electron.dialog.showErrorBox(t("pdf.unable-to-export-title"), t("pdf.unable-to-export-message"));
@@ -338,28 +426,20 @@ export function setupPrintingHandlers() {
         }
     });
 
-    electron.ipcMain.on("export-as-pdf-preview", async (e, { notePath, liveJobId, requestId, landscape, pageSize, scale, margins, pageRanges }: PreviewOpts) => {
+    electron.ipcMain.on("export-as-pdf-preview", async (e, opts: PreviewOpts) => {
+        const { notePath, liveJobId, requestId, pageRanges } = opts;
         const live = typeof liveJobId === "number";
         try {
             const { webContents, printReport, dispose } = await getPrintTarget(e, notePath, "exporting_pdf", live);
 
             try {
                 const buffer = await webContents.printToPDF({
-                    landscape,
-                    pageSize,
-                    scale,
-                    margins: parseMargins(margins),
+                    ...getPdfPageOptions(opts),
                     pageRanges: pageRanges || undefined,
                     preferCSSPageSize: false,
                     generateDocumentOutline: true,
                     generateTaggedPDF: true,
-                    printBackground: true,
-                    displayHeaderFooter: true,
-                    headerTemplate: `<div></div>`,
-                    footerTemplate: `
-                        <div class="pageNumber" style="width: 100%; text-align: center; font-size: 10pt;">
-                        </div>
-                    `
+                    printBackground: true
                 });
 
                 e.sender.send("export-as-pdf-preview-result", { buffer, notePath, requestId });
@@ -421,22 +501,16 @@ export function setupPrintingHandlers() {
         }
     });
 
-    electron.ipcMain.on("print-from-preview", async (e, { notePath, liveJobId, landscape, pageSize, scale, margins, pageRanges, silent, deviceName }: PrintFromPreviewOpts) => {
+    electron.ipcMain.on("print-from-preview", async (e, opts: PrintFromPreviewOpts) => {
+        const { notePath, liveJobId, pageRanges, silent, deviceName } = opts;
         const live = typeof liveJobId === "number";
         try {
             const { webContents, printReport, dispose } = await getPrintTarget(e, notePath, "printing", live);
 
-            // print() accepts most of the same options as printToPDF, but typing differs
-            // slightly (e.g. no "Ledger" pageSize). Cast to keep this concise.
-            // "Ledger" and "Tabloid" are the same physical size (11×17 in); Electron's
-            // print() API only recognises "Tabloid", so we map "Ledger" to "Tabloid".
             const printOpts: Electron.WebContentsPrintOptions = {
+                ...getPrintPageOptions(opts),
                 silent,
                 deviceName,
-                landscape,
-                pageSize: pageSize === "Ledger" ? "Tabloid" : pageSize,
-                scaleFactor: Math.round(scale * 100),
-                margins: parseMargins(margins),
                 pageRanges: parsePageRangesForPrint(pageRanges),
                 printBackground: true
             };
