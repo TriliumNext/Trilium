@@ -287,6 +287,148 @@ describe("a webhook on the forwarding instance", () => {
             expected: "installation1:0"
         } ]);
     });
+
+    it("saves nothing without a title or with a template that is not JSON, and closes on "
+        + "cancel", async () => {
+        const dialog = await openDialog(makeWebhook());
+        await type(textBox(dialog, "webhook-title"), "   ");
+        await submit(dialog);
+        expect(sentRoutes()).toEqual([]);
+        expect(notice(dialog)).toBeUndefined();
+
+        await type(textBox(dialog, "webhook-title"), "Pager");
+        await typeTemplate(dialog, "{ \"message\": ");
+        await submit(dialog);
+        expect(sentRoutes()).toEqual([]);
+        expect(notice(dialog)).toBe("notification_channels.refusals.invalid-template");
+
+        await act(async () => dialog.querySelector<HTMLButtonElement>(
+            ".modal-footer button:not([name])")?.click());
+        await settle();
+        expect(document.querySelector(".modal.webhook-dialog")).toBeNull();
+        expect(sentRoutes()).toEqual([]);
+    });
+
+    it("reads the address again when another device changed it meanwhile", async () => {
+        backend.state.routes[PUT_SECRET] = refusal("stale-revision");
+        const dialog = await openDialog(makeWebhook());
+        backend.state.routes[`GET ${SECRET_ROUTE}`] = makeSecret({
+            version: "installation1:4", label: "Changed elsewhere"
+        });
+        await type(textBox(dialog, "webhook-address-label"), "Phone");
+        await submit(dialog);
+
+        expect(notice(dialog)).toBe("notification_channels.refusals.stale-revision");
+        expect(bodies(`GET ${SECRET_ROUTE}`)).toHaveLength(2);
+        expect(textBox(dialog, "webhook-address-label")?.value).toBe("Changed elsewhere");
+        expect(dialog.isConnected).toBe(true);
+    });
+
+    it("explains a refused removal, and drops the address that it cannot read again",
+        async () => {
+            const dialog = await openDialog(makeWebhook());
+            backend.state.routes[`DELETE ${SECRET_ROUTE}`] = refusal("keyring-locked");
+            backend.state.routes[`GET ${SECRET_ROUTE}`] = refusal("keyring-locked");
+            await act(async () => button(dialog, "remove-webhook-address")?.click());
+            await settle();
+
+            expect(notice(dialog)).toBe("notification_channels.refusals.keyring-locked");
+            expect(bodies(`GET ${SECRET_ROUTE}`)).toHaveLength(2);
+            expect(button(dialog, "remove-webhook-address")).toBeNull();
+            expect(entryNames(dialog, "webhook-headers")).toEqual([]);
+        });
+
+    it("sends a signing secret typed in, and none once its box is emptied", async () => {
+        const dialog = await openDialog(makeWebhook());
+        expect(dialog.textContent).toContain("notification_channels.signing_secret_unset");
+        expect(checkbox(dialog, "webhook-remove-signing-secret")).toBeNull();
+        await type(textBox(dialog, "webhook-signing-secret"), "s3cret");
+        await submit(dialog);
+        expect(bodies(PUT_SECRET)).toEqual([
+            { signingSecret: "s3cret", expected: "installation1:3" }
+        ]);
+
+        const emptied = await openDialog(makeWebhook());
+        await type(textBox(emptied, "webhook-address-label"), "Phone");
+        await type(textBox(emptied, "webhook-signing-secret"), "s3cret");
+        await type(textBox(emptied, "webhook-signing-secret"), "");
+        await submit(emptied);
+        expect(bodies(PUT_SECRET).at(-1)).toEqual({ label: "Phone", expected: "installation1:3" });
+    });
+
+    it("removes the stored signing secret with its checkbox, and keeps it once unchecked",
+        async () => {
+            backend.state.routes[`GET ${SECRET_ROUTE}`] = makeSecret({ hasSigningSecret: true });
+            const dialog = await openDialog(makeWebhook());
+            const field = () => textBox(dialog, "webhook-signing-secret");
+            const removal = () => checkbox(dialog, "webhook-remove-signing-secret");
+            expect(dialog.textContent).toContain("notification_channels.signing_secret_set");
+
+            await type(field(), "new-secret");
+            await act(async () => removal()?.click());
+            expect([ field()?.disabled, field()?.value ]).toEqual([ true, "" ]);
+            await act(async () => removal()?.click());
+            expect([ field()?.disabled, removal()?.checked ]).toEqual([ false, false ]);
+            await act(async () => removal()?.click());
+            await submit(dialog);
+            expect(bodies(PUT_SECRET)).toEqual([
+                { signingSecret: null, expected: "installation1:3" }
+            ]);
+        });
+
+    it("adds an entry with Enter once it has a name and a value, without saving", async () => {
+        const dialog = await openDialog(makeWebhook());
+        const field = (part: string) => dialog.querySelector<HTMLInputElement>(
+            `input[name="webhook-values-${part}"]`);
+        await type(field("name"), "user");
+        expect((await pressKey(field("name"), "Enter")).defaultPrevented).toBe(true);
+        expect(entryNames(dialog, "webhook-values")).toEqual([ "token" ]);
+        expect(field("name")?.value).toBe("user");
+
+        await type(field("value"), "u1");
+        expect((await pressKey(field("value"), "a")).defaultPrevented).toBe(false);
+        expect(entryNames(dialog, "webhook-values")).toEqual([ "token" ]);
+        await pressKey(field("value"), "Enter");
+        expect(entryNames(dialog, "webhook-values")).toEqual([ "token", "user" ]);
+        expect([ field("name")?.value, field("value")?.value ]).toEqual([ "", "" ]);
+
+        // A name that the address has takes the new value, and is listed once.
+        await type(field("name"), "token");
+        await type(field("value"), "t2");
+        await pressKey(field("name"), "Enter");
+        expect(entryNames(dialog, "webhook-values")).toEqual([ "token", "user" ]);
+        expect(entryState(dialog, "webhook-values", "token"))
+            .toBe("notification_channels.entry_new_value");
+        expect(entryState(dialog, "webhook-values", "user"))
+            .toBe("notification_channels.entry_new");
+        expect(sentRoutes()).toEqual([]);
+
+        await submit(dialog);
+        expect(bodies(PUT_SECRET)).toEqual([
+            { values: { user: "u1", token: "t2" }, expected: "installation1:3" }
+        ]);
+    });
+
+    it("names the secret values that the template lacks, as entries are added and deleted",
+        async () => {
+            const template = "{\"token\": \"{{secret.token}}\", \"user\": \"{{secret.user}}\"}";
+            const dialog = await openDialog(makeWebhook({ config: { template } }));
+            const missing = () => dialog.querySelector(".webhook-template-missing")?.textContent;
+            expect(missing())
+                .toBe("notification_channels.template_missing_values {\"names\":\"user\"}");
+
+            await type(dialog.querySelector("input[name=\"webhook-values-name\"]"), "user");
+            await type(dialog.querySelector("input[name=\"webhook-values-value\"]"), "u1");
+            await act(async () => button(dialog, "webhook-values-add")?.click());
+            expect(missing()).toBeUndefined();
+
+            const deleteButton = entryRow(dialog, "webhook-values", "token")
+                ?.querySelector<HTMLButtonElement>("button.bx-x");
+            expect(deleteButton).toBeTruthy();
+            await act(async () => deleteButton?.click());
+            expect(missing())
+                .toBe("notification_channels.template_missing_values {\"names\":\"token\"}");
+        });
 });
 
 describe("a webhook on another instance", () => {
@@ -306,6 +448,23 @@ describe("a webhook on another instance", () => {
         expect(credentialsBoxes()).toHaveLength(0);
         expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1" ]);
         expect(bodies("PATCH notification-channels/w1")).toEqual([ { title: "Pager" } ]);
+    });
+
+    it("says that no address is set and that the default template applies, and saves the "
+        + "settings of an enabled webhook", async () => {
+        const dialog = await openDialog(makeWebhook({
+            isAddressSet: false, state: "enabled", activationId: "a1"
+        }), false);
+        expect(dialog.textContent).toContain("notification_channels.address_unset_elsewhere");
+        expect(dialog.textContent).toContain("notification_channels.template_default");
+        expect(dialog.querySelector(".webhook-template-text")).toBeNull();
+
+        await choose(select(dialog, "notification-channel-protected-notes"), "public");
+        await submit(dialog);
+        expect(sentRoutes()).toEqual([ "PATCH notification-channels/w1/settings" ]);
+        expect(bodies("PATCH notification-channels/w1/settings")).toEqual([ {
+            expected: { activationId: "a1", recordIds: [] }, protectedNotes: "public"
+        } ]);
     });
 });
 
@@ -328,6 +487,29 @@ describe("getSecretChange", () => {
             });
         // Without an address, only a URL makes one.
         expect(getSecretChange({ ...edit, label: "Phone" }, makeSecret({ isSet: false }), "{}"))
+            .toBeNull();
+    });
+
+    it("sends a signing secret and its removal, and leaves removals out of a new address", () => {
+        const secret = makeSecret();
+        const edit = {
+            url: "", label: "ntfy on the NAS", headers: {}, values: {},
+            network: { allowPrivate: false, allowLoopback: false }
+        };
+
+        expect(getSecretChange({ ...edit, signingSecret: null }, secret, "{}"))
+            .toEqual({ signingSecret: null });
+        expect(getSecretChange({
+            ...edit, url: "https://hooks.example/a", signingSecret: "s3cret",
+            headers: { Authorization: null, "X-Priority": "high" }, values: { token: null }
+        }, secret, "{}")).toEqual({
+            url: "https://hooks.example/a", label: "ntfy on the NAS",
+            network: { allowPrivate: false, allowLoopback: false },
+            headers: { "X-Priority": "high" }, values: {}, template: "{}",
+            signingSecret: "s3cret"
+        });
+        // A secret without a label compares as an empty label.
+        expect(getSecretChange({ ...edit, label: "" }, makeSecret({ label: undefined }), "{}"))
             .toBeNull();
     });
 });
@@ -446,4 +628,52 @@ async function type(field: HTMLInputElement | null, value: string) {
 async function submit(container: HTMLElement) {
     await act(async () => container.querySelector("form")?.requestSubmit());
     await settle();
+}
+
+/** A route that refuses with a code: the server mock throws the JSON body of the refusal. */
+function refusal(code: string) {
+    return () => {
+        throw JSON.stringify({ code });
+    };
+}
+
+function notice(container: HTMLElement) {
+    return [ ...container.querySelectorAll(".modal-body > .admonition.caution") ]
+        .map(({ textContent }) => textContent).at(-1);
+}
+
+function select(container: HTMLElement, name: string) {
+    return container.querySelector<HTMLSelectElement>(`select[id^="${name}-unique-"]`);
+}
+
+function checkbox(container: HTMLElement, name: string) {
+    return container.querySelector<HTMLInputElement>(
+        `input.form-check-input[id^="${name}-unique-"]`);
+}
+
+function entryState(container: HTMLElement, name: string, entryName: string) {
+    return entryRow(container, name, entryName)
+        ?.querySelector(".webhook-secret-entry-state")?.textContent;
+}
+
+async function choose(field: HTMLSelectElement | null, value: string) {
+    if (!field) {
+        throw new Error("No select");
+    }
+    await act(async () => {
+        field.value = value;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+}
+
+/** Presses a key in a field, and returns the event, which the field can cancel. */
+async function pressKey(field: HTMLInputElement | null, key: string) {
+    if (!field) {
+        throw new Error("No field");
+    }
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    await act(async () => {
+        field.dispatchEvent(event);
+    });
+    return event;
 }

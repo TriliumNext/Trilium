@@ -298,4 +298,21 @@ describe("transient notifications", () => {
         expect(byId("spec-named")).toMatchObject({ sensitive: true, protectedTitle: "Plain now" });
         expect(byId("spec-named")?.title).toBeUndefined();
     });
+
+    it("become sensitive when their note is protected, and leave the others as they are", () => {
+        registry.put("spec-about", { noteId: "spec0note01", title: "About" }, CLIENT_A);
+        registry.put("spec-other", { noteId: "spec0note02", title: "Other" }, CLIENT_A);
+        registry.put("spec-sealed", { noteId: "spec0note01", protectedTitle: "Secret" }, CLIENT_A);
+        vi.advanceTimersByTime(0);
+
+        registry.protectAbout("spec0note01");
+        vi.advanceTimersByTime(300);
+        expect(messages[1].changed.map(({ id }) => id)).toEqual([ "spec-about" ]);
+        isSessionOpen = true;
+        expect(byId("spec-about")).toMatchObject({ sensitive: true, protectedTitle: "About" });
+        expect(byId("spec-about")?.title).toBeUndefined();
+        expect(byId("spec-other")).toMatchObject({ title: "Other" });
+        expect(byId("spec-other")).not.toHaveProperty("sensitive");
+        expect(byId("spec-sealed")).toMatchObject({ sensitive: true, protectedTitle: "Secret" });
+    });
 });

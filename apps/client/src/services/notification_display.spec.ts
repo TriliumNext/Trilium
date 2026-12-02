@@ -101,6 +101,27 @@ describe("getNotificationText", () => {
             .toEqual({ title: "Dentist", description: "Public" });
     });
 
+    it("gives a sensitive notification without a note its public title, then the generic one",
+        () => {
+            const withPrivateText = makeNotification("s", {
+                sensitive: true, protectedDescription: "Call first"
+            });
+            expect(getNotificationText(withPrivateText, undefined))
+                .toEqual({ title: "Title of s", description: "Call first" });
+            expect(getNotificationText({ ...withPrivateText, title: undefined }, undefined))
+                .toEqual({
+                    title: "notifications.category-title.general", description: "Call first"
+                });
+
+            session.isAvailable = true;
+            const sensitive = makeNotification("s", { sensitive: true, category: "reminder" });
+            expect(getNotificationText(sensitive, undefined))
+                .toEqual({ title: "Title of s", description: undefined });
+            expect(getNotificationText({ ...sensitive, title: undefined }, undefined)).toEqual({
+                title: "notifications.category-title.reminder", description: undefined
+            });
+        });
+
     it("gives the message to copy: the title, then the description, as the card shows them", () => {
         expect(getNotificationMessage(
             makeNotification("a", { description: "Due \u{202E}today" }), undefined))
@@ -128,6 +149,9 @@ describe("getNotificationText", () => {
             .toBe("bx bx-download");
         expect(getNotificationIcon(makeNotification("a", { category: "security" })))
             .toBe("bx bx-shield-quarter");
+        // A category that this client does not know, from a newer backend, takes the general icon.
+        expect(getNotificationIcon(makeNotification("a", { category: "future" as never })))
+            .toBe("bx bx-bell");
         expect(hasPlaceToOpen(makeNotification("a", { noteId: "noteAbc1" }))).toBe(true);
         expect(hasPlaceToOpen(makeNotification("a", { link: "#root/noteAbc1" }))).toBe(true);
         expect(hasPlaceToOpen(makeNotification("a"))).toBe(false);
@@ -166,12 +190,28 @@ describe("openNotification", () => {
         expect(markRead).not.toHaveBeenCalled();
     });
 
+    it("opens the note of a transient notification, which has no state to mark", async () => {
+        const markRead = vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
+        const tabs = stubTabs("other");
+        const transient: TransientNotification = {
+            id: "import", type: "transient", producer: "client",
+            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", noteId: "noteAbc1"
+        };
+
+        expect(await openNotification(transient)).toBe(true);
+        expect(tabs.tabManager.openTabWithNoteWithHoisting)
+            .toHaveBeenCalledWith("noteAbc1", { activate: true, viewScope: undefined });
+        expect(markRead).not.toHaveBeenCalled();
+    });
+
     it("names the note of the notification: its noteId, or the note of its link", () => {
         const withNote = makeNotification("a", { noteId: "noteAbc1" });
         const withLink = makeNotification("a", { link: "#root/parent1/noteXyz1?block=b" });
         expect(getReferencedNoteId(withNote)).toBe("noteAbc1");
         expect(getReferencedNoteId(withLink)).toBe("noteXyz1");
         expect(getReferencedNoteId(makeNotification("a"))).toBeNull();
+        // A link that is not a note path names no note.
+        expect(getReferencedNoteId(makeNotification("a", { link: "#" }))).toBeNull();
     });
 });
 
@@ -251,6 +291,13 @@ describe("runNotificationAction", () => {
         await runNotificationAction(notification, action);
         expect(warn).toHaveBeenCalledWith(expect.stringContaining("refused: invalid-input"));
         expect(showError).toHaveBeenCalledTimes(2);
+
+        // A failure without a code of a notification route is internal.
+        dismiss.mockRejectedValue(new Error("The connection was lost."));
+        registerResults([ { dismiss: true } ]);
+        await runNotificationAction(notification, action);
+        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("refused: internal"));
+        expect(showError).toHaveBeenCalledTimes(3);
     });
 
     it("gives a handler the store's notification, which it cannot change", async () => {
@@ -330,6 +377,37 @@ describe("runNotificationAction", () => {
         await runNotificationAction({ ...own, id: "other" }, action);
         expect(handle.dismiss).toHaveBeenCalledOnce();
         expect(warn).toHaveBeenCalledWith(expect.stringContaining("another client"));
+    });
+
+    it("passes every field of an update to the handle of a transient notification", async () => {
+        const handle = {
+            id: "own", makeSensitive: vi.fn(), setTitle: vi.fn(), setDescription: vi.fn(),
+            setProtectedTitle: vi.fn(), setProtectedDescription: vi.fn(), setIcon: vi.fn(),
+            setProgress: vi.fn(), setProgressLabel: vi.fn(), setActions: vi.fn(), dismiss: vi.fn()
+        };
+        vi.spyOn(notificationStore, "getOwnTransient")
+            .mockReturnValue(handle as unknown as ClientTransientHandle);
+        const patch = {
+            title: "Paused", description: "Waits", protectedTitle: "Bank",
+            protectedDescription: "Statement", icon: "bx bx-pause", progress: 0.5,
+            progressLabel: "Half", actions: [ action ], sensitive: true
+        };
+        registerResults([ { update: patch } ]);
+
+        await runNotificationAction({
+            id: "own", type: "transient", producer: "client",
+            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", handler: "spec:handler"
+        }, action);
+        expect(handle.makeSensitive).toHaveBeenCalledOnce();
+        expect(handle.setTitle).toHaveBeenCalledWith("Paused");
+        expect(handle.setDescription).toHaveBeenCalledWith("Waits");
+        expect(handle.setProtectedTitle).toHaveBeenCalledWith("Bank");
+        expect(handle.setProtectedDescription).toHaveBeenCalledWith("Statement");
+        expect(handle.setIcon).toHaveBeenCalledWith("bx bx-pause");
+        expect(handle.setProgress).toHaveBeenCalledWith(0.5);
+        expect(handle.setProgressLabel).toHaveBeenCalledWith("Half");
+        expect(handle.setActions).toHaveBeenCalledWith([ action ]);
+        expect(handle.dismiss).not.toHaveBeenCalled();
     });
 
     it("makes a transient notification of its own client sensitive", async () => {
@@ -417,5 +495,21 @@ describe("getShownActions", () => {
         notificationStore.registerActionHandler("spec:x", () => {});
         expect(getShownActions(unregistered)).toBe(actions);
         expect(getShownActions(makeNotification("none"))).toEqual([]);
+    });
+
+    it("says why once for a transient notification, by its ID", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const transient: TransientNotification = {
+            id: "progress", type: "transient", producer: "client",
+            createdAt: "2026-11-27 10:00:00.000Z", title: "Import",
+            actions: [ { id: "stop", caption: "Stop" } ]
+        };
+        expect(getShownActions(transient)).toEqual([]);
+        expect(getShownActions({ ...transient, title: "Changed" })).toEqual([]);
+        expect(warn).toHaveBeenCalledExactlyOnceWith("Notification actions are available only "
+            + "when the \"handler\" property is specified");
+
+        getShownActions({ ...transient, id: "other" });
+        expect(warn).toHaveBeenCalledTimes(2);
     });
 });

@@ -1,4 +1,5 @@
 import type { NotificationCounts, TriliumNotification } from "@triliumnext/commons";
+import type { RefObject } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,10 +15,12 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("../../services/notification_alerts", () => ({ playSound: alerts.playSound }));
 
+import appContext from "../../components/app_context";
 import notificationStore from "../../services/notifications";
 import options from "../../services/options";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import type { DropdownHandle } from "../react/Dropdown";
 import NotificationPanel, { SeenTracker } from "./NotificationPanel";
 
 /** A fake of the browser's observer, which a spec tells the cards that are in view. */
@@ -43,14 +46,25 @@ class FakeIntersectionObserver {
 
     /** Reports the observed cards with these notification IDs as fully in view. */
     show(...notificationIds: string[]) {
-        const entries = [ ...this.observed ]
-            .filter((element) => notificationIds.includes(
-                (element as HTMLElement).dataset.notificationId ?? ""))
-            .map((target) => ({
-                target, isIntersecting: true, intersectionRatio: 1,
-                intersectionRect: { height: 100 }, rootBounds: { height: 400 }
-            }) as unknown as IntersectionObserverEntry);
-        this.callback(entries, this as unknown as IntersectionObserver);
+        for (const notificationId of notificationIds) {
+            this.report(notificationId);
+        }
+    }
+
+    /** Reports the observed card with this notification ID, in full view unless `entry` differs. */
+    report(
+        notificationId: string,
+        entry: Partial<Record<keyof IntersectionObserverEntry, unknown>> = {}
+    ) {
+        const target = [ ...this.observed ].find((element) =>
+            (element as HTMLElement).dataset.notificationId === notificationId);
+        if (!target) {
+            throw new Error(`The card ${notificationId} is not observed`);
+        }
+        this.callback([ {
+            target, isIntersecting: true, intersectionRatio: 1,
+            intersectionRect: { height: 100 }, rootBounds: { height: 400 }, ...entry
+        } as unknown as IntersectionObserverEntry ], this as unknown as IntersectionObserver);
     }
 
 }
@@ -82,10 +96,10 @@ function setStore(notifications: TriliumNotification[], isLoaded = true, storeCo
     notificationStore.counts.value = storeCounts;
 }
 
-async function renderPanel() {
+async function renderPanel(dropdownRef: RefObject<DropdownHandle | null> = { current: null }) {
     let container: HTMLElement | undefined;
     await act(async () => {
-        container = renderInto(<NotificationPanel dropdownRef={{ current: null }} />);
+        container = renderInto(<NotificationPanel dropdownRef={dropdownRef} />);
     });
     if (!container) {
         throw new Error("The panel was not rendered");
@@ -272,6 +286,101 @@ describe("NotificationPanel", () => {
         await vi.advanceTimersByTimeAsync(500);
         expect(markSeen).toHaveBeenCalledOnce();
         expect(markSeen).toHaveBeenCalledWith([ first, second ]);
+    });
+
+    it("counts a card in view once half of it shows, or once it fills half the list", async () => {
+        vi.useFakeTimers();
+        const markSeen = vi.spyOn(notificationStore, "markSeen").mockImplementation(() => {});
+        const notifications = makeNotifications(4, { state: "pending" });
+        const [ tall, short, unbounded, gone ] = notifications;
+        setStore(notifications);
+        await renderPanel();
+        const observer = FakeIntersectionObserver.current;
+
+        // A third of each card shows: 250 pixels of a list 400 high, 100 pixels, and 250 pixels
+        // of a list whose height the browser does not give.
+        observer?.report(tall.notificationId,
+            { intersectionRatio: 0.3, intersectionRect: { height: 250 } });
+        observer?.report(short.notificationId, { intersectionRatio: 0.3 });
+        observer?.report(unbounded.notificationId,
+            { intersectionRatio: 0.3, intersectionRect: { height: 250 }, rootBounds: null });
+        // A card that leaves the view before a second has passed does not count, even as the list
+        // closes to no height.
+        observer?.show(gone.notificationId);
+        await vi.advanceTimersByTimeAsync(500);
+        observer?.report(gone.notificationId, {
+            isIntersecting: false, intersectionRatio: 0,
+            intersectionRect: { height: 0 }, rootBounds: { height: 0 }
+        });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(markSeen).toHaveBeenCalledExactlyOnceWith([ tall ]);
+    });
+
+    it("counts the second only while the page is visible and has the focus", async () => {
+        vi.useFakeTimers();
+        const markSeen = vi.spyOn(notificationStore, "markSeen").mockImplementation(() => {});
+        const [ pending ] = makeNotifications(1, { state: "pending" });
+        setStore([ pending ]);
+        await renderPanel();
+        const hasFocus = vi.mocked(document.hasFocus);
+        const visibility = vi.spyOn(document, "visibilityState", "get");
+
+        hasFocus.mockReturnValue(false);
+        window.dispatchEvent(new Event("blur"));
+        FakeIntersectionObserver.current?.show(pending.notificationId);
+        await vi.advanceTimersByTimeAsync(2000);
+        hasFocus.mockReturnValue(true);
+        window.dispatchEvent(new Event("focus"));
+        await vi.advanceTimersByTimeAsync(500);
+        visibility.mockReturnValue("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(markSeen).not.toHaveBeenCalled();
+
+        // The count starts again as the page shows.
+        visibility.mockReturnValue("visible");
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(750);
+        expect(markSeen).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(markSeen).toHaveBeenCalledExactlyOnceWith([ pending ]);
+    });
+
+    it("draws the times of the cards again every minute", async () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 10, 27, 10, 5, 0) });
+        setStore(makeNotifications(1));
+        const panel = await renderPanel();
+        const time = () => panel.querySelector(".notification-card-time")?.textContent;
+
+        expect(time()).toBe("5 minutes ago");
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(60_000);
+        });
+        expect(time()).toBe("6 minutes ago");
+    });
+
+    it("closes once a card has opened its note", async () => {
+        const note = buildNote({ title: "Dentist" });
+        vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
+        const openTab = vi.fn(async () => {});
+        const { tabManager } = appContext;
+        appContext.tabManager = {
+            getNoteContexts: () => [], openTabWithNoteWithHoisting: openTab
+        } as never;
+        const dropdown = { show: vi.fn(), hide: vi.fn(), toggle: vi.fn() };
+        try {
+            setStore(makeNotifications(1, { noteId: note.noteId }));
+            const panel = await renderPanel({ current: dropdown });
+            await act(async () => panel.querySelector<HTMLElement>(".notification-card-main")
+                ?.click());
+
+            await vi.waitFor(() => expect(dropdown.hide).toHaveBeenCalledOnce());
+            expect(openTab).toHaveBeenCalledWith(note.noteId,
+                expect.objectContaining({ activate: true }));
+        } finally {
+            appContext.tabManager = tabManager;
+        }
     });
 });
 

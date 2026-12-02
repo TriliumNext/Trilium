@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { NOTIFICATION_SOUND_NOTE_ID } from "@triliumnext/commons";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { detectSoundMime } from "./sound.js";
+import becca from "../../becca/becca.js";
+import * as cls from "../context.js";
+import hiddenSubtreeService from "../hidden_subtree.js";
+import { getSql } from "../sql/index.js";
+import { detectSoundMime, readCustomSound, saveCustomSound } from "./sound.js";
 
 function bytesOf(...parts: (string | number[])[]) {
     return Uint8Array.from(parts.flatMap((part) => (typeof part === "string"
@@ -44,5 +49,22 @@ describe("detectSoundMime", () => {
         for (const [ label, bytes ] of refused) {
             expect(detectSoundMime(bytes), label).toBeNull();
         }
+    });
+});
+
+describe("readCustomSound", () => {
+    // The fixture database predates `_resources`, which every start creates.
+    beforeAll(() => cls.init(() => hiddenSubtreeService.checkHiddenSubtree(true)));
+
+    it("reads the stored sound, and none whose blob is missing", () => {
+        const mp3 = bytesOf([ 0xff, 0xfb, 0x90, 0x64 ]);
+        cls.init(() => saveCustomSound(mp3));
+        const sound = readCustomSound();
+        expect(sound?.mime).toBe("audio/mpeg");
+        expect(Uint8Array.from(sound?.content ?? [])).toEqual(mp3);
+
+        const { blobId } = becca.getNoteOrThrow(NOTIFICATION_SOUND_NOTE_ID);
+        cls.init(() => getSql().execute("DELETE FROM blobs WHERE blobId = ?", [ blobId ?? "" ]));
+        expect(readCustomSound()).toBeNull();
     });
 });

@@ -464,7 +464,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "textNoteStickyTableHeadersEnabled", "textNoteVimModeEnabled", "textNoteVimModeNoticeShown",
     "layoutOrientation", "noteTitleStyle", "backgroundEffects", "mcpEnabled",
     "notificationsSilent", "handwritingFingerDrawing", "handwritingPressureSensitivity",
-    "handwritingEraserMode"
+    "handwritingEraserMode", "handwritingInkSettings"
 ] as const satisfies readonly OptionNames[];
 
 /**

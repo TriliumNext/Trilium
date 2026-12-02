@@ -455,6 +455,30 @@ describe("NotificationWaits", () => {
             await vi.advanceTimersByTimeAsync(4 * SECOND);
             expectList(later, [ shown ]);
         });
+
+    it("answers 500 only to the requests that have no answer yet when a read throws",
+        async () => {
+            const { waits, commit, refusals, service } = createWaits();
+            const shown = notification();
+            commit([ { notification: shown } ]);
+            const version = versionOf([ shown ]);
+            const errors = vi.spyOn(getLog(), "error");
+
+            const deleted = ask(waits, { version, token: "deleted" });
+            const waiting = ask(waits, { version, token: "kept" });
+            refusals.set("deleted",
+                new eu.EtapiError(401, "NOT_AUTHENTICATED", "Not authenticated"));
+            service.list.mockImplementationOnce(() => {
+                throw new Error("specSecretMessage");
+            });
+            commit([ { notification: notification() }, { notification: shown } ]);
+            await vi.advanceTimersByTimeAsync(100);
+
+            expect(errorOf(deleted)).toMatchObject({ status: 401, code: "NOT_AUTHENTICATED" });
+            expect(errorOf(waiting)).toEqual({ status: 500, code: "GENERIC", message: "internal" });
+            expect(errors).toHaveBeenCalledOnce();
+            expect(vi.getTimerCount()).toBe(0);
+        });
 });
 
 /** A response that records its one answer. */

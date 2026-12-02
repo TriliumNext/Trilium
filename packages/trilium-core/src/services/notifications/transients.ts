@@ -237,6 +237,7 @@ export default class TransientNotifications {
 
     private broadcast() {
         this.broadcastTimer = null;
+        /* v8 ignore if -- the timer is armed after an ID is added, and stop() clears it */
         if (this.changedIds.size === 0 && this.removedIds.size === 0) {
             return;
         }
@@ -247,6 +248,7 @@ export default class TransientNotifications {
         const changed: TransientNotification[] = [];
         for (const id of this.changedIds) {
             const entry = this.entries.get(id);
+            /* v8 ignore else -- remove() drops an ID from changedIds together with its entry */
             if (entry) {
                 changed.push(this.toView(entry, isSessionOpen));
             }

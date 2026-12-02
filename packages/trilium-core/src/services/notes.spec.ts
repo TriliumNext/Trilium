@@ -10,6 +10,8 @@ import blobService from "./blob.js";
 import { disableEntityEvents, getContext } from "./context.js";
 import { getLog } from "./log.js";
 import noteService, { findBookmarks, findLlmChatLinks, prepareTitle, saveLinks } from "./notes.js";
+import { getNotificationService } from "./notifications/index.js";
+import { NotificationError } from "./notifications/model.js";
 import optionService from "./options.js";
 import protectedSessionService from "./protected_session.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
@@ -1258,6 +1260,32 @@ describe("notes service edge cases (real DB)", () => {
             expect(() => getContext().init(() => noteService.protectNoteRecursively(
                 note, true, false, new TaskContext("spec-protect-fail", "protectNotes", { protect: true })))).toThrow("cannot write");
             expect(error).toHaveBeenCalledTimes(2);
+        });
+
+        it("protects a note whose notifications fail to become private, logging a code", () => {
+            const error = vi.spyOn(getLog(), "error");
+            vi.spyOn(getNotificationService(), "protectNotificationsAbout")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-row");
+                })
+                .mockImplementationOnce(() => {
+                    throw new Error("specProtectFault");
+                });
+
+            protectedSessionService.setDataKey(PROTECTED_KEY);
+            const notes = [ createNote("root").note, createNote("root").note ];
+            for (const note of notes) {
+                getContext().init(() => noteService.protectNoteRecursively(note, true, false,
+                    new TaskContext("spec-protect-notices", "protectNotes", { protect: true })));
+            }
+
+            const rows = getSql().getColumn("SELECT isProtected FROM notes WHERE noteId IN (?, ?)",
+                notes.map((note) => note.noteId));
+            expect(rows).toStrictEqual([ 1, 1 ]);
+            const lines = error.mock.calls.map(([ line ]) => String(line));
+            expect(lines.map((line) => /: ([a-z-]+)\.$/.exec(line)?.[1]))
+                .toStrictEqual([ "invalid-row", "internal" ]);
+            expect(lines.join("\n")).not.toContain("specProtectFault");
         });
     });
 

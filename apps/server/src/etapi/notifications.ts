@@ -151,6 +151,7 @@ function raiseNotification(req: Request, res: Response, nowMs: number) {
     if (outcome === "categoryOff") {
         throw new NotificationError("category-off");
     }
+    /* v8 ignore next -- an ETAPI raise is never queued, the outcome left without a notification */
     if (!notification) {
         throw new NotificationError("internal");
     }
@@ -500,7 +501,7 @@ function checkNoteExists(noteId: unknown) {
 
 /** Validates `link`: the note of the link must exist on this instance. */
 function checkLinkNoteExists(link: unknown) {
-    const noteId = typeof link === "string" ? getLinkNoteId(link) : null;
+    const noteId = getLinkNoteId(String(link));
     return noteId !== null && becca.getNote(noteId) ? undefined : UNKNOWN_NOTE;
 }
 

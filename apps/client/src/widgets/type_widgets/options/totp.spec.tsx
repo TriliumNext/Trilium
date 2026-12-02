@@ -216,17 +216,20 @@ describe("TOTP once a secret is set", () => {
 
     it("sends nothing when the credentials dialog is canceled", async () => {
         await open({ set: true, isCodeAsked: true });
-
-        await act(async () => button("totp-remove-button")?.click());
-        const cancel = document.querySelector<HTMLButtonElement>(
+        const cancel = () => document.querySelector<HTMLButtonElement>(
             ".credentials-modal .modal-footer button"
         );
-        expect(cancel?.textContent?.trim()).toBe("credentials.cancel");
-        await act(async () => cancel?.click());
 
-        expect(credentialsBoxes()).toHaveLength(0);
+        for (const name of [ "totp-remove-button", "regenerate-recovery-keys-button" ]) {
+            await act(async () => button(name)?.click());
+            expect(cancel()?.textContent?.trim()).toBe("credentials.cancel");
+            await act(async () => cancel()?.click());
+            expect(credentialsBoxes()).toHaveLength(0);
+        }
+
         expect(mocks.withCredentials).not.toHaveBeenCalled();
         expect(mocks.refresh).not.toHaveBeenCalled();
+        expect(document.querySelector(".totp-recovery-modal")).toBeNull();
     });
 
     it("says so plainly when there are no codes at all, rather than showing an empty row of dots", async () => {
@@ -353,6 +356,23 @@ describe("enrolling in TOTP", () => {
         }, { password: "the password", code: "" });
         expect(mocks.refresh).toHaveBeenCalled();
         expect(mocks.showMessage).toHaveBeenCalledWith("multi_factor_authentication.totp_enroll_enabled");
+    });
+
+    it("stays on the codes when the credentials dialog is canceled, to be finished", async () => {
+        await startEnrolling();
+        await enterCode("123456");
+        await act(async () => void dialog()?.querySelector<HTMLInputElement>(
+            "input[type='checkbox']")?.click());
+        await act(async () => footerButtons()[0].click());
+        await act(async () => {
+            document.querySelector<HTMLButtonElement>(".credentials-modal .modal-footer button")
+                ?.click();
+        });
+
+        expect(credentialsBoxes()).toHaveLength(0);
+        expect(mocks.withCredentials).not.toHaveBeenCalled();
+        expect(dialog()?.querySelector(".totp-recovery-codes")).not.toBeNull();
+        expect(footerButtons()[0].disabled).toBe(false);
     });
 
     it("reports a refused commit rather than claiming TOTP is on", async () => {

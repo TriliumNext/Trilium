@@ -85,7 +85,9 @@ export function readCustomSound(): CustomSound | null {
         return null;
     }
     const mime = detectSoundMime(content);
-    return mime ? { content, mime, blobId: note.blobId ?? "", fileName: note.getFileName() } : null;
+    return mime
+        ? { content, mime, blobId: note.blobId as string, fileName: note.getFileName() }
+        : null;
 }
 
 /** The MIME type of a sound by its first bytes, or `null` for a file not MP3, OGG or WAV. */

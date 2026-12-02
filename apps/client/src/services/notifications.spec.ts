@@ -283,6 +283,43 @@ describe("NotificationView", () => {
         view.applyChange(erasure(notification, 7));
         expect(view.toArray()).toEqual([]);
     });
+
+    it("keeps the object of a notification already sensitive, and takes a private description",
+        () => {
+            const view = new NotificationView();
+            const notification = makeNotification("plain", 1, { description: "Plain" });
+            view.put(notification);
+
+            view.applyMark(notification.notificationId, "sensitive");
+            const hidden = view.get(notification.notificationId);
+            expect(hidden).toMatchObject({ sensitive: true });
+            expect(hidden).not.toHaveProperty("description");
+            expect(hidden).not.toHaveProperty("actions");
+            // A second sensitive mark changes nothing, so a component keeps what it rendered.
+            view.applyMark(notification.notificationId, "sensitive");
+            expect(view.get(notification.notificationId)).toBe(hidden);
+
+            view.applyPrivateText({
+                notificationId: notification.notificationId, revision: "r2",
+                protectedDescription: "Secret"
+            });
+            expect(view.get(notification.notificationId)).toMatchObject({
+                revision: "r2", sensitive: true, protectedDescription: "Secret"
+            });
+            expect(view.get(notification.notificationId)).not.toHaveProperty("protectedTitle");
+        });
+
+    it("orders the notifications raised at once by notificationId, whichever comes first", () => {
+        const first = makeNotification("same-a", 5);
+        const second = makeNotification("same-b", 5);
+        for (const order of [ [ first, second ], [ second, first ] ]) {
+            const view = new NotificationView();
+            for (const notification of order) {
+                view.put(notification);
+            }
+            expect(view.toArray()).toEqual([ second, first ]);
+        }
+    });
 });
 
 describe("NotificationStore", () => {
@@ -380,6 +417,35 @@ describe("NotificationStore", () => {
         });
         expect(shown.find(({ id }) => id === "fresh")).toBe(fresh);
         expect(shown).toHaveLength(203);
+    });
+
+    it("applies a change during a reload to the pages that the reload already has", async () => {
+        const view = newestFirst(Array.from({ length: 201 },
+            (_, index) => makeNotification(`p${index}`, index)));
+        const [ newest ] = view;
+        const oldest = view[200];
+        servePages(view, 20);
+        const store = new NotificationStore();
+        store.start();
+        await store.whenLoaded();
+
+        const pages = servePages(view, 20, true);
+        const loading = store.reload();
+        await vi.waitFor(() => expect(pages.waiting).toBe(1));
+        pages.release();
+        await vi.waitFor(() => expect(pages.waiting).toBe(1));
+        // The first page is in the next view. A change without an ID is newer than any page.
+        store.applyEntityChanges([
+            erasure(newest, 21), { ...markChange(oldest, "seen", 22), id: undefined }
+        ]);
+        expect(store.notifications.value).toHaveLength(200);
+        pages.release();
+        await loading;
+
+        const shown = store.notifications.value;
+        expect(shown).toHaveLength(200);
+        expect(shown.find(({ id }) => id === newest.id)).toBeUndefined();
+        expect(shown.find(({ id }) => id === oldest.id)?.state).toBe("seen");
     });
 
     it("shows the newest of two generations of one ID, whichever comes first", async () => {
@@ -534,6 +600,24 @@ describe("NotificationStore", () => {
             "A notification request failed: state, invalid-input.");
     });
 
+    it("sends nothing for marks that the notifications already have", async () => {
+        vi.useFakeTimers();
+        const read = makeNotification("read", 2, { state: "read" });
+        const seen = makeNotification("seen", 1, { state: "seen" });
+        const pages = servePages([ read, seen ], 1);
+        const store = new NotificationStore();
+        await store.whenLoaded();
+        const shown = store.notifications.value;
+
+        store.markSeen(shown);
+        store.markRead([ read ]);
+        expect(store.notifications.value).toBe(shown);
+        expect(vi.getTimerCount()).toBe(0);
+        await store.flushStates();
+        expect(server.postWithSilentErrors).not.toHaveBeenCalled();
+        expect(pages.get).toHaveBeenCalledOnce();
+    });
+
     it("keeps the marks it showed over a late page until their changes are in", async () => {
         vi.useFakeTimers();
         const before = makeNotification("before", 2);
@@ -598,6 +682,34 @@ describe("NotificationStore", () => {
         await store.clearAll();
         expect(post).not.toHaveBeenCalled();
     });
+
+    it("puts back what the backend refused to dismiss, and logs the refusal by its code",
+        async () => {
+            const standard = makeNotification("standard", 2);
+            const other = makeNotification("other", 1);
+            servePages([ standard, other ], 1);
+            const store = new NotificationStore();
+            await store.whenLoaded();
+            server.postWithSilentErrors = vi.fn(async () => {
+                throw JSON.stringify({ code: "not-found" });
+            }) as typeof server.postWithSilentErrors;
+            const refusal = "A notification request failed: dismiss, not-found.";
+
+            const reloaded = servePages([ standard, other ], 2);
+            const removing = store.remove(standard);
+            expect(store.notifications.value).toEqual([ other ]);
+            await removing;
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(refusal);
+            expect(reloaded.get).toHaveBeenCalledOnce();
+            expect(store.notifications.value).toEqual([ standard, other ]);
+
+            const cleared = servePages([ standard, other ], 3);
+            await store.clearAll();
+            expect(ws.logError).toHaveBeenCalledTimes(2);
+            expect(ws.logError).toHaveBeenLastCalledWith(refusal);
+            expect(cleared.get).toHaveBeenCalledOnce();
+            expect(store.notifications.value).toEqual([ standard, other ]);
+        });
 
     it("implements the notification API over the routes, by their codes", async () => {
         const tagged = makeNotification("tagged", 2, { tag: "trilium:reminder:abc" });
@@ -698,6 +810,39 @@ describe("NotificationStore", () => {
         expect(channels.runForwardedDelivery).toHaveBeenCalledWith(forward);
     });
 
+    it("logs a failed alert or delivery by its code", async () => {
+        servePages([], 1);
+        const store = new NotificationStore();
+        store.start();
+        alerts.showAlert.mockRejectedValueOnce(new Error("The toast failed."));
+        channels.runForwardedDelivery.mockRejectedValueOnce(JSON.stringify({ code: "not-found" }));
+        ws.messageHandlers[0]({ type: "notification-alert", notificationId: "a" });
+        ws.messageHandlers[0]({ type: "notification-forward", deliveryKey: "k1", channelId: "c1" });
+
+        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledTimes(2));
+        expect(ws.logError).toHaveBeenCalledWith("A notification request failed: alert, internal.");
+        expect(ws.logError).toHaveBeenCalledWith(
+            "A notification request failed: forward, not-found.");
+    });
+
+    it("ignores the messages of other features, and the tokens of no notification it shows",
+        async () => {
+            const pages = servePages([
+                makeNotification("builtIn", 2),
+                makeNotification("script", 1, { producer: "script:spec0front" })
+            ], 1);
+            const store = new NotificationStore();
+            store.start();
+            await store.whenLoaded();
+
+            ws.messageHandlers[0]({ type: "ping" });
+            ws.messageHandlers[0]({ type: "protectedSessionLogout" });
+            store.applyEtapiTokenChanges([ "tokenA" ]);
+            await settle();
+            expect(pages.get).toHaveBeenCalledOnce();
+            expect(alerts.showAlert).not.toHaveBeenCalled();
+        });
+
     it("waits for a notification to reach it, or gives up", async () => {
         vi.useFakeTimers();
         servePages([], 1);
@@ -714,6 +859,15 @@ describe("NotificationStore", () => {
 
         await vi.advanceTimersByTimeAsync(5000);
         expect(await missing).toBeNull();
+
+        // One that gives up leaves the others that wait for the same notification.
+        const slow = makeNotification("slow", 2);
+        const impatient = store.waitFor(slow.notificationId, 1000);
+        const patient = store.waitFor(slow.notificationId, 5000);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await impatient).toBeNull();
+        store.applyEntityChanges([ rowChange(slow, 3) ]);
+        expect(await patient).toBe(slow);
     });
 
     it("logs a failed load by its code and keeps what it showed", async () => {
@@ -729,6 +883,44 @@ describe("NotificationStore", () => {
         expect(store.notifications.value.map(({ id }) => id)).toEqual([ "shown" ]);
         expect(ws.logError).toHaveBeenCalledWith(
             "A notification request failed: load, not-initialized.");
+    });
+
+    it("drops the failure of a load that a newer load replaced", async () => {
+        const shown = makeNotification("shown", 1);
+        let fail = (_reason: unknown) => {};
+        const get = vi.fn(async (): Promise<NotificationListResponse> => ({
+            notifications: [ shown ], changeId: 1, counts: countsOf([ shown ])
+        }));
+        get.mockImplementationOnce(() => new Promise<NotificationListResponse>(
+            (_resolve, reject) => {
+                fail = reject;
+            }));
+        server.getWithSilentErrors = get as typeof server.getWithSilentErrors;
+        const store = new NotificationStore();
+
+        const replaced = store.reload();
+        await store.reload();
+        fail(JSON.stringify({ code: "not-initialized" }));
+        await replaced;
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(ws.logError).not.toHaveBeenCalled();
+        expect(store.notifications.value).toEqual([ shown ]);
+        expect(store.isLoaded.value).toBe(true);
+    });
+
+    it("keeps no counts of an earlier load when the first page has none", async () => {
+        const notification = makeNotification("counted", 1);
+        servePages([ notification ], 1);
+        const store = new NotificationStore();
+        await store.whenLoaded();
+        expect(store.counts.value).toMatchObject({ pending: 1, unread: 1 });
+
+        server.getWithSilentErrors = vi.fn(async () => ({
+            notifications: [ notification ], changeId: 2
+        })) as typeof server.getWithSilentErrors;
+        await store.reload();
+        expect(store.counts.value).toBeNull();
+        expect(store.pendingCount.value).toBe(1);
     });
 });
 
@@ -866,6 +1058,57 @@ describe("transient notifications and handlers", () => {
         expect(idsOf(store)).toEqual([ "new" ]);
     });
 
+    it("keep the newest 100 messages that wait for the list, and load it again after a gap",
+        async () => {
+            const { served, get } = serveTransients({ transients: [], transientSeq: 5 });
+            const store = new NotificationStore();
+            store.start();
+            // 101 messages wait for the first list: the oldest, 6, is dropped, which leaves a gap.
+            for (let seq = 6; seq <= 106; seq++) {
+                ws.messageHandlers[0](message(seq, [ transientOf(`t${seq}`, `T${seq}`) ]));
+            }
+            served.list = { transients: [ transientOf("listed", "Listed") ], transientSeq: 106 };
+
+            await vi.waitFor(() => expect(idsOf(store)).toEqual([ "listed" ]));
+            // The 100 messages after the gap wait for one request of the list.
+            expect(get).toHaveBeenCalledTimes(2);
+        });
+
+    it("keep waiting for the list of a backend that restarted when an older request fails",
+        async () => {
+            const { served, get } = serveTransients({ transients: [], transientSeq: 4 });
+            const store = new NotificationStore();
+            store.start();
+            await vi.waitFor(() => expect(store.isLoaded.value).toBe(true));
+            const send = (sent: WebSocketMessage) => ws.messageHandlers[0](sent);
+
+            // Message 9 after 4 asks for the list, and that request fails only after a reconnect.
+            let fail = () => {};
+            get.mockImplementationOnce(() => new Promise<never>((_resolve, reject) => {
+                fail = () => reject(new Error("The backend is down."));
+            }));
+            send(message(9, [ transientOf("old", "Old") ]));
+            served.list = { transients: [], transientSeq: 0 };
+            ws.reconnectListeners[0]();
+            await store.whenLoaded();
+
+            // Message 3 after 0 asks the new backend for its list, while the old request fails.
+            served.isHeld = true;
+            served.list = { transients: [ transientOf("new", "New") ], transientSeq: 3 };
+            send(message(3, [ transientOf("new", "New") ]));
+            fail();
+            await settle();
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(
+                "A notification request failed: transients, internal.");
+
+            // Message 4 waits for that list, without a request of its own.
+            get.mockClear();
+            send(message(4, [ transientOf("next", "Next") ]));
+            expect(get).not.toHaveBeenCalled();
+            served.releases[0]();
+            await vi.waitFor(() => expect(idsOf(store)).toEqual([ "new", "next" ]));
+        });
+
     it("send the changes of a handle merged, four a second at most, and keep it alive",
         async () => {
             vi.useFakeTimers();
@@ -955,6 +1198,50 @@ describe("transient notifications and handlers", () => {
             expect(put).toHaveBeenCalledOnce();
             handle.setTitle("Again");
             await vi.advanceTimersByTimeAsync(250);
+            expect(put).toHaveBeenCalledTimes(2);
+        });
+
+    it("send a change made during a request after it, and end the notification after it",
+        async () => {
+            vi.useFakeTimers();
+            const { put, remove } = serveHandles();
+            const answers: (() => void)[] = [];
+            put.mockImplementation((_url, request) => new Promise<{ token: string }>(
+                (resolve) => {
+                    answers.push(() => resolve({ token: request.token ?? "" }));
+                }));
+            const handle = new NotificationStore().createTransientNotification({ title: "Import" });
+            const path = `notifications/transient/${handle.id}`;
+            await vi.advanceTimersByTimeAsync(0);
+            expect(put).toHaveBeenCalledOnce();
+            const token = put.mock.calls[0]?.[1].token;
+
+            // A change during a request goes out once the request is answered.
+            handle.setProgress(0.5);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(put).toHaveBeenCalledOnce();
+            answers.shift()?.();
+            await vi.advanceTimersByTimeAsync(10);
+            expect(put).toHaveBeenCalledTimes(2);
+            expect(put).toHaveBeenLastCalledWith(path,
+                { notification: { title: "Import", progress: 0.5 }, token }, undefined,
+                expect.anything());
+
+            // A dismissal during a request ends the notification once the request is answered,
+            // and the refusal of the end is logged by its code.
+            remove.mockRejectedValueOnce(JSON.stringify({ code: "not-owner" }));
+            handle.dismiss();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(remove).not.toHaveBeenCalled();
+            answers.shift()?.();
+            await vi.advanceTimersByTimeAsync(10);
+            expect(remove).toHaveBeenCalledExactlyOnceWith(path, undefined, { token },
+                expect.anything());
+            expect(ws.logError).toHaveBeenCalledExactlyOnceWith(
+                "A notification request failed: transient, not-owner.");
+
+            // Nothing keeps the ended notification alive.
+            await vi.advanceTimersByTimeAsync(60_000);
             expect(put).toHaveBeenCalledTimes(2);
         });
 

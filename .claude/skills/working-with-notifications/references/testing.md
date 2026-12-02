@@ -27,6 +27,7 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 | `apps/server/spec/etapi/notifications-list.spec.ts` | the list and its version, marking and clearing many |
 | `apps/server/spec/etapi/notifications-wait.spec.ts` | the long poll against the real service, with its commit hook |
 | `apps/server/spec/etapi/transient-notifications.spec.ts` | the transient routes, owner tokens, the 15 of 20 |
+| `apps/server/spec/etapi/notifications-no-auth.spec.ts` | the routes with `noAuthentication`, which a file of its own sets before `buildApp()`, since `etapi_utils.ts` reads it at load |
 | `apps/server/spec/etapi/permissions.spec.ts` | the flag of a route on an app of its own, 401 before 403, the log line of a refusal |
 | `apps/server/spec/etapi/notification_utils.ts` | `raiseAs()`, `clearNotifications()`, `peerRow()` and `syncInRow()`, `storePeerToken()`, `loginPage()`, `setReadOnly()`, `spyOnOutput()` |
 | `apps/server/src/etapi/notification_waits.spec.ts` | `NotificationWaits` with a fake service, a `FakeResponse` and fake timers |

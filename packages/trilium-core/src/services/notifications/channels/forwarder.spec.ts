@@ -17,10 +17,15 @@ import optionService from "../../options.js";
 import { getPlatform } from "../../platform.js";
 import { getSql } from "../../sql/index.js";
 import syncUpdateService from "../../sync_update.js";
+import { randomString } from "../../utils/index.js";
 import { getNotificationService } from "../index.js";
 import {
     formatUtcDateTime,
     getActivationRecordId,
+    getNotificationId,
+    getRevocationRecordId,
+    getStatusRecordId,
+    NotificationError,
     type ActivationRecord,
     type ChannelDefinition
 } from "../model.js";
@@ -36,7 +41,11 @@ import {
     parseState,
     serializeState
 } from "./delivery_record.js";
-import NotificationForwarder, { type ChannelNotice, getEntityChangeMark } from "./forwarder.js";
+import NotificationForwarder, {
+    type ChannelNotice,
+    getChannelsOff,
+    getEntityChangeMark
+} from "./forwarder.js";
 import { buildPayload, getDeliveryKey } from "./payload.js";
 import {
     getActivation, getDefinition, getStatus, writeActivation, writeDefinition
@@ -491,6 +500,102 @@ describe("forwarding", () => {
             specTemplate: "template"
         });
     });
+
+    it("ends what a channel that is gone owes, and names it by its ID when it is disabled",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" });
+            raise({ id: "orphaned" });
+            cls.init(() => writeDefinition(CHANNEL, {
+                v: 1, type: "spechook", title: "Pager", config: {}, isDeleted: true
+            }));
+
+            await vi.advanceTimersByTimeAsync(2 * MINUTE);
+            expect(deliveries())
+                .toEqual([ { status: "skipped", reason: "disabled", channelId: CHANNEL } ]);
+            expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "disabled" });
+
+            await disable();
+            expect(notices.raised.find(({ id }) => id === `trilium:channel:${CHANNEL}:disabled`))
+                .toMatchObject({
+                    link: "#root/_hidden/_options/_optionsNotifications",
+                    description: t("notifications.channel-disabled-description",
+                        { title: CHANNEL })
+                });
+        });
+
+    it("forwards what sync brings, and a notification dated ahead once it is due", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const synced = peerNotification("synced", NOW);
+        const ahead = peerNotification("ahead", NOW + 2 * HOUR + 30 * MINUTE);
+        await applyPeerBatch([
+            peerChange("notifications", synced.notificationId, synced),
+            peerChange("notifications", ahead.notificationId, ahead)
+        ]);
+        expect(deliveries()).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends.map(({ payload }) => payload.key))
+            .toEqual([ getDeliveryKey("synced", synced.raisedAt, CHANNEL) ]);
+
+        // The timer wakes an hour before the time ahead, sooner than its longest wait.
+        await vi.advanceTimersByTimeAsync(HOUR + 29 * MINUTE);
+        expect(deliveries()).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(2 * MINUTE);
+        expect(deliveries()).toHaveLength(2);
+    });
+
+    it("arms its longest wait when the ledger cannot be read", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const sql = getSql();
+        const getRows = sql.getRows.bind(sql);
+        let isFailing = true;
+        vi.spyOn(sql, "getRows").mockImplementation(<T>(query: string, params?: unknown) => {
+            if (isFailing && query.includes("WHERE status IN ('waiting', 'announced')")) {
+                isFailing = false;
+                throw new Error("disk I/O error");
+            }
+            return getRows<T>(query, params);
+        });
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+        raise({ id: "unread" });
+
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(sends).toHaveLength(0);
+        expect(logError).toHaveBeenCalledWith("Notification channel task due failed: internal.");
+        await vi.advanceTimersByTimeAsync(HOUR);
+        expect(sends).toHaveLength(1);
+    });
+
+    it("logs a listener that fails by its code, and writes its deliveries at the next scan",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            const sql = getSql();
+            const execute = sql.execute.bind(sql);
+            const failures = [ new NotificationError("not-initialized"), new Error("disk full") ];
+            vi.spyOn(sql, "execute").mockImplementation((query, params) => {
+                const failure = query.includes("INTO notification_deliveries")
+                    ? failures.shift()
+                    : undefined;
+                if (failure) {
+                    throw failure;
+                }
+                return execute(query, params);
+            });
+            const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+            raise({ id: "first" });
+            raise({ id: "second" });
+            expect(deliveries()).toEqual([]);
+            expect(logError).toHaveBeenCalledWith(
+                "A listener of the notification channels failed: not-initialized.");
+            expect(logError).toHaveBeenCalledWith(
+                "A listener of the notification channels failed: internal.");
+
+            await vi.advanceTimersByTimeAsync(HOUR + SECOND);
+            expect(sends).toHaveLength(2);
+        });
 });
 
 describe("protected notes and the delivery record", () => {
@@ -558,6 +663,8 @@ describe("protected notes and the delivery record", () => {
 
     it("delivers nothing while the record cannot be read, and goes on once it can", async () => {
         await enable();
+        const frontendId = createFrontendChannel();
+        await enableScript(frontendId);
         port.isReadFailing = true;
         await restart();
         raise();
@@ -565,6 +672,10 @@ describe("protected notes and the delivery record", () => {
         expect(sends).toHaveLength(0);
         expect(deliveries()).toEqual([]);
         expect(notices.shown.has("trilium:forwarding:record")).toBe(true);
+        // The status of a backend channel alone shows the record as its last error.
+        expect(getStatus(CHANNEL)?.lastErrorCode).toBe("record");
+        expect(getStatus(frontendId)).toMatchObject({ recordHoldsActivation: true });
+        expect(getStatus(frontendId)?.lastErrorCode).toBeUndefined();
 
         port.isReadFailing = false;
         await vi.advanceTimersByTimeAsync(2 * MINUTE);
@@ -598,6 +709,26 @@ describe("protected notes and the delivery record", () => {
         expect(sends).toHaveLength(2);
         expect(deliveries().map(({ status }) => status)).toEqual([ "sent", "sent" ]);
     });
+
+    it("waits uncounted for a pause that began while its public text was written", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "public" });
+        port.isWriteHeld = true;
+        const notification = raise({ id: "paused", title: "Public", protectedTitle: "Secret" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(port.heldWrites).toHaveLength(1);
+
+        forwarder.onSyncLogin(getEntityChangeMark() + 100);
+        port.isWriteHeld = false;
+        port.heldWrites[0]();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends).toEqual([]);
+        expect(ledgerRow(notification)).toMatchObject({ status: "waiting", attempts: 0 });
+
+        await forwarder.resume(true);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "sent", isPublicOnly: 1 });
+    });
 });
 
 describe("the pause after a restore, a move or a rollback", () => {
@@ -610,6 +741,7 @@ describe("the pause after a restore, a move or a rollback", () => {
         raise({ id: "during-pause" });
         await vi.advanceTimersByTimeAsync(MINUTE);
         expect(sends).toHaveLength(0);
+        expect(forwarder.getPauseSince()).toBe(NOW);
 
         await forwarder.resume(true);
         await vi.advanceTimersByTimeAsync(SECOND);
@@ -627,6 +759,7 @@ describe("the pause after a restore, a move or a rollback", () => {
         raise({ id: "waiting" });
         await forwarder.pauseFor("restore");
         raise({ id: "during-pause" });
+        raise({ id: "medium", attentionLevel: "medium" });
 
         await forwarder.resume(false);
         await restart();
@@ -664,6 +797,64 @@ describe("the pause after a restore, a move or a rollback", () => {
         vi.setSystemTime(Date.now() + 49 * HOUR);
         forwarder.onSyncLogin(beyond);
         expect(forwarder.isPaused()).toBe(true);
+    });
+
+    it("pauses at once when the record cannot be written, and resumes once it can", async () => {
+        await forwarder.start();
+        const writes = vi.spyOn(port, "write");
+        await forwarder.resume(false);
+        expect(writes).not.toHaveBeenCalled();
+        expect(forwarder.getPauseSince()).toBeNull();
+
+        port.isWriteFailing = true;
+        await forwarder.pauseFor("rollback");
+        expect(forwarder.getPauseCauses()).toEqual([ "rollback" ]);
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(forwarder.getPauseSince()).toBe(Date.now());
+        await expect(forwarder.resume(true)).rejects.toMatchObject({ code: "internal" });
+        expect(forwarder.isPaused()).toBe(true);
+
+        port.isWriteFailing = false;
+        await forwarder.resume(true);
+        expect(forwarder.isPaused()).toBe(false);
+        expect(recordState().pause).toBeNull();
+        expect(notices.shown.has("trilium:forwarding:paused")).toBe(false);
+    });
+
+    it("keeps the causes that a resume did not confirm, of a record it could not read",
+        async () => {
+            await forwarder.start();
+            await forwarder.pauseFor("restore");
+            port.isReadFailing = true;
+            await restart();
+            forwarder.onSyncLogin(getEntityChangeMark() + 100);
+            expect(forwarder.getPauseCauses()).toEqual([ "rollback" ]);
+            await expect(forwarder.resume(true)).rejects.toMatchObject({ code: "internal" });
+
+            port.isReadFailing = false;
+            await forwarder.resume(true);
+            expect(forwarder.getPauseCauses()).toEqual([ "restore" ]);
+            expect(recordState().confirmedCursor).not.toBeNull();
+            expect(notices.shown.has("trilium:forwarding:paused")).toBe(true);
+        });
+
+    it("takes a database without entity changes as one older than its record", async () => {
+        await forwarder.start();
+        const sql = getSql();
+        const sequence = sql.getValue<number>(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'entity_changes'");
+        cls.init(() => sql.execute("DELETE FROM sqlite_sequence WHERE name = 'entity_changes'"));
+        try {
+            expect(getEntityChangeMark()).toBe(0);
+            await restart();
+            expect(forwarder.getPauseCauses()).toEqual([ "restore" ]);
+        } finally {
+            cls.init(() => sql.transactional(() => {
+                sql.execute("DELETE FROM sqlite_sequence WHERE name = 'entity_changes'");
+                sql.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('entity_changes', ?)",
+                    [ sequence ]);
+            }));
+        }
     });
 });
 
@@ -765,6 +956,174 @@ describe("switchings in the delivery record", () => {
         await vi.advanceTimersByTimeAsync(SECOND);
         expect(sends).toHaveLength(1);
     });
+
+    it("retries a pending switching every minute, and any write of the record carries it",
+        async () => {
+            await forwarder.start();
+            port.isWriteFailing = true;
+            expect(await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" })).toBe(false);
+            const { activationId } = activationOf();
+            await vi.advanceTimersByTimeAsync(MINUTE + SECOND);
+            expect(forwarder.getRecordHold(CHANNEL, activationId)).toBe("pending");
+            port.isWriteFailing = false;
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(forwarder.getRecordHold(CHANNEL, activationId)).toBe("live");
+
+            // The write of the record after a change of a channel record carries it sooner.
+            port.isWriteFailing = true;
+            expect(await enable("specOther", { graceTime: 0, protectedNotes: "none" })).toBe(false);
+            port.isWriteFailing = false;
+            await vi.advanceTimersByTimeAsync(2 * SECOND);
+            expect(forwarder.getRecordHold("specOther", activationOf("specOther").activationId))
+                .toBe("live");
+            const writes = vi.spyOn(port, "write");
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(writes).not.toHaveBeenCalled();
+        });
+
+    it("says what the record holds of an enabled channel", async () => {
+        port.isReadFailing = true;
+        await forwarder.start();
+        expect(forwarder.getRecordHold(CHANNEL, "specActivation")).toBe("missing");
+
+        port.isReadFailing = false;
+        await restart();
+        await enable();
+        const { activationId } = activationOf();
+        expect(forwarder.getRecordHold(CHANNEL, activationId)).toBe("live");
+        expect(forwarder.getRecordHold(CHANNEL, "specActivation")).toBe("missing");
+
+        // A record with an entry for each channel that it can hold.
+        const state = recordState();
+        for (let index = 0; index < 1000; index++) {
+            state.channels.set(`specFull${index}`,
+                { activationId: `full${index}`, isLive: true, sequence: index + 1 });
+        }
+        port.text = serializeState(state);
+        await restart();
+        expect(forwarder.getRecordHold("specOutside", "specActivation")).toBe("full");
+        expect(forwarder.getRecordHold(CHANNEL, "specActivation")).toBe("missing");
+    });
+
+    it("refuses an enabling whose sequence would pass the highest safe integer", async () => {
+        await forwarder.start();
+        cls.init(() => writeActivation("specHighest", {
+            v: 1, activationId: null, sequence: Number.MAX_SAFE_INTEGER, revision: null,
+            settings: { graceTime: 0, protectedNotes: "none" }
+        }));
+        await expect(enable()).rejects.toMatchObject({ code: "invalid-input" });
+        expect(getActivation(CHANNEL)).toBeNull();
+        expect(recordState().channels.has(CHANNEL)).toBe(false);
+    });
+
+    it("takes a peer's revocation from its batch, or at the next start when that write failed",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            await enable("specRevoked", { graceTime: 0, protectedNotes: "none" });
+            const own = activationOf();
+            // A peer's activation that loses its batch raises the sequence that the record saw.
+            await applyPeerBatch([ peerRecord("activation", getActivationRecordId(CHANNEL),
+                CHANNEL, { ...own, activationId: "peerLost", sequence: own.sequence + 3 },
+                formatUtcDateTime(Date.now() - MINUTE)) ]);
+            expect(getActivation(CHANNEL)?.activationId).toBe(own.activationId);
+            expect(recordState().channels.get(CHANNEL)).toEqual({
+                activationId: own.activationId, isLive: true, sequence: own.sequence + 3
+            });
+
+            await applyPeerBatch([ peerRevocation(own.activationId) ]);
+            expect(recordState().channels.get(CHANNEL)?.isLive).toBe(false);
+
+            const other = activationOf("specRevoked");
+            port.isWriteFailing = true;
+            await applyPeerBatch([ peerRevocation(other.activationId, "specRevoked") ]);
+            port.isWriteFailing = false;
+            expect(recordState().channels.get("specRevoked")?.isLive).toBe(true);
+            await restart();
+            expect(recordState().channels.get("specRevoked")?.isLive).toBe(false);
+        });
+
+    it("takes the stored activation of a channel that a later batch brings", async () => {
+        await forwarder.start();
+        const late = {
+            v: 1, activationId: "peerLate", sequence: 4, revision: "peerRevision",
+            settings: { graceTime: 0, protectedNotes: "none" }
+        };
+        // An activation of a channel that this database lacks yet, with the peer's status.
+        await applyPeerBatch([
+            peerRecord("activation", getActivationRecordId("specLate"), "specLate", late),
+            peerRecord("status", getStatusRecordId("specLate"), "specLate", { v: 1, status: {} })
+        ]);
+        expect(getActivation("specLate")?.activationId).toBe("peerLate");
+        expect(recordState().channels.has("specLate")).toBe(false);
+
+        await applyPeerBatch([ peerRecord("channel", "specLate", "specLate",
+            { v: 1, type: "spechook", title: "Late", config: {} }) ]);
+        expect(recordState().channels.get("specLate"))
+            .toEqual({ activationId: "peerLate", isLive: true, sequence: 4 });
+
+        // A channel and its activation in one batch.
+        await applyPeerBatch([
+            peerRecord("channel", "specBoth", "specBoth",
+                { v: 1, type: "spechook", title: "Both", config: {} }),
+            peerRecord("activation", getActivationRecordId("specBoth"), "specBoth",
+                { ...late, activationId: "peerBoth", sequence: 5 })
+        ]);
+        expect(recordState().channels.get("specBoth"))
+            .toEqual({ activationId: "peerBoth", isLive: true, sequence: 5 });
+    });
+
+    it("takes a script channel whose label a peer adds, and ends it when the peer deletes it",
+        async () => {
+            await forwarder.start();
+            const noteId = cls.init(() => noteService.createNewNote({
+                parentNoteId: "root",
+                title: "Spec channel",
+                type: "code",
+                mime: "application/javascript;env=frontend",
+                content: "return api.delivery.key;"
+            }).note.noteId);
+            await applyPeerBatch([ peerRecord("activation", getActivationRecordId(noteId), noteId, {
+                v: 1, activationId: "peerScript", sequence: 3, revision: "peerRevision",
+                settings: { graceTime: 0, protectedNotes: "none" }
+            }) ]);
+            expect(recordState().channels.has(noteId)).toBe(false);
+
+            const label = {
+                attributeId: "specPeerLabel", noteId, type: "label", name: "notificationChannel",
+                value: "", position: 10, isInheritable: 0, isDeleted: 0, deleteId: null,
+                utcDateModified: AT
+            };
+            await applyPeerBatch([ peerChange("attributes", label.attributeId, label) ]);
+            expect(getChannel(noteId)?.kind).toBe("script");
+            expect(recordState().channels.get(noteId))
+                .toEqual({ activationId: "peerScript", isLive: true, sequence: 3 });
+
+            // The deletion of the label wins; a label of another name changes nothing.
+            const color = { ...label, attributeId: "specPeerColor", name: "color", value: "red" };
+            await applyPeerBatch([
+                peerChange("attributes", color.attributeId, color),
+                peerChange("attributes", label.attributeId,
+                    { ...label, isDeleted: 1, deleteId: "peerDelete" })
+            ]);
+            expect(getChannel(noteId)).toBeNull();
+            expect(recordState().channels.get(noteId))
+                .toEqual({ activationId: "peerScript", isLive: false, sequence: 3 });
+        });
+
+    it("skips as changed what an activation without a revision owes", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const own = activationOf();
+        await pushActivation({
+            ...own, activationId: "peerUnreviewed", sequence: own.sequence + 1, revision: null
+        }, formatUtcDateTime(Date.now() + MINUTE));
+        const notification = raise({ id: "unreviewed" });
+
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(ledgerRow(notification)).toMatchObject({ status: "skipped", reason: "changed" });
+        expect(sends).toEqual([]);
+    });
 });
 
 describe("budgets, frontend channels and notices", () => {
@@ -824,20 +1183,18 @@ describe("budgets, frontend channels and notices", () => {
         await enableScript(noteId);
         const notification = raise({ id: "unclaimed" });
         const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
-        const countAnnouncements = (key: string) => messages.filter((message) =>
-            message.type === "notification-forward" && message.deliveryKey === key).length;
         await vi.advanceTimersByTimeAsync(SECOND);
-        expect(countAnnouncements(deliveryKey)).toBe(1);
+        expect(announcementsOf(deliveryKey)).toBe(1);
 
         // No window claimed it before the backend restarted.
         await restart();
         await vi.advanceTimersByTimeAsync(MINUTE);
-        expect(countAnnouncements(deliveryKey)).toBe(2);
+        expect(announcementsOf(deliveryKey)).toBe(2);
         await vi.advanceTimersByTimeAsync(5 * MINUTE);
-        expect(countAnnouncements(deliveryKey)).toBe(3);
+        expect(announcementsOf(deliveryKey)).toBe(3);
         expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(true);
         await vi.advanceTimersByTimeAsync(HOUR);
-        expect(countAnnouncements(deliveryKey)).toBe(3);
+        expect(announcementsOf(deliveryKey)).toBe(3);
 
         // An announcement with no window connected ends the delivery.
         const unseen = raise({ id: "nobody-left" });
@@ -894,7 +1251,7 @@ describe("budgets, frontend channels and notices", () => {
         raise({ id: "safe-mode" });
         const platform = getPlatform();
         const getEnv = platform.getEnv.bind(platform);
-        vi.spyOn(platform, "getEnv").mockImplementation((key) =>
+        const safeMode = vi.spyOn(platform, "getEnv").mockImplementation((key) =>
             (key === "TRILIUM_SAFE_MODE" ? "1" : getEnv(key)));
 
         await vi.advanceTimersByTimeAsync(2 * MINUTE);
@@ -903,6 +1260,12 @@ describe("budgets, frontend channels and notices", () => {
         expect(reasonsByChannel()).toEqual({ [CHANNEL]: "policy", [frontendId]: "policy" });
         expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "policy" });
         expect(await forwarder.sendTest(frontendId)).toEqual({ code: "policy" });
+
+        // A sync server host overridden as `disabled` turns them off as well.
+        safeMode.mockRestore();
+        cls.init(() => optionService.setOption("syncServerHost", "disabled"));
+        expect(getChannelsOff()).toBe("sync-disabled");
+        expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "policy" });
     });
 
     it("runs a backend channel's deliveries only where it forwards, a test send anywhere",
@@ -918,7 +1281,175 @@ describe("budgets, frontend channels and notices", () => {
                 { status: "failed", reason: "policy", channelId: CHANNEL }
             ]);
             expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "sent" });
+            // Nor does it write the status of a channel enabled there.
+            await enable("specClient");
+            expect(getStatus("specClient")).toBeNull();
         });
+
+    it("holds the thirty-first send of an hour on one channel", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        for (let index = 0; index < 31; index++) {
+            raise({ id: `busy-${index}` }, { kind: "built-in", name: `trilium:spec${index % 2}` });
+        }
+
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(sends).toHaveLength(30);
+        expect(getStatus(CHANNEL)?.counts.waitingForBudget).toBe(1);
+        await vi.advanceTimersByTimeAsync(HOUR);
+        expect(sends).toHaveLength(31);
+    });
+
+    it("takes turns among the scripts that share a channel", async () => {
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        const other: NotificationProducer = { kind: "script", noteId: "specOtherFlooder" };
+        const first = gate();
+        sendImpl = () => (sends.length === 1 ? first.promise : Promise.resolve());
+        const a1 = raise({ id: "a1" }, SCRIPT);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        // Raised before the other script's, while the channel is busy.
+        const a2 = raise({ id: "a2" }, SCRIPT);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        const b1 = raise({ id: "b1" }, other);
+
+        first.open();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sends.map(({ payload }) => payload.key)).toEqual([ a1, b1, a2 ]
+            .map(({ id, raisedAt }) => getDeliveryKey(id, raisedAt, CHANNEL)));
+    });
+
+    it("refuses a claim while paused or of what is not announced, and takes the first result",
+        async () => {
+            await forwarder.start();
+            const noteId = createFrontendChannel();
+            await enableScript(noteId);
+            const notification = raise({ id: "reported" });
+            const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect((await forwarder.claim("specUnknownKey", "profileA")).granted).toBe(false);
+            await forwarder.pauseFor("restore");
+            expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(false);
+            expect(recordState().entries.has(deliveryKey)).toBe(false);
+
+            await forwarder.resume(true);
+            expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(true);
+            expect((await forwarder.claim(deliveryKey, "profileB")).granted).toBe(true);
+            cls.init(() => forwarder.reportResult(deliveryKey, "profileA", "script-error"));
+            cls.init(() => forwarder.reportResult(deliveryKey, "profileB"));
+            expect(ledgerRow(notification, noteId))
+                .toMatchObject({ status: "failed", reason: "script-error" });
+            expect((await forwarder.claim(deliveryKey, "profileC")).granted).toBe(false);
+            // A test send gives the window the bundle to run.
+            expect(await forwarder.sendTest(noteId))
+                .toMatchObject({ run: { bundle: { noteId }, channelSettings: {} } });
+        });
+
+    it("releases a grant that a change overtook, and grants the public text once sensitive",
+        async () => {
+            await forwarder.start();
+            const noteId = createFrontendChannel();
+            await enableScript(noteId, { graceTime: 0, protectedNotes: "public" });
+            const notification = raise({ id: "turning", title: "Bank", description: "Balance" });
+            const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            const claimOvertaken = async (change: () => void) => {
+                port.isWriteHeld = true;
+                const claiming = forwarder.claim(deliveryKey, "profileA");
+                await vi.advanceTimersByTimeAsync(0);
+                change();
+                port.isWriteHeld = false;
+                port.heldWrites.shift()?.();
+                const answer = await claiming;
+                await forwarder.record.settle();
+                return answer;
+            };
+
+            // It turns sensitive while the grant of its plain text is written.
+            expect(await claimOvertaken(() => cls.init(() => getNotificationService()
+                .update("turning", { sensitive: true }, BUILT_IN)))).toEqual({ granted: false });
+            // A pause begins while the grant of its public text is written.
+            expect(await claimOvertaken(() => forwarder.onSyncLogin(getEntityChangeMark() + 100)))
+                .toEqual({ granted: false });
+            expect(recordState().entries.get(deliveryKey)?.grants).toEqual([]);
+
+            await forwarder.resume(true);
+            const granted = await forwarder.claim(deliveryKey, "profileA");
+            expect(granted).toMatchObject({ granted: true, payload: { key: deliveryKey } });
+            expect(granted.payload?.title).not.toBe("Bank");
+            expect(granted.payload?.description).toBeUndefined();
+            cls.init(() => forwarder.reportResult(deliveryKey, "profileA"));
+            expect(ledgerRow(notification, noteId))
+                .toMatchObject({ status: "sent", isPublicOnly: 1 });
+        });
+
+    it("announces again once the grants of claims that failed here are released", async () => {
+        await forwarder.start();
+        const noteId = createFrontendChannel();
+        await enableScript(noteId);
+        const notification = raise({ id: "unwritten" });
+        const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+        await vi.advanceTimersByTimeAsync(SECOND);
+
+        // Each claim whose grant cannot be written puts the next announcement further off.
+        port.isWriteFailing = true;
+        expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(false);
+        expect((await forwarder.claim(deliveryKey, "profileB")).granted).toBe(false);
+        expect(ledgerRow(notification, noteId).nextAttemptAt)
+            .toBe(formatUtcDateTime(Date.now() + 5 * MINUTE));
+
+        // So does a release of their grants that cannot be written.
+        await vi.advanceTimersByTimeAsync(5 * MINUTE);
+        expect(announcementsOf(deliveryKey)).toBe(1);
+        expect(ledgerRow(notification, noteId).nextAttemptAt)
+            .toBe(formatUtcDateTime(Date.now() + 5 * MINUTE));
+
+        port.isWriteFailing = false;
+        await vi.advanceTimersByTimeAsync(5 * MINUTE);
+        expect(announcementsOf(deliveryKey)).toBe(2);
+        expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(true);
+    });
+
+    it("announces a minute after a stop that overtook the release of failed claims", async () => {
+        await forwarder.start();
+        const noteId = createFrontendChannel();
+        await enableScript(noteId);
+        const notification = raise({ id: "stopped-release" });
+        const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        port.isWriteFailing = true;
+        await forwarder.claim(deliveryKey, "profileA");
+        await forwarder.claim(deliveryKey, "profileB");
+        port.isWriteFailing = false;
+        vi.spyOn(port, "write").mockImplementationOnce(async () => {
+            forwarder.stop();
+            throw new Error("disk full");
+        });
+
+        await vi.advanceTimersByTimeAsync(5 * MINUTE);
+        expect(ledgerRow(notification, noteId).nextAttemptAt)
+            .toBe(formatUtcDateTime(Date.now() + MINUTE));
+        await restart();
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(announcementsOf(deliveryKey)).toBe(2);
+    });
+
+    it("releases the grant of a bundle that cannot be built, and announces again", async () => {
+        await forwarder.start();
+        const noteId = createScriptChannel("text/jsx", "export default () => <div;");
+        await enableScript(noteId);
+        const notification = raise({ id: "unbuildable" });
+        const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(await forwarder.claim(deliveryKey, "profileA")).toEqual({ granted: false });
+        expect(recordState().entries.get(deliveryKey)?.grants.map(({ profileId }) => profileId))
+            .toEqual([ "profileA" ]);
+
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(recordState().entries.get(deliveryKey)?.grants).toEqual([]);
+        expect(announcementsOf(deliveryKey)).toBe(2);
+        expect(await forwarder.sendTest(noteId)).toMatchObject({ code: "script-error" });
+    });
 });
 
 describe("failures that end or defer a delivery", () => {
@@ -1006,6 +1537,27 @@ describe("failures that end or defer a delivery", () => {
         await vi.advanceTimersByTimeAsync(MINUTE);
         expect(sends).toHaveLength(2);
     });
+
+    it("fails what a type that is not available sends, and answers disabled for a broken one",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            const isAvailable = vi.spyOn(SPEC_TYPE, "isAvailable").mockReturnValue(false);
+            raise({ id: "unavailable" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(deliveries())
+                .toEqual([ { status: "failed", reason: "policy", channelId: CHANNEL } ]);
+            expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "policy" });
+
+            const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+            isAvailable.mockImplementation(() => {
+                throw new Error("broken");
+            });
+            expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "disabled" });
+            expect(logError)
+                .toHaveBeenCalledWith("Notification channel task test failed: internal.");
+            expect(sends).toEqual([]);
+        });
 });
 
 describe("the handoff of an attempt", () => {
@@ -1245,6 +1797,31 @@ describe("the handoff of an attempt", () => {
         sendImpl = () => Promise.reject(new Error("the text of the receiver"));
         expect(await forwarder.sendTest(CHANNEL)).toEqual({ code: "network" });
     });
+
+    it("answers timeout for a test send past its time, and a script's late rejection", async () => {
+        await forwarder.start();
+        await enable();
+        const stalled = gate();
+        sendImpl = ({ delivery }) => {
+            delivery.signal.addEventListener("abort", () => stalled.fail(new Error("aborted")));
+            return stalled.promise;
+        };
+        const late = forwarder.sendTest(CHANNEL);
+        await vi.advanceTimersByTimeAsync(30 * SECOND);
+        expect(await late).toEqual({ code: "timeout" });
+
+        const isScriptingEnabled = config.Security.backendScriptingEnabled;
+        config.Security.backendScriptingEnabled = true;
+        try {
+            const noteId = createScriptChannel("application/javascript;env=backend",
+                "return Promise.reject(\"refused later\");");
+            await enableScript(noteId);
+            expect(await forwarder.sendTest(noteId))
+                .toEqual({ code: "script-error", diagnostic: "refused later" });
+        } finally {
+            config.Security.backendScriptingEnabled = isScriptingEnabled;
+        }
+    });
 });
 
 describe("the end that the record holds", () => {
@@ -1477,6 +2054,30 @@ describe("the lifetime of a start", () => {
             expect(handed).toEqual([ CHANNEL ]);
             expect(ledgerRow(notification)).toMatchObject({ status: "sent", attempts: 1 });
         });
+
+    it("starts once, and arms nothing when a stop overtakes its start", async () => {
+        const reads = vi.spyOn(port, "read");
+        await forwarder.start();
+        await forwarder.start();
+        expect(reads).toHaveBeenCalledTimes(1);
+        forwarder.stop();
+        const timers = vi.getTimerCount();
+
+        // A stop before the record is read, then one while the start writes it.
+        const unread = forwarder.start();
+        forwarder.stop();
+        await unread;
+        expect(reads).toHaveBeenCalledTimes(1);
+        port.isWriteHeld = true;
+        const unwritten = forwarder.start();
+        await vi.advanceTimersByTimeAsync(0);
+        forwarder.stop();
+        port.isWriteHeld = false;
+        port.heldWrites[0]();
+        await unwritten;
+        expect(reads).toHaveBeenCalledTimes(2);
+        expect(vi.getTimerCount()).toBe(timers);
+    });
 });
 
 describe("the generation of a channel and its hold", () => {
@@ -1705,6 +2306,34 @@ describe("the notices of address, failure and replacement", () => {
             await restart();
             await vi.advanceTimersByTimeAsync(2 * SECOND);
             expect(forget).toHaveBeenCalledTimes(4);
+        });
+
+    it("raises a notice again only an hour after its newest one", async () => {
+        await forwarder.start();
+        await enable();
+        const noticeId = `trilium:channel:${CHANNEL}:disabled`;
+        // The user dismissed one that was raised ten minutes ago.
+        notices.newest.set(noticeId, Date.now() - 10 * MINUTE);
+        await disable();
+        expect(notices.raised).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(HOUR);
+        await enable();
+        await disable();
+        expect(notices.raised.map(({ id }) => id)).toEqual([ noticeId ]);
+    });
+
+    it("logs by its code a configuration ID that the record refuses, and keeps the definition",
+        async () => {
+            await forwarder.start();
+            await enable();
+            const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            address = addressOf("not a token");
+            notifyAddressChanged(CHANNEL);
+            expect(logError).toHaveBeenCalledWith(
+                "Notification channel task address failed: invalid-content.");
+            expect(getDefinition(CHANNEL)?.configurationId).toBe("conf1");
         });
 });
 
@@ -2041,27 +2670,92 @@ function createFrontendChannel() {
     return createScriptChannel("application/javascript;env=frontend");
 }
 
-function createScriptChannel(mime: string) {
+function createScriptChannel(mime: string, content = "return api.delivery.key;") {
     return cls.init(() => {
         const { note } = noteService.createNewNote({
             parentNoteId: "root",
             title: "Spec channel",
             type: "code",
             mime,
-            content: "return api.delivery.key;"
+            content
         });
         note.setLabel("notificationChannel");
         return note.noteId;
     });
 }
 
-function enableScript(noteId: string) {
+function enableScript(
+    noteId: string,
+    settings: NotificationChannelSettings = { graceTime: 0, protectedNotes: "none" }
+) {
     const channel = getChannel(noteId);
     const revision = channel ? getCurrentRevision(channel).revision : null;
     if (!revision) {
         throw new Error("No revision.");
     }
     return forwarder.switchOn(noteId, (activationId, sequence) => writeActivation(noteId, {
-        v: 1, activationId, sequence, revision, settings: { graceTime: 0, protectedNotes: "none" }
+        v: 1, activationId, sequence, revision, settings
     }));
+}
+
+/** The live activation of a channel that the spec enabled. */
+function activationOf(channelId = CHANNEL) {
+    const activation = getActivation(channelId);
+    if (!activation?.activationId) {
+        throw new Error("No activation.");
+    }
+    return { ...activation, activationId: activation.activationId };
+}
+
+/** How often the tabs were told of a frontend delivery. */
+function announcementsOf(deliveryKey: string) {
+    return messages.filter((message) => message.type === "notification-forward"
+        && message.deliveryKey === deliveryKey).length;
+}
+
+/** A peer's change of a row, as a batch of sync carries it. */
+function peerChange(
+    entityName: string,
+    entityId: string,
+    entity: Record<string, unknown>,
+    utcDateChanged = formatUtcDateTime(Date.now() + MINUTE)
+) {
+    return {
+        entityChange: {
+            entityName, entityId, hash: "peerHash", isErased: false, utcDateChanged,
+            isSynced: true, changeId: randomString(12), instanceId: "peer"
+        },
+        entity
+    } as unknown as EntityChangeRecord;
+}
+
+/** A peer's change of a row of `notification_channel_records`. */
+function peerRecord(
+    kind: string,
+    recordId: string,
+    channelId: string,
+    content: object,
+    utcDateChanged = formatUtcDateTime(Date.now() + MINUTE)
+) {
+    return peerChange("notification_channel_records", recordId, {
+        recordId, channelId, kind, content: JSON.stringify(content), utcDateCreated: AT,
+        utcDateModified: utcDateChanged
+    }, utcDateChanged);
+}
+
+/** A peer's revocation of an activation of a channel. */
+function peerRevocation(activationId: string, channelId = CHANNEL) {
+    return peerRecord("revocation", getRevocationRecordId(activationId), channelId,
+        { v: 1, activationId, revokedAt: AT });
+}
+
+/** A peer's row of a `high` notification raised at a time. */
+function peerNotification(id: string, timeMs: number) {
+    const at = formatUtcDateTime(timeMs);
+    return {
+        notificationId: getNotificationId(id, timeMs), id, raisedAt: at, tag: null,
+        noteId: null, category: "general", type: "standard", attentionLevel: "high",
+        isSensitive: 0, producer: "trilium:peer", content: JSON.stringify({ v: 1, title: "Pager" }),
+        utcDateCreated: at, utcDateModified: at
+    };
 }

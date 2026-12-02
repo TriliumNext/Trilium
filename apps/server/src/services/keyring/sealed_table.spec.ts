@@ -341,14 +341,19 @@ describe("opening the sealed table", () => {
         vi.spyOn(fs, "chmodSync").mockImplementation(() => {
             throw new Error("not the owner");
         });
-        await openStore(dir);
+        // `tightenPermissions()` does nothing on Windows, so the store opens as on Linux.
+        const platform = process.platform;
+        Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+        try {
+            await openStore(dir);
+        } finally {
+            Object.defineProperty(process, "platform", { value: platform, configurable: true });
+        }
         expect(logLines(logs.error)).toContain(
             "Temporary files of the keyring could not be deleted: "
             + "keyring.json.tmp-0123456789abcdef.");
-        if (process.platform !== "win32") {
-            expect(logLines(logs.warn)).toContain(
-                "Other users can read keyring.json, and the keyring cannot change that.");
-        }
+        expect(logLines(logs.warn)).toContain(
+            "Other users can read keyring.json, and the keyring cannot change that.");
     });
 
     it("locks with key-unreadable when the opening fails", async () => {

@@ -372,6 +372,43 @@ describe("a refresh that the settings overtake", () => {
             });
             expect(getStoredTokens("mailA")?.refreshedAt).not.toBe(SIGNED_IN_AT);
         });
+
+    it("keeps the tokens of a refresh that a write of older tokens finishes after", async () => {
+        const entry = await signedIn("mailA", { accessTokenExpiresAt: Date.now() });
+        safeFetch.mockImplementation(async () => tokenAnswer());
+        keyring.failure = new KeyringError("failed");
+        await getAccessToken("mailA", entry, signal());
+        keyring.failure = null;
+
+        // Two attempts write the refused tokens; the second write waits while a refresh starts.
+        const held = deferred<void>();
+        const set = keyring.set.bind(keyring);
+        vi.spyOn(keyring, "set")
+            .mockImplementationOnce(set)
+            .mockImplementationOnce(async (...args) => {
+                await held.promise;
+                return set(...args);
+            })
+            .mockRejectedValueOnce(new KeyringError("failed"));
+        const first = getAccessToken("mailA", entry, signal());
+        const second = getAccessToken("mailA", entry, signal());
+        expect(await first).toEqual({ token: "access-2", isRefreshed: false });
+        safeFetch.mockImplementation(async () =>
+            tokenAnswer({ access_token: "access-3", refresh_token: "refresh-3" }));
+        const renewed = renewAccessToken("mailA", entry, signal());
+        await vi.waitFor(() => expect(safeFetch).toHaveBeenCalledTimes(2));
+        held.resolve();
+
+        expect(await second).toEqual({ token: "access-3", isRefreshed: false });
+        expect(await renewed).toEqual({ token: "access-3", isRefreshed: true });
+        expect(getStoredTokens("mailA")).toMatchObject({ accessToken: "access-2" });
+        expect(await getAccessToken("mailA", entry, signal()))
+            .toEqual({ token: "access-3", isRefreshed: false });
+        expect(getStoredTokens("mailA")).toMatchObject({
+            accessToken: "access-3", refreshToken: "refresh-3"
+        });
+        expect(safeFetch).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe("the keep-alive", () => {

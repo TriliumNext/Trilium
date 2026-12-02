@@ -21,12 +21,15 @@ const HOUR = 60 * 60 * 1000;
 const switching = (channelId: string, activationId: string | null, sequence: number) =>
     ({ channelId, activationId, sequence, isRevoked: false });
 
-/** A port whose writes and reads can be made to fail. */
+/** A port whose writes and reads can be made to fail, and whose writes can be held. */
 class FailingPort extends MemoryRecordPort {
 
     isWriteFailing = false;
     isReadFailing = false;
+    isWriteHeld = false;
     writes = 0;
+    /** The functions that let a held write go on. */
+    readonly heldWrites: (() => void)[] = [];
 
     override async read() {
         if (this.isReadFailing) {
@@ -39,6 +42,9 @@ class FailingPort extends MemoryRecordPort {
         this.writes++;
         if (this.isWriteFailing) {
             throw new Error("disk full");
+        }
+        if (this.isWriteHeld) {
+            await new Promise<void>((resolve) => this.heldWrites.push(resolve));
         }
         return super.write(text);
     }
@@ -126,6 +132,36 @@ describe("the rules of the delivery record", () => {
             expect(() => parseState(text), text).toThrow();
         }
     });
+
+    it("refuses a record whose channel, pause, cursor, entry or grant fails its check", () => {
+        const grant = { profileId: "p1", claimId: "c1", atMs: 1, isPublic: true };
+        const valid = {
+            v: 1, mark: 0, floor: 0, pause: null, confirmedCursor: null,
+            ...channelChange({}), ...entryChange({ grants: [ grant ] })
+        };
+        expect(parseState(JSON.stringify(valid)).entries.get("k1")?.grants).toEqual([ grant ]);
+
+        const changes = [
+            { channels: { c1: "live" } }, channelChange({ sequence: -1 }),
+            channelChange({ isLive: 1 }), channelChange({ activationId: 7 }),
+            { pause: [] }, { pause: { causes: "restore", sinceMs: 1 } },
+            { pause: { causes: [ "restore" ], sinceMs: -1 } },
+            { pause: { causes: [ "unknown" ], sinceMs: 1 } },
+            { confirmedCursor: 5 }, { confirmedCursor: { cursor: -1, untilMs: 1 } },
+            { confirmedCursor: { cursor: 1, untilMs: 1.5 } },
+            { entries: { k1: null } }, entryChange({ firstAtMs: -1 }), entryChange({ grants: {} }),
+            entryChange({ publicAtMs: "1" }), entryChange({ endedAtMs: -1 }),
+            entryChange({ grants: [ "p1" ] }),
+            entryChange({ grants: [ { ...grant, profileId: 1 } ] }),
+            entryChange({ grants: [ { ...grant, claimId: null } ] }),
+            entryChange({ grants: [ { ...grant, atMs: -1 } ] }),
+            entryChange({ grants: [ { ...grant, isPublic: "yes" } ] })
+        ];
+        for (const change of changes) {
+            const text = JSON.stringify({ ...valid, ...change });
+            expect(() => parseState(text), text).toThrow();
+        }
+    });
 });
 
 describe("the queue of the delivery record", () => {
@@ -201,6 +237,57 @@ describe("the queue of the delivery record", () => {
         expect(order).toEqual([ "first", "second" ]);
     });
 
+    it("settles after the steps queued before, and goes on after a step that throws", async () => {
+        const port = new FailingPort();
+        const record = new DeliveryRecord(port, () => 0);
+        port.isWriteHeld = true;
+        const written = record.run((draft) => getEntry(draft, "k1", Date.now()));
+        let isSettled = false;
+        const settled = record.settle().then(() => {
+            isSettled = true;
+        });
+        await vi.waitFor(() => expect(port.heldWrites).toHaveLength(1));
+        expect(isSettled).toBe(false);
+        port.isWriteHeld = false;
+        port.heldWrites[0]?.();
+        await settled;
+        expect((await written).isWritten).toBe(true);
+        expect(record.getState()?.entries.has("k1")).toBe(true);
+
+        // A step that throws writes nothing, so its switching stays pending.
+        const error = new Error("step");
+        await expect(record.run(() => {
+            throw error;
+        }, [ switching("c1", "a1", 1) ])).rejects.toBe(error);
+        expect(port.writes).toBe(1);
+        expect(record.isPending("c1")).toBe(true);
+        expect((await record.run(() => "next")).value).toBe("next");
+        expect(record.isLive("c1", "a1")).toBe(true);
+    });
+
+    it("keeps a newer switching of a channel pending while a write carries the older one",
+        async () => {
+            const port = new FailingPort();
+            const record = new DeliveryRecord(port, () => 0);
+            await record.load();
+            port.isWriteHeld = true;
+            const older = record.run(() => undefined, [ switching("c1", "a1", 1) ]);
+            await vi.waitFor(() => expect(port.heldWrites).toHaveLength(1));
+            const newer = record.run(() => undefined, [ switching("c1", null, 2) ]);
+
+            port.heldWrites[0]?.();
+            expect((await older).isWritten).toBe(true);
+            expect(parseState(port.text ?? "").channels.get("c1")?.isLive).toBe(true);
+            expect(record.isPending("c1")).toBe(true);
+
+            await vi.waitFor(() => expect(port.heldWrites).toHaveLength(2));
+            port.heldWrites[1]?.();
+            expect((await newer).isWritten).toBe(true);
+            expect(record.isPending("c1")).toBe(false);
+            expect(record.getState()?.channels.get("c1"))
+                .toEqual({ activationId: "a1", isLive: false, sequence: 2 });
+        });
+
     it("checks the condition of a step in the queue, and runs and writes nothing without it",
         async () => {
             const port = new MemoryRecordPort();
@@ -260,3 +347,13 @@ describe("the mark of the delivery record", () => {
             .toMatchObject({ mark: 30, pause: { causes: [ "restore" ] } });
     });
 });
+
+/** A `channels` field with the channel `c1`; `fields` replace its defaults. */
+function channelChange(fields: Record<string, unknown>) {
+    return { channels: { c1: { activationId: null, isLive: false, sequence: 1, ...fields } } };
+}
+
+/** An `entries` field with the entry `k1`; `fields` replace its defaults. */
+function entryChange(fields: Record<string, unknown>) {
+    return { entries: { k1: { firstAtMs: 1, grants: [], ...fields } } };
+}

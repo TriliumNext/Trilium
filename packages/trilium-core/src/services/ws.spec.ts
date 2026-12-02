@@ -3,8 +3,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
+import { getLog } from "./log.js";
 import { initMessaging } from "./messaging/index.js";
 import { getNotificationService } from "./notifications/index.js";
+import { NotificationError } from "./notifications/model.js";
 import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
@@ -316,6 +318,49 @@ describe("ws service (real DB)", () => {
         });
         expect(notifyChanged).toHaveBeenCalledOnce();
     });
+
+    it("sends the update when a notification row or a listener fails, and logs only codes",
+        () => {
+            const error = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+            const service = getNotificationService();
+            vi.spyOn(service, "getClientEntity")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-row");
+                })
+                .mockImplementationOnce(() => {
+                    throw new Error("specRowFault");
+                });
+            vi.spyOn(service, "notifyChanged")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-row");
+                })
+                .mockImplementationOnce(() => {
+                    throw new Error("specListenerFault");
+                });
+            const ids = [
+                insertEntityChange("notifications", "wsBrokenNotification"),
+                insertEntityChange("notification_marks", "wsBrokenMark")
+            ];
+
+            const before = sentAll.length;
+            for (const entityChangeIds of [ ids, [ ecIds[0] ] ]) {
+                cls.init(() => {
+                    cls.set("entityChangeIds", entityChangeIds);
+                    ws.sendTransactionEntityChangesToAllClients();
+                });
+            }
+            expect(sentAll.length).toBe(before + 2);
+            const message = sentAll[before];
+            if (message.type !== "frontend-update") throw new Error("expected frontend-update");
+            expect(message.data.entityChanges.map((c) => [ c.entityId, c.entity ])).toEqual([
+                [ "wsBrokenNotification", undefined ], [ "wsBrokenMark", undefined ]
+            ]);
+
+            const lines = error.mock.calls.map(([ line ]) => String(line));
+            expect(lines.map((line) => /: ([a-z-]+)\.$/.exec(line)?.[1]))
+                .toEqual([ "invalid-row", "internal", "invalid-row", "internal" ]);
+            expect(lines.join("\n")).not.toMatch(/specRowFault|specListenerFault/);
+        });
 
     it("does not send when the entity changes query yields no rows", () => {
         const sql = getSql();

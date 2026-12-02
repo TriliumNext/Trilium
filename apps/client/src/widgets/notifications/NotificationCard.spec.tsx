@@ -172,6 +172,25 @@ describe("NotificationCard", () => {
         markRead.mockRestore();
     });
 
+    it("opens its place with Enter or Space on itself, not from a button it holds", async () => {
+        const note = buildNote({ title: "Linked" });
+        const notification = makeNotification({
+            type: "persistent", handler: "spec:missing", link: `#root/${note.noteId}`
+        });
+        const card = await renderCard(notification);
+        const main = card.querySelector<HTMLElement>(".notification-card-main");
+        const offer = card.querySelector<HTMLButtonElement>(
+            ".notification-card-main button.notification-card-dismiss-anyway");
+        expect(offer).not.toBeNull();
+
+        await act(async () => {
+            main?.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+            main?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+            offer?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        expect(opened.runNotificationAction).toHaveBeenCalledExactlyOnceWith(notification, null);
+    });
+
     it("has no click and no dot when it has no place and is read", async () => {
         const card = await renderCard(makeNotification({ state: "read" }));
         const main = card.querySelector<HTMLElement>(".notification-card-main");
@@ -317,19 +336,19 @@ describe("NotificationCard", () => {
         const [ copyItem, separator, removeItem ] = openMenu(card);
         expect(copyItem.title).toBe("notifications.copy-message");
         expect(copyItem.uiIcon).toBe("bx bx-copy");
-        copyItem.handler?.(copyItem, new MouseEvent("click"));
-        expect(copyTextWithToast).toHaveBeenCalledWith("Dentist\n\nAt 10");
+        pick(copyItem);
+        expect(copyTextWithToast).toHaveBeenCalledExactlyOnceWith("Dentist\n\nAt 10");
         expect(separator).toEqual({ kind: "separator" });
         expect(removeItem.title).toBe("notifications.remove");
-        removeItem.handler?.(removeItem, new MouseEvent("click"));
-        expect(remove).toHaveBeenCalledWith(standard);
+        pick(removeItem);
+        expect(remove).toHaveBeenCalledExactlyOnceWith(standard);
 
         const persistent = await renderCard(makeNotification({ type: "persistent" }));
         const items = openMenu(persistent);
         expect(items.map(({ title }) => title)).toEqual([
             "notifications.copy-message", undefined, "notifications.dismiss-anyway"
         ]);
-        await act(async () => items[2].handler?.(items[2], new MouseEvent("click")));
+        await act(async () => pick(items[2]));
         expect(persistent.querySelector(".notification-card-confirmation")).not.toBeNull();
     });
 });
@@ -360,3 +379,14 @@ describe("TransientNotificationCard", () => {
         expect(await sourceOf({ producer: "etapi" })).toBe("notifications.source-etapi-unnamed");
     });
 });
+
+/** Runs an item of the last menu as the context menu does: its own handler, then the menu's. */
+function pick(item: MenuCommandItem<never>) {
+    const menu = vi.mocked(contextMenu.show).mock.lastCall?.[0];
+    if (!menu) {
+        throw new Error("No menu was opened");
+    }
+    const e = new MouseEvent("click");
+    item.handler?.(item, e);
+    menu.selectMenuItemHandler(item as never, e);
+}

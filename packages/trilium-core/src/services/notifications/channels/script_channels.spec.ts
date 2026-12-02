@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../../becca/becca.js";
 import BAttribute from "../../../becca/entities/battribute.js";
+import BBranch from "../../../becca/entities/bbranch.js";
 import { buildNote } from "../../../test/becca_easy_mocking.js";
 import { getScriptBundle } from "../../script.js";
 import ws from "../../ws.js";
@@ -13,6 +14,7 @@ import {
     getBackendBundle,
     getFrontendBundle,
     getScriptChannel,
+    isChannelNote,
     markControlCharacters
 } from "./script_channels.js";
 
@@ -77,6 +79,34 @@ describe("script channels", () => {
         expect(getScriptChannel("textNote")).toBeNull();
     });
 
+    it("takes a note that owns the label as a channel's, and leaves out a deleted label", () => {
+        expect([ "channel", "textNote", "inherits", "helper" ]
+            .map((noteId) => isChannelNote(becca.getNoteOrThrow(noteId))))
+            .toEqual([ true, true, false, false ]);
+
+        // The label is gone from `becca.attributes` but still in the attribute index.
+        for (const label of becca.getNoteOrThrow("channel").getOwnedLabels("notificationChannel")) {
+            delete becca.attributes[label.attributeId];
+        }
+        expect(getScriptChannel("channel")).not.toBeNull();
+        expect(findScriptChannels()).toEqual([]);
+    });
+
+    it("collects nothing of a bundle with a protected note, or of a note no longer a script",
+        () => {
+            const channel = getScriptChannel("channel");
+            if (!channel) {
+                throw new Error("No channel.");
+            }
+            expect(collectChannel(channel)).not.toBeNull();
+            becca.getNoteOrThrow("helper").isProtected = true;
+            expect(collectChannel(channel)).toBeNull();
+
+            becca.getNoteOrThrow("helper").isProtected = false;
+            channel.note.type = "text";
+            expect(collectChannel(channel)).toBeNull();
+        });
+
     it("changes its revision with a renamed child or an owned label, not an inherited one", () => {
         const first = collect("channel");
         expect(first.record.configWidget?.noteId).toBe("widget");
@@ -112,6 +142,15 @@ describe("script channels", () => {
         expect(getFrontendBundle(collected, "configWidget")?.script).toContain("return null;");
     });
 
+    it("builds no frontend bundle of a settings widget that the channel lacks", () => {
+        buildNote({ id: "plain", title: "Plain", type: "code", mime: FRONTEND,
+            content: "return 1;", "#notificationChannel": "" });
+        const collected = collect("plain");
+        expect(getFrontendBundle(collected, "configWidget")).toBeNull();
+        expect(getFrontendBundle(collected, "script"))
+            .toMatchObject({ noteId: "plain", allNoteIds: [ "plain" ] });
+    });
+
     it("writes the record as text, invisible and bidi characters as code points", () => {
         becca.getNoteOrThrow("helper").title = `help\u{202E}er`;
         const text = formatReviewText(collect("channel").record);
@@ -124,6 +163,28 @@ describe("script channels", () => {
         expect(markControlCharacters("a\u{200B}b\nc\td\u{E0041}"))
             .toBe("a[U+200B]b\nc\td[U+E0041]");
     });
+
+    it("writes a repeated note once, and a missing environment and an inheritable label",
+        () => {
+            buildNote({ id: "sub", title: "Sub", type: "code", mime: BACKEND,
+                content: "module.exports = 2;" });
+            buildNote({ id: "module", title: "Module", type: "file",
+                mime: "application/javascript", content: "module.exports = 3;" });
+            new BBranch({ branchId: "channel_sub", noteId: "sub", parentNoteId: "channel" });
+            new BBranch({ branchId: "sub_helper", noteId: "helper", parentNoteId: "sub" });
+            new BBranch({ branchId: "channel_module", noteId: "module", parentNoteId: "channel" });
+            new BAttribute({ attributeId: "sharedLabel", noteId: "channel", type: "label",
+                name: "shared", value: "yes", isInheritable: true });
+
+            const text = formatReviewText(collect("channel").record);
+            expect(text.match(/Note helper\b.*/g)).toEqual([
+                "Note helper \"helper\", code, application/javascript;env=backend, backend",
+                "Note helper, included above"
+            ]);
+            expect(text)
+                .toContain("Note module \"Module\", file, application/javascript, no environment");
+            expect(text).toContain("#shared=\"yes\" (inheritable)");
+        });
 
     it("lists the owned attributes that changed, were added or removed", () => {
         expect(diffAttributes([

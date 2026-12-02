@@ -724,9 +724,7 @@ export class NotificationView {
         }
 
         this.byNotificationId.delete(notificationId);
-        if (this.currentById.get(notification.id) === notificationId) {
-            this.currentById.delete(notification.id);
-        }
+        this.currentById.delete(notification.id);
     }
 
     /** Raises the state of a generation, or makes it sensitive, which drops its public text. */
@@ -1119,13 +1117,7 @@ function mergePage(
  * does, then by `notificationId`.
  */
 function compareNewestFirst(a: TriliumNotification, b: TriliumNotification) {
-    if (a.raisedAt !== b.raisedAt) {
-        return a.raisedAt > b.raisedAt ? -1 : 1;
-    }
-    if (a.notificationId !== b.notificationId) {
-        return a.notificationId > b.notificationId ? -1 : 1;
-    }
-    return 0;
+    return compareText(b.raisedAt, a.raisedAt) || compareText(b.notificationId, a.notificationId);
 }
 
 /** Whether `a` was raised after `b`. */

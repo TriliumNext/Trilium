@@ -121,6 +121,21 @@ describe("the seal of a private text", () => {
             .toBe(JSON.stringify({ v: 1 }));
     });
 
+    it("opens nothing, and does not throw, where the decryption fails", () => {
+        const keys = keysOf(KEY_16);
+        const sealed = sealField(keys, NOTIFICATION_ID, "title", "Secret title");
+        vi.spyOn(getCrypto(), "createDecipheriv").mockReturnValue({
+            update: () => new Uint8Array(0),
+            final: () => {
+                throw new Error("bad decrypt");
+            }
+        });
+
+        expect(openField(keys, NOTIFICATION_ID, "title", sealed)).toBeNull();
+        expect(openPrivateText(keys, NOTIFICATION_ID, JSON.stringify({ v: 1, title: sealed })))
+            .toEqual({});
+    });
+
     it("reads no key from an option, such as one a peer planted", () => {
         const planted = Uint8Array.from({ length: 20 }, (_, index) => 7 * index);
         cls.init(() => optionService.createOption("encryptedNotificationKey" as never,

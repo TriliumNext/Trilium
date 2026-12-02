@@ -16,7 +16,9 @@ import { getSql } from "../sql/index.js";
 import syncUpdateService, { getLastSyncedBatchTime } from "../sync_update.js";
 import TaskContext from "../task_context.js";
 import { newEntityId, randomString } from "../utils/index.js";
-import { getNotificationService, raiseWrongCodeNotice } from "./index.js";
+import {
+    getNotificationService, raiseStartupRepairNotice, raiseWrongCodeNotice
+} from "./index.js";
 import { formatUtcDateTime, getMarkId, getNotificationId, NotificationError } from "./model.js";
 import {
     deriveKey,
@@ -295,6 +297,19 @@ describe("create", () => {
         });
         expect(cls.init(() => service.getByTag("spec:tag"))).toEqual([ notification ]);
     });
+
+    it("refuses as internal a raise that the store does not store or cannot date", () => {
+        service = makeService({ raise: () => ({ outcome: "new", notification: null }) });
+        expect(codeOf(() => create({ id: "spec:lost", raisedAt: AT, attentionLevel: "high" })))
+            .toBe("internal");
+        service = makeService({ getDefaultRaisedAt: () => "not a date" });
+        expect(codeOf(() => create({ id: "spec:undated", attentionLevel: "high" })))
+            .toBe("internal");
+
+        vi.advanceTimersByTime(0);
+        expect(alerts()).toEqual([]);
+        expect(store.getStoredNotifications()).toEqual([]);
+    });
 });
 
 describe("update", () => {
@@ -314,6 +329,28 @@ describe("update", () => {
         expect(codeOf(() => update("spec:update", { title: "a\nb" }))).toBe("invalid-input");
         expect(codeOf(() => update("spec:update", {}, 12 as never))).toBe("invalid-input");
         expect(getById("spec:update")?.title).toBe("New");
+    });
+
+    it("sets and clears the progress label and the actions, kept private when sensitive", () => {
+        const actions = [ { id: "open", caption: "Open" } ];
+        createStored({ id: "spec:update:fields" });
+        expect(update("spec:update:fields", { progressLabel: "Rows", actions }))
+            .toMatchObject({ progressLabel: "Rows", actions });
+        expect(update("spec:update:fields", { progressLabel: "" }).progressLabel).toBeUndefined();
+
+        protectedSessionService.setDataKey(DATA_KEY);
+        createStored({ id: "spec:update:sensitive", sensitive: true });
+        const patched = update("spec:update:sensitive", { progressLabel: "Rows", actions });
+        expect(patched.progressLabel).toBeUndefined();
+        expect(patched.actions).toEqual([ { id: "open", caption: "" } ]);
+    });
+
+    it("patches a stored row whose content does not parse from an empty content", () => {
+        const row = storeRow("spec:update:unparsed", NOW, { content: "{" });
+        expect(update("spec:update:unparsed", { icon: "bx bx-bell" }))
+            .toMatchObject({ icon: "bx bx-bell" });
+        expect(JSON.parse(storedRow(row.notificationId)?.content ?? "null"))
+            .toEqual({ v: 1, icon: "bx bx-bell" });
     });
 });
 
@@ -345,6 +382,7 @@ describe("state and dismissal", () => {
         createStored({ id: "spec:by-id" });
         cls.init(() => service.dismissById("spec:by-id"));
         expect(getById("spec:by-id")).toBeNull();
+        expect(codeOf(() => service.dismissById("a b"))).toBe("invalid-input");
     });
 });
 
@@ -583,6 +621,19 @@ describe("the limit on what an instance admits", () => {
         expect(codeOf(() => create({ id: "trilium:spec:refused" }, BUILT_IN))).toBe("full");
         expect(store.getStoredNotifications()).toHaveLength(1001);
     });
+
+    it("logs a queued built-in raise that meets the limit by its code", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        for (let index = 0; index < 30; index++) {
+            create({ id: `trilium:spec:${index}` }, BUILT_IN);
+        }
+        expect(create({ id: "trilium:spec:queued" }, BUILT_IN).outcome).toBe("queued");
+        fill(970);
+
+        vi.advanceTimersByTime(MINUTE);
+        expect(getById("trilium:spec:queued")).toBeNull();
+        expect(logError).toHaveBeenCalledWith("Notification task queued-raise failed: full.");
+    });
 });
 
 describe("budgets", () => {
@@ -614,6 +665,11 @@ describe("budgets", () => {
         expect(budgets.check("script:c", false, NOW + 17 * MINUTE)).toBe("daily-budget");
         expect(budgets.getDailyBudgetReached(NOW + 17 * MINUTE)).toEqual([ "script" ]);
         expect(budgets.check("script:c", false, NOW + DAY + MINUTE)).toBeNull();
+        expect(budgets.getWait("trilium:y", NOW)).toBe(0);
+
+        // A draw forgets the producers whose draws have all left the day.
+        budgets.draw("script:f", "script", false, NOW + DAY + 17 * MINUTE);
+        expect([ ...getDayDraws(budgets).keys() ]).toEqual([ "script:f" ]);
     });
 
     it("drops a raise over the budget, with one log line and one toast a minute", () => {
@@ -658,6 +714,25 @@ describe("budgets", () => {
         const first = getById("trilium:spec:queued-1");
         const second = getById("trilium:spec:queued-2");
         expect(first && second && first.raisedAt <= second.raisedAt).toBe(true);
+    });
+
+    it("writes the queued raises in their order, each once its producer's budget allows", () => {
+        const other: NotificationProducer = { kind: "built-in", name: "trilium:other" };
+        for (let index = 0; index < 30; index++) {
+            create({ id: `trilium:spec:${index}` }, BUILT_IN);
+        }
+        expect(create({ id: "trilium:spec:queued" }, BUILT_IN).outcome).toBe("queued");
+        vi.advanceTimersByTime(30 * SECOND);
+        for (let index = 0; index < 30; index++) {
+            create({ id: `trilium:other:${index}` }, other);
+        }
+        expect(create({ id: "trilium:other:queued" }, other).outcome).toBe("queued");
+
+        vi.advanceTimersByTime(30 * SECOND);
+        expect(getById("trilium:spec:queued")).not.toBeNull();
+        expect(getById("trilium:other:queued")).toBeNull();
+        vi.advanceTimersByTime(30 * SECOND);
+        expect(getById("trilium:other:queued")).not.toBeNull();
     });
 });
 
@@ -840,6 +915,38 @@ describe("sensitive notifications", () => {
         expect(store.hasMark(notification.notificationId, "sensitive")).toBe(true);
     });
 
+    it("leaves a sensitive one at protection, and drops the text without a session", () => {
+        const note = createNote("Note to protect");
+        const untitled = createStored(
+            { id: "spec:about:untitled", noteId: note.noteId, title: "" });
+        const unparsed = storeRow("spec:about:unparsed", NOW,
+            { noteId: note.noteId, content: "{" });
+        protectedSessionService.setDataKey(DATA_KEY);
+        const sealed = createStored({ id: "spec:about:sealed", noteId: note.noteId,
+            protectedTitle: "Sealed" });
+        const sealedBefore = [
+            storedRow(sealed.notificationId), store.getPrivateText(sealed.notificationId)?.content
+        ];
+
+        cls.init(() => service.protectNotificationsAbout(note.noteId));
+        expect([
+            storedRow(sealed.notificationId), store.getPrivateText(sealed.notificationId)?.content
+        ]).toEqual(sealedBefore);
+        const empty = { isSensitive: 1, content: JSON.stringify({ v: 1 }) };
+        expect(storedRow(untitled.notificationId)).toEqual(empty);
+        expect(store.getPrivateText(untitled.notificationId)).toBeNull();
+        expect(storedRow(unparsed.notificationId)).toEqual(empty);
+
+        protectedSessionService.resetDataKey();
+        const other = createNote("Other note");
+        const closed = createStored({ id: "spec:about:closed", noteId: other.noteId,
+            title: "Dropped" });
+        cls.init(() => service.protectNotificationsAbout(other.noteId));
+        expect(storedRow(closed.notificationId)).toEqual(empty);
+        expect(store.getPrivateText(closed.notificationId)).toBeNull();
+        expect(store.hasMark(closed.notificationId, "sensitive")).toBe(true);
+    });
+
     it("refuses a private text over 8 KiB before anything is written", () => {
         protectedSessionService.setDataKey(DATA_KEY);
         createStored({ id: "spec:sens:size", protectedDescription: "d".repeat(4000) });
@@ -961,9 +1068,13 @@ describe("versions that meet the fact that they are sensitive", () => {
         const plain = storeRow("spec:house:plain", NOW);
         cls.init(() => store.writeMark(plain.notificationId, "sensitive"));
         const flagged = storeRow("spec:house:flagged", NOW, { isSensitive: true });
+        const unparsed = storeRow("spec:house:unparsed", NOW, { content: "{" });
+        cls.init(() => store.writeMark(unparsed.notificationId, "sensitive"));
         cls.init(() => service.runHousekeeping());
         expect(storedRow(plain.notificationId)).toMatchObject({ isSensitive: 1 });
         expect(store.hasMark(flagged.notificationId, "sensitive")).toBe(true);
+        expect(storedRow(unparsed.notificationId))
+            .toEqual({ isSensitive: 1, content: JSON.stringify({ v: 1 }) });
 
         const note = createNote("Note to delete");
         const about = createStored({ id: "spec:house:deleted", noteId: note.noteId });
@@ -1027,6 +1138,74 @@ describe("rows dated ahead", () => {
         vi.advanceTimersByTime(DAY);
         expect(countOf("notifications-due")).toBe(1);
     });
+
+    it("arms its one timer again for a row that sync brings ahead of the armed one", () => {
+        storeRow("spec:ahead:far", NOW + 2 * DAY);
+        service.start();
+        const timerCount = vi.getTimerCount();
+        const near = rowOf("spec:ahead:near", NOW + 3 * HOUR);
+        syncIn("notifications", near.notificationId, near);
+        vi.advanceTimersByTime(11 * SECOND);
+        expect(vi.getTimerCount()).toBe(timerCount);
+
+        vi.advanceTimersByTime(2 * HOUR - 11 * SECOND);
+        expect(countOf("notifications-due")).toBe(1);
+        expect(getById("spec:ahead:near")?.notificationId).toBe(near.notificationId);
+    });
+});
+
+describe("start and housekeeping", () => {
+    it("starts once, with housekeeping at once and every hour", () => {
+        const runHousekeeping = vi.fn(store.runHousekeeping);
+        service = makeService({ runHousekeeping });
+        service.start();
+        service.start();
+        expect(runHousekeeping).toHaveBeenCalledOnce();
+        vi.advanceTimersByTime(HOUR);
+        expect(runHousekeeping).toHaveBeenCalledTimes(2);
+    });
+
+    it("runs housekeeping once sync settles after it deleted a note, and not for others", () => {
+        const runHousekeeping = vi.fn(store.runHousekeeping);
+        service = makeService({ runHousekeeping });
+        service.start();
+        const note = createNote("Deleted elsewhere");
+        const about = createStored({ id: "spec:settle:about", noteId: note.noteId });
+        const { attributeId } = cls.init(() => note.addLabel("specLabel"));
+        const attributeRow = getSql().getRow<Record<string, unknown>>(
+            "SELECT * FROM attributes WHERE attributeId = ?", [ attributeId ]);
+        const noteRow = getSql().getRow<Record<string, unknown>>(
+            "SELECT * FROM notes WHERE noteId = ?", [ note.noteId ]);
+        const later = formatUtcDateTime(NOW + SECOND);
+
+        syncIn("attributes", attributeId,
+            { ...attributeRow, isDeleted: 1, utcDateModified: later });
+        vi.advanceTimersByTime(11 * SECOND);
+        expect(runHousekeeping).toHaveBeenCalledOnce();
+
+        syncIn("notes", note.noteId, { ...noteRow, isDeleted: 1, utcDateModified: later });
+        expect(store.isErased(about.notificationId)).toBe(false);
+        vi.advanceTimersByTime(11 * SECOND);
+        expect(runHousekeeping).toHaveBeenCalledTimes(2);
+        expect(store.isErased(about.notificationId)).toBe(true);
+    });
+
+    it("logs a timer task or a listener that fails unexpectedly as internal", () => {
+        const fail = () => {
+            throw new TypeError("Recognizable failure");
+        };
+        service = makeService({ runHousekeeping: fail, rewrite: fail });
+        const logError = vi.spyOn(getLog(), "error");
+        service.start();
+        const row = rowOf("spec:failing", NOW);
+        syncInMark(row.notificationId, "sensitive");
+        syncIn("notifications", row.notificationId, row);
+
+        expect(logError).toHaveBeenCalledWith("Notification task housekeeping failed: internal.");
+        expect(logError).toHaveBeenCalledWith(
+            `A notification listener failed for notifications "${row.notificationId}": internal.`);
+        expect(JSON.stringify(logError.mock.calls)).not.toContain("Recognizable");
+    });
 });
 
 describe("what clients receive", () => {
@@ -1051,6 +1230,10 @@ describe("what clients receive", () => {
             .toEqual({ notificationId: notification.notificationId,
                 revision: notification.revision });
         expect(service.getClientEntity("notification_channel_records", "abcd")).toBeNull();
+        expect(service.getClientEntity("notification_channel_records",
+            notification.notificationId)).toBeNull();
+        expect(service.getClientEntity("notification_marks",
+            getMarkId(notification.notificationId, "read"))).toBeNull();
         const ahead = storeRow("spec:client:ahead", NOW + DAY);
         expect(service.getClientEntity("notifications", ahead.notificationId)).toBeNull();
     });
@@ -1094,6 +1277,25 @@ describe("the notices of the security records", () => {
         vi.advanceTimersByTime(30 * MINUTE);
         cls.init(() => raiseWrongCodeNotice(8));
         expect(noticeOf()?.description).toContain("8");
+    });
+
+    it("logs a notice that cannot be raised by its code", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        vi.spyOn(getNotificationService(), "create")
+            .mockImplementationOnce(() => {
+                throw new NotificationError("full");
+            })
+            .mockImplementationOnce(() => {
+                throw new TypeError("Recognizable failure");
+            });
+        cls.init(() => raiseWrongCodeNotice(5));
+        cls.init(() => raiseStartupRepairNotice([ "mfaMethod" ]));
+
+        expect(logError).toHaveBeenCalledWith(
+            "Could not raise the notice trilium:security:wrong-codes: full.");
+        expect(logError).toHaveBeenCalledWith(
+            "Could not raise the notice trilium:security:startup-repair: internal.");
+        expect(JSON.stringify(logError.mock.calls)).not.toContain("Recognizable");
     });
 });
 
@@ -1557,6 +1759,24 @@ describe("changes of the view", () => {
         expect(getChangesSince).not.toHaveBeenCalled();
     });
 
+    it("calls every listener, and logs one that fails by its code alone", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        const failing = vi.fn(() => {
+            throw new TypeError("Recognizable failure");
+        });
+        const listener = vi.fn();
+        service.subscribeToChanges(failing);
+        service.subscribeToChanges(listener);
+        createStored({ id: "spec:listen:failing" });
+        service.notifyChanged();
+
+        expect(failing).toHaveBeenCalledOnce();
+        expect(listener).toHaveBeenCalledOnce();
+        expect(logError).toHaveBeenCalledWith(
+            "A listener of notification changes failed: internal.");
+        expect(JSON.stringify(logError.mock.calls)).not.toContain("Recognizable");
+    });
+
     it("calls the listeners for a growth that a stamp found first", () => {
         const listener = vi.fn();
         service.subscribeToChanges(listener);
@@ -1595,3 +1815,8 @@ describe("changes of the view", () => {
             .toBe(NOW + HOUR + SECOND);
     });
 });
+
+/** The draws of the daily budgets, by the key of their producer. */
+function getDayDraws(budgets: RaiseBudgets) {
+    return (budgets as unknown as { dayDraws: Map<string, unknown> }).dayDraws;
+}

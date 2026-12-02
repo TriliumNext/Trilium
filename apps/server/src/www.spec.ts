@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
     registerOcrHandlers: vi.fn(),
     registerServerLlmExtensions: vi.fn(),
     registerWebhookChannelType: vi.fn(),
+    registerEmailChannelType: vi.fn(),
     registerPdfTocGenerator: vi.fn(),
     listListeningUrls: vi.fn(),
     installProcessErrorHandlers: vi.fn(),
@@ -85,6 +86,9 @@ vi.mock("./services/port.js", () => ({ get default() { return state.port; } }));
 vi.mock("./services/llm/index.js", () => ({ registerServerLlmExtensions: mocks.registerServerLlmExtensions }));
 vi.mock("./services/notifications/notification_secrets.js", () => ({
     registerWebhookChannelType: mocks.registerWebhookChannelType
+}));
+vi.mock("./services/notifications/email/index.js", () => ({
+    registerEmailChannelType: mocks.registerEmailChannelType
 }));
 vi.mock("./services/toc/pdf.js", () => ({ registerPdfTocGenerator: mocks.registerPdfTocGenerator }));
 vi.mock("./services/network_addresses.js", () => ({ listListeningUrls: mocks.listListeningUrls }));
@@ -214,6 +218,8 @@ describe("startTriliumServer", () => {
         expect(mocks.installProcessErrorHandlers.mock.invocationCallOrder[0])
             .toBeLessThan(mocks.buildApp.mock.invocationCallOrder[0]);
         expect(mocks.registerWebhookChannelType.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.buildApp.mock.invocationCallOrder[0]);
+        expect(mocks.registerEmailChannelType.mock.invocationCallOrder[0])
             .toBeLessThan(mocks.buildApp.mock.invocationCallOrder[0]);
         expect(mocks.removeLeftoverStagingFiles).toHaveBeenCalledOnce();
         const steps = [

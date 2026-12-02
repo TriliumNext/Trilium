@@ -140,6 +140,35 @@ describe("PasswordLogin", () => {
         }
     });
 
+    it("reports a wrong password for an unreadable 401, and reads no other failure", async () => {
+        mockFetch({
+            ok: false,
+            status: 401,
+            json: async () => {
+                throw new SyntaxError("Unexpected token '<'");
+            }
+        });
+        const unreadable = setup(true);
+        unreadable.password.value = "secret";
+        if (unreadable.totp) unreadable.totp.value = "123456";
+        unreadable.submit();
+        await flush();
+        expect(unreadable.shownError()).toContain("login.incorrect-password");
+        render(null, container);
+        container.remove();
+
+        // The error page of a proxy does not refuse a factor, whatever it holds.
+        const json = vi.fn(async () => ({ factor: "totp", reason: "removed" }));
+        mockFetch({ ok: false, status: 502, json });
+        const failed = setup(true);
+        failed.password.value = "secret";
+        failed.submit();
+        await flush();
+        expect(json).not.toHaveBeenCalled();
+        expect(failed.shownError()).not.toBe("");
+        expect(failed.shownError()).not.toContain("login.factor-removed");
+    });
+
     it("reports rate limiting on 429 rather than a credential error", async () => {
         mockFetch({ ok: false, status: 429 });
         const { shownError, password, submit } = setup();

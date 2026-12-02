@@ -183,6 +183,24 @@ describe("the alerts card", () => {
         expect(button(refusing, "browse-notification-sound-button")).not.toBeNull();
     });
 
+    it("says that a reset or an upload failed when the server gives no reason", async () => {
+        withCustomSound("ID3");
+        const set = await open();
+        mocks.reset.mockRejectedValueOnce(new Error("Network error"));
+        await act(async () => button(set, "reset-notification-sound-button")?.click());
+        expect(mocks.showError)
+            .toHaveBeenLastCalledWith("notification_settings.sound_reset_failed");
+        expect(button(set, "reset-notification-sound-button")?.disabled).toBe(false);
+
+        withCustomSound(null);
+        const unset = await open();
+        mocks.upload.mockRejectedValueOnce(new Error("Network error"));
+        await pick(unset, new File([ "ID3" ], "chime.mp3", { type: "audio/mpeg" }));
+        expect(mocks.showError)
+            .toHaveBeenLastCalledWith("notification_settings.sound_upload_failed");
+        expect(button(unset, "browse-notification-sound-button")).not.toBeNull();
+    });
+
     it("shakes the bell and plays the default sound or the custom one, and resets it", async () => {
         const unset = await open();
         const bell = testButton(unset).querySelector("svg.bell-icon");
@@ -269,15 +287,17 @@ describe("the categories card", () => {
             JSON.stringify([ "later" ]));
     });
 
-    it("lists the categories in order, all on when the value does not parse", async () => {
-        options.set("notificationDisabledCategories", "{");
-        const page = await open();
-        const toggles = page.querySelectorAll<HTMLInputElement>(
-            "input[id^='notification-category-']");
-        expect([ ...toggles ].map(({ id }) => id.split("-")[2]))
-            .toEqual([ "general", "reminder", "security", "softwareUpdate" ]);
-        for (const toggle of toggles) {
-            expect(toggle.checked).toBe(true);
+    it("lists the categories in order, all on when the value is no list", async () => {
+        for (const value of [ "{", JSON.stringify({ general: true }) ]) {
+            options.set("notificationDisabledCategories", value);
+            const page = await open();
+            const toggles = page.querySelectorAll<HTMLInputElement>(
+                "input[id^='notification-category-']");
+            expect([ ...toggles ].map(({ id }) => id.split("-")[2]))
+                .toEqual([ "general", "reminder", "security", "softwareUpdate" ]);
+            for (const toggle of toggles) {
+                expect(toggle.checked, value).toBe(true);
+            }
         }
     });
 });

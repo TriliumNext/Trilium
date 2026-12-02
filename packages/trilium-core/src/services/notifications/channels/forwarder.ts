@@ -474,6 +474,7 @@ export default class NotificationForwarder {
 
         const { ends, found } = result.value;
         for (const cause of confirmed) {
+            /* v8 ignore else -- the step above dropped them, and the next step starts after this */
             if (!this.record.getState()?.pause?.causes.includes(cause)) {
                 this.pauseCauses.delete(cause);
             }
@@ -679,8 +680,9 @@ export default class NotificationForwarder {
             raisedAt: formatUtcDateTime(nowMs)
         };
         if (channel.runsOn === "frontend") {
-            return this.runTimed("test", () => getTestRun(checked, payload))
-                ?? { code: "disabled" };
+            const answer = this.runTimed("test", () => getTestRun(checked, payload));
+            /* v8 ignore next -- getTestRun() catches its own errors */
+            return answer ?? { code: "disabled" };
         }
 
         const lifetime = this.lifetime;
@@ -1018,7 +1020,7 @@ export default class NotificationForwarder {
                 active.channel.channelId),
             notificationId: notification.notificationId,
             channelId: active.channel.channelId,
-            activationId: active.activation.activationId ?? "",
+            activationId: active.activationId,
             revision: active.activation.revision ?? "",
             configurationId: active.channel.definition?.configurationId ?? null,
             graceTime: active.graceTime,
@@ -1048,7 +1050,10 @@ export default class NotificationForwarder {
             if (!held || !activation || (!isTakingDatabase && !isLive)) {
                 continue;
             }
-            active.push({ channel, activation, graceTime: held.settings.graceTime });
+            active.push({
+                channel, activation, activationId: held.activationId,
+                graceTime: held.settings.graceTime
+            });
         }
         return active;
     }
@@ -1107,6 +1112,7 @@ export default class NotificationForwarder {
      */
     private processDue() {
         this.dueTimer = null;
+        /* v8 ignore if -- stop() clears the timer, which only a started forwarder arms */
         if (!this.isStarted) {
             return;
         }
@@ -1310,6 +1316,7 @@ export default class NotificationForwarder {
     private async releaseGrant(deliveryKey: string, claimId: string) {
         await this.record.run((draft) => {
             const entry = draft.entries.get(deliveryKey);
+            /* v8 ignore else -- an entry stays 48 hours, longer than a delivery can be claimed */
             if (entry) {
                 entry.grants = entry.grants.filter((grant) => grant.claimId !== claimId);
             }
@@ -1333,10 +1340,9 @@ export default class NotificationForwarder {
         }
 
         try {
-            const current = getCurrentRevision(checked.channel);
-            const bundle = current.collected
-                ? getFrontendBundle(current.collected, "script")
-                : null;
+            const { collected } = getCurrentRevision(checked.channel);
+            const bundle = collected && getFrontendBundle(collected, "script");
+            /* v8 ignore if -- checkChannel() required a revision, so the script was collected */
             if (!bundle) {
                 return null;
             }
@@ -1602,6 +1608,7 @@ export default class NotificationForwarder {
         }
 
         const current = getCurrentRevision(channel);
+        /* v8 ignore if -- checkChannel() required a revision, so the script was collected */
         if (!current.collected) {
             return Promise.reject(new ChannelSendError("policy"));
         }
@@ -2267,6 +2274,8 @@ interface AttemptState {
 interface ActiveChannel {
     channel: Channel;
     activation: ActivationRecord;
+    /** The ID of `activation`, which an active channel always has. */
+    activationId: string;
     graceTime: number;
 }
 
@@ -2341,6 +2350,7 @@ function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPla
         const row = entity as { channelId: string; kind: string; content: string };
         if (row.kind === "revocation") {
             const content = parseChannelRecord("revocation", row.content);
+            /* v8 ignore else -- checkChannelRecordRow() skipped a row whose content fails */
             if (content) {
                 batchRevocations.add(content.activationId);
             }
@@ -2353,6 +2363,7 @@ function planBatch(entityChanges: EntityChangeRecord[], nowMs: number): BatchPla
             }
         } else if (row.kind === "activation") {
             const content = parseChannelRecord("activation", row.content);
+            /* v8 ignore if -- checkChannelRecordRow() skipped a row whose content fails */
             if (!content) {
                 continue;
             }
@@ -2519,7 +2530,8 @@ function getTestRun(
 ): NotificationChannelTestAnswer {
     const { collected } = getCurrentRevision(channel);
     try {
-        const bundle = collected ? getFrontendBundle(collected, "script") : null;
+        const bundle = collected && getFrontendBundle(collected, "script");
+        /* v8 ignore next -- checkTest() required a revision, so the script was collected */
         return bundle ? { run: { bundle, payload, channelSettings } } : { code: "changed" };
     } catch (e) {
         return { code: "script-error", diagnostic: getTestDiagnostic(e) };

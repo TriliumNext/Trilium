@@ -360,7 +360,7 @@ describe("notification routes", () => {
 
     it("answer an error that is no refusal without its message, also in the log", async () => {
         const logError = vi.spyOn(getLog(), "error");
-        vi.spyOn(getNotificationService(), "getPage").mockImplementation(() => {
+        const getPage = vi.spyOn(getNotificationService(), "getPage").mockImplementation(() => {
             throw new TypeError(`Unexpected ${MARKER}`);
         });
 
@@ -368,6 +368,18 @@ describe("notification routes", () => {
         expect(response.status).toBe(500);
         expect(JSON.stringify(response.body)).not.toContain(MARKER);
         expect(logError).toHaveBeenCalledWith(expect.stringContaining("failed: internal."));
+
+        // A thrown value that is no `Error`, and an `Error` without a stack, log no frames.
+        const withoutStack = new Error(MARKER);
+        withoutStack.stack = undefined;
+        for (const thrown of [ { message: MARKER }, withoutStack ]) {
+            getPage.mockImplementationOnce(() => {
+                throw thrown;
+            });
+            expect((await list()).status).toBe(500);
+            expect(logError.mock.lastCall)
+                .toEqual([ expect.stringMatching(/^[^\n]*failed: internal\.$/) ]);
+        }
         expect(JSON.stringify(logError.mock.calls)).not.toContain(MARKER);
     });
 });

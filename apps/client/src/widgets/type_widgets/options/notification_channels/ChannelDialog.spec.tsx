@@ -72,10 +72,11 @@ vi.mock("../../../react/Modal", async () => {
     };
 });
 
+import froca from "../../../../services/froca";
 import { buildNote } from "../../../../test/easy-froca";
 import { makeChannel, makeReview, makeWebhook } from "../../../../test/notification_channels";
 import { renderInto } from "../../../../test/render";
-import ChannelDialog, { type ConfigWidgetProps } from "./ChannelDialog";
+import ChannelDialog, { type ConfigWidgetProps, getSettingsChange } from "./ChannelDialog";
 
 const FOUND = { state: "found", activationId: undefined } as const;
 
@@ -182,6 +183,153 @@ describe("the review of a script channel", () => {
         expect(bodies("GET notification-channels/s1/review")).toHaveLength(2);
         expect(dialog.textContent).toContain("notification_channels.review_changed");
     });
+
+    it("sends nothing before its review loads, and one enabling at a time", async () => {
+        const review = gate(makeReview());
+        const enabling = gate({ channel: makeChannel(), isRecorded: true });
+        backend.state.routes = {
+            "GET notification-channels/s1/review": () => review.promise,
+            "POST notification-channels/s1/enable": () => enabling.promise
+        };
+        const dialog = await openDialog(makeChannel({ channelId: "s1", ...FOUND }));
+        expect(dialog.querySelector(".bx-loader")).not.toBeNull();
+        expect(submitButton(dialog)?.disabled).toBe(true);
+        await submit(dialog);
+        expect(bodies("POST notification-channels/s1/enable")).toHaveLength(0);
+        expect(cautions(dialog)).toEqual([]);
+
+        await act(async () => review.release());
+        await settle();
+        expect(dialog.querySelector(".bx-loader")).toBeNull();
+        await submit(dialog);
+        expect(submitButton(dialog)?.disabled).toBe(true);
+        await submit(dialog);
+        expect(bodies("POST notification-channels/s1/enable")).toHaveLength(1);
+
+        await act(async () => enabling.release());
+        await settle();
+        expect(document.querySelector(".modal.notification-channel-dialog")).toBeNull();
+    });
+
+    it("says why the review cannot load, or that the channel cannot run", async () => {
+        backend.state.routes = {
+            "GET notification-channels/s1/review": refusal("not-found")
+        };
+        const failed = await openDialog(makeChannel({ channelId: "s1", ...FOUND }));
+        expect(cautions(failed)).toEqual([ "notification_channels.refusals.not-found" ]);
+        expect(failed.querySelector(".bx-loader")).toBeNull();
+        expect(failed.querySelector(".notification-channel-review")).toBeNull();
+        expect(submitButton(failed)?.disabled).toBe(true);
+        document.body.innerHTML = "";
+
+        backend.state.routes = {
+            "GET notification-channels/s1/review": makeReview({ isRunnable: false })
+        };
+        const blocked = await openDialog(makeChannel({ channelId: "s1", ...FOUND }));
+        expect(cautions(blocked)).toEqual([ "notification_channels.not_runnable" ]);
+        expect(blocked.querySelector(".notification-channel-review")).not.toBeNull();
+        expect(submitButton(blocked)?.disabled).toBe(true);
+    });
+
+    it("says where it runs, and whether the forwarding instance runs backend scripts",
+        async () => {
+            for (const [ isRunning, state ] of [ [ true, "on" ], [ null, "unknown" ] ] as const) {
+                backend.state.routes = {
+                    "GET notification-channels/s1/review": makeReview({
+                        forwardingRunsBackendScripts: isRunning
+                    })
+                };
+                const dialog = await openDialog(makeChannel({ channelId: "s1", ...FOUND }));
+                expect(dialog.querySelector(".notification-channel-runs-on")?.textContent)
+                    .toBe("notification_channels.runs_on_backend");
+                expect(dialog.querySelector("p.notification-channel-backend-scripting")
+                    ?.textContent).toBe(`notification_channels.backend_scripting_${state}`);
+                document.body.innerHTML = "";
+            }
+
+            // The `runsOn` of the review wins over the one of the channel, which is backend.
+            backend.state.routes = {
+                "GET notification-channels/s1/review": makeReview({
+                    runsOn: "frontend", forwardingRunsBackendScripts: false
+                })
+            };
+            const frontend = await openDialog(makeChannel({ channelId: "s1", ...FOUND }));
+            expect(frontend.querySelector(".notification-channel-runs-on")?.textContent)
+                .toBe("notification_channels.runs_on_frontend");
+            expect(frontend.querySelector(".notification-channel-backend-scripting")).toBeNull();
+        });
+
+    it("explains a refused enabling, and closes with its cancel button", async () => {
+        backend.state.routes = {
+            "GET notification-channels/s1/review": makeReview(),
+            "POST notification-channels/s1/enable": refusal("not-runnable")
+        };
+        const onChanged = vi.fn();
+        const dialog = await openDialog(makeChannel({ channelId: "s1", ...FOUND }), onChanged);
+        await submit(dialog);
+        expect(cautions(dialog)).toEqual([ "notification_channels.refusals.not-runnable" ]);
+        expect(bodies("GET notification-channels/s1/review")).toHaveLength(1);
+        expect(onChanged).not.toHaveBeenCalled();
+        expect(dialog.isConnected).toBe(true);
+
+        await act(async () => dialog.querySelector<HTMLButtonElement>(
+            ".modal-footer button:not([name])")?.click());
+        await settle();
+        expect(document.querySelector(".modal.notification-channel-dialog")).toBeNull();
+        expect(bodies("POST notification-channels/s1/enable")).toHaveLength(1);
+    });
+
+    it("shows why the settings widget cannot run, and runs it again on request", async () => {
+        const widgetRoute = "GET notification-channels/s2/config-widget?revision=r1";
+        const answer = { bundle: { script: "", html: "", noteId: "w1", allNoteIds: [ "w1" ] } };
+        backend.state.routes = {
+            "GET notification-channels/s2/review": makeReview({ hasConfigWidget: true }),
+            [widgetRoute]: answersInTurn(refusal("not-found"), answer, answer, answer)
+        };
+        mocks.runBundle
+            .mockResolvedValueOnce({ topic: "alerts" })
+            .mockRejectedValueOnce(new Error("The widget failed", {
+                cause: new SyntaxError("Unexpected token")
+            }))
+            .mockResolvedValueOnce(TopicWidget);
+        const getNote = vi.spyOn(froca, "getNote").mockResolvedValueOnce(null);
+        const dialog = await openDialog(makeChannel({ channelId: "s2", ...FOUND }));
+        const run = async () => {
+            await act(async () => button(dialog, "run-channel-widget")?.click());
+            await settle();
+            return dialog.querySelector(".notification-channel-widget-error")?.textContent;
+        };
+
+        expect(await run()).toBe("notification_channels.refusals.not-found");
+        expect(await run()).toBe("notification_channels.widget_invalid");
+        expect(await run()).toBe("Unexpected token");
+        expect(button(dialog, "run-channel-widget")?.disabled).toBe(false);
+        expect(await run()).toBeUndefined();
+        expect(bodies(widgetRoute)).toHaveLength(4);
+        // froca has no note of the channel, so the widget starts from no labels.
+        expect(getNote).toHaveBeenCalledWith("s2");
+        expect(dialog.querySelector(".topic-widget")?.textContent).toBe("{}");
+    });
+
+    it("shows what a settings widget throws while it renders, as text", async () => {
+        buildNote({ id: "s3", title: "Pager", "#notificationChannel": "" });
+        backend.state.routes = {
+            "GET notification-channels/s3/review": makeReview({ hasConfigWidget: true }),
+            "GET notification-channels/s3/config-widget?revision=r1": {
+                bundle: { script: "", html: "", noteId: "w1", allNoteIds: [ "w1" ] }
+            }
+        };
+        mocks.runBundle.mockResolvedValueOnce(BrokenWidget);
+        const dialog = await openDialog(makeChannel({ channelId: "s3", ...FOUND }));
+        await act(async () => button(dialog, "run-channel-widget")?.click());
+        await settle();
+
+        const widget = dialog.querySelector(".notification-channel-widget");
+        expect(widget?.querySelector(".notification-channel-widget-error")?.textContent)
+            .toBe("<img src=x onerror=alert(1)>");
+        expect(widget?.querySelector("img")).toBeNull();
+        expect(button(dialog, "run-channel-widget")).toBeNull();
+    });
 });
 
 describe("the settings of an enabled channel", () => {
@@ -217,6 +365,41 @@ describe("the settings of an enabled channel", () => {
         expect(dialog.textContent).toContain("notification_channels.settings_changed_elsewhere");
         expect(onChanged).toHaveBeenCalledOnce();
     });
+
+    it("are not sent when none changed, and the dialog closes", async () => {
+        backend.state.routes = { "GET notification-channels/s1/review": makeReview() };
+        const onChanged = vi.fn();
+        const dialog = await openDialog(makeChannel({ channelId: "s1" }), onChanged);
+        await submit(dialog);
+
+        expect(bodies("PATCH notification-channels/s1/settings")).toHaveLength(0);
+        expect(bodies("POST notification-channels/s1/enable")).toHaveLength(0);
+        expect(onChanged).toHaveBeenCalledOnce();
+        expect(document.querySelector(".modal.notification-channel-dialog")).toBeNull();
+    });
+
+    it("show the grace time in its largest whole unit, and save a new one in that unit",
+        async () => {
+            backend.state.routes = {
+                "GET notification-channels/s1/review": makeReview(),
+                "PATCH notification-channels/s1/settings": undefined
+            };
+            for (const [ graceTime, shown, typed, saved ] of [
+                [ 7200, "2", "3", 10800 ], [ 45, "45", "50", 50 ], [ 0, "0", "2", 120 ]
+            ] as const) {
+                backend.state.calls = [];
+                const dialog = await openDialog(makeChannel({
+                    channelId: "s1", settings: { graceTime, protectedNotes: "none" }
+                }));
+                const field = dialog.querySelector<HTMLInputElement>("input[type=number]");
+                expect(field?.value, `${graceTime} seconds`).toBe(shown);
+                await enter(field, typed);
+                await submit(dialog);
+                expect(bodies("PATCH notification-channels/s1/settings")).toEqual([ {
+                    graceTime: saved, expected: { activationId: "a1", recordIds: [] }
+                } ]);
+            }
+        });
 });
 
 describe("a built-in channel", () => {
@@ -237,6 +420,14 @@ describe("a built-in channel", () => {
     });
 });
 
+describe("getSettingsChange", () => {
+    it("changes nothing of a channel without an activation", () => {
+        expect(getSettingsChange(makeChannel({ activationId: undefined }), {
+            graceTime: 600, protectedNotes: "public"
+        })).toBeNull();
+    });
+});
+
 /** A settings widget that sets the label `topic` when it is pressed. */
 function TopicWidget({ settings, onChange }: ConfigWidgetProps) {
     return (
@@ -248,6 +439,11 @@ function TopicWidget({ settings, onChange }: ConfigWidgetProps) {
             {JSON.stringify(settings)}
         </button>
     );
+}
+
+/** A settings widget that throws while it renders. */
+function BrokenWidget(): never {
+    throw new Error("<img src=x onerror=alert(1)>");
 }
 
 /** Opens the dialog and returns its element, which `portal` puts on `document.body`. */
@@ -316,4 +512,27 @@ async function choose(select: HTMLSelectElement | null, value: string) {
 async function submit(container: HTMLElement) {
     await act(async () => container.querySelector("form")?.requestSubmit());
     await settle();
+}
+
+/** The texts of the cautions in the body of the dialog, in their order. */
+function cautions(container: HTMLElement) {
+    return [ ...container.querySelectorAll(".modal-body > .admonition.caution") ]
+        .map(({ textContent }) => textContent);
+}
+
+/** A route that returns its answers in order. An answer that is a function is called. */
+function answersInTurn(...answers: unknown[]) {
+    return () => {
+        const answer = answers.shift();
+        return typeof answer === "function" ? answer() : answer;
+    };
+}
+
+/** A promise that a test resolves with `release()`, for a request that is held back. */
+function gate<T>(value: T) {
+    let release = () => undefined as void;
+    const promise = new Promise<T>((resolve) => {
+        release = () => resolve(value);
+    });
+    return { promise, release: () => release() };
 }

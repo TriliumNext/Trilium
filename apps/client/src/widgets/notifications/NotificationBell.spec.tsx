@@ -18,12 +18,17 @@ vi.mock("../../menus/launcher_button_context_menu", () => ({
 vi.mock("./BellIcon", async (importOriginal) => ({
     default: vi.fn((await importOriginal<typeof import("./BellIcon")>()).default)
 }));
+vi.mock("../react/LazyComponent", async (importOriginal) => {
+    const lazy = await importOriginal<typeof import("../react/LazyComponent")>();
+    return { ...lazy, preloadLazyModule: vi.fn(lazy.preloadLazyModule) };
+});
 
 import notificationStore from "../../services/notifications";
 import options from "../../services/options";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { LaunchBarContext } from "../launch_bar/launch_bar_widgets";
+import { preloadLazyModule } from "../react/LazyComponent";
 import BellIcon from "./BellIcon";
 import NotificationBell, { NotificationLauncher } from "./NotificationBell";
 
@@ -128,6 +133,19 @@ describe("NotificationBell", () => {
 
         await act(async () => notificationStore.shakeBell());
         expect(icon?.classList).toContain("is-shaking");
+    });
+
+    it("starts to load the panel as the pointer or the focus reaches it", async () => {
+        const bell = await renderBell();
+        const preload = vi.mocked(preloadLazyModule);
+        preload.mockClear();
+
+        bell.dispatchEvent(new PointerEvent("pointerenter"));
+        bell.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        expect(preload).toHaveBeenCalledTimes(2);
+        const [ [ load ], [ loadAgain ] ] = preload.mock.calls;
+        expect(loadAgain).toBe(load);
+        expect(await load()).toBe(await import("./NotificationPanel"));
     });
 
     it("loads the panel when it first opens", async () => {

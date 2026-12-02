@@ -102,6 +102,23 @@ describe("Toast rendering", () => {
         expect(onDismiss).not.toHaveBeenCalled();
     });
 
+    it("widens a toast and leaves out its close button, and runs its action on Enter alone", () => {
+        const onClick = vi.fn();
+        const el = renderToasts([ {
+            id: "import", icon: "bx bx-import", title: "Importing", message: "3 of 10 notes",
+            dismissible: false, wide: true, onClick
+        } ]);
+        const toast = el.querySelector<HTMLElement>(".toast");
+        expect(toast?.classList).toContain("not-dismissible");
+        expect(toast?.classList).toContain("wide");
+        expect(toast?.querySelector(".btn-close")).toBeNull();
+
+        toast?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+        expect(onClick).not.toHaveBeenCalled();
+        toast?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        expect(onClick).toHaveBeenCalledOnce();
+    });
+
     it("calls onDismiss for its close button alone", () => {
         const onDismiss = vi.fn();
         const el = renderToasts([

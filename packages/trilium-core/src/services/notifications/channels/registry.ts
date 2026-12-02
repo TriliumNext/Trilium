@@ -47,9 +47,8 @@ export function registerChannelTypeLoader(loader: ChannelTypeLoader) {
 /** Loads the types of every registered loader. Concurrent callers share one load. */
 export function loadChannelTypes(): Promise<void> {
     loading ??= (async () => {
-        while (loaders.length > 0) {
-            const loader = loaders.shift();
-            for (const type of loader ? await loader() : []) {
+        for (let loader = loaders.shift(); loader; loader = loaders.shift()) {
+            for (const type of await loader()) {
                 registerChannelType(type);
             }
         }

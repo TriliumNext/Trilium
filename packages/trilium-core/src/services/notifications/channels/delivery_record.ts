@@ -76,7 +76,7 @@ const ENTRY_KEPT_MS = 48 * 60 * 60 * 1000;
 
 export class DeliveryRecord {
 
-    private state: RecordState | null = null;
+    private state: RecordState = createEmptyState();
     private isReadable = false;
     private isMissing = false;
     private needsRead = true;
@@ -158,7 +158,7 @@ export class DeliveryRecord {
                 return { isWritten: false, value: undefined };
             }
 
-            const draft = cloneState(this.state ?? createEmptyState());
+            const draft = cloneState(this.state);
             const carried = [ ...this.pending.values() ];
             for (const switching of carried) {
                 takeSwitching(draft, switching);

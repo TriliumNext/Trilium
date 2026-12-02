@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca.js";
 import {
-    defaultSoundUrl, getAlertSoundUrl, resetCustomSound, uploadCustomSound
+    defaultSoundUrl, getAlertSoundUrl, getCustomSoundUrl, resetCustomSound, uploadCustomSound
 } from "./notification_sound.js";
 import { NotificationRequestError, SILENT_REFUSALS } from "./notifications.js";
 import server from "./server.js";
@@ -35,6 +35,13 @@ describe("getAlertSoundUrl", () => {
     });
 });
 
+describe("getCustomSoundUrl", () => {
+    it("names the version in the URL only when one is given", () => {
+        expect(getCustomSoundUrl()).toBe("api/notifications/sound");
+        expect(getCustomSoundUrl("blob/1")).toBe("api/notifications/sound?v=blob%2F1");
+    });
+});
+
 describe("uploadCustomSound", () => {
     it("sends the file, and turns a refusal into its code", async () => {
         const file = new File([ "ID3" ], "chime.mp3", { type: "audio/mpeg" });
@@ -45,6 +52,14 @@ describe("uploadCustomSound", () => {
             { status: 400, responseText: JSON.stringify({ code: "unsupported-format" }) });
         await expect(uploadCustomSound(file)).rejects.toMatchObject({ code: "unsupported-format" });
         upload.mockRejectedValueOnce({ status: 0, responseText: "" });
+        await expect(uploadCustomSound(file)).rejects.toMatchObject({ code: "internal" });
+    });
+
+    it("reads the code of a refusal that has no response fields", async () => {
+        const file = new File([ "ID3" ], "chime.mp3", { type: "audio/mpeg" });
+        upload.mockRejectedValueOnce(JSON.stringify({ code: "not-initialized" }));
+        await expect(uploadCustomSound(file)).rejects.toMatchObject({ code: "not-initialized" });
+        upload.mockRejectedValueOnce(null);
         await expect(uploadCustomSound(file)).rejects.toMatchObject({ code: "internal" });
     });
 

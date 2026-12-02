@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => {
         stored: {} as Record<string, string>,
         oauth: {} as Partial<OAuthStatus>,
         totpSet: false,
+        /** Holds back the status of the second factor, as a slow server does. */
+        isTotpStatusPending: false,
         records: undefined as SignInRecords | undefined
     };
 
@@ -16,7 +18,11 @@ const mocks = vi.hoisted(() => {
         state,
         get: vi.fn(async (url: string) => {
             if (url === "oauth/status") return state.oauth;
-            if (url === "totp/status") return { set: state.totpSet, isCodeAsked: state.totpSet };
+            if (url === "totp/status") {
+                return state.isTotpStatusPending
+                    ? new Promise(() => {})
+                    : { set: state.totpSet, isCodeAsked: state.totpSet };
+            }
             if (url === "sign-in/records") return state.records;
             if (url === "totp_recovery/enabled") return { success: true, keysExist: false };
             if (url === "keyboard-actions") return [];
@@ -41,17 +47,20 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 /*
  * Stands in for the Bootstrap shell, keeping only what the dialog inside it is driven through. The
  * real one opens through jQuery and Bootstrap, which happy-dom cannot carry — and it throws from an
- * effect, which abandons the rest of that flush along with it.
+ * effect, which abandons the rest of that flush along with it. Its × calls `onHidden`, as
+ * Bootstrap's `hidden.bs.modal` does.
  */
 vi.mock("../../react/Modal", () => ({
-    default: ({ className, show, footer, onSubmit, children }: {
+    default: ({ className, show, footer, onSubmit, onHidden, children }: {
         className?: string;
         show?: boolean;
         footer?: preact.ComponentChildren;
         onSubmit?: () => void;
+        onHidden?: () => void;
         children?: preact.ComponentChildren;
     }) => (show
         ? <div className={`modal ${className ?? ""}`}>
+            <button type="button" className="btn-close" onClick={onHidden} />
             <form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
                 <div className="modal-body">{children}</div>
                 <div className="modal-footer">{footer}</div>
@@ -100,6 +109,7 @@ beforeEach(() => {
     mocks.state.stored = { protectedSessionTimeout: "600", protectedSessionTimeoutTimeScale: "1" };
     mocks.state.oauth = {};
     mocks.state.totpSet = false;
+    mocks.state.isTotpStatusPending = false;
     mocks.state.records = {
         secondFactorState: "",
         repairs: [],
@@ -222,6 +232,25 @@ describe("choosing a sign-in method", () => {
         expect(mocks.withCredentials).not.toHaveBeenCalled();
         expect(select()?.value).toBe("local");
     });
+
+    it("goes back to the local password, asking no code until the status arrives", async () => {
+        mocks.state.isTotpStatusPending = true;
+        mocks.state.stored = { ...mocks.state.stored, mfaMethod: "oauth" };
+        await open();
+
+        await act(async () => {
+            const select = host.querySelector<HTMLSelectElement>(".signin-method select");
+            if (select) {
+                select.value = "local";
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        });
+        expect(credentialsBoxes()).toHaveLength(1);
+        await answerCredentials("the password");
+
+        expect(mocks.withCredentials).toHaveBeenCalledWith(
+            "PUT", "totp/method", { method: "totp" }, { password: "the password", code: "" });
+    });
 });
 
 describe("the OpenID card", () => {
@@ -279,6 +308,21 @@ describe("the OpenID card", () => {
         expect(mocks.withCredentials).toHaveBeenCalledWith(
             "POST", "oauth/disconnect", {}, { password: "the password", code: "" });
         expect(mocks.post).not.toHaveBeenCalledWith("oauth/disconnect");
+    });
+
+    it("keeps the account bound when the credentials dialog is closed by its ×", async () => {
+        mocks.state.oauth = { missingVars: [], enrolled: true, name: "Ada" };
+        await open();
+
+        await act(async () => button("oauth-disconnect-button")?.click());
+        expect(credentialsBoxes()).toHaveLength(1);
+        await act(async () => {
+            document.querySelector<HTMLButtonElement>(".credentials-modal .btn-close")?.click();
+        });
+
+        expect(credentialsBoxes()).toHaveLength(0);
+        expect(mocks.withCredentials).not.toHaveBeenCalled();
+        expect(mocks.showMessage).not.toHaveBeenCalled();
     });
 });
 

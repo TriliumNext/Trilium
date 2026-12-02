@@ -262,7 +262,7 @@ async function applyResult(notification: ShownNotification, result: Notification
 
     if (notification.type === "transient") {
         if (isDismissal || patch) {
-            applyTransientResult(notification, isDismissal, patch);
+            applyTransientResult(notification, patch);
         }
     } else if (isDismissal) {
         await notificationStore.dismiss({ id: notification.id, raisedAt: notification.raisedAt });
@@ -276,20 +276,22 @@ async function applyResult(notification: ShownNotification, result: Notification
     }
 }
 
-/** A handler changes a transient notification through the handle of the client that owns it. */
+/**
+ * A handler changes a transient notification through the handle of the client that owns it: it
+ * applies `patch`, or dismisses the notification when there is none.
+ */
 function applyTransientResult(
     notification: TransientNotification,
-    isDismissal: boolean,
     patch: NotificationPatch | undefined
 ) {
     const handle = notificationStore.getOwnTransient(notification.id);
     if (!handle) {
         console.warn("The result of a notification action handler was dropped: "
             + "the transient notification belongs to another client");
-    } else if (isDismissal) {
-        handle.dismiss();
     } else if (patch) {
         applyPatchToHandle(handle, patch);
+    } else {
+        handle.dismiss();
     }
 }
 

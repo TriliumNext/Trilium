@@ -12,7 +12,10 @@ import { createUnavailableKeyring, initKeyring } from "./keyring/keyring.js";
 import { approvalStateName, scriptOwnerOf, serializeSecret } from "./keyring/script_secrets.js";
 import { getNotificationService } from "./notifications/index.js";
 import optionService from "./options.js";
-import scriptService, { buildJsx, describeScriptFailure, executeBundle, getScriptBundle } from "./script.js";
+import scriptService, {
+    buildJsx, collectScriptRecord, describeScriptFailure, digestOfRecord, executeBundle,
+    getScriptBundle, toBundle
+} from "./script.js";
 import ws from "./ws.js";
 
 vi.mock("./sql.js", () => {
@@ -567,6 +570,36 @@ describe("script bundles with child modules", () => {
 
         const bundle = getScriptBundle(note, true, "backend", [ note.noteId ]);
         expect(bundle).toEqual({ note, script: "", html: "", allNotes: [ note ] });
+    });
+
+    it("builds the bundle of a record with the notes that its map of notes has", () => {
+        const parent = buildNote({
+            type: "code",
+            mime: "application/javascript;env=backend",
+            content: "return helper.value;",
+            children: [ {
+                title: "helper",
+                type: "code",
+                mime: "application/javascript;env=backend",
+                content: "module.exports = { value: 7 };"
+            } ]
+        });
+        const [ helper ] = parent.getChildNotes();
+        const record = collectScriptRecord(parent, "backend");
+        if (!record) throw new Error("expected a record");
+
+        const notes = new Map<string, BNote | null>([
+            [ parent.noteId, null ], [ helper.noteId, helper ]
+        ]);
+        expect(toBundle(record, notes, "backend")).toEqual({
+            note: undefined,
+            script: getScriptBundle(parent, true, "backend")?.script,
+            html: "",
+            allNotes: [ helper ],
+            digest: digestOfRecord(record)
+        });
+        expect(toBundle(record, new Map(), "backend"))
+            .toMatchObject({ note: undefined, allNotes: [] });
     });
 
     it("compiles a JSX note", () => {

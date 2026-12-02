@@ -863,6 +863,7 @@ export function parseChannelRecord<K extends NotificationChannelRecordKind>(
         case "status":
             return { v: 1, status: parseStatus(value.status) } as ChannelRecordContents[K];
     }
+    /* v8 ignore next -- the switch covers every kind */
     return null;
 }
 

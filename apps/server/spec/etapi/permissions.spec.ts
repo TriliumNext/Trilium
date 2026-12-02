@@ -126,9 +126,22 @@ describe("etapi/permissions", () => {
             expect(logError).toHaveBeenCalledOnce();
             expect(String(logError.mock.calls[0][0])).toMatch(/Spec failure[\s\S]*\n\s+at /);
         });
+
+    it("fails a route that reads the access of a request that no check of a token passed",
+        async () => {
+            const logError = vi.spyOn(getLog(), "error");
+
+            const failed = await supertest(specApp).get("/etapi/spec/unchecked").expect(500);
+            expect(failed.body).toMatchObject({ status: 500, code: "GENERIC" });
+            expect(failed.body).not.toHaveProperty("isRead");
+            expect(logError).toHaveBeenCalledOnce();
+        });
 });
 
-/** Routes on an app of their own: one with a flag, one without, a refusal and a failure. */
+/**
+ * Routes on an app of their own: one with a flag, one without, a refusal, a failure, and one
+ * without the check of a token.
+ */
 function buildSpecApp(eu: EtapiUtils) {
     const router = express.Router();
     eu.route(router, "get", "/etapi/spec/read", (_req, res) => {
@@ -144,6 +157,9 @@ function buildSpecApp(eu: EtapiUtils) {
     });
     eu.route(router, "get", "/etapi/spec/fail", () => {
         throw new Error("Spec failure");
+    });
+    eu.NOT_AUTHENTICATED_ROUTE(router, "get", "/etapi/spec/unchecked", [], (_req, res) => {
+        res.json({ isRead: eu.getAccess(res).permissions.has("notifications:read") });
     });
 
     const specApp = express();

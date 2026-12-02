@@ -19,13 +19,24 @@ const toasts = vi.hoisted(() => {
     };
 });
 const actions = vi.hoisted(() => ({ runNotificationAction: vi.fn(async () => true) }));
-/** The URL that `getAlertSoundUrl()` resolves to, the default sound's when unset. */
-const sounds = vi.hoisted(() => ({ alertUrl: undefined as string | undefined }));
+/**
+ * The URL that `getAlertSoundUrl()` resolves to, the default sound's when unset, and the error
+ * that it rejects with instead, when set.
+ */
+const sounds = vi.hoisted(() => ({
+    alertUrl: undefined as string | undefined, failure: undefined as Error | undefined
+}));
 
 vi.mock("./toast.js", () => ({ default: toasts }));
 vi.mock("./notification_sound.js", async (importOriginal) => {
     const actual = await importOriginal<typeof import("./notification_sound.js")>();
-    return { ...actual, getAlertSoundUrl: async () => sounds.alertUrl ?? actual.defaultSoundUrl };
+    const getAlertSoundUrl = async () => {
+        if (sounds.failure) {
+            throw sounds.failure;
+        }
+        return sounds.alertUrl ?? actual.defaultSoundUrl;
+    };
+    return { ...actual, getAlertSoundUrl };
 });
 vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
 vi.mock("./notification_display.js", async (importOriginal) => ({
@@ -35,7 +46,9 @@ vi.mock("./notification_display.js", async (importOriginal) => ({
 
 import { buildNote } from "../test/easy-froca.js";
 import froca from "./froca.js";
-import { AlertClaims, type ClaimChannel, showAlert, type TabState } from "./notification_alerts.js";
+import {
+    AlertClaims, type ClaimChannel, playSound, showAlert, type TabState
+} from "./notification_alerts.js";
 import notificationStore from "./notifications.js";
 import options from "./options.js";
 
@@ -143,6 +156,7 @@ beforeEach(() => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     vi.spyOn(options, "is").mockImplementation((name) => name === "notificationSoundEnabled");
     sounds.alertUrl = undefined;
+    sounds.failure = undefined;
     toasts.showPersistent.mockClear();
     toasts.closePersistent.mockClear();
     actions.runNotificationAction.mockClear();
@@ -203,6 +217,39 @@ describe("AlertClaims", () => {
         const claims = new AlertClaims(null, () => "focused");
         expect(await claims.claim("n1")).toBe(true);
         expect(await claims.claim("n1")).toBe(false);
+    });
+
+    it("ignores the messages on the channel that are not claims", async () => {
+        const [ tab, otherTab ] = connectTabs(2);
+        const claims = new AlertClaims(tab, () => "focused");
+        for (const message of [
+            null, "n1", { type: "seen", notificationId: "n1" }, { type: "claim", notificationId: 1 }
+        ]) {
+            otherTab.postMessage(message);
+        }
+        expect(await claims.claim("n1")).toBe(true);
+    });
+
+    it("waits by the state that the document gives, without a state of its own", async () => {
+        vi.useFakeTimers();
+        const visibility = vi.spyOn(document, "visibilityState", "get");
+        const claims = new AlertClaims(null);
+        // A focused tab claims at once, whatever its visibility.
+        visibility.mockReturnValue("hidden");
+        const focused = claims.claim("n1");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await focused).toBe(true);
+
+        vi.mocked(document.hasFocus).mockReturnValue(false);
+        for (const [ state, waitMs ] of [ [ "visible", 150 ], [ "hidden", 300 ] ] as const) {
+            visibility.mockReturnValue(state);
+            const settled = vi.fn();
+            void claims.claim(`n-${state}`).then(settled);
+            await vi.advanceTimersByTimeAsync(waitMs - 1);
+            expect(settled, state).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(settled, state).toHaveBeenCalledWith(true);
+        }
     });
 });
 
@@ -405,4 +452,96 @@ describe("showAlert", () => {
             .map(([ toast ]) => (toast as ToastOptionsWithRequiredId).message);
         expect(messages).toEqual([ "notifications.enter-protected-session" ]);
     });
+
+    it("shows no toast for a notification read or removed during the note lookup", async () => {
+        vi.mocked(options.is).mockReturnValue(false);
+        const read = makeNotification({ noteId: "noteAbc3" });
+        const getNote = vi.spyOn(froca, "getNote").mockImplementationOnce(async () => {
+            notificationStore.notifications.value = [ { ...read, state: "read" } ];
+            return null;
+        });
+        await alertOf(read);
+
+        const removed = makeNotification({ noteId: "noteAbc3" });
+        getNote.mockImplementationOnce(async () => {
+            notificationStore.notifications.value = [];
+            return null;
+        });
+        await alertOf(removed);
+
+        expect(getNote).toHaveBeenCalledTimes(2);
+        expect(toasts.showPersistent).not.toHaveBeenCalled();
+    });
+});
+
+describe("playSound", () => {
+    it("plays the default sound where the custom one cannot be read or played", async () => {
+        const customUrl = "api/notifications/sound?v=blob2";
+        sounds.alertUrl = customUrl;
+        await playSound();
+        const [ audio ] = FakeAudio.instances;
+        expect(audio.src).toBe(customUrl);
+
+        const before = countPlays();
+        sounds.failure = new Error("The note of the sound did not load.");
+        await playSound();
+        expect(audio.src).toMatch(/notification-sound\.mp3/);
+        expect(countPlays() - before).toBe(1);
+
+        // A default sound that fails too ends the attempt quietly.
+        sounds.failure = undefined;
+        audio.play.mockRejectedValueOnce(namedError("NotSupportedError"))
+            .mockRejectedValueOnce(namedError("NotSupportedError"));
+        await expect(playSound()).resolves.toBeUndefined();
+        expect(countPlays() - before).toBe(3);
+        expect(audio.src).toMatch(/notification-sound\.mp3/);
+    });
+});
+
+describe("the channel of the database", () => {
+    // `showAlert()` opens the channel once per module, so this test imports a module of its own.
+    it("opens at the first alert with sound, and rings no bell where another tab claimed",
+        async () => {
+            const [ tab, otherTab ] = connectTabs(2);
+            const posted = vi.spyOn(tab, "postMessage");
+            const openChannel = vi.fn(function () {
+                return tab;
+            });
+            vi.stubGlobal("BroadcastChannel", openChannel);
+            window.glob.documentIdHash = "spec0hash";
+            vi.resetModules();
+            const page = await import("./notification_alerts.js");
+            const pageStore = (await import("./notifications.js")).default;
+            vi.spyOn((await import("./options.js")).default, "is")
+                .mockImplementation((name) => name === "notificationSoundEnabled");
+            // A hidden tab waits before it claims, and the focused one claims meanwhile.
+            vi.mocked(document.hasFocus).mockReturnValue(false);
+            vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+            const notification = makeNotification();
+            pageStore.notifications.value = [ notification ];
+            vi.spyOn(pageStore, "waitFor").mockResolvedValue(notification);
+            const plays = countPlays();
+
+            vi.useFakeTimers();
+            try {
+                const alerting = page.showAlert(notification.notificationId);
+                await vi.advanceTimersByTimeAsync(100);
+                expect(openChannel).toHaveBeenCalledExactlyOnceWith(
+                    "trilium-notification-alerts-spec0hash");
+                otherTab.postMessage({
+                    type: "claim", notificationId: notification.notificationId
+                });
+                await vi.advanceTimersByTimeAsync(300);
+                await alerting;
+            } finally {
+                delete window.glob.documentIdHash;
+                vi.unstubAllGlobals();
+            }
+
+            // Every tab shows the toast, but only the tab that claims rings the bell.
+            expect(lastToast()?.id).toBe(`notification-${notification.notificationId}`);
+            expect(posted).not.toHaveBeenCalled();
+            expect(countPlays()).toBe(plays);
+            expect(pageStore.bellShakes.value).toBe(0);
+        });
 });

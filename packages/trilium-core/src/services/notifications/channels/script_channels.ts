@@ -201,7 +201,7 @@ export function diffAttributes(
 /** Writes each invisible or bidirectional control character as its code point, `[U+202E]`. */
 export function markControlCharacters(text: string) {
     return text.replace(CONTROL_CHARACTERS, (character) =>
-        `[U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`);
+        `[U+${(character.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, "0")}]`);
 }
 
 /** Every control character but the line feed and the tab, and the characters that show nothing. */

@@ -818,6 +818,7 @@ export default class NotificationService {
             const { notificationId } = entityRow as NotificationRow;
             this.runListener(entityName, notificationId, () => {
                 const notification = this.store.getNotification(notificationId);
+                /* v8 ignore else -- becca's loader stores a synced row before this listener runs */
                 if (notification) {
                     this.enforceSensitivity(notification, Date.now());
                     this.syncedArrivals.add(notificationId);

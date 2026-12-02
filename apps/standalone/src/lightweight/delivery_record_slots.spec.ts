@@ -78,8 +78,10 @@ describe("SlotRecordPort", () => {
         await port.write("one");
         await port.write("two");
 
-        files.set(SLOT_1, "half a record");
-        await expect(new SlotRecordPort().read()).resolves.toBe("one");
+        for (const damaged of [ "half a record", "7", "null" ]) {
+            files.set(SLOT_1, damaged);
+            await expect(new SlotRecordPort().read()).resolves.toBe("one");
+        }
 
         files.set(SLOT_0, "{\"counter\":1,\"checksum\":\"wrong\",\"text\":\"one\"}");
         await expect(new SlotRecordPort().read()).rejects.toThrow("record");

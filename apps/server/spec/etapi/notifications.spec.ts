@@ -1,5 +1,7 @@
-import { becca, cls, notifications, options } from "@triliumnext/core";
-import { formatUtcDateTime } from "@triliumnext/core/src/services/notifications/model.js";
+import { becca, cls, notifications, options, sql_init } from "@triliumnext/core";
+import {
+    formatUtcDateTime, NotificationError
+} from "@triliumnext/core/src/services/notifications/model.js";
 import protectedSessionService from "@triliumnext/core/src/services/protected_session.js";
 import { once } from "events";
 import type { Application } from "express";
@@ -135,6 +137,12 @@ describe("etapi/notifications", () => {
         expect(late.body.code).toBe("NOTIFICATION_SUPERSEDED");
     });
 
+    it("raises a notification whose link names a note of this instance", async () => {
+        const created = await post(tokenA, { id: "spec-link", link: "#root" }).expect(201);
+        expect(created.body).toMatchObject({ id: "spec-link", link: "#root" });
+        expect(getById("spec-link")).toMatchObject({ link: "#root" });
+    });
+
     it("leaves another token's notification as it is when a raise repeats its id and raisedAt",
         async () => {
             const noteId = createProtectedNote();
@@ -219,6 +227,21 @@ describe("etapi/notifications", () => {
             expect.objectContaining({ message: "spec abort" }));
         expect(output.written()).not.toContain("specFault");
     });
+
+    it("answers 500 with a fixed message for a refusal that ETAPI has no message for",
+        async () => {
+            await post(tokenA, { id: "spec-unmapped", title: "Before" }).expect(201);
+            const output = spyOnOutput();
+            vi.spyOn(notifications.getNotificationService(), "update").mockImplementation(() => {
+                throw new NotificationError("invalid-row");
+            });
+
+            const failed = await patch(tokenA, "spec-unmapped", { title: "After" }).expect(500);
+            expect(failed.body).toEqual({ status: 500, code: "GENERIC", message: "internal" });
+            expect(output.error.mock.calls.map(([ line ]) => String(line))).toContainEqual(
+                expect.stringMatching(/^A notification route failed: internal\.\n\s+at /));
+            expect(getById("spec-unmapped")).toMatchObject({ title: "Before" });
+        });
 
     it("changes the text of the token's own notification, and marks it", async () => {
         await post(tokenA, { id: "spec-patch", title: "Before" }).expect(201);
@@ -424,6 +447,22 @@ describe("etapi/notifications", () => {
         expect(getById("spec-ro")).toMatchObject({ title: "Spec", state: "pending" });
         expect(output.written()).not.toContain("specReadOnly");
     });
+
+    it("refuses every request until the database is initialized, and stores nothing",
+        async () => {
+            vi.spyOn(sql_init, "isDbInitialized").mockReturnValue(false);
+
+            for (const request of [
+                post(tokenA, { id: "spec-uninitialized", title: "Spec" }),
+                supertest(app).get("/etapi/notifications").auth("etapi", tokenA, { type: "basic" }),
+                get(tokenA, "spec-uninitialized"),
+                patch(tokenA, "spec-uninitialized", { state: "read" }),
+                remove(tokenA, "spec-uninitialized")
+            ]) {
+                expect((await request.expect(409)).body.code).toBe("NOTIFICATION_NOT_INITIALIZED");
+            }
+            expect(sql.getValue("SELECT COUNT(*) FROM notifications")).toBe(0);
+        });
 
     it("answers the ID . only to a request sent as it is", async () => {
         syncInRow(peerRow(".", Date.now() - 60_000, "client", "Dot"));

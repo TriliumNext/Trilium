@@ -534,6 +534,7 @@ describe("the records of channels", () => {
             activation({ settings: { graceTime: 12 * 3600 + 1, protectedNotes: "none" } }),
             activation({ settings: { graceTime: 1.5, protectedNotes: "none" } }),
             activation({ settings: { graceTime: 60, protectedNotes: "all" } }),
+            activation({ settings: "none" }),
             activation({ v: 2 }), activation({ activationId: "a b" }),
             activation({ ownedAttributes: [ { type: "label", name: "x" } ] }),
             activation({ label: { attributeId: "a", utcDateModified: "now" } })
@@ -547,6 +548,12 @@ describe("the records of channels", () => {
         expect(parseChannelRecord("channel", JSON.stringify({
             v: 1, type: "webhook", title: `Line${BELL}`, config: {}
         }))).toBeNull();
+        for (const revocation of [
+            { activationId: "a b", revokedAt: AT }, { activationId: "act1", revokedAt: "now" }
+        ]) {
+            const text = JSON.stringify({ v: 1, ...revocation });
+            expect(parseChannelRecord("revocation", text), text).toBeNull();
+        }
     });
 
     it("reads a status that a peer wrote, field by field", () => {
@@ -566,6 +573,15 @@ describe("the records of channels", () => {
             recordHoldsActivation: false,
             runsBackendScripts: false
         } });
+        expect(parseChannelRecord("status", JSON.stringify({ v: 1, status: "broken" })))
+            .toEqual({ v: 1, status: {
+                counts: {
+                    sent: 0, sentPublic: 0, skipped: 0, failed: 0, expired: 0, waitingForBudget: 0
+                },
+                recordSequence: 0,
+                recordHoldsActivation: false,
+                runsBackendScripts: false
+            } });
     });
 
     it("reads the SMTP status of a status that a peer wrote, with its enhanced status", () => {
@@ -745,6 +761,20 @@ describe("checkInput", () => {
             expect(codeOf({ title: "t", id }, true), id).toBe("invalid-input");
         }
         expect(check({ title: "t", id: "..." }).id).toBe("...");
+    });
+
+    it("refuses a time that a getter changes after the check of the fields", () => {
+        // The check of the fields reads the time twice; the third read comes after it.
+        let reads = 0;
+        const input = {
+            title: "t",
+            get raisedAt() {
+                reads++;
+                return reads > 2 ? "later" : AT;
+            }
+        };
+        expect(codeOf(input)).toBe("invalid-input");
+        expect(reads).toBe(3);
     });
 });
 
