@@ -294,8 +294,8 @@ importers:
         specifier: 14.1.1
         version: 14.1.1
       i18next:
-        specifier: 27.2.9
-        version: 27.2.9(typescript@6.0.3)
+        specifier: 27.2.10
+        version: 27.2.10(typescript@6.0.3)
       jquery:
         specifier: 4.1.0
         version: 4.1.0
@@ -328,7 +328,7 @@ importers:
         version: 2.0.4
       react-i18next:
         specifier: 18.0.3
-        version: 18.0.3(i18next@27.2.9(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
+        version: 18.0.3(i18next@27.2.10(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
       react-window:
         specifier: 2.5.4
         version: 2.5.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -655,8 +655,8 @@ importers:
         specifier: 13.2.0
         version: 13.2.0
       i18next:
-        specifier: 27.2.9
-        version: 27.2.9(typescript@6.0.3)
+        specifier: 27.2.10
+        version: 27.2.10(typescript@6.0.3)
       ipaddr.js:
         specifier: ^2.4.0
         version: 2.5.0
@@ -908,8 +908,8 @@ importers:
         specifier: 7.1.5
         version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.8)
       i18next:
-        specifier: 27.2.9
-        version: 27.2.9(typescript@6.0.3)
+        specifier: 27.2.10
+        version: 27.2.10(typescript@6.0.3)
       i18next-http-backend:
         specifier: 4.1.2
         version: 4.1.2
@@ -939,7 +939,7 @@ importers:
         version: 11.2.0(preact-render-to-string@6.8.3)
       react-i18next:
         specifier: 18.0.3
-        version: 18.0.3(i18next@27.2.9(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
+        version: 18.0.3(i18next@27.2.10(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
       react-window:
         specifier: 2.5.4
         version: 2.5.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1021,8 +1021,8 @@ importers:
   apps/website:
     dependencies:
       i18next:
-        specifier: 27.2.9
-        version: 27.2.9(typescript@6.0.3)
+        specifier: 27.2.10
+        version: 27.2.10(typescript@6.0.3)
       preact:
         specifier: 11.2.0
         version: 11.2.0(preact-render-to-string@6.8.3)
@@ -1034,7 +1034,7 @@ importers:
         version: 6.8.3(preact@11.2.0)
       react-i18next:
         specifier: 18.0.3
-        version: 18.0.3(i18next@27.2.9(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)
+        version: 18.0.3(i18next@27.2.10(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)
     devDependencies:
       '@preact/preset-vite':
         specifier: 2.10.6
@@ -1501,8 +1501,8 @@ importers:
         specifier: 0.8.3
         version: 0.8.3
       i18next:
-        specifier: 27.2.9
-        version: 27.2.9(typescript@6.0.3)
+        specifier: 27.2.10
+        version: 27.2.10(typescript@6.0.3)
       js-yaml:
         specifier: 5.5.0
         version: 5.5.0
@@ -7955,8 +7955,8 @@ packages:
     resolution: {integrity: sha512-AwcMCsyzucO7puxbqlGARIkmV4DD4wjC6hOEBq6u8x1f+3CGT5kQGmXPIYsV/r48WCBAyWT+TK4gmCz0bx3lNg==}
     engines: {node: '>=18'}
 
-  i18next@27.2.9:
-    resolution: {integrity: sha512-GOWWofCGYPSPEzUKJnRLJSoHrSUDa/NzYWqAOJJDZUaM7faLPd9VABlbHDZ+jv8uadu/fq1wsHFfZP6+0tFPkg==}
+  i18next@27.2.10:
+    resolution: {integrity: sha512-v2hQPOZ4yvfhK5CNyXevVjneTX85rDxgTKSV96tftmp89yrF1MEFIDV0i6jYKEnzR3lnWDe62HktDFy6624/UQ==}
     engines: {node: '>=22'}
     peerDependencies:
       typescript: ^5 || ^6 || ^7
@@ -20191,7 +20191,7 @@ snapshots:
 
   i18next-http-backend@4.1.2: {}
 
-  i18next@27.2.9(typescript@6.0.3):
+  i18next@27.2.10(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
 
@@ -22346,18 +22346,18 @@ snapshots:
       react: 18.3.1
       scheduler: 0.23.2
 
-  react-i18next@18.0.3(i18next@27.2.9(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3):
+  react-i18next@18.0.3(i18next@27.2.10(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3):
     dependencies:
       html-parse-stringify: 4.0.1
-      i18next: 27.2.9(typescript@6.0.3)
+      i18next: 27.2.10(typescript@6.0.3)
       react: 18.3.1
     optionalDependencies:
       typescript: 6.0.3
 
-  react-i18next@18.0.3(i18next@27.2.9(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3):
+  react-i18next@18.0.3(i18next@27.2.10(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3):
     dependencies:
       html-parse-stringify: 4.0.1
-      i18next: 27.2.9(typescript@6.0.3)
+      i18next: 27.2.10(typescript@6.0.3)
       react: 19.3.0
     optionalDependencies:
       typescript: 6.0.3
