@@ -25,6 +25,7 @@ Once enabled, the assistant is available as:
 *   Create any type of <a class="reference-link" href="Scripting/Frontend%20Basics/Custom%20Widgets.md">Custom Widgets</a>.
 *   Easily create a <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>, e.g. _Create for me a render note which allows me to play tic-tac-toe. Make sure to use Preact instead of the legacy jQuery._
 *   Create widgets for a <a class="reference-link" href="Collections/Dashboard.md">Dashboard</a>, such as a calculator, a stopwatch, a pomodoro timer.
+*   Turn notes into a <a class="reference-link" href="Collections/Presentation.md">Presentation</a>, e.g. _Make a 10-slide presentation from my notes on the migration, with a diagram of the new architecture._
 
 > [!NOTE]
 > Claude Sonnet is known to produce very good frontend or backend scripts with little guidance, as the AI has been instructed in how to produce them.
@@ -256,6 +257,7 @@ The following skills are built-in:
 *   Backend scripting: to be able to write proper <a class="reference-link" href="Scripting/Backend%20scripts.md">Backend scripts</a>.
 *   Frontend scripting: to be able to write proper [front-end scripts](Scripting/Frontend%20Basics.md) (basic scripts, widgets, <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>).
 *   Dashboards: to build a <a class="reference-link" href="Collections/Dashboard.md">Dashboard</a> and its widgets, including interactive ones made with a <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>.
+*   Presentations: to build a <a class="reference-link" href="Collections/Presentation.md">Presentation</a>, with one note per slide, vertical slides, diagrams, a theme and slide backgrounds.
 
 When _Note tools_ are enabled the skills will automatically be made available to the AI, so no user interaction is required.
 

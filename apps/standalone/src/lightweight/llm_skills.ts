@@ -3,6 +3,7 @@ import backendScriptingApi from "@triliumnext/core/src/assets/llm/skills/backend
 import dashboards from "@triliumnext/core/src/assets/llm/skills/dashboards.md?raw";
 import frontendScripting from "@triliumnext/core/src/assets/llm/skills/frontend_scripting.md?raw";
 import frontendScriptingApi from "@triliumnext/core/src/assets/llm/skills/frontend_scripting_api.md?raw";
+import presentations from "@triliumnext/core/src/assets/llm/skills/presentations.md?raw";
 import searchSyntax from "@triliumnext/core/src/assets/llm/skills/search_syntax.md?raw";
 import { registerSkillReader } from "@triliumnext/core/src/services/llm/skills.js";
 
@@ -23,7 +24,8 @@ const SKILL_SHEETS: Record<string, string> = {
     "backend_scripting_api.md": backendScriptingApi,
     "frontend_scripting.md": frontendScripting,
     "frontend_scripting_api.md": frontendScriptingApi,
-    "dashboards.md": dashboards
+    "dashboards.md": dashboards,
+    "presentations.md": presentations
 };
 
 /**

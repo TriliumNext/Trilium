@@ -53,6 +53,12 @@ export const SKILLS: SkillDefinition[] = [
         description: "Dashboard collections — creating a dashboard note, adding widgets (text, diagrams, web views), and building interactive widgets with Preact render notes.",
         summary: "creating dashboard collections and their widgets",
         file: "dashboards.md"
+    },
+    {
+        name: "presentations",
+        description: "Presentation collections — creating a slide deck from notes, slide types, vertical slides, themes, backgrounds, and how to write good slides.",
+        summary: "creating presentations (slide decks)",
+        file: "presentations.md"
     }
 ];
 
