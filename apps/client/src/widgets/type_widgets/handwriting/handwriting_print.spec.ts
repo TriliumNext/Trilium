@@ -124,6 +124,38 @@ describe("renderHandwritingPrint", () => {
         expect(huge.drawn).toEqual({ pageSizes: [ { width: 19200, height: 4800 } ] });
     });
 
+    it("measures a text box only once its images have loaded", async () => {
+        const offsetHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+            return this.querySelector("img[data-loaded]") ? 300 : 20;
+        });
+        try {
+            const printing = renderHandwritingPrint(serializeInkDocument({
+                paper: "blank", layout: "infinite", strokes: [],
+                texts: [ { id: "a", order: 1, x: 0, y: 0, width: 100, html: `<p>Hi</p><img src="x.png">` } ]
+            }), container);
+            let done = false;
+            void printing.finally(() => {
+                done = true;
+            });
+            // Nothing is measured while the image is loading.
+            for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve));
+            expect(done).toBe(false);
+
+            const image = container.querySelector("img");
+            expect(image?.loading).toBe("eager");
+            image?.setAttribute("data-loaded", "");
+            image?.dispatchEvent(new Event("load"));
+            while (!done) {
+                await new Promise((resolve) => setTimeout(resolve));
+                for (const picture of container.querySelectorAll("image")) picture.dispatchEvent(new Event("load"));
+            }
+            await printing;
+            expect(container.querySelector("foreignObject")?.getAttribute("height")).toBe("300");
+        } finally {
+            offsetHeight.mockRestore();
+        }
+    });
+
     it("prints each sheet of a note laid out in pages as a page of its size", async () => {
         // A sheet of 400 by 300 with a page of a PDF, then A4 sheets: the first spans 197 to 597
         // across and 0 to 300 down, the second 0 to 794 and 324 to 1447, the third from 1471 down.

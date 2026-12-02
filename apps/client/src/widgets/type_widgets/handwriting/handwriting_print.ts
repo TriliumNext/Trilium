@@ -288,11 +288,23 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
         const { renderFormulas } = await import("../../../services/math");
         for (const { element } of withFormulas) renderFormulas(element);
     }
-    await document.fonts.ready;
+    await Promise.all([ document.fonts.ready, ...placed.map(({ element }) => loadImages(element)) ]);
 
     return placed.map(({ box, object, element }) => {
         const height = Math.max(element.offsetHeight, 2 * TEXT_BOX_PADDING.y);
         object.setAttribute("height", String(height));
         return { bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + height }, element: object };
     });
+}
+
+/** Resolves once every image in `element` has loaded or failed, so that its height is final. */
+function loadImages(element: HTMLElement) {
+    return Promise.all([ ...element.querySelectorAll("img") ].map((image) => {
+        image.loading = "eager";
+        if (image.complete) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+            image.addEventListener("load", () => resolve(), { once: true });
+            image.addEventListener("error", () => resolve(), { once: true });
+        });
+    }));
 }
