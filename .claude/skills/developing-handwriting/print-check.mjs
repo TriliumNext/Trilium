@@ -2,24 +2,29 @@
 /**
  * Prints a handwriting note the way the print page does, in headless Chromium, and reports what
  * the PDFs hold. It renders the note with the real `renderHandwritingPrint()` (through a throwaway
- * Vitest spec under jsdom, deleted afterwards), then prints the SVG in three ways:
+ * Vitest spec under jsdom, deleted afterwards), keeps the pages and the `@page` rules it writes,
+ * and prints them in three ways:
  *
- *   browser-own  the browser path: `@page` sized by the report, laid out in a 642 × 1 viewport,
- *                as the hidden print iframe is
- *   browser-a4   a browser that prints on A4 with 2 cm margins instead of the reported size
- *   electron     the page options `getPdfPageOptions()` computes from the reported size
+ *   browser-own  the browser path: the renderer's `@page` rules over the print page's 2 cm margin,
+ *                laid out in a 642 × 1 viewport, as the hidden print iframe is
+ *   browser-a4   a browser that prints on A4 with 2 cm margins instead of the pages' own sizes
+ *   electron     the page options `getPdfPageOptions()` computes from the first page's size, with
+ *                `preferCSSPageSize` so that each page keeps its own
  *
  * The body holds the elements `index.html` puts before the print page's wrapper, which a rule
  * that is too broad can stretch into a page of their own.
  *
- * For each, it prints the page count, the MediaBox, and how many images and patterns the PDF
- * holds (Chromium stores an SVG <pattern> as a bitmap), and writes a PNG of the first page.
+ * For each, it prints the page count, the MediaBox of each page, and how many images and patterns
+ * the PDF holds (Chromium stores an SVG <pattern> as a bitmap), and writes a PNG of each page.
  *
  * Usage, from the repository root:
  *   node .claude/skills/developing-handwriting/print-check.mjs --sample tall-ruled
  *   node .claude/skills/developing-handwriting/print-check.mjs --content note.json [--out dir]
  *
- * Samples: tall-ruled (a dense note, a stroke on every rule), small-grid, wide-dots, text-box.
+ * Samples of a canvas without bounds: tall-ruled (a dense note, a stroke on every rule),
+ * small-grid, wide-dots, text-box. Samples laid out in pages: pages (three A4 sheets, a stroke
+ * across the gap between two), mixed-sheets (sheets of three sizes, as a PDF gives them; jsdom
+ * cannot load the PDF, so the sheets are bare).
  * `--content` takes the saved content of a handwriting note, as its blob holds it.
  */
 import { spawnSync } from "node:child_process";
@@ -61,16 +66,13 @@ try {
 }
 
 const rendered = JSON.parse(readFileSync(join(out, "rendered.json"), "utf8"));
-if (rendered.drawn === false) {
-    console.log("Not drawn: the note is laid out in pages, which prints as its thumbnail.");
+const { pageSizes } = rendered.drawn;
+if (!pageSizes.length) {
+    console.log("No pages: the canvas is empty and prints on the chosen paper.");
     process.exit(0);
 }
-if (!rendered.drawn.pageSize) {
-    console.log("Drawn without a page size: the canvas is empty and prints on the chosen paper.");
-    process.exit(0);
-}
-const { width, height } = rendered.drawn.pageSize;
-console.log(`Reported page size: ${width} × ${height} CSS px`);
+const { width, height } = pageSizes[0];
+console.log(`Pages: ${pageSizes.map((size) => `${size.width} × ${size.height}`).join(", ")} CSS px`);
 
 // 2. Print it three ways.
 const require = createRequire(join(root, "package.json"));
@@ -80,21 +82,24 @@ const page = (rules) => `<!doctype html><html><head><style>html, body { margin: 
 ${css}</style>${rules}</head><body><div id="context-menu-cover"></div>
 <div id="background-color-tracker" style="position: absolute; visibility: hidden;"></div>
 <div><main>${rendered.html}</main></div></body></html>`;
+const pageRules = `<style>${rendered.rules}</style>`;
 const toInches = (pixels) => Math.floor(pixels * 0.75) / 72;
 const cases = {
     "browser-own": {
-        html: page(`<style>@page { margin: 2cm; }</style><style>@page { size: ${width}px ${height}px; margin: 0; }</style>`),
+        html: page(`<style>@page { margin: 2cm; }</style>${pageRules}`),
         pdf: { preferCSSPageSize: true }
     },
     "browser-a4": {
-        html: page(`<style>@page { size: A4; margin: 2cm; }</style>`),
+        // The renderer's rules, with every page on A4 within 2 cm margins.
+        html: page(`<style>${rendered.rules.replace(/size: [^;]+; margin: 0;/g, "size: A4; margin: 2cm;")}</style>`),
         pdf: { preferCSSPageSize: true }
     },
     electron: {
-        html: page(""),
+        html: page(pageRules),
         pdf: {
             width: `${toInches(width)}in`, height: `${toInches(height)}in`,
-            margin: { top: 0, right: 0, bottom: 0, left: 0 }
+            margin: { top: 0, right: 0, bottom: 0, left: 0 },
+            preferCSSPageSize: true
         }
     }
 };
@@ -107,11 +112,14 @@ try {
         await tab.setContent(html);
         const buffer = await tab.pdf({ printBackground: true, ...pdf });
         writeFileSync(join(out, `${name}.pdf`), buffer);
-        rows.push({ case: name, ...inspectPdf(buffer) });
-        writeFileSync(join(out, `${name}.png`), await rasterize(browser, buffer));
+        const report = inspectPdf(buffer);
+        rows.push({ case: name, ...report });
+        for (let index = 0; index < report.pages; index++) {
+            writeFileSync(join(out, `${name}-${index + 1}.png`), await rasterize(browser, buffer, index));
+        }
     }
     console.table(rows);
-    console.log(`PDFs and PNGs of their first page: ${out}`);
+    console.log(`PDFs and PNGs of their pages: ${out}`);
 } finally {
     await browser.close();
 }
@@ -121,14 +129,14 @@ function inspectPdf(buffer) {
     const text = buffer.toString("latin1");
     return {
         pages: (text.match(/\/Type\s*\/Page[^s]/g) ?? []).length,
-        mediaBox: [ ...new Set([ ...text.matchAll(/\/MediaBox\s*\[([^\]]*)\]/g) ].map((m) => m[1].trim())) ].join(" | "),
+        mediaBoxes: [ ...text.matchAll(/\/MediaBox\s*\[([^\]]*)\]/g) ].map((m) => m[1].trim()).join(" | "),
         images: (text.match(/\/Subtype\s*\/Image/g) ?? []).length,
         patterns: (text.match(/\/PatternType/g) ?? []).length
     };
 }
 
-/** Draws the first page of `buffer` with the repository's pdf.js, inside Chromium. */
-async function rasterize(browser, buffer) {
+/** Draws page `index` of `buffer` with the repository's pdf.js, inside Chromium. */
+async function rasterize(browser, buffer, index) {
     const pdfjs = readFileSync(require.resolve("pdfjs-dist/build/pdf.mjs"), "utf8");
     const worker = readFileSync(require.resolve("pdfjs-dist/build/pdf.worker.min.mjs"), "utf8");
     const tab = await browser.newPage();
@@ -140,11 +148,11 @@ async function rasterize(browser, buffer) {
             return route.fulfill({ body: "<!doctype html><body></body>", contentType: "text/html" });
         });
         await tab.goto("http://print-check/");
-        const dataUrl = await tab.evaluate(async (base64) => {
+        const dataUrl = await tab.evaluate(async ([ base64, index ]) => {
             const lib = await import("http://print-check/pdf.mjs");
             lib.GlobalWorkerOptions.workerSrc = "http://print-check/worker.mjs";
             const doc = await lib.getDocument({ data: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) }).promise;
-            const first = await doc.getPage(1);
+            const first = await doc.getPage(index + 1);
             const base = first.getViewport({ scale: 1 });
             const viewport = first.getViewport({ scale: Math.min(1, 1200 / Math.max(base.width, base.height)) });
             const canvas = document.createElement("canvas");
@@ -156,7 +164,7 @@ async function rasterize(browser, buffer) {
             context.fillRect(0, 0, canvas.width, canvas.height);
             await first.render({ canvasContext: context, viewport }).promise;
             return canvas.toDataURL("image/png");
-        }, buffer.toString("base64"));
+        }, [ buffer.toString("base64"), index ]);
         return Buffer.from(dataUrl.split(",")[1], "base64");
     } finally {
         await tab.close();
@@ -196,6 +204,21 @@ function sampleContent(name: string) {
     };
     if (name === "small-grid") return serializeInkDocument({ paper: "grid", layout: "infinite", strokes: [ stroke("s", wave(400), 5) ] });
     if (name === "wide-dots") return serializeInkDocument({ paper: "dots", layout: "infinite", strokes: [ stroke("s", wave(6000), 8) ] });
+    if (name === "pages") {
+        return serializeInkDocument({
+            paper: "ruled", layout: "pages",
+            strokes: [ stroke("first", wave(600).map((value, i) => (i % 3 === 1 ? value + 100 : value)), 4),
+                // Across the gap between the second and the third sheet: y from 2200 to 2500.
+                stroke("across", wave(600).map((value, i) => (i % 3 === 1 ? value + 2200 : value)), 4) ]
+        });
+    }
+    if (name === "mixed-sheets") {
+        return serializeInkDocument({
+            paper: "grid", layout: "pages",
+            sheets: [ { width: 794, height: 1123 }, { width: 1280, height: 720 }, { width: 400, height: 600 } ],
+            strokes: [ stroke("s", wave(600), 4) ]
+        });
+    }
     if (name === "text-box") {
         return serializeInkDocument({
             paper: "ruled", layout: "infinite", strokes: [ stroke("s", wave(600), 4) ],
@@ -216,7 +239,9 @@ it("renders the note for printing", async () => {
     await new Promise((resolve) => setTimeout(resolve));
     for (const image of main.querySelectorAll("image")) image.dispatchEvent(new Event("load"));
     const drawn = await printing;
-    writeFileSync(join(out, "rendered.json"), JSON.stringify({ drawn, html: main.innerHTML }));
+    const rules = [ ...document.head.querySelectorAll("style") ]
+        .map((style) => style.textContent ?? "").filter((text) => text.includes("@page")).join("\\n");
+    writeFileSync(join(out, "rendered.json"), JSON.stringify({ drawn, html: main.innerHTML, rules }));
 });
 `;
 }
