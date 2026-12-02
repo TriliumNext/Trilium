@@ -285,8 +285,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0
       force-graph:
-        specifier: 1.52.0
-        version: 1.52.0(preact-render-to-string@6.8.3)
+        specifier: 1.52.1
+        version: 1.52.1(preact-render-to-string@6.8.3)
       fullcalendar:
         specifier: 7.1.5
         version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.8)
@@ -902,8 +902,8 @@ importers:
         specifier: 0.8.3
         version: 0.8.3
       force-graph:
-        specifier: 1.52.0
-        version: 1.52.0(preact-render-to-string@6.8.3)
+        specifier: 1.52.1
+        version: 1.52.1(preact-render-to-string@6.8.3)
       fullcalendar:
         specifier: 7.1.5
         version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.8)
@@ -7548,8 +7548,8 @@ packages:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
     engines: {node: '>= 0.4'}
 
-  force-graph@1.52.0:
-    resolution: {integrity: sha512-0fpxrZzW6qwm9zM7wgh54d7GbxQfQSDV71I0apo+75PVYQPpPHGVPQFLsE9WAu+hOS4VdLd53g0Hua/bxDJKSg==}
+  force-graph@1.52.1:
+    resolution: {integrity: sha512-ZNgm28H74sus8QXbeLboxfAyD0isT9ygF7NKXEvX61Eivup23Pe7qsT2AvcQH6sHcm78C2njldMNwzcS652JgQ==}
     engines: {node: '>=12'}
 
   form-data@4.0.6:
@@ -19657,7 +19657,7 @@ snapshots:
     dependencies:
       is-callable: 1.2.7
 
-  force-graph@1.52.0(preact-render-to-string@6.8.3):
+  force-graph@1.52.1(preact-render-to-string@6.8.3):
     dependencies:
       '@tweenjs/tween.js': 25.0.0
       accessor-fn: 1.5.3
