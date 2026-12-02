@@ -16,15 +16,27 @@ const PRINT_AUTO_COLOR = "#000";
 /** The height of a text box before it is measured, in world units, which leaves its text room to wrap. */
 const UNMEASURED_HEIGHT = 100_000;
 
+/** The longest side of a printed page, in CSS pixels: 200 inches, the largest page a PDF viewer such as Acrobat shows. */
+const MAX_PAGE_SIDE = 200 * 96;
+
+/** A handwriting note drawn for printing. */
+export interface HandwritingPrint {
+    /**
+     * The size of the page that the drawing fills, in CSS pixels: its own size, at one CSS pixel
+     * per world unit, or smaller to stay within {@link MAX_PAGE_SIDE}. `undefined` for an empty canvas.
+     */
+    pageSize?: { width: number, height: number };
+}
+
 /**
  * Fills `container` with a handwriting note of `content` for printing: a canvas without bounds as
- * one SVG picture of its content, which the print stylesheet fits on one page. Strokes are vector
+ * one SVG picture of its content, printed on a page of its own size. Strokes are vector
  * paths and the text of text boxes stays text, so the picture is sharp at any size. The note boxes
  * are left out, as from the thumbnail.
  *
  * @returns `false` for a note laid out in pages, which is not drawn.
  */
-export async function renderHandwritingPrint(content: string, container: HTMLElement) {
+export async function renderHandwritingPrint(content: string, container: HTMLElement): Promise<HandwritingPrint | false> {
     const doc = parseInkDocument(content);
     if (doc.layout !== "infinite") return false;
 
@@ -43,17 +55,17 @@ export async function renderHandwritingPrint(content: string, container: HTMLEle
     const area = getContentArea([ ...doc.strokes, ...(doc.images ?? []), ...texts ]);
     if (!area) {
         svg.remove();
-        return true;
+        return {};
     }
 
     const width = area.maxX - area.minX;
     const height = area.maxY - area.minY;
     svg.setAttribute("viewBox", `${area.minX} ${area.minY} ${width} ${height}`);
-    // A small drawing prints at its own size rather than as wide as the paper.
-    svg.style.maxWidth = `${width}px`;
     const paper = createPaperLines(doc.paper, area);
     if (paper) svg.prepend(paper);
-    return true;
+
+    const fit = Math.min(1, MAX_PAGE_SIDE / width, MAX_PAGE_SIDE / height);
+    return { pageSize: { width: width * fit, height: height * fit } };
 }
 
 /** Adds the pictures of `images`, and resolves once each has loaded or failed. */

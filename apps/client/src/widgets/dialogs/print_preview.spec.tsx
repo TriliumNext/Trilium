@@ -182,4 +182,36 @@ describe("PrintPreviewDialog", () => {
         await vi.waitFor(() => expect(pageSizeSelect()).not.toBeNull());
         expect(document.querySelector(".print-preview-orientation")).toBeNull();
     });
+
+    it("prints an infinite canvas on a page of its own size, without the paper options", async () => {
+        const show = async (noteId: string, layout: "infinite" | "pages") => {
+            document.body.innerHTML = "";
+            printing.exportAsPdfPreview.mockClear();
+            const host = new Component();
+            renderInto(
+                <ParentComponent.Provider value={host}>
+                    <PrintPreviewDialog />
+                </ParentComponent.Provider>
+            );
+            const note = buildNote({
+                id: noteId, title: noteId, type: "code", mime: "application/vnd.triliumnotes.handwriting+json",
+                content: JSON.stringify({ version: 2, paper: "grid", layout, objects: [] })
+            });
+            await act(async () => {
+                await host.handleEvent("showPrintPreview", { note, notePath: `root/${noteId}` });
+            });
+            await vi.waitFor(() => expect(printing.exportAsPdfPreview).toHaveBeenCalled());
+        };
+
+        await show("ink-pages", "pages");
+        await act(async () => {});
+        expect(document.querySelector(".print-preview-orientation")).not.toBeNull();
+
+        // The print page reports the size of the drawing, so the dialog names none.
+        await show("ink-canvas", "infinite");
+        await vi.waitFor(() => expect(document.querySelector(".print-preview-orientation")).toBeNull());
+        expect(document.querySelector("select[name='pageSize']")).toBeNull();
+        expect(document.querySelector(".print-preview-page-ranges")).not.toBeNull();
+        expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: undefined }));
+    });
 });

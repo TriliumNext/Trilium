@@ -55,7 +55,7 @@ interface ExportAsPdfOpts {
     /**
      * The size of every page in CSS pixels, for a document laid out page by page such as a
      * presentation. It replaces `pageSize`, `landscape`, `margins` and `scale`, and the pages get
-     * no footer.
+     * no footer. Without it, the page size that the print page reports applies, if any.
      */
     documentPageSize?: DocumentPageSize;
 }
@@ -142,8 +142,8 @@ export function getPdfPageOptions(
 /**
  * The page layout of `print()`, as {@link getPdfPageOptions} gives it for `printToPDF()`. A printer
  * cannot be relied on to take a page of the document's own size, so a document with one prints on
- * the chosen paper in landscape, scaled so that a page fits the paper, as presentation software
- * prints slides.
+ * the chosen paper turned as its pages are, scaled so that a page fits the paper, as presentation
+ * software prints slides.
  */
 export function getPrintPageOptions(
     { landscape, pageSize, scale, margins, documentPageSize }: ExportAsPdfOpts
@@ -154,12 +154,14 @@ export function getPrintPageOptions(
 
     if (documentPageSize) {
         const [ shortEdge, longEdge ] = PAPER_SIZES_IN_INCHES[pageSize] ?? PAPER_SIZES_IN_INCHES.Letter;
+        const isLandscape = documentPageSize.width >= documentPageSize.height;
+        const [ paperWidth, paperHeight ] = isLandscape ? [ longEdge, shortEdge ] : [ shortEdge, longEdge ];
         const fit = Math.min(
-            longEdge * CSS_PIXELS_PER_INCH / documentPageSize.width,
-            shortEdge * CSS_PIXELS_PER_INCH / documentPageSize.height
+            paperWidth * CSS_PIXELS_PER_INCH / documentPageSize.width,
+            paperHeight * CSS_PIXELS_PER_INCH / documentPageSize.height
         );
         return {
-            landscape: true,
+            landscape: isLandscape,
             pageSize: printPageSize,
             scaleFactor: Math.floor(fit * 100),
             margins: parseMargins("none")
@@ -193,6 +195,26 @@ const PAPER_SIZES_IN_INCHES: Record<ExportAsPdfOpts["pageSize"], [ number, numbe
     Tabloid: [ 11, 17 ],
     Ledger: [ 11, 17 ]
 };
+
+/**
+ * Returns `opts` with the page size that `printReport` gives, the size of a note printed on a page
+ * of its own size, unless `opts` names one.
+ */
+function withReportedPageSize<T extends ExportAsPdfOpts>(opts: T, printReport: unknown): T {
+    if (opts.documentPageSize) return opts;
+    const pageSize = printReport && typeof printReport === "object" && "pageSize" in printReport
+        ? printReport.pageSize
+        : undefined;
+    if (!isPageSize(pageSize)) return opts;
+    return { ...opts, documentPageSize: { width: pageSize.width, height: pageSize.height } };
+}
+
+function isPageSize(value: unknown): value is DocumentPageSize {
+    if (!value || typeof value !== "object" || !("width" in value) || !("height" in value)) return false;
+    const { width, height } = value;
+    return typeof width === "number" && typeof height === "number" && width > 0 && height > 0
+        && Number.isFinite(width) && Number.isFinite(height);
+}
 
 /** Convert "1-5, 8, 11-13" into PageRanges array form expected by webContents.print. */
 export function parsePageRangesForPrint(pageRanges: string): { from: number; to: number }[] | undefined {
@@ -394,7 +416,7 @@ export function setupPrintingHandlers() {
                 let buffer: Buffer;
                 try {
                     buffer = await browserWindow.webContents.printToPDF({
-                        ...getPdfPageOptions(opts),
+                        ...getPdfPageOptions(withReportedPageSize(opts, printReport)),
                         pageRanges: pageRanges || undefined,
                         preferCSSPageSize: false,
                         generateDocumentOutline: true,
@@ -439,7 +461,7 @@ export function setupPrintingHandlers() {
 
             try {
                 const buffer = await webContents.printToPDF({
-                    ...getPdfPageOptions(opts),
+                    ...getPdfPageOptions(withReportedPageSize(opts, printReport)),
                     pageRanges: pageRanges || undefined,
                     preferCSSPageSize: false,
                     generateDocumentOutline: true,
@@ -513,7 +535,7 @@ export function setupPrintingHandlers() {
             const { webContents, printReport, dispose } = await getPrintTarget(e, notePath, "printing", live);
 
             const printOpts: Electron.WebContentsPrintOptions = {
-                ...getPrintPageOptions(opts),
+                ...getPrintPageOptions(withReportedPageSize(opts, printReport)),
                 silent,
                 deviceName,
                 pageRanges: parsePageRangesForPrint(pageRanges),

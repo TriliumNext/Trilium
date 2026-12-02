@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
-    getTextBoxWidth, HANDWRITING_FORMAT_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
+    getTextBoxWidth, HANDWRITING_FORMAT_VERSION, isInfiniteHandwriting, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
     polygonToPoints, reflectLightness, serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
@@ -50,6 +50,15 @@ describe("serializeImportedHandwriting", () => {
             version: HANDWRITING_FORMAT_VERSION, paper: "blank", layout: "pages", pdfs: [ slides ],
             sheets: [ [ 1056, 816, 0, 1 ], [ 794, 1123 ], [ 1056, 816, 0, 0 ] ], objects: []
         });
+    });
+});
+
+describe("isInfiniteHandwriting", () => {
+    it("tells a canvas without bounds from pages and from content it cannot read", () => {
+        const infinite = serializeImportedHandwriting({ paper: "grid", strokes: [] });
+        const pages = serializeImportedHandwriting({ paper: "grid", strokes: [], sheets: [ { width: 794, height: 1123 } ] });
+        expect([ infinite, pages, "{}", "[]", "null", "not json", "", null, undefined ].map(isInfiniteHandwriting))
+            .toEqual([ true, false, false, false, false, false, false, false, false ]);
     });
 });
 

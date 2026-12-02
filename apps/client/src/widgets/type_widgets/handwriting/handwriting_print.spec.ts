@@ -33,14 +33,14 @@ describe("renderHandwritingPrint", () => {
         });
         const printing = renderHandwritingPrint(content, container);
         await loadImages();
-        expect(await printing).toBe(true);
+        // The page is the size of the picture, a CSS pixel per world unit.
+        expect(await printing).toEqual({ pageSize: { width: 852, height: 440 } });
 
         const svg = container.querySelector("svg.handwriting-print");
         expect(svg).not.toBeNull();
         // The bounds of the image, the strokes and the text box with text, with a margin of 16. The
         // empty text box is left out, and happy-dom gives the text box the height of its padding.
         expect(svg?.getAttribute("viewBox")).toBe("-216 -16 852 440");
-        expect((svg as SVGSVGElement).style.maxWidth).toBe("852px");
 
         // The image, the strokes and the text, from the bottom up.
         const image = svg?.querySelector("image");
@@ -71,8 +71,8 @@ describe("renderHandwritingPrint", () => {
         const stroke = createStroke({ id: "pen", order: 0, tool: "pen", color: "red", size: 4, simulatePressure: false, points: [ 0, 0, 0.5, 10, 10, 0.5 ] });
         const draw = async (paper: PaperStyle, layout: "infinite" | "pages", strokes = [ stroke ]) => {
             container.replaceChildren(document.createElement("p"));
-            const isDrawn = await renderHandwritingPrint(serializeInkDocument({ paper, layout, strokes }), container);
-            return { isDrawn, svg: container.querySelector("svg") };
+            const drawn = await renderHandwritingPrint(serializeInkDocument({ paper, layout, strokes }), container);
+            return { drawn, svg: container.querySelector("svg") };
         };
 
         const blank = await draw("blank", "infinite");
@@ -80,11 +80,17 @@ describe("renderHandwritingPrint", () => {
         expect(blank.svg?.querySelector("path")?.getAttribute("fill")).toBe("red");
 
         const empty = await draw("grid", "infinite", []);
-        expect(empty).toEqual({ isDrawn: true, svg: null });
+        expect(empty).toEqual({ drawn: {}, svg: null });
         expect(container.childElementCount).toBe(0);
 
+        // A canvas longer than 200 inches prints on a page of that length, the picture shrunk to fit it.
+        // The stroke and its margin span 38400 by 9600.
+        const long = createStroke({ id: "long", order: 0, tool: "pen", color: "red", size: 4, simulatePressure: false, points: [ 0, 0, 0.5, 38360, 9560, 0.5 ] });
+        const huge = await draw("blank", "infinite", [ long ]);
+        expect(huge.drawn).toEqual({ pageSize: { width: 19200, height: 4800 } });
+
         const pages = await draw("grid", "pages");
-        expect(pages).toEqual({ isDrawn: false, svg: null });
+        expect(pages).toEqual({ drawn: false, svg: null });
         expect(container.querySelector("p")).not.toBeNull();
     });
 });

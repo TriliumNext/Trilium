@@ -1,5 +1,7 @@
 import "./print_preview.css";
 
+import { isInfiniteHandwriting } from "@triliumnext/commons/src/lib/handwriting.js";
+import { isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import FNote from "../../entities/fnote";
@@ -14,7 +16,7 @@ import { FormListHeader, FormListItem } from "../react/FormList";
 import FormSelect from "../react/FormSelect";
 import FormTextBox, { FormTextBoxWithUnit } from "../react/FormTextBox";
 import { useTriliumEvent } from "../react/hooks/events";
-import { useNoteLabelBoolean, useNoteLabelWithDefault } from "../react/hooks/note";
+import { useNoteBlob, useNoteLabelBoolean, useNoteLabelWithDefault } from "../react/hooks/note";
 import Modal from "../react/Modal";
 import NoItems from "../react/NoItems";
 import Slider from "../react/Slider";
@@ -120,6 +122,9 @@ export default function PrintPreviewDialog() {
     const [marginsStr, setMarginsStr] = useNoteLabelWithDefault(note, "printMargins", "default");
     const { preset: marginPreset, custom: customMargins } = useMemo(() => parseMarginValue(marginsStr), [marginsStr]);
     const documentPageSize = note && getDocumentPageSize(note);
+    const isInfiniteCanvas = useIsInfiniteHandwriting(note);
+    // The paper options do not apply to a note printed on pages of its own size.
+    const hasOwnPageSize = !!documentPageSize || isInfiniteCanvas;
 
     // Page ranges are kept local — they're one-off per export, not a persistent preference.
     const [pageRanges, setPageRanges] = useState("");
@@ -338,7 +343,7 @@ export default function PrintPreviewDialog() {
                             </Dropdown>
                         </OptionsRow>
 
-                        {!documentPageSize && <>
+                        {!hasOwnPageSize && <>
                             <OptionsRow name="orientation" label={t("print_preview.orientation")} stacked>
                                 <ButtonGroup className="print-preview-orientation">
                                     <Button
@@ -361,7 +366,7 @@ export default function PrintPreviewDialog() {
                             </OptionsRow>
                         </>}
 
-                        {(!documentPageSize || destination !== DESTINATION_PDF) && (
+                        {(!hasOwnPageSize || destination !== DESTINATION_PDF) && (
                             <OptionsRow name="pageSize" label={t("print_preview.page_size")}>
                                 <FormSelect
                                     values={PAGE_SIZES.map((size) => ({ key: size, title: size }))}
@@ -374,7 +379,7 @@ export default function PrintPreviewDialog() {
                             </OptionsRow>
                         )}
 
-                        {!documentPageSize && <>
+                        {!hasOwnPageSize && <>
                             <OptionsRow name="scale" label={t("print_preview.scale")} description={`${Math.round(scale * 100)}%`}>
                                 <Slider
                                     value={scale}
@@ -529,4 +534,13 @@ export function getDocumentPageSize(note: FNote): DocumentPageSize | undefined {
         return { ...PRINTED_PAGE_SIZE };
     }
     return undefined;
+}
+
+/**
+ * Whether `note` is a handwriting note on a canvas without bounds, which prints on a page of the
+ * size of its drawing. Only the content of a handwriting note is fetched.
+ */
+function useIsInfiniteHandwriting(note: FNote | undefined) {
+    const blob = useNoteBlob(note && isHandwritingNote(note.type, note.mime) ? note : null);
+    return isInfiniteHandwriting(blob?.content);
 }
