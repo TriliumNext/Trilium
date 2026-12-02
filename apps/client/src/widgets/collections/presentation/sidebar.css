@@ -1,5 +1,5 @@
 .presentation-sidebar {
-    /* 1280 × 720 is the slide size, `SLIDE_WIDTH` and `SLIDE_HEIGHT` in index.tsx. */
+    /* 1280 × 720 is the slide size, `SLIDE_WIDTH` and `SLIDE_HEIGHT` in fit.ts. */
     --thumbnail-scale: 0.125;
     --thumbnail-width: calc(1280px * var(--thumbnail-scale));
     --thumbnail-height: calc(720px * var(--thumbnail-scale));

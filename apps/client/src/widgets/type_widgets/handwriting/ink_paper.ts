@@ -1,4 +1,4 @@
-import { type InkLayout, type PageLayout, type PaperStyle, type SheetSize } from "./ink_document";
+import { type Bounds, type InkLayout, type PageLayout, type PaperStyle, type Sheet, type SheetSize } from "./ink_document";
 
 /** What the paper is drawn from: the note's paper and layout, the view and the theme's colors. */
 export interface PaperScene {
@@ -51,6 +51,11 @@ const DOT_DIAMETER = 2;
 const DOT_MIN_DIAMETER = 1.5;
 const DOT_MAX_DIAMETER = 4;
 const DOT_ALPHA = 0.3;
+/**
+ * The most dots `createPaperLines()` draws, about 32000 units square. A canvas stretched past
+ * it by a far stroke would take gigabytes of path data, and its dots would print as specks.
+ */
+const MAX_PAPER_DOTS = 1_000_000;
 /**
  * The spacing on screen, in CSS pixels, below which the lines or the dots of the paper start to
  * fade as the view zooms out, and at which they are gone.
@@ -261,4 +266,112 @@ function drawIsometricDiagonals(
     }
     ctx.stroke();
     ctx.restore();
+}
+
+/**
+ * Returns the paper over `area` as SVG lines and dots in world units, or `undefined` for blank
+ * paper. They are sized as the surface draws them at 100%, so the paper scales with the ink and
+ * keeps its place under it. On a `sheet` of a note laid out in pages, the lines and dots start
+ * from its top left corner and stay off its edges, and the rules leave its header and footer, as
+ * `drawPaper()` draws a page. Each line and dot is a path of its own rather than a tile of a
+ * pattern, which a PDF would hold as a picture blurred at any zoom. An area that would take more
+ * than `MAX_PAPER_DOTS` dots gets no paper.
+ */
+export function createPaperLines(paper: PaperStyle, area: Bounds, sheet?: Sheet): SVGGElement | undefined {
+    if (paper === "blank") return undefined;
+    const { minX, minY, maxX, maxY } = area;
+    const originX = sheet?.x ?? 0;
+    const originY = sheet?.y ?? 0;
+    const column = PAPER_STEP * ISOMETRIC_COLUMN;
+    // The span of the area along `axis` from the origin, `pad` wider, and off the edges of a sheet.
+    const span = (axis: "x" | "y", pad = 0): [ number, number ] => {
+        const [ origin, low, high, side ] = axis === "x"
+            ? [ originX, minX, maxX, sheet?.width ]
+            : [ originY, minY, maxY, sheet?.height ];
+        const from = low - pad - origin;
+        const to = high + pad - origin;
+        if (side === undefined) return [ from, to ];
+        return [ Math.max(from, PAPER_EDGE_CLEARANCE), Math.min(to, side - PAPER_EDGE_CLEARANCE) ];
+    };
+    // The world positions along `axis` at `start + k * step` from the origin, within `[ min, max ]`.
+    const positions = (axis: "x" | "y", step: number, start = 0, [ min, max ] = span(axis)) => {
+        const origin = axis === "x" ? originX : originY;
+        const found: number[] = [];
+        for (let k = Math.ceil((min - start) / step); start + k * step <= max; k++) found.push(origin + start + k * step);
+        return found;
+    };
+    const d: string[] = [];
+
+    if (paper === "ruled") {
+        const [ min, max ] = span("y");
+        const rows = sheet
+            ? positions("y", PAPER_STEP, RULED_HEADER, [ Math.max(min, RULED_HEADER), Math.min(max, sheet.height - RULED_FOOTER) ])
+            : positions("y", PAPER_STEP);
+        for (const y of rows) d.push(`M${round(minX)} ${round(y)}H${round(maxX)}`);
+    }
+    if (paper === "grid") {
+        for (const y of positions("y", PAPER_STEP)) d.push(`M${round(minX)} ${round(y)}H${round(maxX)}`);
+    }
+    if (paper === "grid" || paper === "isometric_grid") {
+        for (const x of positions("x", paper === "grid" ? PAPER_STEP : column)) {
+            d.push(`M${round(x)} ${round(minY)}V${round(maxY)}`);
+        }
+    }
+    if (paper === "isometric_grid") {
+        // The lines `y = c + slope * x` from the origin that cross the area, which its edges cut.
+        const [ left, right ] = [ minX - originX, maxX - originX ];
+        for (const slope of [ ISOMETRIC_SLOPE, -ISOMETRIC_SLOPE ]) {
+            const low = minY - originY - Math.max(slope * left, slope * right);
+            const high = maxY - originY - Math.min(slope * left, slope * right);
+            for (let k = Math.ceil(low / PAPER_STEP); k * PAPER_STEP <= high; k++) {
+                const lineY = (x: number) => originY + k * PAPER_STEP + slope * (x - originX);
+                d.push(`M${round(minX)} ${round(lineY(minX))}L${round(maxX)} ${round(lineY(maxX))}`);
+            }
+        }
+    }
+    const group = createSvgElement("g", { class: "handwriting-paper" });
+    if (paper !== "dots" && paper !== "isometric_dots") {
+        group.append(createSvgElement("path", {
+            d: d.join(""), fill: "none", stroke: PAPER_COLOR, "stroke-width": 1, opacity: PAPER_LINE_ALPHA
+        }));
+        return group;
+    }
+
+    // The dots, each a circle drawn as two arcs, gathered from a radius beyond the area.
+    const r = DOT_DIAMETER / 2;
+    let dots = 0;
+    const addDots = (stepX: number, stepY: number, startX = 0, startY = 0) => {
+        const rows = positions("y", stepY, startY, span("y", sheet ? 0 : r));
+        const columns = positions("x", stepX, startX, span("x", sheet ? 0 : r));
+        dots += rows.length * columns.length;
+        if (dots > MAX_PAPER_DOTS) return;
+        for (const x of columns) {
+            for (const y of rows) d.push(`M${round(x - r)} ${round(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`);
+        }
+    };
+    if (paper === "isometric_dots") {
+        // Every other column starts half a step lower.
+        addDots(2 * column, PAPER_STEP);
+        addDots(2 * column, PAPER_STEP, column, PAPER_STEP / 2);
+    } else {
+        addDots(PAPER_STEP, PAPER_STEP);
+    }
+    if (dots > MAX_PAPER_DOTS) return undefined;
+    group.append(createSvgElement("path", { d: d.join(""), fill: PAPER_COLOR, opacity: DOT_ALPHA }));
+    return group;
+}
+
+function round(value: number) {
+    return Math.round(value * 100) / 100;
+}
+
+/** Returns a new SVG element of `name` with `attributes`. */
+export function createSvgElement<K extends keyof SVGElementTagNameMap>(
+    name: K, attributes: Record<string, string | number> = {}
+): SVGElementTagNameMap[K] {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [ key, value ] of Object.entries(attributes)) {
+        element.setAttribute(key, String(value));
+    }
+    return element;
 }

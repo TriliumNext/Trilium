@@ -137,4 +137,80 @@ describe("PrintPreviewDialog", () => {
         endLivePrint(liveJobId);
         expect(printed.classList.contains("print-live-target")).toBe(false);
     });
+
+    it("prints a presentation one slide per page, offering only the paper size of a printer", async () => {
+        // A dialog of its own for each note, as happy-dom does not show the sidebar of a reopened one.
+        const show = async (noteId: string, viewType: string) => {
+            document.body.innerHTML = "";
+            printing.exportAsPdfPreview.mockClear();
+            const host = new Component();
+            renderInto(
+                <ParentComponent.Provider value={host}>
+                    <PrintPreviewDialog />
+                </ParentComponent.Provider>
+            );
+            const note = buildNote({ id: noteId, title: noteId, type: "book", "#viewType": viewType });
+            await act(async () => {
+                await host.handleEvent("showPrintPreview", { note, notePath: `root/${noteId}` });
+            });
+            await vi.waitFor(() => expect(printing.exportAsPdfPreview).toHaveBeenCalled());
+        };
+
+        const pageSizeSelect = () => document.querySelector("select[name='pageSize']");
+
+        await show("print-grid", "grid");
+        expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: undefined }));
+        expect(document.querySelector(".print-preview-orientation")).not.toBeNull();
+        expect(pageSizeSelect()).not.toBeNull();
+
+        await show("print-slides", "presentation");
+        const slidePage = { width: 1331, height: 748 };
+        expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: slidePage }));
+        expect(document.querySelector(".print-preview-orientation")).toBeNull();
+        expect(document.querySelector(".print-preview-page-ranges")).not.toBeNull();
+        expect(pageSizeSelect()).toBeNull();
+
+        deliver({ requestId: requestIds().at(-1) as number, buffer: new Uint8Array([ 1 ]) });
+        const systemPrint = document.querySelector<HTMLAnchorElement>(".print-preview-dialog .modal-footer a");
+        expect(systemPrint).toBeTruthy();
+        act(() => systemPrint?.click());
+        expect(printing.printFromPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: slidePage }));
+
+        // With a printer as the destination, the slides are fitted to its paper.
+        printing.getPrinters.mockResolvedValueOnce([ { name: "Office", isDefault: true } ] as never);
+        await show("print-slides-on-paper", "presentation");
+        await vi.waitFor(() => expect(pageSizeSelect()).not.toBeNull());
+        expect(document.querySelector(".print-preview-orientation")).toBeNull();
+    });
+
+    it("prints a handwriting note on pages of its own size, without the paper options", async () => {
+        const show = async (noteId: string, mime: string, content: string) => {
+            document.body.innerHTML = "";
+            printing.exportAsPdfPreview.mockClear();
+            const host = new Component();
+            renderInto(
+                <ParentComponent.Provider value={host}>
+                    <PrintPreviewDialog />
+                </ParentComponent.Provider>
+            );
+            const note = buildNote({ id: noteId, title: noteId, type: "code", mime, content });
+            await act(async () => {
+                await host.handleEvent("showPrintPreview", { note, notePath: `root/${noteId}` });
+            });
+            await vi.waitFor(() => expect(printing.exportAsPdfPreview).toHaveBeenCalled());
+        };
+        const handwriting = "application/vnd.triliumnotes.handwriting+json";
+
+        await show("script", "application/javascript", "");
+        expect(document.querySelector(".print-preview-orientation")).not.toBeNull();
+
+        // The print page reports the size of the pages, so the dialog names none.
+        for (const layout of [ "pages", "infinite" ]) {
+            await show(`ink-${layout}`, handwriting, JSON.stringify({ version: 2, paper: "grid", layout, objects: [] }));
+            expect(document.querySelector(".print-preview-orientation")).toBeNull();
+            expect(document.querySelector("select[name='pageSize']")).toBeNull();
+            expect(document.querySelector(".print-preview-page-ranges")).not.toBeNull();
+            expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: undefined }));
+        }
+    });
 });

@@ -167,6 +167,9 @@ Shared components live in `apps/client/src/widgets/react/` — **always** reuse 
 ### PDF viewer
 PDF notes render in Mozilla's PDF.js viewer plus Trilium's code from `packages/pdfjs-viewer`, which every app serves from the built `dist` — **rebuild it (`pnpm --filter @triliumnext/pdfjs-viewer build`) after every viewer change**, since no `*:start` script does; load the **`developing-pdf-viewer` skill** before touching the viewer, `Pdf.tsx` or the PDF sidebar panels.
 
+### Presentations
+The Presentation collection (`apps/client/src/widgets/collections/presentation/`) renders slides with Reveal.js in a **shadow root**, where no app stylesheet applies, from HTML snapshots of each slide note, and prints outside it through Reveal.js's `?print-pdf` layout. The slide size and Reveal.js's margin (`fit.ts`) shape the screen, the printed page and the thumbnails differently, and CSS repeats some of those values. Load the **`developing-presentations` skill** before touching the presentation code, its print path (`documentPageSize` in `print_preview.tsx` and `printing.ts`) or content that looks wrong only on a slide.
+
 ### Outline (right sidebar)
 The Outline tab (`apps/client/src/widgets/sidebar/TableOfContents.tsx`) picks a provider by note type: text notes read the editor or the rendered content, Markdown and AI chat notes publish `toc` context data, and PDF, DOCX, ODT and EPUB files, as notes or as attachments, go through `CachedToCProvider`, which shows the ToC cache of the document their type widget publishes as `tocDocument`. Load the **`working-with-toc-cache` skill** before touching `CachedToCProvider`, a `tocDocument` publisher (`Pdf.tsx`, `Office.tsx`, `Attachment.tsx`) or the outline of a new file format.
 

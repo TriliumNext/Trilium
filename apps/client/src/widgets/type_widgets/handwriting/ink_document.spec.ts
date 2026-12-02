@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
+    getStrokeSvgPath,
     hasObjects, type InkDocument,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimPrediction
@@ -315,6 +316,25 @@ describe("ink document", () => {
         expect(builder.points).toHaveLength(before);
         expect(preview).toHaveLength(1);
         expect(preview[0].point).not.toEqual(finished[finished.length - 1].point);
+    });
+
+    it("writes the outline of a stroke as an SVG path, one closed subpath per piece", () => {
+        const stroke = makeStroke(wavyPoints(40));
+        const outline = getStrokeOutline(stroke);
+        const d = getStrokeSvgPath(stroke);
+        // The path starts at the first point of the outline and curves through every point of it.
+        const [ x, y ] = outline[0].map((value) => Math.round(value * 100) / 100);
+        expect(d.startsWith(`M${x} ${y}Q`)).toBe(true);
+        expect(d.match(/Q/g)).toHaveLength(outline.length);
+        expect(d.endsWith("Z")).toBe(true);
+
+        const cut = createStroke({
+            tool: "highlighter", color: "#ff0", size: 20, simulatePressure: false, order: 0,
+            points: [ ...wavyPoints(10), ...wavyPoints(10).map((value, index) => (index % 3 === 1 ? value + 100 : value)) ],
+            pieces: [ 30 ]
+        });
+        expect(getStrokeSvgPath(cut).match(/M/g)).toHaveLength(2);
+        expect(getStrokeSvgPath(cut).match(/Z/g)).toHaveLength(2);
     });
 
     it("keeps the pressure sensitivity each stroke was drawn with", () => {

@@ -36,6 +36,19 @@
     container-type: size;
 }
 
+/* `SLIDE_HEIGHT` in fit.ts; the printed page is taller by Reveal.js's margin. */
+html.reveal-print .reveal {
+    --slide-height: 720px;
+}
+
+.reveal .slides {
+    text-align: start;
+
+    :is(h1, h2, h3, h4, h5, h6) {
+        text-align: center;
+    }
+}
+
 .slide-content {
     display: flow-root;
 }
@@ -57,6 +70,10 @@
 .slide-editor {
     outline: 2px dashed var(--r-link-color);
     outline-offset: 8px;
+}
+
+.slide-editor .include-note .cm-editor {
+    font-size: calc(var(--r-main-font-size) * 0.65);
 }
 
 .slide-editor-pending {
@@ -120,11 +137,15 @@
     width: auto !important;
     height: auto !important;
     aspect-ratio: unset !important;
-    max-height: 50cqh;
+    max-height: calc(var(--slide-height, 100cqh) / 2);
 }
 
 .reveal figcaption {
     font-size: 0.6em;
+}
+
+.reveal .rendered-mermaid-diagram {
+    text-align: center;
 }
 
 p:has(span.text-tiny),
@@ -155,7 +176,7 @@ footer.file-footer {
 
 .slide-content > img:only-child {
     display: block;
-    max-height: calc(100cqh - 2 * var(--r-block-margin));
+    max-height: calc(var(--slide-height, 100cqh) - 2 * var(--r-block-margin));
     margin-inline: auto;
     object-fit: contain;
 }

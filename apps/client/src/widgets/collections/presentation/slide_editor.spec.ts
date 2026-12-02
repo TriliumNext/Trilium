@@ -3,7 +3,9 @@ import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
-import SlideEditor, { adoptEditorStyleSheet, collectEditorStylesheet, whenEditorHoldsContent } from "./slide_editor";
+import SlideEditor, {
+    adoptEditorStyleSheet, collectEditorStylesheet, collectEmbedStylesheet, whenEditorHoldsContent
+} from "./slide_editor";
 
 vi.mock("../../type_widgets/text/TextEmbedEditor", () => ({
     default: () => h("div", { className: "text-embed-editor" })
@@ -84,7 +86,7 @@ describe("whenEditorHoldsContent", () => {
 });
 
 describe("adoptEditorStyleSheet", () => {
-    it("shares one stylesheet between edits and removes only its own", () => {
+    it("shares the sheets between edits, adds a stylesheet loaded meanwhile and removes only its own", async () => {
         const first = document.createElement("div").attachShadow({ mode: "open" });
         const second = document.createElement("div").attachShadow({ mode: "open" });
         const other = new CSSStyleSheet();
@@ -92,17 +94,47 @@ describe("adoptEditorStyleSheet", () => {
 
         const removeFirst = adoptEditorStyleSheet(first);
         const removeSecond = adoptEditorStyleSheet(second);
-        const [ , sheet ] = first.adoptedStyleSheets;
-        expect(sheet).toBeInstanceOf(CSSStyleSheet);
-        expect(second.adoptedStyleSheets).toHaveLength(1);
-        expect(second.adoptedStyleSheets[0]).toBe(sheet);
+        const sheets = first.adoptedStyleSheets.slice(1);
+        expect(sheets.length).toBeGreaterThan(0);
+        expect(second.adoptedStyleSheets).toEqual(sheets);
 
-        removeFirst();
-        expect(first.adoptedStyleSheets).toHaveLength(1);
-        expect(first.adoptedStyleSheets[0]).toBe(other);
-        expect(second.adoptedStyleSheets[0]).toBe(sheet);
-        removeSecond();
-        expect(second.adoptedStyleSheets).toHaveLength(0);
+        const lazyStyle = document.createElement("style");
+        lazyStyle.textContent = ".mermaid-diagram { display: flex; }";
+        document.head.append(lazyStyle);
+        try {
+            await vi.waitFor(() => expect(second.adoptedStyleSheets).toHaveLength(sheets.length + 1));
+            expect(first.adoptedStyleSheets[0]).toBe(other);
+            expect(first.adoptedStyleSheets.slice(1)).toEqual(second.adoptedStyleSheets);
+
+            removeFirst();
+            expect(first.adoptedStyleSheets).toEqual([ other ]);
+            expect(second.adoptedStyleSheets).toHaveLength(sheets.length + 1);
+            removeSecond();
+            expect(second.adoptedStyleSheets).toHaveLength(0);
+        } finally {
+            lazyStyle.remove();
+        }
+    });
+});
+
+describe("collectEmbedStylesheet", () => {
+    it("copies every style rule, inside their conditions", () => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            .include-note-content:not(:fullscreen) > .include-note-fullscreen-controls { display: none; }
+            .split-editor { display: flex; }
+            @media (max-width: 600px) {
+                .split-editor { flex-direction: column; }
+            }
+            @keyframes spin { from { opacity: 0; } }
+        `);
+
+        const css = collectEmbedStylesheet([ sheet ]);
+
+        expect(css).toContain(".include-note-fullscreen-controls");
+        expect(css).toContain(".split-editor");
+        expect(css).toContain("@media (max-width: 600px) {\n.split-editor { flex-direction: column; }");
+        expect(css).not.toContain("@keyframes");
     });
 });
 
@@ -162,7 +194,7 @@ describe("SlideEditor", () => {
             h(SlideEditor, { note, onReady: vi.fn(), onFinish, onClose: vi.fn() }),
             shadowRoot
         ));
-        expect(shadowRoot.adoptedStyleSheets).toHaveLength(1);
+        expect(shadowRoot.adoptedStyleSheets.length).toBeGreaterThan(0);
         const root = shadowRoot.querySelector(".slide-editor-root");
         expect(root?.querySelector(".text-embed-editor")).not.toBeNull();
 

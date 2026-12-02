@@ -1,5 +1,6 @@
 import "./print_preview.css";
 
+import { isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import FNote from "../../entities/fnote";
@@ -7,6 +8,7 @@ import { getBuiltinLabelSelectOptions } from "../../services/attributes";
 import { t } from "../../services/i18n";
 import { endLivePrint, startLivePrint } from "../../services/live_print";
 import toast from "../../services/toast";
+import { PRINTED_PAGE_SIZE } from "../collections/presentation/fit";
 import Button, { ButtonGroup } from "../react/Button";
 import Dropdown from "../react/Dropdown";
 import { FormListHeader, FormListItem } from "../react/FormList";
@@ -94,6 +96,7 @@ interface PreviewOpts {
     scale: number;
     margins: string;
     pageRanges: string;
+    documentPageSize: DocumentPageSize | undefined;
 }
 
 export default function PrintPreviewDialog() {
@@ -117,6 +120,10 @@ export default function PrintPreviewDialog() {
     const scale = parseFloat(scaleStr) || 1;
     const [marginsStr, setMarginsStr] = useNoteLabelWithDefault(note, "printMargins", "default");
     const { preset: marginPreset, custom: customMargins } = useMemo(() => parseMarginValue(marginsStr), [marginsStr]);
+    const documentPageSize = note && getDocumentPageSize(note);
+    // The paper options do not apply to a note printed on pages of its own size: a handwriting
+    // note prints each of its sheets, or its canvas, on a page of that size.
+    const hasOwnPageSize = !!documentPageSize || (!!note && isHandwritingNote(note.type, note.mime));
 
     // Page ranges are kept local — they're one-off per export, not a persistent preference.
     const [pageRanges, setPageRanges] = useState("");
@@ -208,7 +215,8 @@ export default function PrintPreviewDialog() {
             landscape: opts.landscape,
             scale: opts.scale,
             margins: opts.margins,
-            pageRanges: opts.pageRanges
+            pageRanges: opts.pageRanges,
+            documentPageSize: opts.documentPageSize
         });
     }, []);
 
@@ -221,10 +229,15 @@ export default function PrintPreviewDialog() {
         isFirstGenerationRef.current = false;
 
         const handle = setTimeout(() => {
-            regeneratePreview({ landscape, pageSize, scale, margins: marginsStr, pageRanges: pageRanges.trim() });
+            regeneratePreview({
+                landscape, pageSize, scale, margins: marginsStr, pageRanges: pageRanges.trim(), documentPageSize
+            });
         }, delay);
         return () => clearTimeout(handle);
-    }, [shown, landscape, pageSize, scale, marginsStr, pageRanges, pageRangesValid, regeneratePreview]);
+    }, [
+        shown, landscape, pageSize, scale, marginsStr, pageRanges, pageRangesValid, regeneratePreview,
+        documentPageSize?.width, documentPageSize?.height
+    ]);
 
     function handleClose() {
         if (liveJobIdRef.current !== undefined && !isLivePrintSentRef.current) {
@@ -264,6 +277,7 @@ export default function PrintPreviewDialog() {
             scale,
             margins: marginsStr,
             pageRanges,
+            documentPageSize,
             silent,
             deviceName
         });
@@ -328,67 +342,73 @@ export default function PrintPreviewDialog() {
                             </Dropdown>
                         </OptionsRow>
 
-                        <OptionsRow name="orientation" label={t("print_preview.orientation")} stacked>
-                            <ButtonGroup className="print-preview-orientation">
-                                <Button
-                                    text={t("print_preview.portrait")}
-                                    icon="bx-rectangle bx-rotate-90"
-                                    className={!landscape ? "active" : ""}
-                                    onClick={() => setLandscape(false)}
+                        {!hasOwnPageSize && <>
+                            <OptionsRow name="orientation" label={t("print_preview.orientation")} stacked>
+                                <ButtonGroup className="print-preview-orientation">
+                                    <Button
+                                        text={t("print_preview.portrait")}
+                                        icon="bx-rectangle bx-rotate-90"
+                                        className={!landscape ? "active" : ""}
+                                        onClick={() => setLandscape(false)}
+                                        disabled={loading}
+                                        size="small"
+                                    />
+                                    <Button
+                                        text={t("print_preview.landscape")}
+                                        icon="bx-rectangle"
+                                        className={landscape ? "active" : ""}
+                                        onClick={() => setLandscape(true)}
+                                        disabled={loading}
+                                        size="small"
+                                    />
+                                </ButtonGroup>
+                            </OptionsRow>
+                        </>}
+
+                        {(!hasOwnPageSize || destination !== DESTINATION_PDF) && (
+                            <OptionsRow name="pageSize" label={t("print_preview.page_size")}>
+                                <FormSelect
+                                    values={PAGE_SIZES.map((size) => ({ key: size, title: size }))}
+                                    keyProperty="key"
+                                    titleProperty="title"
+                                    currentValue={pageSize}
+                                    onChange={setPageSize}
                                     disabled={loading}
-                                    size="small"
                                 />
-                                <Button
-                                    text={t("print_preview.landscape")}
-                                    icon="bx-rectangle"
-                                    className={landscape ? "active" : ""}
-                                    onClick={() => setLandscape(true)}
-                                    disabled={loading}
-                                    size="small"
-                                />
-                            </ButtonGroup>
-                        </OptionsRow>
-
-                        <OptionsRow name="pageSize" label={t("print_preview.page_size")}>
-                            <FormSelect
-                                values={PAGE_SIZES.map((size) => ({ key: size, title: size }))}
-                                keyProperty="key"
-                                titleProperty="title"
-                                currentValue={pageSize}
-                                onChange={setPageSize}
-                                disabled={loading}
-                            />
-                        </OptionsRow>
-
-                        <OptionsRow name="scale" label={t("print_preview.scale")} description={`${Math.round(scale * 100)}%`}>
-                            <Slider
-                                value={scale}
-                                min={0.1}
-                                max={2}
-                                step={0.1}
-                                onChange={handleScaleChange}
-                            />
-                        </OptionsRow>
-
-                        <OptionsRow name="margins" label={t("print_preview.margins")}>
-                            <FormSelect
-                                values={[
-                                    { key: "default", title: t("print_preview.margins_default") },
-                                    { key: "none", title: t("print_preview.margins_none") },
-                                    { key: "minimum", title: t("print_preview.margins_minimum") },
-                                    { key: "custom", title: t("print_preview.margins_custom") },
-                                ]}
-                                keyProperty="key"
-                                titleProperty="title"
-                                currentValue={marginPreset}
-                                onChange={(value) => setMarginsStr(serializeMargins(value as MarginPreset | "custom", customMargins))}
-                                disabled={loading}
-                            />
-                        </OptionsRow>
-
-                        {marginPreset === "custom" && (
-                            <MarginEditor margins={customMargins} onChange={handleCustomMarginChange} disabled={loading} />
+                            </OptionsRow>
                         )}
+
+                        {!hasOwnPageSize && <>
+                            <OptionsRow name="scale" label={t("print_preview.scale")} description={`${Math.round(scale * 100)}%`}>
+                                <Slider
+                                    value={scale}
+                                    min={0.1}
+                                    max={2}
+                                    step={0.1}
+                                    onChange={handleScaleChange}
+                                />
+                            </OptionsRow>
+
+                            <OptionsRow name="margins" label={t("print_preview.margins")}>
+                                <FormSelect
+                                    values={[
+                                        { key: "default", title: t("print_preview.margins_default") },
+                                        { key: "none", title: t("print_preview.margins_none") },
+                                        { key: "minimum", title: t("print_preview.margins_minimum") },
+                                        { key: "custom", title: t("print_preview.margins_custom") },
+                                    ]}
+                                    keyProperty="key"
+                                    titleProperty="title"
+                                    currentValue={marginPreset}
+                                    onChange={(value) => setMarginsStr(serializeMargins(value as MarginPreset | "custom", customMargins))}
+                                    disabled={loading}
+                                />
+                            </OptionsRow>
+
+                            {marginPreset === "custom" && (
+                                <MarginEditor margins={customMargins} onChange={handleCustomMarginChange} disabled={loading} />
+                            )}
+                        </>}
 
                         <OptionsRow
                             name="pageRanges"
@@ -496,4 +516,21 @@ function MarginSpinner({ label, value, onChange, disabled }: {
             unit="mm"
         />
     );
+}
+
+interface DocumentPageSize {
+    width: number;
+    height: number;
+}
+
+/**
+ * The size in CSS pixels of every page of a note that lays itself out page by page, which then
+ * prints without the orientation, scale and margin settings: a presentation prints one slide per
+ * page, on pages of that size as a PDF, and fitted to the chosen paper on a printer.
+ */
+export function getDocumentPageSize(note: FNote): DocumentPageSize | undefined {
+    if (note.type === "book" && note.getLabelValue("viewType") === "presentation") {
+        return { ...PRINTED_PAGE_SIZE };
+    }
+    return undefined;
 }

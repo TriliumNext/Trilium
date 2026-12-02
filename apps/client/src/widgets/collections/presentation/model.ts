@@ -461,7 +461,8 @@ function getWebViewSrc(note: FNote) {
 async function processContent(note: FNote): Promise<DangerouslySetInnerHTML> {
     const { $renderedContent } =
         await contentRenderer.getRenderedContent(note, SLIDE_RENDER_OPTIONS);
-    return { __html: sanitizeNoteContentHtml(snapshotAndDispose($renderedContent)) };
+    const html = snapshotAndDispose($renderedContent);
+    return { __html: note.type === "text" ? html : sanitizeNoteContentHtml(html) };
 }
 
 const SLIDE_RENDER_OPTIONS = {
@@ -472,6 +473,11 @@ const SLIDE_RENDER_OPTIONS = {
 /**
  * Renders `content`, the HTML of the text slide `note`, which can differ from the saved content,
  * as the editor of the slide holds it when it closes.
+ *
+ * Unlike the other slide types, a text slide is not sanitized after rendering:
+ * `renderTextContent()` sanitizes the note's HTML before rendering it, and a second pass over the
+ * output removes what the renderer adds, such as the `<foreignObject>` labels and the `<style>` of
+ * Mermaid diagrams.
  */
 export async function renderSlideContent(
     note: FNote,
@@ -479,8 +485,7 @@ export async function renderSlideContent(
 ): Promise<DangerouslySetInnerHTML> {
     const $renderedContent = $("<div>");
     await renderTextContent(note, content, $renderedContent, SLIDE_RENDER_OPTIONS);
-    const html = sanitizeNoteContentHtml(snapshotAndDispose($renderedContent));
-    return { __html: rewriteSlideLinks(html) };
+    return { __html: rewriteSlideLinks(snapshotAndDispose($renderedContent)) };
 }
 
 async function postProcessSlides(slides: (PresentationSlideModel | PresentationSlideBaseModel)[]) {

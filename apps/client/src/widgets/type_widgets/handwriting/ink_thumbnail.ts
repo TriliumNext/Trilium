@@ -248,7 +248,7 @@ function fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
 }
 
 /** The bounds of all `items` with a margin around them, or `undefined` for no items. */
-function getContentArea(items: Iterable<{ bounds: Bounds }>): Bounds | undefined {
+export function getContentArea(items: Iterable<{ bounds: Bounds }>): Bounds | undefined {
     let area: Bounds | undefined;
     for (const { bounds } of items) {
         area = area
