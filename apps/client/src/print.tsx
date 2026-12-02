@@ -23,8 +23,9 @@ interface RendererProps {
 export type PrintReport = {
     type: "single-note";
     /**
-     * The size in CSS pixels of the page that the note fills, for a note printed on a page of its
-     * own size, which Electron prints it on in place of the chosen paper.
+     * The size in CSS pixels of the first page, for a note printed on pages of its own size. Each
+     * page names its size in an `@page` rule, which Electron then prints on in place of the chosen
+     * paper.
      */
     pageSize?: { width: number, height: number };
 } | {
@@ -116,7 +117,7 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
     const isHandwriting = isHandwritingNote(note.type, note.mime);
 
     useLayoutEffect(() => {
-        let handwriting: HandwritingPrint | false = false;
+        let handwriting: HandwritingPrint | undefined;
 
         async function load() {
             const container = containerRef.current;
@@ -136,7 +137,7 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
                     await import("@triliumnext/ckeditor5/src/theme/aside.css");
                 }
                 // A plugin or a handwriting note can be drawn for paper. Otherwise the note prints as its preview.
-                handwriting = isHandwriting && await printHandwritingNote(note, container);
+                if (isHandwriting) handwriting = await printHandwritingNote(note, container);
                 const isDrawn = !!handwriting || (note.type === "plugin" && await printPluginNote(note, container));
                 if (!isDrawn) {
                     // Printing preserves full embed nesting (see expandNestedEmbeds). The print page has
@@ -183,8 +184,7 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
         let cancelled = false;
         load().then(() => requestAnimationFrame(() => {
             if (cancelled) return;
-            const pageSize = handwriting ? handwriting.pageSize : undefined;
-            if (pageSize) setBrowserPageSize(pageSize);
+            const pageSize = handwriting?.pageSizes[0];
             onReady({ type: "single-note", ...(pageSize && { pageSize }) });
         })).catch((error: unknown) => {
             if (cancelled) return;
@@ -224,25 +224,12 @@ async function printPluginNote(note: FNote, element: HTMLElement) {
 }
 
 /**
- * Fills `element` with the handwriting note drawn for paper. The code is imported on demand, as only
- * a handwriting note needs it.
- *
- * @returns `false` for a note that is not drawn, which prints as its preview.
+ * Fills `element` with the handwriting note drawn for paper, on pages of its own size. The code is
+ * imported on demand, as only a handwriting note needs it.
  */
 async function printHandwritingNote(note: FNote, element: HTMLElement) {
     const { renderHandwritingPrint } = await import("./widgets/type_widgets/handwriting/handwriting_print");
     return renderHandwritingPrint((await note.getBlob())?.content ?? "", element);
-}
-
-/**
- * Prints the page at `pageSize` without margins in a browser, which reads the page size from the
- * stylesheet. Electron takes it from the print report instead.
- */
-function setBrowserPageSize({ width, height }: { width: number, height: number }) {
-    if (isElectron()) return;
-    const style = document.createElement("style");
-    style.textContent = `@page { size: ${width}px ${height}px; margin: 0; }`;
-    document.head.appendChild(style);
 }
 
 export function CollectionRenderer({ note, onReady, onProgressChanged }: RendererProps) {

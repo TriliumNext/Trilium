@@ -255,18 +255,14 @@ describe("SingleNoteRenderer", () => {
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
     });
 
-    it("draws a handwriting note without its title on a page of its size, and shows the preview of one it does not draw", async () => {
+    it("draws a handwriting note without its title, and reports the size of its first page", async () => {
         const note = buildNote({
             id: "ink", title: "Sketch", type: "code", mime: "application/vnd.triliumnotes.handwriting+json", content: "{}"
         });
-        const pageStyles = () => [ ...document.head.querySelectorAll("style") ]
-            .map((style) => style.textContent ?? "")
-            .filter((text) => text.includes("@page"));
-        const print = async (drawn: false | { pageSize?: { width: number, height: number } }) => {
-            h.getRenderedContent.mockClear();
+        const print = async (pageSizes: { width: number, height: number }[]) => {
             h.renderHandwritingPrint.mockImplementationOnce(async (_content: string, element: HTMLElement) => {
-                if (drawn) element.innerHTML = "<svg></svg>";
-                return drawn;
+                element.innerHTML = "<svg></svg>";
+                return { pageSizes };
             });
             const onReady = vi.fn();
             const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
@@ -274,29 +270,16 @@ describe("SingleNoteRenderer", () => {
             return { container, report: onReady.mock.lastCall?.[0] };
         };
 
-        // The report gives Electron the size of the page, and a browser reads it from `@page`.
-        const drawn = await print({ pageSize: { width: 852, height: 440 } });
-        expect(drawn.report).toEqual({ type: "single-note", pageSize: { width: 852, height: 440 } });
-        expect(pageStyles()).toEqual([ "@page { size: 852px 440px; margin: 0; }" ]);
+        // Electron prints on pages of the reported size; each page names its own in `@page`.
+        const drawn = await print([ { width: 400, height: 300 }, { width: 792, height: 1120 } ]);
+        expect(drawn.report).toEqual({ type: "single-note", pageSize: { width: 400, height: 300 } });
         expect(h.renderHandwritingPrint).toHaveBeenLastCalledWith("{}", drawn.container.querySelector("main"));
         expect(drawn.container.querySelector("main > svg")).not.toBeNull();
         expect(drawn.container.querySelector("h1")).toBeNull();
         expect(h.getRenderedContent).not.toHaveBeenCalled();
 
         // An empty canvas prints on the chosen paper.
-        expect((await print({})).report).toEqual({ type: "single-note" });
-
-        const preview = await print(false);
-        expect(preview.report).toEqual({ type: "single-note" });
-        expect(preview.container.querySelector("h1")).toBeNull();
-        expect(h.getRenderedContent).toHaveBeenCalledWith(note, expect.objectContaining({ noChildrenList: true }));
-        expect(pageStyles()).toHaveLength(1);
-
-        // Electron prints on the page of the report, without a stylesheet for it.
-        window.electronApi = { printing: { sendPrintProgress: vi.fn() } } as any;
-        expect((await print({ pageSize: { width: 300, height: 900 } })).report)
-            .toEqual({ type: "single-note", pageSize: { width: 300, height: 900 } });
-        expect(pageStyles()).toHaveLength(1);
+        expect((await print([])).report).toEqual({ type: "single-note" });
 
         // Other code notes keep their title.
         const code = buildNote({ id: "js", title: "Script", type: "code", mime: "application/javascript" });
@@ -304,7 +287,7 @@ describe("SingleNoteRenderer", () => {
         const container = renderInto(<SingleNoteRenderer note={code} onReady={onReady} onProgressChanged={() => {}} />);
         await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
         expect(container.querySelector("h1")?.textContent).toBe("Script");
-        expect(h.renderHandwritingPrint).toHaveBeenCalledTimes(4);
+        expect(h.renderHandwritingPrint).toHaveBeenCalledTimes(2);
     });
 
     it("lets a plugin draw its note, shows the preview of a note without a printer, and reports a failed drawing", async () => {

@@ -183,8 +183,8 @@ describe("PrintPreviewDialog", () => {
         expect(document.querySelector(".print-preview-orientation")).toBeNull();
     });
 
-    it("prints an infinite canvas on a page of its own size, without the paper options", async () => {
-        const show = async (noteId: string, layout: "infinite" | "pages") => {
+    it("prints a handwriting note on pages of its own size, without the paper options", async () => {
+        const show = async (noteId: string, mime: string, content: string) => {
             document.body.innerHTML = "";
             printing.exportAsPdfPreview.mockClear();
             const host = new Component();
@@ -193,25 +193,24 @@ describe("PrintPreviewDialog", () => {
                     <PrintPreviewDialog />
                 </ParentComponent.Provider>
             );
-            const note = buildNote({
-                id: noteId, title: noteId, type: "code", mime: "application/vnd.triliumnotes.handwriting+json",
-                content: JSON.stringify({ version: 2, paper: "grid", layout, objects: [] })
-            });
+            const note = buildNote({ id: noteId, title: noteId, type: "code", mime, content });
             await act(async () => {
                 await host.handleEvent("showPrintPreview", { note, notePath: `root/${noteId}` });
             });
             await vi.waitFor(() => expect(printing.exportAsPdfPreview).toHaveBeenCalled());
         };
+        const handwriting = "application/vnd.triliumnotes.handwriting+json";
 
-        await show("ink-pages", "pages");
-        await act(async () => {});
+        await show("script", "application/javascript", "");
         expect(document.querySelector(".print-preview-orientation")).not.toBeNull();
 
-        // The print page reports the size of the drawing, so the dialog names none.
-        await show("ink-canvas", "infinite");
-        await vi.waitFor(() => expect(document.querySelector(".print-preview-orientation")).toBeNull());
-        expect(document.querySelector("select[name='pageSize']")).toBeNull();
-        expect(document.querySelector(".print-preview-page-ranges")).not.toBeNull();
-        expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: undefined }));
+        // The print page reports the size of the pages, so the dialog names none.
+        for (const layout of [ "pages", "infinite" ]) {
+            await show(`ink-${layout}`, handwriting, JSON.stringify({ version: 2, paper: "grid", layout, objects: [] }));
+            expect(document.querySelector(".print-preview-orientation")).toBeNull();
+            expect(document.querySelector("select[name='pageSize']")).toBeNull();
+            expect(document.querySelector(".print-preview-page-ranges")).not.toBeNull();
+            expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: undefined }));
+        }
     });
 });

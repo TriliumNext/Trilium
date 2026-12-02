@@ -82,19 +82,6 @@ export const PAGE_WIDTH = 794;
 export const PAGE_HEIGHT = 1123;
 export const PAGE_GAP = 24;
 
-/**
- * Whether the saved content of a handwriting note is a canvas without bounds. Content that cannot
- * be read is laid out in pages, as the client's `parseInkDocument()` reads it.
- */
-export function isInfiniteHandwriting(content: string | null | undefined) {
-    try {
-        const saved: unknown = JSON.parse(content ?? "");
-        return !!saved && typeof saved === "object" && "layout" in saved && saved.layout === "infinite";
-    } catch {
-        return false;
-    }
-}
-
 /** A sheet of an imported note, in world units, with the page of a PDF attachment that lies on it, if any. */
 export interface ImportedSheet {
     width: number;

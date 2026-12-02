@@ -184,12 +184,13 @@ Wherever a handwriting note appears outside its own editor, it is shown as a pic
 
 To print a handwriting note or export it as a PDF, select _Print/export to PDF…_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>).
 
-*   An infinite canvas is printed on a single page the size of its content: all of its ink, images and text boxes, on its paper, at the size they have in the note at 100% zoom. An exported PDF therefore has no margins, and a tall canvas reads from top to bottom like the note. A canvas longer than 200 inches is shrunk to that length, the largest page that PDF viewers show.
-*   The page orientation, size, scale and margins are not offered in the print preview. A printer prints the page on the chosen paper size, turned to match the canvas and scaled to fit, with the paper of the note shrunk with the ink so the writing stays on its lines.
+*   A note laid out in pages is printed page by page, as it is shown: each sheet on a page of its own size, with its paper and the page of a PDF that lies on it. Printing ends with the last page that has content or a page of a PDF, without the empty page that follows in the note. Ink that crosses the gap between two sheets is printed on both, cut at their edges.
+*   An infinite canvas is printed on a single page the size of its content: all of its ink, images and text boxes, on its paper. An exported PDF therefore has no margins, and a tall canvas reads from top to bottom like the note. A canvas longer than 200 inches is shrunk to that length, the largest page that PDF viewers show.
+*   Everything is printed at the size it has in the note at 100% zoom, so an exported PDF has the pages of the note, with no margins.
+*   The page orientation, size, scale and margins are not offered in the print preview. A printer prints each page on the chosen paper size, turned to match the first page and scaled to fit, with the paper of the note shrunk with the ink so the writing stays on its lines.
 *   The ink stays sharp at any size, and the text of a text box stays text, so it can be selected and searched in an exported PDF.
 *   The note is printed on white paper, with ink in the _Text color_ in black, whatever the theme. The title of the note is not printed.
-*   Boxes showing another note are left out.
-*   A note laid out in pages is printed as its picture (see _Previews_ above), so only its first page is printed.
+*   Boxes showing another note are left out, and the pages of a PDF are printed as pictures, so their text cannot be selected in an exported PDF.
 
 ## Read-only mode
 
@@ -285,7 +286,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   On an iPad or iPhone with a 120 Hz screen, Safari shows web pages at 60 frames per second, so the ink trails the pen further than in a native app. To draw at 120 frames per second, open _Settings_ → _Apps_ → _Safari_ → _Advanced_ → _Feature Flags_ on the device, turn off _Prefer Page Rendering Updates near 60fps_, and force-quit Safari. The flag applies to every website in Safari.
 *   Images cannot be rotated or cropped, and always lie under the ink.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
-*   The pages of a PDF cannot be reordered, removed or rotated, and a note with its ink cannot be exported as a PDF yet.
+*   The pages of a PDF cannot be reordered, removed or rotated. A note printed or exported as a PDF holds them as pictures (see _Printing_ above).
 *   Adding, moving, editing and deleting a text box cannot be undone with the undo button, and the text boxes always lie over the ink.
 *   A box showing another note lies under all the ink, also the ink written before the box was added. Adding, moving, resizing and removing a box cannot be undone with the undo button, and the boxes are left out of the picture of the note (see _Previews_ above).
 *   Other kinds of content, such as shapes that stay editable, cannot be added. For those, use a <a class="reference-link" href="Canvas.md">Canvas</a> note.

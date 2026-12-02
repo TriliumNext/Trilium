@@ -378,26 +378,29 @@ describe("setupPrintingHandlers", () => {
         const reportPageSize = (pageSize: unknown) => h.executeJavaScript.mockResolvedValue({ type: "single-note", pageSize });
         const lastPdfOptions = () => h.printToPDF.mock.calls.at(-1)?.[0] as Electron.PrintToPDFOptions;
 
-        it("prints a note on a page of the size it reports, unless the dialog names one", async () => {
-            // A drawing 300 by 900 CSS pixels is 225 by 675 points.
+        it("prints a note on pages of the sizes its page rules name, unless the dialog names one", async () => {
+            // A first page of 300 by 900 CSS pixels is 225 by 675 points; the `@page` rules of the
+            // print page size every page.
             reportPageSize({ width: 300, height: 900 });
             await fireOn("export-as-pdf-preview", PDF_OPTS);
             expect(lastPdfOptions()).toMatchObject({
                 pageSize: { width: 225 / 72, height: 675 / 72 },
                 margins: { top: 0, right: 0, bottom: 0, left: 0 },
-                displayHeaderFooter: false
+                displayHeaderFooter: false,
+                preferCSSPageSize: true
             });
             await fireOn("export-as-pdf", PDF_OPTS);
-            expect(lastPdfOptions().pageSize).toEqual({ width: 225 / 72, height: 675 / 72 });
+            expect(lastPdfOptions()).toMatchObject({ pageSize: { width: 225 / 72, height: 675 / 72 }, preferCSSPageSize: true });
 
+            // A presentation's slides take the size the dialog names, not the stylesheet's.
             await fireOn("export-as-pdf-preview", { ...PDF_OPTS, documentPageSize: { width: 1280, height: 720 } });
-            expect(lastPdfOptions().pageSize).toEqual({ width: 960 / 72, height: 540 / 72 });
+            expect(lastPdfOptions()).toMatchObject({ pageSize: { width: 960 / 72, height: 540 / 72 }, preferCSSPageSize: false });
 
             // A size that is not one leaves the chosen paper.
             for (const pageSize of [ undefined, { width: -1, height: 10 }, { width: "300", height: 900 }, { width: Infinity, height: 1 } ]) {
                 reportPageSize(pageSize);
                 await fireOn("export-as-pdf-preview", PDF_OPTS);
-                expect(lastPdfOptions()).toMatchObject({ pageSize: "A4", displayHeaderFooter: true });
+                expect(lastPdfOptions()).toMatchObject({ pageSize: "A4", displayHeaderFooter: true, preferCSSPageSize: false });
             }
         });
 

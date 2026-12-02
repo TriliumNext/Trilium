@@ -1,6 +1,5 @@
 import "./print_preview.css";
 
-import { isInfiniteHandwriting } from "@triliumnext/commons/src/lib/handwriting.js";
 import { isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -16,7 +15,7 @@ import { FormListHeader, FormListItem } from "../react/FormList";
 import FormSelect from "../react/FormSelect";
 import FormTextBox, { FormTextBoxWithUnit } from "../react/FormTextBox";
 import { useTriliumEvent } from "../react/hooks/events";
-import { useNoteBlob, useNoteLabelBoolean, useNoteLabelWithDefault } from "../react/hooks/note";
+import { useNoteLabelBoolean, useNoteLabelWithDefault } from "../react/hooks/note";
 import Modal from "../react/Modal";
 import NoItems from "../react/NoItems";
 import Slider from "../react/Slider";
@@ -122,9 +121,9 @@ export default function PrintPreviewDialog() {
     const [marginsStr, setMarginsStr] = useNoteLabelWithDefault(note, "printMargins", "default");
     const { preset: marginPreset, custom: customMargins } = useMemo(() => parseMarginValue(marginsStr), [marginsStr]);
     const documentPageSize = note && getDocumentPageSize(note);
-    const isInfiniteCanvas = useIsInfiniteHandwriting(note);
-    // The paper options do not apply to a note printed on pages of its own size.
-    const hasOwnPageSize = !!documentPageSize || isInfiniteCanvas;
+    // The paper options do not apply to a note printed on pages of its own size: a handwriting
+    // note prints each of its sheets, or its canvas, on a page of that size.
+    const hasOwnPageSize = !!documentPageSize || (!!note && isHandwritingNote(note.type, note.mime));
 
     // Page ranges are kept local — they're one-off per export, not a persistent preference.
     const [pageRanges, setPageRanges] = useState("");
@@ -534,13 +533,4 @@ export function getDocumentPageSize(note: FNote): DocumentPageSize | undefined {
         return { ...PRINTED_PAGE_SIZE };
     }
     return undefined;
-}
-
-/**
- * Whether `note` is a handwriting note on a canvas without bounds, which prints on a page of the
- * size of its drawing. Only the content of a handwriting note is fetched.
- */
-function useIsInfiniteHandwriting(note: FNote | undefined) {
-    const blob = useNoteBlob(note && isHandwritingNote(note.type, note.mime) ? note : null);
-    return isInfiniteHandwriting(blob?.content);
 }

@@ -58,6 +58,11 @@ interface ExportAsPdfOpts {
      * no footer. Without it, the page size that the print page reports applies, if any.
      */
     documentPageSize?: DocumentPageSize;
+    /**
+     * Whether each page names its size in an `@page` rule of the print page, which a PDF then
+     * follows, so that pages can differ in size. Set from the print report.
+     */
+    hasPageRules?: boolean;
 }
 
 export interface DocumentPageSize {
@@ -109,7 +114,7 @@ export function parseMargins(margins: string): Electron.Margins {
 
 /** The page layout of `printToPDF()`: the paper of the print options, or the document's own pages. */
 export function getPdfPageOptions(
-    { landscape, pageSize, scale, margins, documentPageSize }: ExportAsPdfOpts
+    { landscape, pageSize, scale, margins, documentPageSize, hasPageRules }: ExportAsPdfOpts
 ): Electron.PrintToPDFOptions {
     if (documentPageSize) {
         // Chromium rounds a page up to whole points, and Reveal.js centers the content in the
@@ -121,7 +126,8 @@ export function getPdfPageOptions(
                 height: toInches(documentPageSize.height)
             },
             margins: parseMargins("none"),
-            displayHeaderFooter: false
+            displayHeaderFooter: false,
+            preferCSSPageSize: !!hasPageRules
         };
     }
 
@@ -131,6 +137,7 @@ export function getPdfPageOptions(
         scale,
         margins: parseMargins(margins),
         displayHeaderFooter: true,
+        preferCSSPageSize: false,
         headerTemplate: `<div></div>`,
         footerTemplate: `
             <div class="pageNumber" style="width: 100%; text-align: center; font-size: 10pt;">
@@ -197,8 +204,8 @@ const PAPER_SIZES_IN_INCHES: Record<ExportAsPdfOpts["pageSize"], [ number, numbe
 };
 
 /**
- * Returns `opts` with the page size that `printReport` gives, the size of a note printed on a page
- * of its own size, unless `opts` names one.
+ * Returns `opts` with the page size that `printReport` gives, the size of the first page of a note
+ * printed on pages of its own size, which name their sizes in `@page` rules, unless `opts` names one.
  */
 function withReportedPageSize<T extends ExportAsPdfOpts>(opts: T, printReport: unknown): T {
     if (opts.documentPageSize) return opts;
@@ -206,7 +213,8 @@ function withReportedPageSize<T extends ExportAsPdfOpts>(opts: T, printReport: u
         ? printReport.pageSize
         : undefined;
     if (!isPageSize(pageSize)) return opts;
-    return { ...opts, documentPageSize: { width: pageSize.width, height: pageSize.height } };
+    const documentPageSize = { width: pageSize.width, height: pageSize.height };
+    return { ...opts, documentPageSize, hasPageRules: true };
 }
 
 function isPageSize(value: unknown): value is DocumentPageSize {
@@ -418,7 +426,6 @@ export function setupPrintingHandlers() {
                     buffer = await browserWindow.webContents.printToPDF({
                         ...getPdfPageOptions(withReportedPageSize(opts, printReport)),
                         pageRanges: pageRanges || undefined,
-                        preferCSSPageSize: false,
                         generateDocumentOutline: true,
                         generateTaggedPDF: true,
                         printBackground: true
@@ -463,7 +470,6 @@ export function setupPrintingHandlers() {
                 const buffer = await webContents.printToPDF({
                     ...getPdfPageOptions(withReportedPageSize(opts, printReport)),
                     pageRanges: pageRanges || undefined,
-                    preferCSSPageSize: false,
                     generateDocumentOutline: true,
                     generateTaggedPDF: true,
                     printBackground: true

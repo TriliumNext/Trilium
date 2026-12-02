@@ -1,4 +1,4 @@
-import { type Bounds, type InkLayout, type PageLayout, type PaperStyle, type SheetSize } from "./ink_document";
+import { type Bounds, type InkLayout, type PageLayout, type PaperStyle, type Sheet, type SheetSize } from "./ink_document";
 
 /** What the paper is drawn from: the note's paper and layout, the view and the theme's colors. */
 export interface PaperScene {
@@ -264,37 +264,62 @@ function drawIsometricDiagonals(
 }
 
 /**
- * Returns the paper of a canvas without bounds over `area`, as SVG lines and dots in world units,
- * or `undefined` for blank paper. They are sized as the surface draws them at 100%, so the paper
- * scales with the ink and keeps its place under it. Each line and dot is a path of its own rather
- * than a tile of a pattern, which a PDF would hold as a picture blurred at any zoom.
+ * Returns the paper over `area` as SVG lines and dots in world units, or `undefined` for blank
+ * paper. They are sized as the surface draws them at 100%, so the paper scales with the ink and
+ * keeps its place under it. On a `sheet` of a note laid out in pages, the lines and dots start
+ * from its top left corner and stay off its edges, and the rules leave its header and footer, as
+ * `drawPaper()` draws a page. Each line and dot is a path of its own rather than a tile of a
+ * pattern, which a PDF would hold as a picture blurred at any zoom.
  */
-export function createPaperLines(paper: PaperStyle, area: Bounds): SVGGElement | undefined {
+export function createPaperLines(paper: PaperStyle, area: Bounds, sheet?: Sheet): SVGGElement | undefined {
     if (paper === "blank") return undefined;
     const { minX, minY, maxX, maxY } = area;
+    const originX = sheet?.x ?? 0;
+    const originY = sheet?.y ?? 0;
     const column = PAPER_STEP * ISOMETRIC_COLUMN;
-    // The multiples of `step` from `start` that lie between `min` and `max`.
-    const positions = (min: number, max: number, step: number, start = 0) => {
+    // The span of the area along `axis` from the origin, `pad` wider, and off the edges of a sheet.
+    const span = (axis: "x" | "y", pad = 0): [ number, number ] => {
+        const [ origin, low, high, side ] = axis === "x"
+            ? [ originX, minX, maxX, sheet?.width ]
+            : [ originY, minY, maxY, sheet?.height ];
+        const from = low - pad - origin;
+        const to = high + pad - origin;
+        if (side === undefined) return [ from, to ];
+        return [ Math.max(from, PAPER_EDGE_CLEARANCE), Math.min(to, side - PAPER_EDGE_CLEARANCE) ];
+    };
+    // The world positions along `axis` at `start + k * step` from the origin, within `[ min, max ]`.
+    const positions = (axis: "x" | "y", step: number, start = 0, [ min, max ] = span(axis)) => {
+        const origin = axis === "x" ? originX : originY;
         const found: number[] = [];
-        for (let k = Math.ceil((min - start) / step); start + k * step <= max; k++) found.push(start + k * step);
+        for (let k = Math.ceil((min - start) / step); start + k * step <= max; k++) found.push(origin + start + k * step);
         return found;
     };
     const d: string[] = [];
 
-    if (paper === "ruled" || paper === "grid") {
-        for (const y of positions(minY, maxY, PAPER_STEP)) d.push(`M${round(minX)} ${round(y)}H${round(maxX)}`);
+    if (paper === "ruled") {
+        const [ min, max ] = span("y");
+        const rows = sheet
+            ? positions("y", PAPER_STEP, RULED_HEADER, [ Math.max(min, RULED_HEADER), Math.min(max, sheet.height - RULED_FOOTER) ])
+            : positions("y", PAPER_STEP);
+        for (const y of rows) d.push(`M${round(minX)} ${round(y)}H${round(maxX)}`);
+    }
+    if (paper === "grid") {
+        for (const y of positions("y", PAPER_STEP)) d.push(`M${round(minX)} ${round(y)}H${round(maxX)}`);
     }
     if (paper === "grid" || paper === "isometric_grid") {
-        const step = paper === "grid" ? PAPER_STEP : column;
-        for (const x of positions(minX, maxX, step)) d.push(`M${round(x)} ${round(minY)}V${round(maxY)}`);
+        for (const x of positions("x", paper === "grid" ? PAPER_STEP : column)) {
+            d.push(`M${round(x)} ${round(minY)}V${round(maxY)}`);
+        }
     }
     if (paper === "isometric_grid") {
-        // The lines `y = c + slope * x` that cross the area, which the picture's edges cut.
+        // The lines `y = c + slope * x` from the origin that cross the area, which its edges cut.
+        const [ left, right ] = [ minX - originX, maxX - originX ];
         for (const slope of [ ISOMETRIC_SLOPE, -ISOMETRIC_SLOPE ]) {
-            const low = minY - Math.max(slope * minX, slope * maxX);
-            const high = maxY - Math.min(slope * minX, slope * maxX);
-            for (const c of positions(low, high, PAPER_STEP)) {
-                d.push(`M${round(minX)} ${round(c + slope * minX)}L${round(maxX)} ${round(c + slope * maxX)}`);
+            const low = minY - originY - Math.max(slope * left, slope * right);
+            const high = maxY - originY - Math.min(slope * left, slope * right);
+            for (let k = Math.ceil(low / PAPER_STEP); k * PAPER_STEP <= high; k++) {
+                const lineY = (x: number) => originY + k * PAPER_STEP + slope * (x - originX);
+                d.push(`M${round(minX)} ${round(lineY(minX))}L${round(maxX)} ${round(lineY(maxX))}`);
             }
         }
     }
@@ -306,11 +331,11 @@ export function createPaperLines(paper: PaperStyle, area: Bounds): SVGGElement |
         return group;
     }
 
-    // The dots, each a circle drawn as two arcs.
+    // The dots, each a circle drawn as two arcs, gathered from a radius beyond the area.
     const r = DOT_DIAMETER / 2;
     const addDots = (stepX: number, stepY: number, startX = 0, startY = 0) => {
-        const rows = positions(minY - r, maxY + r, stepY, startY);
-        for (const x of positions(minX - r, maxX + r, stepX, startX)) {
+        const rows = positions("y", stepY, startY, span("y", sheet ? 0 : r));
+        for (const x of positions("x", stepX, startX, span("x", sheet ? 0 : r))) {
             for (const y of rows) d.push(`M${round(x - r)} ${round(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`);
         }
     };

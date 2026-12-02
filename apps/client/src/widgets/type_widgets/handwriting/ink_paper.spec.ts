@@ -167,6 +167,41 @@ describe("ink paper", () => {
 
         expect(createPaperLines("blank", area)).toBeUndefined();
     });
+
+    it("draws the paper of a sheet from its corner, off its edges, as drawPaper() draws a page", () => {
+        const sheet = { x: 100, y: 1000, width: 200, height: 300 };
+        const area = { minX: 100, minY: 1000, maxX: 300, maxY: 1300 };
+        const segments = (paper: PaperScene["paper"]) => createPaperLines(paper, area, sheet)
+            ?.querySelector("path")?.getAttribute("d")?.match(/M[^M]+/g) ?? [];
+
+        // Rules 32 apart below a header of 80 pt and above a footer of 60 pt, across the sheet.
+        expect(segments("ruled")).toEqual([
+            "M100 1106.67H300", "M100 1138.67H300", "M100 1170.67H300", "M100 1202.67H300"
+        ]);
+
+        // Squares of 32 from the corner of the sheet, without a line along its edges.
+        const grid = segments("grid");
+        expect(grid.filter((segment) => segment.includes("H"))).toEqual(
+            [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ].map((row) => `M100 ${1000 + row * 32}H300`));
+        expect(grid.filter((segment) => segment.includes("V"))).toEqual(
+            [ 1, 2, 3, 4, 5, 6 ].map((column) => `M${100 + column * 32} 1000V1300`));
+
+        // Dots where those lines cross, none on an edge.
+        const centers = (paper: PaperScene["paper"]) => segments(paper).map((segment) => {
+            const [ x, y ] = segment.slice(1).split(/[ a]/).map(Number);
+            return [ x + 1, y ];
+        });
+        const dots = centers("dots");
+        expect(dots).toHaveLength(54);
+        expect(dots[0]).toEqual([ 132, 1032 ]);
+        for (const [ x, y ] of [ ...dots, ...centers("isometric_dots") ]) {
+            expect(x > 100 && x < 300 && y > 1000 && y < 1300).toBe(true);
+        }
+        expect(centers("isometric_dots")).toContainEqual([ 127.71, 1016 ]);
+
+        // The diagonals of the isometric grid pass through the corner of the sheet.
+        expect(segments("isometric_grid")).toContain(`M100 1000L300 ${Math.round((1000 + 200 / Math.sqrt(3)) * 100) / 100}`);
+    });
 });
 
 /** The dots `drawPaper()` draws over a rectangle, by their centers and radii in device pixels. */
