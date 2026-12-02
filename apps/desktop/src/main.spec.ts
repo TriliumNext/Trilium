@@ -42,6 +42,11 @@ const h = vi.hoisted(() => ({
     // Captured commandLine.appendSwitch calls.
     appendSwitch: vi.fn(),
     recoverInterruptedRestore: vi.fn(),
+    keyring: { store: "sealed table" },
+    osKeyProtector: { isAvailable: vi.fn() },
+    createServerKeyring: vi.fn(),
+    nativeAuthority: { name: "native" },
+    registerNativeAuthority: vi.fn(),
     onBeforeSendHeaders: vi.fn(),
     setName: vi.fn(),
     quit: vi.fn(),
@@ -208,6 +213,19 @@ vi.mock("@triliumnext/server/src/zip_provider.js", () => ({ default: class {} })
 vi.mock("@triliumnext/server/src/services/data_dir.js", () => ({
     default: { TRILIUM_DATA_DIR: "/data", DOCUMENT_PATH: "/data/doc.db" }
 }));
+vi.mock("@triliumnext/server/src/services/keyring/index.js", () => ({
+    createServerKeyring: (...a: unknown[]) => h.createServerKeyring(...a)
+}));
+vi.mock("@triliumnext/server/src/services/keyring/confirmations.js", () => ({
+    registerNativeAuthority: (...a: unknown[]) => h.registerNativeAuthority(...a)
+}));
+vi.mock("./services/keyring_authority", () => ({
+    createNativeAuthority: () => h.nativeAuthority
+}));
+vi.mock("./services/os_keyring", () => ({
+    isKeyringAvailable: vi.fn(async () => false),
+    osKeyProtector: h.osKeyProtector
+}));
 vi.mock("@triliumnext/server/src/services/port.js", () => ({ default: 37740 }));
 vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({ RESOURCE_DIR: "/res" }));
 vi.mock("@triliumnext/server/src/services/config.js", () => ({
@@ -295,6 +313,8 @@ function resetState() {
     h.formattingLocale = null;
     h.locales = [];
     h.initConfig = undefined;
+    h.createServerKeyring.mockReset();
+    h.createServerKeyring.mockReturnValue(h.keyring);
     h.sendTransactionEntityChangesToAllClients.mockClear();
     h.beccaLoad.mockClear();
     h.recalculateMaxEntityChangeId.mockClear();
@@ -900,6 +920,15 @@ describe("initializeCore dbConfig callbacks + getDemoArchive", () => {
         // getDemoArchive reads the demo zip.
         const archive = await getDemoArchive();
         expect(archive).toBeInstanceOf(Buffer);
+    });
+
+    it("gives core the keyring of the desktop app, protected by the operating system", async () => {
+        const { main } = await importMain();
+        await main();
+
+        expect(h.createServerKeyring).toHaveBeenCalledExactlyOnceWith("desktop", h.osKeyProtector);
+        expect(h.initConfig?.keyring).toBe(h.keyring);
+        expect(h.registerNativeAuthority).toHaveBeenCalledWith(h.nativeAuthority);
     });
 
     it("loads translations in the locale initializeCore() asks for", async () => {

@@ -56,6 +56,38 @@ describe("NoteActionsCustom", () => {
         }
     });
 
+    it("offers a file or an image a new revision to upload through a hidden file chooser", () => {
+        const kinds = [ [ "file", "application/pdf" ], [ "image", "image/png" ] ] as const;
+        for (const [ type, mime ] of kinds) {
+            const note = buildNote({ title: "Upload", type, mime });
+            const container = renderInto(
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteActionsCustom note={note} ntxId="ntx" noteContext={fakeContext()} />
+                </ParentComponent.Provider>
+            );
+            const upload = container.querySelector<HTMLButtonElement>("button.bx-folder-open");
+            const chooser = container.querySelector<HTMLInputElement>("input[type=file]");
+            if (!upload || !chooser) {
+                throw new Error(`No upload of a new revision for the ${type} note`);
+            }
+            expect(upload.disabled).toBe(false);
+            const openChooser = vi.spyOn(chooser, "click").mockImplementation(() => {});
+            upload.click();
+            expect(openChooser).toHaveBeenCalledOnce();
+        }
+
+        // A protected note whose content is out of reach takes no new revision.
+        const locked = buildNote({ title: "Locked", type: "file", mime: "application/pdf" });
+        locked.isProtected = true;
+        const container = renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <NoteActionsCustom note={locked} ntxId="ntx" noteContext={fakeContext()} />
+            </ParentComponent.Provider>
+        );
+        expect(container.querySelector<HTMLButtonElement>("button.bx-folder-open")?.disabled)
+            .toBe(true);
+    });
+
     it("renders the actions that the widgets showing the note publish", () => {
         const note = buildNote({ title: "Sheet", type: "plugin" });
         const noteContext = fakeContext({

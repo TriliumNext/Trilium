@@ -86,6 +86,18 @@ describe("OptionCardSection", () => {
         expect(bound.querySelector("label")?.getAttribute("for")).toBe(input?.id);
         expect(input?.id).toBeTruthy();
 
+        // Buttons acting on the option go before its control, which stays tied to the label.
+        const withActions = renderInto(
+            <OptionCardSection name="sound" label="Sound" actions={<button>Test</button>}>
+                <input type="checkbox" />
+            </OptionCardSection>
+        );
+        const toggle = withActions.querySelector("input");
+        expect(withActions.querySelector("label")?.getAttribute("for")).toBe(toggle?.id);
+        expect(toggle?.id).toBeTruthy();
+        expect([ ...withActions.querySelectorAll(".tn-card-option-actions > *") ]
+            .map(({ tagName }) => tagName)).toEqual([ "BUTTON", "INPUT" ]);
+
         // Nothing to point at: a set of buttons, not one control.
         const loose = renderInto(
             <OptionCardSection label="Shortcut"><button>a</button><button>b</button></OptionCardSection>

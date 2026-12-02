@@ -19,6 +19,7 @@ import syncUpdateService from "./sync_update.js";
 import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
 import getInstanceId from "./instance_id.js";
+import { getNotificationForwarder } from "./notifications/index.js";
 import request, { CookieJar, ExecOpts, type RequestStatusError } from "./request.js";
 import entity_constructor from "../../src/becca/entity_constructor.js";
 import becca_loader from "../becca/becca_loader.js";
@@ -324,10 +325,12 @@ async function doLogin(): Promise<SyncContext> {
     const hash = getCrypto().hmac(documentSecret, timestamp);
 
     const syncContext: SyncContext = { cookieJar: {} };
+    // The pull cursor lets a sync server see that its data directory was rolled back.
     const resp = await syncRequest<SyncResponse>(syncContext, "POST", "/api/login/sync", {
         timestamp,
         syncVersion: appInfo.syncVersion,
-        hash
+        hash,
+        pullCursor: getLastSyncedPull()
     });
 
     if (!resp) {
@@ -422,17 +425,21 @@ async function pullChangeBatches(syncContext: SyncContext) {
             nextChunk = ahead.response;
         }
 
+        // The delivery record of the channels takes the changes before they are applied.
         const applyStart = Date.now();
+        const nowMs = Date.now();
 
-        getSql().transactional(() => {
-            if (syncContext.instanceId) {
-                syncUpdateService.updateEntities(resp.entityChanges, syncContext.instanceId);
-            }
+        await getNotificationForwarder().takeSyncBatch(resp.entityChanges, nowMs,
+            () => getSql().transactional(() => {
+                if (syncContext.instanceId) {
+                    syncUpdateService.updateEntities(
+                        resp.entityChanges, syncContext.instanceId, nowMs);
+                }
 
-            if (getLastSyncedPull() !== cursor) {
-                setLastSyncedPull(cursor);
-            }
-        });
+                if (getLastSyncedPull() !== cursor) {
+                    setLastSyncedPull(cursor);
+                }
+            }));
 
         if (changeCount === 0) {
             break;

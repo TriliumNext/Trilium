@@ -197,6 +197,25 @@ describe("Options service", () => {
         }
     });
 
+    it("asks for no options on the setup screen, which has no database to read them from", async () => {
+        vi.resetModules();
+        const get = vi.fn(async () => ({}));
+        vi.doMock("./server.js", () => ({ default: { get } }));
+        const previousGlob = window.glob;
+        window.glob = { ...window.glob, dbInitialized: false };
+        try {
+            const fresh = (await import("./options.js")).default;
+            await fresh.initializedPromise;
+
+            expect(get).not.toHaveBeenCalled();
+            expect(fresh.getNames()).toEqual([]);
+        } finally {
+            window.glob = previousGlob;
+            vi.doUnmock("./server.js");
+            vi.resetModules();
+        }
+    });
+
     it("readers tolerate an uninitialized record via optional chaining", async () => {
         // Re-import a fresh module copy with isShare=true so the constructor takes the
         // share branch (resolves immediately, never assigns arr).

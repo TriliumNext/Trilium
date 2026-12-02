@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { EMPTY_BLOB_ID } from "./shared_constants.js";
 import {
     blobIdFromDigest, decodeHtmlEntities, deferred, escapeHtml, fnv1a, FNV1A_OFFSET_BASIS,
-    fnv1aUpdate, formatLogMessage, hasOnlyDecodableReferences, Mutex
+    fnv1aUpdate, formatLogMessage, hasOnlyDecodableReferences, isValidEntityId, Mutex
 } from "./utils.js";
 
 describe("#deferred", () => {
@@ -140,6 +140,21 @@ describe("#blobIdFromDigest", () => {
         const { createHash } = await import("node:crypto");
         const digest = new Uint8Array(createHash("sha512").update("").digest());
         expect(blobIdFromDigest(digest)).toBe(EMPTY_BLOB_ID);
+    });
+});
+
+describe("#isValidEntityId", () => {
+    it("accepts only letters, digits and underscores with a length of 4 to 128", () => {
+        const accepted = [ "root", "_hidden", "abcDEF012345", "a".repeat(128) ];
+        for (const id of accepted) {
+            expect(isValidEntityId(id), id).toBe(true);
+        }
+
+        const dashedId = "0d8949e4-6fe3-4f4b-82c1-679baf64fccb";
+        const rejected = [ "", "abc", "a".repeat(129), dashedId, "bad/id01", "bad id01" ];
+        for (const id of rejected) {
+            expect(isValidEntityId(id), id).toBe(false);
+        }
     });
 });
 
