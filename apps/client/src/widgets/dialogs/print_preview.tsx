@@ -7,7 +7,7 @@ import { getBuiltinLabelSelectOptions } from "../../services/attributes";
 import { t } from "../../services/i18n";
 import { endLivePrint, startLivePrint } from "../../services/live_print";
 import toast from "../../services/toast";
-import { SLIDE_HEIGHT, SLIDE_WIDTH } from "../collections/presentation/fit";
+import { PRINTED_PAGE_SIZE } from "../collections/presentation/fit";
 import Button, { ButtonGroup } from "../react/Button";
 import Dropdown from "../react/Dropdown";
 import { FormListHeader, FormListItem } from "../react/FormList";
@@ -526,7 +526,7 @@ interface DocumentPageSize {
  */
 export function getDocumentPageSize(note: FNote): DocumentPageSize | undefined {
     if (note.type === "book" && note.getLabelValue("viewType") === "presentation") {
-        return { width: SLIDE_WIDTH, height: SLIDE_HEIGHT };
+        return { ...PRINTED_PAGE_SIZE };
     }
     return undefined;
 }

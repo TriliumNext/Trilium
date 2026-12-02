@@ -164,7 +164,7 @@ describe("PrintPreviewDialog", () => {
         expect(pageSizeSelect()).not.toBeNull();
 
         await show("print-slides", "presentation");
-        const slidePage = { width: 1280, height: 720 };
+        const slidePage = { width: 1331, height: 748 };
         expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize: slidePage }));
         expect(document.querySelector(".print-preview-orientation")).toBeNull();
         expect(document.querySelector(".print-preview-page-ranges")).not.toBeNull();

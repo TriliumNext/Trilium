@@ -1,6 +1,13 @@
 /** The size Reveal.js lays a slide out at, before scaling it to the viewport. */
 export const SLIDE_WIDTH = 1280;
 export const SLIDE_HEIGHT = 720;
+/** The share of the slide's size that Reveal.js leaves around it, on screen and on each printed page. */
+export const SLIDE_MARGIN = 0.04;
+/** The size of a page of a printed presentation, as Reveal.js's print layout computes it. */
+export const PRINTED_PAGE_SIZE = {
+    width: Math.floor(SLIDE_WIDTH * (1 + SLIDE_MARGIN)),
+    height: Math.floor(SLIDE_HEIGHT * (1 + SLIDE_MARGIN))
+};
 
 const MAX_FIT_ATTEMPTS = 8;
 /**

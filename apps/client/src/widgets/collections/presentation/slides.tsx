@@ -8,7 +8,7 @@ import utils from "../../../services/utils";
 import { CollectionControls } from "../../note_bars/CollectionProperties";
 import { DesktopWebView } from "../../type_widgets/WebView";
 import { SlideContent } from "./closing_slides";
-import { createFitObserver, SLIDE_HEIGHT, SLIDE_WIDTH } from "./fit";
+import { createFitObserver, SLIDE_HEIGHT, SLIDE_MARGIN, SLIDE_WIDTH } from "./fit";
 import { canEditSlideInPlace, PresentationModel, PresentationSlideBaseModel } from "./model";
 import {
     followSlideLinks, getNoteIdFromSlide, goToSlide, isKeyForPresentation, isPressingButton, isTypingIn,
@@ -38,13 +38,11 @@ interface PresentationProps {
     onPendingSlideShown: (noteId: string) => void;
     /** Shows the presentation in full-screen, on F; left out where it cannot be. */
     onStartPresentation: (() => void) | undefined;
-    /** Whether the presentation is laid out for printing, one slide per page. */
-    isPrinting?: boolean;
 }
 
 export function Presentation({
     presentation, setApi, ntxId, editedNoteId, isEditorReady, closingContents, onEditSlide,
-    onEditorHost, pendingNoteId, onPendingSlideShown, onStartPresentation, isPrinting
+    onEditorHost, pendingNoteId, onPendingSlideShown, onStartPresentation
 }: PresentationProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [revealApi, setRevealApi] = useState<RevealApi>();
@@ -77,8 +75,8 @@ export function Presentation({
             minScale: 0,
             maxScale: Infinity,
             pdfMaxPagesPerSlide: 1,
-            // Without a margin, each printed page is the size of a slide, as `print_preview.tsx` prints it.
-            ...(isPrinting ? { margin: 0 } : {}),
+            // Printing adds the same margin around each slide, see `PRINTED_PAGE_SIZE`.
+            margin: SLIDE_MARGIN,
             // Reveal.js's own F puts its viewport in full-screen, which in the shadow root is not an
             // element, so F does what the "Start presentation" button does instead.
             keyboard: {

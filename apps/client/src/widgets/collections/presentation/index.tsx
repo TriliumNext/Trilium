@@ -221,7 +221,6 @@ export default function PresentationView({
                 pendingNoteId={pendingSlide?.noteId}
                 onPendingSlideShown={onPendingSlideShown}
                 onStartPresentation={media === "screen" ? startPresentation : undefined}
-                isPrinting={media === "print"}
             />
         </>
     );
