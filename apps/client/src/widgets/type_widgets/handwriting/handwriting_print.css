@@ -1,9 +1,5 @@
 svg.handwriting-print {
     display: block;
-    width: 100%;
-    height: auto;
-    max-height: 100vh;
-    margin-inline: auto;
     overflow: hidden;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

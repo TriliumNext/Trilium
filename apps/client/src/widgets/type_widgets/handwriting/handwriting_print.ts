@@ -23,7 +23,8 @@ const MAX_PAGE_SIDE = 200 * 96;
 export interface HandwritingPrint {
     /**
      * The size of the page that the drawing fills, in CSS pixels: its own size, at one CSS pixel
-     * per world unit, or smaller to stay within {@link MAX_PAGE_SIDE}. `undefined` for an empty canvas.
+     * per world unit, or smaller to stay within {@link MAX_PAGE_SIDE}, in whole points. `undefined`
+     * for an empty canvas.
      */
     pageSize?: { width: number, height: number };
 }
@@ -65,7 +66,19 @@ export async function renderHandwritingPrint(content: string, container: HTMLEle
     if (paper) svg.prepend(paper);
 
     const fit = Math.min(1, MAX_PAGE_SIDE / width, MAX_PAGE_SIDE / height);
-    return { pageSize: { width: width * fit, height: height * fit } };
+    const pageSize = { width: toWholePoints(width * fit), height: toWholePoints(height * fit) };
+    // The picture fills the page exactly, whatever viewport the print page is laid out in.
+    svg.setAttribute("width", String(pageSize.width));
+    svg.setAttribute("height", String(pageSize.height));
+    return { pageSize };
+}
+
+/**
+ * Returns `pixels` rounded down to a multiple of 4 CSS pixels, which are 3 points: Electron rounds
+ * a page down to whole points, so a page of this size is not cut short of the picture.
+ */
+function toWholePoints(pixels: number) {
+    return Math.max(4, Math.floor(pixels / 4) * 4);
 }
 
 /** Adds the pictures of `images`, and resolves once each has loaded or failed. */

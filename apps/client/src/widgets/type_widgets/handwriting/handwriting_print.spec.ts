@@ -41,6 +41,8 @@ describe("renderHandwritingPrint", () => {
         // The bounds of the image, the strokes and the text box with text, with a margin of 16. The
         // empty text box is left out, and happy-dom gives the text box the height of its padding.
         expect(svg?.getAttribute("viewBox")).toBe("-216 -16 852 440");
+        // The picture is as large as the page, so no viewport can shrink it.
+        expect([ svg?.getAttribute("width"), svg?.getAttribute("height") ]).toEqual([ "852", "440" ]);
 
         // The image, the strokes and the text, from the bottom up.
         const image = svg?.querySelector("image");
@@ -75,7 +77,10 @@ describe("renderHandwritingPrint", () => {
             return { drawn, svg: container.querySelector("svg") };
         };
 
+        // A page is rounded down to whole points, 4 CSS pixels each: 50 by 50 is 48 by 48.
         const blank = await draw("blank", "infinite");
+        expect(blank.drawn).toEqual({ pageSize: { width: 48, height: 48 } });
+        expect([ blank.svg?.getAttribute("width"), blank.svg?.getAttribute("height") ]).toEqual([ "48", "48" ]);
         expect(blank.svg?.querySelector(".handwriting-paper")).toBeNull();
         expect(blank.svg?.querySelector("path")?.getAttribute("fill")).toBe("red");
 
