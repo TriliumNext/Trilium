@@ -204,6 +204,7 @@ function useSeenTracking(
 
     useEffect(() => {
         const list = listRef.current;
+        /* v8 ignore if -- the list is always drawn, and Preact sets listRef before effects run */
         if (!list) {
             return;
         }
@@ -216,10 +217,8 @@ function useSeenTracking(
         const observer = new IntersectionObserver((entries) => {
             const nowMs = Date.now();
             for (const entry of entries) {
-                const { notificationId } = (entry.target as HTMLElement).dataset;
-                if (notificationId) {
-                    tracker.setInView(notificationId, isMostlyInView(entry), nowMs);
-                }
+                const notificationId = getCardNotificationId(entry.target);
+                tracker.setInView(notificationId, isMostlyInView(entry), nowMs);
             }
         }, { root: list, threshold: VISIBILITY_THRESHOLDS });
         const onAttentionChange = () => tracker.setAttentive(isPageAttentive(), Date.now());
@@ -243,15 +242,16 @@ function useSeenTracking(
     useEffect(() => {
         const watch = watchRef.current;
         const list = listRef.current;
+        /* v8 ignore if -- the effect above sets watchRef first; both stay set until unmount */
         if (!watch || !list) {
             return;
         }
 
         watch.observer.disconnect();
         const pendingIds = new Set<string>();
-        for (const card of list.querySelectorAll<HTMLElement>(".notification-card.is-pending")) {
+        for (const card of list.querySelectorAll(".notification-card.is-pending")) {
             watch.observer.observe(card);
-            pendingIds.add(card.dataset.notificationId ?? "");
+            pendingIds.add(getCardNotificationId(card));
         }
         watch.tracker.retain(pendingIds);
     });
@@ -337,4 +337,9 @@ function isMostlyInView(entry: IntersectionObserverEntry) {
     }
     const rootHeight = entry.rootBounds?.height ?? Infinity;
     return entry.intersectionRatio >= 0.5 || entry.intersectionRect.height >= rootHeight / 2;
+}
+
+/** The notification ID that `NotificationCard` sets on each card. */
+function getCardNotificationId(card: Element) {
+    return (card as HTMLElement).dataset.notificationId as string;
 }
