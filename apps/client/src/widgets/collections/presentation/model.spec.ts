@@ -33,6 +33,29 @@ vi.mock("../../../services/mime_types", async (importOriginal) => {
     };
 });
 
+// Adds a diagram as the renderer draws it, with an HTML label, after content that asks for one.
+vi.mock("../../../services/content_renderer_text", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../services/content_renderer_text")>();
+    const drawDiagrams = ($renderedContent: JQuery<HTMLElement>) => {
+        if ($renderedContent.html().includes("data-test-diagram")) {
+            $renderedContent.append(`<svg class="test-diagram"><style>.label { color: red; }</style>`
+                + `<g class="cluster-label"><foreignObject width="10" height="10">`
+                + `<div xmlns="http://www.w3.org/1999/xhtml">Label</div></foreignObject></g></svg>`);
+        }
+    };
+    return {
+        ...actual,
+        default: async (...args: Parameters<typeof actual.default>) => {
+            await actual.default(...args);
+            drawDiagrams(args[1]);
+        },
+        renderTextContent: async (...args: Parameters<typeof actual.renderTextContent>) => {
+            await actual.renderTextContent(...args);
+            drawDiagrams(args[2]);
+        }
+    };
+});
+
 vi.mock("../../type_widgets/llm_chat/ChatPreview", () => ({
     default: ({ messages }: { messages: { content: string }[] }) =>
         h("p", { class: "chat-preview" }, messages.map((message) => message.content).join(", "))
@@ -224,6 +247,31 @@ describe("renderSlideContent", () => {
         expect(content.__html).toContain("Typed");
         expect(content.__html).not.toContain("Saved");
         expect(content.__html).toContain(`href="#/slide-slide1"`);
+    });
+
+    it("keeps the diagram labels the renderer draws, and still sanitizes the note's own HTML", async () => {
+        const typed = `<p data-test-diagram="">Typed</p>`
+            + `<svg class="typed-svg"><foreignObject><div>Typed label</div></foreignObject></svg>`;
+        const presentation = buildNote({
+            title: "Diagrams",
+            "#viewType": "presentation",
+            children: [ { id: "diagramSlide", title: "Diagram", content: typed } ]
+        });
+        const slide = froca.notes["diagramSlide"];
+
+        for (const { __html: html } of [
+            await renderSlideContent(slide, typed),
+            (await buildPresentationModel(presentation)).slides[0].content
+        ]) {
+            const container = document.createElement("div");
+            container.innerHTML = html;
+            const diagram = container.querySelector("svg.test-diagram");
+            expect(diagram?.querySelector("foreignObject")?.textContent).toBe("Label");
+            expect(diagram?.querySelector("style")).not.toBeNull();
+            expect(container.querySelector("svg.typed-svg")).not.toBeNull();
+            expect(container.querySelector("svg.typed-svg foreignObject")).toBeNull();
+            expect(html).not.toContain("Typed label");
+        }
     });
 });
 
