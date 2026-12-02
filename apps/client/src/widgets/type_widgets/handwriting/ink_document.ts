@@ -819,6 +819,14 @@ export function getStrokePath(stroke: Stroke) {
     return stroke.path;
 }
 
+/** Returns the path of a finished stroke as the `d` of an SVG path, filled by the same rule as {@link getStrokePath}. */
+export function getStrokeSvgPath(stroke: Stroke) {
+    return getPieces(stroke)
+        .map((piece) => outlineToSvgPath(getStrokeOutline(piece)))
+        .filter(Boolean)
+        .join(" ");
+}
+
 /** Returns the points of each piece of `stroke`, which are all of its points for a stroke in one piece. */
 export function getPiecePoints({ points, pieces }: Pick<Stroke, "points" | "pieces">) {
     if (!pieces) return [ points ];
@@ -863,6 +871,21 @@ export function outlineToPath(outline: number[][], path = new Path2D()) {
     }
     path.closePath();
     return path;
+}
+
+/** Returns `outline` as the `d` of an SVG path, with the same curves as {@link outlineToPath}. */
+function outlineToSvgPath(outline: number[][]) {
+    if (outline.length < 2) return "";
+
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const commands = [ `M${round(outline[0][0])} ${round(outline[0][1])}` ];
+    for (let i = 0; i < outline.length; i++) {
+        const [ x, y ] = outline[i];
+        const [ nextX, nextY ] = outline[(i + 1) % outline.length];
+        commands.push(`Q${round(x)} ${round(y)} ${round((x + nextX) / 2)} ${round((y + nextY) / 2)}`);
+    }
+    commands.push("Z");
+    return commands.join("");
 }
 
 /** Returns the outline of a run of a stroke's points, which can be any part of the stroke. */

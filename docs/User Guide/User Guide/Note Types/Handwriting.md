@@ -180,6 +180,16 @@ _Always light_, at the bottom of the same submenu, shows the note in the colors 
 
 Wherever a handwriting note appears outside its own editor, it is shown as a picture: in the previews of <a class="reference-link" href="../Collections.md">Collections</a>, and when it is inserted as an image into a <a class="reference-link" href="Text.md">Text</a> note (including a shared one). The picture shows the first page, or all the ink, the images and the text boxes of an infinite canvas, and is updated each time the note is saved. The text of a text box is shown line by line as in the note, in its fonts and colors; the bullets and the numbers of lists, the borders of tables and the images inside a text box are left out. Ink in the _Text color_ turns light when the picture is viewed in a dark theme, and the pages of a PDF are inverted as in the note, while images keep their colors.
 
+## Printing
+
+To print a handwriting note or export it as a PDF, select _Print/export to PDF…_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>).
+
+*   An infinite canvas is printed on a single page: all of its ink, images and text boxes, on its paper, shrunk to fit the page. A small drawing is printed at its own size rather than enlarged.
+*   The ink stays sharp at any size, and the text of a text box stays text, so it can be selected and searched in an exported PDF.
+*   The note is printed on white paper, with ink in the _Text color_ in black, whatever the theme. The title of the note is not printed.
+*   Boxes showing another note are left out.
+*   A note laid out in pages is printed as its picture (see _Previews_ above), so only its first page is printed.
+
 ## Read-only mode
 
 A [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) handwriting note hides the tools and can only be scrolled and zoomed. A pen or a mouse then moves the page instead of drawing. A handwriting note is read-only only when it is set to be, from _Editable_ in the note menu or with the `readOnly` label: unlike a large code note, it never becomes read-only automatically because of its size.

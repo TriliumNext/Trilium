@@ -162,10 +162,7 @@ function drawPattern(
         : lines(origin, from, length, start, step, -Infinity, Infinity);
 
     // How strongly a pattern whose lines or dots lie `step` world units apart shows at this zoom.
-    const fade = (step: number) => {
-        const spacing = step * scale / scene.dpr;
-        return Math.min(1, Math.max(0, (spacing - FADE_GONE_SPACING) / (FADE_FULL_SPACING - FADE_GONE_SPACING)));
-    };
+    const fade = (step: number) => getFade(step * scale / scene.dpr);
     // The dots centered on the points at world `startX + i * stepX`, `startY + j * stepY`, gathered
     // from a radius beyond the rectangle so that a dot cut by its edge is drawn in part.
     const dotRadius = Math.min(DOT_MAX_DIAMETER * scene.dpr, Math.max(DOT_MIN_DIAMETER * scene.dpr, DOT_DIAMETER * scale)) / 2;
@@ -261,4 +258,84 @@ function drawIsometricDiagonals(
     }
     ctx.stroke();
     ctx.restore();
+}
+
+/** How strongly a pattern whose lines or dots lie `spacing` CSS pixels apart shows. */
+function getFade(spacing: number) {
+    return Math.min(1, Math.max(0, (spacing - FADE_GONE_SPACING) / (FADE_FULL_SPACING - FADE_GONE_SPACING)));
+}
+
+/**
+ * Returns the paper of a canvas without bounds as an SVG pattern in world units, with `id`, for a
+ * picture `scale` CSS pixels per world unit. The lines are a CSS pixel thick and the dots and the
+ * fading follow the surface at that zoom. Returns `undefined` for blank paper, or for a pattern too
+ * dense to show at `scale`.
+ *
+ * Each tile holds its lines and dots away from its edges, so that the tiles join without seams.
+ */
+export function createPaperPattern(paper: PaperStyle, scale: number, id: string): SVGPatternElement | undefined {
+    if (paper === "blank") return undefined;
+    const column = PAPER_STEP * ISOMETRIC_COLUMN;
+    const isIsometric = paper === "isometric_grid" || paper === "isometric_dots";
+    const isDots = paper === "dots" || paper === "isometric_dots";
+    const alpha = (isDots ? DOT_ALPHA : PAPER_LINE_ALPHA)
+        * getFade((paper === "isometric_grid" ? column : PAPER_STEP) * scale);
+    if (!alpha) return undefined;
+
+    const width = isIsometric ? 2 * column : PAPER_STEP;
+    // The world position of the tile's top left corner.
+    const originX = isIsometric ? -column / 2 : -PAPER_STEP / 2;
+    const originY = paper === "isometric_dots" ? -PAPER_STEP / 4 : paper === "isometric_grid" ? 0 : -PAPER_STEP / 2;
+    const thickness = 1 / scale;
+    const pattern = createSvgElement("pattern", {
+        id, patternUnits: "userSpaceOnUse", x: originX, y: originY, width, height: PAPER_STEP
+    });
+    const group = createSvgElement("g", { fill: PAPER_COLOR, opacity: alpha });
+    pattern.append(group);
+    // A horizontal or a vertical line through the world position `at`.
+    const addLine = (axis: "x" | "y", at: number) => group.append(createSvgElement("rect", axis === "y"
+        ? { x: 0, y: at - originY - thickness / 2, width, height: thickness }
+        : { x: at - originX - thickness / 2, y: 0, width: thickness, height: PAPER_STEP }));
+    const dotRadius = Math.min(DOT_MAX_DIAMETER, Math.max(DOT_MIN_DIAMETER, DOT_DIAMETER * scale)) / 2 / scale;
+    const addDot = (x: number, y: number) => group.append(createSvgElement("circle", {
+        cx: x - originX, cy: y - originY, r: dotRadius
+    }));
+
+    if (paper === "ruled") {
+        addLine("y", 0);
+    } else if (paper === "grid") {
+        addLine("y", 0);
+        addLine("x", 0);
+    } else if (paper === "dots") {
+        addDot(0, 0);
+    } else if (paper === "isometric_dots") {
+        addDot(0, 0);
+        addDot(column, PAPER_STEP / 2);
+    } else {
+        addLine("x", 0);
+        addLine("x", column);
+        // The lines `y = c + slope * x` that cross the tile, drawn past its sides.
+        const d: string[] = [];
+        for (const slope of [ ISOMETRIC_SLOPE, -ISOMETRIC_SLOPE ]) {
+            for (let c = -2 * PAPER_STEP; c <= 2 * PAPER_STEP; c += PAPER_STEP) {
+                const lineY = (x: number) => c + slope * (x + originX) - originY;
+                d.push(`M${-thickness} ${lineY(-thickness)}L${width + thickness} ${lineY(width + thickness)}`);
+            }
+        }
+        group.append(createSvgElement("path", {
+            d: d.join(""), fill: "none", stroke: PAPER_COLOR, "stroke-width": thickness
+        }));
+    }
+    return pattern;
+}
+
+/** Returns a new SVG element of `name` with `attributes`. */
+export function createSvgElement<K extends keyof SVGElementTagNameMap>(
+    name: K, attributes: Record<string, string | number> = {}
+): SVGElementTagNameMap[K] {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [ key, value ] of Object.entries(attributes)) {
+        element.setAttribute(key, String(value));
+    }
+    return element;
 }

@@ -1,0 +1,52 @@
+svg.handwriting-print {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 100vh;
+    margin-inline: auto;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+
+    .handwriting-print-text-box {
+        box-sizing: border-box;
+        /* Matches `TEXT_BOX_PADDING` in packages/commons/src/lib/handwriting.ts. */
+        padding: 4px 8px;
+        color: black;
+
+        .ck-content {
+            --ck-content-font-family: var(--print-font-family);
+            --ck-content-font-size: 1.1em;
+            --ck-content-font-color: black;
+
+            > :first-child {
+                margin-top: 0;
+            }
+
+            > :last-child {
+                margin-bottom: 0;
+            }
+        }
+
+        &.sized .ck-content {
+            --ck-content-font-size: 1em;
+            --ck-content-line-height: 1.25;
+
+            font-size: 1em;
+            line-height: 1.25;
+
+            p {
+                margin-block: 0;
+            }
+
+            :is(td, th) {
+                vertical-align: top;
+            }
+        }
+
+        .ck-content figure.table:not(.layout-table, [style*="width"]) {
+            width: fit-content;
+            margin-inline: 0;
+        }
+    }
+}

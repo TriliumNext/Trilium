@@ -1,3 +1,4 @@
+import { isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -105,6 +106,8 @@ export function App({ note, noteId }: { note: FNote | null | undefined, noteId: 
 
 export function SingleNoteRenderer({ note, onReady }: RendererProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    // A drawing fills the page without the title.
+    const isHandwriting = isHandwritingNote(note.type, note.mime);
 
     useLayoutEffect(() => {
         async function load() {
@@ -124,8 +127,10 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
                     await import("@triliumnext/ckeditor5/src/theme/multicolumn.css");
                     await import("@triliumnext/ckeditor5/src/theme/aside.css");
                 }
-                // A plugin can draw its note for paper itself. Otherwise the note prints as its preview.
-                if (!(note.type === "plugin" && await printPluginNote(note, container))) {
+                // A plugin or a handwriting note can be drawn for paper. Otherwise the note prints as its preview.
+                const isDrawn = (note.type === "plugin" && await printPluginNote(note, container))
+                    || (isHandwriting && await printHandwritingNote(note, container));
+                if (!isDrawn) {
                     // Printing preserves full embed nesting (see expandNestedEmbeds). The print page has
                     // no component tree, so a JSX render note mounts under a bare root `Component`.
                     const { $renderedContent } = await content_renderer.getRenderedContent(note, {
@@ -185,7 +190,7 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
     }, [ note ]);
 
     return <>
-        <h1>{note.title}</h1>
+        {!isHandwriting && <h1>{note.title}</h1>}
         <main ref={containerRef} />
     </>;
 }
@@ -205,6 +210,17 @@ async function printPluginNote(note: FNote, element: HTMLElement) {
 
     element.innerHTML = html;
     return true;
+}
+
+/**
+ * Fills `element` with the handwriting note drawn for paper. The code is imported on demand, as only
+ * a handwriting note needs it.
+ *
+ * @returns `false` for a note that is not drawn, which prints as its preview.
+ */
+async function printHandwritingNote(note: FNote, element: HTMLElement) {
+    const { renderHandwritingPrint } = await import("./widgets/type_widgets/handwriting/handwriting_print");
+    return renderHandwritingPrint((await note.getBlob())?.content ?? "", element);
 }
 
 export function CollectionRenderer({ note, onReady, onProgressChanged }: RendererProps) {

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
     getRenderedContent: vi.fn(),
     printPluginNote: vi.fn(),
+    renderHandwritingPrint: vi.fn(),
     noteListProps: null as any,
     noteListParent: null as unknown
 }));
@@ -19,6 +20,9 @@ vi.mock("./services/content_renderer", () => ({
 }));
 
 vi.mock("./plugins/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
+vi.mock("./widgets/type_widgets/handwriting/handwriting_print", () => ({
+    renderHandwritingPrint: h.renderHandwritingPrint
+}));
 
 vi.mock("./widgets/collections/NoteList", async () => {
     const { useContext } = await import("preact/hooks");
@@ -249,6 +253,41 @@ describe("SingleNoteRenderer", () => {
         await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
         // Printing preserves full embed nesting via expandNestedEmbeds.
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
+    });
+
+    it("draws a handwriting note without its title, and shows the preview of one it does not draw", async () => {
+        const note = buildNote({
+            id: "ink", title: "Sketch", type: "code", mime: "application/vnd.triliumnotes.handwriting+json", content: "{}"
+        });
+        const print = async (isDrawn: boolean) => {
+            h.getRenderedContent.mockClear();
+            h.renderHandwritingPrint.mockImplementationOnce(async (_content: string, element: HTMLElement) => {
+                if (isDrawn) element.innerHTML = "<svg></svg>";
+                return isDrawn;
+            });
+            const onReady = vi.fn();
+            const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+            await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
+            return container;
+        };
+
+        const drawn = await print(true);
+        expect(h.renderHandwritingPrint).toHaveBeenLastCalledWith("{}", drawn.querySelector("main"));
+        expect(drawn.querySelector("main > svg")).not.toBeNull();
+        expect(drawn.querySelector("h1")).toBeNull();
+        expect(h.getRenderedContent).not.toHaveBeenCalled();
+
+        const preview = await print(false);
+        expect(preview.querySelector("h1")).toBeNull();
+        expect(h.getRenderedContent).toHaveBeenCalledWith(note, expect.objectContaining({ noChildrenList: true }));
+
+        // Other code notes keep their title.
+        const code = buildNote({ id: "js", title: "Script", type: "code", mime: "application/javascript" });
+        const onReady = vi.fn();
+        const container = renderInto(<SingleNoteRenderer note={code} onReady={onReady} onProgressChanged={() => {}} />);
+        await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+        expect(container.querySelector("h1")?.textContent).toBe("Script");
+        expect(h.renderHandwritingPrint).toHaveBeenCalledTimes(2);
     });
 
     it("lets a plugin draw its note, shows the preview of a note without a printer, and reports a failed drawing", async () => {
