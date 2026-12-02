@@ -561,6 +561,8 @@ describe("setupPrintingHandlers", () => {
             expect(await printPage("A4")).toMatchObject({ pageSize: "A4", landscape: true, scaleFactor: 87 });
             // 17in across would fit 1632px, but 11in down is 1056px of the 720px slide.
             expect(await printPage("Ledger")).toMatchObject({ pageSize: "Tabloid", scaleFactor: 127 });
+            // A paper size the table does not know is measured as Letter.
+            expect(await printPage("Unknown")).toMatchObject({ pageSize: "Unknown", scaleFactor: 82 });
         });
 
         it("shows an error box on failure but not on cancel, and signals done", async () => {
