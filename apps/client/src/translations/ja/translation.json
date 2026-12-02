@@ -911,7 +911,8 @@
     "built-in-templates": "組み込みテンプレート",
     "more": "その他",
     "widget-preset-sample": "ウィジェットからのメッセージ",
-    "handwriting": "手書き"
+    "handwriting": "手書き",
+    "plugin": "プラグインノート"
   },
   "edited_notes": {
     "no_edited_notes_found": "この日の編集されたノートはまだありません..."
@@ -4497,7 +4498,8 @@
   "split_editor": {
     "render_error": "プレビューをレンダリングできませんでした",
     "show_details": "詳細を表示",
-    "last_valid_render": "最後に有効だったレンダリングを表示"
+    "last_valid_render": "最後に有効だったレンダリングを表示",
+    "samples": "サンプル:"
   },
   "desktop": {
     "web_placeholder": "これらのオプションはデスクトップ版のみに適用されます。"
@@ -5539,5 +5541,13 @@
     "fps": "{{fps}} fps（フレーム / 秒）",
     "slowest_frame": "最遅フレーム: {{time}} ms",
     "surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
+  },
+  "plugins": {
+    "note-type-error": "\"{{mime}}\" 用のプラグインがこのノートを表示できませんでした。\n{{message}}",
+    "frame-left": "プラグインが代わりに別のページを開こうとしたため、停止されました。"
+  },
+  "unsupported_note": {
+    "missing-plugin": "このノートはプラグインを使用して作成されましたが、インストールされているどのプラグインでも表示できません。\nMIMEタイプは \"{{mime}}\" です。",
+    "unknown-type": "このバージョンの Trilium では、\"{{type}}\" タイプのノートを表示できません。"
   }
 }
