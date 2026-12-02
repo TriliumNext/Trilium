@@ -139,6 +139,10 @@
     font-size: 0.6em;
 }
 
+.reveal .rendered-mermaid-diagram {
+    text-align: center;
+}
+
 p:has(span.text-tiny),
 p:has(span.text-small),
 p:has(span.text-big),
