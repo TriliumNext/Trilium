@@ -32,7 +32,7 @@ describe("migrations", () => {
     it("creates the tables of notifications as schema.sql does for a new database", () => {
         const schema = readFileSync(
             join(dirname(fileURLToPath(import.meta.url)), "../assets/schema.sql"), "utf-8");
-        const migration = MIGRATIONS.find(({ version }) => version === 245);
+        const migration = MIGRATIONS.find(({ version }) => version === 246);
         const statementsOf = (sql: string) => sql.split(";")
             .map((statement) => statement.replace(/\s+/g, " ").trim())
             .filter((statement) => /\bnotification/.test(statement));
@@ -54,7 +54,7 @@ describe("migrations", () => {
     it("creates the table of the keyring as schema.sql does for a new database", () => {
         const schema = readFileSync(
             join(dirname(fileURLToPath(import.meta.url)), "../assets/schema.sql"), "utf-8");
-        const migration = MIGRATIONS.find(({ version }) => version === 247);
+        const migration = MIGRATIONS.find(({ version }) => version === 248);
         const statementsOf = (sql: string) => sql.split(";")
             .map((statement) => statement.replace(/\s+/g, " ").trim())
             .filter((statement) => statement.includes("\"keyring\""));
@@ -70,8 +70,8 @@ describe("migrations", () => {
         ]);
     });
 
-    it("deletes every row of the device option that version 246 adds", () => {
-        const migration = MIGRATIONS.find(({ version }) => version === 246);
+    it("deletes every row of the device option that version 247 adds", () => {
+        const migration = MIGRATIONS.find(({ version }) => version === 247);
         expect(migration && "sql" in migration).toBe(true);
         const sql = getSql();
         // A row and its entity change as a peer of an earlier version planted them.

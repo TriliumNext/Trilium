@@ -12,7 +12,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // The local table of the keyring, which has no entity changes. The statement is that of
     // schema.sql.
     {
-        version: 247,
+        version: 248,
         sql: /*sql*/`
             CREATE TABLE IF NOT EXISTS "keyring"
             (
@@ -29,7 +29,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // A device option added in this version. Earlier versions stored a peer's row under any name,
     // so a row with this name can come from a peer: it starts empty.
     {
-        version: 246,
+        version: 247,
         sql: /*sql*/`
             DELETE FROM options WHERE name = 'notificationsSilent';
             DELETE FROM entity_changes WHERE entityName = 'options'
@@ -39,7 +39,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // The tables of notifications: four that sync and the local one of deliveries. The statements
     // are those of schema.sql.
     {
-        version: 245,
+        version: 246,
         sql: /*sql*/`
             CREATE TABLE IF NOT EXISTS "notifications"
             (
@@ -115,13 +115,13 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // Sessions carry the kind of login that made them, and one without a kind passes no route,
     // so every user logs in again instead of seeing refused requests.
     {
-        version: 244,
+        version: 245,
         sql: /*sql*/`DELETE FROM sessions;`
     },
     // Device options added in this version. Earlier versions stored a peer's row under any name,
     // so a row with one of these names can come from a peer: they start empty.
     {
-        version: 243,
+        version: 244,
         sql: /*sql*/`
             DELETE FROM options WHERE name IN ('secondFactorState', 'totpWrongCodeCount',
                 'signInAttemptRecord', 'startupRepairRecord', 'clockAheadMarks');
