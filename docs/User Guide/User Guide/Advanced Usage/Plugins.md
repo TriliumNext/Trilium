@@ -1,0 +1,67 @@
+# Plugins
+A plugin is a package of code written by a third party that extends Trilium. At the moment a plugin can add new note types, each with its own editor or viewer.
+
+> [!IMPORTANT]
+> Plugins are experimental and disabled by default.
+> 
+> *   **The plugin API is unstable.** It can change in any release without notice, so a plugin written for one version of Trilium might stop working in the next.
+> *   **Plugins run isolated from your notes**, but the isolation is new. See [Security](#security) before enabling them.
+
+## Enabling plugins
+
+Plugins are enabled through the configuration of the instance, not from the application:
+
+1.  Open the `config.ini` file in the <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>.
+2.  In the `[Security]` section, set `pluginsEnabled=true`. Add the section if the file does not have it.
+3.  Restart Trilium.
+
+Alternatively, set the `TRILIUM_SECURITY_PLUGINS_ENABLED` environment variable to `true`. See <a class="reference-link" href="Configuration%20(config.ini%20or%20environment%20variables).md">Configuration (config.ini or environment variables)</a> for how the two interact.
+
+The setting applies to the server and to the desktop application. Plugins cannot be enabled in the mobile application or in the version of Trilium that runs entirely in the browser.
+
+### What a disabled instance does
+
+While plugins are disabled:
+
+*   No plugin runs, including the ones that are already installed.
+*   No plugin can be installed.
+*   The note types of plugins are not offered when creating a note.
+*   A note that belongs to a plugin keeps its content, but Trilium shows a message that it cannot be displayed.
+
+Installed plugins are stored in the database and are synchronized with it. A plugin installed on one device is therefore present on every synchronized device, but it only runs on the devices where plugins are enabled.
+
+## Installing a plugin
+
+A plugin is distributed as a `.triliumplugin` file. There is no screen to install one from yet; a plugin is installed by sending the file to the `POST /etapi/plugins` endpoint of the <a class="reference-link" href="ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. Installing a plugin that is already installed replaces it.
+
+Reload the application afterwards for the plugin to load.
+
+## Security
+
+Every plugin runs in a sandbox: an isolated frame that is separate from the rest of the application. A plugin can:
+
+*   read and change the note that it displays (its title and its content), and save a picture of it;
+*   read the additional files that come with it, such as the sounds of an instrument;
+*   ask to download the additional files that it declares, which Trilium asks you to confirm;
+*   keep settings of its own;
+*   play sound once you have clicked somewhere in Trilium.
+
+It cannot read any other note, use the session of the logged-in user or reach any server on the internet. The files that a plugin downloads, such as an editor that it embeds, are isolated in the same way.
+
+Two parts of a plugin receive even less:
+
+*   The part that colors the source of a note in the code editor receives the text to color and nothing else: it does not know which note the text belongs to.
+*   The part that prepares a note for printing receives the content of the note and returns a page, from which Trilium removes anything that could run or that would be loaded from a server before printing it.
+
+A plugin that does not provide a note type has nothing to run.
+
+> [!WARNING]
+> Because plugins synchronize, enabling plugins on a device runs every plugin that any other synchronized device has installed.
+
+Plugins do not run in <a class="reference-link" href="Safe%20mode.md">Safe mode</a>, which is the way to start Trilium if a plugin prevents the application from working.
+
+The sandbox has been tested in Chromium-based browsers only so far, which is one of the reasons plugins remain disabled by default.
+
+## Developing plugins
+
+Plugins are built with the plugin SDK, which is part of the Trilium repository (`packages/plugin-sdk`) and is not published as a separate package yet. Given that the API is unstable, writing plugins meant for other people to use is not recommended at this stage.

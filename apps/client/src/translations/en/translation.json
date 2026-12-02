@@ -1668,7 +1668,8 @@
   "split_editor": {
     "render_error": "Unable to render the preview",
     "show_details": "Show details",
-    "last_valid_render": "Showing last valid render"
+    "last_valid_render": "Showing last valid render",
+    "samples": "Samples:"
   },
   "icon_pack": {
     "preview_title": "Icon pack preview",
@@ -2711,6 +2712,7 @@
     "edit-note": "Edit note"
   },
   "note_types": {
+    "plugin": "Plugin note",
     "text": "Text",
     "code": "Code",
     "markdown": "Markdown",
@@ -4475,7 +4477,7 @@
     "color_light_blue": "Light blue",
     "color_custom": "Custom color...",
     "page_counter": "{{current}} / {{total}}",
-    "pan": "Pan",
+    "pan": "Hand (panning tool)",
     "select": "Select",
     "insert": "Insert",
     "insert_image": "Image...",
@@ -6149,5 +6151,13 @@
     "fps": "{{fps}} frames per second",
     "slowest_frame": "Slowest frame: {{time}} ms",
     "surface": "Surface: {{width}}×{{height}} at {{ratio}}×"
+  },
+  "plugins": {
+    "note-type-error": "The plugin for \"{{mime}}\" failed to display this note.\n{{message}}",
+    "frame-left": "The plugin tried to open another page in its place, so it was stopped."
+  },
+  "unsupported_note": {
+    "missing-plugin": "This note was created with a plugin, and none of the installed plugins can display it.\nIts MIME type is \"{{mime}}\".",
+    "unknown-type": "This version of Trilium cannot display notes of type \"{{type}}\"."
   }
 }

@@ -38,7 +38,7 @@ export async function notePathMenuItem<T>(
     const { default: tree, NOTE_PATH_TITLE_SEPARATOR } = await import("../services/tree");
     const titles = await tree.getNotePathTitleComponents(notePath);
     const title = titles.pop() ?? "";
-    const noteId = notePath.split("/").at(-1) ?? "";
+    const noteId = notePath.slice(notePath.lastIndexOf("/") + 1);
 
     return {
         title: escapeHtml(title),

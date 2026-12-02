@@ -43,6 +43,8 @@ const SHARE_NOTE_VIEWS: Partial<Record<string, () => Promise<SharedView>>> = {
     image: async () => ImageView,
     canvas: async () => ImageView,
     mindMap: async () => ImageView,
+    // The picture that the plugin of the note saved of it. The plugin itself does not run here.
+    plugin: async () => ImageView,
     // Loads the library ahead of the view, which draws with it.
     mermaid: () => import("mermaid").then(() => MermaidView),
     noteMap: async () => {

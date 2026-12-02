@@ -339,7 +339,7 @@ class FrocaImpl implements Froca {
                 })
                 .finally(() => {
                     for (const queuedNoteId of queued) {
-                        if (this.#noteLoads.get(queuedNoteId) === load) this.#noteLoads.delete(queuedNoteId);
+                        this.#noteLoads.delete(queuedNoteId);
                     }
                 });
             this.#queuedLoad = load;

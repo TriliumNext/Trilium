@@ -61,11 +61,15 @@ describe("scopeRenderNoteCss", () => {
             .toBe(`${OPEN} a::after { content: "}" } .b { color: red } }`);
         expect(scope("/* } */ body { color: red }")).toBe(`${OPEN} :scope { color: red } }`);
         expect(scope("body { color: red /* } */ }")).toBe(`${OPEN} :scope { color: red /* } */ } }`);
+        expect(scope("a::after { content: \"\\\"}\" } body { color: red }"))
+            .toBe(`${OPEN} a::after { content: "\\"}" } :scope { color: red } }`);
     });
 
     it("recovers from an unterminated rule rather than dropping the stylesheet", () => {
         expect(scope(".a { color: red")).toBe(`${OPEN} .a { color: red} }`);
         expect(scope("body { color: red } .b {")).toBe(`${OPEN} :scope { color: red } .b {} }`);
+        expect(scope(".a { color: red } /* never closed")).toBe(`${OPEN} .a { color: red } /* never closed; }`);
+        expect(scope(".a { content: \"never closed }")).toBe(`${OPEN} .a { content: "never closed }} }`);
     });
 
     // The regression this exists to prevent: the note's rules must reach its own container and

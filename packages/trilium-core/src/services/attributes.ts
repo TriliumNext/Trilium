@@ -107,8 +107,10 @@ function isAttributeType(type: string): boolean {
     return ATTRIBUTE_TYPES.has(type);
 }
 
+/** Whether the attribute runs code, directly or through `copyChildAttributes()` on the notes created under its owner. */
 function isAttributeDangerous(type: string, name: string): boolean {
-    return BUILTIN_ATTRIBUTES.some((attr) => attr.type === type && attr.name.toLowerCase() === name.trim().toLowerCase() && attr.isDangerous);
+    const effectiveName = name.trim().toLowerCase().replace(/^(child:)+/, "");
+    return BUILTIN_ATTRIBUTES.some((attr) => attr.type === type && attr.name.toLowerCase() === effectiveName && attr.isDangerous);
 }
 
 export default {

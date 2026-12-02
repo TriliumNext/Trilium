@@ -6,6 +6,7 @@ import BAttribute from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import { getContext } from "../services/context.js";
 import { getCrypto } from "../services/encryption/crypto.js";
+import { getLog } from "../services/log.js";
 import noteService from "../services/notes.js";
 import scriptService from "../services/script.js";
 import SearchResult from "../services/search/search_result.js";
@@ -461,6 +462,51 @@ describe("share handlers", () => {
         expect(authorized).not.toContain("include-note-forbidden");
     });
 
+    it("leaves out the ~shareHtml snippets and ~shareTemplate the request cannot read", () => {
+        vi.spyOn(getShareProvider(), "isScriptingEnabled").mockReturnValue(true);
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+        const html = { type: "code", mime: "text/html" };
+        const ejs = { type: "code", mime: "application/x-ejs" };
+        const locked = { "#shareCredentials": "root:hunter2" };
+        buildShareTree([
+            { "id": "snippetHost", "content": "<p>host</p>", "~shareHtml": "lockedSnippet" },
+            { ...html, ...locked, id: "lockedSnippet", content: "<meta name=snippet-secret>" },
+            { "id": "protectedHost", "content": "<p>host</p>", "~shareHtml": "protectedSnippet" },
+            { ...html, id: "protectedSnippet", content: "ciphertext", isProtected: true },
+            { "id": "templateHost", "content": "<p>host</p>", "~shareTemplate": "lockedTemplate" },
+            { ...ejs, ...locked, id: "lockedTemplate", content: "<main>template secret</main>" },
+            { "id": "partHost", "content": "<p>host</p>", "~shareTemplate": "partTemplate" },
+            {
+                ...ejs,
+                id: "partTemplate",
+                content: `<main><%- include("part") %></main>`,
+                children: [ { ...ejs, ...locked, title: "part", content: "<i>part secret</i>" } ]
+            }
+        ]);
+        const page = (shareId: string, authorization?: string) => String(request(
+            "/share/:shareId",
+            { params: { shareId }, headers: authorization ? { authorization } : {} }
+        ).body);
+        const authorization = `Basic ${encodeBase64("root:hunter2")}`;
+
+        expect(page("snippetHost")).not.toContain("snippet-secret");
+        expect(page("snippetHost", authorization)).toContain("snippet-secret");
+        expect(page("protectedHost")).not.toContain("ciphertext");
+
+        for (const [ shareId, secret, authorized ] of [
+            [ "templateHost", "template secret", "<main>template secret</main>" ],
+            [ "partHost", "part secret", "<main><i>part secret</i></main>" ]
+        ]) {
+            const anonymous = page(shareId);
+            expect(anonymous).not.toContain(secret);
+            expect(anonymous).toContain("<p>host</p>");
+            expect(page(shareId, authorization)).toBe(authorized);
+        }
+        expect(logError.mock.calls.map(([ message ]) => String(message))).toStrictEqual([
+            expect.stringContaining("Unable to read child note: part.")
+        ]);
+    });
+
     it("refuses credentials that are not Basic or that the decoder rejects", () => {
         buildShareTree([
             { "id": "lockedNote", "content": "<p>classified</p>", "#shareCredentials": "root:hunter2" }
@@ -508,6 +554,15 @@ describe("share handlers", () => {
                 ]
             },
             {
+                id: "pluginNote",
+                type: "plugin",
+                mime: "text/vnd.abc",
+                content: "X:1",
+                attachments: [
+                    { id: "pluginExport", title: NOTE_TYPE_IMAGE_ATTACHMENTS.plugin, mime: "image/svg+xml" }
+                ]
+            },
+            {
                 id: "binaryExport",
                 type: "canvas",
                 mime: "application/json",
@@ -518,6 +573,7 @@ describe("share handlers", () => {
         stubAttachmentContent("canvasExport", `<svg id="export" onload="alert(1)"/>`);
         stubAttachmentContent("binaryAttachment", encodeUtf8("<svg id=\"binary\"/>"));
         stubAttachmentContent("handwritingExport", `<svg id="ink"/>`);
+        stubAttachmentContent("pluginExport", `<svg id="sheet"/>`);
         const image = (noteId: string) => request("/share/api/images/:noteId/:filename", {
             params: { noteId, filename: "x.svg" }
         });
@@ -536,6 +592,7 @@ describe("share handlers", () => {
         expect(image("binaryExport").body).toBe(`<svg id="fallback"/>`);
         expect(image("mindMapNote").body).toBe("<svg/>");
         expect(image("handwritingNote").body).toBe(`<svg id="ink"/>`);
+        expect(image("pluginNote").body).toBe(`<svg id="sheet"/>`);
 
         for (const content of [ "", "5", "{}", "{\"svg\":1}", "{\"svg\":\"\"}" ]) {
             const legacyNote = shaca.getNote("mindMapNote");

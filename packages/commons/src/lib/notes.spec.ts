@@ -19,6 +19,7 @@ function buildArgs(overrides: {
     workspaceIconClass?: string | undefined;
     isFolder?: () => boolean;
     getLabelValue?: (name: string) => string | null;
+    pluginIcon?: string;
 }) {
     return {
         noteId: "abc123",
@@ -93,6 +94,14 @@ describe("getNoteIcon", () => {
     it("returns the explicit iconClass when provided", () => {
         const icon = getNoteIcon(buildArgs({ iconClass: "bx bx-custom", workspaceIconClass: "bx bx-ws" }));
         expect(icon).toBe("bx bx-custom");
+    });
+
+    it("gives a plugin note the icon of its plugin, after the note's own icon and before the type's", () => {
+        const pluginNote = { type: "plugin" as const, mime: "text/vnd.abc" };
+        expect(getNoteIcon(buildArgs({ ...pluginNote, pluginIcon: "bx bx-music" }))).toBe("bx bx-music");
+        expect(getNoteIcon(buildArgs({ ...pluginNote, pluginIcon: "bx bx-music", iconClass: "bx bx-custom" }))).toBe("bx bx-custom");
+        expect(getNoteIcon(buildArgs(pluginNote))).toBe("bx bx-extension");
+        expect(getNoteIcon(buildArgs({ type: "mermaid", pluginIcon: "bx bx-music" }))).toBe("bx bx-selection");
     });
 
     it("returns the workspaceIconClass when no iconClass is provided", () => {

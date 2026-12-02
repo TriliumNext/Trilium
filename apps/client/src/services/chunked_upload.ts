@@ -107,9 +107,9 @@ export async function uploadInChunks<T>(options: ChunkedUploadOptions): Promise<
     const totalBytes = blob.size;
     const startedAt = Date.now();
     let sentBytes = 0;
-    let reconnecting = false;
     /** Time already waited out, kept out of the rate: see {@link activeMs}. */
     let stalledMs = 0;
+    /** When the current wait for a connection began, or `null` while the upload is not waiting. */
     let waitingSince: number | null = null;
 
     report();
@@ -187,14 +187,13 @@ export async function uploadInChunks<T>(options: ChunkedUploadOptions): Promise<
 
     /** Notes the connection going and coming back, so the caller can say which it is. */
     function whileWaiting(waiting: boolean) {
-        if (reconnecting === waiting) {
+        if ((waitingSince !== null) === waiting) {
             return;
         }
 
-        reconnecting = waiting;
-        if (waiting) {
+        if (waitingSince === null) {
             waitingSince = Date.now();
-        } else if (waitingSince !== null) {
+        } else {
             stalledMs += Date.now() - waitingSince;
             waitingSince = null;
         }
@@ -225,7 +224,7 @@ export async function uploadInChunks<T>(options: ChunkedUploadOptions): Promise<
             fraction: totalBytes > 0 ? sentBytes / totalBytes : 0,
             bytesPerSecond,
             etaMs: bytesPerSecond > 0 ? ((totalBytes - sentBytes) / bytesPerSecond) * 1000 : null,
-            reconnecting
+            reconnecting: waitingSince !== null
         });
     }
 }

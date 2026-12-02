@@ -163,8 +163,9 @@ que impide migrar directamente.
 
 ## 💬 Únase a la conversación
 
-Puede unirse a nuestras conversaciones oficiales. Nos interesa mucho conocer sus
-funciones favoritas, sugerencias o posibles incidencias.
+Le invitamos a unirse a nuestras conversaciones oficiales. ¡Nos encantaría
+conocer las funciones que le gustaría ver, sus sugerencias o los problemas que
+encuentre!
 
 - [Matrix](https://matrix.to/#/#triliumnext:matrix.org) (Para discusiones
   síncronas.)

@@ -179,6 +179,8 @@ export interface TriliumConfig {
          * config.ini. Consumed by host.ts; has no effect on server builds.
          */
         allowLanAccess: boolean;
+        /** Whether installed plugins run and plugin packages can be installed (default: false) */
+        pluginsEnabled: boolean;
     };
 }
 
@@ -601,6 +603,13 @@ const configMapping = {
             iniGetter: () => getIniSection("Security")?.allowLanAccess,
             defaultValue: false,
             transformer: transformBoolean
+        },
+        pluginsEnabled: {
+            standardEnvVar: 'TRILIUM_SECURITY_PLUGINS_ENABLED',
+            aliasEnvVars: ['TRILIUM_SECURITY_PLUGINSENABLED'],
+            iniGetter: () => getIniSection("Security")?.pluginsEnabled,
+            defaultValue: false,
+            transformer: transformBoolean
         }
     }
 };
@@ -668,7 +677,8 @@ const config: TriliumConfig = {
     Security: {
         backendScriptingEnabled: getConfigValue(configMapping.Security.backendScriptingEnabled),
         sqlConsoleEnabled: getConfigValue(configMapping.Security.sqlConsoleEnabled),
-        allowLanAccess: getConfigValue(configMapping.Security.allowLanAccess)
+        allowLanAccess: getConfigValue(configMapping.Security.allowLanAccess),
+        pluginsEnabled: getConfigValue(configMapping.Security.pluginsEnabled)
     }
 };
 

@@ -66,7 +66,7 @@
         "mermaid_description": "Cruthaigh léaráidí ar nós cairteacha sreafa, léaráidí ranga agus seicheamhacha, cairteacha Gantt agus go leor eile, ag baint úsáide as comhréir Mermaid.",
         "mindmap_title": "Léarscáil intinne",
         "mindmap_description": "Eagraigh do chuid smaointe go hamhairc nó déan smaointeoireacht.",
-        "subtitle": "Ní oireann gach rud go néata i mír. Cuireann Trilium réimse cineálacha nótaí ar fáil, ó théacs saibhir agus cód go scarbhileoga, léaráidí agus léarscáileanna intinne, ionas gur féidir leat gach smaoineamh a ghabháil san fhoirm is fearr a oireann dó agus iad a mheascadh go saor ar fud do chrainn.",
+        "subtitle": "Ní oireann gach rud go néata i mír amháin. Cuireann Trilium réimse cineálacha nótaí ar fáil, ó théacs saibhir agus cód go scarbhileoga, léaráidí, léarscáileanna intinne agus lámhscríbhneoireacht, ionas gur féidir leat gach smaoineamh a ghabháil san fhoirm is fearr a oireann dó agus iad a mheascadh go saor ar fud do chrainn.",
         "others_label": "Agus níos mó",
         "notemap_title": "Léarscáil nótaí",
         "relationmap_title": "Léarscáil chaidrimh",
@@ -76,7 +76,9 @@
         "markdown_title": "Markdown",
         "markdown_description": "An fearr leat téacs simplí? Scríobh do nótaí go díreach i Markdown, rud a fhágann go bhfuil siad iniompartha agus éasca le leaganacha a athrú, agus táblaí, bloic chóid agus formáidiú saibhir á rindreáil i réamhamharc taobh le taobh.",
         "spreadsheet_title": "Scarbhileog",
-        "spreadsheet_description": "Scarbhileog lánfheistithe le haghaidh sonraí táblacha, le foirmlí, formáidiú coinníollach, bailíochtú sonraí, sórtáil agus scagadh. Iompórtáil agus easpórtáil comhaid Excel (.xlsx) agus CSV."
+        "spreadsheet_description": "Scarbhileog lánfheistithe le haghaidh sonraí táblacha, le foirmlí, formáidiú coinníollach, bailíochtú sonraí, sórtáil agus scagadh. Iompórtáil agus easpórtáil comhaid Excel (.xlsx) agus CSV.",
+        "handwriting_title": "Lámhscríbhneoireacht",
+        "handwriting_description": "Scríobh de láimh le peann nó le stíleas ar pháipéar atá líniithe, greilleach nó poncaithe, nó ar chanbhás gan teorainneacha; bain úsáid as dúch a fhreagraíonn do bhrú, as peann aibhsithe, agus as cruthanna a dhíríonn iad féin go huathoibríoch. Scríobh ar leathanaigh chomhaid PDF, agus iompórtáil leathanaigh ó OneNote, RNote agus Xournal++."
     },
     "collections": {
         "title": "Féach ar do nótaí ó gach uillinn",

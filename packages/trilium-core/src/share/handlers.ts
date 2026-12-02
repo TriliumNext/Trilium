@@ -80,7 +80,8 @@ export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareR
     try {
         shacaLoader.ensureLoad();
 
-        return route.handle(req);
+        const canRead = (note: SNote) => hasCredentialAccess(note, req);
+        return shaca.withContentReader(canRead, () => route.handle(req));
     } catch (e: unknown) {
         if (e instanceof ShareReplyError) {
             return e.reply;
@@ -350,6 +351,8 @@ function getImage(req: ShareRequest): ShareReply {
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mermaid);
         case "mindMap":
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+        case "plugin":
+            return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
         default:
             return jsonReply(400, { message: "Requested note is not a shareable image" });
     }

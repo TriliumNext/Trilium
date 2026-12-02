@@ -1,6 +1,74 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { splitMenuItem, submenuItem } from "./context_menu_utils";
+const mocks = vi.hoisted(() => ({
+    setArchivedOnNotes: vi.fn(async () => {}),
+    getNotePathTitleComponents: vi.fn(async (): Promise<string[]> => [])
+}));
+
+vi.mock("../services/note_set", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../services/note_set")>(),
+    setArchivedOnNotes: mocks.setArchivedOnNotes
+}));
+vi.mock("../services/tree", () => ({
+    default: { getNotePathTitleComponents: mocks.getNotePathTitleComponents },
+    NOTE_PATH_TITLE_SEPARATOR: " › "
+}));
+
+import { buildNote } from "../test/easy-froca";
+import type { MenuCommandItem } from "./context_menu";
+import {
+    getArchiveMenuItems, notePathMenuItem, splitMenuItem, submenuItem
+} from "./context_menu_utils";
+
+describe("getArchiveMenuItems", () => {
+    it("archives or unarchives notes that agree, and offers nothing where they differ", () => {
+        const archived = buildNote({ title: "Archived", "#archived": "" });
+        const active = buildNote({ title: "Active" });
+
+        const [ archive ] = getArchiveMenuItems([ active ]) as MenuCommandItem<never>[];
+        expect(archive.uiIcon).toBe("bx bx-archive");
+        archive.handler?.({} as never, {} as never);
+        expect(mocks.setArchivedOnNotes).toHaveBeenLastCalledWith([ active ], true);
+
+        const [ unarchive ] = getArchiveMenuItems([ archived ]) as MenuCommandItem<never>[];
+        expect(unarchive.uiIcon).toBe("bx bx-archive-out");
+        unarchive.handler?.({} as never, {} as never);
+        expect(mocks.setArchivedOnNotes).toHaveBeenLastCalledWith([ archived ], false);
+
+        expect(getArchiveMenuItems([ archived, active ])).toEqual([]);
+    });
+});
+
+describe("notePathMenuItem", () => {
+    it("shows the note's icon and escaped title, with its ancestors as trailing text", async () => {
+        const note = buildNote({ id: "pathChild", title: "Child", "#iconClass": "bx bx-star" });
+        mocks.getNotePathTitleComponents.mockResolvedValueOnce([ "Root", "Parent", "<b>Child" ]);
+        const handler = vi.fn();
+
+        const row = await notePathMenuItem("root/parent/pathChild", handler);
+
+        expect(mocks.getNotePathTitleComponents).toHaveBeenCalledWith("root/parent/pathChild");
+        expect(row).toEqual({
+            title: "&lt;b&gt;Child",
+            trailingText: "Root › Parent",
+            uiIcon: note.getIcon(),
+            handler
+        });
+        expect(row.uiIcon).toContain("bx-star");
+    });
+
+    it("leaves the icon and trailing text out for an uncached note without ancestors", async () => {
+        mocks.getNotePathTitleComponents.mockResolvedValueOnce([]);
+        const handler = vi.fn();
+
+        expect(await notePathMenuItem("missingNote", handler)).toEqual({
+            title: "",
+            trailingText: undefined,
+            uiIcon: undefined,
+            handler
+        });
+    });
+});
 
 describe("submenuItem", () => {
     it("opens its items, and is enabled while any of their commands is", () => {

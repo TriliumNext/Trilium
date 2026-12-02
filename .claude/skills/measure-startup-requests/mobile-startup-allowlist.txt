@@ -39,6 +39,7 @@
 /api/notes/*/blob
 /api/notes/*/metadata
 /api/notifications
+/api/plugins
 /api/recent-notes
 /api/script/startup?mobile=true
 /api/script/widgets
@@ -172,6 +173,7 @@
 /src/services/open.ts
 /src/services/options.ts
 /src/services/pending_renders.ts
+/src/plugins/plugins.ts
 /src/services/protected_session.ts
 /src/services/protected_session_holder.ts
 /src/services/resizer.ts

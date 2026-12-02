@@ -232,6 +232,16 @@ describe("getAttachmentActionGroups", () => {
             await vi.waitFor(() => expect(report).toHaveBeenCalled());
             expect(mocks.server.upload).toHaveBeenLastCalledWith("attachments/att1/file", file);
         }
+
+        // A picker closed without a file uploads nothing.
+        click.mockClear();
+        mocks.server.upload.mockClear();
+        await actionsOf(attachmentOf("file"))["attachments_actions.upload_new_revision"].run();
+        const input = click.mock.instances[0] as unknown as HTMLInputElement;
+        Object.defineProperty(input, "files", { value: { item: () => null } });
+        input.dispatchEvent(new Event("change"));
+        await Promise.resolve();
+        expect(mocks.server.upload).not.toHaveBeenCalled();
     });
 });
 

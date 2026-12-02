@@ -97,7 +97,9 @@ describe("dispatchMessage", () => {
         expect(utilsCtrl.reloadFrontendApp).not.toHaveBeenCalled();
 
         await ws.dispatchMessage({ type: "sync-hash-check-failed", sectors: ["blobs/9"] } as any);
-        expect(toast.showErrorTitleAndMessage).toHaveBeenCalledTimes(1);
+        // An older backend names no sectors.
+        await ws.dispatchMessage({ type: "sync-hash-check-failed" } as any);
+        expect(toast.showErrorTitleAndMessage).toHaveBeenCalledTimes(2);
 
         await ws.dispatchMessage({ type: "consistency-checks-failed" } as any);
         expect(toast.showError).toHaveBeenCalledTimes(1);

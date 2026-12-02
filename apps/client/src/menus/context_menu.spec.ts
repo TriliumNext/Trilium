@@ -1646,6 +1646,19 @@ describe("contextMenu", () => {
             expect(layout.onChange.size).toBe(0);
         });
 
+        it("closes on the system back gesture, and leaves the next one to what lies below", async () => {
+            layout.onMobile = true;
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const { handleSystemBack } = await import("../services/system_back");
+            await contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {} });
+
+            expect(handleSystemBack()).toBe(true);
+            await vi.waitFor(() => expect(menuElement()).toBeNull());
+            expect(contextMenu.isShown).toBe(false);
+            expect(handleSystemBack()).toBe(false);
+        });
+
         it("opens at the pointer instead when the caller asks", async () => {
             layout.onMobile = true;
             buildPage();

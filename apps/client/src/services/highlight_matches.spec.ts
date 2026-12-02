@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { highlightedRanges } from "../test/highlights";
-import { stubBox } from "../test/layout_stubs";
-import { findTermRanges, getMatchText, WindowedHighlight } from "./highlight_matches";
+import { resetLayoutRecords, scrollCalls, stubBox } from "../test/layout_stubs";
+import {
+    addHighlights, findRegExpRanges, findTermRanges, getMatchText, HIGHLIGHT_ROOT_ATTRIBUTE, removeHighlights,
+    scrollRangeIntoView, scrollRectIntoView, WindowedHighlight
+} from "./highlight_matches";
 
 const JOINED = { joinTextNodes: true };
 const JOINED_WITHOUT_MATH = { joinTextNodes: true, exclude: [ ".math-tex" ] };
@@ -70,6 +73,99 @@ describe("findTermRanges with joinTextNodes", () => {
 
         expect(findTermRanges(root, [ "ab" ], { ...JOINED, limit: 2 })).toHaveLength(2);
     });
+
+    it("adds a space only between words at a break, and skips empty text and comments", () => {
+        const root = createRoot("a <br>b<br> c<!-- note --><i></i>d");
+        root.append(document.createTextNode(""), "e");
+
+        expect(getMatchText(root)).toBe("a b cde");
+        expect(findTermRanges(root, [ "cde" ], JOINED).map((range) => range.toString())).toEqual([ "cde" ]);
+    });
+
+    it("starts a match on an added space at the next text node, and drops one that covers only that space", () => {
+        const root = createRoot("a<br>b");
+
+        expect(findRegExpRanges(root, /\s/, JOINED)).toEqual([]);
+        const [ range ] = findRegExpRanges(root, /\sb/g, JOINED);
+        expect(range.toString()).toBe("b");
+        expect(range.startOffset).toBe(0);
+    });
+
+    it("folds a combining mark into the character before it", () => {
+        const root = createRoot("\u0301x e\u0301x");
+
+        expect(findTermRanges(root, [ "ex" ], JOINED).map((range) => range.toString())).toEqual([ "e\u0301x" ]);
+        expect(findTermRanges(root, [ "x" ]).map((range) => range.toString())).toEqual([ "x", "x" ]);
+    });
+});
+
+describe("findRegExpRanges and findTermRanges", () => {
+    it("finds every non-empty match of a pattern, global or not, up to the limit", () => {
+        const root = createRoot("ab <b>ab</b> ab");
+
+        expect(findRegExpRanges(root, /ab/)).toHaveLength(3);
+        expect(findRegExpRanges(root, /ab/g, { limit: 2 })).toHaveLength(2);
+        expect(findRegExpRanges(root, /x*/)).toEqual([]);
+        expect(root.hasAttribute(HIGHLIGHT_ROOT_ATTRIBUTE)).toBe(true);
+    });
+
+    it("finds nothing inside an excluded element, nor for blank terms", () => {
+        const root = createRoot("match <span class=\"skip\">match</span><script>match</script>");
+
+        expect(findTermRanges(root, [ "match" ], { exclude: [ ".skip" ] })).toHaveLength(1);
+        expect(findTermRanges(root, [ " ", "" ])).toEqual([]);
+    });
+});
+
+describe("addHighlights / removeHighlights", () => {
+    it("adds to and removes from a named highlight at its priority", () => {
+        const [ first, second ] = findTermRanges(createRoot("a a"), [ "a" ]);
+        removeHighlights("find-result-selected", [ first ]);
+
+        addHighlights("find-result-selected", [ first, second ]);
+        expect(CSS.highlights.get("find-result-selected")?.priority).toBe(2);
+        removeHighlights("find-result-selected", [ first ]);
+        expect([ ...CSS.highlights.get("find-result-selected") ?? [] ]).toEqual([ second ]);
+    });
+
+    it("draws nothing where the browser has no highlights", () => {
+        const ranges = findTermRanges(createRoot("a"), [ "a" ]);
+        vi.stubGlobal("Highlight", undefined);
+
+        addHighlights("search-match", ranges);
+        removeHighlights("search-match", ranges);
+        expect(CSS.highlights.has("search-match")).toBe(false);
+    });
+});
+
+describe("scrollRangeIntoView", () => {
+    afterEach(() => resetLayoutRecords());
+
+    it("centres the range in each scrolling ancestor, skipping those that do not scroll", () => {
+        const outer = createRoot("");
+        outer.style.overflowX = "scroll";
+        stubBox(outer, { top: 0, height: 400, width: 200 });
+        Object.defineProperty(outer, "scrollWidth", { value: 1000 });
+        const middle = outer.appendChild(document.createElement("div"));
+        middle.style.overflowY = "auto";
+        stubBox(middle, { top: 0, height: 100 });
+        const inner = middle.appendChild(document.createElement("div"));
+        inner.style.overflowY = "auto";
+        stubBox(inner, { top: 100, height: 200, scrollHeight: 800 });
+        inner.innerHTML = "<p>match</p>";
+        const [ range ] = findTermRanges(inner, [ "match" ]);
+        range.getBoundingClientRect = () => new DOMRect(10, 500, 20, 10);
+
+        scrollRangeIntoView(range, "smooth");
+        expect(scrollCalls).toEqual([
+            { element: inner, method: "scrollBy", options: { left: -30, top: 305, behavior: "smooth" } },
+            { element: outer, method: "scrollBy", options: { left: -80, top: 305, behavior: "smooth" } }
+        ]);
+
+        resetLayoutRecords();
+        scrollRectIntoView(inner, () => new DOMRect(0, 200, 0, 0));
+        expect(scrollCalls.map(({ options }) => options)).toEqual([ { left: -50, top: 0 }, { left: -100, top: 0 } ]);
+    });
 });
 
 describe("getMatchText", () => {
@@ -127,6 +223,16 @@ describe("WindowedHighlight", () => {
         highlight.add([ near, far ].flatMap((block) => findTermRanges(block, [ "match" ])));
         expect(drawnBlocks(root)).toEqual([ edge, far, far, far, far ]);
 
+        // An observer reports a block again, or one it holds no ranges for.
+        const stray = document.createElement("p");
+        observer.report([
+            { target: far, isIntersecting: true },
+            { target: near, isIntersecting: false },
+            { target: stray, isIntersecting: true },
+            { target: stray, isIntersecting: false }
+        ]);
+        expect(drawnBlocks(root)).toEqual([ edge, far, far, far, far ]);
+
         highlight.clear();
         expect(drawnBlocks(root)).toEqual([]);
         expect(observer.disconnect).toHaveBeenCalled();
@@ -143,6 +249,30 @@ describe("WindowedHighlight", () => {
         new WindowedHighlight("find-result", root).add(findTermRanges(root, [ "match" ]));
 
         expect(drawnBlocks(root)).toHaveLength(2);
+    });
+
+    it("draws against the viewport without a scroller, and groups ranges by their block under the root", () => {
+        const observers = stubIntersectionObserver();
+        vi.stubGlobal("innerHeight", 500);
+        const container = createRoot("<p>match <span>in</span></p>");
+        const root = container.querySelector("span");
+        if (!root) throw new Error("no root");
+        stubBox(root, { top: 900, height: 20 });
+        const element = document.createElement("div");
+        const fragment = document.createDocumentFragment();
+        fragment.append("loose");
+        const elementRange = document.createRange();
+        elementRange.setStart(element, 0);
+        const looseRange = document.createRange();
+        looseRange.setStart(fragment.firstChild ?? fragment, 0);
+        const highlight = new WindowedHighlight("find-result", root);
+
+        highlight.add([ ...findTermRanges(root, [ "in" ]), elementRange, looseRange ]);
+        expect(observers[0].options).toEqual({ root: null, rootMargin: "100% 0px" });
+        // The paragraph lies outside the root, so the range groups under its own element.
+        expect(observers[0].observed).toEqual([ root, element ]);
+        expect(drawnBlocks(container)).toEqual([ container.querySelector("p") ]);
+        highlight.clear();
     });
 });
 

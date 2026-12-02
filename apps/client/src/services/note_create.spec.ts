@@ -311,6 +311,14 @@ describe("createTemplateNote", () => {
         });
         expect(result).toBe(childNote);
     });
+
+    it("returns undefined and opens nothing when the note does not reach froca", async () => {
+        const getNote = vi.spyOn(froca, "getNote").mockResolvedValueOnce(null);
+
+        expect(await noteCreateService.createTemplateNote("board1", "New card template")).toBeUndefined();
+        expect(triggerCommand).not.toHaveBeenCalled();
+        getNote.mockRestore();
+    });
 });
 
 describe("createNoteWithTypePrompt", () => {
@@ -456,6 +464,14 @@ describe("chooseNoteType", () => {
                 .resolves.toEqual({ success: true, noteType: "text" });
             await expect(choose({ success: true, noteType: "text", templateNoteId: "plain-tpl" }))
                 .resolves.not.toHaveProperty("notePath", expect.any(String));
+        });
+
+        it("leaves the path unset when the template note cannot be loaded", async () => {
+            const getNote = vi.spyOn(froca, "getNote").mockResolvedValueOnce(null);
+
+            await expect(choose({ success: true, noteType: "text", templateNoteId: "missing-tpl" }))
+                .resolves.toEqual({ success: true, noteType: "text", templateNoteId: "missing-tpl" });
+            getNote.mockRestore();
         });
 
         it("creates the note in the first default parent and clones it into the others through createNoteWithTypePrompt", async () => {

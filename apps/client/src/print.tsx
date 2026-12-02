@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+
 import Component from "./components/component";
 import FNote from "./entities/fnote";
 import content_renderer from "./services/content_renderer";
@@ -123,15 +124,18 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
                     await import("@triliumnext/ckeditor5/src/theme/multicolumn.css");
                     await import("@triliumnext/ckeditor5/src/theme/aside.css");
                 }
-                // Printing preserves full embed nesting (see expandNestedEmbeds). The print page has
-                // no component tree, so a JSX render note mounts under a bare root `Component`.
-                const { $renderedContent } = await content_renderer.getRenderedContent(note, {
-                    noChildrenList: true,
-                    expandNestedEmbeds: true,
-                    mediaEnvironment: "native",
-                    parentComponent: new Component()
-                });
-                container.replaceChildren(...$renderedContent);
+                // A plugin can draw its note for paper itself. Otherwise the note prints as its preview.
+                if (!(note.type === "plugin" && await printPluginNote(note, container))) {
+                    // Printing preserves full embed nesting (see expandNestedEmbeds). The print page has
+                    // no component tree, so a JSX render note mounts under a bare root `Component`.
+                    const { $renderedContent } = await content_renderer.getRenderedContent(note, {
+                        noChildrenList: true,
+                        expandNestedEmbeds: true,
+                        mediaEnvironment: "native",
+                        parentComponent: new Component()
+                    });
+                    container.replaceChildren(...$renderedContent);
+                }
 
                 // Note types rendered as a mounted component (an AI chat) start their transform
                 // passes — mermaid, syntax highlighting, embedded notes — in a layout effect that
@@ -184,6 +188,23 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
         <h1>{note.title}</h1>
         <main ref={containerRef} />
     </>;
+}
+
+/**
+ * Fills `element` with what the `print` script of the note's plugin makes of the note, for paper
+ * as wide as `element`. The script runs in a sandboxed frame, and its HTML is sanitized before it
+ * is placed here. The plugin code is imported on demand, as only a plugin note needs it.
+ *
+ * @returns `false` when the note type names no such script, and nothing is drawn.
+ */
+async function printPluginNote(note: FNote, element: HTMLElement) {
+    const { printPluginNote: print } = await import("./plugins/plugin_print");
+    const content = (await note.getBlob())?.content ?? "";
+    const html = await print(note.mime, content, element.clientWidth);
+    if (html === undefined) return false;
+
+    element.innerHTML = html;
+    return true;
 }
 
 export function CollectionRenderer({ note, onReady, onProgressChanged }: RendererProps) {

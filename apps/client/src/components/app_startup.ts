@@ -6,6 +6,7 @@ import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
 import { setupLinkHandlers } from "../services/link.js";
 import notificationStore from "../services/notifications.js";
+import { whenPluginsListed } from "../plugins/plugins.js";
 import toastService from "../services/toast.js";
 import utils from "../services/utils.js";
 import { preloadCommonNoteTypes } from "../widgets/note_types.js";
@@ -39,7 +40,7 @@ export async function startAppAroundLayout(root: HTMLElement) {
     setupLinkHandlers();
 
     try {
-        await froca.initializedPromise;
+        await Promise.all([ froca.initializedPromise, whenPluginsListed() ]);
         await appContext.tabManager.loadTabs();
     } catch (e) {
         toastService.showPersistent({

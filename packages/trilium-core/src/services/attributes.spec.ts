@@ -76,6 +76,14 @@ describe("attributes service", () => {
             expect(isAttributeDangerous("label", "definitelyNotABuiltin")).toBe(false);
             expect(isAttributeDangerous("bogusType", "run")).toBe(false);
         });
+
+        it("flags a dangerous attribute behind one or more child: prefixes", () => {
+            expect(isAttributeDangerous("label", "child:run")).toBe(true);
+            expect(isAttributeDangerous("label", "child:child:run")).toBe(true);
+            expect(isAttributeDangerous("relation", "child:renderNote")).toBe(true);
+            expect(isAttributeDangerous("label", "child:template")).toBe(false);
+            expect(isAttributeDangerous("label", "child:label:run")).toBe(false);
+        });
     });
 
     describe("createAttribute / createLabel / createRelation (real DB)", () => {

@@ -1,5 +1,5 @@
 import type { ComponentChildren, Ref } from "preact";
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
 import { t } from "../../../services/i18n";
@@ -39,6 +39,24 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
      * @param content the content of the note, in plain text.
      */
     renderSvg(content: string): string | Promise<string>;
+    /**
+     * A picture shown in place of the one that {@link renderSvg} drew, while it is given. It is
+     * what the note looks like for a moment, so it is not saved or exported.
+     */
+    liveSvg?: string;
+    /** Buttons of the note type over the picture, placed before the zoom buttons. */
+    previewControls?: ComponentChildren;
+    /**
+     * Shows the picture as an image, where it is otherwise markup of the page. For a picture that
+     * Trilium did not draw, such as the one of a plugin: nothing in an image runs, and it loads
+     * nothing from elsewhere. Its `currentColor` is then black, unless {@link followsColorScheme}.
+     */
+    pictureAsImage?: boolean;
+    /**
+     * Makes `currentColor` in the picture follow the color scheme of the page that shows the saved
+     * picture as an image, where it is otherwise black. For a picture drawn in `currentColor`.
+     */
+    followsColorScheme?: boolean;
 }
 
 /**
@@ -52,16 +70,25 @@ interface SvgSplitEditorProps extends Omit<SplitEditorProps, "previewContent"> {
  * - Automatically saves the SVG attachment.
  *
  */
-export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, ...props }: SvgSplitEditorProps) {
-    const { svg, error, render, reset } = useSvgRender(renderSvg);
+export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg, liveSvg, previewControls, pictureAsImage, followsColorScheme, ...props }: SvgSplitEditorProps) {
+    const [ displayMode ] = useNoteLabel(note, "displayMode");
+    const readOnly = useEffectiveReadOnly(note, props.noteContext);
+    const mode = resolveDisplayMode(displayMode, readOnly);
+
+    const renderPicture = useCallback(async (content: string) => {
+        const picture = await renderSvg(content);
+        return followsColorScheme ? themeCurrentColor(picture) : picture;
+    }, [ renderSvg, followsColorScheme ]);
+    const { svg, error, render, reset } = useSvgRender(renderPicture);
+    const shownSvg = useMemo(() => {
+        if (liveSvg === undefined) return svg;
+        return followsColorScheme ? themeCurrentColor(liveSvg) : liveSvg;
+    }, [ svg, liveSvg, followsColorScheme ]);
     const zoom = useSvgZoom(note.noteId);
     const [ previewEl, setPreviewEl ] = useState<HTMLDivElement | null>(null);
 
     // Wire the keys in every display mode: without a pointer there is no other way to pan the
     // diagram. Source-only mounts no preview, so it registers no hints for it.
-    const [ displayMode ] = useNoteLabel(note, "displayMode");
-    const readOnly = useEffectiveReadOnly(note, props.noteContext);
-    const mode = resolveDisplayMode(displayMode, readOnly);
     useZoomPanKeyboard(zoom.ref, previewEl);
     useZoomPanWheel(zoom.ref, previewEl);
     useContextualShortcutHints(mode !== "source" ? ZOOM_PAN_HINTS : []);
@@ -146,13 +173,14 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
             onContentChanged={render}
             dataSaved={onSave}
             placeholder={t("mermaid.placeholder")}
-            previewContent={(
+            previewContent={
                 // The transform sits on an ancestor of the diagram, so it survives a re-render of
                 // the same note. Keying it on the note drops it when a different one opens.
-                <SvgPreview key={note.noteId} svg={svg} zoom={zoom} viewportRef={setPreviewEl} />
-            )}
+                <SvgPreview key={note.noteId} svg={shownSvg} zoom={zoom} viewportRef={setPreviewEl} asImage={pictureAsImage} />
+            }
             previewButtons={!!svg && (
                 <SvgZoomControls zoom={zoom}>
+                    {previewControls}
                     {/* At the leading end of the group rather than in the corner opposite, which the
                         render-error card spans the full width of. */}
                     {!isMobile() && <ShortcutHintOverlayButton />}
@@ -162,6 +190,18 @@ export default function SvgSplitEditor({ ntxId, note, attachmentTitle, renderSvg
         />
     );
 }
+
+/**
+ * Adds a style to `svg` that sets its `currentColor` from the color scheme: black, or the light
+ * shade that `DRAWING_DARK_FILTER` of canvas pictures makes of black. `svg:root` matches only
+ * where the SVG is a document of its own, so the style does nothing in the preview pane, where
+ * `currentColor` is the text color of the page already.
+ */
+export function themeCurrentColor(svg: string) {
+    return svg.replace(/<svg\b[^>]*>/, (tag) => (tag.endsWith("/>") ? tag : tag + CURRENT_COLOR_STYLE));
+}
+
+const CURRENT_COLOR_STYLE = "<style>svg:root { color: #000; } @media (prefers-color-scheme: dark) { svg:root { color: #ededed; } }</style>";
 
 /**
  * The SVG that `renderSvg` makes of the content passed to `render()`. While the content fails to
@@ -202,11 +242,13 @@ export function useSvgZoom(resetOn?: unknown) {
 }
 
 /** The SVG in a pan/zoom viewer, which CSS fits to the preview pane at a scale of 1. */
-export function SvgPreview({ svg, zoom, viewportRef }: {
+export function SvgPreview({ svg, zoom, viewportRef, asImage }: {
     svg: string | undefined;
     zoom: SvgZoom;
     /** Receives the focusable viewer, for the keyboard and wheel zoom. */
     viewportRef: Ref<HTMLDivElement>;
+    /** Shows `svg` as an image, so that nothing in it runs in the page. */
+    asImage?: boolean;
 }) {
     return (
         <div
@@ -227,9 +269,31 @@ export function SvgPreview({ svg, zoom, viewportRef }: {
                 onTransform={zoom.onTransform}
             >
                 <TransformComponent wrapperClass="svg-preview-viewport" contentClass="svg-preview-content">
-                    <RawHtmlBlock className="render-container" html={svg} />
+                    {asImage
+                        ? <SvgImage svg={svg} />
+                        : <RawHtmlBlock className="render-container" html={svg} />}
                 </TransformComponent>
             </TransformWrapper>
+        </div>
+    );
+}
+
+/** The SVG as an image, under an address that lasts as long as the picture is shown. */
+function SvgImage({ svg }: { svg: string | undefined }) {
+    const [ url, setUrl ] = useState<string>();
+    useEffect(() => {
+        if (!svg) {
+            setUrl(undefined);
+            return;
+        }
+        const created = URL.createObjectURL(new Blob([ svg ], { type: "image/svg+xml" }));
+        setUrl(created);
+        return () => URL.revokeObjectURL(created);
+    }, [ svg ]);
+
+    return (
+        <div className="render-container">
+            {url && <img src={url} alt="" draggable={false} />}
         </div>
     );
 }

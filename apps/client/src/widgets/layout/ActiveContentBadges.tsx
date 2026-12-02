@@ -132,7 +132,7 @@ const buildTypeMappings = (): Record<ActiveContentInfo["type"], {
     },
     renderNote: {
         title: t("active_content_badges.type_render_note"),
-        icon: "bx bx-extension",
+        icon: "bx bx-detail",
         helpPage: "HcABDtFCkbFN"
     },
     webView: {

@@ -1,14 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-    applyTheme, buildThemeStylesheetRefs, getConfiguredThemeStylesheets, getEffectiveThemeStyle, getThemeStyle,
-    initThemeChangeNotifier, onEffectiveThemeStyleChange, rememberRootBackground, updateColorSchemeClasses
+    applyTheme, applyThemeFromOptions, buildThemeStylesheetRefs, createStylesheetLink, getConfiguredThemeStylesheets,
+    getEffectiveThemeStyle, getThemeStyle, initThemeChangeNotifier, onEffectiveThemeStyleChange, rememberRootBackground,
+    setBackgroundEffectsSuspended, updateColorSchemeClasses, updateThemeCapabilities
 } from "./theme.js";
 
 // theme.ts lazily imports the app context to emit `themeChanged`; mock it so the tests capture the emission
 // without pulling the whole app graph into happy-dom.
 const { triggerEvent } = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
 vi.mock("../components/app_context.js", () => ({ default: { triggerEvent } }));
+
+const { optionsGet, serverGet, syncNativeWindowWithTheme } = vi.hoisted(() => ({
+    optionsGet: vi.fn(),
+    serverGet: vi.fn(),
+    syncNativeWindowWithTheme: vi.fn()
+}));
+vi.mock("./options.js", () => ({ default: { get: optionsGet } }));
+vi.mock("./server.js", () => ({ default: { get: serverGet } }));
+vi.mock("./native_window.js", () => ({ syncNativeWindowWithTheme }));
 
 const STYLESHEETS_PATH = "/assets/stylesheets";
 
@@ -301,6 +311,132 @@ describe("applyTheme", () => {
         expect(document.body.getAttribute("data-theme-id")).toBe("dark");
         expect(win.glob?.theme).toBe("dark");
     });
+
+    it("appends the stylesheets to the head when there is no link to insert them after", () => {
+        document.head.innerHTML = "";
+
+        applyTheme("dark");
+
+        expect(document.head.lastElementChild?.getAttribute("href")).toBe(`${STYLESHEETS_PATH}/theme-dark.css`);
+    });
+
+    it("syncs the Electron window with the theme once its stylesheets have loaded", async () => {
+        const electronWindow = window as unknown as { electronApi?: unknown };
+        electronWindow.electronApi = {};
+        try {
+            applyTheme("dark");
+            expect(syncNativeWindowWithTheme).not.toHaveBeenCalled();
+            fireLoadOnPendingThemeLinks();
+            await vi.waitFor(() => expect(syncNativeWindowWithTheme).toHaveBeenCalledTimes(1));
+        } finally {
+            delete electronWindow.electronApi;
+        }
+    });
+});
+
+describe("applyThemeFromOptions", () => {
+    beforeEach(() => {
+        win.glob = { ...(win.glob ?? {}), assetPath: "/assets" };
+        document.head.innerHTML = "";
+        optionsGet.mockReset();
+        serverGet.mockReset();
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = "";
+    });
+
+    it("applies a built-in theme without asking the server", async () => {
+        optionsGet.mockReturnValue("next-dark");
+
+        await applyThemeFromOptions();
+
+        expect(serverGet).not.toHaveBeenCalled();
+        expect(win.glob?.theme).toBe("next-dark");
+        expect(themeStylesheetHrefs()).toEqual([ `${STYLESHEETS_PATH}/theme-next-dark.css` ]);
+    });
+
+    it("resolves a custom theme to its note and base", async () => {
+        optionsGet.mockReturnValue("mine");
+        serverGet.mockResolvedValue([
+            { val: "other", title: "Other", noteId: "n0", icon: "" },
+            { val: "mine", title: "Mine", noteId: "n1", icon: "", appThemeBase: "next" }
+        ]);
+
+        await applyThemeFromOptions();
+
+        expect(serverGet).toHaveBeenCalledWith("options/user-themes");
+        expect(win.glob?.theme).toBe("mine");
+        expect(win.glob?.customThemeCssUrl).toBe("api/notes/download/n1");
+        expect(win.glob?.themeBase).toBe("next");
+    });
+
+    it("applies a custom theme that no note provides without a stylesheet", async () => {
+        optionsGet.mockReturnValue("gone");
+        serverGet.mockResolvedValue([]);
+
+        await applyThemeFromOptions();
+
+        expect(win.glob?.theme).toBe("gone");
+        expect(win.glob?.customThemeCssUrl).toBeUndefined();
+        expect(themeStylesheetHrefs()).toEqual([]);
+    });
+
+    it("drops a custom theme the user moved away from while it was being looked up", async () => {
+        setTheme("dark");
+        optionsGet.mockReturnValueOnce("mine").mockReturnValue("light");
+        serverGet.mockResolvedValue([ { val: "mine", title: "Mine", noteId: "n1", icon: "" } ]);
+
+        await applyThemeFromOptions();
+
+        expect(win.glob?.theme).toBe("dark");
+        expect(themeStylesheetHrefs()).toEqual([]);
+    });
+});
+
+describe("createStylesheetLink", () => {
+    it("carries the media query and the markers asked for", () => {
+        const base = createStylesheetLink({ href: "a.css", media: "print" }, { base: true });
+        expect(base.getAttribute("href")).toBe("a.css");
+        expect(base.media).toBe("print");
+        expect(base.getAttribute("data-theme-base")).toBe("true");
+        expect(base.hasAttribute("data-theme-stylesheet")).toBe(false);
+
+        const plain = createStylesheetLink({ href: "b.css" });
+        expect(plain.getAttribute("media")).toBeNull();
+        expect(plain.hasAttribute("data-theme-base")).toBe(false);
+        expect(plain.hasAttribute("data-theme-stylesheet")).toBe(false);
+    });
+});
+
+describe("background effects", () => {
+    afterEach(() => {
+        setBackgroundEffectsSuspended(false);
+        document.body.classList.remove("theme-supports-background-effects");
+    });
+
+    it("follows the theme's --allow-background-effects unless suspended", () => {
+        stubComputedStyle({ "--allow-background-effects": "true" });
+        const hasEffects = () => document.body.classList.contains("theme-supports-background-effects");
+
+        updateThemeCapabilities();
+        expect(hasEffects()).toBe(true);
+
+        setBackgroundEffectsSuspended(true);
+        expect(hasEffects()).toBe(false);
+
+        // Suspending again changes nothing, so a class set meanwhile is left alone.
+        document.body.classList.add("theme-supports-background-effects");
+        setBackgroundEffectsSuspended(true);
+        expect(hasEffects()).toBe(true);
+
+        setBackgroundEffectsSuspended(false);
+        expect(hasEffects()).toBe(true);
+
+        stubComputedStyle({});
+        updateThemeCapabilities();
+        expect(hasEffects()).toBe(false);
+    });
 });
 
 describe("initThemeChangeNotifier", () => {
@@ -447,6 +583,15 @@ describe("rememberRootBackground", () => {
         document.getElementById("background-color-tracker")?.remove();
         document.documentElement.style.removeProperty("background-color");
         localStorage.clear();
+    });
+
+    it("does nothing on a page without the background tracker", async () => {
+        document.documentElement.style.backgroundColor = "rgb(1, 2, 3)";
+
+        await rememberRootBackground([ document.createElement("link") ]);
+
+        expect(document.documentElement.style.backgroundColor).toBe("rgb(1, 2, 3)");
+        expect(localStorage.getItem("trilium-root-background")).toBeNull();
     });
 
     it("hands the page background to the stylesheets once all have loaded, and stores each color", async () => {

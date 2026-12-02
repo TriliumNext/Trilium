@@ -35,7 +35,7 @@ import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
 import {
-    DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
+    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes, showLayerView } from "./NoteBoxLayer";
 import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
@@ -79,7 +79,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const noteLayerRef = useRef<HTMLDivElement>(null);
     const textLayerRef = useRef<HTMLDivElement>(null);
     const textMeasurerRef = useRef(new TextBoxMeasurer(() => textLayerRef.current));
-    const [ inkSettings, setInkSettings ] = useState(DEFAULT_INK_SETTINGS);
+    const [ inkSettings, setInkSettings ] = useInkSettings();
     const inkTool: InkTool | undefined = tool === "pen" || tool === "highlighter" ? tool : undefined;
     const imageInputRef = useRef<HTMLInputElement>(null);
     const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -264,9 +264,15 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         }
     }
 
-    function updateInk(changes: Partial<InkSettings>) {
-        if (!inkTool) return;
-        setInkSettings((current) => ({ ...current, [inkTool]: { ...current[inkTool], ...changes } }));
+    function updateInk(changes: Partial<InkSettings>, target = inkTool) {
+        if (!target) return;
+        setInkSettings(target, changes);
+    }
+
+    /** Restyles the selected strokes, and keeps a color picked for them as their tool's custom color. */
+    function restyleSelection(changes: Partial<InkSettings>, selectionTool: InkTool) {
+        surfaceRef.current?.restyleSelection(changes);
+        if (changes.customColor) updateInk({ customColor: changes.customColor }, selectionTool);
     }
 
     /** Puts the selected strokes and images on the clipboard of `e`; `cut` removes them. */
@@ -308,6 +314,14 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         const pageStep = { PageUp: -1, PageDown: 1 }[e.key];
         if (pageStep && state.layout === "pages" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
             surfaceRef.current?.goToPage(state.page + pageStep);
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+        const keyboardZoom = getKeyboardZoom(e);
+        if (keyboardZoom) {
+            if (keyboardZoom === "reset") surfaceRef.current?.resetZoom();
+            else surfaceRef.current?.zoomBy(keyboardZoom);
             e.preventDefault();
             e.stopPropagation();
             return;
@@ -497,7 +511,13 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             )}
 
             {!isReadOnly && inkTool && (
-                <InkRail tool={inkTool} color={color} size={size} onChange={updateInk} />
+                <InkRail
+                    tool={inkTool}
+                    color={color}
+                    size={size}
+                    customColor={inkSettings[inkTool].customColor}
+                    onChange={(changes) => updateInk(changes)}
+                />
             )}
             {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} onChange={setEraserMode} />}
             {selectionStyle && (
@@ -505,7 +525,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     tool={selectionStyle.tool}
                     color={selectionStyle.color}
                     size={selectionStyle.size}
-                    onChange={(changes) => surfaceRef.current?.restyleSelection(changes)}
+                    customColor={inkSettings[selectionStyle.tool].customColor}
+                    onChange={(changes) => restyleSelection(changes, selectionStyle.tool)}
                 />
             )}
 
@@ -578,8 +599,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             <OverlayControlGroup placement="bottom-end" className="handwriting-zoom">
                 <ZoomControls
                     percent={Math.round(state.zoom * 100)}
-                    onZoomIn={() => surfaceRef.current?.zoomBy(1.25)}
-                    onZoomOut={() => surfaceRef.current?.zoomBy(0.8)}
+                    onZoomIn={() => surfaceRef.current?.zoomBy(ZOOM_STEP)}
+                    onZoomOut={() => surfaceRef.current?.zoomBy(1 / ZOOM_STEP)}
                     onReset={() => surfaceRef.current?.resetZoom()}
                 />
                 <OverlayControlButton
@@ -592,6 +613,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         </div>
     );
 }
+
+/** What one press of the zoom buttons, or of Ctrl+= and Ctrl+-, multiplies the zoom by. */
+export const ZOOM_STEP = 1.25;
 
 /** Cursors browsers show reliably are at most 128 px wide; this leaves room for the outline. */
 const MAX_CURSOR_DIAMETER = 120;
@@ -638,5 +662,19 @@ export function getInkFigures(surface: Pick<InkSurface, "getStats"> | undefined)
 export function keepFocusOnSurface(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest("button") && !isInTextBox(e.target)) {
         e.preventDefault();
+    }
+}
+
+/**
+ * The zoom that the application's zoom chords (Ctrl+=, Ctrl+- and Ctrl+0) ask of the note: a factor,
+ * `"reset"`, or `undefined` for any other key, which is left to the application.
+ */
+export function getKeyboardZoom(e: { key: string, ctrlKey: boolean, metaKey: boolean, altKey: boolean }) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return undefined;
+    switch (e.key) {
+        case "=": case "+": return ZOOM_STEP;
+        case "-": return 1 / ZOOM_STEP;
+        case "0": return "reset";
+        default: return undefined;
     }
 }

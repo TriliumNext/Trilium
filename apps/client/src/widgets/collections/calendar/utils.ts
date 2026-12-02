@@ -1,4 +1,4 @@
-import { DateSelectInfo, EventApi } from "fullcalendar";
+import { CalendarApi, DateSelectInfo, EventApi } from "fullcalendar";
 
 import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
@@ -111,6 +111,29 @@ export function isBranchChangeAffecting(branchRows: BranchRow[], rootNoteId: str
 
     return branchRows.some(({ parentNoteId }) =>
         parentNoteId === rootNoteId || (!!parentNoteId && drawnNoteIds.has(parentNoteId)));
+}
+
+/**
+ * Gives the events of the notes in `noteIds` their note's current title.
+ *
+ * Reads the events through `getEvents()`, not `getEventById()`: for a recurring event the latter
+ * returns an `EventApi` without an instance, on which `setProp()` changes nothing. Setting the
+ * title of one occurrence changes the event definition that all occurrences share.
+ */
+export function updateEventTitles(calendar: CalendarApi, noteIds: Set<string>) {
+    const updatedNoteIds = new Set<string>();
+    for (const event of calendar.getEvents()) {
+        const noteId = event.id;
+        if (!noteIds.has(noteId) || updatedNoteIds.has(noteId)) continue;
+        updatedNoteIds.add(noteId);
+
+        // `setProp()` fires `eventChange`, which saves the event's dates again, so an unchanged
+        // title is left alone.
+        const note = froca.getNoteFromCache(noteId);
+        if (note && event.title !== note.title) {
+            event.setProp("title", note.title);
+        }
+    }
 }
 
 /** The labels the calendar draws an event by, each of which a note may rename for itself via the

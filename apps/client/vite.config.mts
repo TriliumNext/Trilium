@@ -8,11 +8,12 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { startupChunkGroup } from './startup-chunks.mjs';
 import { translationCatalogues } from './translation-catalogues.mjs';
 import {
-    bundleStylesheet, narrowThirdPartySelectors, SHARE_THEME_APP_LOADERS, shareTheme,
+    bundleStylesheet, narrowThirdPartySelectors, pluginFrame, SHARE_THEME_APP_LOADERS, shareTheme,
     stripUniverEmojiData, stripUniverHyphenation
 } from './vite-plugins.mjs';
 
 const assets = [ "assets", "stylesheets", "fonts" ];
+const FULL_COVERAGE = { lines: 100, functions: 100, branches: 100, statements: 100 };
 
 const isDev = process.env.NODE_ENV === "development";
 let plugins: any = [];
@@ -27,6 +28,7 @@ if (isDev) {
         stripUniverEmojiData(),
         narrowThirdPartySelectors(),
         translationCatalogues(join(import.meta.dirname, "src/translations")),
+        pluginFrame(),
         ...shareTheme()
     ];
 } else {
@@ -35,6 +37,7 @@ if (isDev) {
         stripUniverEmojiData(),
         narrowThirdPartySelectors(),
         translationCatalogues(join(import.meta.dirname, "src/translations")),
+        pluginFrame(),
         ...shareTheme(),
         viteStaticCopy({
             targets: assets.map((asset) => ({
@@ -76,11 +79,13 @@ export default defineConfig(() => ({
     },
     css: {
         transformer: 'lightningcss',
-        devSourcemap: isDev,
         preprocessorOptions: {
             // The share theme builds Bootstrap's tooltips from its partials, which only `@import` loads.
             scss: { silenceDeprecations: [ "import" ], quietDeps: true }
         }
+    },
+    dev: {
+        sourcemap: { css: isDev }
     },
     server: {
         watch: {
@@ -195,7 +200,14 @@ export default defineConfig(() => ({
             include: ["src/**/*.{ts,tsx}"],
             // Benchmarks are measured by `vitest bench`, which the test run never invokes, so a
             // `*.bench.ts` left in scope reports as wholly uncovered source.
-            exclude: ["**/*.{test,spec}.{ts,mts,cts,tsx,js,jsx}", "**/*.bench.{ts,mts,cts,tsx}", "**/*.d.ts"]
+            exclude: [
+                "**/*.{test,spec}.{ts,mts,cts,tsx,js,jsx}", "**/*.bench.{ts,mts,cts,tsx}", "**/*.d.ts",
+                // Devtools-console instrumentation that no shipped code calls.
+                "src/services/debug_perf.ts"
+            ],
+            thresholds: {
+                "src/services/**": FULL_COVERAGE
+            }
         },
     },
     commonjsOptions: {

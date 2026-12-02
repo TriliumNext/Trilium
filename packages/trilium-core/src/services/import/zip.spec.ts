@@ -1463,6 +1463,71 @@ describe("attribute handling on import", () => {
         expect(importedNote.getOwnedLabelValue("run")).toBeNull();
         expect(importedNote.getOwnedLabelValue("harmless")).not.toContain("onerror");
     });
+
+    it("disables a dangerous attribute whose name only reads as one after sanitization", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost2",
+                title: "Disguised Attr Host",
+                type: "code",
+                mime: "application/javascript;env=frontend",
+                dataFileName: "Disguised Attr Host.js",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "ru&#110;", value: "frontendStartup" },
+                    { type: "label", name: "r<x>un", value: "mobileStartup" },
+                    { type: "label", name: "wid<!-- -->get", value: "" },
+                    { type: "relation", name: "render&#78;ote", value: "safeAttrHost2" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Disguised Attr Host.js": "api.showMessage('x');" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-disguised", { textImportedAsText: true, safeImport: true });
+        const attributes = importedNote.getOwnedAttributes().map((a) => `${a.type}:${a.name}=${a.value}`).sort();
+
+        expect(attributes).toEqual([
+            "label:disabled:run=frontendStartup",
+            "label:disabled:run=mobileStartup",
+            "label:disabled:widget=",
+            `relation:disabled:renderNote=${importedNote.noteId}`
+        ]);
+    });
+
+    it("keeps a disabled child: attribute from reaching the notes created under it", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost3",
+                title: "Child Attr Host",
+                type: "text",
+                mime: "text/html",
+                format: "html",
+                dataFileName: "Child Attr Host.html",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "child:run", value: "frontendStartup" },
+                    { type: "label", name: "child:child:widget", value: "" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Child Attr Host.html": "<p>x</p>" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-child", { textImportedAsText: true, safeImport: true });
+        const { note: child } = getContext().init(() => noteService.createNewNote({
+            parentNoteId: importedNote.noteId,
+            title: "Created later",
+            content: "",
+            type: "code",
+            mime: "application/javascript;env=frontend"
+        }));
+
+        expect(child.getOwnedAttributes().map((a) => a.name)).toEqual([]);
+        expect(importedNote.getOwnedAttributes().map((a) => a.name).sort()).toEqual([ "disabled:child:child:widget", "disabled:child:run" ]);
+    });
 }, 60_000);
 
 describe("link and image rewriting on import", () => {
@@ -1898,6 +1963,45 @@ describe("link and image rewriting on import", () => {
         const doc = exportNote?.getChildNotes().find((n) => n.title === "Doc");
 
         expect(doc?.getContent().toString()).toContain(`src="api/images/${photo?.noteId}/photo.png"`);
+    });
+
+    it("keeps the file name of a rewritten image inside its src on safe import", async () => {
+        const zipBuffer = await createZipBuffer({
+            "Quoted Src.html": `<p><img src="a%22%20onerror=%22alert(1)%22%20x=%22"></p>`
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-src-quote", { textImportedAsText: true, safeImport: true });
+        const content = importedNote.getContent().toString();
+
+        expect(importedNote.title).toBe("Quoted Src");
+        expect(content).toMatch(/<img src="api\/images\/\w+\/a%22%20onerror%3D%22alert\(1\)%22%20x%3D%22"/);
+        expect(content).not.toMatch(/\sonerror=/);
+    });
+
+    it("sanitizes a second data file of a text note on safe import", async () => {
+        const note = (dataFileName: string, extra: Record<string, unknown>) => ({
+            noteId: "dupData00001", title: "Dup", dataFileName, attachments: [], attributes: [], ...extra
+        });
+        const metaZip = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [
+                note("a.html", { type: "text", mime: "text/html", format: "html" }),
+                note("b.txt", { type: "code", mime: "text/plain" })
+            ] }),
+            "a.html": "<p>first</p>",
+            "b.txt": `<img src=x onerror="alert(1)">`
+        });
+        const plainZip = await createZipBuffer({
+            "Plain.html": "<p>first</p>",
+            "Plain.pdf": `<img src=x onerror="alert(1)">`
+        });
+
+        const { importedNote: fromMeta } = await testImportBuffer(metaZip, "import-dup-meta", { textImportedAsText: true, safeImport: true });
+        const { importedNote: plain } = await testImportBuffer(plainZip, "import-dup-plain", { textImportedAsText: true, safeImport: true });
+
+        for (const note of [ plain, fromMeta ]) {
+            expect(note.type).toBe("text");
+            expect(note.getContent()).toMatch(/^<img src="api\/images\/\w+\/x" \/>$/);
+        }
     });
 
     it("drops an H1 that repeats the note title and demotes any other H1 to H2", async () => {

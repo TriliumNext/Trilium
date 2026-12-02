@@ -183,7 +183,7 @@ import { buildNote } from "../test/easy-froca.js";
 import { CollectionControls } from "../widgets/note_bars/CollectionProperties.js";
 import { useLegacyImperativeHandlers } from "../widgets/react/hooks/legacy.js";
 import EmbedHistories from "../widgets/type_widgets/text/embed_history.js";
-import {
+import contentRenderer, {
     addContentDisposer,
     CONTENT_RENDERERS,
     disposeInteractiveContent,
@@ -595,10 +595,15 @@ describe("getRenderedContent editable code", () => {
         await props.renderPreview("");
         expect(renderChildrenList).not.toHaveBeenCalled();
 
+        att.getBlob = (async () => null) as any;
+        await getRenderedContent(att, { interactive: true, hasDisplayModes: true });
+        expect(markdownEmbedComponent.mock.lastCall?.[0].content).toBe("");
+        att.getBlob = (async () => ({ content: "# A" })) as any;
+
         // Elsewhere, the rendering shows alone.
         await getRenderedContent(att, { interactive: true });
         expect(renderToHtml).toHaveBeenCalledWith("# A", "readme.md", expect.anything());
-        expect(markdownEmbedComponent).toHaveBeenCalledOnce();
+        expect(markdownEmbedComponent).toHaveBeenCalledTimes(2);
     });
 
     it("mounts CodeEmbed for an interactive code file, saved by `attachmentEditor`", async () => {
@@ -614,7 +619,9 @@ describe("getRenderedContent editable code", () => {
         expect(props.mime).toBe("application/json");
         const onSaved = () => {};
         props.editor.scheduleSave(() => "[]", onSaved);
+        props.editor.postponeSave();
         props.editor.release();
+        expect(attachmentEditor.postponeSave).toHaveBeenCalledOnce();
         expect(attachmentEditor.getUnsavedContent).toHaveBeenCalledWith(att.attachmentId);
         expect(attachmentEditor.scheduleSave)
             .toHaveBeenCalledWith(att, expect.any(Function), onSaved);
@@ -704,6 +711,11 @@ describe("getRenderedContent editable code", () => {
         const again = await props.renderPreview("<p>Edited</p>");
         expect(again).not.toBe(props.preview);
         expect(rendered(again)).toBe("<p>Edited</p>");
+
+        const empty = buildNote({ title: "Empty", type: "text" });
+        empty.getBlob = (async () => null) as any;
+        await getRenderedContent(empty, { interactive: true, noteEditor });
+        expect(textEmbedComponent.mock.lastCall?.[0].content).toBe("");
     });
 
     it("mounts TextEmbed for blocks, with an editor where they can be edited apart", async () => {
@@ -782,6 +794,19 @@ describe("getRenderedContent image rendering", () => {
         expect($img.attr("src")).toContain(`api/images/${note.noteId}/`);
         expect($img.attr("id")).toMatch(/^attachment-image-\d+$/);
         expect(setupContextMenu).toHaveBeenCalledOnce();
+    });
+
+    it("shows the picture of a plugin note that has one, and its icon otherwise", async () => {
+        const drawn = buildNote({ title: "Sheet", type: "plugin" });
+        drawn.attachments = [ buildAttachment({ role: "image", title: "plugin-export.svg" }) ];
+        const picture = await getRenderedContent(drawn);
+        expect(picture.$renderedContent.find("img").attr("src")).toContain(`api/images/${drawn.noteId}/`);
+
+        const undrawn = buildNote({ title: "Hello", type: "plugin" });
+        undrawn.attachments = [];
+        const icon = await getRenderedContent(undrawn);
+        expect(icon.$renderedContent.find("img")).toHaveLength(0);
+        expect(icon.$renderedContent.hasClass("no-preview")).toBe(true);
     });
 
     it("renders an FAttachment image with an api/attachments url", async () => {
@@ -915,6 +940,54 @@ describe("getRenderedContent file rendering", () => {
         await getRenderedContent(att);
         expect(pdfViewerComponent.mock.calls.at(-1)?.[0].pdfUrl)
             .toBe(`/api/attachments/${att.attachmentId}/open`);
+    });
+
+    it("reads the current blob of a PDF note, and ignores a failed load without the report", async () => {
+        // A failed read counts as no blob to load.
+        const note = buildNote({ title: "P", type: "file" });
+        note.mime = "application/pdf";
+        note.blobId = "blobA";
+        const onDocumentState = vi.fn();
+        refreshBlobId.mockRejectedValueOnce(new Error("offline"));
+        await getRenderedContent(note, { onDocumentState });
+
+        pdfViewerComponent.mock.calls.at(-1)?.[0].onDocumentError();
+        await vi.waitFor(() => expect(onDocumentState)
+            .toHaveBeenLastCalledWith({ status: "unavailable" }));
+        expect(refreshBlobId).toHaveBeenCalledExactlyOnceWith({ kind: "note", noteId: note.noteId });
+
+        await getRenderedContent(note);
+        const viewers = pdfViewerComponent.mock.calls.length;
+        pdfViewerComponent.mock.calls.at(-1)?.[0].onDocumentError();
+        await Promise.resolve();
+        expect(refreshBlobId).toHaveBeenCalledOnce();
+        expect(pdfViewerComponent).toHaveBeenCalledTimes(viewers);
+    });
+
+    it("drops the blob read after a failed load once an earlier read has loaded another", async () => {
+        const att = buildAttachment({ role: "file", mime: "application/pdf", blobId: "blobA" });
+        const onDocumentState = vi.fn();
+        const reads: ((blobId: string) => void)[] = [];
+        refreshBlobId.mockImplementation(() => new Promise((resolve) => reads.push(resolve)));
+        await getRenderedContent(att, { onDocumentState });
+        const first = pdfViewerComponent.mock.calls.at(-1)?.[0];
+
+        // Fails, loads, then fails again before the first read of the current blob comes back.
+        first.onDocumentError();
+        await vi.waitFor(() => expect(reads).toHaveLength(1));
+        first.onDocumentLoaded();
+        first.onDocumentError();
+        await vi.waitFor(() => expect(reads).toHaveLength(2));
+
+        reads[0]("blobB");
+        await vi.waitFor(() => expect(pdfViewerComponent.mock.calls.at(-1)?.[0].pdfUrl)
+            .toBe(`/api/attachments/${att.attachmentId}/open?blobId=blobB`));
+        const viewers = pdfViewerComponent.mock.calls.length;
+        reads[1]("blobC");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(pdfViewerComponent).toHaveBeenCalledTimes(viewers);
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "rendering" });
+        refreshBlobId.mockReset();
     });
 
     it("gives up on a PDF attachment whose blob fails to load twice", async () => {
@@ -1230,6 +1303,18 @@ describe("getRenderedContent render / doc / protectedSession / mermaid", () => {
         expect($err.find(".render-error-message").text()).toContain("kaput");
     });
 
+    it("logs an error card that fails to render", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        // `String()` throws for an object without a prototype, so the card cannot name the error.
+        renderServiceRender.mockImplementationOnce(async (_n: any, _$content: any, onError: any) => {
+            onError(Object.create(null));
+        });
+        await getRenderedContent(buildNote({ title: "RErr", type: "render" }));
+        await vi.waitFor(() => expect(consoleError)
+            .toHaveBeenCalledWith("Failed to render the script error card:", expect.any(TypeError)));
+        consoleError.mockRestore();
+    });
+
     it("render error callback accepts a string error directly", async () => {
         renderServiceRender.mockImplementationOnce(async (_n: any, $content: any, onError: any) => {
             onError("plain-string-error");
@@ -1508,6 +1593,15 @@ describe("generic FNote fallback / webView", () => {
         expect(chatPreviewComponent.mock.calls[1][0].messages).toHaveLength(25);
     });
 
+    it("previews nothing for a chat without content, with null content or without messages", async () => {
+        const chat = buildNote({ title: "Chat", type: "llmChat" });
+        for (const content of [ null, "null", "{}", "{ broken" ]) {
+            chat.getBlob = (async () => (content === null ? null : { content })) as any;
+            expect((await getRenderedContent(chat)).$renderedContent.html()).toBe("");
+        }
+        expect(chatPreviewComponent).not.toHaveBeenCalled();
+    });
+
     it("keeps a title-only tooltip for a chat with no messages", async () => {
         const { $renderedContent } = await getRenderedContent(buildChatNote([]), { tooltip: true });
 
@@ -1573,6 +1667,19 @@ describe("Mermaid diagram attachments", () => {
         expect($live.find(".mock-mermaid-diagram-marker").length).toBe(1);
         expect(mermaidDiagramComponent.mock.calls[0][0].content).toBe("graph TD;");
         disposeInteractiveContent($live);
+
+        att.getBlob = async () => null as never;
+        await getRenderedContent(att);
+        expect(renderMermaidSvg).toHaveBeenLastCalledWith("");
+        const { $renderedContent: $empty } = await getRenderedContent(att, { interactive: true });
+        expect(mermaidDiagramComponent.mock.lastCall?.[0].content).toBe("");
+        disposeInteractiveContent($empty);
+    });
+
+    it("reloads code, Markdown, drawings and source embeds after a save, and nothing else", () => {
+        expect([ "code", "markdown", "canvasDrawing", "mermaidDiagram", "text", "image" ]
+            .map(contentRenderer.isSelfUpdatingType))
+            .toEqual([ true, true, true, true, false, false ]);
     });
 });
 
@@ -1610,6 +1717,12 @@ describe("interactive content disposal", () => {
         for (const dispose of disposers) {
             expect(dispose).toHaveBeenCalledTimes(1);
         }
+    });
+
+    it("clears the marker of an element that has no disposer registered, such as a copy", () => {
+        const $root = $("<div data-content-disposer>");
+        disposeInteractiveContent($root);
+        expect($root[0].hasAttribute("data-content-disposer")).toBe(false);
     });
 
     it("snapshots the markup without the markers before disposing of the content", async () => {
@@ -1696,5 +1809,18 @@ describe("getRenderingType detection", () => {
         iconPack.getBlob = (async () => ({ content: "{}" })) as any;
         // Tagged as an icon pack -> renders the glyph-grid preview, not raw file/code content.
         expect((await getRenderedContent(iconPack)).type).toBe("iconPack");
+    });
+
+    it("shows the children of an icon pack without a manifest, unless told not to", async () => {
+        const iconPack = buildNote({ title: "icons", type: "file", "#iconPack": "" });
+        iconPack.mime = "application/json";
+        iconPack.getBlob = (async () => null) as any;
+
+        await getRenderedContent(iconPack);
+        expect(renderChildrenList).toHaveBeenCalledExactlyOnceWith(expect.anything(), iconPack, false);
+        iconPack.getBlob = (async () => ({ content: "  " })) as any;
+        await getRenderedContent(iconPack, { noChildrenList: true });
+        expect(renderChildrenList).toHaveBeenCalledOnce();
+        expect(iconPackPreviewComponent).not.toHaveBeenCalled();
     });
 });

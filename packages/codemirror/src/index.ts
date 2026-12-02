@@ -9,6 +9,7 @@ import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
@@ -30,6 +31,7 @@ export {
     type TypeCompletionEntry
 } from "./type_completion/index.js";
 export { triliumLogHighlighter } from "./extensions/trilium_log_highlighter.js";
+export { readRanges, tokenRangeField, type TokenRange } from "./token_ranges.js";
 
 // Custom keymap to prevent Ctrl+Enter from inserting a newline
 // This allows the parent application to handle the shortcut (e.g., for "Run Active Note")
@@ -739,6 +741,20 @@ export default class CodeMirror extends EditorView {
             this.namedCompartments.set(name, compartment);
             this.dispatch({ effects: StateEffect.appendConfig.of(compartment.of(ext)) });
         }
+    }
+
+    /**
+     * Colors the document by tokens that are computed outside the editor, such as by a tokenizer
+     * that must not run in the page. They replace the ones given before, and move with the edits
+     * made until the next ones are given. `null` removes the colors.
+     */
+    setTokenRanges(ranges: TokenRange[] | null) {
+        if (!ranges) {
+            this.setNamedExtension("token-ranges", []);
+            return;
+        }
+        if (!this.state.field(tokenRangeField, false)) this.setNamedExtension("token-ranges", tokenRangeField);
+        this.dispatch({ effects: tokenRangesEffect(ranges) });
     }
 
     async setMimeType(mime: string) {

@@ -442,6 +442,18 @@ describe("applyLinkEmbeds", () => {
         expect(mentions[1].innerHTML).toBe("");
     });
 
+    it("shows a video embed of the compact box size as a title row", () => {
+        const root = makeContainer();
+        root.innerHTML = `<section class="link-embed" data-url="https://www.youtube.com/watch?v=dQw4w9WgXcQ"`
+            + ` data-embed-type="youtube" data-title="Video" data-box-size="compact"></section>`;
+
+        applyLinkEmbeds(root);
+
+        const embed = root.querySelector("section.link-embed");
+        expect(embed?.querySelector("a.link-embed-mention")).not.toBeNull();
+        expect(embed?.querySelector(".link-embed-mention-title")?.textContent).toBe("Video");
+    });
+
     it("defaults embedType to opengraph when the data attribute is absent", () => {
         const root = makeContainer();
         root.innerHTML = `<section class="link-embed" data-url="https://www.youtube.com/watch?v=dQw4w9WgXcQ"></section>`;

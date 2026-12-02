@@ -72,6 +72,15 @@ describe("splash", () => {
         expect(fillWidth()).toBe("95%");
     });
 
+    it("keeps the indeterminate bar when handed no phases", async () => {
+        const { initSplashProgress, reportSplashPhase } = await freshSplash();
+        initSplashProgress([]);
+        reportSplashPhase("first");
+
+        expect(document.querySelector(".splash-bar")?.classList.contains("is-continuous")).toBe(false);
+        expect(fillWidth()).toBe("");
+    });
+
     it("never moves backwards, and ignores an unknown phase", async () => {
         const { initSplashProgress, reportSplashPhase } = await freshSplash();
         initSplashProgress(PHASES);
@@ -131,6 +140,10 @@ describe("splash", () => {
         expect(document.querySelector("#startup-error .startup-error-message")?.textContent)
             .toBe("Trilium failed to start: chunk failed — reload the page to try again.");
         expect(consoleError).toHaveBeenCalledWith("Trilium failed to start:", error);
+
+        showStartupFailure("offline");
+        const messages = document.querySelectorAll("#startup-error .startup-error-message");
+        expect(messages[messages.length - 1]?.textContent).toContain(": offline —");
         consoleError.mockRestore();
     });
 });

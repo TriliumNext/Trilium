@@ -250,7 +250,7 @@ function useWheelScroll(ref: RefObject<HTMLElement | null>, isEnabled: boolean) 
 
         const onWheel = (event: WheelEvent) => {
             const isVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-            if (!isVertical || element.scrollWidth <= element.clientWidth) return;
+            if (!isVertical || event.ctrlKey || element.scrollWidth <= element.clientWidth) return;
 
             event.preventDefault();
             const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? element.clientHeight

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import appContext from "../../components/app_context";
 import Component from "../../components/component";
-import NoteContext from "../../components/note_context";
+import NoteContext, { type NoteContextDataMap } from "../../components/note_context";
 import { ViewScope } from "../../services/link";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
@@ -24,7 +24,7 @@ describe("NoteActionsCustom", () => {
         const note = buildNote({ title: "Diagram", type: "mermaid" });
         const container = renderInto(
             <ParentComponent.Provider value={new Component()}>
-                <NoteActionsCustom note={note} ntxId="_popup-editor" noteContext={{ viewScope: { viewMode: "default" } } as NoteContext} />
+                <NoteActionsCustom note={note} ntxId="_popup-editor" noteContext={fakeContext()} />
             </ParentComponent.Provider>
         );
 
@@ -40,7 +40,7 @@ describe("NoteActionsCustom", () => {
         const parent = new Component();
         const container = renderInto(
             <ParentComponent.Provider value={parent}>
-                <NoteActionsCustom note={note} ntxId="ntx-split-2" noteContext={{ viewScope: { viewMode: "default" } } as NoteContext} />
+                <NoteActionsCustom note={note} ntxId="ntx-split-2" noteContext={fakeContext()} />
             </ParentComponent.Provider>
         );
         const firstButton = container.querySelector(".note-actions-custom")?.firstElementChild;
@@ -56,10 +56,32 @@ describe("NoteActionsCustom", () => {
         }
     });
 
+    it("renders the actions that the widgets showing the note publish", () => {
+        const note = buildNote({ title: "Sheet", type: "plugin" });
+        const noteContext = fakeContext({
+            noteActions: { first: <button className="published-first" />, second: <button className="published-second" /> }
+        });
+        const container = renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <NoteActionsCustom note={note} ntxId="ntx" noteContext={noteContext} />
+            </ParentComponent.Provider>
+        );
+
+        const published = [ ...container.querySelectorAll(".note-actions-custom > [class^=published-]") ];
+        expect(published.map((el) => el.className)).toEqual([ "published-first", "published-second" ]);
+    });
+
+    function fakeContext(contextData: Partial<NoteContextDataMap> = {}, viewScope: ViewScope = { viewMode: "default" }) {
+        return {
+            viewScope,
+            getContextData: (key: keyof NoteContextDataMap) => contextData[key]
+        } as unknown as NoteContext;
+    }
+
     function renderCopyButton({ isProtected = false }: { isProtected?: boolean }, viewScope: ViewScope = { viewMode: "default" }) {
         const note = buildNote({ title: "Diagram", type: "mermaid" });
         note.isProtected = isProtected;
-        const noteContext = { viewScope } as NoteContext;
+        const noteContext = fakeContext({}, viewScope);
 
         const container = renderInto(
             <ParentComponent.Provider value={new Component()}>

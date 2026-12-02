@@ -118,13 +118,11 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
     const isArchived = selectedNotes.every((n) => n.isArchived);
     const canToggleArchived = !selectedNotes.some((n) => n.isArchived !== isArchived);
 
-    // Multi-select-aware actions are disabled when multiple distinct notes are selected,
-    // the exception being when the only selection is the target itself.
-    const noSelectedNotes = resolved.selectedOrActiveNoteIds.length <= 1
-        || (resolved.selectedOrActiveNoteIds.length === 1 && resolved.selectedOrActiveNoteIds[0] === note.noteId);
+    // Single-note actions are disabled when more than one note is selected.
+    const noSelectedNotes = resolved.selectedOrActiveNoteIds.length <= 1;
 
     const notSearch = note.type !== "search";
-    const hasSubtreeHidden = note.isLabelTruthy("subtreeHidden") ?? false;
+    const hasSubtreeHidden = note.isLabelTruthy("subtreeHidden");
     const notOptions = !note.noteId.startsWith("_options");
     // Help pages are virtual notes, which the server never clones, moves or gives children.
     const notHelp = !note.noteId.startsWith("_help");

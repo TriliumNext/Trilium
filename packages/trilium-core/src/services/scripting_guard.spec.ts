@@ -18,6 +18,7 @@ function withSecurity(security: Partial<CoreConfig["Security"]>) {
             backendScriptingEnabled: false,
             sqlConsoleEnabled: false,
             allowLanAccess: false,
+            pluginsEnabled: false,
             ...security
         }
     });

@@ -1,4 +1,5 @@
 import type { AttachmentRow, OptionNames } from "@triliumnext/commons";
+import { PLUGIN_OPTION_PREFIX } from "@triliumnext/commons/src/lib/shared_constants.js";
 
 import appContext from "../components/app_context.js";
 import FAttachment, { type FAttachmentRow } from "../entities/fattachment.js";
@@ -33,6 +34,10 @@ async function processEntityChanges(changes: EntityChange[]) {
                 const attributeEntity = ec.entity as FAttributeRow;
                 if (attributeEntity.name === "openNoteContexts") {
                     continue; // only noise
+                }
+                if (attributeEntity.name.startsWith(PLUGIN_OPTION_PREFIX)) {
+                    loadResults.addPluginOption(attributeEntity.name);
+                    continue;
                 }
 
                 options.set(attributeEntity.name as OptionNames, attributeEntity.value);

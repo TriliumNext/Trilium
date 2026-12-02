@@ -11,7 +11,8 @@ import utils from "./utils.js";
 import { buildNote } from "../test/easy-froca";
 import {
     canReadClipboardText, type CopiedContent, copyHtml, copyHtmlWithToast,
-    copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText
+    copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText,
+    toReferenceLinkHtml
 } from "./clipboard_ext.js";
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -175,6 +176,40 @@ describe("copyTextWithToast", () => {
         await copyTextWithToast("refused");
         expect(showMessage).toHaveBeenCalledExactlyOnceWith("clipboard.copy_success");
     });
+
+    it("reports a failure for empty text, and for a text area that throws", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
+        const execCommand = vi.fn(() => true);
+        (document as unknown as { execCommand: typeof execCommand }).execCommand = execCommand;
+        setClipboard(undefined);
+
+        await copyTextWithToast("");
+        expect(execCommand).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledTimes(1);
+
+        const error = new Error("execCommand failed");
+        execCommand.mockImplementation(() => {
+            throw error;
+        });
+        await copyTextWithToast("boom");
+        expect(warn).toHaveBeenCalledWith(error);
+        expect(showError).toHaveBeenCalledTimes(2);
+    });
+
+    it("restores no focus when nothing had it", async () => {
+        setClipboard(undefined);
+        (document as unknown as { execCommand: () => boolean }).execCommand = () => true;
+        Object.defineProperty(document, "activeElement", { configurable: true, get: () => null });
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        try {
+            await copyTextWithToast("unfocused");
+        } finally {
+            delete (document as unknown as { activeElement?: unknown }).activeElement;
+        }
+        expect(showMessage).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("textarea")).toBeNull();
+    });
 });
 
 describe("copyWhenReady", () => {
@@ -296,6 +331,28 @@ describe("copyWhenReady", () => {
         expect(toasts.showError).toHaveBeenCalledExactlyOnceWith("lookup failed");
         expect(toasts.showPersistent).not.toHaveBeenCalled();
         expect(toasts.showMessage).not.toHaveBeenCalled();
+    });
+
+    it("writes the text as the HTML flavour of content that has no HTML", async () => {
+        const write = stubReadingClipboard();
+        spyOnToasts();
+
+        await copyWhenReady(Promise.resolve({ text: "#root/a" }), { isHtml: true });
+        expect(await (await write.mock.calls[0][0][0].data["text/html"]).text()).toBe("#root/a");
+    });
+
+    it("offers the toast when the copy command throws", async () => {
+        setClipboard(undefined);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const toasts = spyOnToasts();
+        const error = new Error("execCommand failed");
+        vi.spyOn(utils, "copyHtmlToClipboard").mockImplementation(() => {
+            throw error;
+        });
+
+        await copyWhenReady(Promise.resolve({ html: "<a>Link</a>", text: "#a" }), { isHtml: true });
+        expect(warn).toHaveBeenCalledWith(error);
+        expect(toasts.showPersistent).toHaveBeenCalledTimes(1);
     });
 
     it("reports an exception in the content as a failed reference", async () => {
@@ -472,6 +529,13 @@ describe("copyReferenceWithToast", () => {
         const html = await (await write.mock.calls[0][0][0].data["text/html"]).text();
         expect(html).toContain("Board");
         expect(html).toContain(`href="${href}"`);
+    });
+});
+
+describe("toReferenceLinkHtml", () => {
+    it("writes a reference link with the text escaped", () => {
+        expect(toReferenceLinkHtml("#root/a?x=1&y=2", "<Title>"))
+            .toBe(`<a class="reference-link" href="#root/a?x=1&amp;y=2">&lt;Title&gt;</a>`);
     });
 });
 

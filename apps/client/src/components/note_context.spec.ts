@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ViewScope } from "../services/navigation_state.js";
 import options from "../services/options.js";
+import { loadPlugins } from "../plugins/plugins.js";
+import server from "../services/server.js";
 import utils from "../services/utils.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext from "./app_context.js";
@@ -107,6 +109,34 @@ describe("NoteContext read-only capability", () => {
         noteContext.noteId = locked.noteId;
         noteContext.resetViewScope();
         expect(await noteContext.isReadOnly()).toBe(true);
+    });
+
+    it("makes a plugin note read-only by its label alone, where its note type says it can be", async () => {
+        await installPluginNoteTypes();
+        options.load({ autoReadonlySizeCode: 1 });
+        const large = buildNote({ title: "Diagram", type: "plugin", mime: "application/vnd.jgraph.mxfile", content: "<mxfile/>" });
+        noteContext.noteId = large.noteId;
+        expect(await noteContext.isReadOnly()).toBe(false);
+
+        const locked = buildNote({
+            "title": "Locked diagram", "type": "plugin", "mime": "application/vnd.jgraph.mxfile", "#readOnly": ""
+        });
+        noteContext.noteId = locked.noteId;
+        noteContext.resetViewScope();
+        expect(await noteContext.isReadOnly()).toBe(true);
+
+        const viewScope = noteContext.viewScope;
+        if (viewScope) viewScope.readOnlyTemporarilyDisabled = true;
+        expect(await noteContext.isReadOnly()).toBe(false);
+
+        // A note type that does not say so has nothing to lock, and gets no badge.
+        const viewer = buildNote({
+            "title": "Locked viewer", "type": "plugin", "mime": "application/x-viewer", "#readOnly": ""
+        });
+        noteContext.noteId = viewer.noteId;
+        noteContext.resetViewScope();
+        expect(await noteContext.isReadOnly()).toBe(false);
+        vi.restoreAllMocks();
     });
 
     it("keeps a note whose content cannot be saved read-only, even once editing is enabled", async () => {
@@ -246,3 +276,18 @@ describe("NoteContext on a phone", () => {
         expect(screenSwitches()).toEqual([]);
     });
 });
+
+/** Installs a plugin whose diagram note type can be read-only and whose viewer note type cannot. */
+async function installPluginNoteTypes() {
+    vi.spyOn(server, "get").mockResolvedValue([ {
+        manifest: {
+            id: "shapes", name: "Shapes", version: "1.0.0", apiVersion: 1,
+            noteTypes: [
+                { mime: "application/vnd.jgraph.mxfile", title: "Diagram", readOnly: true },
+                { mime: "application/x-viewer", title: "Viewer" }
+            ]
+        },
+        entryAttachmentId: "shapes"
+    } ]);
+    await loadPlugins();
+}

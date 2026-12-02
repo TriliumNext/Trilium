@@ -30,8 +30,11 @@ function returnImageInt(image: BNote | BRevision | null, res: Response) {
         return res.sendStatus(404);
     }
     const isHandwriting = isHandwritingNote(image.type, image.mime);
-    if (!isHandwriting && !["image", "canvas", "mermaid", "mindMap", "spreadsheet"].includes(image.type)) {
+    if (!isHandwriting && !["image", "canvas", "mermaid", "mindMap", "spreadsheet", "plugin"].includes(image.type)) {
         return res.sendStatus(400);
+    }
+    if (image.type === "plugin" && !image.getAttachmentByTitle(NOTE_TYPE_IMAGE_ATTACHMENTS.plugin)) {
+        return res.sendStatus(404);
     }
 
     if (image.type === "canvas") {
@@ -40,6 +43,8 @@ function returnImageInt(image: BNote | BRevision | null, res: Response) {
         renderSvgAttachment(image, res, NOTE_TYPE_IMAGE_ATTACHMENTS.mermaid);
     } else if (image.type === "mindMap") {
         renderSvgAttachment(image, res, NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+    } else if (image.type === "plugin") {
+        renderSvgAttachment(image, res, NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
     } else if (isHandwriting) {
         renderSvgAttachment(image, res, NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting);
     } else if (image.type === "spreadsheet") {

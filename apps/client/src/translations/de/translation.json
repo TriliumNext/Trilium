@@ -59,7 +59,7 @@
     "note": "Notiz",
     "search_note": "Suche nach einer Notiz anhand ihres Namens",
     "link_title": "Linktitel",
-    "button_add_link": "Link hinzufügen",
+    "button_add_link": "Link einfügen",
     "edit_link": "Link bearbeiten",
     "button_edit_link": "Link speichern",
     "fix_link": "Link korrigieren",
@@ -74,11 +74,19 @@
     "display_card": "Karte",
     "description": "Beschreibung",
     "retrieving_from_page": "Webseite wird ausgelesen...",
-    "top_of_note": "Link zur kompletten Notiz",
+    "top_of_note": "Link zur Notiz (Standard)",
     "page_description": "Beschreibung der Webseite",
     "anchors": "Überschrift",
     "headings": "Überschriften",
-    "page_title": "Title der Website"
+    "page_title": "Title der Website",
+    "display_embed": "Einbetten",
+    "title_from_url": "Wie die URL",
+    "title_from_note": "Wenn nicht festgelegt, wird immer der Titel der Notiz verwendet",
+    "target_anchor": "Anker",
+    "no_headings_or_anchors": "Diese Notiz enthält keine Überschriften oder Anker.",
+    "title_from_heading": "Wenn nicht festgelegt, wird immer die Überschrift verwendet",
+    "title_from_attachment": "Wenn nicht festgelegt, wird immer der Titel des Anhangs verwendet",
+    "select_note_for_targets": "Notiz auswählen, um verlinkbare Überschriften und Anker anzuzeigen."
   },
   "branch_prefix": {
     "edit_branch_prefix": "Zweigpräfix bearbeiten",
@@ -1631,7 +1639,8 @@
     "note_is_always_editable": "Die Notiz kann immer bearbeitet werden, unabhängig von ihrer Länge."
   },
   "note-map": {
-    "button-link-map": "Linkkarte",
+    "button-link-map_one": "Linkkarte",
+    "button-link-map_other": "",
     "button-tree-map": "Baumkarte"
   },
   "tree-context-menu": {

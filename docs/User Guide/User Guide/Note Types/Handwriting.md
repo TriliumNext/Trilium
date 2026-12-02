@@ -19,10 +19,10 @@ Right click an existing note in the <a class="reference-link" href="../Basic%20
 
 ### Color and thickness
 
-While the pen or the highlighter is selected, a rail on the side of the note sets its color and thickness. Each of the two tools keeps its own.
+While the pen or the highlighter is selected, a rail on the side of the note sets its color and thickness. Each of the two tools keeps its own, and the device remembers them for every handwriting note.
 
 *   To change the thickness, select one of the three presets (_Fine_, _Medium_ or _Bold_), or adjust it in small steps with the <span class="tn-icon bx bx-plus"></span> and <span class="tn-icon bx bx-minus"></span> buttons. The button between them shows the current thickness and resets it when pressed.
-*   To change the color, select one of the swatches, the same colors that a note can be given (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Note Icons &amp; Colors</a>), or the last one (_Custom color..._) to pick any other. The highlighter starts out yellow.
+*   To change the color, select one of the swatches, the same colors that a note can be given (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Note Icons &amp; Colors</a>), or the last one (_Custom color..._) to pick any other. The last swatch keeps the color picked there, so selecting it later uses that color again; to pick a different one, select the swatch while its color is in use. The highlighter starts out yellow.
 *   The first color of the pen, _Text color_, follows the theme: such ink is dark on a light theme and light on a dark one, so it stays readable when the theme changes.
 *   Any other color that would be hard to see is shown lighter in a dark theme (a dark blue becomes a light blue, keeping its hue), and darker in a light theme if it is nearly white. The note keeps the color as it was chosen.
 
@@ -44,9 +44,9 @@ The cursor is a ring as wide as the line that the tool draws.
     *   While a pen touches the screen or hovers just above it, and for half a second after, touching the screen does nothing until every finger is lifted. A hand that lands shortly before the pen and moves the page puts it back where it was.
     *   Three or more fingers on the screen at once count as a resting hand too, and neither scroll, zoom nor undo.
 *   With a mouse, scroll to move up and down, hold <kbd>Shift</kbd> while scrolling to move sideways, and hold <kbd>Ctrl</kbd> while scrolling to zoom. Dragging with the middle button also moves the page, as does a pen button that the tablet maps to it.
-*   To move the page with a pen or a mouse, select the <span class="tn-icon bx bx-move"></span> _Pan_ tool and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
+*   To move the page with a pen or a mouse, select the <span class="tn-icon bx bxs-hand"></span> _Hand (panning tool)_ and drag, or hold <kbd>Space</kbd> and drag with any tool. This also works with a drawing tablet whose pen has no button mapped to the middle button.
 *   With the _Pages_ layout, the buttons beside undo and redo show which page is on screen and the number of pages. The <span class="tn-icon bx bx-chevron-up"></span> and <span class="tn-icon bx bx-chevron-down"></span> buttons, or <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, go to the top of the previous or next page without changing the zoom.
-*   The buttons in the bottom-right corner zoom in and out, between 25% and 800%. Pressing the percentage goes back to 100%.
+*   The buttons in the bottom-right corner zoom in and out, between 25% and 800%, as do <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> while the note has the focus. Pressing the percentage, or <kbd>Ctrl</kbd>+<kbd>0</kbd>, goes back to 100%.
 *   To see the whole width of the page, press the <span class="tn-icon bx bx-target-lock"></span> _Zoom to fit_ button. On an infinite canvas, it fits the width of the ink instead. Either way, the part of the note on screen stays in view.
 *   To give the note the whole screen, press the <span class="tn-icon bx bx-fullscreen"></span> button. Press it again or <kbd>Esc</kbd> to go back.
 
@@ -145,7 +145,7 @@ A PDF, such as the slides of a lecture, can be the paper of a handwriting note, 
 *   Ink is not held to the sheets. To write more than a page has room for, write beside it or below it.
 *   The note switches to the _Pages_ layout and shows a sheet for every page of the PDF. Once the last one has ink, A4 sheets follow.
 *   The pages of a new PDF are added after the last sheet in use: after the pages of the PDFs already in the note, and after any sheet that has ink or an image. Nothing above them moves, and the view goes to the first new page.
-*   To take a PDF away, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, and the other PDFs stay on theirs.
+*   To take a PDF away, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, the other PDFs stay on theirs, and the note keeps its layout.
 *   In a dark theme, the pages are shown with their colors inverted: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. To keep the pages as they are, select _Always light_ under _Paper_ (see _Configuration_ below).
 
 The PDF is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note and is not changed: the ink is kept in the note, not written into the file. To read the PDF with its text, links and outline, open the attachment, or keep the PDF as a <a class="reference-link" href="File.md">File</a> note as well.
@@ -172,7 +172,7 @@ The layout and the paper are set from the <span class="tn-icon bx bx-dots-vertic
 
 ### Paper
 
-The paper is _Ruled_, _Grid_, _Dots_, _Isometric grid_, _Isometric dots_ or _Blank_. The isometric papers lay their lines and dots on equilateral triangles with vertical sides, for sketching objects in three dimensions. The rules and the dots follow the theme's text color, and both grids are pale blue. None of them are part of the ink.
+The paper is _Ruled_, _Grid_, _Dots_, _Isometric grid_, _Isometric dots_ or _Blank_. The isometric papers lay their lines and dots on equilateral triangles with vertical sides, for sketching objects in three dimensions. All of them are drawn in a pale blue. The dots grow as the note is zoomed in, and the lines and the dots fade as it is zoomed out until they are too close together to show. None of them are part of the ink.
 
 _Always light_, at the bottom of the same submenu, shows the note in the colors of a light theme even when the theme is dark: white paper, ink in the color it was chosen in, and the pages of a PDF as they are. It suits a PDF with photos or colored slides, which look wrong inverted. The note keeps the setting, and its picture in previews stays light too.
 
@@ -194,7 +194,7 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Shift</kbd>+<kbd>P</kbd> | Select the highlighter. |
 | <kbd>E</kbd> | Select the eraser. |
 | <kbd>V</kbd> | Select the select tool. |
-| <kbd>H</kbd> | Select the pan tool. |
+| <kbd>H</kbd> | Select the hand tool, which moves the page. |
 | <kbd>T</kbd> | Select the text tool. |
 | <kbd>[</kbd> and <kbd>]</kbd> | Make the line, or the selected strokes, thinner or thicker. |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo. |
@@ -206,6 +206,8 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection. |
 | <kbd>Space</kbd> (held) | Move the page by dragging with the pen or the mouse. |
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
+| <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom the note in or out, instead of the whole application. |
+| <kbd>Ctrl</kbd>+<kbd>0</kbd> | Zoom the note back to 100%. |
 | <kbd>Esc</kbd> | Let go of the selection, or leave fullscreen. |
 
 ## Converting a canvas note

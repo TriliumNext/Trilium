@@ -1,6 +1,7 @@
 import optionsApiRoute from "./api/options";
 import notificationChannelsApiRoute from "./api/notification_channels";
 import notificationsApiRoute from "./api/notifications";
+import pluginOptionsApiRoute from "./api/plugin_options";
 import treeApiRoute from "./api/tree";
 import keysApiRoute from "./api/keys";
 import notesApiRoute from "./api/notes";
@@ -36,6 +37,7 @@ import exportRoute from "./api/export";
 import scriptRoute from "./api/script";
 import backendLogRoute from "./api/backend_log";
 import backupRoute from "./api/backup";
+import { getInstalledPlugins } from "../services/plugins";
 import databaseInfoRoute from "./api/database_info";
 import passwordApiRoute from "./api/password";
 import loginApiRoute from "./api/login";
@@ -483,6 +485,9 @@ export function buildSharedApiRoutes({
 
     apiRoute(PST, "/api/script/run/:noteId", scriptRoute.run);
     apiRoute(GET, "/api/script/startup", scriptRoute.getStartupBundles);
+    apiRoute(GET, "/api/plugins", getInstalledPlugins);
+    apiRoute(GET, "/api/plugins/:pluginId/options", pluginOptionsApiRoute.getOptions);
+    apiRoute(PUT, "/api/plugins/:pluginId/options/:scope/:key", pluginOptionsApiRoute.setOption);
     apiRoute(GET, "/api/script/widgets", scriptRoute.getWidgetBundles);
     apiRoute(PST, "/api/script/bundle/:noteId", scriptRoute.getBundle);
     apiRoute(GET, "/api/script/relation/:noteId/:relationName", scriptRoute.getRelationBundles);

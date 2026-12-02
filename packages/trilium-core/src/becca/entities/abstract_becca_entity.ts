@@ -214,6 +214,15 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
                     this.deleteBlobIfNotUsed(oldBlobId);
                 }
             }
+
+            // Emitted when the entity holds other content, also when that content was already
+            // stored as the blob of another entity.
+            if (newBlobId !== oldBlobId) {
+                eventService.emit(eventService.ENTITY_CHANGED, {
+                    entityName: "blobs",
+                    entity: this
+                });
+            }
         });
     }
 
@@ -288,11 +297,6 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
             // overriding componentId will cause the frontend to think the change is coming from a different component
             // and thus reload
             componentId: opts.forceFrontendReload ? randomString(10) : null
-        });
-
-        eventService.emit(eventService.ENTITY_CHANGED, {
-            entityName: "blobs",
-            entity: this
         });
 
         return newBlobId;

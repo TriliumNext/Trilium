@@ -23,6 +23,7 @@ export interface CoreConfig {
         backendScriptingEnabled: boolean;
         sqlConsoleEnabled: boolean;
         allowLanAccess: boolean;
+        pluginsEnabled: boolean;
     };
     /** The host's switches of the channels that forward notifications; absent on standalone. */
     Notifications?: {
@@ -52,7 +53,8 @@ const EMPTY_CONFIG: CoreConfig = {
     Security: {
         backendScriptingEnabled: false,
         sqlConsoleEnabled: false,
-        allowLanAccess: false
+        allowLanAccess: false,
+        pluginsEnabled: false
     }
 };
 

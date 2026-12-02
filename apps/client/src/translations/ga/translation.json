@@ -2010,7 +2010,11 @@
     "note_is_always_editable": "Is féidir nóta a chur in eagar i gcónaí, beag beann ar a fhad."
   },
   "note-map": {
-    "button-link-map": "Léarscáil Nasc",
+    "button-link-map_one": "Léarscáil Nasc",
+    "button-link-map_two": "",
+    "button-link-map_few": "",
+    "button-link-map_many": "",
+    "button-link-map_other": "",
     "button-tree-map": "Léarscáil crann"
   },
   "tree-context-menu": {

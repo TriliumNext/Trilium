@@ -66,7 +66,7 @@
         "mindmap_title": "Mapa mental",
         "mindmap_description": "Organice ideas visualmente o realice una sesión de lluvia de ideas.",
         "title": "Un tipo de nota para cada clase de contenido",
-        "subtitle": "No todo encaja perfectamente en un párrafo. Trilium ofrece una amplia variedad de tipos de notas, desde texto enriquecido y código hasta hojas de cálculo, diagramas y mapas mentales, para que pueda capturar cada idea en el formato que mejor se adapte a ella y combinarlos libremente en su árbol de notas.",
+        "subtitle": "No todo encaja perfectamente en un párrafo. Trilium ofrece una amplia variedad de tipos de notas, desde texto enriquecido y código hasta hojas de cálculo, diagramas, mapas mentales y escritura a mano, para que pueda capturar cada idea en el formato que mejor se adapte a ella y combinarlos libremente en su árbol de notas.",
         "others_label": "Y más",
         "notemap_title": "Mapa de notas",
         "relationmap_title": "Mapa de relaciones",
@@ -76,7 +76,9 @@
         "markdown_title": "Markdown",
         "markdown_description": "¿Prefiere texto plano? Escriba sus notas directamente en Markdown, manteniéndolas portables y fáciles de versionar, mientras sigue viendo tablas, bloques de código y formato enriquecido en una vista previa en paralelo.",
         "spreadsheet_title": "Hoja de cálculo",
-        "spreadsheet_description": "Una hoja de cálculo completa para datos tabulares, con fórmulas, formato condicional, validación de datos, ordenación y filtrado. Importe y exporte archivos Excel (.xlsx) y CSV."
+        "spreadsheet_description": "Una hoja de cálculo completa para datos tabulares, con fórmulas, formato condicional, validación de datos, ordenación y filtrado. Importe y exporte archivos Excel (.xlsx) y CSV.",
+        "handwriting_title": "Escritura a mano",
+        "handwriting_description": "Escriba a mano con un bolígrafo digital o un lápiz óptico, sobre papel rayado, cuadriculado o de puntos, o en un lienzo sin límites, con tinta sensible a la presión, un rotulador y formas que se enderezan solas. Escriba sobre las páginas de un PDF e importe sus páginas de OneNote, RNote y Xournal++."
     },
     "collections": {
         "calendar_title": "Calendario",

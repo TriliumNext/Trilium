@@ -81,6 +81,8 @@ export default class LoadResults {
     /** The notes whose title, type, MIME type or protection changed, beyond their content. */
     private noteIdsWithChangedProperties = new Set<string>();
     private optionNames: OptionNames[];
+    /** The options of plugins that changed, kept out of `optionNames` and the options service. */
+    private pluginOptionNames: string[];
     private attachmentRows: { attachment: AttachmentRow; componentId?: string | null }[];
     public hasEtapiTokenChanges: boolean = false;
 
@@ -109,6 +111,7 @@ export default class LoadResults {
         this.contentNoteIdToComponentId = [];
 
         this.optionNames = [];
+        this.pluginOptionNames = [];
 
         this.attachmentRows = [];
     }
@@ -228,6 +231,14 @@ export default class LoadResults {
         return this.optionNames;
     }
 
+    addPluginOption(name: string) {
+        this.pluginOptionNames.push(name);
+    }
+
+    getPluginOptionNames() {
+        return this.pluginOptionNames;
+    }
+
     addAttachmentRow(attachment: AttachmentRow, componentId?: string | null) {
         this.attachmentRows.push({ attachment, componentId });
     }
@@ -256,6 +267,7 @@ export default class LoadResults {
             this.revisionRows.length === 0 &&
             this.contentNoteIdToComponentId.length === 0 &&
             this.optionNames.length === 0 &&
+            this.pluginOptionNames.length === 0 &&
             this.attachmentRows.length === 0 &&
             !this.hasEtapiTokenChanges
         );

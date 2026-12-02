@@ -414,6 +414,22 @@ describe("froca_updater - revisions / options / etapi_tokens", () => {
         expect(triggerSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("reports a changed plugin option apart, out of the options of Trilium", async () => {
+        const setSpy = vi.spyOn(options, "set").mockImplementation(() => {});
+        await process([
+            ec({
+                entityName: "options", entityId: "plugin:drawio:synced:.drawio-config",
+                entity: { name: "plugin:drawio:synced:.drawio-config", value: "{}" } as any
+            })
+        ]);
+        expect(setSpy).not.toHaveBeenCalled();
+        expect(triggerSpy).toHaveBeenCalledTimes(1);
+        const loadResults = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(loadResults.getPluginOptionNames())
+            .toEqual([ "plugin:drawio:synced:.drawio-config" ]);
+        expect(loadResults.getOptionNames()).toEqual([]);
+    });
+
     it("marks etapi token changes, and hands their IDs to the notification store", async () => {
         const applySpy = vi.spyOn(notificationStore, "applyEtapiTokenChanges")
             .mockImplementation(() => {});
@@ -593,6 +609,12 @@ describe("froca_updater - attribute changes", () => {
         // ... no per-note reload (the scan's continue branch skipped the missing-note push) ...
         expect(reloadNotesSpy).not.toHaveBeenCalled();
         // ... and the load results stay empty, so no event fires.
+        expect(triggerSpy).not.toHaveBeenCalled();
+    });
+
+    it("passes an erased blob through unchanged, since froca holds no blob rows", async () => {
+        await process([ec({ entityName: "blobs", entityId: "erased-blob", isErased: true, entity: undefined })]);
+        expect(reloadSpy).not.toHaveBeenCalled();
         expect(triggerSpy).not.toHaveBeenCalled();
     });
 });

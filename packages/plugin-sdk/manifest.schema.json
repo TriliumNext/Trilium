@@ -1,0 +1,168 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Trilium plugin manifest",
+    "description": "The manifest.json at the root of a Trilium plugin.",
+    "type": "object",
+    "required": [ "id", "name", "version", "apiVersion" ],
+    "additionalProperties": false,
+    "properties": {
+        "$schema": {
+            "type": "string"
+        },
+        "id": {
+            "description": "Identifies the plugin across versions. Installing a plugin replaces the installed plugin of the same ID.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+        },
+        "name": {
+            "description": "The name shown to the user.",
+            "type": "string",
+            "pattern": "\\S"
+        },
+        "version": {
+            "description": "The version of the plugin, for example 1.0.0.",
+            "type": "string",
+            "pattern": "\\S"
+        },
+        "apiVersion": {
+            "description": "The version of the Trilium plugin API the plugin is written for.",
+            "const": 1
+        },
+        "noteTypes": {
+            "description": "The note types the plugin displays. Each one is a note of type 'plugin' with the given MIME type.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [ "mime", "title" ],
+                "additionalProperties": false,
+                "properties": {
+                    "mime": {
+                        "description": "The MIME type of the notes the plugin displays, which is also the key of the note type in the 'noteTypes' export of the entry script.",
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9.+-]*\\/[a-z0-9][a-z0-9.+-]*$"
+                    },
+                    "title": {
+                        "description": "The name of the note type in the menus that create a note.",
+                        "type": "string",
+                        "pattern": "\\S"
+                    },
+                    "icon": {
+                        "description": "A Boxicons class without the 'bx ' prefix, for example bx-extension.",
+                        "type": "string",
+                        "pattern": "^bx[sl]?-[a-z0-9-]+$"
+                    },
+                    "printable": {
+                        "description": "Whether a note of this type can be printed and exported as PDF, as the picture that the note type saves of the note. A note type that names a 'print' script is printable without it.",
+                        "type": "boolean"
+                    },
+                    "readOnly": {
+                        "description": "Whether a note of this type honours #readOnly, which also shows the read-only badge that unlocks the note for the view. A note type that leaves it out is always editable, and 'trilium-plugin lint' warns about it.",
+                        "type": "boolean"
+                    },
+                    "fullWidth": {
+                        "description": "Whether a note of this type takes the full width of the content, as canvas and Mermaid notes do, instead of the width that the user set for text.",
+                        "type": "boolean"
+                    },
+                    "editor": {
+                        "description": "The editor that Trilium draws around the note type of a sandboxed plugin. With 'split', the source of the note is in the code editor of Trilium and the plugin draws the preview next to it. A note type that leaves it out draws the whole note.",
+                        "enum": [ "split" ]
+                    },
+                    "highlight": {
+                        "description": "The script that colors the source of a note of this type in the code editor of Trilium, as the path of its source file relative to the directory of the plugin, such as 'src/highlight.ts'. Its default export is a SyntaxTokenizer. It is built into a file of its own and runs in a sandboxed frame that is given the source and nothing else.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.[jt]sx?$"
+                    },
+                    "print": {
+                        "description": "The script that draws a note of this type for paper, as the path of its source file relative to the directory of the plugin, such as 'src/print.ts'. Its default export is given the content of the note and the width of the paper, and returns HTML. It is built into a file of its own and runs in a sandboxed frame; Trilium prints the HTML once it has removed all that could run or load something.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.[jt]sx?$"
+                    }
+                }
+            }
+        },
+        "resources": {
+            "description": "The zip archives of files that the plugin serves to itself at run time, such as an editor it embeds. One comes in the plugin package (file) or is downloaded when the user agrees to (url), and the plugin reads both with useResource(id).",
+            "type": "array",
+            "items": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "required": [ "id", "title", "description", "license", "work", "author", "homepage", "url", "size", "sha256" ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "description": "Names the resource within the plugin, which reads it with useResource(id).",
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                            },
+                            "title": {
+                                "description": "The name of the resource in the download dialog.",
+                                "type": "string",
+                                "pattern": "\\S"
+                            },
+                            "description": {
+                                "description": "What the resource is for, in the download dialog.",
+                                "type": "string",
+                                "pattern": "\\S"
+                            },
+                            "license": {
+                                "description": "The SPDX identifier of the license of the archive, such as Apache-2.0. Trilium knows only some.",
+                                "type": "string",
+                                "pattern": "\\S"
+                            },
+                            "work": {
+                                "description": "The name of the work that the archive holds, for the notice kept next to it.",
+                                "type": "string",
+                                "pattern": "\\S"
+                            },
+                            "author": {
+                                "description": "Who made that work.",
+                                "type": "string",
+                                "pattern": "\\S"
+                            },
+                            "homepage": {
+                                "description": "Where that work is published.",
+                                "type": "string",
+                                "pattern": "^https:\\/\\/[^\\s/]+\\/\\S*$"
+                            },
+                            "url": {
+                                "description": "Where the zip archive is downloaded from.",
+                                "type": "string",
+                                "pattern": "^https:\\/\\/[^\\s/]+\\/\\S*$"
+                            },
+                            "size": {
+                                "description": "The size of the archive, in bytes.",
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "sha256": {
+                                "description": "The SHA-256 of the archive, in lowercase hexadecimal. A download that differs is rejected.",
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                            }
+                        },
+                        "description": "A resource too large for the plugin package, which Trilium downloads when the user agrees to and keeps on the device outside the database."
+                    },
+                    {
+                        "description": "A resource that comes in the plugin package. Trilium stores it with the plugin, so it syncs with the plugin and is never downloaded.",
+                        "type": "object",
+                        "required": [ "id", "file" ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "description": "Names the resource within the plugin, which reads it with useResource(id).",
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                            },
+                            "file": {
+                                "description": "The zip archive, as a path relative to the directory of the plugin. trilium-plugin build puts it in the package.",
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.zip$"
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

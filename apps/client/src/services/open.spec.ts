@@ -101,6 +101,11 @@ describe("open service", () => {
             open.download("api/notes/n1/download");
             await vi.waitFor(() => expect(saveUrl).toHaveBeenCalledTimes(2));
             expect(toastSpy).not.toHaveBeenCalled();
+
+            // A failure without a message is still reported.
+            saveUrl.mockResolvedValue({ status: "failed" } as never);
+            open.download("api/notes/n1/download");
+            await vi.waitFor(() => expect(toastSpy).toHaveBeenCalled());
         });
     });
 
@@ -337,6 +342,26 @@ describe("open service", () => {
 
             expect(errSpy).toHaveBeenCalledWith("Failed to open directory:", "/throws", "boom");
             expect(toastSpy).toHaveBeenCalled();
+
+            shell.openPath.mockRejectedValue("denied");
+            await open.openDirectory("/throws");
+            expect(errSpy).toHaveBeenCalledWith("Failed to open directory:", "/throws", "denied");
+        });
+    });
+
+    describe("revealFile", () => {
+        it("shows the file in the file manager under Electron, and only logs elsewhere", () => {
+            const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+            const showItemInFolder = vi.fn();
+            realWindow.electronApi = { shell: { showItemInFolder } };
+
+            open.revealFile("/data/document.db");
+            expect(showItemInFolder).not.toHaveBeenCalled();
+            expect(errSpy).toHaveBeenCalledWith("Not running in an Electron environment.");
+
+            vi.spyOn(utils, "isElectron").mockReturnValue(true);
+            open.revealFile("/data/document.db");
+            expect(showItemInFolder).toHaveBeenCalledWith("/data/document.db");
         });
     });
 });

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // also how we reach `App`'s inline `onReady`/`onProgressChanged` callbacks.
 const h = vi.hoisted(() => ({
     getRenderedContent: vi.fn(),
+    printPluginNote: vi.fn(),
     noteListProps: null as any,
     noteListParent: null as unknown
 }));
@@ -16,6 +17,8 @@ const h = vi.hoisted(() => ({
 vi.mock("./services/content_renderer", () => ({
     default: { getRenderedContent: h.getRenderedContent }
 }));
+
+vi.mock("./plugins/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
 
 vi.mock("./widgets/collections/NoteList", async () => {
     const { useContext } = await import("preact/hooks");
@@ -246,6 +249,32 @@ describe("SingleNoteRenderer", () => {
         await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
         // Printing preserves full embed nesting via expandNestedEmbeds.
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
+    });
+
+    it("lets a plugin draw its note, shows the preview of a note without a printer, and reports a failed drawing", async () => {
+        const note = buildNote({ id: "sheet", title: "Sheet", type: "plugin", mime: "text/vnd.abc", content: "X:1" });
+        const print = async () => {
+            const onReady = vi.fn();
+            const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+            await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+            return { main: container.querySelector("main"), report: onReady.mock.lastCall?.[0] };
+        };
+
+        // The print script gets the content and the width of the paper, and its HTML is what prints.
+        h.printPluginNote.mockImplementation(async (_mime: string, content: string) => `<p class="sheet">drawn: ${content}</p>`);
+        const drawn = await print();
+        expect(h.printPluginNote).toHaveBeenCalledWith("text/vnd.abc", "X:1", expect.any(Number));
+        expect(drawn.main?.querySelector("p.sheet")?.textContent).toBe("drawn: X:1");
+        expect(drawn.report).toEqual({ type: "single-note" });
+        expect(h.getRenderedContent).not.toHaveBeenCalled();
+
+        h.printPluginNote.mockResolvedValue(undefined);
+        expect((await print()).report).toEqual({ type: "single-note" });
+        expect(h.getRenderedContent).toHaveBeenCalledTimes(1);
+
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        h.printPluginNote.mockRejectedValue(new Error("bad tune"));
+        expect((await print()).report).toMatchObject({ type: "error", message: "bad tune" });
     });
 
     it("reports nothing once it is unmounted, whether the render then succeeds or fails", async () => {

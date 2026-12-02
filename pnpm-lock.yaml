@@ -1362,6 +1362,33 @@ importers:
         specifier: 3.4.0
         version: 3.4.0
 
+  packages/plugin-sdk:
+    dependencies:
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
+      '@triliumnext/commons':
+        specifier: workspace:*
+        version: link:../commons
+      '@triliumnext/core':
+        specifier: workspace:*
+        version: link:../trilium-core
+      '@triliumnext/server':
+        specifier: workspace:*
+        version: link:../../apps/server
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+      preact:
+        specifier: 11.2.0
+        version: 11.2.0(preact-render-to-string@6.8.3)
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+
   packages/share-theme:
     dependencies:
       '@triliumnext/commons':

@@ -159,7 +159,8 @@ describe("what a start runs with", () => {
                 backendScriptingEnabled: true,
                 sqlConsoleEnabled: false,
                 // The file holds the two scripting flags; LAN access stays where core defaults it.
-                allowLanAccess: false
+                allowLanAccess: false,
+                pluginsEnabled: false
             }
         });
     });

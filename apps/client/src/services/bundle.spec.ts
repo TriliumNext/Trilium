@@ -67,6 +67,26 @@ describe("executeBundle / executeBundleWithoutErrorHandling", () => {
         expect(isBackendScriptingDisabled(new Error("some other failure"))).toBe(false);
     });
 
+    it("executeBundle reports nothing for a script stopped by disabled backend scripting", async () => {
+        const { BackendScriptingDisabledError } = await import("./backend_scripting.js");
+        const id = buildNote({ title: "Backend note" }).noteId;
+        const spy = vi.spyOn(toast, "showErrorForScriptNote").mockReturnValue(undefined);
+        (window as any).logError = vi.fn();
+        (window as any).__disabledError = new BackendScriptingDisabledError();
+        const bundle: Bundle = {
+            script: `throw window.__disabledError;`,
+            html: "",
+            noteId: id,
+            allNoteIds: [id]
+        };
+
+        await expect(executeBundle(bundle, null)).resolves.toBeUndefined();
+        expect(spy).not.toHaveBeenCalled();
+        expect((window as any).logError).not.toHaveBeenCalled();
+        delete (window as any).__disabledError;
+        spy.mockRestore();
+    });
+
     it("executeBundle rethrows after reporting when opts.rethrow is set", async () => {
         const id = buildNote({ title: "Throwing note" }).noteId;
         const spy = vi.spyOn(toast, "showErrorForScriptNote").mockReturnValue(undefined);
@@ -387,6 +407,25 @@ describe("getWidgetBundlesByParent (default export)", () => {
         expect((window as any).logError).toHaveBeenCalled();
         expect(result).toBeInstanceOf(WidgetsByParent);
         void w;
+        addSpy.mockRestore();
+        errorSpy.mockRestore();
+    });
+
+    it("leaves a widget failing on disabled backend scripting to the consolidated toast", async () => {
+        const { BackendScriptingDisabledError } = await import("./backend_scripting.js");
+        const id = buildNote({ title: "Backend widget note" }).noteId;
+        const errorSpy = vi.spyOn(toast, "showErrorForScriptNote").mockReturnValue(undefined);
+        const addSpy = vi.spyOn(WidgetsByParent.prototype, "add").mockImplementation(() => {
+            throw new BackendScriptingDisabledError();
+        });
+        server.get = vi.fn(async () => [ {
+            script: `return { parentWidget: "left-pane" };`, html: "", noteId: id, allNoteIds: [ id ]
+        } ]) as unknown as typeof server.get;
+
+        await bundleService.getWidgetBundlesByParent();
+        expect(addSpy).toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
+        expect((window as any).logError).not.toHaveBeenCalled();
         addSpy.mockRestore();
         errorSpy.mockRestore();
     });

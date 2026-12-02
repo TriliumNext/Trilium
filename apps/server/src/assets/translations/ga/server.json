@@ -546,7 +546,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "Roimh an gcomhshó go Markdown",
-    "revision_before_text": "Roimh an gcomhshó go Nóta Téacs"
+    "revision_before_text": "Roimh an gcomhshó go Nóta Téacs",
+    "revision_before_handwriting": "Roimh thiontú go Nóta Lámhscríofa"
   },
   "backup": {
     "custom_directory_unwritable": "Theip ar chúltaca bunachar sonraí: ní féidir scríobh chuig {{- location}}. Ag déanamh cúltaca chuig an suíomh réamhshocraithe ina ionad.",
@@ -632,5 +633,8 @@
   "revisions": {
     "draft_description": "Athruithe nár sábháladh",
     "fragment_description": "Athruithe nár sábháladh ar shliocht"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}} (nótaí)"
   }
 }

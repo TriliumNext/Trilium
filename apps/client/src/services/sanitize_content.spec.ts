@@ -23,6 +23,11 @@ describe("sanitizeNoteContentHtml", () => {
         expect(sanitizeNoteContentHtml(html)).toBe(html);
     });
 
+    it("preserves the target of a link set to open in a new tab", () => {
+        const html = '<a href="https://example.com" target="_blank" rel="noopener noreferrer">Link</a>';
+        expect(sanitizeNoteContentHtml(html)).toBe(html);
+    });
+
     it("preserves internal note links with data attributes", () => {
         const html = '<a class="reference-link" href="#root/abc123" data-note-path="root/abc123">My Note</a>';
         const result = sanitizeNoteContentHtml(html);

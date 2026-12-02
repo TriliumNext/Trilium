@@ -22,6 +22,7 @@ import { buildNote } from "../test/easy-froca.js";
 import NoteTreeWidget, { publishDropMarkerShift } from "./note_tree.js";
 
 vi.mock("../services/import.js", () => ({ uploadFiles: vi.fn() }));
+vi.mock("../plugins/plugins.js", () => ({ whenPluginsListed: () => Promise.resolve() }));
 vi.mock("../services/i18n.js", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../services/i18n.js")>()),
     t: (key: string) => key

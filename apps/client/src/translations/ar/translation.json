@@ -1519,7 +1519,12 @@
     "related_description": "تكوين لغات التدقيق الإملائي والقاموس المخصص."
   },
   "note-map": {
-    "button-link-map": "خريطة الروابط",
+    "button-link-map_zero": "خريطة الروابط",
+    "button-link-map_one": "",
+    "button-link-map_two": "",
+    "button-link-map_few": "",
+    "button-link-map_many": "",
+    "button-link-map_other": "",
     "button-tree-map": "خريطة الشجرة"
   },
   "entrypoints": {

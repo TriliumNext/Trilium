@@ -1,6 +1,8 @@
 
 
-import type { OptionNames, UserFont, UserTheme } from "@triliumnext/commons";
+import {
+    isPluginOptionName, type OptionNames, type UserFont, type UserTheme
+} from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import attributeService from "../../services/attributes.js";
@@ -146,6 +148,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "handwritingFingerDrawing",
     "handwritingPressureSensitivity",
     "handwritingEraserMode",
+    "handwritingInkSettings",
     "textNoteVimModeNoticeShown",
     "textNoteVimInsertKeysEnabled",
     "textNoteVimStartupCommands",
@@ -352,8 +355,12 @@ function getUserFonts() {
     return ret;
 }
 
-/** Check if an option can be read by the client (GET responses). */
+/**
+ * Check if an option can be read by the client (GET responses). The options of plugins never can,
+ * whatever their key: only the routes of plugin options read or write them.
+ */
 function isReadable(name: string) {
+    if (isPluginOptionName(name)) return false;
     return (ALLOWED_OPTIONS as Set<string>).has(name)
         || (READ_ONLY_OPTIONS as Set<string>).has(name)
         || name.startsWith("keyboardShortcuts")

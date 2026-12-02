@@ -19,7 +19,7 @@ import * as cls from "../context.js";
 import attributeService from "../../services/attributes.js";
 import { getLog } from "../../services/log.js";
 import noteService from "../../services/notes.js";
-import { getNoteTitle, newEntityId, removeFileExtension, unescapeHtml } from "../../services/utils/index.js";
+import { getNoteTitle, newEntityId, removeFileExtension, sanitizeAttributeName, unescapeHtml } from "../../services/utils/index.js";
 import { decodeUtf8, processStringOrBuffer } from "../../services/utils/binary.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
@@ -364,12 +364,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
                 attr.value = mapArchiveNoteId(attr.value);
             }
 
-            attr.name = importedAttributeName(attr.type, attr.name, taskContext.data?.safeImport);
-
             if (taskContext.data?.safeImport) {
-                attr.name = sanitizeHtml(attr.name);
+                attr.name = sanitizeAttributeName(sanitizeHtml(attr.name));
                 attr.value = sanitizeHtml(attr.value);
             }
+
+            attr.name = importedAttributeName(attr.type, attr.name, taskContext.data?.safeImport);
 
             attributes.push(attr);
         }
@@ -516,7 +516,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
                 return `${attrName}="api/attachments/${target.attachmentId}/image/${title}"`;
             } else if (attrName === "src") {
-                return `src="api/images/${target.noteId}/${basename(url)}"`;
+                return `src="api/images/${target.noteId}/${encodeURIComponent(basename(url))}"`;
             }
 
             return match;
@@ -764,7 +764,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             mime = mimeOverride;
         }
 
-        if (type !== "file" && type !== "image") {
+        // A second data file of a note created earlier in this import is processed as that note.
+        let note = becca.getNote(noteId);
+        const contentType = note?.type ?? type;
+        const contentMime = note?.type ? note.mime : mime;
+
+        if (contentType !== "file" && contentType !== "image") {
             content = processStringOrBuffer(content);
         }
 
@@ -786,9 +791,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             frontmatterAttributes = parsed.attributes;
         }
 
-        content = processNoteContent(noteMeta, type, mime, content, noteTitle, filePath);
-
-        let note = becca.getNote(noteId);
+        content = processNoteContent(noteMeta, contentType, contentMime, content, noteTitle, filePath);
 
         const isProtected = importRootNote.isProtected && protectedSessionService.isProtectedSessionAvailable();
 

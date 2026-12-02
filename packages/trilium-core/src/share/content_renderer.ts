@@ -5,6 +5,7 @@ import {
     getDrawingPictureTitle, getEmbedKey, getLinkPreviewPlayer, getNestedEmbedOptions,
     getNoteEmbedHref, getVideoAspectRatio, isEmbedShownAsLink, isHttpUrl, isImageAttachmentRole,
     isMarkdownMime, type LinkPreviewPlayer, MIME_TYPE_AUTO, type MimeType, normalizeEmbedBox,
+    NOTE_TYPE_IMAGE_ATTACHMENTS,
     normalizeMimeTypeForCKEditor, readDrawingFrame, readLinkPreviewData, readMediaEmbedBox,
     isHandwritingNote, renderLinkEmbedBoxHtml,
     renderLinkMentionHtml, resolveBlockReference, resolveContentEmbed, resolveEnabledMimeTypes,
@@ -335,12 +336,16 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
         const templateNote = templateId && shaca.getNote(templateId);
 
         // Make sure the note type is correct
-        if (templateNote && templateNote.type === "code" && templateNote.mime === "application/x-ejs") {
+        if (templateNote && shaca.canReadContent(templateNote)
+            && templateNote.type === "code" && templateNote.mime === "application/x-ejs") {
             // EJS caches the result of this so we don't need to pre-cache
             const includer = (path: string) => {
                 const childNote = templateNote.children.find((n) => path === n.title);
                 if (!childNote) throw new Error(`Unable to find child note: ${path}.`);
                 if (childNote.type !== "code" || childNote.mime !== "application/x-ejs") throw new Error("Incorrect child note type.");
+                if (!shaca.canReadContent(childNote)) {
+                    throw new Error(`Unable to read child note: ${path}.`);
+                }
 
                 const template = childNote.getContent();
                 if (typeof template !== "string") throw new Error("Invalid template content type.");
@@ -576,7 +581,9 @@ export function getContent(note: SNote | BNote, options: ShareRenderOptions = {}
     } else if (note.type === "mermaid") {
         renderMermaid(result, note);
         hostNoteView(result, note, options);
-    } else if ([ "image", "canvas", "mindMap" ].includes(note.type)) {
+    } else if ([ "image", "canvas", "mindMap" ].includes(note.type)
+        // A plugin note is shown as the picture its plugin saved of it, if the plugin draws one.
+        || (note.type === "plugin" && note.getAttachmentByTitle(NOTE_TYPE_IMAGE_ATTACHMENTS.plugin))) {
         renderImage(result, note);
         hostNoteView(result, note, options);
     } else if (note.type === "file") {
