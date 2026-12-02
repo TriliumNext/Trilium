@@ -661,7 +661,7 @@
     "end_time": "事件的结束时间，有 <code>#endDate</code> 时读取该标签，否则读取 <code>#startDate</code>。",
     "recurrence": "用于设置事件重复的 CalDAV <code>RRULE</code> 字符串。开始时间取自 <code>#startDate</code> 和 <code>#startTime</code>，因此规则中不包含 <code>DTSTART</code>。",
     "geolocation": "笔记在地图上放置的纬度和经度。",
-    "map_type": "绘制哪种笔记关系图：<code>link</code> 表示笔记间的关系，<code>tree</code> 表示层级结构。",
+    "map_type": "绘制笔记图谱的哪种视图：<code>rootLinks</code> 表示根笔记的链接图谱，<code>link</code> 表示子树链接，<code>tree</code> 表示树状图谱。",
     "map_style": "地图的绘制样式，从集合属性提供的栅格和矢量样式中选择。",
     "map_scale": "在地理地图上显示比例尺，或在图像地图的边缘显示坐标标尺。",
     "map_hide_labels": "隐藏地图上标记旁边的笔记标题。",
@@ -1146,7 +1146,7 @@
     "mime": "文件类型"
   },
   "note_map": {
-    "title": "笔记地图",
+    "title": "链接图谱",
     "fix-nodes": "固定节点",
     "link-distance": "链接距离",
     "too-many-notes_other": "这里有 {{count}} 条笔记。全部显示可能会导致运行变慢。",
@@ -1161,7 +1161,10 @@
     "always-show": "始终显示",
     "always-show-title": "无论涉及多少篇笔记，都始终显示这篇笔记的笔记图谱。",
     "note-limit": "笔记数量上限",
-    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。"
+    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。",
+    "linked-notes": "链接的笔记",
+    "linked-notes-direct": "直接链接的",
+    "linked-notes-up-to": "最多相隔 {{count}} 层链接"
   },
   "note_paths": {
     "title": "笔记路径",
@@ -1981,8 +1984,9 @@
     "note_is_always_editable": "无论笔记长度如何，始终可编辑。"
   },
   "note-map": {
-    "button-link-map": "链接地图",
-    "button-tree-map": "树形地图"
+    "button-link-map_other": "链接图谱\n\n在整棵笔记树中，与「{{title}}」有{{count}}个内部链接或关系往来的笔记。",
+    "button-tree-map": "树状图谱\n\n「{{title}}」之下的笔记层级结构。",
+    "button-subtree-links": "子树链接\n\n「{{title}}」之下任意层级的笔记之间的内部链接和关系。"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "在新标签页中打开",
@@ -2059,7 +2063,8 @@
     "built-in-templates": "内置模板",
     "more": "更多",
     "widget-preset-sample": "来自小组件的问候",
-    "handwriting": "手写"
+    "handwriting": "手写",
+    "plugin": "插件笔记"
   },
   "protect_note": {
     "toggle-on": "保护笔记"
@@ -4561,7 +4566,8 @@
   "split_editor": {
     "render_error": "无法渲染预览",
     "last_valid_render": "显示最后一次有效渲染",
-    "show_details": "显示详情"
+    "show_details": "显示详情",
+    "samples": "示例："
   },
   "desktop": {
     "web_placeholder": "这些选项仅适用于桌面版本。"
@@ -4880,8 +4886,8 @@
     "attributes_definitions_promoted": "提升属性会以表单字段的形式直接显示在笔记上，而不是留在此面板中。定义通常来自模板，每一行都标明了定义所在的笔记。",
     "highlights_what": "这里是笔记中具有特定格式的片段，覆盖范围比想象中更广：普通的加粗或斜体句子也算，不限于你手动高亮的文字。",
     "highlights_configure": "哪些格式算数由你决定：加粗、斜体、下划线、彩色文字和带背景色的文字，都可以通过此卡片标题中的齿轮图标选择列出或忽略。点击某个条目会将笔记滚动到对应位置。",
-    "note_map_what": "笔记地图展示这篇笔记的连接关系：链接地图显示进出它的内部链接和关系，树形地图显示它在笔记树中的位置。标题栏的切换器可在两种视图间切换。",
-    "note_map_interaction": "悬停某篇笔记会将其自身的连接突出显示，其余部分变淡。展开按钮会以窗口大小打开同一张图谱。",
+    "note_map_what": "这篇笔记链接到的笔记，以及链接到它的笔记。",
+    "note_map_interaction": "将鼠标悬停在某篇笔记上，会突出显示它的链接，并让其余部分变淡。展开按钮会打开一张更大的图谱，你可以在其中选择延伸范围，并切换到子树链接或树状图谱。",
     "note_paths_what": "一篇笔记可以同时位于笔记树中的多个位置，每个位置都会以路径形式列在这里。",
     "note_paths_cloning": "「克隆（clone）」有别于「创建独立副本（duplicate）」：修改某一个克隆笔记，修改内容会同步到所有的该篇克隆笔记；删除其中一个路径的克隆笔记，不会影响到其他路径下的克隆副本。",
     "backlinks_what": "反向链接是那些指向这篇笔记的其他笔记，可能是通过正文里的链接，也可能是一条以这篇笔记为目标的关系。",
@@ -5502,7 +5508,7 @@
     "color_light_blue": "浅蓝",
     "color_custom": "自定义颜色…",
     "page_counter": "{{current}} / {{total}}",
-    "pan": "平移",
+    "pan": "抓手（平移工具）",
     "select": "选择",
     "insert": "插入",
     "insert_image": "图片…",
@@ -5535,5 +5541,13 @@
     "fps": "每秒 {{fps}} 帧",
     "slowest_frame": "最慢一帧：{{time}} 毫秒",
     "surface": "绘图面：{{width}}×{{height}}，倍率 {{ratio}}×"
+  },
+  "plugins": {
+    "note-type-error": "用于「{{mime}}」的插件无法显示这篇笔记。\n{{message}}",
+    "frame-left": "该插件试图在其位置打开另一个页面，因此已被阻止。"
+  },
+  "unsupported_note": {
+    "missing-plugin": "这篇笔记由插件创建，而已安装的插件都无法显示它。\n它的 MIME 类型是「{{mime}}」。",
+    "unknown-type": "此版本的 Trilium 无法显示类型为「{{type}}」的笔记。"
   }
 }
