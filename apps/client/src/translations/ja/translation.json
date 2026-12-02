@@ -5543,7 +5543,8 @@
     "surface": "描画領域: {{width}}×{{height}}（{{ratio}} 倍）"
   },
   "plugins": {
-    "note-type-error": "\"{{mime}}\" 用のプラグインがこのノートを表示できませんでした。\n{{message}}"
+    "note-type-error": "\"{{mime}}\" 用のプラグインがこのノートを表示できませんでした。\n{{message}}",
+    "frame-left": "プラグインが代わりに別のページを開こうとしたため、停止されました。"
   },
   "unsupported_note": {
     "missing-plugin": "このノートはプラグインを使用して作成されましたが、インストールされているどのプラグインでも表示できません。\nMIMEタイプは \"{{mime}}\" です。",
