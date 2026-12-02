@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PageLayout } from "./ink_document";
-import { createPaperPattern, drawPaper, type PaperScene } from "./ink_paper";
+import { createPaperLines, drawPaper, type PaperScene } from "./ink_paper";
 
 describe("ink paper", () => {
     it("lays the paper out on a page", () => {
@@ -133,55 +133,39 @@ describe("ink paper", () => {
         }
     });
 
-    it("draws the paper of a canvas without bounds as an SVG pattern on the lines of the surface", () => {
-        // Where each line and dot of a tile lies in the world, from the corner of the tile.
-        const features = (paper: PaperScene["paper"], scale = 1) => {
-            const pattern = createPaperPattern(paper, scale, "paper");
-            const origin = [ "x", "y" ].map((name) => Number(pattern?.getAttribute(name)));
-            const number = (element: Element, name: string) => Number(element.getAttribute(name));
-            const rects = [ ...pattern?.querySelectorAll("rect") ?? [] ].map((rect) => (
-                number(rect, "height") < number(rect, "width")
-                    ? { y: origin[1] + number(rect, "y") + number(rect, "height") / 2, thickness: number(rect, "height") }
-                    : { x: origin[0] + number(rect, "x") + number(rect, "width") / 2, thickness: number(rect, "width") }
-            ));
-            const dots = [ ...pattern?.querySelectorAll("circle") ?? [] ].map((dot) => ({
-                x: origin[0] + number(dot, "cx"), y: origin[1] + number(dot, "cy"), r: number(dot, "r")
-            }));
-            const group = pattern?.querySelector("g");
-            return {
-                id: pattern?.id, units: pattern?.getAttribute("patternUnits"),
-                size: [ "width", "height" ].map((name) => Number(pattern?.getAttribute(name))),
-                fill: group?.getAttribute("fill"), opacity: Number(group?.getAttribute("opacity")), rects, dots,
-                diagonals: pattern?.querySelector("path")?.getAttribute("d")
-            };
-        };
-        const column = 16 * Math.sqrt(3);
+    it("draws the paper of a canvas without bounds as SVG lines and dots, as the surface draws it at 100%", () => {
+        // The world area of the picture, around the origin.
+        const area = { minX: -10, minY: -40, maxX: 70, maxY: 70 };
+        const paperPath = (paper: PaperScene["paper"]) => createPaperLines(paper, area)?.querySelector("path");
+        const segments = (paper: PaperScene["paper"]) => paperPath(paper)?.getAttribute("d")?.match(/M[^M]+/g);
+        const at = (columns: number) => Math.round(columns * 16 * Math.sqrt(3) * 100) / 100;
 
-        // Rules and the lines of the grid through every multiple of 32, a CSS pixel thick.
-        expect(features("ruled")).toMatchObject({
-            id: "paper", units: "userSpaceOnUse", size: [ 32, 32 ], fill: "rgb(0, 130, 255)", opacity: 0.2,
-            rects: [ { y: 0, thickness: 1 } ], dots: []
-        });
-        expect(features("grid").rects).toEqual([ { y: 0, thickness: 1 }, { x: 0, thickness: 1 } ]);
-        expect(features("grid", 0.5).rects).toEqual([ { y: 0, thickness: 2 }, { x: 0, thickness: 2 } ]);
+        // Rules through every multiple of 32 across the whole picture, a world unit thick in pale blue.
+        const ruled = paperPath("ruled");
+        expect([ "fill", "stroke", "stroke-width", "opacity" ].map((name) => ruled?.getAttribute(name)))
+            .toEqual([ "none", "rgb(0, 130, 255)", "1", "0.2" ]);
+        expect(segments("ruled")).toEqual([ "M-10 -32H70", "M-10 0H70", "M-10 32H70", "M-10 64H70" ]);
+        expect(segments("grid")).toEqual([
+            "M-10 -32H70", "M-10 0H70", "M-10 32H70", "M-10 64H70", "M0 -40V70", "M32 -40V70", "M64 -40V70"
+        ]);
 
-        // Dots where the lines of the grid cross, and on the corners of the triangles.
-        expect(features("dots")).toMatchObject({ opacity: 0.3, dots: [ { x: 0, y: 0, r: 1 } ] });
-        const isometricDots = features("isometric_dots");
-        expect(isometricDots.size).toEqual([ 2 * column, 32 ]);
-        const near = (value: number) => expect.closeTo(value, 9);
-        expect(isometricDots.dots.map(({ x, y }) => [ x, y ])).toEqual([ [ near(0), near(0) ], [ near(column), near(16) ] ]);
+        // Columns of the isometric grid a column apart, and diagonals at 30° each way through the
+        // multiples of 32 on the vertical through the origin, which the edges of the picture cut.
+        const isometric = segments("isometric_grid") ?? [];
+        expect(isometric.slice(0, 3)).toEqual([ "M0 -40V70", `M${at(1)} -40V70`, `M${at(2)} -40V70` ]);
+        expect(isometric).toContain("M-10 -5.77L70 40.41");
+        expect(isometric).toContain("M-10 5.77L70 -40.41");
 
-        // Vertical lines a column apart, and the diagonals through the corners of the triangles.
-        const isometric = features("isometric_grid");
-        expect(isometric.rects.map(({ x }) => x)).toEqual([ near(0), near(column) ]);
-        expect(isometric.diagonals).toContain(`L${2 * column + 1} `);
+        // Dots 2 across where the lines of the grid cross, and on the corners of the triangles.
+        const dot = (x: number, y: number) => `M${x - 1} ${y}a1 1 0 1 0 2 0a1 1 0 1 0 -2 0`;
+        expect(paperPath("dots")?.getAttribute("opacity")).toBe("0.3");
+        expect(segments("dots")?.length).toBe(12);
+        expect(segments("dots")?.slice(0, 4)).toEqual([ dot(0, -32), dot(0, 0), dot(0, 32), dot(0, 64) ]);
+        expect(segments("isometric_dots")).toEqual(expect.arrayContaining([
+            dot(0, 0), dot(at(2), 32), dot(at(1), 16), dot(at(1), -16)
+        ]));
 
-        // The dots keep a size the eye can see, and the paper fades as its lines crowd together.
-        expect(features("dots", 0.5).dots[0].r).toBeCloseTo(1.5);
-        expect(features("grid", 0.25).opacity).toBeCloseTo(0.1);
-        expect(createPaperPattern("grid", 0.1, "paper")).toBeUndefined();
-        expect(createPaperPattern("blank", 1, "paper")).toBeUndefined();
+        expect(createPaperLines("blank", area)).toBeUndefined();
     });
 });
 

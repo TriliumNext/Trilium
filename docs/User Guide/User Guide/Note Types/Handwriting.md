@@ -184,7 +184,7 @@ Wherever a handwriting note appears outside its own editor, it is shown as a pic
 
 To print a handwriting note or export it as a PDF, select _Print/export to PDF…_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>).
 
-*   An infinite canvas is printed on a single page: all of its ink, images and text boxes, on its paper, shrunk to fit the page. A small drawing is printed at its own size rather than enlarged.
+*   An infinite canvas is printed on a single page: all of its ink, images and text boxes, on its paper, shrunk to fit the page. A small drawing is printed at its own size rather than enlarged. The paper is shrunk with the ink, so the writing stays on its lines.
 *   The ink stays sharp at any size, and the text of a text box stays text, so it can be selected and searched in an exported PDF.
 *   The note is printed on white paper, with ink in the _Text color_ in black, whatever the theme. The title of the note is not printed.
 *   Boxes showing another note are left out.

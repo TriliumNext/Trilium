@@ -46,7 +46,7 @@ describe("renderHandwritingPrint", () => {
         const image = svg?.querySelector("image");
         expect([ "href", "x", "y", "width", "height" ].map((name) => image?.getAttribute(name)))
             .toEqual([ "api/attachments/abc/image/cat.png", "-200", "0", "150", "100" ]);
-        const paths = [ ...svg?.querySelectorAll("g > path") ?? [] ];
+        const paths = [ ...svg?.querySelectorAll("g:not(.handwriting-paper) > path") ?? [] ];
         expect(paths.map((path) => [ path.getAttribute("fill"), path.getAttribute("fill-opacity") ]))
             .toEqual([ [ "#000", null ], [ "#ff0", "0.35" ] ]);
         for (const path of paths) expect(path.getAttribute("d")).toMatch(/^M[-\d.]+ [-\d.]+Q.*Z$/);
@@ -58,11 +58,13 @@ describe("renderHandwritingPrint", () => {
         expect(textBox?.style.fontSize).toBe("24px");
         expect(textBox?.querySelector(".ck-content")?.innerHTML).toBe("<p>Hello</p>");
 
-        // The grid covers the picture, under everything else.
-        const paper = svg?.querySelector("defs + rect");
-        expect(paper?.getAttribute("fill")).toBe("url(#handwriting-print-paper)");
-        expect([ "x", "y", "width", "height" ].map((name) => paper?.getAttribute(name))).toEqual([ "-216", "-16", "852", "440" ]);
-        expect(svg?.querySelector("defs > pattern#handwriting-print-paper")).not.toBeNull();
+        // The grid is drawn as lines in world units under everything else, across the picture, a
+        // world unit thick as in the note at 100%, however much the page shrinks it.
+        expect(svg?.firstElementChild?.getAttribute("class")).toBe("handwriting-paper");
+        const grid = svg?.querySelector(".handwriting-paper > path");
+        expect(grid?.getAttribute("stroke-width")).toBe("1");
+        expect(grid?.getAttribute("d")).toMatch(/^M-216 0H636M-216 32H636.*M-192 -16V424M-160 -16V424/);
+        expect(svg?.querySelector("pattern")).toBeNull();
     });
 
     it("leaves out blank paper and an empty canvas, and does not draw a note laid out in pages", async () => {
@@ -74,7 +76,7 @@ describe("renderHandwritingPrint", () => {
         };
 
         const blank = await draw("blank", "infinite");
-        expect(blank.svg?.querySelector("pattern, rect")).toBeNull();
+        expect(blank.svg?.querySelector(".handwriting-paper")).toBeNull();
         expect(blank.svg?.querySelector("path")?.getAttribute("fill")).toBe("red");
 
         const empty = await draw("grid", "infinite", []);
