@@ -49,6 +49,8 @@ interface ListKind {
     tag: "ul" | "ol";
     /** `list-style-type` when it differs from the tag's default. */
     styleType?: string;
+    /** `list-style-type` by indent level, repeating, for a marker that changes with the level. */
+    levelStyles?: string[];
     todo: boolean;
 }
 
@@ -116,7 +118,11 @@ const ALIGNMENTS: Record<number, string | undefined> = { 1: "right", 2: "center"
 const HEADINGS: Record<number, Block["heading"]> = { 0: "h2", 1: "h3", 2: "h4" };
 
 const BULLETED: ListKind = { tag: "ul", todo: false };
-const NUMBERED: ListKind = { tag: "ol", todo: false };
+const NUMBERED: ListKind = {
+    tag: "ol",
+    todo: false,
+    levelStyles: [ "decimal", "upper-latin", "lower-latin", "lower-roman" ]
+};
 
 /** Samsung Notes' list marker types. */
 const LIST_KINDS: Record<number, ListKind | undefined> = {
@@ -306,9 +312,16 @@ function openList(block: Block): string {
     if (kind?.todo) {
         return `<ul class="todo-list">`;
     }
-    const style = kind?.styleType ? ` style="list-style-type:${kind.styleType};"` : "";
+    const styleType = kind?.styleType ?? levelStyle(kind, block.indent);
+    const style = styleType ? ` style="list-style-type:${styleType};"` : "";
     const start = block.start !== undefined ? ` start="${block.start}"` : "";
     return `<${kind?.tag ?? "ul"}${start}${style}>`;
+}
+
+/** The level's style; none at the top level, where the tag's default applies. */
+function levelStyle(kind: ListKind | undefined, level: number): string | undefined {
+    const styles = kind?.levelStyles;
+    return styles && level > 0 ? styles[level % styles.length] : undefined;
 }
 
 function renderListItem(block: Block): string {

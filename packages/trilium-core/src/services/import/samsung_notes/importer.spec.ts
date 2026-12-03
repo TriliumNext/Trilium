@@ -63,8 +63,10 @@ describe("Samsung Notes importer", () => {
         const content = convertRichText(await readSampleBody());
 
         expect(content).toContain(`<p><strong>Bold</strong> <i>italic</i> <u>underline</u> <s>strikethrough </s><strong><i><u>biu</u></i></strong></p>`);
-        // A list item indented by two levels, under the first item of the list one level up.
-        expect(content).toContain(`<li>3<ol><li>1<ol><li>1</li><li>2</li><li>3<ol>`);
+        // Samsung Notes numbers the levels 1., A., a., i., then 1. again.
+        expect(content).toContain(`<ol><li>1<ol style="list-style-type:upper-latin;"><li>1</li>`);
+        expect(content).toContain(`<li>3<ol style="list-style-type:upper-latin;"><li>1<ol style="list-style-type:lower-latin;"><li>1</li><li>2</li>`
+            + `<li>3<ol style="list-style-type:lower-roman;"><li>1</li><li>2</li><li>3<ol style="list-style-type:decimal;"><li>1</li>`);
         expect(content).toContain(`<p>Indent</p><p style="margin-left:40px;">Indent</p><p style="margin-left:80px;">Indent</p>`);
         expect(content).toContain(`<h3>Heading 2</h3><h4>Heading 3</h4>`);
         expect(content).toContain(`<p style="text-align:center;">Center</p><p style="text-align:right;">Right</p>`);
