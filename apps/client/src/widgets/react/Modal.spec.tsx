@@ -356,6 +356,45 @@ describe("Modal stacking", () => {
     });
 });
 
+describe("Modal focus", () => {
+    it("gives focus back on closing, unless another dialog has taken it meanwhile", () => {
+        const before = document.createElement("button");
+        document.body.appendChild(before);
+        before.focus();
+
+        // The chooser is up when its gear opens Options, which takes focus before the chooser's
+        // closing transition ends (#12976).
+        act(() => render(
+            <>
+                <Modal className="closing-modal" size="md" title="Closing" show onHidden={() => {}}>
+                    closing body
+                </Modal>
+                <Modal className="next-modal" size="md" title="Next" show={false} keepInDom onHidden={() => {}}>
+                    <input className="next-input" />
+                </Modal>
+            </>,
+            container
+        ));
+        const closing = container.querySelector<HTMLElement>(".closing-modal");
+        const nextInput = container.querySelector<HTMLInputElement>(".next-input");
+        if (!closing || !nextInput) {
+            throw new Error("both modals should be in the DOM");
+        }
+
+        nextInput.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(nextInput);
+
+        // Closing with focus still its own hands it back to where it came from.
+        closing.tabIndex = -1;
+        closing.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(before);
+
+        before.remove();
+    });
+});
+
 function renderNested() {
     const onOuterHide = vi.fn();
     const onInnerHide = vi.fn();

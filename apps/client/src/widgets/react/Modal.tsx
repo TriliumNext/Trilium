@@ -169,6 +169,11 @@ export default function Modal({ children, className = "", size, title, customTit
         const onModalHide = onHide && ownEvent(onHide);
         const onModalHidden = ownEvent(() => {
             onHidden();
+            // A dialog opened while this one was closing keeps focus, or its focus-trap would
+            // pull it to its first field.
+            const focusedModal = document.activeElement?.closest(".modal");
+            if (focusedModal && focusedModal !== modalElement) return;
+
             if (elementToFocus.current && "focus" in elementToFocus.current) {
                 (elementToFocus.current as HTMLElement).focus();
             }
