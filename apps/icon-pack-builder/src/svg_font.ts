@@ -138,8 +138,9 @@ function svgToGlyphPath(svg: string, textFont: opentype.Font): opentype.Path {
     }
 
     const scale = UNITS_PER_EM / Math.max(viewBox.width, viewBox.height);
-    const middleX = viewBox.x + viewBox.width / 2;
-    const middleY = viewBox.y + viewBox.height / 2;
+    // `importSVG()` already moves the viewBox's origin to (0, 0).
+    const middleX = viewBox.width / 2;
+    const middleY = viewBox.height / 2;
     const glyphMiddleY = (ASCENDER + DESCENDER) / 2;
     const toFont = (point: paper.Point) => ({
         x: round(UNITS_PER_EM / 2 + (point.x - middleX) * scale),
