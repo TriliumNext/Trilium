@@ -3,7 +3,7 @@
 
 A Note map is a note type which displays a standalone version of the feature of the same name: <a class="reference-link" href="../Advanced%20Usage/Note%20Map%20(Link%20map%2C%20Tree%20map).md">Note Map (Link map, Tree map)</a>. Consult that page for more information on how the note map works and what it displays.
 
-Once created, the note map displays its root note in two views: the _Links_ between notes, and the _Hierarchy_ of its subtree. The links are those within the subtree, which _Linked notes_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu can change to the notes around the root note. It opens on the links within the subtree.
+Once created, the note map displays its root note in two views: the _Links_ between notes, and the _Hierarchy_ of its subtree. The links are those within the subtree, which _Scope_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu can change to the notes linked to the root note. It opens on the links within the subtree.
 
 ## Root note
 

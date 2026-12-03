@@ -35,7 +35,7 @@ The note map comes into multiple flavors:
 *   To zoom, use the mouse wheel, pinch on a touch screen, or press the <span class="tn-icon bx bx-plus-circle"></span> and <span class="tn-icon bx bx-minus-circle"></span> buttons in the bottom-right corner.
     *   To bring the whole map back into view, press the <span class="tn-icon bx bx-scan"></span> _Fit to view_ button next to them.
     *   The zoom buttons are not shown on mobile, where pinching zooms instead. The _Fit to view_ button is always shown.
-*   A map of more than 4,000 notes can slow down the application, so the map asks before drawing one. The buttons over the map remain available, so the map can first be narrowed down, for example with fewer _Linked notes_ or another view.
+*   A map of more than 4,000 notes can slow down the application, so the map asks before drawing one. The buttons over the map remain available, so the map can first be narrowed down, for example with a lower _Depth_ or another view.
     *   To draw it once, press _Show map_. The question comes back after navigating to another note or changing the map.
     *   To always draw the map of this note, press _Always show_, which sets the `#mapShowAllNotes` label on the note. The button is not shown on a read-only note.
     *   The limit can also be turned off or back on with the _Note limit_ toggle in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu in the top-left corner of the map. On a read-only note, the toggle applies only until you navigate to another note.
@@ -51,7 +51,7 @@ The buttons in the top-left corner of the map switch between the two views:
 
 ### Links
 
-The <span class="tn-icon bx bx-network-chart"></span> _Links_ view draws the notes connected through <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a>. Which notes it includes is set under _Linked notes_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu in the top-left corner of the map: the notes around the root note, at a chosen number of links away, or the notes within its subtree.
+The <span class="tn-icon bx bx-network-chart"></span> _Links_ view draws the notes connected through <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a>. Which notes it includes is set under _Scope_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu in the top-left corner of the map: the _Linked notes_ around the root note, up to a chosen _Depth_, or the notes of its _Subtree_.
 
 #### Notes around the root note
 
@@ -61,13 +61,13 @@ This shows the root note and the notes connected to it through <a class="referen
 
 The map follows the links up to two links away from the root note (one link away in the sidebar). In a knowledge base with many links, a few hops can reach most of the notes, so the number of links the map follows can be adjusted:
 
-*   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value under _Linked notes_: _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_. In the sidebar, expand the map first.
+*   To change it, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button in the top-left corner of the map and select a value under _Depth_ (shown for the _Linked notes_ scope): _Directly linked_ for the notes one link away, or _Up to 2 links away_ to _Up to 5 links away_. In the sidebar, expand the map first.
 *   The value is saved in the `#mapDepth` label of the note the map belongs to (the current note for the sidebar and the popup, the <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a> note itself otherwise), so the map is drawn the same way the next time. On a read-only note, the value applies only until you navigate to another note.
-*   In a static HTML export, the link map keeps the depth it was exported with, so the _Linked notes_ menu is not shown.
+*   In a static HTML export, the link map keeps the depth it was exported with, so the _Scope_ and _Depth_ settings are not shown.
 
 #### Notes within the subtree
 
-Selecting _Within the subtree_ under _Linked notes_ shows the notes of the subtree of the root note and the <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a> between them. Notes outside of the subtree are not shown, even when a note of the subtree links to them, and the notes without any link are shown as a cloud of unconnected dots.
+Selecting _Subtree_ under _Scope_ shows the notes of the subtree of the root note and the <a class="reference-link" href="../Note%20Types/Text/Links/Internal%20(reference)%20links.md">Internal (reference) links</a> and <a class="reference-link" href="Attributes/Relations.md">Relations</a> between them. Notes outside of the subtree are not shown, even when a note of the subtree links to them, and the notes without any link are shown as a cloud of unconnected dots.
 
 ### Hierarchy
 

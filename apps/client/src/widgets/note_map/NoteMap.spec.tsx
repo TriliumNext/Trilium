@@ -277,7 +277,7 @@ describe("NoteMap", () => {
             expect(container.querySelector(`button[aria-label^='note-map.button-${view} ']`)).not.toBeNull();
         }
         expect(await openNoteLimitToggle(container)).toBeDefined();
-        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+        expect(findMenuItem("note_map.scope-linked")).toBeDefined();
 
         // Subtree links have no depth, so a `mapDepth` label does not load them again.
         const loads = vi.mocked(loadNotesAndRelations).mock.calls.length;
@@ -294,13 +294,11 @@ describe("NoteMap", () => {
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
             .toEqual([ "root", { excludeRelations: [], includeRelations: [], depth: 3 }, "rootLinks" ]);
         await openNoteLimitToggle(container);
-        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+        expect(findMenuItem("note_map.scope-linked")).toBeDefined();
 
         expect(container.querySelector("button[aria-label^='note-map.button-links ']")?.getAttribute("aria-label"))
             .toBe('note-map.button-links {"title":"root"}');
-        await act(async () => findMenuItem("note_map.linked-notes")?.click());
-        await settle();
-        await act(async () => findMenuItem("note_map.linked-notes-subtree")?.click());
+        await act(async () => findMenuItem("note_map.scope-subtree")?.click());
         expect(setLabel).toHaveBeenCalledWith("rootLinksMap", "mapType", "link");
     });
 
@@ -308,7 +306,7 @@ describe("NoteMap", () => {
         const container = await renderMap(
             { id: "fixedDepthMap", title: "Map", type: "noteMap", "#mapType": "rootLinks" }, undefined, "type", true);
         expect(await openNoteLimitToggle(container)).toBeDefined();
-        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+        expect(findMenuItem("note_map.scope-linked")).toBeUndefined();
     });
 
     it("opens the expanded map on the link map of the note, and switches to its tree map for the view only", async () => {
@@ -318,7 +316,7 @@ describe("NoteMap", () => {
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.slice(0, 3))
             .toEqual([ "expandedMap", { excludeRelations: [], includeRelations: [], depth: 2 }, "rootLinks" ]);
         await openNoteLimitToggle(container);
-        expect(findMenuItem("note_map.linked-notes")).toBeDefined();
+        expect(findMenuItem("note_map.scope-linked")).toBeDefined();
 
         const treeButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-hierarchy ']");
         expect(treeButton?.getAttribute("aria-label")).toBe('note-map.button-hierarchy {"title":"Note"}');
@@ -328,7 +326,7 @@ describe("NoteMap", () => {
         expect(vi.mocked(loadNotesAndRelations).mock.calls.at(-1)?.[0]).toBe("expandedMap");
         expect(setLabel).not.toHaveBeenCalled();
         await openNoteLimitToggle(container);
-        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+        expect(findMenuItem("note_map.scope-linked")).toBeUndefined();
 
         const linksButton = container.querySelector<HTMLButtonElement>("button[aria-label^='note-map.button-links ']");
         await act(async () => linksButton?.click());
@@ -401,26 +399,25 @@ describe("NoteMap", () => {
         expect(container.querySelector("button[aria-label^='note-map.button-links ']")).toBeNull();
     });
 
-    it("offers the linked notes from directly linked to five links away, and saves the choice", async () => {
+    it("offers the scope and, for linked notes, the depth from directly linked to five links away", async () => {
         vi.mocked(loadNotesAndRelations).mockResolvedValue(mapOf(10));
         const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue();
         const container = await renderMap({ id: "linkedNotesMap", title: "Note" }, undefined, "expanded");
         await openNoteLimitToggle(container);
 
-        const submenu = findMenuItem("note_map.linked-notes");
-        expect(submenu).toBeDefined();
-        await act(async () => submenu?.click());
-        await settle();
-        const choices = [ ...document.body.querySelectorAll<HTMLElement>(".dropdown-item") ]
+        const groups = [ ...document.body.querySelectorAll<HTMLElement>(".dropdown-header, .dropdown-item") ]
             .map((item) => item.textContent ?? "")
-            .filter((text) => text.startsWith("note_map.linked-notes-"));
-        expect(choices).toEqual([
-            "note_map.linked-notes-direct",
-            ...[ 2, 3, 4, 5 ].map((count) => `note_map.linked-notes-up-to {"count":${count}}`),
-            "note_map.linked-notes-subtree"
+            .filter((text) => /^note_map\.(scope|depth)/.test(text));
+        expect(groups).toEqual([
+            "note_map.scope",
+            expect.stringContaining("note_map.scope-linked"),
+            expect.stringContaining("note_map.scope-subtree"),
+            "note_map.depth",
+            "note_map.depth-direct",
+            ...[ 2, 3, 4, 5 ].map((count) => `note_map.depth-up-to {"count":${count}}`)
         ]);
 
-        await act(async () => findMenuItem("note_map.linked-notes-direct")?.click());
+        await act(async () => findMenuItem("note_map.depth-direct")?.click());
         expect(setLabel).toHaveBeenCalledWith("linkedNotesMap", "mapDepth", "1");
     });
 
@@ -429,7 +426,7 @@ describe("NoteMap", () => {
             id: "treeMap", title: "Map", type: "noteMap", "#mapType": "tree"
         });
         expect(await openNoteLimitToggle(container)).toBeDefined();
-        expect(findMenuItem("note_map.linked-notes")).toBeUndefined();
+        expect(findMenuItem("note_map.scope-linked")).toBeUndefined();
     });
 
     it("redraws the map in the same task that resizes its canvas", async () => {

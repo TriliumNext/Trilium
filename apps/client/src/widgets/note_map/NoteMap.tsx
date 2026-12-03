@@ -16,7 +16,7 @@ import { resolveIconGlyphs, warmIconFonts } from "../../services/icon_glyphs";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import Button from "../react/Button";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../react/FormList";
+import { FormDropdownDivider, FormListHeader, FormListItem, FormListToggleableItem } from "../react/FormList";
 import { useElementSize } from "../react/hooks/dom";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useNote, useNoteLabel, useNoteLabelBoolean, useNoteLabelInt, useNoteProperty } from "../react/hooks/note";
@@ -294,29 +294,41 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                             menuIndicator
                         >
                             {mapType !== "tree" && !depthFixed && (
-                                <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
-                                    {LINK_MAP_DEPTHS.map((value) => (
-                                        <FormListItem
-                                            key={value}
-                                            checkable
-                                            checked={mapType === "rootLinks" && depth === value}
-                                            onClick={() => {
-                                                setMapType("rootLinks");
-                                                setDepth(value);
-                                            }}
-                                        >
-                                            {getDepthLabel(value)}
-                                        </FormListItem>
-                                    ))}
-                                    <FormDropdownDivider />
+                                <>
+                                    <FormListHeader text={t("note_map.scope")} />
+                                    <FormListItem
+                                        checkable
+                                        checked={mapType === "rootLinks"}
+                                        description={t("note_map.scope-linked-description")}
+                                        onClick={() => setMapType("rootLinks")}
+                                    >
+                                        {t("note_map.scope-linked")}
+                                    </FormListItem>
                                     <FormListItem
                                         checkable
                                         checked={mapType === "link"}
+                                        description={t("note_map.scope-subtree-description")}
                                         onClick={() => setMapType("link")}
                                     >
-                                        {t("note_map.linked-notes-subtree")}
+                                        {t("note_map.scope-subtree")}
                                     </FormListItem>
-                                </FormDropdownSubmenu>
+                                    {mapType === "rootLinks" && (
+                                        <>
+                                            <FormListHeader text={t("note_map.depth")} />
+                                            {LINK_MAP_DEPTHS.map((value) => (
+                                                <FormListItem
+                                                    key={value}
+                                                    checkable
+                                                    checked={depth === value}
+                                                    onClick={() => setDepth(value)}
+                                                >
+                                                    {getDepthLabel(value)}
+                                                </FormListItem>
+                                            ))}
+                                        </>
+                                    )}
+                                    <FormDropdownDivider />
+                                </>
                             )}
                             <FormListToggleableItem
                                 icon="bx bx-tachometer"
@@ -510,15 +522,15 @@ function useParentNoteId(note: FNote, noteContext: NoteContext | undefined) {
     return parentNoteIds[0];
 }
 
-/** The label of a link map depth in the _Linked notes_ menu. */
+/** The label of a link map depth in the _Depth_ menu group. */
 function getDepthLabel(depth: number) {
-    if (depth === 1) return t("note_map.linked-notes-direct");
-    return t("note_map.linked-notes-up-to", { count: depth });
+    if (depth === 1) return t("note_map.depth-direct");
+    return t("note_map.depth-up-to", { count: depth });
 }
 
 /**
  * The choice between the two views of the note map, as buttons of an `OverlayControlGroup` over the
- * map. _Links_ draws the link map the _Linked notes_ menu chose last, `defaultLinksType` until one
+ * map. _Links_ draws the link map the _Scope_ menu chose last, `defaultLinksType` until one
  * is chosen.
  */
 function MapTypeOverlayButtons({ mapRootId, mapType, setMapType, defaultLinksType }: {
