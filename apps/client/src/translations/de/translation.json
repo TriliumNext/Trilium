@@ -87,7 +87,13 @@
     "title_from_heading": "Wenn nicht festgelegt, wird immer die Überschrift verwendet",
     "title_from_attachment": "Wenn nicht festgelegt, wird immer der Titel des Anhangs verwendet",
     "select_note_for_targets": "Notiz auswählen, um verlinkbare Überschriften und Anker anzuzeigen.",
-    "inspecting_note": "Notiz-Struktur untersuchen"
+    "inspecting_note": "Notiz-Struktur untersuchen",
+    "heading_reference_failed": "Auf die angegebene Überschrift kann nicht referenziert werden",
+    "link_to_heading": "Link zu einer Überschrift",
+    "link_to_anchor": "Link zu einem Anker",
+    "no_link_targets": "Es gibt keine Überschriften oder Anker zu denen verlinkt werden kann.",
+    "open_file_for_targets": "Öffnen Sie die Datei, um die Überschriften anzuzeigen.",
+    "listing_changed": "Die Notiz wurde verändert, während die Überschriften angezeigt wurden. Wählen Sie die Überschriften erneut aus."
   },
   "branch_prefix": {
     "edit_branch_prefix": "Zweigpräfix bearbeiten",
@@ -106,8 +112,8 @@
     "bulk_actions": "Massenaktionen",
     "include_descendants": "Unternotizen der ausgewählten Notizen einbeziehen",
     "chosen_actions": "Ausgewählte Aktionen",
-    "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden.",
-    "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden.",
+    "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden",
+    "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden",
     "bulk_actions_executed": "Massenaktionen wurden erfolgreich ausgeführt.",
     "none_yet": "Noch keine ... Fügen Sie eine Aktion hinzu, indem Sie oben auf eine der verfügbaren Aktionen klicken.",
     "labels": "Labels",
@@ -2856,7 +2862,10 @@
       "important": "Wichtig",
       "caution": "Vorsicht",
       "warning": "Warnung",
-      "todo": "Aufgabe: {{title}}"
+      "todo": "Aufgabe: {{title}}",
+      "math": "Mathematische Formel",
+      "aside": "Seitlicher Block",
+      "tip": "Tipp"
     },
     "tabs": "Füge Tabs mit Titeln ein, welche maximal ein Panel gleichzeitig anzeigen"
   },
@@ -2881,7 +2890,8 @@
     "children_count_one": "{{count}} Notiz",
     "children_count_other": "{{count}} Notizen",
     "add_child": "Unternotiz hinzufügen",
-    "more_actions": "Weitere Aktionen"
+    "more_actions": "Weitere Aktionen",
+    "open": "Öffnen"
   },
   "launcher_button_context_menu": {
     "remove_from_launch_bar": "Aus der Startleiste entfernen",
@@ -3213,5 +3223,8 @@
     "attributes_inherited_source": "Diese sind hier schreibgeschützt. Jede Zeile zeigt die Notiz an, von der sie stammt. Dort können sie geändert oder entfernt werden.",
     "attributes_definitions_what": "Eine Definition ist das Schema hinter einem Attributnamen: Sie legt fest, welchen Typ von Wert das Attribut annehmen kann, ob es mehrfach vergeben werden darf und ob es als promoted (hervorgehoben) gekennzeichnet ist.",
     "attributes_definitions_promoted": "Ein hervorgehobenes Attribut (promoted attribute) wird direkt in der Notiz als Formularfeld angezeigt, anstatt nur in diesem Bereich aufgelistet zu werden. Definitionen stammen in der Regel aus einer Vorlage (Template), und jede Zeile zeigt die Notiz an, in der die jeweilige Definition gespeichert ist."
+  },
+  "note_chips": {
+    "more": "+{{count}} weitere"
   }
 }
