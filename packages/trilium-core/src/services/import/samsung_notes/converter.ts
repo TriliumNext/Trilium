@@ -8,6 +8,7 @@
  * (paragraphs, headings and list items) holding runs of identically styled text.
  */
 
+import { escapeHtml } from "../../utils/index.js";
 import { ParagraphType, payloadF32, payloadU32, type RichText, SpanType, type TextBox } from "./format.js";
 
 /** The size Samsung Notes stores for body text, the reference for the editor's named font sizes. */
@@ -425,8 +426,4 @@ function renderRun({ text, style }: Run): string {
         html = `<a href="${escapeHtml(style.href)}">${html}</a>`;
     }
     return html;
-}
-
-function escapeHtml(text: string): string {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
