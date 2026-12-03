@@ -348,7 +348,7 @@ export default class InkSurface {
         container.addEventListener("pointerup", onPaper((e) => this.onPointerEnd(e)), listener);
         container.addEventListener("pointercancel", onPaper((e) => this.onPointerEnd(e)), listener);
         container.addEventListener("pointerleave", () => this.setPenErasing(false), listener);
-        container.addEventListener("wheel", onPaper((e) => this.onWheel(e)), { ...listener, passive: false });
+        container.addEventListener("wheel", onPaper((e) => this.wheel(e)), { ...listener, passive: false });
         // The barrel button of a pen also opens the context menu.
         container.addEventListener("contextmenu", (e) => e.preventDefault(), listener);
         // iPadOS gives short Apple Pencil strokes to Scribble unless the touch is canceled.
@@ -1212,7 +1212,8 @@ export default class InkSurface {
         this.endGesture();
     }
 
-    private onWheel(e: WheelEvent) {
+    /** Zooms with Ctrl or Cmd held, pans otherwise. */
+    wheel(e: WheelEvent) {
         e.preventDefault();
 
         const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;

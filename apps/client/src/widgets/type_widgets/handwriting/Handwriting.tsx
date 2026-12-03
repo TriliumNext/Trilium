@@ -349,6 +349,15 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     }, [ containerEl ]);
 
     function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
+        // The zoom chords zoom the canvas from a text box too, instead of the whole application.
+        const keyboardZoom = getKeyboardZoom(e);
+        if (keyboardZoom) {
+            if (keyboardZoom === "reset") surfaceRef.current?.resetZoom();
+            else surfaceRef.current?.zoomBy(keyboardZoom);
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         if (isInTextBox(e.target)) return;
         // Only on the surface itself, so that the space bar still presses a toolbar button that
         // the keyboard focused. A click on one leaves the focus here (`keepFocusOnSurface()`).
@@ -361,14 +370,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         const pageStep = { PageUp: -1, PageDown: 1 }[e.key];
         if (pageStep && state.layout === "pages" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
             surfaceRef.current?.goToPage(state.page + pageStep);
-            e.preventDefault();
-            e.stopPropagation();
-            return;
-        }
-        const keyboardZoom = getKeyboardZoom(e);
-        if (keyboardZoom) {
-            if (keyboardZoom === "reset") surfaceRef.current?.resetZoom();
-            else surfaceRef.current?.zoomBy(keyboardZoom);
             e.preventDefault();
             e.stopPropagation();
             return;
@@ -448,6 +449,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 if (e.key === " ") setSpaceHeld(false);
             }}
             onBlur={() => setSpaceHeld(false)}
+            onWheel={(e) => zoomOnCtrlWheel(e, surfaceRef.current)}
             onMouseDown={keepFocusOnSurface}
             onPointerDown={(e) => {
                 if (!isInTextBox(e.target)) containerEl?.focus({ preventScroll: true });
@@ -699,6 +701,14 @@ export function keepFocusOnSurface(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest("button") && !isInTextBox(e.target)) {
         e.preventDefault();
     }
+}
+
+/**
+ * Zooms the canvas on a Ctrl+wheel over a text or note box, which the surface leaves to the box,
+ * so that `zoom.ts` does not zoom the whole application.
+ */
+export function zoomOnCtrlWheel(e: WheelEvent, surface: Pick<InkSurface, "wheel"> | null | undefined) {
+    if ((e.ctrlKey || e.metaKey) && !e.defaultPrevented) surface?.wheel(e);
 }
 
 /**
