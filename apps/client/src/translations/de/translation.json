@@ -2865,7 +2865,8 @@
       "todo": "Aufgabe: {{title}}",
       "math": "Mathematische Formel",
       "aside": "Seitlicher Block",
-      "tip": "Tipp"
+      "tip": "Tipp",
+      "collapsible": "Einklappbarer Block"
     },
     "tabs": "Füge Tabs mit Titeln ein, welche maximal ein Panel gleichzeitig anzeigen"
   },
