@@ -10,6 +10,7 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
+import dialog from "../../services/dialog";
 import { diffHtml } from "../../services/html_diff";
 import server from "../../services/server";
 import utils from "../../services/utils";
@@ -178,16 +179,45 @@ describe("RevisionsDialog", () => {
         expect(footerRestore?.classList.contains("btn-primary")).toBe(true);
     });
 
-    /** Opens the revisions of a text note whose one revision has `source`, once it is shown. */
-    async function openDialog(source: RevisionSource) {
+    it("shows the next revision once the selected one is deleted", async () => {
+        const second: RevisionPojo = {
+            noteId: "revisedNote", revisionId: "rev2", type: "text", mime: "text/html",
+            title: "Revised note", source: "manual", dateCreated: "2026-01-02 10:00:00.000+0100",
+            content: "<p>second</p>"
+        };
+        const { container } = await openDialog("manual", [ second ]);
+        await vi.waitFor(() => expect(container.textContent).toContain("kept"));
+
+        vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        const deleteButton = container
+            .querySelector<HTMLButtonElement>(".revision-toolbar-actions button.bx-trash");
+        expect(deleteButton).toBeTruthy();
+        await act(async () => deleteButton?.click());
+
+        expect(server.remove).toHaveBeenCalledWith("revisions/rev1");
+        await vi.waitFor(() => expect(container.textContent).toContain("second"));
+        expect(container.textContent).not.toContain("kept");
+    });
+
+    /**
+     * Opens the revisions of a text note: a first one whose `source` is given, followed by `others`.
+     * The server keeps them in a list that `server.remove()` takes a revision out of.
+     */
+    async function openDialog(source: RevisionSource, others: RevisionPojo[] = []) {
         const note = buildNote({ title: "Revised note", content: "<p>now</p>" });
         const revision: RevisionItem = {
             noteId: note.noteId, revisionId: "rev1", type: "text", mime: "text/html",
             title: "Revised note", source, dateCreated: "2026-01-01 10:00:00.000+0100"
         };
         const fullRevision: RevisionPojo = { ...revision, content: "<p>kept</p>" };
+        let remaining = [ fullRevision, ...others ];
         vi.spyOn(server, "get").mockImplementation(async (url: string) =>
-            (url === `notes/${note.noteId}/revisions` ? [ revision ] : fullRevision));
+            (url === `notes/${note.noteId}/revisions`
+                ? remaining
+                : remaining.find((r) => url === `revisions/${r.revisionId}`) ?? fullRevision));
+        vi.spyOn(server, "remove").mockImplementation(async (url: string) => {
+            remaining = remaining.filter((r) => url !== `revisions/${r.revisionId}`);
+        });
         const component = new Component();
         const container = renderInto(
             <ParentComponent.Provider value={component}>
