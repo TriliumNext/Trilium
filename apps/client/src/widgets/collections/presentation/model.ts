@@ -1,4 +1,5 @@
 import type { NoteType } from "@triliumnext/commons";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import { getCodeLanguageIcon, NOTE_TYPE_ICONS } from "@triliumnext/commons/src/lib/notes.js";
 
 import FNote from "../../../entities/fnote";
@@ -46,16 +47,21 @@ export interface PresentationModel {
     slides: PresentationSlideModel[];
 }
 
-export async function buildPresentationModel(note: FNote, onProgressChanged?: ProgressChangedFn): Promise<PresentationModel> {
+/** Builds the slides of the presentation `note`, with their Mermaid diagrams in `mermaidTheme`. */
+export async function buildPresentationModel(
+    note: FNote, onProgressChanged?: ProgressChangedFn, mermaidTheme?: MermaidTheme
+): Promise<PresentationModel> {
     const slideNotes = await note.getChildNotes();
     onProgressChanged?.(0.3);
     const total = slideNotes.length;
     let completed = 0;
 
     const slidePromises = slideNotes.map(slideNote => (async () => {
-        const base = await buildSlideModel(slideNote);
+        const base = await buildSlideModel(slideNote, mermaidTheme);
         // The child notes of a collection slide are what its collection shows.
-        const verticalSlides = note.type !== "search" && !base.isCollection ? await buildVerticalSlides(slideNote) : undefined;
+        const verticalSlides = note.type !== "search" && !base.isCollection
+            ? await buildVerticalSlides(slideNote, mermaidTheme)
+            : undefined;
         const slide: PresentationSlideModel = { ...base, verticalSlides };
         completed++;
         onProgressChanged?.(Math.min(0.3 + (completed / total) * 0.4, 0.7));
@@ -70,16 +76,21 @@ export async function buildPresentationModel(note: FNote, onProgressChanged?: Pr
     return { slides };
 }
 
-async function buildVerticalSlides(parentSlideNote: FNote): Promise<undefined | PresentationSlideBaseModel[]> {
+async function buildVerticalSlides(
+    parentSlideNote: FNote, mermaidTheme: MermaidTheme | undefined
+): Promise<undefined | PresentationSlideBaseModel[]> {
     const children = await parentSlideNote.getChildNotes();
     if (!children.length) return;
 
-    const slides: PresentationSlideBaseModel[] = await Promise.all(children.map(buildSlideModel));
+    const slides: PresentationSlideBaseModel[] = await Promise.all(
+        children.map((child) => buildSlideModel(child, mermaidTheme)));
 
     return slides;
 }
 
-async function buildSlideModel(note: FNote): Promise<PresentationSlideBaseModel> {
+async function buildSlideModel(
+    note: FNote, mermaidTheme: MermaidTheme | undefined
+): Promise<PresentationSlideBaseModel> {
     if (note.type === "webView") {
         return {
             noteId: note.noteId,
@@ -96,7 +107,7 @@ async function buildSlideModel(note: FNote): Promise<PresentationSlideBaseModel>
     return {
         noteId: note.noteId,
         type: note.type,
-        content: isCollection ? { __html: "" } : await processContent(note),
+        content: isCollection ? { __html: "" } : await processContent(note, mermaidTheme),
         isCollection: isCollection || undefined,
         isReadOnly: note.isLabelTruthy("readOnly") || undefined,
         backgroundColor: !isGradient ? slideBackground : undefined,
@@ -458,9 +469,11 @@ function getWebViewSrc(note: FNote) {
     }
 }
 
-async function processContent(note: FNote): Promise<DangerouslySetInnerHTML> {
+async function processContent(
+    note: FNote, mermaidTheme: MermaidTheme | undefined
+): Promise<DangerouslySetInnerHTML> {
     const { $renderedContent } =
-        await contentRenderer.getRenderedContent(note, SLIDE_RENDER_OPTIONS);
+        await contentRenderer.getRenderedContent(note, { ...SLIDE_RENDER_OPTIONS, mermaidTheme });
     const html = snapshotAndDispose($renderedContent);
     return { __html: note.type === "text" ? html : sanitizeNoteContentHtml(html) };
 }
@@ -481,10 +494,12 @@ const SLIDE_RENDER_OPTIONS = {
  */
 export async function renderSlideContent(
     note: FNote,
-    content: string
+    content: string,
+    mermaidTheme?: MermaidTheme
 ): Promise<DangerouslySetInnerHTML> {
     const $renderedContent = $("<div>");
-    await renderTextContent(note, content, $renderedContent, SLIDE_RENDER_OPTIONS);
+    await renderTextContent(
+        note, content, $renderedContent, { ...SLIDE_RENDER_OPTIONS, mermaidTheme });
     return { __html: rewriteSlideLinks(snapshotAndDispose($renderedContent)) };
 }
 

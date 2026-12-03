@@ -33,6 +33,9 @@ vi.mock("../../../services/mime_types", async (importOriginal) => {
     };
 });
 
+// The options that each text slide was rendered with.
+const textRenderOptions = vi.hoisted(() => [] as unknown[]);
+
 // Adds a diagram as the renderer draws it, with an HTML label, after content that asks for one.
 vi.mock("../../../services/content_renderer_text", async (importOriginal) => {
     const actual = await importOriginal<typeof import("../../../services/content_renderer_text")>();
@@ -46,10 +49,12 @@ vi.mock("../../../services/content_renderer_text", async (importOriginal) => {
     return {
         ...actual,
         default: async (...args: Parameters<typeof actual.default>) => {
+            textRenderOptions.push(args[2]);
             await actual.default(...args);
             drawDiagrams(args[1]);
         },
         renderTextContent: async (...args: Parameters<typeof actual.renderTextContent>) => {
+            textRenderOptions.push(args[3]);
             await actual.renderTextContent(...args);
             drawDiagrams(args[2]);
         }
@@ -234,6 +239,28 @@ describe("Presentation model with read-only slides", () => {
             { noteId: "lockedSlide", isReadOnly: true },
             { noteId: "openSlide", isReadOnly: undefined }
         ]);
+    });
+});
+
+describe("Mermaid theme of slides", () => {
+    it("renders the diagrams of every slide in the Mermaid theme of the presentation", async () => {
+        const presentation = buildNote({
+            title: "Dark deck",
+            "#viewType": "presentation",
+            children: [ {
+                id: "darkSlide", title: "Slide", content: "<p>Slide</p>",
+                children: [ { id: "darkVertical", title: "Vertical", content: "<p>Vertical</p>" } ]
+            } ]
+        });
+
+        textRenderOptions.length = 0;
+        await buildPresentationModel(presentation, undefined, "dark");
+        await renderSlideContent(froca.notes["darkSlide"], "<p>Typed</p>", "dark");
+
+        expect(textRenderOptions).toHaveLength(3);
+        for (const options of textRenderOptions) {
+            expect(options).toMatchObject({ mermaidTheme: "dark" });
+        }
     });
 });
 
