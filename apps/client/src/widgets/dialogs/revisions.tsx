@@ -5,6 +5,7 @@ import {
 } from "@triliumnext/ckeditor5/src/plugins/list_item_alignment_read_only.js";
 import type { RevisionItem, RevisionPojo } from "@triliumnext/commons";
 import { safeHostname, safeLinkPreviewHref } from "@triliumnext/commons/src/lib/link_embed.js";
+import { isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 import clsx from "clsx";
 import { diffWords } from "diff";
 import { type CSSProperties, Fragment } from "preact";
@@ -441,7 +442,7 @@ function RevisionToolbar({ revisionItem, showDiff, setShowDiff, setShown, showAc
     onRevisionDeleted?: (deletedId: string) => void,
     onDescriptionUpdated?: (revisionId: string, description: string) => void,
 }) {
-    const canShowDiff = DIFFABLE_TYPES.includes(revisionItem?.type ?? "");
+    const canShowDiff = !!revisionItem && canDiff(revisionItem);
     const canInteract = revisionItem && canInteractWithRevision(revisionItem);
     const [ editingDescription, setEditingDescription ] = useState(false);
     const [ descriptionDraft, setDescriptionDraft ] = useState("");
@@ -657,8 +658,11 @@ function RevisionContent({ noteContent, revisionItem, fullRevision, showDiff }: 
         return <></>;
     }
 
-    if (showDiff && DIFFABLE_TYPES.includes(revisionItem.type)) {
+    if (showDiff && canDiff(revisionItem)) {
         return <RevisionContentDiff noteContent={noteContent} itemContent={content} itemType={revisionItem.type}/>;
+    }
+    if (isHandwritingNote(revisionItem.type, revisionItem.mime)) {
+        return <RevisionImage revisionItem={revisionItem} />;
     }
     switch (revisionItem.type) {
         case "text":
@@ -687,15 +691,24 @@ function RevisionContent({ noteContent, revisionItem, fullRevision, showDiff }: 
         case "canvas":
         case "mindMap":
         case "mermaid":
-        case "spreadsheet": {
-            const encodedTitle = encodeURIComponent(revisionItem.title);
-            return <img
-                src={`api/revisions/${revisionItem.revisionId}/image/${encodedTitle}?${Math.random()}`}
-                style={IMAGE_STYLE} />;
-        }
+        case "spreadsheet":
+            return <RevisionImage revisionItem={revisionItem} />;
         default:
             return <>{t("revisions.preview_not_available")}</>;
     }
+}
+
+/** Whether the revision's content can be compared to the note's, which a handwriting note's ink cannot. */
+function canDiff(revisionItem: RevisionItem) {
+    return DIFFABLE_TYPES.includes(revisionItem.type) && !isHandwritingNote(revisionItem.type, revisionItem.mime);
+}
+
+/** The picture the server keeps as an attachment of the revision of a drawn note. */
+function RevisionImage({ revisionItem }: { revisionItem: RevisionItem }) {
+    const encodedTitle = encodeURIComponent(revisionItem.title);
+    return <img
+        src={`api/revisions/${revisionItem.revisionId}/image/${encodedTitle}?${Math.random()}`}
+        style={IMAGE_STYLE} />;
 }
 
 export function RevisionContentText({ content, noteId }: {

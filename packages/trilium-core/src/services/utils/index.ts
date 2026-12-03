@@ -1,6 +1,6 @@
 import { isFontMimeType } from "@triliumnext/commons/src/lib/font_mimes.js";
 import { blobIdFromDigest } from "@triliumnext/commons/src/lib/utils.js";
-import { CANVAS_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
+import { CANVAS_ATTACHMENT_MIME, isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 
 import { getCrypto } from "../encryption/crypto";
 import { getPlatform } from "../platform";
@@ -252,6 +252,7 @@ export function formatDownloadTitle(fileName: string, type: string | null, mime:
     const getExtension = () => {
         if (type === "text") return ".html";
         if (type === "relationMap" || type === "canvas" || type === "search") return ".json";
+        if (isHandwritingNote(type, mime)) return ".json";
         if (!mime) return "";
 
         const mimeLc = mime.toLowerCase();

@@ -5,6 +5,7 @@
  * note does, and in the case of a link preview shows nothing at all (#10707).
  */
 import type { RevisionItem, RevisionPojo, RevisionSource } from "@triliumnext/commons";
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import type { ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -238,17 +239,38 @@ describe("RevisionsDialog", () => {
         expect(server.remove).not.toHaveBeenCalled();
     });
 
+    it("shows the picture of a handwriting revision instead of diffing its ink", async () => {
+        const ink = JSON.stringify({ version: 1, strokes: [ { w: 3, p: [ 1, 2, 3 ] } ] });
+        const { container } = await openDialog("manual", [], "rev1", {
+            type: "code", mime: HANDWRITING_MIME, content: ink
+        });
+
+        await vi.waitFor(() => {
+            expect(container.querySelector(".revision-content img")?.getAttribute("src"))
+                .toMatch(/^api\/revisions\/rev1\/image\/Revised%20note\?/);
+        });
+        expect(container.textContent).not.toContain("revisions.highlight_changes");
+        expect(container.querySelector(".revision-diff-code, .revision-diff-content")).toBeNull();
+        expect(container.textContent).not.toContain("strokes");
+    });
+
     /**
-     * Opens the revisions of a text note: a first one whose `source` is given, followed by `others`.
-     * The server keeps them in a list that `server.remove()` takes a revision out of.
+     * Opens the revisions of a note, a text note unless `kind` says otherwise: a first revision whose
+     * `source` is given, followed by `others`. The server keeps them in a list that
+     * `server.remove()` takes a revision out of.
      */
-    async function openDialog(source: RevisionSource, others: RevisionPojo[] = [], revisionId: string | null = "rev1") {
+    async function openDialog(
+        source: RevisionSource, others: RevisionPojo[] = [], revisionId: string | null = "rev1",
+        kind: Pick<RevisionPojo, "type" | "mime" | "content"> = {
+            type: "text", mime: "text/html", content: "<p>kept</p>"
+        }
+    ) {
         const note = buildNote({ title: "Revised note", content: "<p>now</p>" });
         const revision: RevisionItem = {
-            noteId: note.noteId, revisionId: revisionId ?? undefined, type: "text", mime: "text/html",
+            noteId: note.noteId, revisionId: revisionId ?? undefined, type: kind.type, mime: kind.mime,
             title: "Revised note", source, dateCreated: "2026-01-01 10:00:00.000+0100"
         };
-        const fullRevision: RevisionPojo = { ...revision, content: "<p>kept</p>" };
+        const fullRevision: RevisionPojo = { ...revision, content: kind.content };
         let remaining = [ fullRevision, ...others ];
         vi.spyOn(server, "get").mockImplementation(async (url: string) =>
             (url === `notes/${note.noteId}/revisions`
