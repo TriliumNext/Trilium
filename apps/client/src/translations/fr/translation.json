@@ -1459,12 +1459,6 @@
     "note_is_read_only": "La note est en lecture seule, mais peut être modifiée en cliquant sur un bouton.",
     "note_is_always_editable": "La note est toujours modifiable, quelle que soit sa longueur."
   },
-  "note-map": {
-    "button-link-map_one": "Carte des liens",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Carte de l'arborescence"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Ouvrir dans un nouvel onglet",
     "open-in-a-new-split": "Ouvrir dans une nouvelle division",

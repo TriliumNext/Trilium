@@ -1638,12 +1638,6 @@
   "zpetne_odkazy": {
     "no_backlinks": "Nicio notiță nu are legături către aceasta."
   },
-  "note-map": {
-    "button-link-map_one": "Harta legăturilor",
-    "button-link-map_few": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Harta ierarhiei"
-  },
   "tree-context-menu": {
     "advanced": "Opțiuni avansate",
     "apply-bulk-actions": "Aplică acțiuni în masă",

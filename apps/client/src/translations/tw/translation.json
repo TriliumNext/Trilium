@@ -1597,10 +1597,6 @@
     "note_is_read_only": "筆記為唯讀，但可以透過點擊按鈕進行編輯。",
     "note_is_always_editable": "無論筆記長度如何，永遠可編輯。"
   },
-  "note-map": {
-    "button-link-map": "連結地圖",
-    "button-tree-map": "樹狀地圖"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "在新分頁中打開",
     "open-in-a-new-split": "在新頁面分割中打開",

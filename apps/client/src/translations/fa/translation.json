@@ -2473,11 +2473,6 @@
     "note_is_read_only": "یادداشت فقط خواندنی است، اما با کلیک دکمه قابل ویرایش است.",
     "note_is_always_editable": "یادداشت صرف‌نظر از طولش همیشه قابل ویرایش است."
   },
-  "note-map": {
-    "button-link-map_one": "نقشه پیوند",
-    "button-link-map_other": "",
-    "button-tree-map": "نقشه درخت"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "باز کردن در زبانه جدید",
     "open-in-a-new-split": "باز کردن در تقسیم جدید",

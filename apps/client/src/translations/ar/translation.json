@@ -1518,15 +1518,6 @@
     "custom_dictionary_description": "الكلمات التي تتم إضافتها إلى القاموس تتم مزامنتها عبر جميع أجهزتك.",
     "related_description": "تكوين لغات التدقيق الإملائي والقاموس المخصص."
   },
-  "note-map": {
-    "button-link-map_zero": "خريطة الروابط",
-    "button-link-map_one": "",
-    "button-link-map_two": "",
-    "button-link-map_few": "",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "خريطة الشجرة"
-  },
   "entrypoints": {
     "note-executed": "تم تنفيذ الملاحظة.",
     "save-named-revision-title": "حفظ نسخة باسم",

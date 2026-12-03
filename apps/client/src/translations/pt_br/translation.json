@@ -803,12 +803,6 @@
     "note_is_read_only": "A nota é somente leitura, mas pode ser editada com um clique no botão.",
     "note_is_always_editable": "A nota é sempre editável, independentemente do seu tamanho."
   },
-  "note-map": {
-    "button-link-map_one": "Mapa de Links",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa em Árvore"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Abrir em uma nova aba",
     "open-in-a-new-split": "Abrir em um novo painel dividido",

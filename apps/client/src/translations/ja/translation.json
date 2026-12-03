@@ -2167,10 +2167,7 @@
     "always-show": "常に表示",
     "always-show-title": "ノートの数にかかわらず、常にこのノートのマップを表示します。",
     "note-limit": "ノート数の上限",
-    "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。",
-    "linked-notes": "リンクされたノート",
-    "linked-notes-direct": "直接リンク",
-    "linked-notes-up-to": "最大 {{count}} リンク先まで"
+    "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。"
   },
   "promoted_attributes": {
     "unset-field-placeholder": "未設定",
@@ -2882,11 +2879,6 @@
     "oauth_connect_success_generic": "アカウントの接続に成功しました。",
     "oauth_account_unknown": "あなたのアカウント",
     "oauth_connect_failed": "OpenID プロバイダーに接続できませんでした"
-  },
-  "note-map": {
-    "button-link-map_other": "リンクマップ\n\nツリー内のどこにあるかにかかわらず、\"{{title}}\" から最大 {{count}} 個分の内部リンクまたはリレーションでつながっているノート。",
-    "button-tree-map": "ツリーマップ\n\n\"{{title}}\" 配下のノート階層。",
-    "button-subtree-links": "サブツリーリンク\n\n\"{{title}}\" 配下のすべての階層にあるノート間の内部リンクおよびリレーション。"
   },
   "attachment_detail_2": {
     "link_copied": "添付ファイルのリンクをクリップボードにコピーしました。",
