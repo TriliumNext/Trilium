@@ -28,7 +28,10 @@ vi.mock("../../services/dialog", () => ({
 // Only what is reached while a dialog is raised: its own instance, and the tooltip class the
 // shared hooks patch as they load (see hooks.tsx).
 vi.mock("bootstrap", () => ({
-    Modal: { getOrCreateInstance: () => ({ hide: mocks.hide }) },
+    Modal: {
+        getOrCreateInstance: () => ({ hide: mocks.hide }),
+        getInstance: () => ({ hide: mocks.hide })
+    },
     Tooltip: class {
         static getInstance() { return null; }
         dispose() {}
@@ -189,6 +192,24 @@ describe("Modal", () => {
         expect(mocks.hide).not.toHaveBeenCalled();
 
         await act(async () => { render(null, container); });
+        expect(mocks.hide).toHaveBeenCalled();
+    });
+
+    it("takes itself off the page when Bootstrap shows it after it left the tree while opening", async () => {
+        await act(async () => {
+            render(<DialogWithTypedInto show onHidden={() => {}} />, container);
+        });
+        const dialog = container.querySelector<HTMLElement>(".test-dialog");
+        expect(dialog).not.toBeNull();
+
+        await act(async () => { render(null, container); });
+        mocks.hide.mockClear();
+        // Bootstrap's `_showElement()` appends a detached modal to the body, then reports it shown.
+        if (dialog) {
+            document.body.append(dialog);
+            dialog.dispatchEvent(new Event("shown.bs.modal"));
+        }
+        expect(dialog?.isConnected).toBe(false);
         expect(mocks.hide).toHaveBeenCalled();
     });
 
