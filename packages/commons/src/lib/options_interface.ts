@@ -356,6 +356,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * parts of strokes it covers, on this device.
      */
     handwritingEraserMode: "stroke" | "partial";
+    /** The hand that writes in handwriting notes, whose rails go on the other side of the note. */
+    handwritingHand: "right" | "left";
     /**
      * The color and the thickness of the pen and the highlighter of handwriting notes on this
      * device, as JSON keyed by tool. A tool missing from it uses its default.

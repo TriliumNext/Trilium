@@ -27,7 +27,7 @@ import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
 import { useNoteFullscreen } from "./handwriting_fullscreen";
-import HandwritingToolbar, { type NoteTool, TOOLS } from "./HandwritingToolbar";
+import HandwritingToolbar, { type NoteTool, TOOLS, type WritingHand } from "./HandwritingToolbar";
 import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
     type InkView, parseInkDocument
@@ -99,6 +99,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
     const eraserMode: EraserMode = savedEraserMode === "partial" ? "partial" : "stroke";
+    const [ savedHand, setHand ] = useTriliumOption("handwritingHand");
+    const hand: WritingHand = savedHand === "left" ? "left" : "right";
     /** Whether the space bar is held over the surface, which makes a pen or a mouse pan. */
     const [ spaceHeld, setSpaceHeld ] = useState(false);
     /**
@@ -442,7 +444,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     return (
         <div
             ref={setContainerEl}
-            className={clsx("handwriting-container", isPageFullscreen && "handwriting-page-fullscreen")}
+            className={clsx("handwriting-container", isPageFullscreen && "handwriting-page-fullscreen",
+                hand === "left" && "handwriting-left-handed")}
             tabIndex={-1}
             onKeyDown={onKeyDown}
             onKeyUp={(e) => {
@@ -528,6 +531,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onSensitivityChange={setSensitivity}
                     fingerDrawing={fingerDrawing}
                     onFingerDrawingChange={setFingerDrawing}
+                    hand={hand}
+                    onHandChange={setHand}
                     showsTechnicalInfo={showsTechnicalInfo}
                     onTechnicalInfoChange={setShowsTechnicalInfo}
                     onInsertImage={() => imageInputRef.current?.click()}

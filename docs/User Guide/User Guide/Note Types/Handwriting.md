@@ -19,7 +19,7 @@ Right click an existing note in the <a class="reference-link" href="../Basic%20
 
 ### Color and thickness
 
-While the pen or the highlighter is selected, a rail on the side of the note sets its color and thickness. Each of the two tools keeps its own, and the device remembers them for every handwriting note.
+While the pen or the highlighter is selected, a rail on the side of the note away from the writing hand (see _Writing with the left hand_ below) sets its color and thickness. Each of the two tools keeps its own, and the device remembers them for every handwriting note.
 
 *   To change the thickness, select one of the three presets (_Fine_, _Medium_ or _Bold_), or adjust it in small steps with the <span class="tn-icon bx bx-plus"></span> and <span class="tn-icon bx bx-minus"></span> buttons. The button between them shows the current thickness and resets it when pressed.
 *   To change the color, select one of the swatches, the same colors that a note can be given (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Note Icons &amp; Colors</a>), or the last one (_Custom color..._) to pick any other. The last swatch keeps the color picked there, so selecting it later uses that color again; to pick a different one, select the swatch while its color is in use. The highlighter starts out yellow.
@@ -55,6 +55,10 @@ A note opens at the place and zoom at which it was last left.
 ### Drawing with a finger
 
 To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_. One finger then draws, and two fingers scroll and zoom. The option only appears on devices with a touch screen and applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
+
+### Writing with the left hand
+
+The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select _Left_ under <span class="tn-icon bx bxs-hand-left"></span> _Writing hand_: the rails then move to the right side, so the hand does not cover them. The setting applies to every device.
 
 ## Shapes
 

@@ -1,10 +1,20 @@
-import { render } from "preact";
+import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CustomPressureItem, InsertMenu } from "./HandwritingToolbar";
+import { CustomPressureItem, InsertMenu, WritingHandMenu } from "./HandwritingToolbar";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+// Renders a submenu as its row followed by its rows, as the menu draws them once it is open.
+vi.mock("../../react/FormList", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/FormList")>()),
+    FormDropdownSubmenu: ({ title, children }: { title: ComponentChildren, children: ComponentChildren }) => (
+        <>
+            <div className="submenu-row">{title}</div>
+            {children}
+        </>
+    )
+}));
 
 describe("CustomPressureItem", () => {
     const host = document.createElement("div");
@@ -54,5 +64,24 @@ describe("InsertMenu", () => {
         expect(onNote).not.toHaveBeenCalled();
         await act(async () => items[2].click());
         expect(onNote).toHaveBeenCalledOnce();
+    });
+});
+
+describe("WritingHandMenu", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => act(() => render(null, host)));
+
+    it("offers both hands, checks the current one and picks the other", () => {
+        const onChange = vi.fn();
+        act(() => render(<WritingHandMenu hand="right" onChange={onChange} />, host));
+
+        expect(host.querySelector(".submenu-row")?.textContent).toBe("handwriting.writing_hand");
+        const items = [ ...host.querySelectorAll<HTMLElement>("li.dropdown-item") ];
+        expect(items.map((item) => item.textContent?.trim())).toEqual([ "handwriting.hand_right", "handwriting.hand_left" ]);
+        expect(items.map((item) => !!item.querySelector(".bx-check"))).toEqual([ true, false ]);
+
+        act(() => items[1].click());
+        expect(onChange).toHaveBeenCalledExactlyOnceWith("left");
     });
 });

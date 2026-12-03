@@ -51,6 +51,10 @@ const PRESSURE_PRESETS = [
 /** Whether the device has a touch screen, the only one on which fingers can draw. */
 const HAS_TOUCH = navigator.maxTouchPoints > 0;
 
+/** The hands that can write, the right one first as the default. */
+const WRITING_HANDS = [ "right", "left" ] as const;
+export type WritingHand = typeof WRITING_HANDS[number];
+
 interface HandwritingToolbarProps {
     note: FNote | null | undefined;
     surfaceRef: RefObject<InkSurface | undefined>;
@@ -62,6 +66,8 @@ interface HandwritingToolbarProps {
     onSensitivityChange(sensitivity: number): void;
     fingerDrawing: boolean;
     onFingerDrawingChange(fingerDrawing: boolean): void;
+    hand: WritingHand;
+    onHandChange(hand: WritingHand): void;
     showsTechnicalInfo: boolean;
     onTechnicalInfoChange(shown: boolean): void;
     onInsertImage(): void;
@@ -72,7 +78,7 @@ interface HandwritingToolbarProps {
 /** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
+    onFingerDrawingChange, hand, onHandChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
     onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
@@ -155,6 +161,7 @@ export default function HandwritingToolbar({
                         <FormDropdownDivider />
                         <CustomPressureItem value={sensitivity} onChange={onSensitivityChange} />
                     </FormDropdownSubmenu>
+                    <WritingHandMenu hand={hand} onChange={onHandChange} />
                     {HAS_TOUCH && (
                         <FormListItem
                             icon="bx bxs-hand-up"
@@ -170,6 +177,24 @@ export default function HandwritingToolbar({
                 </OverlayControlDropdown>
             </OverlayControlGroup>
         </div>
+    );
+}
+
+interface WritingHandMenuProps {
+    hand: WritingHand;
+    onChange(hand: WritingHand): void;
+}
+
+/** The submenu that picks the hand that writes, which the rails keep away from. */
+export function WritingHandMenu({ hand, onChange }: WritingHandMenuProps) {
+    return (
+        <FormDropdownSubmenu icon="bx bxs-hand-left" title={t("handwriting.writing_hand")}>
+            {WRITING_HANDS.map((value) => (
+                <FormListItem key={value} checkable checked={hand === value} onClick={() => onChange(value)}>
+                    {t(`handwriting.hand_${value}`)}
+                </FormListItem>
+            ))}
+        </FormDropdownSubmenu>
     );
 }
 
