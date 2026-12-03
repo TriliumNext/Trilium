@@ -49,6 +49,10 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
         mime: "text/html",
         isProtected
     });
+    const color = noteColor(pages);
+    if (color) {
+        note.addLabel("color", color);
+    }
 
     // After the content is saved, which stamps the modification date with the current time.
     const created = usecToUtc(parsed.createdUsec);
@@ -59,6 +63,18 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
 
     taskContext.increaseProgressCount();
     return note;
+}
+
+/**
+ * The note's color for its `#color` label: the background of its first page that has one. A white
+ * or transparent background is the default page, not a color.
+ */
+export function noteColor(pages: Pick<SamsungPage, "backgroundColor">[]): string | undefined {
+    const argb = pages.find((page) => page.backgroundColor !== undefined)?.backgroundColor;
+    if (argb === undefined || argb >>> 24 === 0 || (argb & 0xffffff) === 0xffffff) {
+        return undefined;
+    }
+    return `#${(argb & 0xffffff).toString(16).padStart(6, "0")}`;
 }
 
 /** Reads the entries the importer converts: `note.note`, `pageIdInfo.dat` and the pages. */

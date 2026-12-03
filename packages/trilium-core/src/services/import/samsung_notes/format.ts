@@ -57,6 +57,8 @@ export interface TextBox {
 export interface SamsungPage {
     width: number;
     height: number;
+    /** The page's background color as ARGB, when one is set. */
+    backgroundColor?: number;
     textBoxes: TextBox[];
 }
 
@@ -134,12 +136,15 @@ export function parsePageIds(data: Uint8Array): string[] {
 export function parsePageFile(data: Uint8Array): SamsungPage {
     const header = new Reader(data);
     const layerOffset = header.u32();
-    header.u32(); // offset of the page properties
+    const propertyOffset = header.u32();
     header.mask();
-    header.mask();
+    const properties = header.mask();
     header.u32(); // orientation
     const width = header.u32();
     const height = header.u32();
+    const backgroundColor = propertyOffset
+        ? readPageBackground(new Reader(data.subarray(propertyOffset, layerOffset)), properties)
+        : undefined;
 
     const reader = new Reader(data, layerOffset);
     const layerCount = reader.u16();
@@ -153,7 +158,37 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
         }
         reader.skip(INTEGRITY_HASH_SIZE);
     }
-    return { width, height, textBoxes };
+    return { width, height, backgroundColor, textBoxes };
+}
+
+/**
+ * Reads the background color from the page properties, which follow the header in the order of the
+ * bits set in its field mask: the content bounds (bit 0), tags (1), a template URI (2), a
+ * background image and its mode (3, 4), then the background color (5).
+ */
+function readPageBackground(reader: Reader, fields: Mask): number | undefined {
+    if (!fields.has(5)) {
+        return undefined;
+    }
+    if (fields.has(0)) {
+        reader.skip(4 * 8);
+    }
+    if (fields.has(1)) {
+        const tagCount = reader.u16();
+        for (let i = 0; i < tagCount; i++) {
+            reader.skip(reader.u16() * 2);
+        }
+    }
+    if (fields.has(2)) {
+        reader.skip(reader.u16() * 2);
+    }
+    if (fields.has(3)) {
+        reader.u32();
+    }
+    if (fields.has(4)) {
+        reader.u32();
+    }
+    return reader.u32();
 }
 
 function readPageObject(reader: Reader, textBoxes: TextBox[]) {

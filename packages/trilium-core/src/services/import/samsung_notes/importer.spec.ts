@@ -15,7 +15,7 @@ import { getZipProvider } from "../../zip_provider.js";
 import importFile, { type ImportOptions } from "../dispatch.js";
 import { convertRichText, convertTextBox } from "./converter.js";
 import { ParagraphType, parseNoteFile, type RichText, SpanType } from "./format.js";
-import { titleFromFileName } from "./importer.js";
+import { noteColor, titleFromFileName } from "./importer.js";
 import { estimateParagraphTops } from "./layout.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
@@ -55,6 +55,7 @@ describe("Samsung Notes importer", () => {
         expect(note.type).toBe("text");
         expect(note.utcDateCreated).toBe("2026-12-03 21:08:09.669Z");
         expect(note.utcDateModified).toBe("2026-12-03 21:09:15.729Z");
+        expect(note.getLabelValue("color")).toBe("#6491af");
         expect(content.startsWith(`<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" checked="checked" disabled="disabled" /><span class="todo-list__label__description">To do</span></label></li>`
             + `<li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Checked</span></label></li></ul>`)).toBe(true);
         // The page's text box sits at the right of the page, under the last item of the list.
@@ -86,6 +87,13 @@ describe("Samsung Notes importer", () => {
 
         const note = await importBytes("Attached.sdocx", zip, { ...OPTIONS, explodeArchives: false });
         expect(note.type).toBe("file");
+    });
+
+    it("colors a note after its first page with a background, but not after a white one", () => {
+        expect(noteColor([ {}, { backgroundColor: 0xff6491af }, { backgroundColor: 0xff000000 } ])).toBe("#6491af");
+        expect(noteColor([ { backgroundColor: 0xffffffff } ])).toBeUndefined();
+        expect(noteColor([ { backgroundColor: 0x006491af } ])).toBeUndefined();
+        expect(noteColor([ {} ])).toBeUndefined();
     });
 
     it("titles an untitled note after its file name without the export time", () => {
