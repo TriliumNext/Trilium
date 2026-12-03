@@ -2445,12 +2445,6 @@
     "note_is_read_only": "Notatka jest tylko do odczytu, ale można ją edytować po kliknięciu przycisku.",
     "note_is_always_editable": "Notatka jest zawsze edytowalna, niezależnie od jej długości."
   },
-  "note-map": {
-    "button-link-map_one": "Mapa linków",
-    "button-link-map_few": "",
-    "button-link-map_many": "",
-    "button-tree-map": "Mapa drzewa"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Otwórz w nowej karcie",
     "open-in-a-new-split": "Otwórz w nowym podziale",

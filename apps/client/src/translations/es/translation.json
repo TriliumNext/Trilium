@@ -1164,10 +1164,7 @@
     "always-show": "Mostrar siempre",
     "always-show-title": "Mostrar siempre el mapa de esta nota, tenga las notas que tenga.",
     "note-limit": "Límite de notas",
-    "note-limit-description": "Pregunta antes de dibujar un mapa de más de 4000 notas, porque puede ralentizar la aplicación.",
-    "linked-notes": "Notas enlazadas",
-    "linked-notes-direct": "Enlazadas directamente",
-    "linked-notes-up-to": "Hasta {{count}} enlaces de distancia"
+    "note-limit-description": "Pregunta antes de dibujar un mapa de más de 4000 notas, porque puede ralentizar la aplicación."
   },
   "note_paths": {
     "title": "Rutas de nota",
@@ -2007,13 +2004,6 @@
     "note_is_editable": "La nota es editable si no es muy grande.",
     "note_is_read_only": "La nota es de solo lectura, pero se puede editar con un clic en un botón.",
     "note_is_always_editable": "La nota siempre es editable, independientemente de su tamaño."
-  },
-  "note-map": {
-    "button-link-map_one": "Mapa de enlaces\n\nNotas con un enlace interno o una relación hacia «{{title}}» o desde ella, en cualquier lugar del árbol.",
-    "button-link-map_many": "Mapa de enlaces\n\nNotas situadas a {{count}} enlaces internos o relaciones como máximo de «{{title}}», en cualquier lugar del árbol.",
-    "button-link-map_other": "Mapa de enlaces\n\nNotas situadas a {{count}} enlaces internos o relaciones como máximo de «{{title}}», en cualquier lugar del árbol.",
-    "button-tree-map": "Mapa del árbol\n\nLa jerarquía de notas que hay bajo «{{title}}».",
-    "button-subtree-links": "Enlaces del subárbol\n\nLos enlaces internos y las relaciones entre las notas de cualquier nivel bajo «{{title}}»."
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "Abrir en nueva pestaña",

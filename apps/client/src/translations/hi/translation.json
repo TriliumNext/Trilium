@@ -1476,11 +1476,6 @@
     "note_is_read_only": "नोट 'रीड-ओनली' है, पर बटन दबाकर एडिट किया जा सकता है।",
     "note_is_always_editable": "नोट हमेशा एडिट किया जा सकता है, चाहे वो कितना भी लंबा हो।"
   },
-  "note-map": {
-    "button-link-map_one": "लिंक मैप (Link Map)",
-    "button-link-map_other": "",
-    "button-tree-map": "ट्री मैप (Tree map)"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "नए टैब में खोलें",
     "open-in-a-new-split": "नए स्प्लिट (Split) में खोलें",

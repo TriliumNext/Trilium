@@ -1527,12 +1527,6 @@
     "note_is_read_only": "Нотатка доступна лише для читання, але її можна редагувати одним натисканням кнопки.",
     "note_is_always_editable": "Нотатку завжди можна редагувати, незалежно від її довжини."
   },
-  "note-map": {
-    "button-link-map_one": "Карта посилань",
-    "button-link-map_few": "",
-    "button-link-map_many": "",
-    "button-tree-map": "Карта дерева"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Відкрити в новій вкладці",
     "open-in-a-new-split": "Відкрити в новому розділі",

@@ -2485,11 +2485,6 @@
     "note_is_read_only": "Not salt okunur, ancak bir düğmeye tıklayarak düzenlenebilir.",
     "note_is_always_editable": "Not, uzunluğundan bağımsız olarak her zaman düzenlenebilir."
   },
-  "note-map": {
-    "button-link-map_one": "Bağlantı Haritası",
-    "button-link-map_other": "",
-    "button-tree-map": "Ağaç haritası"
-  },
   "read-only-info": {
     "edit-note": "Notu düzenle"
   },

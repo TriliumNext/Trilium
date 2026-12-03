@@ -2707,10 +2707,6 @@
   "bookmark_switch": {
     "bookmark": "Dấu trang"
   },
-  "note-map": {
-    "button-link-map": "Sơ đồ liên kết",
-    "button-tree-map": "Sơ đồ cây"
-  },
   "read-only-info": {
     "edit-note": "Chỉnh sửa ghi chú"
   },
