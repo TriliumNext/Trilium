@@ -3,6 +3,7 @@ import type { Express } from "express";
 import fs from "fs";
 import http from "http";
 import https from "https";
+import type { Socket } from "net";
 import { networkInterfaces } from "os";
 
 import buildApp from "./app.js";
@@ -25,6 +26,7 @@ import { getDbSize } from "./services/sql_init.js";
 import { isHttpAttachableMessagingProvider } from "./services/ws_messaging_provider.js";
 
 const MINIMUM_NODE_VERSION = "20.0.0";
+const SERVER_SHUTDOWN_TIMEOUT_MS = 5000;
 
 export default async function startTriliumServer(): Promise<Express> {
     await displayStartupMessage();
@@ -47,17 +49,14 @@ export default async function startTriliumServer(): Promise<Express> {
         exiting = true;
         console.log(reason);
 
+        let shutdownTimeout: ReturnType<typeof setTimeout> | undefined;
+        let shutdownFinished = false;
         const finishExit = () => {
-            const socketPath = serverHandle?.unixSocketPath;
-            if (socketPath && serverHandle?.hasListened()) {
-                try {
-                    fs.unlinkSync(socketPath);
-                } catch (error) {
-                    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-                        console.error(`Failed to remove Unix socket ${socketPath}:`, error);
-                    }
-                }
+            if (shutdownFinished) {
+                return;
             }
+            shutdownFinished = true;
+            clearTimeout(shutdownTimeout);
 
             // The inspector round-trip must finish before exiting.
             writeCpuProfile(profilerSession, () => process.exit(0));
@@ -65,12 +64,32 @@ export default async function startTriliumServer(): Promise<Express> {
 
         const httpServer = serverHandle?.httpServer;
         if (httpServer?.listening) {
+            shutdownTimeout = setTimeout(() => {
+                console.error("HTTP server shutdown timed out; closing remaining connections.");
+                // closeAllConnections() does not destroy upgraded WebSocket connections.
+                for (const connection of serverHandle?.connections ?? []) {
+                    connection.destroy();
+                }
+                finishExit();
+            }, SERVER_SHUTDOWN_TIMEOUT_MS);
+
+            // Node removes its Unix socket path when closing the listener. Unlinking it later
+            // could delete a replacement server's socket while this server's connections drain.
             httpServer.close((error) => {
                 if (error) {
                     console.error("Failed to close HTTP server:", error);
                 }
                 finishExit();
             });
+
+            try {
+                const messaging = getMessagingProvider();
+                if (isHttpAttachableMessagingProvider(messaging)) {
+                    messaging.disconnectAllClients("Server is shutting down.");
+                }
+            } catch (error) {
+                console.error("Failed to disconnect WebSocket clients:", error);
+            }
         } else {
             finishExit();
         }
@@ -194,10 +213,15 @@ function startHttpServer(app: Express) {
      */
 
     httpServer.keepAliveTimeout = 120000 * 5;
+    const connections = new Set<Socket>();
+    httpServer.on("connection", (connection: Socket) => {
+        connections.add(connection);
+        connection.once("close", () => connections.delete(connection));
+    });
+
     const listenOnTcp = port !== 0;
     let unixSocketPath: string | undefined;
     let unixSocketMode: number | undefined;
-    let hasListened = false;
 
     if (listenOnTcp) {
         httpServer.listen(port, host); // TCP socket.
@@ -235,8 +259,6 @@ function startHttpServer(app: Express) {
     });
 
     httpServer.on("listening", () => {
-        hasListened = true;
-
         if (listenOnTcp) {
             getLog().info(`Listening on port ${port}`);
             printListeningUrls();
@@ -254,8 +276,7 @@ function startHttpServer(app: Express) {
 
     return {
         httpServer,
-        unixSocketPath: listenOnTcp ? undefined : unixSocketPath,
-        hasListened: () => hasListened
+        connections
     };
 }
 
