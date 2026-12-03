@@ -41,6 +41,22 @@ describe("mcp spreadsheet workflow", () => {
         ]);
     });
 
+    it("preserves special characters through the authenticated MCP response", async () => {
+        const noteId = await createSpreadsheet("MCP spreadsheet special characters");
+        const info = await callTool("read_note_data", { noteId, query: { kind: "info" } });
+        const sheet = info.body.sheets[0].id as string;
+        const values = ['{{first}} {{second}}', 'Quotes: "value" and backslash: \\', "Line 1\nLine 2"];
+        const write = await callTool("edit_note_data", {
+            noteId, expectedBlobId: info.body.blobId,
+            operations: [{ kind: "write_range", sheet, range: "A1:C1", values: [values] }]
+        });
+        expect(write.isError).toBeUndefined();
+
+        const read = await callTool("read_note_data", { noteId, query: { kind: "range", sheet, range: "A1:C1" } });
+        expect(read.isError).toBeUndefined();
+        expect(read.body.cells).toEqual([values.map(v => ({ v, t: 1 }))]);
+    });
+
     it("refuses an editor save that is older than a tool write, and the reverse", async () => {
         const noteId = await createSpreadsheet("MCP spreadsheet conflicts");
         const note = becca.getNoteOrThrow(noteId);
