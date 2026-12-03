@@ -147,6 +147,24 @@ describe("readRange", () => {
         expect(readRange(linked, range("A1"))).toEqual([[{ v: "Trilium" }]]);
     });
 
+    it("preserves explicit empty strings, including cached formula results", () => {
+        const blank = { id: "s", name: "Blank", cellData: {} };
+        const result = written("A1:B1", [["", null]], blank);
+        expect(readRange(result, range("A1:B1"))).toEqual([[{ v: "", t: 1 }, null]]);
+
+        const sheet: IWorksheetData = {
+            id: "s",
+            name: "s",
+            cellData: { 0: {
+                0: { v: "", f: '=IF(FALSE,1,"")', t: 1 },
+                1: { v: "", p: { body: { dataStream: "Trilium\r\n" } } }
+            } }
+        };
+        expect(readRange(sheet, range("A1:B1"))).toEqual([[
+            { v: "", f: '=IF(FALSE,1,"")', t: 1 }, { v: "Trilium" }
+        ]]);
+    });
+
     it("handles a sheet with no cell data", () => {
         expect(readRange({ id: "s", name: "s", cellData: {} }, range("A1:B2"))).toEqual([
             [null, null],
