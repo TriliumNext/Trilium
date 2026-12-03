@@ -75,10 +75,12 @@
     "move-split-left": "Intercambiar la división activa con la de su izquierda para que la nota se mueva y el foco la siga",
     "move-split-right": "Intercambiar la división activa con la de su derecha para que la nota se mueva y el foco la siga",
     "note-panels": "Paneles de notas",
-    "show-note-map": "Mostrar el mapa de notas en el panel derecho",
+    "show-note-map": "Muestra el mapa de notas de la nota en una ventana emergente",
     "focus-collection-properties": "Mover el foco al selector del tipo de vista de la colección",
     "focus-formatting-toolbar": "Mover el foco entre la barra de formato fija y el editor",
-    "peek-left-pane": "Mostrar el árbol de notas como panel temporal que flota sobre el contenido"
+    "peek-left-pane": "Mostrar el árbol de notas como panel temporal que flota sobre el contenido",
+    "move-tab-left": "Mover la pestaña activa una posición a la izquierda",
+    "move-tab-right": "Mover la pestaña activa una posición a la derecha"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -146,7 +148,7 @@
   "hidden-subtree": {
     "root-title": "Notas ocultas",
     "search-history-title": "Historial de búsquedas",
-    "note-map-title": "Mapa de notas",
+    "note-map-title": "Mapa global de notas",
     "sql-console-history-title": "Historial de consola SQL",
     "shared-notes-title": "Notas compartidas",
     "bulk-action-title": "Acción en lote",
@@ -220,7 +222,8 @@
     "space-usage-title": "Uso de espacio",
     "record-meeting-title": "Transcribir reunión",
     "transcription-title": "Transcripción",
-    "resources-title": "Recursos descargados"
+    "resources-title": "Recursos descargados",
+    "plugins-title": "Complementos"
   },
   "notes": {
     "new-note": "Nueva nota",
@@ -410,7 +413,9 @@
     "show-note-info": "Mostrar información de la nota",
     "show-note-paths": "Mostrar rutas de la nota",
     "toggle-similar-notes": "Mostrar/ocultar notas similares",
-    "peek-left-pane": "Vista rápida del panel del árbol"
+    "peek-left-pane": "Vista rápida del panel del árbol",
+    "move-tab-left": "Mover pestaña a la izquierda",
+    "move-tab-right": "Mover pestaña a la derecha"
   },
   "hidden_subtree_templates": {
     "board_note_first": "Primera nota",
