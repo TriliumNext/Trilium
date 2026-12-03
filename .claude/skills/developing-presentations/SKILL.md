@@ -140,6 +140,12 @@ again after each step (percentages and container units do not scale with `zoom`)
   `slidejs.css` sizes `.slide-editor .include-note .cm-editor` from `--r-main-font-size`.
 - **Mermaid labels missing on slides**: the second sanitize pass (above).
 - **Printed slides cut off**: the fit measured against stacked pages (above).
+- **Printed text tiny only in a production build**: the print page has no shadow root, and in a
+  build the presentation chunk preloads the CSS of every shared chunk it imports, including
+  `.ck-content { font-size: var(--ck-content-font-size) }`, which overrode the theme's size. The dev
+  server injects only the CSS of modules actually imported, so dev looked right. `slidejs.css`
+  resets `.reveal .ck-content` and scopes its own rules under `.reveal` to outrank `.ck-content …`.
+  Check a print change with `pnpm desktop:start-prod`, not only in dev.
 - **Thumbnails without margin**: they have no Reveal.js to apply it (above).
 - **Changing a constant on one surface only**: screen, print, thumbnails and the dialog all derive
   from `fit.ts`; grep for the value in CSS too.

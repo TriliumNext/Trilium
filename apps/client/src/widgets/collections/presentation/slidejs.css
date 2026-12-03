@@ -53,6 +53,14 @@ html.reveal-print .reveal {
     display: flow-root;
 }
 
+/* The print page has no shadow root, and in a production build it loads the app's `.ck-content` rules. */
+.reveal .ck-content {
+    font: inherit;
+    color: inherit;
+    word-break: inherit;
+    overflow-wrap: inherit;
+}
+
 .slide-editor .ck.ck-editor__editable_inline {
     padding: 0;
     border: 0;
@@ -155,10 +163,10 @@ p:has(span.text-huge) {
     line-height: unset !important;
 }
 
-span.text-tiny { font-size: 0.5em; }
-span.text-small { font-size: 0.75em; }
-span.text-big { font-size: 1.5em; }
-span.text-huge { font-size: 2em; }
+.reveal span.text-tiny { font-size: 0.5em; }
+.reveal span.text-small { font-size: 0.75em; }
+.reveal span.text-big { font-size: 1.5em; }
+.reveal span.text-huge { font-size: 2em; }
 
 footer.file-footer {
     display: none !important;
