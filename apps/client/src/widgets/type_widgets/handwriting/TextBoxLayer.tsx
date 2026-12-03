@@ -15,7 +15,7 @@ const loadTextBoxEditor = () => import("./TextBoxEditor");
 const TextBoxEditor = lazy(loadTextBoxEditor);
 
 /** The width of a new text box, in world units. */
-const DEFAULT_WIDTH = 320;
+export const DEFAULT_TEXT_BOX_WIDTH = 320;
 /** How far a press can move, in CSS pixels, and still be a tap that adds a text box. */
 const TAP_SLOP = 6;
 
@@ -124,7 +124,7 @@ export default function TextBoxLayer({
         const id = createObjectId();
         setBoxes([
             ...boxesRef.current,
-            { id, at: Date.now(), order: takeOrder(), x, y, width: DEFAULT_WIDTH, html: "" }
+            { id, at: Date.now(), order: takeOrder(), x, y, width: DEFAULT_TEXT_BOX_WIDTH, html: "" }
         ]);
         select(id);
         setEditedId(id);

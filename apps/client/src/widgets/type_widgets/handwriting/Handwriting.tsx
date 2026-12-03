@@ -10,6 +10,7 @@ import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
+import { escapeHtml } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import FormFileUpload from "../../react/FormFileUpload";
 import { TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
@@ -28,7 +29,7 @@ import {
 import { useNoteFullscreen } from "./handwriting_fullscreen";
 import HandwritingToolbar, { type NoteTool, TOOLS } from "./HandwritingToolbar";
 import {
-    DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
+    createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
     type InkView, parseInkDocument
 } from "./ink_document";
 import { openPdf } from "./ink_pdf";
@@ -38,7 +39,7 @@ import {
     EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes, showLayerView } from "./NoteBoxLayer";
-import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
+import TextBoxLayer, { DEFAULT_TEXT_BOX_WIDTH, isInTextBox } from "./TextBoxLayer";
 
 /** The view of each note left in this session, which reopening the note shows again. */
 const sessionViews = new Map<string, InkView>();
@@ -301,6 +302,24 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         return true;
     }
 
+    /** Adds the plain text on the clipboard of `e` as a text box in the middle of the view. */
+    function pasteText(e: ClipboardEvent) {
+        const surface = surfaceRef.current;
+        const text = e.clipboardData?.getData("text/plain");
+        if (!surface || !text?.trim()) return false;
+        const { x, y } = surface.getCenterView();
+        const html = text.split(/\r?\n/).map((line) => `<p>${escapeHtml(line)}</p>`).join("");
+        const box: InkTextBox = {
+            id: createObjectId(), at: Date.now(), order: surface.takeOrder(),
+            x: x - DEFAULT_TEXT_BOX_WIDTH / 2, y, width: DEFAULT_TEXT_BOX_WIDTH, html
+        };
+        const boxes = [ ...surface.getTextBoxes(), box ];
+        setTextBoxes(boxes);
+        surface.setTextBoxes(boxes);
+        setTool("select");
+        return true;
+    }
+
     /** Handles a paste while the focus lies in the note, which a `div` does not receive in Firefox. */
     function onPaste(e: ClipboardEvent) {
         if (isInTextBox(e.target) || isReadOnly) return;
@@ -309,9 +328,12 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             return;
         }
         const files = getImageFiles(e.clipboardData);
-        if (!files.length) return;
-        e.preventDefault();
-        void insertImages(files);
+        if (files.length) {
+            e.preventDefault();
+            void insertImages(files);
+        } else if (pasteText(e)) {
+            e.preventDefault();
+        }
     }
 
     const onPasteRef = useRef(onPaste);

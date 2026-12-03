@@ -105,6 +105,7 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 
 *   To add an image, press the <span class="tn-icon bx bx-plus"></span> _Insert_ button of the toolbar, select _Image_ and choose one or more files. On a phone or a tablet, the file chooser also offers the camera.
 *   Alternatively, paste an image from the clipboard with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drag an image file onto the note.
+*   Text on the clipboard pastes into a text box in the middle of the view.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
 *   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
 *   Adding an image is undone and redone like ink.
@@ -213,7 +214,7 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo. |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> | Select all the strokes and images. |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>X</kbd> | Copy or cut the selection. |
-| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Paste the strokes and images, or add the image, on the clipboard. |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Paste the strokes and images, or add the image or the text, on the clipboard. |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Duplicate the selection. |
 | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection. |
 | <kbd>Space</kbd> (held) | Move the page by dragging with the pen or the mouse. |
