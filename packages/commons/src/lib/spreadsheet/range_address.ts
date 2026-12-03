@@ -17,7 +17,7 @@ import {
     type IWorksheetData
 } from "./workbook_model.js";
 
-/** Largest range a single read or write may cover, so a call stays proportional to its range. */
+/** Largest range a single read or write can cover, so a call stays proportional to its range. */
 export const MAX_RANGE_CELLS = 10_000;
 
 /** Excel's grid limits (column XFD, row 1,048,576), which Univer also uses. */
@@ -226,7 +226,7 @@ function toRangeCell(cell: ICellData | undefined): RangeCell | null {
     if (!cell) return null;
 
     const text = cell.v == null || cell.v === "" ? getCellDocumentText(cell) : "";
-    const v = cell.v != null && cell.v !== "" ? cell.v : text || null;
+    const v = cell.v != null && cell.v !== "" ? cell.v : text || (cell.v ?? null);
     if (v === null && !cell.f && !cell.si) return null;
 
     const result: RangeCell = { v };
