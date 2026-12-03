@@ -5,7 +5,7 @@ export interface StructuredNoteAdapter {
     readonly invalidDataMessage: string;
     createBlank(): string;
     /**
-     * Validate the query before loading the content. A query may select a grid range or
+     * Validate the query before loading the content. A query can select a grid range or
      * an object by ID; the adapter owns its schema and result shape.
      */
     read(query: unknown, loadContent: () => string, title: () => string): Record<string, unknown>;
