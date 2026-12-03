@@ -142,7 +142,11 @@ describe("startTriliumServer", () => {
             host: "0.0.0.0",
             isElectron: false,
             cpus: [ { model: "Fast CPU   ", speed: 3000 }, { model: "Fast CPU   ", speed: 3000 } ],
-            messaging: { attachToHttpServer: vi.fn(), disconnectAllClients: vi.fn() },
+            messaging: {
+                attachToHttpServer: vi.fn(),
+                disconnectAllClients: vi.fn(),
+                closeAllClients: vi.fn()
+            },
             platform: { crash: vi.fn() }
         });
         state.config.Network = { https: false };
@@ -471,10 +475,11 @@ describe("startTriliumServer", () => {
 
         signals.SIGTERM();
 
-        const disconnectClients = vi.mocked(state.messaging.disconnectAllClients as () => void);
-        expect(disconnectClients).toHaveBeenCalledExactlyOnceWith("Server is shutting down.");
+        const closeClients = vi.mocked(state.messaging.closeAllClients as () => void);
+        expect(closeClients).toHaveBeenCalledOnce();
+        expect(state.messaging.disconnectAllClients).not.toHaveBeenCalled();
         expect(server.close.mock.invocationCallOrder[0])
-            .toBeLessThan(disconnectClients.mock.invocationCallOrder[0]);
+            .toBeLessThan(closeClients.mock.invocationCallOrder[0]);
         expect(mocks.writeCpuProfile).not.toHaveBeenCalled();
 
         finishClose?.();
@@ -538,7 +543,7 @@ describe("startTriliumServer", () => {
         const server = lastServer();
         server.close.mockImplementation(() => server);
         const error = new Error("WebSocket close failed");
-        vi.mocked(state.messaging.disconnectAllClients as () => void).mockImplementation(() => {
+        vi.mocked(state.messaging.closeAllClients as () => void).mockImplementation(() => {
             throw error;
         });
 
@@ -558,17 +563,19 @@ describe("startTriliumServer", () => {
         const replacement = createHttpServer();
         vi.mocked(http.createServer).mockReturnValueOnce(server);
         const webSockets = new WebSocketServer({ server });
-        vi.mocked(state.messaging.disconnectAllClients as () => void).mockImplementation(() => {
+        vi.mocked(state.messaging.closeAllClients as () => void).mockImplementation(() => {
             for (const client of webSockets.clients) {
-                client.close();
+                client.close(1001, "Server is shutting down.");
             }
         });
         let client: WebSocket | undefined;
+        const receivedMessages: string[] = [];
         try {
             const listening = once(server, "listening");
             await startTriliumServer();
             await listening;
             client = new WebSocket(`ws+unix://${state.host}:/`);
+            client.on("message", message => receivedMessages.push(message.toString()));
             await once(client, "open");
             if (stalled) {
                 client.pause();
@@ -590,6 +597,8 @@ describe("startTriliumServer", () => {
             expect(server.listening).toBe(false);
             expect(mocks.writeCpuProfile).toHaveBeenCalledOnce();
             expect(console.error).toHaveBeenCalledTimes(stalled ? 1 : 0);
+            expect(receivedMessages).toEqual([]);
+            expect(state.messaging.disconnectAllClients).not.toHaveBeenCalled();
             if (stalled) {
                 expect(fs.lstatSync(state.host).isSocket()).toBe(true);
                 const probe = createConnection(state.host);

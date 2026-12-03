@@ -85,7 +85,7 @@ export default async function startTriliumServer(): Promise<Express> {
             try {
                 const messaging = getMessagingProvider();
                 if (isHttpAttachableMessagingProvider(messaging)) {
-                    messaging.disconnectAllClients("Server is shutting down.");
+                    messaging.closeAllClients();
                 }
             } catch (error) {
                 console.error("Failed to disconnect WebSocket clients:", error);
