@@ -53,6 +53,13 @@ html.reveal-print .reveal {
     display: flow-root;
 }
 
+/* Bootstrap's `.table` rules reach the print page, which has no shadow root. */
+.reveal figure.table {
+    --bs-table-bg: transparent;
+    --bs-table-color: currentColor;
+    --bs-table-border-color: currentColor;
+}
+
 .slide-editor .ck.ck-editor__editable_inline {
     padding: 0;
     border: 0;

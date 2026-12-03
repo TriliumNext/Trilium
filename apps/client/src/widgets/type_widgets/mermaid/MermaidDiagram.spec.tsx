@@ -12,6 +12,7 @@ import { getContentEmbedTools } from "../text/content_embed_tools";
 import MermaidDiagram from "./MermaidDiagram";
 
 vi.mock("../../../services/mermaid", () => ({
+    getMermaidTheme: () => "dark",
     renderMermaidSvg: vi.fn(async () => "<svg></svg>")
 }));
 const openInAppHelpFromUrl = vi.hoisted(() => vi.fn());
@@ -128,6 +129,8 @@ describe("MermaidDiagram", () => {
         if (!box) throw new Error("Expected the content box.");
         await vi.waitFor(() => expect(figure.querySelector(".render-container svg")).not.toBeNull());
         expect(getZoomButtons(figure)).toBeNull();
+        // Drawn in the `--mermaid-theme` where the embed is, which a presentation sets.
+        expect(renderMermaidSvg).toHaveBeenCalledWith(expect.any(String), "dark");
 
         await act(async () => {
             box.dispatchEvent(new Event("enterFullscreen", { bubbles: true }));
