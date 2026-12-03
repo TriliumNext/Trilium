@@ -136,7 +136,9 @@ export default function RevisionsDialog() {
         />
     );
 
-    const handleRevisionDeleted = () => {
+    const handleRevisionDeleted = (deletedId: string) => {
+        // Drop the deleted revision now, so the auto-select above does not pick it again before the refetch.
+        setRevisions(prev => prev?.filter(r => r.revisionId !== deletedId));
         setRefreshCounter(c => c + 1);
         setCurrentRevision(undefined);
         // The detail is now empty; on mobile slide back to the list.
@@ -434,7 +436,7 @@ function RevisionToolbar({ revisionItem, showDiff, setShowDiff, setShown, showAc
     setShown: Dispatch<StateUpdater<boolean>>,
     /** Whether the delete/download/restore buttons are shown inline; on mobile they move to a footer. */
     showActions: boolean,
-    onRevisionDeleted?: () => void,
+    onRevisionDeleted?: (deletedId: string) => void,
     onDescriptionUpdated?: (revisionId: string, description: string) => void,
 }) {
     const canShowDiff = DIFFABLE_TYPES.includes(revisionItem?.type ?? "");
@@ -508,14 +510,18 @@ function canInteractWithRevision(revisionItem: RevisionItem) {
 function RevisionActions({ revisionItem, setShown, onRevisionDeleted, variant }: {
     revisionItem: RevisionItem,
     setShown: Dispatch<StateUpdater<boolean>>,
-    onRevisionDeleted?: () => void,
+    onRevisionDeleted?: (deletedId: string) => void,
     variant: "toolbar" | "footer"
 }) {
     const onDelete = async () => {
+        if (!revisionItem.revisionId) {
+            return;
+        }
+
         if (await dialog.confirm(t("revisions.confirm_delete"))) {
             await server.remove(`revisions/${revisionItem.revisionId}`);
             toast.showMessage(t("revisions.revision_deleted"));
-            onRevisionDeleted?.();
+            onRevisionDeleted?.(revisionItem.revisionId);
         }
     };
     const onDownload = () => {
