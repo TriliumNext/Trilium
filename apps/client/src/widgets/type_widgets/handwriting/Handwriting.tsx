@@ -301,6 +301,31 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         return true;
     }
 
+    /** Handles a paste while the focus lies in the note, which a `div` does not receive in Firefox. */
+    function onPaste(e: ClipboardEvent) {
+        if (isInTextBox(e.target) || isReadOnly) return;
+        if (pasteInk(e)) {
+            e.preventDefault();
+            return;
+        }
+        const files = getImageFiles(e.clipboardData);
+        if (!files.length) return;
+        e.preventDefault();
+        void insertImages(files);
+    }
+
+    const onPasteRef = useRef(onPaste);
+    onPasteRef.current = onPaste;
+    useEffect(() => {
+        if (!containerEl) return;
+        const listener = (e: ClipboardEvent) => {
+            if (!containerEl.contains(document.activeElement)) return;
+            onPasteRef.current(e);
+        };
+        document.addEventListener("paste", listener);
+        return () => document.removeEventListener("paste", listener);
+    }, [ containerEl ]);
+
     function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
         if (isInTextBox(e.target)) return;
         // Only on the surface itself, so that the space bar still presses a toolbar button that
@@ -407,17 +432,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             }}
             onCopy={(e) => copySelection(e, false)}
             onCut={(e) => copySelection(e, true)}
-            onPaste={(e) => {
-                if (isInTextBox(e.target) || isReadOnly) return;
-                if (pasteInk(e)) {
-                    e.preventDefault();
-                    return;
-                }
-                const files = getImageFiles(e.clipboardData);
-                if (!files.length || isReadOnly) return;
-                e.preventDefault();
-                void insertImages(files);
-            }}
             onDragOver={(e) => {
                 const types = e.dataTransfer?.types ?? [];
                 if (!isReadOnly && (types.includes("Files") || types.includes(TREE_CLIPBOARD_TYPE))) e.preventDefault();
