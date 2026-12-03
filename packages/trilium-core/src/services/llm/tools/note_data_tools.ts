@@ -5,20 +5,6 @@ import { getLlmNote, saveLlmRevision, scanWrittenContent } from "./helpers.js";
 import { getStructuredNoteAdapter } from "./structured_note_adapters.js";
 import { defineTools } from "./tool_registry.js";
 
-/** A content-hash based optimistic concurrency check, reusable by other note editors. */
-export function getStaleBlobError(note: Pick<BNote, "blobId">, expectedBlobId: string): string | null {
-    return note.blobId === expectedBlobId ? null
-        : "Stale expectedBlobId: the note changed since it was read. Read it again to get its current blobId and retry.";
-}
-
-function loadText(note: BNote): string {
-    const content = note.getContent();
-    if (typeof content !== "string") {
-        throw new Error("Structured note content must be JSON text");
-    }
-    return content;
-}
-
 const dataObject = z.record(z.string(), z.unknown());
 
 export const noteDataTools = defineTools({
@@ -73,3 +59,17 @@ export const noteDataTools = defineTools({
         }
     }
 });
+
+/** A content-hash based optimistic concurrency check, reusable by other note editors. */
+export function getStaleBlobError(note: Pick<BNote, "blobId">, expectedBlobId: string): string | null {
+    return note.blobId === expectedBlobId ? null
+        : "Stale expectedBlobId: the note changed since it was read. Read it again to get its current blobId and retry.";
+}
+
+function loadText(note: BNote): string {
+    const content = note.getContent();
+    if (typeof content !== "string") {
+        throw new Error("Structured note content must be JSON text");
+    }
+    return content;
+}
