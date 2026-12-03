@@ -1,6 +1,6 @@
 import "./InkRails.css";
 
-import type { CSSProperties } from "preact";
+import type { ComponentChildren, CSSProperties } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -10,7 +10,7 @@ import { useSpacedUpdate } from "../../react/hooks/dom";
 import { useTriliumOption } from "../../react/hooks/options";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import { AUTO_COLOR, type InkTool } from "./ink_document";
-import { ERASER_MODES, type EraserMode } from "./ink_surface";
+import { ERASER_MODES, type EraserMode, PEN_NEAR_TIME } from "./ink_surface";
 
 export interface InkSettings {
     color: string;
@@ -69,7 +69,7 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
     const setSize = (newSize: number) => onChange({ size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, newSize)) });
 
     return (
-        <div className="handwriting-rail">
+        <Rail>
             <OverlayControlGroup vertical titlePosition="right">
                 <OverlayControlButton
                     title={t("handwriting.thicker")}
@@ -135,7 +135,7 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
                 tabIndex={-1}
                 aria-hidden="true"
             />
-        </div>
+        </Rail>
     );
 }
 
@@ -158,7 +158,7 @@ interface EraserRailProps {
 /** The ways the eraser can erase, on the rail that the pen and the highlighter keep their settings on. */
 export function EraserRail({ mode, onChange }: EraserRailProps) {
     return (
-        <div className="handwriting-rail">
+        <Rail>
             <OverlayControlGroup vertical titlePosition="right">
                 {ERASER_MODES.map((eraserMode) => (
                     <OverlayControlButton
@@ -170,8 +170,60 @@ export function EraserRail({ mode, onChange }: EraserRailProps) {
                     />
                 ))}
             </OverlayControlGroup>
-        </div>
+        </Rail>
     );
+}
+
+/**
+ * A rail down the side of the note. A finger on it presses nothing while it counts as a palm, as
+ * on the surface: when it lands while a pen is near or another palm rests on the rail, or when a
+ * pen comes near before it is lifted.
+ */
+function Rail({ children }: { children: ComponentChildren }) {
+    const railRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const rail = railRef.current;
+        if (!rail) return;
+        const abort = new AbortController();
+        const touches = new Set<number>();
+        const palms = new Set<number>();
+        let lastPenAt = -Infinity;
+        let swallowsClick = false;
+
+        const notePen = (e: PointerEvent) => {
+            if (e.pointerType !== "pen") return;
+            lastPenAt = performance.now();
+            for (const pointerId of touches) palms.add(pointerId);
+        };
+        document.addEventListener("pointerdown", notePen, { capture: true, signal: abort.signal });
+        document.addEventListener("pointermove", notePen, { capture: true, signal: abort.signal });
+
+        const listener = { capture: true, signal: abort.signal };
+        rail.addEventListener("pointerdown", (e) => {
+            if (e.pointerType !== "touch") return;
+            swallowsClick = false;
+            touches.add(e.pointerId);
+            if (performance.now() - lastPenAt < PEN_NEAR_TIME || palms.size > 0) palms.add(e.pointerId);
+        }, listener);
+        const onTouchEnd = (e: PointerEvent) => {
+            if (e.pointerType !== "touch") return;
+            swallowsClick = palms.has(e.pointerId);
+            touches.delete(e.pointerId);
+            palms.delete(e.pointerId);
+        };
+        rail.addEventListener("pointerup", onTouchEnd, listener);
+        rail.addEventListener("pointercancel", onTouchEnd, listener);
+        rail.addEventListener("click", (e) => {
+            if (swallowsClick) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            swallowsClick = false;
+        }, listener);
+        return () => abort.abort();
+    }, []);
+
+    return <div ref={railRef} className="handwriting-rail">{children}</div>;
 }
 
 /**

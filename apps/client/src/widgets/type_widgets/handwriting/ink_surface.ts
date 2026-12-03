@@ -132,7 +132,7 @@ const TOUCH_SLOP = 10;
 /** How much the distance between two fingers changes, in CSS pixels, before they zoom. */
 const PINCH_ZOOM_SLOP = 24;
 /** How long after the last event of a pen, hovering or not, a new touch counts as a palm, in ms. */
-const PEN_NEAR_TIME = 500;
+export const PEN_NEAR_TIME = 500;
 /** How long after the first finger lands a palm that moved the view puts it back, in ms. */
 const PALM_REVERT_TIME = 1000;
 /** How often a stroke or an erase in progress calls `onGesture()`, in ms. */

@@ -208,3 +208,49 @@ describe("useInkSettings", () => {
         expect(second.settings).toEqual(JSON.parse(both));
     });
 });
+
+describe("a palm on a rail", () => {
+    const host = document.createElement("div");
+    const surface = document.createElement("div");
+    document.body.append(surface, host);
+    afterEach(() => {
+        act(() => render(null, host));
+        vi.restoreAllMocks();
+    });
+
+    it("presses nothing while a pen is near, and a finger presses again once the pen has gone", () => {
+        let now = 1000;
+        vi.spyOn(performance, "now").mockImplementation(() => now);
+        const onChange = vi.fn();
+        act(() => render(<EraserRail mode="stroke" onChange={onChange} />, host));
+        const button = host.querySelectorAll<HTMLButtonElement>(".handwriting-rail button")[1];
+        expect(button).toBeDefined();
+        const touch = (type: string, pointerId: number) =>
+            button.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId, bubbles: true }));
+        const hoverPen = () =>
+            surface.dispatchEvent(new PointerEvent("pointermove", { pointerType: "pen", pointerId: 9, bubbles: true }));
+
+        // The pen writes on the surface while the palm lands on the rail.
+        hoverPen();
+        now += 100;
+        touch("pointerdown", 1);
+        touch("pointerup", 1);
+        act(() => button.click());
+        expect(onChange).not.toHaveBeenCalled();
+
+        // The palm lands first and the pen comes near before it is lifted.
+        now += 1000;
+        touch("pointerdown", 2);
+        hoverPen();
+        touch("pointerup", 2);
+        act(() => button.click());
+        expect(onChange).not.toHaveBeenCalled();
+
+        // With the pen away, a finger presses the button.
+        now += 1000;
+        touch("pointerdown", 3);
+        touch("pointerup", 3);
+        act(() => button.click());
+        expect(onChange).toHaveBeenCalledExactlyOnceWith("partial");
+    });
+});
