@@ -6,6 +6,10 @@
 
 Spreadsheets provide a familiar experience to Microsoft Excel or LibreOffice Calc, with support for formulas, data validation and text formatting.
 
+## AI assistants
+
+The built-in AI chat and external assistants connected through <a class="reference-link" href="../AI/MCP.md">MCP</a> can create blank spreadsheets, inspect their sheets, read ranges of cells and edit selected cells or formulas while keeping their formatting. If the spreadsheet changed since the assistant last read it, Trilium refuses the write to protect newer edits. Formulas are not recalculated by the assistant's tools: results can be missing or out of date until a cell they depend on is edited in the spreadsheet editor.
+
 ## Spreadsheets vs. collections
 
 There is a slight overlap between spreadsheets and the <a class="reference-link" href="../Collections/Table.md">Table</a> collection. In general the table collection is useful to track meta-information about notes (for example a collection of people and their birthdays), whereas spreadsheets are quite useful for calculations since they support formulas.
