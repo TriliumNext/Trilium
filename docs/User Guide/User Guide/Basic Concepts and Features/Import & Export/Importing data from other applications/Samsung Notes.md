@@ -27,6 +27,7 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 *   Font colors, highlight colors and font sizes. Sizes are rounded to the sizes the text editor offers.
 *   Bulleted lists, numbered lists and checklists, including nested ones.
 *   Links.
+*   Text boxes, as asides at the end of the note, on the side of the page they were placed on. Samsung Notes does not store which paragraph a text box sits next to.
 *   Creation and modification dates are preserved.
 
 ## Limitations
@@ -34,7 +35,7 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 Currently the following content is not imported:
 
 *   Handwriting and drawings.
-*   Text boxes, images, tables, voice recordings and attached files.
+*   Images, tables, voice recordings and attached files.
 
 ## Reporting issues
 

@@ -8,7 +8,7 @@
  * (paragraphs, headings and list items) holding runs of identically styled text.
  */
 
-import { ParagraphType, payloadF32, payloadU32, type RichText, SpanType } from "./format.js";
+import { ParagraphType, payloadF32, payloadU32, type RichText, SpanType, type TextBox } from "./format.js";
 
 /** The size Samsung Notes stores for body text, the reference for the editor's named font sizes. */
 const BODY_FONT_SIZE = 15;
@@ -25,6 +25,21 @@ export function convertRichText(body: RichText): string {
         blocks.pop();
     }
     return renderBlocks(blocks);
+}
+
+/**
+ * Converts a text box placed on a page to an aside. The box's horizontal center decides the side the
+ * aside floats to, with the text wrapped around it; a box spanning most of the page is centered.
+ */
+export function convertTextBox(box: TextBox, pageWidth: number): string {
+    const content = convertRichText(box.text);
+    if (!content) {
+        return "";
+    }
+    const width = box.right - box.left;
+    const center = (box.left + box.right) / 2;
+    const position = width > pageWidth * 0.75 ? "" : center < pageWidth / 2 ? "wrap-left" : "wrap-right";
+    return `<aside${position ? ` data-position="${position}"` : ""}>${content}</aside>`;
 }
 
 interface CharacterStyle {

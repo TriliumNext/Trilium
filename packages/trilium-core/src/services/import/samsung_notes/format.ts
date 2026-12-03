@@ -1,6 +1,8 @@
 /**
- * Reads `note.note`, the entry of a Samsung Notes `.sdocx` archive that holds the note's title, its
- * body text with character and paragraph styles, and its timestamps.
+ * Reads the entries of a Samsung Notes `.sdocx` archive that the importer converts: `note.note`,
+ * which holds the note's title, its body text with character and paragraph styles and its
+ * timestamps; `pageIdInfo.dat`, the order of the pages; and each `<page ID>.page`, of which only
+ * the text boxes are read.
  *
  * The layout is little-endian and built from length-prefixed records. A rich-text object is three
  * typed frames: the object base (kind 0), the shape (kind 6) and the shape text (kind 7), whose
@@ -41,6 +43,20 @@ export interface SamsungNote {
     modifiedUsec: bigint;
 }
 
+/** A text box placed on a page, with its bounds in page units. */
+export interface TextBox {
+    text: RichText;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+export interface SamsungPage {
+    width: number;
+    textBoxes: TextBox[];
+}
+
 export const SpanType = {
     foregroundColor: 1,
     fontSize: 3,
@@ -61,6 +77,12 @@ export const ParagraphType = {
 
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
+/** The page object types the importer reads. */
+const ObjectType = { textBox: 2 } as const;
+
+/** Each page object and layer ends with a hash of its content. */
+const INTEGRITY_HASH_SIZE = 32;
+
 /** Parses an uncompressed `note.note` entry. Throws on a truncated or malformed record. */
 export function parseNoteFile(data: Uint8Array): SamsungNote {
     const header = new Reader(data);
@@ -79,21 +101,95 @@ export function parseNoteFile(data: Uint8Array): SamsungNote {
     const modifiedUsec = reader.i64();
     reader.skip(5 * 4); // width, height, horizontal and vertical padding, minimum format version
 
-    const title = parseTextObject(reader.bytes(reader.u32()));
-    const body = parseTextObject(reader.bytes(reader.u32()));
+    const title = parseTextObject(new Reader(reader.bytes(reader.u32())));
+    const body = parseTextObject(new Reader(reader.bytes(reader.u32())));
 
-    return { title: title.text, body, createdUsec, modifiedUsec };
+    return { title: title.text.text, body: body.text, createdUsec, modifiedUsec };
 }
 
-function parseTextObject(data: Uint8Array): RichText {
-    const reader = new Reader(data);
-    readFrame(reader, 0);
+/** Reads `pageIdInfo.dat`: a hash, the number of pages, then each page's ID followed by its hash. */
+export function parsePageIds(data: Uint8Array): string[] {
+    const reader = new Reader(data, INTEGRITY_HASH_SIZE);
+    const ids: string[] = [];
+    const count = reader.u16();
+    for (let i = 0; i < count; i++) {
+        ids.push(reader.utf16(reader.u16()));
+        reader.skip(INTEGRITY_HASH_SIZE);
+    }
+    return ids;
+}
+
+/**
+ * Reads the text boxes of a `.page` entry. The header holds the offset of the layers and the page's
+ * size; each layer holds a tree of objects, each a type, a child count and a size that counts the
+ * object's hash. The text boxes of every layer are read, hidden ones excepted.
+ */
+export function parsePageFile(data: Uint8Array): SamsungPage {
+    const header = new Reader(data);
+    const layerOffset = header.u32();
+    header.u32(); // offset of the page properties
+    header.mask();
+    header.mask();
+    header.u32(); // orientation
+    const width = header.u32();
+
+    const reader = new Reader(data, layerOffset);
+    const layerCount = reader.u16();
+    reader.u16(); // current layer
+    const textBoxes: TextBox[] = [];
+    for (let layer = 0; layer < layerCount; layer++) {
+        reader.skip(reader.u32() - 4); // layer header, whose size counts its own size field
+        const objectCount = reader.u32();
+        for (let i = 0; i < objectCount; i++) {
+            readPageObject(reader, textBoxes);
+        }
+        reader.skip(INTEGRITY_HASH_SIZE);
+    }
+    return { width, textBoxes };
+}
+
+function readPageObject(reader: Reader, textBoxes: TextBox[]) {
+    const type = reader.u8();
+    const childCount = reader.u16();
+    const size = reader.u32();
+    if (size < INTEGRITY_HASH_SIZE) {
+        throw new Error(`sdocx: page object size ${size} is smaller than its hash`);
+    }
+    const payload = reader.bytes(size - INTEGRITY_HASH_SIZE);
+    reader.skip(INTEGRITY_HASH_SIZE);
+
+    if (type === ObjectType.textBox) {
+        const { text, base } = parseTextObject(new Reader(payload));
+        if (base.visible) {
+            textBoxes.push({ text, ...base.bounds });
+        }
+    }
+    for (let i = 0; i < childCount; i++) {
+        readPageObject(reader, textBoxes);
+    }
+}
+
+interface ObjectBase {
+    visible: boolean;
+    bounds: { left: number; top: number; right: number; bottom: number };
+}
+
+function parseTextObject(reader: Reader): { text: RichText; base: ObjectBase } {
+    const base = parseObjectBase(readFrame(reader, 0));
     readFrame(reader, 6);
     const shapeText = readFrame(reader, 7);
-    if (!shapeText.fields.has(0)) {
-        return EMPTY_TEXT;
-    }
-    return parseTextCommon(new Reader(shapeText.flexible));
+    const text = shapeText.fields.has(0) ? parseTextCommon(new Reader(shapeText.flexible)) : EMPTY_TEXT;
+    return { text, base };
+}
+
+/** The object base's fixed data: format version, UUID, modification time, then the bounds. */
+function parseObjectBase(frame: Frame): ObjectBase {
+    const fixed = new Reader(frame.fixed);
+    fixed.u32();
+    fixed.skip(fixed.u16()); // UUID, in UTF-8
+    fixed.i64();
+    const bounds = { left: fixed.f64(), top: fixed.f64(), right: fixed.f64(), bottom: fixed.f64() };
+    return { visible: frame.properties.has(3), bounds };
 }
 
 function parseTextCommon(outer: Reader): RichText {
@@ -125,7 +221,9 @@ function parseTextCommon(outer: Reader): RichText {
 }
 
 interface Frame {
+    properties: Mask;
     fields: Mask;
+    fixed: Uint8Array;
     flexible: Uint8Array;
 }
 
@@ -137,22 +235,27 @@ interface Frame {
 function readFrame(reader: Reader, expectedKind: number): Frame {
     const size = reader.u32();
     if (size < 12) {
-        throw new Error(`note.note: invalid frame size ${size}`);
+        throw new Error(`sdocx: invalid frame size ${size}`);
     }
     const data = reader.bytes(size - 4);
     const header = new Reader(data);
     const kind = header.i16();
     if (kind !== expectedKind) {
-        throw new Error(`note.note: expected frame ${expectedKind}, found ${kind}`);
+        throw new Error(`sdocx: expected frame ${expectedKind}, found ${kind}`);
     }
     const flexibleOffset = header.u32();
-    header.mask();
+    const properties = header.mask();
     const fields = header.mask();
     const fixedEnd = flexibleOffset === 0 && fields.isEmpty() ? size : flexibleOffset;
     if (fixedEnd < header.position + 4 || fixedEnd > size) {
-        throw new Error(`note.note: frame ${kind} has its flexible data outside the frame`);
+        throw new Error(`sdocx: frame ${kind} has its flexible data outside the frame`);
     }
-    return { fields, flexible: data.subarray(fixedEnd - 4) };
+    return {
+        properties,
+        fields,
+        fixed: data.subarray(header.position, fixedEnd - 4),
+        flexible: data.subarray(fixedEnd - 4)
+    };
 }
 
 class Mask {
@@ -201,6 +304,13 @@ class Reader {
         return value;
     }
 
+    f64(): number {
+        this.ensure(8);
+        const value = this.view.getFloat64(this.position, true);
+        this.position += 8;
+        return value;
+    }
+
     i64(): bigint {
         this.ensure(8);
         const value = this.view.getBigInt64(this.position, true);
@@ -240,7 +350,7 @@ class Reader {
 
     private ensure(length: number) {
         if (length < 0 || this.position + length > this.data.length) {
-            throw new Error("note.note: a record ends past the end of its data");
+            throw new Error("sdocx: a record ends past the end of its data");
         }
     }
 }

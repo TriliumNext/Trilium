@@ -13,7 +13,7 @@ import TaskContext from "../../task_context.js";
 import { decodeUtf8 } from "../../utils/binary.js";
 import { getZipProvider } from "../../zip_provider.js";
 import importFile, { type ImportOptions } from "../dispatch.js";
-import { convertRichText } from "./converter.js";
+import { convertRichText, convertTextBox } from "./converter.js";
 import { ParagraphType, parseNoteFile, type RichText, SpanType } from "./format.js";
 import { titleFromFileName } from "./importer.js";
 
@@ -56,7 +56,8 @@ describe("Samsung Notes importer", () => {
         expect(note.utcDateModified).toBe("2026-12-03 21:09:15.729Z");
         expect(content.startsWith(`<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" checked="checked" disabled="disabled" /><span class="todo-list__label__description">To do</span></label></li>`
             + `<li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Checked</span></label></li></ul>`)).toBe(true);
-        expect(content.endsWith(`blue</span></p>`)).toBe(true);
+        // The page's text box, at the right of the page, follows the body.
+        expect(content.endsWith(`blue</span></p><aside data-position="wrap-right"><p>Random text box</p></aside>`)).toBe(true);
     });
 
     it("converts the formatting of the sample note", async () => {
@@ -135,6 +136,17 @@ async function readSampleBody(): Promise<RichText> {
     }
     return parseNoteFile(noteEntry).body;
 }
+
+describe("Samsung Notes text boxes", () => {
+    it("floats a text box to its side of the page, centers a wide one and skips an empty one", () => {
+        const box = (left: number, right: number, text = "Box") => ({ text: richText(text, []), left, top: 0, right, bottom: 100 });
+
+        expect(convertTextBox(box(100, 800), 2000)).toBe(`<aside data-position="wrap-left"><p>Box</p></aside>`);
+        expect(convertTextBox(box(1100, 1900), 2000)).toBe(`<aside data-position="wrap-right"><p>Box</p></aside>`);
+        expect(convertTextBox(box(100, 1900), 2000)).toBe(`<aside><p>Box</p></aside>`);
+        expect(convertTextBox(box(100, 800, "\n"), 2000)).toBe("");
+    });
+});
 
 function richText(text: string, spans: RichText["spans"], paragraphs: RichText["paragraphs"] = []): RichText {
     return { text, spans, paragraphs };
