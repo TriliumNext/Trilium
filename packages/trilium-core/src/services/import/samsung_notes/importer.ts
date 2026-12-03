@@ -10,9 +10,11 @@
  * completion and failure through its `TaskContext`.
  */
 
+import { HANDWRITING_MIME } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import type BNote from "../../../becca/entities/bnote.js";
+import { getLog } from "../../log.js";
 import noteService from "../../notes.js";
 import protectedSessionService from "../../protected_session.js";
 import { sanitizeHtml } from "../../sanitizer.js";
@@ -20,7 +22,8 @@ import type TaskContext from "../../task_context.js";
 import dateUtils from "../../utils/date.js";
 import { getZipProvider, type ZipSource } from "../../zip_provider.js";
 import { convertRichText, convertTextBox, type PlacedAside } from "./converter.js";
-import { parseNoteFile, parsePageFile, parsePageIds, type SamsungPage } from "./format.js";
+import { parseNoteFile, parsePageFile, parsePageIds, type SamsungNote, type SamsungPage } from "./format.js";
+import { convertHandwriting, hasDrawings } from "./handwriting.js";
 import { estimateParagraphTops } from "./layout.js";
 
 async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipSource, parentNote: BNote, fileName: string): Promise<BNote> {
@@ -31,24 +34,14 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     }
     const parsed = parseNoteFile(noteEntry);
     const pages = readPages(entries);
-    const pageWidth = parsed.pageWidth ?? pages[0]?.width;
-    const content = convertRichText(parsed.body, {
-        paragraphTops: pageWidth ? estimateParagraphTops(parsed.body, pageWidth) : [],
-        asides: convertTextBoxes(pages)
-    });
+    const title = parsed.title.trim() || titleFromFileName(fileName);
+    const content = hasDrawings(pages) ? convertDrawingNote(parsed, pages, title) : convertTextNote(parsed, pages);
 
     // The protected-session branch requires importing into a protected note with an active
     // protected session, which the import specs don't exercise.
     /* v8 ignore next */
     const isProtected = parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable();
-    const { note } = noteService.createNewNote({
-        parentNoteId: parentNote.noteId,
-        title: parsed.title.trim() || titleFromFileName(fileName),
-        content: sanitizeHtml(content),
-        type: "text",
-        mime: "text/html",
-        isProtected
-    });
+    const { note } = noteService.createNewNote({ parentNoteId: parentNote.noteId, title, isProtected, ...content });
     const color = noteColor(pages);
     if (color) {
         note.addLabel("color", color);
@@ -75,6 +68,26 @@ export function noteColor(pages: Pick<SamsungPage, "backgroundColor">[]): string
         return undefined;
     }
     return `#${(argb & 0xffffff).toString(16).padStart(6, "0")}`;
+}
+
+/** A note with a stroke, a shape or a line on a page becomes a handwriting note. */
+function convertDrawingNote(parsed: SamsungNote, pages: SamsungPage[], title: string) {
+    const { content, skipped } = convertHandwriting(parsed, pages);
+    const kinds = Object.entries(skipped).map(([ kind, count ]) => `${count} ${kind}`);
+    if (kinds.length) {
+        getLog().info(`Imported '${title}' from Samsung Notes without: ${kinds.join(", ")}`);
+    }
+    return { content, type: "code" as const, mime: HANDWRITING_MIME };
+}
+
+/** A note with only text becomes a text note, with its text boxes as asides beside their paragraph. */
+function convertTextNote(parsed: SamsungNote, pages: SamsungPage[]) {
+    const pageWidth = parsed.pageWidth ?? pages[0]?.width;
+    const content = convertRichText(parsed.body, {
+        paragraphTops: pageWidth ? estimateParagraphTops(parsed.body, pageWidth) : [],
+        asides: convertTextBoxes(pages)
+    });
+    return { content: sanitizeHtml(content), type: "text" as const, mime: "text/html" };
 }
 
 /** Reads the entries the importer converts: `note.note`, `pageIdInfo.dat` and the pages. */

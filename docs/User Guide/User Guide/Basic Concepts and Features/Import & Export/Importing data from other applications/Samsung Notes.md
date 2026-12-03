@@ -31,11 +31,21 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 *   The background color of the note, as its [note color](../../Notes/Note%20Icons%20%26%20Colors.md).
 *   Creation and modification dates are preserved.
 
+## Notes with handwriting
+
+A note with handwriting or drawings on it is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note:
+
+*   Pen strokes keep their color and width. Strokes of the marker, which Samsung Notes draws translucent, become highlighter strokes.
+*   The typed text becomes text boxes on the canvas, at the place Samsung Notes shows it, and keeps its formatting. Consecutive lines stay in one text box, so a list stays one list.
+*   Text boxes keep their place on the page.
+*   The pages are joined into a single canvas without bounds.
+
 ## Limitations
 
 Currently the following content is not imported:
 
-*   Handwriting and drawings.
+*   Shapes and lines, such as the ones that Samsung Notes makes from a drawing.
+*   The background and the pattern of the page.
 *   Images, tables, voice recordings and attached files.
 
 ## Reporting issues

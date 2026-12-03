@@ -33,6 +33,8 @@ export interface RichText {
     text: string;
     spans: TextSpan[];
     paragraphs: ParagraphRecord[];
+    /** The space around the text, in text units (1/360 of the page width); absent in older files. */
+    margins?: { left: number; top: number; right: number; bottom: number };
 }
 
 export interface SamsungNote {
@@ -54,12 +56,24 @@ export interface TextBox {
     bottom: number;
 }
 
+/** A pen stroke, with its points in page units and their pressure from 0 to 1. */
+export interface Stroke {
+    points: { x: number; y: number; pressure: number }[];
+    /** ARGB, absent for the default color. */
+    color?: number;
+    /** The width of the pen, in page units; absent for the default one. */
+    penSize?: number;
+}
+
 export interface SamsungPage {
     width: number;
     height: number;
     /** The page's background color as ARGB, when one is set. */
     backgroundColor?: number;
     textBoxes: TextBox[];
+    strokes: Stroke[];
+    /** How many objects of each type the importer does not read, by type name. */
+    skipped: Record<string, number>;
 }
 
 export const SpanType = {
@@ -86,7 +100,20 @@ export const ParagraphType = {
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
 /** The page object types the importer reads. */
-const ObjectType = { textBox: 2 } as const;
+const ObjectType = { stroke: 1, textBox: 2 } as const;
+
+/** The names of the other object types, which a page reports as skipped. */
+const SKIPPED_OBJECT_NAMES: Record<number, string> = {
+    3: "images",
+    7: "shapes",
+    8: "lines",
+    10: "voice recordings",
+    22: "tables",
+    24: "attached files"
+};
+
+/** Object types that draw on the page, which make a note a handwriting note. */
+export const DRAWING_OBJECT_TYPES = [ "strokes", "shapes", "lines" ];
 
 /** Each page object and layer ends with a hash of its content. */
 const INTEGRITY_HASH_SIZE = 32;
@@ -149,16 +176,16 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
     const reader = new Reader(data, layerOffset);
     const layerCount = reader.u16();
     reader.u16(); // current layer
-    const textBoxes: TextBox[] = [];
+    const page: SamsungPage = { width, height, backgroundColor, textBoxes: [], strokes: [], skipped: {} };
     for (let layer = 0; layer < layerCount; layer++) {
         reader.skip(reader.u32() - 4); // layer header, whose size counts its own size field
         const objectCount = reader.u32();
         for (let i = 0; i < objectCount; i++) {
-            readPageObject(reader, textBoxes);
+            readPageObject(reader, page);
         }
         reader.skip(INTEGRITY_HASH_SIZE);
     }
-    return { width, height, backgroundColor, textBoxes };
+    return page;
 }
 
 /**
@@ -191,7 +218,7 @@ function readPageBackground(reader: Reader, fields: Mask): number | undefined {
     return reader.u32();
 }
 
-function readPageObject(reader: Reader, textBoxes: TextBox[]) {
+function readPageObject(reader: Reader, page: SamsungPage) {
     const type = reader.u8();
     const childCount = reader.u16();
     const size = reader.u32();
@@ -204,11 +231,19 @@ function readPageObject(reader: Reader, textBoxes: TextBox[]) {
     if (type === ObjectType.textBox) {
         const { text, base } = parseTextObject(new Reader(payload));
         if (base.visible) {
-            textBoxes.push({ text, ...base.bounds });
+            page.textBoxes.push({ text, ...base.bounds });
         }
+    } else if (type === ObjectType.stroke) {
+        const stroke = parseStroke(new Reader(payload));
+        if (stroke) {
+            page.strokes.push(stroke);
+        }
+    } else if (SKIPPED_OBJECT_NAMES[type]) {
+        const name = SKIPPED_OBJECT_NAMES[type];
+        page.skipped[name] = (page.skipped[name] ?? 0) + 1;
     }
     for (let i = 0; i < childCount; i++) {
-        readPageObject(reader, textBoxes);
+        readPageObject(reader, page);
     }
 }
 
@@ -226,6 +261,68 @@ function parseTextObject(reader: Reader): { text: RichText; base: ObjectBase } {
 }
 
 /** The object base's fixed data: format version, UUID, modification time, then the bounds. */
+/**
+ * Reads a stroke: the object base, then a frame of kind 1 whose fixed data holds the point count
+ * and the points by channel (positions, pressures, timestamps, then tilt and orientation from a
+ * stylus), and whose flexible data holds the style. Compressed channels (property bit 0) store the
+ * first value in full and each next one as a 16-bit delta: bit 15 is the sign, the rest the
+ * magnitude in 1/32 of a unit for positions and 1/4096 for the pressure. Returns `undefined` for a
+ * hidden stroke and one without points.
+ */
+function parseStroke(reader: Reader): Stroke | undefined {
+    const base = parseObjectBase(readFrame(reader, 0));
+    const frame = readFrame(reader, 1);
+    const channels = new Reader(frame.fixed);
+    const count = channels.u16();
+    if (!base.visible || count === 0) {
+        return undefined;
+    }
+
+    const compressed = frame.properties.has(0);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    if (compressed) {
+        let x = channels.f64();
+        let y = channels.f64();
+        xs.push(x);
+        ys.push(y);
+        for (let i = 1; i < count; i++) {
+            x += signedDelta(channels.u16(), 32);
+            y += signedDelta(channels.u16(), 32);
+            xs.push(x);
+            ys.push(y);
+        }
+    } else {
+        for (let i = 0; i < count; i++) {
+            xs.push(channels.f64());
+            ys.push(channels.f64());
+        }
+    }
+    let pressure = channels.f32();
+    const pressures = [ pressure ];
+    for (let i = 1; i < count; i++) {
+        pressure = compressed ? pressure + signedDelta(channels.u16(), 4096) : channels.f32();
+        pressures.push(pressure);
+    }
+
+    const style = new Reader(frame.flexible);
+    if (frame.fields.has(0)) style.u32(); // legacy pen name
+    if (frame.fields.has(1)) style.u32(); // pen settings
+    const color = frame.fields.has(2) ? style.u32() : undefined;
+    const penSize = frame.fields.has(3) ? style.f32() : undefined;
+
+    const points = xs.map((x, i) => ({ x, y: ys[i], pressure: Math.min(1, Math.max(0, pressures[i])) }));
+    if (points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) {
+        throw new Error("sdocx: a stroke has a point outside the page");
+    }
+    return { points, color, penSize: penSize !== undefined && penSize > 0 ? penSize : undefined };
+}
+
+function signedDelta(raw: number, divisor: number): number {
+    const magnitude = (raw & 0x7fff) / divisor;
+    return raw & 0x8000 ? -magnitude : magnitude;
+}
+
 function parseObjectBase(frame: Frame): ObjectBase {
     const fixed = new Reader(frame.fixed);
     fixed.u32();
@@ -259,8 +356,11 @@ function parseTextCommon(outer: Reader): RichText {
         const end = record.u32();
         paragraphs.push({ type, start, end, payload: record.rest() });
     }
+    const margins = reader.remaining() >= 16
+        ? { left: reader.f32(), top: reader.f32(), right: reader.f32(), bottom: reader.f32() }
+        : undefined;
 
-    return { text, spans, paragraphs };
+    return { text, spans, paragraphs, ...(margins && { margins }) };
 }
 
 interface Frame {
@@ -319,6 +419,13 @@ class Reader {
 
     constructor(private readonly data: Uint8Array, public position = 0) {
         this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    }
+
+    f32(): number {
+        this.ensure(4);
+        const value = this.view.getFloat32(this.position, true);
+        this.position += 4;
+        return value;
     }
 
     u8(): number {
