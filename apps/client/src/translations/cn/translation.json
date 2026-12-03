@@ -1161,10 +1161,7 @@
     "always-show": "始终显示",
     "always-show-title": "无论涉及多少篇笔记，都始终显示这篇笔记的笔记图谱。",
     "note-limit": "笔记数量上限",
-    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。",
-    "linked-notes": "链接的笔记",
-    "linked-notes-direct": "直接链接的",
-    "linked-notes-up-to": "最多相隔 {{count}} 层链接"
+    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。"
   },
   "note_paths": {
     "title": "笔记路径",
@@ -1982,11 +1979,6 @@
     "note_is_editable": "笔记如果不太长则可编辑。",
     "note_is_read_only": "笔记为只读，但可以通过点击按钮进行编辑。",
     "note_is_always_editable": "无论笔记长度如何，始终可编辑。"
-  },
-  "note-map": {
-    "button-link-map_other": "链接图谱\n\n在整棵笔记树中，与「{{title}}」有{{count}}个内部链接或关系往来的笔记。",
-    "button-tree-map": "树状图谱\n\n「{{title}}」之下的笔记层级结构。",
-    "button-subtree-links": "子树链接\n\n「{{title}}」之下任意层级的笔记之间的内部链接和关系。"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "在新标签页中打开",

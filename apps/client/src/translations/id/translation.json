@@ -2029,10 +2029,6 @@
     "note_is_read_only": "Catatan bersifat hanya-baca, tetapi dapat diedit dengan klik tombol.",
     "note_is_always_editable": "Catatan selalu dapat diedit, tanpa memandang panjangnya."
   },
-  "note-map": {
-    "button-link-map": "Peta Tautan",
-    "button-tree-map": "Peta pohon"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Buka di tab baru",
     "open-in-a-new-split": "Buka di split baru",

@@ -1651,11 +1651,6 @@
     "note_is_read_only": "Die Notiz ist schreibgeschützt, kann aber per Knopfdruck bearbeitet werden.",
     "note_is_always_editable": "Die Notiz kann immer bearbeitet werden, unabhängig von ihrer Länge."
   },
-  "note-map": {
-    "button-link-map_one": "Linkkarte",
-    "button-link-map_other": "",
-    "button-tree-map": "Baumkarte"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "In neuem Tab öffnen",
     "open-in-a-new-split": "In neuem Split öffnen",

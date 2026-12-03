@@ -2488,12 +2488,6 @@
     "note_is_read_only": "La nota è di sola lettura, ma può essere modificata cliccando su un pulsante.",
     "note_is_always_editable": "La nota è sempre modificabile, indipendentemente dalla sua lunghezza."
   },
-  "note-map": {
-    "button-link-map_one": "Mappa dei collegamenti",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mappa degli alberi"
-  },
   "note_types": {
     "text": "Testo",
     "code": "Codice",

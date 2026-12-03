@@ -1316,12 +1316,6 @@
     "note_is_read_only": "Poznámka je pouze pro čtení, ale lze ji upravit kliknutím na tlačítko.",
     "note_is_always_editable": "Poznámka je vždy editovatelná, bez ohledu na její délku."
   },
-  "note-map": {
-    "button-link-map_one": "Mapa odkazů",
-    "button-link-map_few": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa stromu"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Otevřít v nové záložce",
     "open-in-a-new-split": "Otevřít v novém rozdělení",
