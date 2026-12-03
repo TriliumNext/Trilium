@@ -1,0 +1,178 @@
+import { ZipArchive } from "archiver";
+import fs from "fs";
+import { default as path, dirname } from "path";
+import { PassThrough } from "stream";
+import { fileURLToPath } from "url";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import becca from "../../../becca/becca.js";
+import type BNote from "../../../becca/entities/bnote.js";
+import { getContext } from "../../context.js";
+import sql_init from "../../sql_init.js";
+import TaskContext from "../../task_context.js";
+import { decodeUtf8 } from "../../utils/binary.js";
+import { getZipProvider } from "../../zip_provider.js";
+import importFile, { type ImportOptions } from "../dispatch.js";
+import { convertRichText } from "./converter.js";
+import { ParagraphType, parseNoteFile, type RichText, SpanType } from "./format.js";
+import { titleFromFileName } from "./importer.js";
+
+const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
+
+const OPTIONS: ImportOptions = {
+    safeImport: true,
+    shrinkImages: false,
+    textImportedAsText: true,
+    codeImportedAsCode: true,
+    spreadsheetImportedAsSpreadsheet: true,
+    drawingImportedAsHandwriting: true,
+    explodeArchives: true,
+    replaceUnderscoresWithSpaces: true
+};
+
+async function importBytes(originalname: string, buffer: Uint8Array, options = OPTIONS): Promise<BNote> {
+    const taskContext = TaskContext.getInstance(`samsung-notes-${originalname}`, "importNotes", {});
+    const imported = await getContext().init(() =>
+        importFile(taskContext, { originalname, mimetype: "application/octet-stream", buffer }, becca.getNoteOrThrow("root"), options));
+    if (!imported || Array.isArray(imported)) {
+        throw new Error("the import created no note");
+    }
+    return imported;
+}
+
+describe("Samsung Notes importer", () => {
+    beforeAll(async () => {
+        sql_init.initializeDb();
+        await sql_init.dbReady;
+    });
+
+    it("imports the title, dates and body of an .sdocx file", async () => {
+        const note = await importBytes("Formatting test_261203_230809.sdocx", readSample());
+        const content = decodeUtf8(note.getContent());
+
+        expect(note.title).toBe("Formatting test");
+        expect(note.type).toBe("text");
+        expect(note.utcDateCreated).toBe("2026-12-03 21:08:09.669Z");
+        expect(note.utcDateModified).toBe("2026-12-03 21:09:15.729Z");
+        expect(content.startsWith(`<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" checked="checked" disabled="disabled" /><span class="todo-list__label__description">To do</span></label></li>`
+            + `<li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Checked</span></label></li></ul>`)).toBe(true);
+        expect(content.endsWith(`blue</span></p>`)).toBe(true);
+    });
+
+    it("converts the formatting of the sample note", async () => {
+        const content = convertRichText(await readSampleBody());
+
+        expect(content).toContain(`<p><strong>Bold</strong> <i>italic</i> <u>underline</u> <s>strikethrough </s><strong><i><u>biu</u></i></strong></p>`);
+        // A list item indented by two levels, under the first item of the list one level up.
+        expect(content).toContain(`<li>3<ol><li>1<ol><li>1</li><li>2</li><li>3<ol>`);
+        expect(content).toContain(`<p>Indent</p><p style="margin-left:40px;">Indent</p><p style="margin-left:80px;">Indent</p>`);
+        expect(content).toContain(`<h3>Heading 2</h3><h4>Heading 3</h4>`);
+        expect(content).toContain(`<p style="text-align:center;">Center</p><p style="text-align:right;">Right</p>`);
+        expect(content).toContain(`<p><span class="text-tiny">Font 4</span></p><p><span class="text-huge">Font 64</span></p>`);
+        expect(content).toContain(`<p>Font 15</p><p>Font 16</p>`);
+        expect(content).toContain(`<p><span style="color:#ff3636;--tn-color:#ff3636;">Red</span></p>`);
+        expect(content).toContain(`<span style="background-color:#fff400;--tn-background:#fff400;">yellow </span>`);
+        expect(content).not.toContain("#252525");
+    });
+
+    it("reports a zip without a note and leaves an archive as a file when archives are not read", async () => {
+        const zip = await createZip({ "readme.txt": "not a note" });
+        await expect(importBytes("Other.sdocx", zip)).rejects.toThrow(/not a Samsung Notes note/);
+
+        const note = await importBytes("Attached.sdocx", zip, { ...OPTIONS, explodeArchives: false });
+        expect(note.type).toBe("file");
+    });
+
+    it("titles an untitled note after its file name without the export time", () => {
+        expect(titleFromFileName("Shopping list_261203_230809.sdocx")).toBe("Shopping list");
+        expect(titleFromFileName("C:\\Exports\\Plain.SDOCX")).toBe("Plain");
+        expect(titleFromFileName("_261203_230809.sdocx")).toBe("_261203_230809");
+    });
+});
+
+describe("Samsung Notes body conversion", () => {
+    it("lets a later span override an earlier one and links text by its target or itself", () => {
+        const text = "Mail me or visit Trilium";
+        expect(convertRichText(richText(text, [
+            span(SpanType.bold, 0, 24, u32(1)),
+            span(SpanType.bold, 5, 7, u32(0)),
+            span(SpanType.hyperlink, 0, 4, u32(1, 0, 0)),
+            span(SpanType.hyperlink, 17, 24, link(3, "https://triliumnotes.org")),
+            span(SpanType.foregroundColor, 11, 16, u32(0x00ff0000))
+        ]))).toBe(`<p><a href="mailto:Mail"><strong>Mail</strong></a><strong> </strong>me<strong> or visit </strong>`
+            + `<a href="https://triliumnotes.org"><strong>Trilium</strong></a></p>`);
+    });
+
+    it("starts a new list when the marker changes at the same level and escapes the text", () => {
+        expect(convertRichText(richText("a\nb\n<c>\nd\n\n", [], [
+            paragraph(ParagraphType.bullet, 0, 1, u32(8)),
+            paragraph(ParagraphType.bullet, 1, 2, u32(6, 1, 0, 3)),
+            paragraph(ParagraphType.bullet, 2, 3, u32(2, 0)),
+            paragraph(ParagraphType.indentLevel, 2, 3, u32(1)),
+            paragraph(ParagraphType.alignment, 3, 4, u32(3))
+        ]))).toBe(`<ul><li>a</li></ul><ol start="3" style="list-style-type:lower-latin;"><li>b`
+            + `<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled">`
+            + `<span class="todo-list__label__description">&lt;c&gt;</span></label></li></ul></li></ol>`
+            + `<p style="text-align:justify;">d</p>`);
+    });
+});
+
+function readSample(): Uint8Array {
+    return new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes formatting.sdocx")));
+}
+
+async function readSampleBody(): Promise<RichText> {
+    let noteEntry: Uint8Array | undefined;
+    await getZipProvider().readZipFile(readSample(), async (entry, readContent) => {
+        if (entry.fileName === "note.note") {
+            noteEntry = await readContent();
+        }
+    });
+    if (!noteEntry) {
+        throw new Error("the sample has no note.note");
+    }
+    return parseNoteFile(noteEntry).body;
+}
+
+function richText(text: string, spans: RichText["spans"], paragraphs: RichText["paragraphs"] = []): RichText {
+    return { text, spans, paragraphs };
+}
+
+function span(type: number, start: number, end: number, payload: Uint8Array): RichText["spans"][number] {
+    return { type, start, end, payload };
+}
+
+function paragraph(type: number, start: number, end: number, payload: Uint8Array): RichText["paragraphs"][number] {
+    return { type, start, end, payload };
+}
+
+function u32(...values: number[]): Uint8Array {
+    const bytes = new Uint8Array(values.length * 4);
+    const view = new DataView(bytes.buffer);
+    for (const [index, value] of values.entries()) {
+        view.setUint32(index * 4, value, true);
+    }
+    return bytes;
+}
+
+function link(kind: number, target: string): Uint8Array {
+    const units = new Uint8Array(target.length * 2);
+    const view = new DataView(units.buffer);
+    for (let index = 0; index < target.length; index++) {
+        view.setUint16(index * 2, target.charCodeAt(index), true);
+    }
+    return new Uint8Array([ ...u32(kind, 0, target.length), ...units ]);
+}
+
+async function createZip(files: Record<string, string>): Promise<Uint8Array> {
+    const archive = new ZipArchive();
+    const chunks: Buffer[] = [];
+    const passthrough = new PassThrough();
+    passthrough.on("data", (chunk: Buffer) => chunks.push(chunk));
+    archive.pipe(passthrough);
+    for (const [name, content] of Object.entries(files)) {
+        archive.append(content, { name });
+    }
+    await archive.finalize();
+    return new Uint8Array(Buffer.concat(chunks));
+}

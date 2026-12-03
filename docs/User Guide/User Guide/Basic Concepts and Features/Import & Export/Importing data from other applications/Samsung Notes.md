@@ -1,0 +1,46 @@
+# Samsung Notes
+Trilium can import notes from Samsung Notes, preserving their text and formatting.
+
+## Import process
+
+Samsung Notes saves each note as a file of its own, a _Samsung Notes file_ (`.sdocx`).
+
+The first step is to export the notes from Samsung Notes:
+
+1.  Open the note in Samsung Notes.
+2.  In the note's menu, select _Save as file_ and choose _Samsung Notes file_.
+3.  Copy the resulting `.sdocx` files to the device running Trilium.
+
+Then in Trilium:
+
+1.  In the <a class="reference-link" href="../../UI%20Elements/Note%20Tree.md">Note Tree</a>, right click and select _Import into note_.
+2.  In the _Import from_ section, select <span class="tn-icon tn-brand tn-brand-samsung-notes"></span> _Samsung Notes_.
+3.  Choose one or more `.sdocx` files. Each file is imported as a separate note.
+
+A `.sdocx` file can also be imported like any other file, through _Files & other formats_ or by dragging it onto the <a class="reference-link" href="../../UI%20Elements/Note%20Tree.md">Note Tree</a>.
+
+## Supported features
+
+*   Note titles. An untitled note is named after its file.
+*   Headings, body text, alignment and indentation.
+*   Bold, italic, underline and strikethrough.
+*   Font colors, highlight colors and font sizes. Sizes are rounded to the sizes the text editor offers.
+*   Bulleted lists, numbered lists and checklists, including nested ones.
+*   Links.
+*   Creation and modification dates are preserved.
+
+## Limitations
+
+Currently the following content is not imported:
+
+*   Handwriting and drawings.
+*   Text boxes, images, tables, voice recordings and attached files.
+
+## Reporting issues
+
+When importing your notes from Samsung Notes, you might encounter some issues with how the notes are imported, or there might be some missing information. In this case, consider [reporting it](../../../Troubleshooting/Reporting%20issues.md).
+
+When reporting such an issue make sure to provide the following information:
+
+*   The `.sdocx` file of the problematic note, if it contains nothing private.
+*   A screenshot of how the note looks in Samsung Notes and of how it looks after the import.
