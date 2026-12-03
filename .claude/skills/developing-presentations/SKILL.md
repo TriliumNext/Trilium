@@ -140,12 +140,20 @@ again after each step (percentages and container units do not scale with `zoom`)
   `slidejs.css` sizes `.slide-editor .include-note .cm-editor` from `--r-main-font-size`.
 - **Mermaid labels missing on slides**: the second sanitize pass (above).
 - **Printed slides cut off**: the fit measured against stacked pages (above).
-- **Printed text tiny only in a production build**: the print page has no shadow root, and in a
-  build the presentation chunk preloads the CSS of every shared chunk it imports, including
-  `.ck-content { font-size: var(--ck-content-font-size) }`, which overrode the theme's size. The dev
-  server injects only the CSS of modules actually imported, so dev looked right. `slidejs.css`
-  resets `.reveal .ck-content` and scopes its own rules under `.reveal` to outrank `.ck-content …`.
-  Check a print change with `pnpm desktop:start-prod`, not only in dev.
+- **Print looked like a text note only in a production build** (tiny text, white tables): the
+  print page has no shadow root, and in a build the presentation chunk preloads the CSS of every
+  shared chunk it imports, including CKEditor's whole `.ck-content` stylesheet. The dev server
+  injects only the CSS of modules actually imported, so dev looked right. `snapshotSlide()`
+  (`model.ts`) renames every `ck-content` in a slide's HTML to `slide-text`, and
+  `withSlideTextClass()` makes the presentation's own `.ck-content` sheets (aside, multicolumn)
+  match both. A new sheet in `usePresentationStylesheets()` that selects `.ck-content` needs the
+  same wrapper. Check a print change with `pnpm desktop:start-prod`, not only in dev.
+- **White tables in print, in dev too**: `runtime.ts` loads Bootstrap on every page, the print page
+  included, and its `.table > :not(caption) > * > *` matches CKEditor's `figure.table`, painting
+  each row `--bs-table-bg` with `--bs-table-color` text. `slidejs.css` sets those variables on
+  `.reveal figure.table`. To find such a rule, boot the fixture server (`building-client-ui`,
+  `references/inspecting-the-running-app.md`), open `/?print#root/<presentation noteId>` and
+  match `getComputedStyle` against `document.styleSheets`.
 - **Thumbnails without margin**: they have no Reveal.js to apply it (above).
 - **Changing a constant on one surface only**: screen, print, thumbnails and the dialog all derive
   from `fit.ts`; grep for the value in CSS too.

@@ -474,8 +474,27 @@ async function processContent(
 ): Promise<DangerouslySetInnerHTML> {
     const { $renderedContent } =
         await contentRenderer.getRenderedContent(note, { ...SLIDE_RENDER_OPTIONS, mermaidTheme });
-    const html = snapshotAndDispose($renderedContent);
+    const html = snapshotSlide($renderedContent);
     return { __html: note.type === "text" ? html : sanitizeNoteContentHtml(html) };
+}
+
+/**
+ * The class that replaces `ck-content` in the HTML of a slide. The print page has no shadow root,
+ * and a production build loads the app's `.ck-content` rules there, which restyle the text, tables
+ * and images of the slide.
+ */
+const SLIDE_TEXT_CLASS = "slide-text";
+
+/** Makes the `.ck-content` selectors of `css` match the content of a slide too. */
+export function withSlideTextClass(css: string) {
+    return css.replace(/\.ck-content(?![\w-])/g, `:is(.ck-content, .${SLIDE_TEXT_CLASS})`);
+}
+
+function snapshotSlide($renderedContent: JQuery<HTMLElement>) {
+    for (const element of $renderedContent.find(".ck-content").addBack(".ck-content")) {
+        element.classList.replace("ck-content", SLIDE_TEXT_CLASS);
+    }
+    return snapshotAndDispose($renderedContent);
 }
 
 const SLIDE_RENDER_OPTIONS = {
@@ -500,7 +519,7 @@ export async function renderSlideContent(
     const $renderedContent = $("<div>");
     await renderTextContent(
         note, content, $renderedContent, { ...SLIDE_RENDER_OPTIONS, mermaidTheme });
-    return { __html: rewriteSlideLinks(snapshotAndDispose($renderedContent)) };
+    return { __html: rewriteSlideLinks(snapshotSlide($renderedContent)) };
 }
 
 async function postProcessSlides(slides: (PresentationSlideModel | PresentationSlideBaseModel)[]) {

@@ -15,7 +15,7 @@ import { buildNote } from "../../../test/easy-froca";
 import {
     applySlideMove, buildPresentationModel, createSlide, deleteSlide, duplicateSlide, getNewSlidePosition,
     canEditSlideInPlace, getNewSlideTypes, getNewVerticalSlidePosition, getSlideMove, isSlideRebuilt, moveSlideNote, PresentationModel,
-    type PresentationSlideBaseModel, renderSlideContent
+    type PresentationSlideBaseModel, renderSlideContent, withSlideTextClass
 } from "./model";
 
 // The code languages enabled in the code note options, in their order.
@@ -136,12 +136,12 @@ describe("Presentation model", () => {
     });
 
     it("rewrites links to other slides", () => {
-        expect(data.slides[1].content.__html).toStrictEqual(`<div class="ck-content"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide1"><span><span class="tn-icon bx bx-folder"></span>First slide</span></a>.</p></div>`);
-        expect(data.slides[1].verticalSlides![0].content.__html).toStrictEqual(`<div class="ck-content"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide2"><span><span class="tn-icon bx bx-note"></span>First-sub</span></a>.</p></div>`);
+        expect(data.slides[1].content.__html).toStrictEqual(`<div class="slide-text"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide1"><span><span class="tn-icon bx bx-folder"></span>First slide</span></a>.</p></div>`);
+        expect(data.slides[1].verticalSlides![0].content.__html).toStrictEqual(`<div class="slide-text"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide2"><span><span class="tn-icon bx bx-note"></span>First-sub</span></a>.</p></div>`);
     });
 
     it("rewrites links even if they are not part of the slideshow", () => {
-        expect(data.slides[0].verticalSlides![0].content.__html).toStrictEqual(`<div class="ck-content"><p>Go to&nbsp;<a class="reference-link" href="#/slide-other"><span><span class="tn-icon bx bx-note"></span>Other note</span></a>.</p></div>`);
+        expect(data.slides[0].verticalSlides![0].content.__html).toStrictEqual(`<div class="slide-text"><p>Go to&nbsp;<a class="reference-link" href="#/slide-other"><span><span class="tn-icon bx bx-note"></span>Other note</span></a>.</p></div>`);
     });
 
     it("keeps the content of a slide that mounts a component", async () => {
@@ -274,6 +274,29 @@ describe("renderSlideContent", () => {
         expect(content.__html).toContain("Typed");
         expect(content.__html).not.toContain("Saved");
         expect(content.__html).toContain(`href="#/slide-slide1"`);
+    });
+
+    it("renames the `ck-content` roots of every slide, so the app's text note rules miss it", async () => {
+        const nested = `<p>Text</p><div class="ck-content nested"><figure class="table"><table></table></figure></div>`;
+        const presentation = buildNote({
+            title: "Tables",
+            "#viewType": "presentation",
+            children: [ { id: "tableSlide", title: "Table", content: nested } ]
+        });
+
+        for (const { __html: html } of [
+            await renderSlideContent(froca.notes["tableSlide"], nested),
+            (await buildPresentationModel(presentation)).slides[0].content
+        ]) {
+            const container = document.createElement("div");
+            container.innerHTML = html;
+            expect(container.querySelectorAll(".slide-text")).toHaveLength(2);
+            expect(container.querySelector(".slide-text.nested figure.table")).not.toBeNull();
+            expect(container.querySelector(".ck-content")).toBeNull();
+        }
+
+        expect(withSlideTextClass(".ck-content aside, body .ck-content.type-code, .ck-content-x {}"))
+            .toBe(":is(.ck-content, .slide-text) aside, body :is(.ck-content, .slide-text).type-code, .ck-content-x {}");
     });
 
     it("keeps the diagram labels the renderer draws, and still sanitizes the note's own HTML", async () => {

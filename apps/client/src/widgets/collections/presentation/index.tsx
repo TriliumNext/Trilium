@@ -29,7 +29,7 @@ import { useClosingSlides } from "./closing_slides";
 import {
     applySlideMove, buildPresentationModel, createSlide, deleteSlide, duplicateSlide, getNewSlidePosition,
     getNewVerticalSlidePosition, getSlideMove, getSlideParentNoteId, isSlideRebuilt, moveSlideNote, NewSlidePosition,
-    getNewSlideTypes, NewSlideTypeOption, PresentationModel, SlideMove
+    getNewSlideTypes, NewSlideTypeOption, PresentationModel, SlideMove, withSlideTextClass
 } from "./model";
 import {
     getNoteIdFromSlide, goToSlide, type PresentationConfig, useActiveSlideNoteId, useRememberedSlide
@@ -364,8 +364,8 @@ function usePresentationStylesheets(themeName: string, media: ViewModeMedia) {
                 slideBaseStylesheet,
                 themeStylesheet,
                 katexStylesheet,
-                multicolumnStylesheet,
-                asideStylesheet,
+                withSlideTextClass(multicolumnStylesheet),
+                withSlideTextClass(asideStylesheet),
                 codePreviewStylesheet,
                 codeThemeStylesheet,
                 // Read by the Mermaid diagrams that the slide editor draws.
