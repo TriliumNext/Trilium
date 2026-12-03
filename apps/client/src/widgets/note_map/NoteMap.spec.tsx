@@ -410,8 +410,8 @@ describe("NoteMap", () => {
             .filter((text) => /^note_map\.(scope|depth)/.test(text));
         expect(groups).toEqual([
             "note_map.scope",
-            expect.stringContaining("note_map.scope-linked"),
-            expect.stringContaining("note_map.scope-subtree"),
+            'note_map.scope-linkednote_map.scope-linked-description {"title":"Note"}',
+            'note_map.scope-subtreenote_map.scope-subtree-description {"title":"Note"}',
             "note_map.depth",
             "note_map.depth-direct",
             ...[ 2, 3, 4, 5 ].map((count) => `note_map.depth-up-to {"count":${count}}`)

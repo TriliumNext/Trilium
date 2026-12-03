@@ -101,6 +101,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
         }
         return defaultRootNoteId ?? parentNoteId ?? null;
     }, [ note, isRootedAtNote, mapRootIdLabel, defaultRootNoteId, parentNoteId ]);
+    const rootTitle = useNoteProperty(useNote(mapRootId), "title") ?? "";
 
     // Build the note graph instance.
     useEffect(() => {
@@ -286,7 +287,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
                         <MapTypeOverlayButtons
-                            mapRootId={mapRootId} mapType={mapType} setMapType={setMapType}
+                            rootTitle={rootTitle} mapType={mapType} setMapType={setMapType}
                             defaultLinksType={isRootedAtNote ? "rootLinks" : "link"} />
                         <OverlayControlDropdown
                             title={t("common.more_actions")}
@@ -299,7 +300,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                                     <FormListItem
                                         checkable
                                         checked={mapType === "rootLinks"}
-                                        description={t("note_map.scope-linked-description")}
+                                        description={t("note_map.scope-linked-description", { title: rootTitle })}
                                         onClick={() => setMapType("rootLinks")}
                                     >
                                         {t("note_map.scope-linked")}
@@ -307,7 +308,7 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
                                     <FormListItem
                                         checkable
                                         checked={mapType === "link"}
-                                        description={t("note_map.scope-subtree-description")}
+                                        description={t("note_map.scope-subtree-description", { title: rootTitle })}
                                         onClick={() => setMapType("link")}
                                     >
                                         {t("note_map.scope-subtree")}
@@ -533,13 +534,12 @@ function getDepthLabel(depth: number) {
  * map. _Links_ draws the link map the _Scope_ menu chose last, `defaultLinksType` until one
  * is chosen.
  */
-function MapTypeOverlayButtons({ mapRootId, mapType, setMapType, defaultLinksType }: {
-    mapRootId: string | null;
+function MapTypeOverlayButtons({ rootTitle, mapType, setMapType, defaultLinksType }: {
+    rootTitle: string;
     mapType: MapType;
     setMapType: (mapType: MapType) => void;
     defaultLinksType: MapType;
 }) {
-    const title = useNoteProperty(useNote(mapRootId), "title") ?? "";
     const linksTypeRef = useRef(defaultLinksType);
     if (mapType !== "tree") {
         linksTypeRef.current = mapType;
@@ -548,12 +548,12 @@ function MapTypeOverlayButtons({ mapRootId, mapType, setMapType, defaultLinksTyp
     return (
         <>
             <OverlayControlButton
-                icon="bx-network-chart" title={t("note-map.button-links", { title })}
+                icon="bx-network-chart" title={t("note-map.button-links", { title: rootTitle })}
                 active={mapType !== "tree"}
                 onClick={() => setMapType(linksTypeRef.current)}
             />
             <OverlayControlButton
-                icon="bx-sitemap" title={t("note-map.button-hierarchy", { title })}
+                icon="bx-sitemap" title={t("note-map.button-hierarchy", { title: rootTitle })}
                 active={mapType === "tree"}
                 onClick={() => setMapType("tree")}
             />
