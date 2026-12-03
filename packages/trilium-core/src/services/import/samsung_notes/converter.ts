@@ -19,12 +19,23 @@ const DEFAULT_TEXT_COLOR = 0xff252525;
 /** The editor's `IndentBlock` offset for one indentation level. */
 const INDENT_STEP_PX = 40;
 
-export function convertRichText(body: RichText): string {
+/** An aside to place among the blocks of the body, at a height on the page. */
+export interface PlacedAside {
+    top: number;
+    html: string;
+}
+
+/**
+ * Converts a body. Each aside goes before the first top-level block that starts below it, given the
+ * top of each paragraph; an aside beside a list goes after the list.
+ */
+export function convertRichText(body: RichText, placement?: { paragraphTops: number[]; asides: PlacedAside[] }): string {
     const blocks = buildBlocks(body);
     while (blocks.length && isEmptyParagraph(blocks[blocks.length - 1])) {
         blocks.pop();
     }
-    return renderBlocks(blocks);
+    const asides = [ ...placement?.asides ?? [] ].sort((a, b) => a.top - b.top);
+    return renderBlocks(blocks, placement?.paragraphTops ?? [], asides);
 }
 
 /**
@@ -282,8 +293,14 @@ function isEmptyParagraph(block: Block): boolean {
     return !block.list && block.runs.every((run) => !run.text.trim());
 }
 
-function renderBlocks(blocks: Block[]): string {
+function renderBlocks(blocks: Block[], paragraphTops: number[], asides: PlacedAside[]): string {
     let html = "";
+    let nextAside = 0;
+    const placeAsidesAbove = (top: number) => {
+        while (nextAside < asides.length && asides[nextAside].top < top) {
+            html += asides[nextAside++].html;
+        }
+    };
     /** The lists open around the current item, outermost first. */
     const openLists: { level: number; kind: ListKind }[] = [];
 
@@ -293,13 +310,18 @@ function renderBlocks(blocks: Block[]): string {
         }
     };
 
-    for (const block of blocks) {
+    for (const [index, block] of blocks.entries()) {
+        const top = paragraphTops[index] ?? Infinity;
         if (!block.list) {
             closeListsAbove(-1);
+            placeAsidesAbove(top);
             html += renderParagraph(block);
             continue;
         }
 
+        if (!openLists.length) {
+            placeAsidesAbove(top);
+        }
         closeListsAbove(block.indent);
         const current = openLists[openLists.length - 1];
         if (current && current.level === block.indent && sameListKind(current.kind, block.list)) {
@@ -315,6 +337,7 @@ function renderBlocks(blocks: Block[]): string {
         html += `<li>${renderListItem(block)}`;
     }
     closeListsAbove(-1);
+    placeAsidesAbove(Infinity);
     return html;
 }
 

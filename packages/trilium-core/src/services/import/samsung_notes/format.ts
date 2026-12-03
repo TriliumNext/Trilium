@@ -38,6 +38,8 @@ export interface RichText {
 export interface SamsungNote {
     title: string;
     body: RichText;
+    /** The width of a new page, which sets the scale of the text; absent in older files. */
+    pageWidth?: number;
     /** Microseconds since the Unix epoch. */
     createdUsec: bigint;
     modifiedUsec: bigint;
@@ -54,6 +56,7 @@ export interface TextBox {
 
 export interface SamsungPage {
     width: number;
+    height: number;
     textBoxes: TextBox[];
 }
 
@@ -71,7 +74,10 @@ export const SpanType = {
 export const ParagraphType = {
     indentLevel: 2,
     alignment: 3,
+    lineSpacing: 4,
     bullet: 5,
+    spacingBefore: 8,
+    spacingAfter: 9,
     predefinedStyle: 10
 } as const;
 
@@ -103,8 +109,9 @@ export function parseNoteFile(data: Uint8Array): SamsungNote {
 
     const title = parseTextObject(new Reader(reader.bytes(reader.u32())));
     const body = parseTextObject(new Reader(reader.bytes(reader.u32())));
+    const pageWidth = reader.remaining() >= 8 ? reader.u32() || undefined : undefined;
 
-    return { title: title.text.text, body: body.text, createdUsec, modifiedUsec };
+    return { title: title.text.text, body: body.text, pageWidth, createdUsec, modifiedUsec };
 }
 
 /** Reads `pageIdInfo.dat`: a hash, the number of pages, then each page's ID followed by its hash. */
@@ -132,6 +139,7 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
     header.mask();
     header.u32(); // orientation
     const width = header.u32();
+    const height = header.u32();
 
     const reader = new Reader(data, layerOffset);
     const layerCount = reader.u16();
@@ -145,7 +153,7 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
         }
         reader.skip(INTEGRITY_HASH_SIZE);
     }
-    return { width, textBoxes };
+    return { width, height, textBoxes };
 }
 
 function readPageObject(reader: Reader, textBoxes: TextBox[]) {
@@ -323,6 +331,10 @@ class Reader {
         const value = this.data.subarray(this.position, this.position + length);
         this.position += length;
         return value;
+    }
+
+    remaining(): number {
+        return this.data.length - this.position;
     }
 
     rest(): Uint8Array {

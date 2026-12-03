@@ -16,6 +16,7 @@ import importFile, { type ImportOptions } from "../dispatch.js";
 import { convertRichText, convertTextBox } from "./converter.js";
 import { ParagraphType, parseNoteFile, type RichText, SpanType } from "./format.js";
 import { titleFromFileName } from "./importer.js";
+import { estimateParagraphTops } from "./layout.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
 
@@ -56,8 +57,9 @@ describe("Samsung Notes importer", () => {
         expect(note.utcDateModified).toBe("2026-12-03 21:09:15.729Z");
         expect(content.startsWith(`<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" checked="checked" disabled="disabled" /><span class="todo-list__label__description">To do</span></label></li>`
             + `<li><label class="todo-list__label"><input type="checkbox" disabled="disabled" /><span class="todo-list__label__description">Checked</span></label></li></ul>`)).toBe(true);
-        // The page's text box, at the right of the page, follows the body.
-        expect(content.endsWith(`blue</span></p><aside data-position="wrap-right"><p>Random text box</p></aside>`)).toBe(true);
+        // The page's text box sits at the right of the page, under the last item of the list.
+        expect(content).toContain(`<li>2</li><li>3</li></ol></li></ol><aside data-position="wrap-right"><p>Random text box</p></aside><p>`);
+        expect(content.endsWith(`blue</span></p>`)).toBe(true);
     });
 
     it("converts the formatting of the sample note", async () => {
@@ -138,6 +140,28 @@ async function readSampleBody(): Promise<RichText> {
 }
 
 describe("Samsung Notes text boxes", () => {
+    it("places an aside before the first block below it, after a list beside it, or at the end", () => {
+        const body = richText("Intro\na\nb\nOutro", [], [ paragraph(ParagraphType.bullet, 1, 3, u32(8)) ]);
+        const aside = (top: number, text: string) => ({ top, html: `<aside>${text}</aside>` });
+
+        expect(convertRichText(body, {
+            paragraphTops: [ 0, 100, 200, 300 ],
+            asides: [ aside(1000, "end"), aside(50, "first"), aside(150, "list") ]
+        })).toBe(`<p>Intro</p><aside>first</aside><ul><li>a</li><li>b</li></ul><aside>list</aside><p>Outro</p><aside>end</aside>`);
+    });
+
+    it("estimates paragraph tops from the sizes, line spacing, paragraph spacing and wrapping", () => {
+        const body = richText(`A\nB\n${"x".repeat(100)}\nC`, [ span(SpanType.fontSize, 0, 2, f32(20)) ], [
+            paragraph(ParagraphType.lineSpacing, 1, 2, new Uint8Array([ ...u32(1), ...f32(2) ])),
+            paragraph(ParagraphType.spacingBefore, 1, 2, f32(5)),
+            paragraph(ParagraphType.spacingAfter, 1, 2, f32(5))
+        ]);
+
+        // At a page width of 720 the text doubles. A: 20 × 1.35. B, at the default 17: 5 + 17 × 2 + 5.
+        // The long line wraps over 624 units into three lines.
+        expect(estimateParagraphTops(body, 720)).toEqual([ 0, 54, 142, 142 + 3 * 17 * 1.35 * 2 ]);
+    });
+
     it("floats a text box to its side of the page, centers a wide one and skips an empty one", () => {
         const box = (left: number, right: number, text = "Box") => ({ text: richText(text, []), left, top: 0, right, bottom: 100 });
 
@@ -158,6 +182,12 @@ function span(type: number, start: number, end: number, payload: Uint8Array): Ri
 
 function paragraph(type: number, start: number, end: number, payload: Uint8Array): RichText["paragraphs"][number] {
     return { type, start, end, payload };
+}
+
+function f32(value: number): Uint8Array {
+    const bytes = new Uint8Array(4);
+    new DataView(bytes.buffer).setFloat32(0, value, true);
+    return bytes;
 }
 
 function u32(...values: number[]): Uint8Array {

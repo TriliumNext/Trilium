@@ -2,9 +2,9 @@
  * Imports a Samsung Notes file (`.sdocx`), one note per file, as a text note under the target note.
  *
  * An `.sdocx` file is a zip whose `note.note` entry holds the title, the body text with its
- * formatting and the timestamps; the importer converts that body, then the text boxes of the pages
- * (`*.page`) as asides. The rest of the pages (handwriting, images) and the `media/` folder are
- * not read yet.
+ * formatting and the timestamps; the importer converts that body, with the text boxes of the
+ * pages (`*.page`) as asides placed beside the paragraphs they were next to. The rest of the pages
+ * (handwriting, images) and the `media/` folder are not read yet.
  *
  * The shared file-import dispatcher routes every `.sdocx` upload here and reports progress,
  * completion and failure through its `TaskContext`.
@@ -19,8 +19,9 @@ import { sanitizeHtml } from "../../sanitizer.js";
 import type TaskContext from "../../task_context.js";
 import dateUtils from "../../utils/date.js";
 import { getZipProvider, type ZipSource } from "../../zip_provider.js";
-import { convertRichText, convertTextBox } from "./converter.js";
-import { parseNoteFile, parsePageFile, parsePageIds } from "./format.js";
+import { convertRichText, convertTextBox, type PlacedAside } from "./converter.js";
+import { parseNoteFile, parsePageFile, parsePageIds, type SamsungPage } from "./format.js";
+import { estimateParagraphTops } from "./layout.js";
 
 async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipSource, parentNote: BNote, fileName: string): Promise<BNote> {
     const entries = await readEntries(source);
@@ -29,6 +30,12 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
         throw new Error(t("samsung_notes_import.not-a-note"));
     }
     const parsed = parseNoteFile(noteEntry);
+    const pages = readPages(entries);
+    const pageWidth = parsed.pageWidth ?? pages[0]?.width;
+    const content = convertRichText(parsed.body, {
+        paragraphTops: pageWidth ? estimateParagraphTops(parsed.body, pageWidth) : [],
+        asides: convertTextBoxes(pages)
+    });
 
     // The protected-session branch requires importing into a protected note with an active
     // protected session, which the import specs don't exercise.
@@ -37,7 +44,7 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     const { note } = noteService.createNewNote({
         parentNoteId: parentNote.noteId,
         title: parsed.title.trim() || titleFromFileName(fileName),
-        content: sanitizeHtml(convertRichText(parsed.body) + convertTextBoxes(entries)),
+        content: sanitizeHtml(content),
         type: "text",
         mime: "text/html",
         isProtected
@@ -66,26 +73,37 @@ async function readEntries(source: ZipSource): Promise<Map<string, Uint8Array>> 
     return entries;
 }
 
-/**
- * The text boxes of every page as asides, after the body: a page stores where a box sits on it,
- * but not where the body's lines fall, so a box cannot be placed next to the paragraph beside it.
- * Pages follow `pageIdInfo.dat`, boxes go from top to bottom.
- */
-function convertTextBoxes(entries: Map<string, Uint8Array>): string {
+/** The pages in the order `pageIdInfo.dat` lists them. */
+function readPages(entries: Map<string, Uint8Array>): SamsungPage[] {
     const pageIds = entries.get("pageIdInfo.dat");
-    let html = "";
+    const pages: SamsungPage[] = [];
     for (const pageId of pageIds ? parsePageIds(pageIds) : []) {
         const pageEntry = entries.get(`${pageId}.page`);
-        if (!pageEntry) {
-            continue;
-        }
-        const page = parsePageFile(pageEntry);
-        const boxes = [ ...page.textBoxes ].sort((a, b) => a.top - b.top || a.left - b.left);
-        for (const box of boxes) {
-            html += convertTextBox(box, page.width);
+        if (pageEntry) {
+            pages.push(parsePageFile(pageEntry));
         }
     }
-    return html;
+    return pages;
+}
+
+/**
+ * The text boxes of the pages as asides, each at the height of its center: the body flows down the
+ * pages, so a box on a later page is below the heights of the pages before it.
+ */
+function convertTextBoxes(pages: SamsungPage[]): PlacedAside[] {
+    const asides: PlacedAside[] = [];
+    let pageTop = 0;
+    for (const page of pages) {
+        const boxes = [ ...page.textBoxes ].sort((a, b) => a.top - b.top || a.left - b.left);
+        for (const box of boxes) {
+            const html = convertTextBox(box, page.width);
+            if (html) {
+                asides.push({ top: pageTop + (box.top + box.bottom) / 2, html });
+            }
+        }
+        pageTop += page.height;
+    }
+    return asides;
 }
 
 function usecToUtc(usec: bigint): string | undefined {
