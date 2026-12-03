@@ -19,14 +19,6 @@ const writeOperation = rangeQuery.extend({
     values: z.array(z.array(z.unknown()))
 });
 
-function checkedRange(address: string) {
-    const parsed = parseA1Range(address);
-    if (!parsed.ok) {
-        throw new Error(parsed.error);
-    }
-    return parsed.range;
-}
-
 export const spreadsheetAdapter: StructuredNoteAdapter = {
     mime: "application/json",
     skill: "spreadsheets",
@@ -87,3 +79,11 @@ export const spreadsheetAdapter: StructuredNoteAdapter = {
         };
     }
 };
+
+function checkedRange(address: string) {
+    const parsed = parseA1Range(address);
+    if (!parsed.ok) {
+        throw new Error(parsed.error);
+    }
+    return parsed.range;
+}
