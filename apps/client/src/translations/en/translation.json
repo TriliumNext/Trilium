@@ -1465,6 +1465,7 @@
     "link-distance": "Link distance",
     "fit-to-view": "Fit to view",
     "linked-notes": "Linked notes",
+    "linked-notes-subtree": "Within the subtree",
     "linked-notes-direct": "Directly linked",
     "linked-notes-up-to": "Up to {{count}} links away",
     "too-many-notes_one": "There is {{count}} note here. Showing it may slow things down.",
@@ -2620,10 +2621,8 @@
     "note_is_always_editable": "Note is always editable, regardless of its length."
   },
   "note-map": {
-    "button-link-map_one": "Link map\n\nNotes with an internal link or relation to or from \"{{title}}\" anywhere in the tree.",
-    "button-link-map_other": "Link map\n\nNotes up to {{count}} internal links or relations away from \"{{title}}\" anywhere in the tree.",
-    "button-subtree-links": "Subtree links\n\nThe internal links and relations between notes at any level under \"{{title}}\".",
-    "button-tree-map": "Tree map\n\nThe hierarchy of notes under \"{{title}}\"."
+    "button-links": "Links\n\nThe internal links and relations between \"{{title}}\" and other notes. The three-dot menu sets which notes are included.",
+    "button-hierarchy": "Hierarchy\n\nThe notes under \"{{title}}\" in the note tree."
   },
   "tree-context-menu": {
     "open": "Open",

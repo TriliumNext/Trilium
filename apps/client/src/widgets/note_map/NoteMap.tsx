@@ -285,24 +285,37 @@ export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId
             {widgetMode !== "sidebar" && (
                 <>
                     <OverlayControlGroup className="note-map-type-controls" placement="top-start" overCanvas>
-                        <MapTypeOverlayButtons mapRootId={mapRootId} depth={depth} mapType={mapType} setMapType={setMapType} />
+                        <MapTypeOverlayButtons
+                            mapRootId={mapRootId} mapType={mapType} setMapType={setMapType}
+                            defaultLinksType={isRootedAtNote ? "rootLinks" : "link"} />
                         <OverlayControlDropdown
                             title={t("common.more_actions")}
                             icon="bx-dots-vertical-rounded"
                             menuIndicator
                         >
-                            {mapType === "rootLinks" && !depthFixed && (
+                            {mapType !== "tree" && !depthFixed && (
                                 <FormDropdownSubmenu icon="bx bx-layer" title={t("note_map.linked-notes")}>
                                     {LINK_MAP_DEPTHS.map((value) => (
                                         <FormListItem
                                             key={value}
                                             checkable
-                                            checked={depth === value}
-                                            onClick={() => setDepth(value)}
+                                            checked={mapType === "rootLinks" && depth === value}
+                                            onClick={() => {
+                                                setMapType("rootLinks");
+                                                setDepth(value);
+                                            }}
                                         >
                                             {getDepthLabel(value)}
                                         </FormListItem>
                                     ))}
+                                    <FormDropdownDivider />
+                                    <FormListItem
+                                        checkable
+                                        checked={mapType === "link"}
+                                        onClick={() => setMapType("link")}
+                                    >
+                                        {t("note_map.linked-notes-subtree")}
+                                    </FormListItem>
                                 </FormDropdownSubmenu>
                             )}
                             <FormListToggleableItem
@@ -503,29 +516,38 @@ function getDepthLabel(depth: number) {
     return t("note_map.linked-notes-up-to", { count: depth });
 }
 
-/** The choice between the views of the note map, as buttons of an `OverlayControlGroup` over the map. */
-function MapTypeOverlayButtons({ mapRootId, depth, mapType, setMapType }: {
+/**
+ * The choice between the two views of the note map, as buttons of an `OverlayControlGroup` over the
+ * map. _Links_ draws the link map the _Linked notes_ menu chose last, `defaultLinksType` until one
+ * is chosen.
+ */
+function MapTypeOverlayButtons({ mapRootId, mapType, setMapType, defaultLinksType }: {
     mapRootId: string | null;
-    depth: number;
     mapType: MapType;
     setMapType: (mapType: MapType) => void;
+    defaultLinksType: MapType;
 }) {
     const title = useNoteProperty(useNote(mapRootId), "title") ?? "";
-    return MAP_TYPES.map(({ type, icon, text }) => (
-        <OverlayControlButton
-            key={type}
-            icon={icon} title={t(text, type === "rootLinks" ? { title, count: depth } : { title })}
-            active={mapType === type}
-            onClick={() => setMapType(type)}
-        />
-    ));
-}
+    const linksTypeRef = useRef(defaultLinksType);
+    if (mapType !== "tree") {
+        linksTypeRef.current = mapType;
+    }
 
-const MAP_TYPES: { type: MapType; icon: string; text: string }[] = [
-    { type: "rootLinks", icon: "bx-network-chart", text: "note-map.button-link-map" },
-    { type: "link", icon: "bx-shape-polygon", text: "note-map.button-subtree-links" },
-    { type: "tree", icon: "bx-sitemap", text: "note-map.button-tree-map" }
-];
+    return (
+        <>
+            <OverlayControlButton
+                icon="bx-network-chart" title={t("note-map.button-links", { title })}
+                active={mapType !== "tree"}
+                onClick={() => setMapType(linksTypeRef.current)}
+            />
+            <OverlayControlButton
+                icon="bx-sitemap" title={t("note-map.button-hierarchy", { title })}
+                active={mapType === "tree"}
+                onClick={() => setMapType("tree")}
+            />
+        </>
+    );
+}
 
 /**
  * What the map is drawn in, asked of the theme through elements wearing the colours it is after: a
