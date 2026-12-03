@@ -96,9 +96,20 @@ vi.mock("./routes/session_parser.js", () => ({ default: mocks.sessionParser }));
 import startTriliumServer from "./www.js";
 
 class FakeServer extends EventEmitter {
+
     keepAliveTimeout = 0;
-    listen = vi.fn();
+    listening = false;
+    listen = vi.fn(() => {
+        this.listening = true;
+        return this;
+    });
+    close = vi.fn((callback?: (error?: Error) => void) => {
+        this.listening = false;
+        callback?.();
+        return this;
+    });
     address = vi.fn(() => ({ address: "::", family: "IPv6", port: state.port }));
+
 }
 
 class FakeApp {
@@ -334,6 +345,41 @@ describe("startTriliumServer", () => {
         expect(mocks.log.info).toHaveBeenCalledWith("Listening on unix socket /run/trilium.sock");
         expect(mocks.listListeningUrls).not.toHaveBeenCalled();
         expect(mocks.publishHealthcheckTarget).toHaveBeenCalledWith("/data", server.address(), false);
+    });
+
+    it("sets unix socket permissions and removes the socket after closing the server", async () => {
+        state.port = 0;
+        state.host = "/run/trilium.sock,0660";
+        const chmodSync = vi.spyOn(fs, "chmodSync").mockImplementation(() => undefined);
+        const unlinkSync = vi.spyOn(fs, "unlinkSync").mockImplementation(() => undefined);
+
+        await startTriliumServer();
+        const server = lastServer();
+        expect(server.listen).toHaveBeenCalledWith("/run/trilium.sock");
+
+        server.emit("listening");
+        expect(chmodSync).toHaveBeenCalledExactlyOnceWith("/run/trilium.sock", 0o660);
+
+        let finishClose: ((error?: Error) => void) | undefined;
+        server.close.mockImplementation((callback) => {
+            server.listening = false;
+            finishClose = callback;
+            return server;
+        });
+        signals.SIGTERM();
+
+        expect(server.close).toHaveBeenCalledOnce();
+        expect(unlinkSync).not.toHaveBeenCalled();
+        expect(mocks.writeCpuProfile).not.toHaveBeenCalled();
+
+        finishClose?.();
+
+        expect(unlinkSync).toHaveBeenCalledExactlyOnceWith("/run/trilium.sock");
+        const closeOrder = server.close.mock.invocationCallOrder[0];
+        const unlinkOrder = unlinkSync.mock.invocationCallOrder[0];
+        const profileOrder = mocks.writeCpuProfile.mock.invocationCallOrder[0];
+        expect(closeOrder).toBeLessThan(unlinkOrder);
+        expect(unlinkOrder).toBeLessThan(profileOrder);
     });
 
     it("crashes with a readable message when the server fails to start", async () => {

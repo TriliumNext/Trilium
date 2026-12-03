@@ -37,6 +37,8 @@ export default async function startTriliumServer(): Promise<Express> {
     // below short-circuits with process.exit(0), so the profile is silently never written.
     const profilerSession = startCpuProfiler();
 
+    let serverHandle: ReturnType<typeof startHttpServer> | undefined;
+
     let exiting = false;
     function exit(reason: string) {
         if (exiting) {
@@ -44,10 +46,34 @@ export default async function startTriliumServer(): Promise<Express> {
         }
         exiting = true;
         console.log(reason);
-        // Writing the profile needs an async inspector round-trip. On a signal this races the process
-        // teardown and often loses, so the reliable trigger is the Enter keypress wired up below; the
-        // signal path is best-effort.
-        writeCpuProfile(profilerSession, () => process.exit(0));
+
+        const finishExit = () => {
+            const socketPath = serverHandle?.unixSocketPath;
+            if (socketPath && serverHandle?.hasListened()) {
+                try {
+                    fs.unlinkSync(socketPath);
+                } catch (error) {
+                    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                        console.error(`Failed to remove Unix socket ${socketPath}:`, error);
+                    }
+                }
+            }
+
+            // The inspector round-trip must finish before exiting.
+            writeCpuProfile(profilerSession, () => process.exit(0));
+        };
+
+        const httpServer = serverHandle?.httpServer;
+        if (httpServer?.listening) {
+            httpServer.close((error) => {
+                if (error) {
+                    console.error("Failed to close HTTP server:", error);
+                }
+                finishExit();
+            });
+        } else {
+            finishExit();
+        }
     }
 
     process.on("SIGINT", () => exit("Caught interrupt/termination signal. Exiting."));
@@ -71,7 +97,8 @@ export default async function startTriliumServer(): Promise<Express> {
 
     const app = await buildApp();
     anonymizationService.removeLeftoverStagingFiles();
-    const httpServer = startHttpServer(app);
+    serverHandle = startHttpServer(app);
+    const httpServer = serverHandle.httpServer;
 
     // Only providers that serve clients over the TCP listener need the HTTP server
     // and session parser (the server's WebSocket provider, or the desktop composite
@@ -168,11 +195,17 @@ function startHttpServer(app: Express) {
 
     httpServer.keepAliveTimeout = 120000 * 5;
     const listenOnTcp = port !== 0;
+    let unixSocketPath: string | undefined;
+    let unixSocketMode: number | undefined;
+    let hasListened = false;
 
     if (listenOnTcp) {
         httpServer.listen(port, host); // TCP socket.
     } else {
-        httpServer.listen(host); // Unix socket.
+        const socketAddress = parseUnixSocketAddress(host);
+        unixSocketPath = socketAddress.path;
+        unixSocketMode = socketAddress.mode;
+        httpServer.listen(socketAddress.path); // Unix socket.
     }
 
     httpServer.on("error", (error) => {
@@ -202,18 +235,40 @@ function startHttpServer(app: Express) {
     });
 
     httpServer.on("listening", () => {
+        hasListened = true;
+
         if (listenOnTcp) {
             getLog().info(`Listening on port ${port}`);
             printListeningUrls();
         } else {
-            getLog().info(`Listening on unix socket ${host}`);
+            if (unixSocketMode !== undefined && unixSocketPath) {
+                // The socket file only exists once Node emits "listening".
+                fs.chmodSync(unixSocketPath, unixSocketMode);
+            }
+            getLog().info(`Listening on unix socket ${unixSocketPath}`);
         }
 
         publishHealthcheckTarget(
             dataDir.TRILIUM_DATA_DIR, httpServer.address(), config.Network.https);
     });
 
-    return httpServer;
+    return {
+        httpServer,
+        unixSocketPath: listenOnTcp ? undefined : unixSocketPath,
+        hasListened: () => hasListened
+    };
+}
+
+function parseUnixSocketAddress(host: string) {
+    const modeSeparator = host.lastIndexOf(",");
+    const socketPath = modeSeparator === -1 ? host : host.slice(0, modeSeparator);
+    const modeString = modeSeparator === -1 ? undefined : host.slice(modeSeparator + 1);
+
+    if (socketPath && modeString && /^[0-7]{3,4}$/.test(modeString)) {
+        return { path: socketPath, mode: Number.parseInt(modeString, 8) };
+    }
+
+    return { path: host, mode: undefined };
 }
 
 /**
