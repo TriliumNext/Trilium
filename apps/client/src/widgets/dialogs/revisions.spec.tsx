@@ -199,14 +199,27 @@ describe("RevisionsDialog", () => {
         expect(container.textContent).not.toContain("kept");
     });
 
+    it("does not delete a revision that has no id", async () => {
+        const { container } = await openDialog("manual", [], null);
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        const deleteButton = container
+            .querySelector<HTMLButtonElement>(".revision-toolbar-actions button.bx-trash");
+        expect(deleteButton).toBeTruthy();
+        await act(async () => deleteButton?.click());
+        await settle();
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+    });
+
     /**
      * Opens the revisions of a text note: a first one whose `source` is given, followed by `others`.
      * The server keeps them in a list that `server.remove()` takes a revision out of.
      */
-    async function openDialog(source: RevisionSource, others: RevisionPojo[] = []) {
+    async function openDialog(source: RevisionSource, others: RevisionPojo[] = [], revisionId: string | null = "rev1") {
         const note = buildNote({ title: "Revised note", content: "<p>now</p>" });
         const revision: RevisionItem = {
-            noteId: note.noteId, revisionId: "rev1", type: "text", mime: "text/html",
+            noteId: note.noteId, revisionId: revisionId ?? undefined, type: "text", mime: "text/html",
             title: "Revised note", source, dateCreated: "2026-01-01 10:00:00.000+0100"
         };
         const fullRevision: RevisionPojo = { ...revision, content: "<p>kept</p>" };
