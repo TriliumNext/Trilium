@@ -135,6 +135,32 @@ describe("RevisionContentDiff", () => {
                 .toEqual([ "trilium-list-item-aligned-center", "" ]);
         });
     });
+
+    it("highlights the changed words of a code note", () => {
+        const container = renderInto(<RevisionContentDiff
+            noteContent="const a = 1;"
+            itemContent="const b = 1;"
+            itemType="code"
+        />);
+
+        expect(container.querySelector(".revision-diff-removed")?.textContent).toBe("a");
+        expect(container.querySelector(".revision-diff-added")?.textContent).toBe("b");
+    });
+
+    it("shows a code revision without highlights when it differs too much to diff", () => {
+        const numbers = (offset: number) => Array.from({ length: 5000 }, (_, i) => i + offset).join(" ");
+        const itemContent = numbers(100_000);
+        const container = renderInto(<RevisionContentDiff
+            noteContent={numbers(0)}
+            itemContent={itemContent}
+            itemType="code"
+        />);
+
+        expect(container.querySelector(".alert")?.textContent).toBe("revisions.diff_too_large");
+        const content = container.querySelector(".revision-diff-code");
+        expect(content?.textContent).toBe(itemContent);
+        expect(content?.querySelector(".revision-diff-added, .revision-diff-removed")).toBeNull();
+    });
 });
 
 describe("RevisionsDialog", () => {
