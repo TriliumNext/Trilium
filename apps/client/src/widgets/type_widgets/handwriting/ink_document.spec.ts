@@ -22,6 +22,18 @@ function distanceToPolygon(x: number, y: number, polygon: number[][]) {
     return closest;
 }
 
+/** Whether `polygon` covers `(x, y)` under the nonzero rule, which `outlineToPath()` is filled by. */
+function isInsidePolygon(x: number, y: number, polygon: number[][]) {
+    let winding = 0;
+    for (const [ index, [ ax, ay ] ] of polygon.entries()) {
+        const [ bx, by ] = polygon[(index + 1) % polygon.length];
+        const cross = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+        if (ay <= y && by > y && cross > 0) winding++;
+        else if (ay > y && by <= y && cross < 0) winding--;
+    }
+    return winding !== 0;
+}
+
 /** A wavy line of `count` raw points with a varying pressure, as a pen draws it. */
 function wavyPoints(count: number) {
     const points: number[] = [];
@@ -334,7 +346,7 @@ describe("ink document", () => {
             raw.push(stroke.points.slice(i, i + 3));
         }
         const expected = getStroke(raw, {
-            size: 4, thinning: 0.6, smoothing: 0.5, streamline: 0.35, simulatePressure: false, last: true
+            size: 4, thinning: 0.6, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
         expect(getStrokeOutline(stroke)).toEqual(expected);
 
@@ -389,7 +401,7 @@ describe("ink document", () => {
         const raw: number[][] = [];
         for (let i = 0; i < points.length; i += 3) raw.push(points.slice(i, i + 3));
         const outlineAt = (thinning: number) => getStroke(raw, {
-            size: 4, thinning, smoothing: 0.5, streamline: 0.35, simulatePressure: false, last: true
+            size: 4, thinning, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
         const pen = (sensitivity?: number) => createStroke({
             tool: "pen", color: AUTO_COLOR, size: 4, simulatePressure: false, points, order: 0, sensitivity
@@ -440,6 +452,21 @@ describe("ink document", () => {
                 expect(distanceToPolygon(x, y, whole)).toBeLessThan(0.05);
             }
         }
+    });
+
+    it("keeps the outline of a thin stroke on its path through tight curves", () => {
+        // A wave with crests 12 units apart, pressed lightly: a stroke about 2.4 units wide.
+        const points: number[] = [];
+        for (let i = 0; i <= 200; i++) {
+            const x = i * 0.3;
+            points.push(x, 3 * Math.sin(x / 2), 0.1);
+        }
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 12, simulatePressure: false, order: 0, sensitivity: 100, points
+        });
+        const outline = getStrokeOutline(stroke);
+        const uncovered = buildStrokePoints(stroke).filter(({ point: [ x, y ] }) => !isInsidePolygon(x, y, outline));
+        expect(uncovered).toEqual([]);
     });
 
     it("hits a stroke only where the eraser reaches its centerline", () => {

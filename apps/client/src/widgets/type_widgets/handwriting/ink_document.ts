@@ -744,6 +744,11 @@ const STREAMLINE = 0.35;
 const STREAMLINE_STEP = 0.15 + (1 - STREAMLINE) * 0.85;
 /** How fast a simulated pressure follows the speed, as in perfect-freehand's `getStrokeOutlinePoints()`. */
 const PRESSURE_RATE = 0.275;
+/**
+ * The spacing of the points along each side of an outline, as a fraction of the stroke's size.
+ * A light pressure draws a stroke much thinner than its size, whose curves a wider spacing cuts across.
+ */
+const SMOOTHING = 0.1;
 
 type OutlinedStroke = Pick<Stroke, "tool" | "size" | "simulatePressure" | "points" | "sensitivity">;
 
@@ -999,7 +1004,7 @@ function outlineOptions(stroke: Pick<Stroke, "tool" | "size" | "sensitivity">) {
     return {
         size: stroke.size,
         thinning: getThinning(stroke),
-        smoothing: 0.5
+        smoothing: SMOOTHING
     };
 }
 
