@@ -996,11 +996,24 @@ function outlineToSvgPath(outline: number[][]) {
     return commands.join("");
 }
 
+/** The scale at which `outlineStrokePoints()` outlines a stroke. */
+const OUTLINE_SCALE = 1000;
+
 /** Returns the outline of a run of a stroke's points, which can be any part of the stroke. */
 export function outlineStrokePoints(
     stroke: Pick<Stroke, "tool" | "size" | "sensitivity">, points: StrokePoint[]
 ): number[][] {
-    return getStrokeOutlinePoints(points, { ...outlineOptions(stroke), simulatePressure: false });
+    // perfect-freehand leaves the last 3 units of a stroke off its sides and draws its end cap alone
+    // around the last point, which puts a ball beside a stroke that curls as it ends. Outlining at
+    // `OUTLINE_SCALE` shrinks those 3 units to nothing; every other length scales with the size.
+    const scaled = points.map((point) => ({
+        ...point,
+        point: [ point.point[0] * OUTLINE_SCALE, point.point[1] * OUTLINE_SCALE ] as [ number, number ],
+        distance: point.distance * OUTLINE_SCALE,
+        runningLength: point.runningLength * OUTLINE_SCALE
+    }));
+    const options = { ...outlineOptions(stroke), size: stroke.size * OUTLINE_SCALE, simulatePressure: false };
+    return getStrokeOutlinePoints(scaled, options).map(([ x, y ]) => [ x / OUTLINE_SCALE, y / OUTLINE_SCALE ]);
 }
 
 /**

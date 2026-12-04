@@ -46,6 +46,11 @@ function toFreehandInput(points: number[], size: number) {
     return raw;
 }
 
+/** Rounds an outline, which `outlineStrokePoints()` computes at a scale of its own, to 1e-9. */
+function rounded(outline: number[][]) {
+    return outline.map((point) => point.map((value) => Math.round(value * 1e9) / 1e9));
+}
+
 /** A wavy line of `count` raw points with a varying pressure, as a pen draws it. */
 function wavyPoints(count: number) {
     const points: number[] = [];
@@ -357,7 +362,7 @@ describe("ink document", () => {
         const expected = getStroke(raw, {
             size: 4, thinning: 0.6, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
-        expect(getStrokeOutline(stroke)).toEqual(expected);
+        expect(rounded(getStrokeOutline(stroke))).toEqual(rounded(expected));
 
         const builder = new StrokeBuilder(stroke);
         for (let i = 0; i + 5 < stroke.points.length; i += 3) {
@@ -371,6 +376,28 @@ describe("ink document", () => {
         expect(builder.points).toHaveLength(before);
         expect(preview).toHaveLength(1);
         expect(preview[0].point).not.toEqual(finished[finished.length - 1].point);
+    });
+
+    it("draws the curl at the end of a stroke instead of a ball beside it", () => {
+        // Down for 30 units, then a curl to the right and up in the last 3, as a pen turns before it lifts.
+        const points: number[] = [];
+        for (let y = 0; y <= 30; y++) points.push(0, y, 0.27);
+        const curl = [ [ 0.4, 31.2, 0.26 ], [ 1, 31.9, 0.25 ], [ 1.8, 32.1, 0.23 ], [ 2.6, 31.9, 0.2 ], [ 3.2, 31.3, 0.17 ], [ 3.6, 30.6, 0.15 ] ];
+        points.push(...curl.flat());
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 12, simulatePressure: false, order: 0, sensitivity: 80, points
+        });
+        const outline = getStrokeOutline(stroke);
+        const uncovered: number[][] = [];
+        for (const { point: [ x, y ], pressure } of buildStrokePoints(stroke)) {
+            const reach = 0.7 * 12 * (0.5 - 0.8 * (0.5 - pressure));
+            for (let step = 0; step < 8; step++) {
+                const angle = step / 8 * 2 * Math.PI;
+                const [ px, py ] = [ x + reach * Math.cos(angle), y + reach * Math.sin(angle) ];
+                if (!isInsidePolygon(px, py, outline)) uncovered.push([ px, py ]);
+            }
+        }
+        expect(uncovered).toEqual([]);
     });
 
     it("starts a stroke as wide as the point after the samples its start skips", () => {
@@ -436,14 +463,14 @@ describe("ink document", () => {
         expect(JSON.parse(serializeStroke(soft)).k).toBe(20);
         const [ parsed ] = parseInkDocument(serializeInkDocument({ paper: "ruled", strokes: [ soft ] })).strokes;
         expect(parsed.sensitivity).toBe(20);
-        expect(getStrokeOutline(soft)).toEqual(outlineAt(0.2));
-        expect(getStrokeOutline(pen(0))).toEqual(outlineAt(0));
+        expect(rounded(getStrokeOutline(soft))).toEqual(rounded(outlineAt(0.2)));
+        expect(rounded(getStrokeOutline(pen(0)))).toEqual(rounded(outlineAt(0)));
 
         // The default is left out, and a stroke saved without one outlines as before the setting.
         expect(JSON.parse(serializeStroke(pen(60)))).not.toHaveProperty("k");
         const [ older ] = parseInkDocument(JSON.stringify({ objects: [ { w: 4, p: [ 0, 0, 128, 10, 0, 255 ] } ] })).strokes;
         expect(older.sensitivity).toBeUndefined();
-        expect(getStrokeOutline(pen())).toEqual(outlineAt(0.6));
+        expect(rounded(getStrokeOutline(pen()))).toEqual(rounded(outlineAt(0.6)));
 
         // A saved value out of range is brought back into it, and one that is not a number is dropped.
         const saved = [ 150, -5, "40" ].map((k) => ({ w: 4, k, p: [ 0, 0, 128 ] }));
@@ -454,7 +481,7 @@ describe("ink document", () => {
         const highlighter = createStroke({
             tool: "highlighter", color: AUTO_COLOR, size: 4, simulatePressure: false, points, order: 0, sensitivity: 90
         });
-        expect(getStrokeOutline(highlighter)).toEqual(outlineAt(0));
+        expect(rounded(getStrokeOutline(highlighter))).toEqual(rounded(outlineAt(0)));
     });
 
     it("gives a run of stroke points the width it has in the whole stroke", () => {
