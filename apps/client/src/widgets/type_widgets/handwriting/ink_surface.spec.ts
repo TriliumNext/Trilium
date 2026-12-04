@@ -227,6 +227,22 @@ describe("ink surface input", () => {
         expect(pressures).toEqual([ 0.5, 0.6, 0.5, 0.5 ]);
     });
 
+    it("leaves out the samples of a pen leaving the screen when its stroke ends", () => {
+        const press = (kind: string, y: number, pressure: number) => container.dispatchEvent(new PointerEvent(kind, {
+            pointerId: 1, pointerType: "pen", clientX: 50, clientY: y, button: 0,
+            buttons: kind === "pointerup" ? 0 : 1, pressure, bubbles: true
+        }));
+        press("pointerdown", 100, 0.5);
+        for (const [ index, pressure ] of [ 0.5, 0.5, 0.5, 0.5, 0.5, 0.05, 0.04 ].entries()) {
+            press("pointermove", 110 + index * 10, pressure);
+        }
+        press("pointerup", 170, 0);
+
+        const [ stroke ] = parseInkDocument(surface.serialize()).strokes;
+        expect(stroke.points.length / 3).toBe(6);
+        expect(stroke.points[stroke.points.length - 2]).toBe(150);
+    });
+
     it("follows a move that Safari delivers twice only once", () => {
         const move = vi.spyOn(LiveStroke.prototype, "move");
         const sample = (y: number, timeStamp: number) => {

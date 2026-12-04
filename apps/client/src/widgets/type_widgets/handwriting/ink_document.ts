@@ -871,6 +871,31 @@ export function trimPrediction(
     return kept;
 }
 
+/** The most samples `trimLiftOff()` drops from the end of a stroke. */
+const LIFT_OFF_SAMPLES = 3;
+/** How many samples before one `trimLiftOff()` compares its pressure to. */
+const LIFT_OFF_WINDOW = 5;
+
+/**
+ * Returns the raw `x, y, pressure` triples of a finished pen stroke without the samples of the pen
+ * leaving the screen: up to `LIFT_OFF_SAMPLES` at its end, each pressed less than half as hard as
+ * the firmest of the `LIFT_OFF_WINDOW` samples before it. A pen still reports them as it lifts,
+ * turning aside or running on toward the next stroke, and they would end the stroke in a hook or a
+ * ball. A taper that fades steadily keeps its samples above that half.
+ */
+export function trimLiftOff(points: number[]) {
+    let end = points.length / 3;
+    const last = end - LIFT_OFF_SAMPLES;
+    while (end > Math.max(last, LIFT_OFF_WINDOW)) {
+        const index = end - 1;
+        let firmest = 0;
+        for (let i = index - LIFT_OFF_WINDOW; i < index; i++) firmest = Math.max(firmest, points[i * 3 + 2]);
+        if (points[index * 3 + 2] >= firmest / 2) break;
+        end = index;
+    }
+    return end * 3 === points.length ? points : points.slice(0, end * 3);
+}
+
 /** Builds the stroke points of a finished stroke. */
 export function buildStrokePoints(stroke: Pick<Stroke, "size" | "simulatePressure" | "points">) {
     const builder = new StrokeBuilder(stroke);

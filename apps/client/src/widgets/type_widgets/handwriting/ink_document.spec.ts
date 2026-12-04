@@ -6,7 +6,7 @@ import {
     getStrokeSvgPath,
     hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
-    type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimPrediction
+    type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimLiftOff, trimPrediction
 } from "./ink_document";
 
 function distanceToPolygon(x: number, y: number, polygon: number[][]) {
@@ -525,6 +525,28 @@ describe("hasObjects", () => {
         expect(hasObjects({ ...empty, strokes: [ makeStroke([ 0, 0, 0.5 ]) ] })).toBe(true);
         expect(hasObjects({ ...empty, images: [ createImage({ url: "a.png", order: 0, x: 0, y: 0, width: 1, height: 1 }) ] })).toBe(true);
         expect(hasObjects({ ...empty, texts: [ { id: "t", order: 0, html: "<p>a</p>", x: 0, y: 0, width: 1 } ] })).toBe(true);
+    });
+});
+
+describe("trimLiftOff", () => {
+    /** The number of samples kept of a line with these pressures. */
+    const kept = (pressures: number[]) => trimLiftOff(pressures.flatMap((pressure, index) => [ index, 0, pressure ])).length / 3;
+
+    it("drops the samples of a pen leaving the screen, whose pressure collapses", () => {
+        // An Apple Pencil whose last two samples turn aside as it lifts.
+        expect(kept([ 0.231, 0.216, 0.192, 0.188, 0.157, 0.149, 0.075, 0.035 ])).toBe(6);
+        // An Android pen that runs on toward the next stroke at a tenth of its pressure.
+        expect(kept([ 0.55, 0.56, 0.52, 0.51, 0.51, 0.5, 0.47, 0.4, 0.04, 0.035, 0.03 ])).toBe(8);
+        // A taper that fades steadily loses only the samples below half of the pressure before it.
+        expect(kept([ 0.63, 0.62, 0.63, 0.54, 0.46, 0.3, 0.18 ])).toBe(5);
+        // No more than three samples go, whatever the pressure.
+        expect(kept([ 0.5, 0.5, 0.5, 0.5, 0.5, 0.2, 0.1, 0.05, 0.02 ])).toBe(6);
+    });
+
+    it("keeps the end of a stroke that stays pressed, and short strokes", () => {
+        expect(kept([ 0.97, 0.97, 0.96, 0.94, 0.94, 0.64 ])).toBe(6);
+        expect(kept([ 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05 ])).toBe(7);
+        expect(kept([ 0.5, 0.1, 0.05 ])).toBe(3);
     });
 });
 
