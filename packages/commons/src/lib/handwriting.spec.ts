@@ -28,6 +28,12 @@ describe("serializeImportedHandwriting", () => {
         expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", strokes: [] })).objects).toEqual([]);
     });
 
+    it("keeps a note light in a dark theme when asked, after its paper", () => {
+        const content = serializeImportedHandwriting({ paper: "blank", lightPaper: true, strokes: [] });
+        expect(content.startsWith(`{"version":${HANDWRITING_FORMAT_VERSION},"paper":"blank","lightPaper":true,"layout":"infinite",`)).toBe(true);
+        expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", lightPaper: false, strokes: [] }))).not.toHaveProperty("lightPaper");
+    });
+
     it("lays the note out in pages of the sizes given", () => {
         const content = serializeImportedHandwriting({
             paper: "ruled", strokes: [], sheets: [ { width: 1122.51, height: 793.7 }, { width: 794, height: 1123 } ]

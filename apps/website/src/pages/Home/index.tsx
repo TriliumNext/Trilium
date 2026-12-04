@@ -53,6 +53,7 @@ import keepIcon from "../../assets/import/keep.svg?raw";
 import notionIcon from "../../assets/import/notion.svg?raw";
 import obsidianIcon from "../../assets/import/obsidian.svg?raw";
 import oneNoteIcon from "../../assets/import/onenote.svg?raw";
+import samsungNotesIcon from "../../assets/import/samsung-notes.svg?raw";
 import Button, { Link } from '../../components/Button.js';
 import Card from '../../components/Card.js';
 import DownloadButton from '../../components/DownloadButton.js';
@@ -482,6 +483,7 @@ function ImportSection() {
                             <span className="import-logo" role="img" aria-label={t("import.keep_title")} title={t("import.keep_title")}><Icon svg={keepIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.evernote_title")} title={t("import.evernote_title")}><Icon svg={evernoteIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.anytype_title")} title={t("import.anytype_title")}><Icon svg={anytypeIcon} /></span>
+                            <span className="import-logo" role="img" aria-label={t("import.samsung_notes_title")} title={t("import.samsung_notes_title")}><Icon svg={samsungNotesIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.obsidian_title")} title={t("import.obsidian_title")}><Icon svg={obsidianIcon} /></span>
                         </div>
                     </div>
