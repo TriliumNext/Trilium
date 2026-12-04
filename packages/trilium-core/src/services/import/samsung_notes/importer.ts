@@ -48,16 +48,19 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
         parentNoteId: parentNote.noteId,
         title,
         isProtected,
-        ...(isDrawing ? convertDrawingNote(parsed, pages, title) : { content: "", type: "text", mime: "text/html" })
+        content: "",
+        ...(isDrawing ? { type: "code", mime: HANDWRITING_MIME } : { type: "text", mime: "text/html" })
     });
-    // The images and recordings are attachments of the note, so its content follows them. A
-    // handwriting note keeps only its recordings, as attachments.
+    // The images, recordings and PDFs are attachments of the note, so its content follows them. A
+    // handwriting note keeps its recordings as attachments and writes on its PDFs.
     const objects = embeddedObjects(parsed.body).filter((object) => object.voice || (!isDrawing && object.image));
-    const media = await readMedia(source, objects, entries);
+    const pdfIds = isDrawing ? [ ...new Set(pages.flatMap((page) => page.pdfPages.map((pdf) => pdf.mediaId))) ] : [];
+    const media = await readMedia(source, [ ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds ], entries);
     if (isDrawing) {
         for (const object of objects) {
             saveVoice(note, object, media);
         }
+        note.setContent(convertDrawingNote(parsed, pages, title, savePdfs(note, pdfIds, media, title)));
     } else {
         const shrinkImages = !!taskContext.data?.shrinkImages;
         note.setContent(convertTextNote(parsed, pages, (object) => saveObject(note, object, media, shrinkImages)));
@@ -91,13 +94,35 @@ export function noteColor(pages: Pick<SamsungPage, "backgroundColor">[]): string
 }
 
 /** A note with a stroke, a shape or a line on a page becomes a handwriting note. */
-function convertDrawingNote(parsed: SamsungNote, pages: SamsungPage[], title: string) {
-    const { content, skipped } = convertHandwriting(parsed, pages);
+function convertDrawingNote(parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>): string {
+    const { content, skipped } = convertHandwriting(parsed, pages, pdfUrls);
     const kinds = Object.entries(skipped).map(([ kind, count ]) => `${count} ${kind}`);
     if (kinds.length) {
         getLog().info(`Imported '${title}' from Samsung Notes without: ${kinds.join(", ")}`);
     }
-    return { content, type: "code" as const, mime: HANDWRITING_MIME };
+    return content;
+}
+
+/**
+ * Saves the PDF files a handwriting note writes on as attachments, titled after the note (with a
+ * number from the second on), and returns their URLs by media ID.
+ */
+function savePdfs(note: BNote, mediaIds: number[], media: Map<number, MediaFile>, title: string): Map<number, string> {
+    const urls = new Map<number, string>();
+    for (const mediaId of mediaIds) {
+        const file = media.get(mediaId);
+        if (!file) {
+            continue;
+        }
+        const { attachmentId } = note.saveAttachment({
+            role: "file",
+            mime: "application/pdf",
+            title: urls.size ? `${title} ${urls.size + 1}.pdf` : `${title}.pdf`,
+            content: file.bytes
+        });
+        urls.set(mediaId, `api/attachments/${attachmentId}/open`);
+    }
+    return urls;
 }
 
 /** A note with only text becomes a text note, with its text boxes as asides beside their paragraph. */
@@ -134,12 +159,11 @@ interface MediaFile {
     bytes: Uint8Array;
 }
 
-/** Reads the files of the images and recordings among `objects`, by media ID. */
-async function readMedia(source: ZipSource, objects: EmbeddedObject[], entries: Map<string, Uint8Array>): Promise<Map<number, MediaFile>> {
+/** Reads the files of `media/` with the IDs given. */
+async function readMedia(source: ZipSource, mediaIds: number[], entries: Map<string, Uint8Array>): Promise<Map<number, MediaFile>> {
     const mediaInfo = entries.get(MEDIA_INFO);
     const fileNames = mediaInfo ? parseMediaInfo(mediaInfo) : new Map<number, string>();
     const wanted = new Map<string, number>();
-    const mediaIds = objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []);
     for (const mediaId of mediaIds) {
         const fileName = fileNames.get(mediaId);
         if (fileName) {

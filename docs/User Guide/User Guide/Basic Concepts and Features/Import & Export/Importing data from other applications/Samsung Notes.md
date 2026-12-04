@@ -44,6 +44,7 @@ A note with handwriting or drawings on it is imported as a <a class="reference-l
 *   Text boxes keep their place on the page.
 *   Voice recordings become attachments of the note.
 *   The pages are joined into a single canvas without bounds.
+*   A note written on PDF files keeps their pages instead: each page of a PDF becomes a page of the handwriting note, at the size of the PDF page, with the writing on the page it was on. The PDF files are attached to the note.
 
 ## Limitations
 

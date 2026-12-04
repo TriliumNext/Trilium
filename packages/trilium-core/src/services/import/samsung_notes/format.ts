@@ -116,11 +116,24 @@ export interface Stroke {
     penSize?: number;
 }
 
+/** A page of a PDF file in `media/`, drawn on a Samsung Notes page in the rectangle given, in page units. */
+export interface PdfPage {
+    mediaId: number;
+    /** Counted from zero. */
+    pageIndex: number;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
 export interface SamsungPage {
     width: number;
     height: number;
     /** The page's background color as ARGB, when one is set. */
     backgroundColor?: number;
+    /** The pages of PDF files drawn on the page, from top to bottom. */
+    pdfPages: PdfPage[];
     textBoxes: TextBox[];
     strokes: Stroke[];
     /** How many objects of each type the importer does not read, by type name. */
@@ -215,19 +228,24 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
     const header = new Reader(data);
     const layerOffset = header.u32();
     const propertyOffset = header.u32();
+    const headerEnd = propertyOffset || layerOffset;
     header.mask();
     const properties = header.mask();
     header.u32(); // orientation
     const width = header.u32();
     const height = header.u32();
-    const backgroundColor = propertyOffset
-        ? readPageBackground(new Reader(data.subarray(propertyOffset, layerOffset)), properties)
-        : undefined;
+    header.skip(2 * 4); // offset
+    header.skip(header.u16() * 2); // page ID
+    // The modification time and the format version follow in files that have them.
+    const formatVersion = header.position + 12 <= headerEnd ? (header.skip(8), header.u32()) : undefined;
+    const { backgroundColor, pdfPages } = propertyOffset
+        ? readPageProperties(new Reader(data.subarray(propertyOffset, layerOffset)), properties, formatVersion)
+        : { backgroundColor: undefined, pdfPages: [] };
 
     const reader = new Reader(data, layerOffset);
     const layerCount = reader.u16();
     reader.u16(); // current layer
-    const page: SamsungPage = { width, height, backgroundColor, textBoxes: [], strokes: [], skipped: {} };
+    const page: SamsungPage = { width, height, backgroundColor, pdfPages, textBoxes: [], strokes: [], skipped: {} };
     for (let layer = 0; layer < layerCount; layer++) {
         reader.skip(reader.u32() - 4); // layer header, whose size counts its own size field
         const objectCount = reader.u32();
@@ -240,13 +258,16 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
 }
 
 /**
- * Reads the background color from the page properties, which follow the header in the order of the
- * bits set in its field mask: the content bounds (bit 0), tags (1), a template URI (2), a
- * background image and its mode (3, 4), then the background color (5).
+ * Reads the page properties, which follow the header in the order of the bits set in its field
+ * mask: the content bounds (bit 0), tags (1), a template URI (2), a background image and its mode
+ * (3, 4), the background color (5), the background's width and rotation (6, 7), then the pages of
+ * PDF files drawn on the page (8). Each PDF page is its media ID, its page index and its rectangle,
+ * whose edges are integers since format version 2034 and the bits of floats before.
  */
-function readPageBackground(reader: Reader, fields: Mask): number | undefined {
-    if (!fields.has(5)) {
-        return undefined;
+function readPageProperties(reader: Reader, fields: Mask, formatVersion: number | undefined) {
+    const properties: { backgroundColor?: number; pdfPages: PdfPage[] } = { pdfPages: [] };
+    if (!fields.has(5) && !fields.has(8)) {
+        return properties;
     }
     if (fields.has(0)) {
         reader.skip(4 * 8);
@@ -266,7 +287,29 @@ function readPageBackground(reader: Reader, fields: Mask): number | undefined {
     if (fields.has(4)) {
         reader.u32();
     }
-    return reader.u32();
+    if (fields.has(5)) {
+        properties.backgroundColor = reader.u32();
+    }
+    if (fields.has(6)) {
+        reader.u32();
+    }
+    if (fields.has(7)) {
+        reader.u32();
+    }
+    if (fields.has(8)) {
+        const count = reader.u16();
+        const integers = (formatVersion ?? 0) >= 2034;
+        for (let i = 0; i < count; i++) {
+            const mediaId = reader.i32();
+            const pageIndex = reader.i32();
+            const [ left, top, right, bottom ] = [ 0, 1, 2, 3 ].map(() => integers ? reader.i32() : reader.f32());
+            if (mediaId >= 0 && pageIndex >= 0 && right > left && bottom > top) {
+                properties.pdfPages.push({ mediaId, pageIndex, left, top, right, bottom });
+            }
+        }
+        properties.pdfPages.sort((a, b) => a.top - b.top);
+    }
+    return properties;
 }
 
 function readPageObject(reader: Reader, page: SamsungPage) {

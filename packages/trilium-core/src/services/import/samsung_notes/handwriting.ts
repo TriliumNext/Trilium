@@ -6,11 +6,15 @@
  * Samsung Notes scales text and drawings by the page width over 360, so a world unit is 1/360 of
  * the page width and the body's text keeps the size it has in the app. The pages are stacked into
  * one canvas without bounds, as Samsung Notes scrolls through them.
+ *
+ * A note written on PDF files becomes a column of sheets instead, one per PDF page, scaled so that a
+ * page as wide as the note is `PAGE_WIDTH` across, as a PDF opened in Trilium is. Each point lands
+ * on the sheet it falls on, the sheets being apart and centered where the Samsung pages are not.
  */
 
 import {
-    buildImportedStroke, EVEN_PRESSURE, type ImportedHandwriting, type SerializedStroke, type SerializedTextBox,
-    serializeImportedHandwriting, TEXT_BOX_PADDING
+    buildImportedStroke, EVEN_PRESSURE, type ImportedHandwriting, type ImportedSheet, PAGE_GAP, PAGE_WIDTH,
+    type SerializedStroke, type SerializedTextBox, serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
 
 import { sanitizeHtml } from "../../sanitizer.js";
@@ -45,16 +49,20 @@ export interface ConvertedHandwriting {
     skipped: Record<string, number>;
 }
 
-export function convertHandwriting(note: SamsungNote, pages: SamsungPage[]): ConvertedHandwriting {
+/**
+ * Converts the note. `pdfUrls` gives the URL of each PDF file saved as an attachment, by media ID;
+ * a page of a PDF without one becomes an empty sheet.
+ */
+export function convertHandwriting(note: SamsungNote, pages: SamsungPage[], pdfUrls = new Map<number, string>()): ConvertedHandwriting {
     const pageWidth = note.pageWidth ?? pages[0]?.width ?? REFERENCE_WIDTH;
-    const scale = pageWidth / REFERENCE_WIDTH;
+    const placement = placePages(pages, pageWidth, pdfUrls);
     const handwriting: Required<Pick<ImportedHandwriting, "strokes" | "texts">> = { strokes: [], texts: [] };
     const skipped: Record<string, number> = {};
 
     let pageTop = 0;
     for (const page of pages) {
         for (const stroke of page.strokes) {
-            const converted = convertStroke(stroke, scale, pageTop);
+            const converted = convertStroke(stroke, placement, pageTop);
             if (converted) {
                 handwriting.strokes.push(JSON.stringify(converted));
             }
@@ -62,12 +70,13 @@ export function convertHandwriting(note: SamsungNote, pages: SamsungPage[]): Con
         for (const box of page.textBoxes) {
             const html = sanitizeHtml(convertRichText(box.text));
             if (html) {
+                const { x, y } = placement.toWorld(box.left, pageTop + box.top);
                 handwriting.texts.push({
                     id: "",
-                    x: box.left / scale,
-                    y: (pageTop + box.top) / scale,
-                    w: (box.right - box.left) / scale,
-                    s: BODY_FONT_SIZE,
+                    x,
+                    y,
+                    w: (box.right - box.left) / placement.unit,
+                    s: BODY_FONT_SIZE * placement.textUnit,
                     html
                 });
             }
@@ -77,24 +86,102 @@ export function convertHandwriting(note: SamsungNote, pages: SamsungPage[]): Con
         }
         pageTop += page.height;
     }
-    handwriting.texts.unshift(...convertBody(note.body, pageWidth, scale));
+    handwriting.texts.unshift(...convertBody(note.body, pageWidth, placement));
     for (const [ index, text ] of handwriting.texts.entries()) {
         text.id = `t${index + 1}`;
     }
 
     return {
-        content: serializeImportedHandwriting({ paper: "blank", ...handwriting }),
+        content: serializeImportedHandwriting({ paper: "blank", ...handwriting, ...(placement.sheets && { sheets: placement.sheets }) }),
         skipped
     };
 }
+
+/** Where the content of the pages lands in the handwriting note. */
+interface Placement {
+    /** Page units per world unit. */
+    unit: number;
+    /** World units per text unit, 1/360 of the page width. */
+    textUnit: number;
+    /** A point in page units, `y` counted down the stacked pages, in world units. */
+    toWorld(x: number, y: number): { x: number; y: number };
+    /** The sheets of a note laid out in pages, absent for a canvas without bounds. */
+    sheets?: ImportedSheet[];
+}
+
+/** A sheet and the area of the stacked pages it shows, in page units. */
+interface SheetArea {
+    top: number;
+    bottom: number;
+    left: number;
+    worldTop: number;
+    worldLeft: number;
+}
+
+/**
+ * Lays the pages out. Without a PDF, on a canvas without bounds, a world unit being a text unit.
+ * With one, as a column of sheets: each page of a PDF is a sheet, and each part of a page that no
+ * PDF covers is a sheet without one.
+ */
+function placePages(pages: SamsungPage[], pageWidth: number, pdfUrls: Map<number, string>): Placement {
+    if (!pages.some((page) => page.pdfPages.length)) {
+        const unit = pageWidth / REFERENCE_WIDTH;
+        return { unit, textUnit: 1, toWorld: (x, y) => ({ x: x / unit, y: y / unit }) };
+    }
+
+    const unit = pageWidth / PAGE_WIDTH;
+    const sheets: ImportedSheet[] = [];
+    const areas: SheetArea[] = [];
+    let worldTop = 0;
+    const addSheet = (top: number, bottom: number, left: number, right: number, source?: ImportedSheet["source"]) => {
+        const width = (right - left) / unit;
+        const height = (bottom - top) / unit;
+        sheets.push({ width, height, ...(source && { source }) });
+        areas.push({ top, bottom, left, worldTop, worldLeft: (PAGE_WIDTH - width) / 2 });
+        worldTop += height + PAGE_GAP;
+    };
+
+    let pageTop = 0;
+    for (const page of pages) {
+        let covered = 0;
+        for (const pdf of page.pdfPages) {
+            if (pdf.top - covered >= MIN_BLANK_SHEET * pageWidth) {
+                addSheet(pageTop + covered, pageTop + pdf.top, 0, page.width);
+            }
+            const url = pdfUrls.get(pdf.mediaId);
+            addSheet(pageTop + pdf.top, pageTop + pdf.bottom, pdf.left, pdf.right, url ? { url, page: pdf.pageIndex } : undefined);
+            covered = Math.max(covered, pdf.bottom);
+        }
+        if (page.height - covered >= MIN_BLANK_SHEET * pageWidth) {
+            addSheet(pageTop + covered, pageTop + page.height, 0, page.width);
+        }
+        pageTop += page.height;
+    }
+
+    return {
+        unit,
+        textUnit: PAGE_WIDTH / REFERENCE_WIDTH,
+        sheets,
+        toWorld: (x, y) => {
+            // The sheet the point falls on, or the last one above it.
+            const area = areas.findLast((candidate) => candidate.top <= y) ?? areas[0];
+            return { x: area.worldLeft + (x - area.left) / unit, y: area.worldTop + (y - area.top) / unit };
+        }
+    };
+}
+
+/** The shortest part of a page, as a share of the page width, that becomes a sheet of its own. */
+const MIN_BLANK_SHEET = 0.05;
 
 /**
  * Places each run of consecutive non-empty paragraphs of the body as a text box at the top of its
  * first paragraph, so that a list stays one list. The box spans the width of the body.
  */
-function convertBody(body: RichText, pageWidth: number, scale: number): SerializedTextBox[] {
+function convertBody(body: RichText, pageWidth: number, placement: Placement): SerializedTextBox[] {
     const margins = body.margins ?? DEFAULT_MARGINS;
     const tops = estimateParagraphTops(body, pageWidth);
+    /** Page units per text unit. */
+    const textScale = pageWidth / REFERENCE_WIDTH;
     const lines = body.text.split("\n");
     const boxes: SerializedTextBox[] = [];
 
@@ -110,12 +197,13 @@ function convertBody(body: RichText, pageWidth: number, scale: number): Serializ
         }
         const html = sanitizeHtml(convertRichText(sliceParagraphs(body, start, end)));
         if (html) {
+            const { x, y } = placement.toWorld(margins.left * textScale, margins.top * textScale + tops[start]);
             boxes.push({
                 id: "",
-                x: margins.left - TEXT_BOX_PADDING.x,
-                y: margins.top + tops[start] / scale - TEXT_BOX_PADDING.y,
-                w: REFERENCE_WIDTH - margins.left - margins.right + 2 * TEXT_BOX_PADDING.x,
-                s: BODY_FONT_SIZE,
+                x: x - TEXT_BOX_PADDING.x,
+                y: y - TEXT_BOX_PADDING.y,
+                w: (REFERENCE_WIDTH - margins.left - margins.right) * placement.textUnit + 2 * TEXT_BOX_PADDING.x,
+                s: BODY_FONT_SIZE * placement.textUnit,
                 html
             });
         }
@@ -150,24 +238,25 @@ export function sliceParagraphs(body: RichText, start: number, end: number): Ric
 }
 
 /**
- * Converts a stroke to world units, `pageTop` page units down the canvas. A translucent color is
- * Samsung Notes' marker, which becomes the highlighter. A stroke drawn at one pressure keeps an
- * even width; one whose pressure varies follows it.
+ * Converts a stroke to world units, `pageTop` page units down the stacked pages. A translucent
+ * color is Samsung Notes' marker, which becomes the highlighter. A stroke drawn at one pressure
+ * keeps an even width; one whose pressure varies follows it.
  */
-function convertStroke(stroke: Stroke, scale: number, pageTop: number): SerializedStroke | undefined {
+function convertStroke(stroke: Stroke, placement: Placement, pageTop: number): SerializedStroke | undefined {
     const alpha = stroke.color === undefined ? 0xff : stroke.color >>> 24;
     const isMarker = alpha < 0xff;
     const color = stroke.color === undefined ? undefined : `#${(stroke.color & 0xffffff).toString(16).padStart(6, "0")}`;
     const look: Pick<SerializedStroke, "t" | "c"> = { ...(isMarker && { t: "h" as const }), ...(color && { c: color }) };
     const width = stroke.penSize === undefined
-        ? DEFAULT_STROKE_WIDTH
-        : stroke.penSize * (isMarker ? MARKER_WIDTH_RATIO : PEN_WIDTH_RATIO) / scale;
+        ? DEFAULT_STROKE_WIDTH * placement.textUnit
+        : stroke.penSize * (isMarker ? MARKER_WIDTH_RATIO : PEN_WIDTH_RATIO) / placement.unit;
 
     const first = stroke.points[0]?.pressure;
     const isEven = stroke.points.every(({ pressure }) => pressure === first);
-    const points = stroke.points.flatMap(({ x, y, pressure }) => [
-        x / scale, (pageTop + y) / scale, isEven ? EVEN_PRESSURE : pressure
-    ]);
+    const points = stroke.points.flatMap(({ x, y, pressure }) => {
+        const world = placement.toWorld(x, pageTop + y);
+        return [ world.x, world.y, isEven ? EVEN_PRESSURE : pressure ];
+    });
     // At a sensitivity of 100, a stroke is as wide as twice its size times the pressure.
     return isEven
         ? buildImportedStroke(look, width, 0, points)

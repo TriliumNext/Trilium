@@ -11,7 +11,7 @@ import TaskContext from "../../task_context.js";
 import { decodeUtf8 } from "../../utils/binary.js";
 import importFile from "../dispatch.js";
 import { type RichText, SpanType } from "./format.js";
-import { sliceParagraphs } from "./handwriting.js";
+import { convertHandwriting, sliceParagraphs } from "./handwriting.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
 
@@ -76,6 +76,62 @@ describe("Samsung Notes handwriting import", () => {
         expect(texts[1].y).toBeCloseTo(10 + 4 * 20.25 - 4, 0);
         // The text box keeps its stored bounds: 718 × 1133 page units.
         expect([ texts[4].x, texts[4].y ]).toEqual([ 131.3, 207.2 ]);
+    });
+
+    it("lays a note written on PDF files out as their pages, with the writing on the page it was on", async () => {
+        const buffer = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes PDF.sdocx")));
+        const taskContext = TaskContext.getInstance("samsung-notes-pdf", "importNotes", {});
+        const note = await getContext().init(() => importFile(taskContext, {
+            originalname: "Trilium Demo_261204_181831.sdocx", mimetype: "application/octet-stream", buffer
+        }, becca.getNoteOrThrow("root"), {
+            safeImport: true, shrinkImages: false, textImportedAsText: true, codeImportedAsCode: true,
+            spreadsheetImportedAsSpreadsheet: true, drawingImportedAsHandwriting: true, explodeArchives: true,
+            replaceUnderscoresWithSpaces: true
+        }));
+        if (!note || Array.isArray(note)) {
+            throw new Error("the import created no note");
+        }
+
+        expect([ note.type, note.mime ]).toEqual([ "code", HANDWRITING_MIME ]);
+        const pdfs = note.getAttachments();
+        expect(pdfs.map(({ title, mime }) => [ title, mime ])).toEqual([
+            [ "Trilium Demo.pdf", "application/pdf" ], [ "Trilium Demo 2.pdf", "application/pdf" ]
+        ]);
+
+        // Two PDFs of two A4 pages each, stacked on one Samsung page 1968 wide: each page a sheet
+        // 794 wide, A4 in world units, 24 apart.
+        const document = JSON.parse(decodeUtf8(note.getContent())) as {
+            layout: string; pdfs: string[]; sheets: number[][]; objects: SavedObject[];
+        };
+        expect(document.layout).toBe("pages");
+        expect(document.pdfs).toEqual(pdfs.map(({ attachmentId }) => `api/attachments/${attachmentId}/open`));
+        expect(document.sheets).toEqual([ [ 794, 1121.6, 0, 0 ], [ 794, 1121.6, 0, 1 ], [ 794, 1121.6, 1, 0 ], [ 794, 1121.6, 1, 1 ] ]);
+
+        // The stroke (252-916 page units down) and the body's text are on the first page, the text
+        // box (3692 down) on the second.
+        const [ , strokeY ] = document.objects.find((object) => !object.o)?.p ?? [];
+        expect(strokeY / 10).toBeGreaterThanOrEqual(252 * 794 / 1968);
+        expect(strokeY / 10).toBeLessThanOrEqual(916 * 794 / 1968);
+        const texts = document.objects.filter((object) => object.o === "text");
+        expect(texts.map(({ html }) => html)).toEqual([ "<p>Some text here</p>", "<p>Bar</p>" ]);
+        expect(texts[0].y).toBeLessThan(1121.6);
+        expect(texts[1].y).toBeCloseTo(1121.6 + 24 + (3692 - 2780) * 794 / 1968, 0);
+    });
+
+    it("adds a sheet without a PDF for the part of a page that none covers", () => {
+        const note = { title: "", body: { text: "", spans: [], paragraphs: [] }, pageWidth: 1000, createdUsec: 0n, modifiedUsec: 0n };
+        const page = {
+            width: 1000, height: 2000, textBoxes: [], skipped: {},
+            pdfPages: [ { mediaId: 0, pageIndex: 0, left: 0, top: 0, right: 1000, bottom: 1000 } ],
+            strokes: [ { points: [ { x: 500, y: 1500, pressure: 0.5 }, { x: 600, y: 1500, pressure: 0.5 } ] } ]
+        };
+
+        const document = JSON.parse(convertHandwriting(note, [ page ], new Map([ [ 0, "api/attachments/a/open" ] ])).content) as {
+            sheets: number[][]; objects: SavedObject[];
+        };
+        expect(document.sheets).toEqual([ [ 794, 794, 0, 0 ], [ 794, 794 ] ]);
+        // Half way down the blank sheet: one sheet and a gap above it.
+        expect(document.objects[0].p?.slice(0, 2)).toEqual([ 3970, Math.round((794 + 24 + 500 * 0.794) * 10) ]);
     });
 
     it("cuts paragraphs out of a body with their styles", () => {
