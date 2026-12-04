@@ -271,10 +271,6 @@
                 visibility: hidden;
             }
 
-            &.empty {
-                opacity: 0.5;
-            }
-
             > .ck-content > :first-child {
                 margin-top: 0;
             }

@@ -4461,7 +4461,6 @@
     "annotate_failed": "The PDF \"{{title}}\" could not be opened for annotation.",
     "image_failed": "The image \"{{name}}\" could not be added.",
     "text": "Text",
-    "text_box_empty": "Double-click to type",
     "open_note_box": "Open note in a new tab",
     "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
     "technical_info_stroke": "Stroke drawing: {{time}} ms",

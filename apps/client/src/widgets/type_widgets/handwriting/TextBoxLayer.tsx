@@ -285,7 +285,7 @@ function TextBox({
                     </Suspense>
                 </div>
             )}
-            {!(isEditing && isEditorReady) && <TextPreview html={box.html} isOpening={isEditing} />}
+            {!(isEditing && isEditorReady) && <TextPreview html={box.html} />}
             {isSelected && !isEditing && (
                 <div className="handwriting-text-box-resize" onPointerDown={(e) => startResize(e, box)} />
             )}
@@ -297,10 +297,10 @@ function TextBox({
 let mathModule: typeof import("../../../services/math") | undefined;
 
 /**
- * The text of a box as it is shown while it is not edited, or a hint for a box without text. A
- * box without text whose editor `isOpening` shows an empty line, as the editor will.
+ * The text of a box as it is shown while it is not edited. A box without text shows an empty line,
+ * as its editor will.
  */
-function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) {
+function TextPreview({ html }: { html: string }) {
     const previewRef = useRef<HTMLDivElement>(null);
     const isEmpty = isHtmlEmpty(html);
     useLayoutEffect(() => {
@@ -319,8 +319,8 @@ function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) 
 
     if (isEmpty) {
         return (
-            <div className="handwriting-text-preview empty">
-                {isOpening ? "\u00a0" : t("handwriting.text_box_empty")}
+            <div className="handwriting-text-preview">
+                {"\u00a0"}
             </div>
         );
     }
