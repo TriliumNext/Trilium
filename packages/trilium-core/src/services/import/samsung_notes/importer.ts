@@ -253,16 +253,76 @@ function saveVoice(note: BNote, object: EmbeddedObject, media: Map<number, Media
 }
 
 /** The pages in the order `pageIdInfo.dat` lists them. */
+/**
+ * Reads the pages in the order of `pageIdInfo.dat`, or of `orderPageIds()` when it is missing or
+ * cannot be read. A page that cannot be read becomes a blank page as large as the page before it
+ * (or the first readable one), so the pages after it keep their place, and counts as skipped.
+ */
 function readPages(entries: Map<string, Uint8Array>): SamsungPage[] {
-    const pageIds = entries.get("pageIdInfo.dat");
-    const pages: SamsungPage[] = [];
-    for (const pageId of pageIds ? parsePageIds(pageIds) : []) {
+    const pages = readPageIds(entries).flatMap((pageId) => {
         const pageEntry = entries.get(`${pageId}.page`);
-        if (pageEntry) {
-            pages.push(parsePageFile(pageEntry));
+        if (!pageEntry) {
+            return [];
+        }
+        try {
+            return [ parsePageFile(pageEntry) ];
+        } catch (e) {
+            getLog().info(`Samsung Notes: skipped page ${pageId}, which cannot be read: ${e instanceof Error ? e.message : e}`);
+            return [ undefined ];
+        }
+    });
+    const firstReadable = pages.find((page) => page !== undefined);
+    let previous = firstReadable;
+    return pages.map((page) => {
+        if (page) {
+            previous = page;
+            return page;
+        }
+        return {
+            width: previous?.width ?? 0,
+            height: previous?.height ?? 0,
+            pdfPages: [],
+            textBoxes: [],
+            memos: [],
+            strokes: [],
+            skipped: { "unreadable pages": 1 }
+        };
+    });
+}
+
+function readPageIds(entries: Map<string, Uint8Array>): string[] {
+    const pageIds = entries.get("pageIdInfo.dat");
+    if (pageIds) {
+        try {
+            return parsePageIds(pageIds);
+        } catch (e) {
+            getLog().info(`Samsung Notes: pageIdInfo.dat cannot be read, so the pages are ordered by their IDs: ${e instanceof Error ? e.message : e}`);
         }
     }
-    return pages;
+    return orderPageIds([ ...entries.keys() ].filter((name) => name.endsWith(".page")).map((name) => name.slice(0, -".page".length)));
+}
+
+/**
+ * Orders page IDs by the time they were made, which is the order Samsung Notes adds pages in unless
+ * they were moved. A page ID is a version 1 UUID, whose time is split into fields stored low part
+ * first, so sorting by name does not sort by time. IDs of another shape sort by name, after those.
+ */
+export function orderPageIds(ids: string[]): string[] {
+    const time = (id: string) => {
+        const match = /^([0-9a-f]{8})-([0-9a-f]{4})-1([0-9a-f]{3})-/i.exec(id);
+        return match ? BigInt(`0x${match[3]}${match[2]}${match[1]}`) : undefined;
+    };
+    return [ ...ids ].sort((a, b) => {
+        const timeA = time(a);
+        const timeB = time(b);
+        if (timeA !== undefined && timeB !== undefined && timeA !== timeB) {
+            return timeA < timeB ? -1 : 1;
+        }
+        if ((timeA === undefined) !== (timeB === undefined)) {
+            return timeA === undefined ? 1 : -1;
+        }
+        return a < b ? -1 : a > b ? 1 : 0;
+    });
 }
 
 /**

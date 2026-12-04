@@ -1,3 +1,4 @@
+import { HANDWRITING_MIME } from "@triliumnext/commons";
 import { ZipArchive } from "archiver";
 import fs from "fs";
 import { default as path, dirname } from "path";
@@ -15,7 +16,7 @@ import { getZipProvider } from "../../zip_provider.js";
 import importFile, { type ImportOptions } from "../dispatch.js";
 import { convertRichText, convertTextBox } from "./converter.js";
 import { ParagraphType, parseNoteFile, type RichText, SpanType, type TableCell } from "./format.js";
-import { noteColor, titleFromFileName } from "./importer.js";
+import { noteColor, orderPageIds, titleFromFileName } from "./importer.js";
 import { estimateParagraphTops } from "./layout.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
@@ -134,6 +135,32 @@ describe("Samsung Notes importer", () => {
         expect(note.type).toBe("file");
     });
 
+    it("imports a note whose page list is missing or whose page cannot be read", async () => {
+        const entries = await readZipEntries(path.join(samplesDir, "Samsung Notes handwriting.sdocx"));
+        const pageName = [ ...entries.keys() ].find((name) => name.endsWith(".page")) ?? "";
+        const pageBytes = entries.get(pageName) ?? new Uint8Array();
+
+        // Without pageIdInfo.dat, the pages are still read and the drawing still makes a handwriting note.
+        const withoutList = await importBytes("No list.sdocx", await createZip({ ...Object.fromEntries(entries), "pageIdInfo.dat": undefined }));
+        expect([ withoutList.type, withoutList.mime ]).toEqual([ "code", HANDWRITING_MIME ]);
+
+        // A page cut short keeps the note: its body is imported, as a text note since no drawing is read.
+        const damaged = await importBytes("Damaged.sdocx", await createZip({ ...Object.fromEntries(entries), [pageName]: pageBytes.subarray(0, 600) }));
+        expect([ damaged.title, damaged.type ]).toEqual([ "Handwriting test", "text" ]);
+        expect(decodeUtf8(damaged.getContent())).toContain("Text goes here");
+    });
+
+    it("orders pages without a page list by the time their ID was made", () => {
+        // The pages of the corpus's 01-basic-formatting note, whose IDs (version 1 UUIDs) sort by name
+        // in another order than the one pageIdInfo.dat stores.
+        const stored = [
+            "ff1b0eb2-a0ae-11f1-9213-cf4a235fffdd", "ff1b1d9e-a0ae-11f1-833b-63687256938b",
+            "00061f1a-a0af-11f1-92af-b398395bb214", "000783fa-a0af-11f1-971b-d3b736a012fb"
+        ];
+        expect(orderPageIds([ ...stored ].sort())).toEqual(stored);
+        expect(orderPageIds([ "b", "a" ])).toEqual([ "a", "b" ]);
+    });
+
     it("colors a note after its first page with a background, but not after a white one", () => {
         expect(noteColor([ {}, { backgroundColor: 0xff6491af }, { backgroundColor: 0xff000000 } ])).toBe("#6491af");
         expect(noteColor([ { backgroundColor: 0xffffffff } ])).toBeUndefined();
@@ -230,6 +257,14 @@ describe("Samsung Notes tables", () => {
             + `<tr><td><p>4</p></td></tr></tbody></table></figure><p>after</p>`);
     });
 });
+
+async function readZipEntries(file: string): Promise<Map<string, Uint8Array>> {
+    const entries = new Map<string, Uint8Array>();
+    await getZipProvider().readZipFile(new Uint8Array(fs.readFileSync(file)), async (entry, readContent) => {
+        entries.set(entry.fileName, await readContent());
+    });
+    return entries;
+}
 
 function readSample(): Uint8Array {
     return new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes formatting.sdocx")));
@@ -328,14 +363,16 @@ function link(kind: number, target: string): Uint8Array {
     return new Uint8Array([ ...u32(kind, 0, target.length), ...units ]);
 }
 
-async function createZip(files: Record<string, string>): Promise<Uint8Array> {
+async function createZip(files: Record<string, string | Uint8Array | undefined>): Promise<Uint8Array> {
     const archive = new ZipArchive();
     const chunks: Buffer[] = [];
     const passthrough = new PassThrough();
     passthrough.on("data", (chunk: Buffer) => chunks.push(chunk));
     archive.pipe(passthrough);
     for (const [name, content] of Object.entries(files)) {
-        archive.append(content, { name });
+        if (content !== undefined) {
+            archive.append(typeof content === "string" ? content : Buffer.from(content), { name });
+        }
     }
     await archive.finalize();
     return new Uint8Array(Buffer.concat(chunks));
