@@ -2167,7 +2167,15 @@
     "always-show": "常に表示",
     "always-show-title": "ノートの数にかかわらず、常にこのノートのマップを表示します。",
     "note-limit": "ノート数の上限",
-    "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。"
+    "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。",
+    "scope": "範囲",
+    "scope-linked": "リンクされたノート",
+    "scope-linked-description": "\"{{title}}\" にリンクしているノート、またはリンクされているノート。",
+    "scope-subtree": "サブツリー",
+    "scope-subtree-description": "\"{{title}}\" 配下のノートと、それらの間にあるリンク。",
+    "depth": "深さ",
+    "depth-direct": "直接リンク",
+    "depth-up-to": "最大 {{count}} リンク先まで"
   },
   "promoted_attributes": {
     "unset-field-placeholder": "未設定",
@@ -3734,7 +3742,8 @@
     "source_description_draft": "未保存の変更。他の場所でノートが変更された後に保持されました",
     "source_description_fragment": "ブロックが既に存在しない抜粋に対する、未保存の変更",
     "fragment_not_restorable": "この変更履歴には、現在のノートから削除された一部のブロックのみが保持されています。復元はできませんが、コピーすることは可能です。",
-    "copy_button": "コピー"
+    "copy_button": "コピー",
+    "diff_too_large": "この変更履歴は現在のノートと大きく異なるため、変更箇所をハイライト表示できません。"
   },
   "revisions_snapshot": {
     "title": "ノートの変更履歴"
@@ -5526,7 +5535,10 @@
     "delete_note_box": "ノートを削除",
     "paper_isometric_grid": "等角グリッド",
     "paper_isometric_dots": "等角ドット",
-    "paper_always_light": "常にライト表示"
+    "paper_always_light": "常にライト表示",
+    "writing_hand": "利き手",
+    "hand_right": "右",
+    "hand_left": "左"
   },
   "technical_info": {
     "title": "技術情報",
@@ -5541,5 +5553,9 @@
   "unsupported_note": {
     "missing-plugin": "このノートはプラグインを使用して作成されましたが、インストールされているどのプラグインでも表示できません。\nMIMEタイプは \"{{mime}}\" です。",
     "unknown-type": "このバージョンの Trilium では、\"{{type}}\" タイプのノートを表示できません。"
+  },
+  "note-map": {
+    "button-links": "リンク\n\n\"{{title}}\" と他のノート間の内部リンクおよびリレーション。三点メニューから含めるノートを設定できます。",
+    "button-hierarchy": "階層\n\nノートツリー内の \"{{title}}\" 配下のノート。"
   }
 }
