@@ -143,6 +143,31 @@ describe("TextBoxLayer", () => {
         expect(inkSurface.commitBoxEdits).not.toHaveBeenCalled();
     });
 
+    it("keeps the edit open while the paper is pressed with the text tool, until a tap adds the next box", () => {
+        const box = { id: "one", order: 0, html: "", x: 10, y: 20, width: 100 };
+        renderLayer({ noteId: "a", boxes: [ box ], isAdding: true });
+        const isEditing = () => !!host.querySelector(".handwriting-text-editor-box:not([hidden])");
+        dispatch(host.querySelector(".handwriting-text-box"), "pointerdown");
+        expect(isEditing()).toBe(true);
+
+        // The box stays until the press is known to be a tap, so no frame shows the paper without it.
+        press("pointerdown", 2, 300, 300);
+        expect(isEditing()).toBe(true);
+        expect(inkSurface.editTextBox).not.toHaveBeenCalled();
+        press("pointerup", 2, 301, 300);
+        expect(inkSurface.beginTextBox).toHaveBeenCalledOnce();
+        expect(inkSurface.editTextBox).toHaveBeenCalledExactlyOnceWith("one", null);
+        expect(inkSurface.commitBoxEdits).toHaveBeenCalledOnce();
+
+        // A drag pans and leaves the edit open.
+        dispatch(host.querySelector(".handwriting-text-box"), "pointerdown");
+        inkSurface.commitBoxEdits.mockClear();
+        press("pointerdown", 3, 300, 300);
+        press("pointerup", 3, 400, 300);
+        expect(isEditing()).toBe(true);
+        expect(inkSurface.commitBoxEdits).not.toHaveBeenCalled();
+    });
+
     it("moves one editor from box to box instead of creating one for each", () => {
         const first = { id: "one", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 };
         const second = { id: "two", order: 1, html: "<p>B</p>", x: 200, y: 40, width: 150, fontSize: 24 };

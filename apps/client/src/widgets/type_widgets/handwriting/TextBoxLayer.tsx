@@ -115,18 +115,20 @@ export default function TextBoxLayer({
         };
     }, [ isAdding, surfaceRef ]);
 
-    // A press outside the box finishes the edit.
+    // A press outside the box finishes the edit. With the text tool, a press on the paper leaves it
+    // to the tap that adds the next box, so the box stays shown until then, and a drag keeps it.
     useEffect(() => {
         if (!editedKey) return;
         const onPointerDown = (e: PointerEvent) => {
             const box = e.target instanceof Element ? e.target.closest<HTMLElement>(".handwriting-text-box") : null;
             if (box?.dataset.boxId && getKey(box.dataset.boxId) === editedKey) return;
             if (isEditorPopup(e.target)) return;
+            if (isAdding && e.target instanceof Node && surfaceRef.current?.contains(e.target)) return;
             setEditedId(undefined);
         };
         document.addEventListener("pointerdown", onPointerDown, true);
         return () => document.removeEventListener("pointerdown", onPointerDown, true);
-    }, [ editedKey ]);
+    }, [ editedKey, isAdding ]);
 
     function addBox(clientX: number, clientY: number) {
         const { x, y } = surface.toWorld(clientX, clientY);
@@ -264,7 +266,8 @@ function TextBox({
     const lastPressRef = useRef<{ at: number, x: number, y: number } | undefined>(undefined);
 
     // A box left without text goes away, so that pressing around with the text tool leaves none.
-    useEffect(() => {
+    // Before the frame is painted, which would otherwise show the box for one frame more.
+    useLayoutEffect(() => {
         if (!isEditing) return;
         return () => onEditEndRef.current(isHtmlEmpty(htmlRef.current));
     }, [ isEditing ]);
