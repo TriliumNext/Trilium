@@ -50,6 +50,14 @@ export interface EmbeddedObject {
     image?: EmbeddedImage;
     /** Set for a voice recording; other object types are not read yet. */
     voice?: EmbeddedVoice;
+    /** Set for a code block (type 23). */
+    code?: EmbeddedCode;
+}
+
+export interface EmbeddedCode {
+    /** The language as Samsung Notes names it, such as `plaintext`; empty when unset. */
+    language: string;
+    text: string;
 }
 
 export interface EmbeddedVoice {
@@ -143,7 +151,7 @@ export const ParagraphType = {
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
 /** The page object types the importer reads. */
-const ObjectType = { stroke: 1, textBox: 2, image: 3, voice: 10, table: 22 } as const;
+const ObjectType = { stroke: 1, textBox: 2, image: 3, voice: 10, table: 22, code: 23 } as const;
 
 /** The names of the other object types, which a page reports as skipped. */
 const SKIPPED_OBJECT_NAMES: Record<number, string> = {
@@ -445,6 +453,9 @@ function readEmbeddedObjects(reader: Reader): EmbeddedObject[] {
         } else if (type === ObjectType.voice) {
             const voice = parseVoice(new Reader(data));
             objects.push({ textIndex, type, ...(voice && { voice }) });
+        } else if (type === ObjectType.code) {
+            const code = parseCode(new Reader(data));
+            objects.push({ textIndex, type, ...(code && { code }) });
         } else {
             objects.push({ textIndex, type });
         }
@@ -506,6 +517,25 @@ function parseVoice(reader: Reader): EmbeddedVoice | undefined {
     const mediaId = fields.i32();
     const name = frame.fields.has(1) ? fields.utf16(fields.u16()) : "";
     return mediaId >= 0 ? { mediaId, name } : undefined;
+}
+
+/**
+ * Reads a code block: the object base, then a frame of kind 23 whose flexible data holds, by field
+ * bit, the language (0) and the code (1), each a sized rich-text object. Returns `undefined` for a
+ * hidden code block.
+ */
+function parseCode(reader: Reader): EmbeddedCode | undefined {
+    const base = parseObjectBase(readFrame(reader, 0));
+    const frame = readFrame(reader, ObjectType.code);
+    if (!base.visible) {
+        return undefined;
+    }
+    const fields = new Reader(frame.flexible);
+    const readText = (bit: number) => frame.fields.has(bit)
+        ? parseTextObject(new Reader(fields.bytes(fields.u32()))).text.text
+        : "";
+    const language = readText(0);
+    return { language, text: readText(1) };
 }
 
 /**

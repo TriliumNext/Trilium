@@ -102,6 +102,17 @@ describe("Samsung Notes importer", () => {
         expect(content).toContain(`<figure class="include-note" data-attachment-id="${recording?.attachmentId}" data-box-size="compact"></figure>`);
     });
 
+    it("imports code blocks with their language", async () => {
+        const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes code block.sdocx")));
+        const note = await importBytes("Markdown import with code block_261204_175742.sdocx", bytes);
+        const content = decodeUtf8(note.getContent());
+
+        expect(note.title).toBe("Markdown import with code block");
+        expect(content).toContain(`<pre><code class="language-text-plain">docker system df</code></pre>`);
+        expect(content).toContain(`<pre><code class="language-text-plain">docker system prune -af</code></pre>`);
+        expect(content).toContain(`sudo docker rmi $(sudo docker images -f "dangling=true" -q)</code></pre>`);
+    });
+
     it("reports a zip without a note and leaves an archive as a file when archives are not read", async () => {
         const zip = await createZip({ "readme.txt": "not a note" });
         await expect(importBytes("Other.sdocx", zip)).rejects.toThrow(/not a Samsung Notes note/);
@@ -172,6 +183,18 @@ describe("Samsung Notes tables", () => {
         } })).toBe(`<img data-id="1"><ul><li>Item<img data-id="3"></li></ul>`
             + `<figure class="table"><table><tbody><tr><td><img data-id="2"></td></tr></tbody></table></figure>`);
         expect(seen).toEqual([ 1, 3, 2 ]);
+    });
+
+    it("renders a code block with the language Trilium knows, escaped, and auto-detects another", () => {
+        const body = richText("See:￼\n￼", [], []);
+        body.objects = [
+            { textIndex: 4, type: 23, code: { language: "JavaScript", text: "if (a < b) {\n    run();\n}" } },
+            { textIndex: 6, type: 23, code: { language: "Klingon", text: "" } }
+        ];
+
+        expect(convertRichText(body)).toBe(`<p>See:</p>`
+            + `<pre><code class="language-text-javascript">if (a &lt; b) {\n    run();\n}</code></pre>`
+            + `<pre><code class="language-text-x-trilium-auto"></code></pre>`);
     });
 
     it("splits the paragraph around a table and renders its headings, spans and backgrounds", () => {

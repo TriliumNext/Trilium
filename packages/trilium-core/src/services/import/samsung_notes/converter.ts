@@ -9,8 +9,10 @@
  * the text, such as a table, stands on a U+FFFC character at its offset.
  */
 
+import { getMimeTypeFromMarkdownName, MIME_TYPE_AUTO, normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
+
 import { escapeHtml } from "../../utils/index.js";
-import { type EmbeddedObject, ParagraphType, payloadF32, payloadU32, type RichText, SpanType, type Table, type TextBox } from "./format.js";
+import { type EmbeddedCode, type EmbeddedObject, ParagraphType, payloadF32, payloadU32, type RichText, SpanType, type Table, type TextBox } from "./format.js";
 
 /** The size Samsung Notes stores for body text, the reference for the editor's named font sizes. */
 const BODY_FONT_SIZE = 15;
@@ -38,9 +40,10 @@ export function convertRichText(body: RichText, options: ConvertOptions = {}): s
     const blocks = buildBlocks(body);
     for (const run of blocks.flatMap((block) => block.runs)) {
         if (run.object) {
-            run.blockHtml = run.object.table
-                ? renderTable(run.object.table, options.objectHtml)
-                : options.objectHtml?.(run.object);
+            const { table, code } = run.object;
+            run.blockHtml = table ? renderTable(table, options.objectHtml)
+                : code ? renderCodeBlock(code)
+                    : options.objectHtml?.(run.object);
         }
     }
     while (blocks.length && isEmptyParagraph(blocks[blocks.length - 1])) {
@@ -462,6 +465,13 @@ function renderTable(table: Table, objectHtml: ConvertOptions["objectHtml"]): st
     const head = table.headingRow && first ? `<thead>${renderRow(first, true)}</thead>` : "";
     const body = (table.headingRow ? rest : table.rows).map((cells) => renderRow(cells, false)).join("");
     return `<figure class="table"><table>${head}<tbody>${body}</tbody></table></figure>`;
+}
+
+/** A code block as the editor saves it; a language Trilium does not know is detected from the code. */
+function renderCodeBlock({ language, text }: EmbeddedCode): string {
+    const mime = getMimeTypeFromMarkdownName(language.trim().toLowerCase())?.mime;
+    const languageClass = mime ? normalizeMimeTypeForCKEditor(mime) : MIME_TYPE_AUTO;
+    return `<pre><code class="language-${languageClass}">${escapeHtml(text)}</code></pre>`;
 }
 
 function renderRuns(runs: Run[]): string {
