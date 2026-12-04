@@ -1,7 +1,7 @@
 import {
-    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxWidth, lineToPoints, pathToPoints,
-    polygonToPoints, type SerializedImage, serializeImportedHandwriting, type SerializedStroke,
-    type SerializedTextBox, TEXT_BOX_PADDING
+    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxCorner, getTextBoxWidth, lineToPoints,
+    pathToPoints, polygonToPoints, readImportedTransform, type SerializedImage, serializeImportedHandwriting,
+    type SerializedStroke, type SerializedTextBox
 } from "@triliumnext/commons";
 import { gunzipSync, zlibSync } from "fflate";
 
@@ -428,23 +428,16 @@ function convertText(stroke: JsonRecord): Omit<RnoteTextBox, "id"> | undefined {
     // RNote can stretch a box more one way than the other, which a text box cannot. The font size
     // follows the smaller stretch, so the text takes no more lines and no taller ones than in RNote.
     // A box stretched after it was turned is also sheared, so its height is measured across the
-    // baseline: the area of the matrix over the stretch along the baseline.
-    const scaleX = Math.hypot(affine[0], affine[1]);
-    const scaleY = scaleX && Math.abs(affine[0] * affine[4] - affine[1] * affine[3]) / scaleX;
+    // baseline.
+    const { rotation, scaleX, scaleAcross } = readImportedTransform(affine[0], affine[1], affine[3], affine[4]);
     const fontSize = isFiniteNumber(style?.font_size) && style.font_size > 0 ? style.font_size : DEFAULT_FONT_SIZE;
     const maxWidth = style?.max_width;
     const width = isFiniteNumber(maxWidth) && maxWidth > 0 ? maxWidth : estimateTextWidth(text, fontSize);
-    // The text starts at the origin of the matrix, and the box turns around its corner, which lies
-    // the padding before the text along the turned sides of the box.
-    const rotation = getRotation(affine);
-    const cos = Math.cos(rotation * Math.PI / 180);
-    const sin = Math.sin(rotation * Math.PI / 180);
-    const { x: padX, y: padY } = TEXT_BOX_PADDING;
+    // The text starts at the origin of the matrix.
     return {
-        x: affine[6] - (padX * cos - padY * sin),
-        y: affine[7] - (padX * sin + padY * cos),
+        ...getTextBoxCorner(affine[6], affine[7], rotation),
         w: getTextBoxWidth(width * scaleX),
-        s: fontSize * Math.min(scaleX, scaleY),
+        s: fontSize * Math.min(scaleX, scaleAcross),
         ...(rotation && { r: rotation }),
         html: `<p>${html}</p>`
     };
@@ -529,23 +522,14 @@ function getImageRectangle(value: unknown) {
 
     // The 3x3 matrix is stored a column at a time.
     const [ a, b, , c, d, , tx, ty ] = affine;
-    const halfWidth = Math.abs(extents[0]) * Math.hypot(a, b);
-    const halfHeight = Math.abs(extents[1]) * Math.hypot(c, d);
+    const { rotation, scaleX, scaleY } = readImportedTransform(a, b, c, d);
+    const halfWidth = Math.abs(extents[0]) * scaleX;
+    const halfHeight = Math.abs(extents[1]) * scaleY;
     if (!(halfWidth > 0) || !(halfHeight > 0)) return undefined;
-    const rotation = getRotation(affine);
     return {
         x: tx - halfWidth, y: ty - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight,
         ...(rotation && { rotation })
     };
-}
-
-/**
- * Returns the rotation of a 3x3 matrix of RNote, stored a column at a time, in degrees clockwise
- * on the screen, or 0 for none.
- */
-function getRotation([ a, b ]: number[]) {
-    const degrees = Math.atan2(b, a) * 180 / Math.PI;
-    return Math.abs(degrees) < 0.005 ? 0 : degrees;
 }
 
 /** The start of an SVG document: its root element, after an optional XML declaration. */

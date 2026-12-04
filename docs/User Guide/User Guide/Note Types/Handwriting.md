@@ -262,8 +262,8 @@ A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of 
 
 *   The note uses the _Pages_ layout, with a sheet for each page of the document, at the size of that page. The paper is the one nearest to the background of the first page that has one: lined and staves become _Ruled_, graph _Grid_, dotted _Dots_, isometric graph _Isometric grid_ and isometric dotted _Isometric dots_.
 *   Pen strokes keep their position, color, thickness and pressure, and highlighter strokes become highlighter ink. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme.
-*   Images keep their position and size, and are saved as attachments of the note.
-*   Text becomes text boxes at the same place, keeping its size, line breaks and color, and is bold or italic when its font is. The text takes the font of the note, so its lines can break at other words than in Xournal++.
+*   Images keep their position, size and rotation, and are saved as attachments of the note.
+*   Text becomes text boxes at the same place, keeping its size, rotation, line breaks and color, and is bold or italic when its font is. The text takes the font of the note, so its lines can break at other words than in Xournal++.
 *   The layers of a page are merged, with their ink in the order of the layers.
 *   Xournal++ keeps the PDF under the pages in a file of its own, next to the document (such as `Lecture.xopp.bg.pdf` for `Lecture.xopp`). To bring it along, put both files in a ZIP archive and import the archive: the PDF is saved as an attachment of the note and its pages lie on their sheets, as after _Insert PDF_ (see _Writing on a PDF_ above). A PDF that Xournal++ names by its full path on another computer is looked for by its file name, in the folder of the document within the archive. Without the PDF, the sheets keep the size of its pages but are blank.
 *   LaTeX formulas are left out, apart from those that older versions of Xournal++ saved as pictures, which become images. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.

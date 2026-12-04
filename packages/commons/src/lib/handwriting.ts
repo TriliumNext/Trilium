@@ -83,6 +83,34 @@ export const TEXT_BOX_PADDING = { x: 8, y: 4 };
 export const MIN_TEXT_BOX_WIDTH = 80;
 
 /**
+ * What an imported element keeps of the linear part of the matrix that places it, given as its two
+ * columns `(a, b)` and `(c, d)`: the rotation of its first axis, in degrees clockwise on the screen
+ * (0 for none); the stretch along each axis; and the stretch across the first axis, which a matrix
+ * with shear makes smaller than the stretch along the second one. A handwriting note shows no shear.
+ */
+export function readImportedTransform(a: number, b: number, c: number, d: number) {
+    const degrees = Math.atan2(b, a) * 180 / Math.PI;
+    const scaleX = Math.hypot(a, b);
+    return {
+        rotation: Math.abs(degrees) < 0.005 ? 0 : degrees,
+        scaleX,
+        scaleY: Math.hypot(c, d),
+        scaleAcross: scaleX && Math.abs(a * d - b * c) / scaleX
+    };
+}
+
+/**
+ * Returns the top left corner of a text box whose text starts at `x, y` and which is turned by
+ * `rotation` degrees around that corner: `TEXT_BOX_PADDING` before the text, along its sides.
+ */
+export function getTextBoxCorner(x: number, y: number, rotation: number) {
+    const cos = Math.cos(rotation * Math.PI / 180);
+    const sin = Math.sin(rotation * Math.PI / 180);
+    const { x: padX, y: padY } = TEXT_BOX_PADDING;
+    return { x: x - (padX * cos - padY * sin), y: y - (padX * sin + padY * cos) };
+}
+
+/**
  * The size of a page (A4 at 96 dpi) and the gap between two pages, in world units. A note laid out
  * in pages is a column of sheets `PAGE_GAP` apart, each centered on the middle of an A4 sheet.
  */
