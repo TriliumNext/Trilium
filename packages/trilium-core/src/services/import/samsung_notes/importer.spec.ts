@@ -81,7 +81,7 @@ describe("Samsung Notes importer", () => {
         expect(content).not.toContain("#252525");
     });
 
-    it("imports a table, an image and a recording placed in the text", async () => {
+    it("imports a table, an image, a drawing and a recording placed in the text", async () => {
         const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes table.sdocx")));
         const note = await importBytes("Cha-Ching_261203_232154.sdocx", bytes);
         const content = decodeUtf8(note.getContent());
@@ -90,13 +90,16 @@ describe("Samsung Notes importer", () => {
         expect(content).toContain(`<figure class="table"><table><tbody>`
             + `<tr><td><p>Table</p></td><td><p>Goes</p></td></tr><tr><td><p>Herd</p></td><td></td></tr>`
             + `</tbody></table></figure>`);
-        // The media table names the files; the drawing and the sticky note are not in the fixture.
+        // The media table names the files; the drawing's own document and the sticky note are not in the fixture.
         const attachments = note.getAttachments();
-        const image = attachments.find((attachment) => attachment.role === "image");
+        const image = attachments.find((attachment) => attachment.title === "files_261203_232022_519.jpg");
+        const drawing = attachments.find((attachment) => attachment.title === "261203_232101_435.jpg");
         const recording = attachments.find((attachment) => attachment.role === "file");
-        expect(attachments.length).toBe(2);
-        expect(image?.title).toBe("files_261203_232022_519.jpg");
+        expect(attachments.length).toBe(3);
         expect(content).toContain(`<figure class="image"><img src="api/attachments/${image?.attachmentId}/image/files_261203_232022_519.jpg" /></figure>`);
+        // The drawing is the picture Samsung Notes renders of it, just before the table on its line.
+        expect(drawing?.role).toBe("image");
+        expect(content).toContain(`<figure class="image"><img src="api/attachments/${drawing?.attachmentId}/image/261203_232101_435.jpg" /></figure><figure class="table">`);
         // The recording is titled after its name in Samsung Notes and plays where it was.
         expect([ recording?.title, recording?.mime ]).toEqual([ "Cha-Ching.ogg", "audio/ogg" ]);
         expect(content).toContain(`<figure class="include-note" data-attachment-id="${recording?.attachmentId}" data-box-size="compact"></figure>`);

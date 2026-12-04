@@ -46,7 +46,7 @@ export interface EmbeddedObject {
     type: number;
     /** Set for a table. */
     table?: Table;
-    /** Set for an image. */
+    /** Set for an image, and for a drawing (type 14) as the picture Samsung Notes renders of it. */
     image?: EmbeddedImage;
     /** Set for a voice recording; other object types are not read yet. */
     voice?: EmbeddedVoice;
@@ -180,7 +180,7 @@ export const ParagraphType = {
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
 /** The page object types the importer reads. */
-const ObjectType = { stroke: 1, textBox: 2, image: 3, voice: 10, table: 22, code: 23 } as const;
+const ObjectType = { stroke: 1, textBox: 2, image: 3, voice: 10, painting: 14, table: 22, code: 23 } as const;
 
 /** The names of the other object types, which a page reports as skipped. */
 const SKIPPED_OBJECT_NAMES: Record<number, string> = {
@@ -510,6 +510,9 @@ function readEmbeddedObjects(reader: Reader): EmbeddedObject[] {
         const textIndex = record.u32();
         if (type === ObjectType.table) {
             objects.push({ textIndex, type, table: parseTable(new Reader(data)) });
+        } else if (type === ObjectType.painting) {
+            const image = parsePainting(new Reader(data));
+            objects.push({ textIndex, type, ...(image && { image }) });
         } else if (type === ObjectType.image) {
             const image = parseImage(new Reader(data));
             objects.push({ textIndex, type, ...(image && { image }) });
@@ -561,6 +564,26 @@ function parseImage(reader: Reader): EmbeddedImage | undefined {
     }
     fill.u8(); // fill mode
     const mediaId = fill.i32();
+    return mediaId >= 0 ? { mediaId } : undefined;
+}
+
+/**
+ * Reads a drawing made with the drawing tool: the object base, then a frame of kind 14 whose
+ * flexible data holds, by field bit, the media ID of the drawing's own document (0, an `.spp`
+ * archive whose painting is a bitmap) and of its rendered picture (1, a JPEG). Only the picture is
+ * read. Returns `undefined` for a hidden drawing and one without a picture.
+ */
+function parsePainting(reader: Reader): EmbeddedImage | undefined {
+    const base = parseObjectBase(readFrame(reader, 0));
+    const frame = readFrame(reader, ObjectType.painting);
+    if (!base.visible || !frame.fields.has(1)) {
+        return undefined;
+    }
+    const fields = new Reader(frame.flexible);
+    if (frame.fields.has(0)) {
+        fields.i32();
+    }
+    const mediaId = fields.i32();
     return mediaId >= 0 ? { mediaId } : undefined;
 }
 

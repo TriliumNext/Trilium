@@ -31,6 +31,7 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 *   Code blocks, as [code blocks](../../../Note%20Types/Text/Developer-specific%20formatting/Code%20blocks.md) with their language. A language that Trilium does not know is detected from the code.
 *   Images placed in the text, as [images](../../../Note%20Types/Text/Images.md) of the note. They can be compressed with the _Compress images_ option of the import.
 *   Voice recordings, as audio attachments of the note played where they were in the text. A recording keeps the name Samsung Notes shows for it.
+*   Drawings made with the drawing tool, as the picture Samsung Notes shows of them, where they were in the text. The picture is an image: the drawing can no longer be edited with its brushes.
 *   Text boxes, as asides on the side of the page they were placed on. Samsung Notes does not store where the lines of the note fall, so Trilium estimates which paragraph a text box was next to; it can land a paragraph or two away, and a text box beside a list goes after the list.
 *   The background color of the note, as its [note color](../../Notes/Note%20Icons%20%26%20Colors.md).
 *   Creation and modification dates are preserved.
@@ -55,7 +56,6 @@ Currently the following content is not imported:
 
 *   Shapes and lines inserted as objects rather than drawn.
 *   Templates other than the lined, grid and dot ones, such as _Checklist_ or _Weekly planner_.
-*   Drawings placed in the text, and attached files.
 *   Images placed on the pages of a note with handwriting.
 
 ## Reporting issues
