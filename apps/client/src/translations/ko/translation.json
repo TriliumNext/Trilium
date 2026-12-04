@@ -587,7 +587,8 @@
     "source_description_draft": "다른 곳에서 노트가 변경된 후 보관된 저장되지 않은 변경 사항",
     "source_description_fragment": "블록이 사라진 발췌 부분의 저장되지 않은 변경 사항",
     "fragment_not_restorable": "이 수정 이력에는 노트에서 더 이상 존재하지 않는 일부 블록만 포함되어 있습니다. 복원할 수는 없지만 복사할 수 있습니다.",
-    "copy_button": "복사"
+    "copy_button": "복사",
+    "diff_too_large": "이 수정 이력은 현재 노트와 차이가 너무 커서 변경 사항을 강조 표시할 수 없습니다."
   },
   "sort_child_notes": {
     "sort_children_by": "하위 노트 정렬 기준...",
@@ -1434,7 +1435,15 @@
     "always-show": "항상 표시",
     "always-show-title": "노트 수에 관계없이, 이 노트의 맵을 항상 표시합니다.",
     "note-limit": "노트 수 제한",
-    "note-limit-description": "4,000개를 초과하는 노트의 맵은 애플리케이션 속도를 저하시킬 수 있으므로, 그리기 전에 확인을 요청합니다."
+    "note-limit-description": "4,000개를 초과하는 노트의 맵은 애플리케이션 속도를 저하시킬 수 있으므로, 그리기 전에 확인을 요청합니다.",
+    "scope": "범위",
+    "scope-linked": "연결된 노트",
+    "scope-linked-description": "\"{{title}}\"을 기준으로 들어오거나 나가는 링크로 연결된 노트입니다.",
+    "scope-subtree": "하위 트리",
+    "scope-subtree-description": "\"{{title}}\" 아래에 있는 노트와 그 노트 사이의 링크입니다.",
+    "depth": "깊이",
+    "depth-direct": "직접 연결",
+    "depth-up-to": "최대 {{count}}개 링크까지"
   },
   "note_paths": {
     "title": "노트 경로",
@@ -5526,7 +5535,10 @@
     "technical_info_tiles": "타일: {{count}}",
     "paper_isometric_grid": "등각 격자",
     "paper_isometric_dots": "등각 점 격자",
-    "paper_always_light": "항상 밝게"
+    "paper_always_light": "항상 밝게",
+    "writing_hand": "필기하는 손",
+    "hand_right": "오른손",
+    "hand_left": "왼손"
   },
   "technical_info": {
     "title": "기술 정보",
@@ -5541,5 +5553,9 @@
   "unsupported_note": {
     "missing-plugin": "이 노트는 플러그인으로 생성되었으며, 설치된 플러그인 중 이 노트를 표시할 수 있는 플러그인이 없습니다.\nMIME 유형은 \"{{mime}}\"입니다.",
     "unknown-type": "이 버전의 Trilium에서는 \"{{type}}\" 유형의 노트를 표시할 수 없습니다."
+  },
+  "note-map": {
+    "button-links": "링크\n\n\"{{title}}\"과 다른 노트 사이의 내부 링크 및 관계입니다. 점 세 개 메뉴에서 포함할 노트를 설정할 수 있습니다.",
+    "button-hierarchy": "계층 구조\n\n노트 트리에서 \"{{title}}\" 아래에 있는 노트입니다."
   }
 }
