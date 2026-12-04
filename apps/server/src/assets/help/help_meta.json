@@ -133,7 +133,8 @@
                     {"id":"_help_dj3j8dG4th4l","title":"Process internal links by title","type":"code","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote/internal-links.js"},{"type":"label","name":"iconClass","value":"bx bx-file"}],"mime":"application/javascript;env=frontend"}
                 ]},
                 {"id":"_help_83zmPBJRgfnW","title":"Anytype","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/anytype"},{"type":"label","name":"iconClass","value":"tn-brand tn-brand-anytype"}]},
-                {"id":"_help_iWD7wiIuMtgV","title":"Obsidian","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/obsidian"},{"type":"label","name":"iconClass","value":"tn-brand tn-brand-obsidian"}]}
+                {"id":"_help_iWD7wiIuMtgV","title":"Obsidian","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/obsidian"},{"type":"label","name":"iconClass","value":"tn-brand tn-brand-obsidian"}]},
+                {"id":"_help_jQp07WiqIC8E","title":"Samsung Notes","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/samsung-notes"},{"type":"label","name":"iconClass","value":"tn-brand tn-brand-samsung-notes"}]}
             ]}
         ]},
         {"id":"_help_rC3pL2aptaRE","title":"Zen mode","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/zen-mode"},{"type":"label","name":"iconClass","value":"bx bxs-yin-yang"}]},

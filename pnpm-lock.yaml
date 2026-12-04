@@ -1325,8 +1325,8 @@ importers:
         specifier: 1.0.1
         version: 1.0.1
       '@exercism/highlightjs-gdscript':
-        specifier: 0.0.1
-        version: 0.0.1
+        specifier: 1.0.1
+        version: 1.0.1
       '@triliumnext/commons':
         specifier: workspace:*
         version: link:../commons
@@ -2627,8 +2627,8 @@ packages:
     resolution: {integrity: sha512-nULYsQxkWHnbmHvcs+efMkJ4/9TtvNyFeLyHdeGxW0zHs6P+jYVqcRff9A6Vq9w9JXeDRnRh2VKvTtS19GW2qA==}
     engines: {node: '>=10'}
 
-  '@exercism/highlightjs-gdscript@0.0.1':
-    resolution: {integrity: sha512-LiCFDhXCr3iIEGESHEsSCpCI7qNa2suHcrBWeOYSEtEwCXc+IQpEh5i4K8qPcOMJB9ckVOgLgbSNML8TyvPCVg==}
+  '@exercism/highlightjs-gdscript@1.0.1':
+    resolution: {integrity: sha512-67fG7dtBbCTgNiJ33rmXa5xYWdfRO1NwYW6+E19v/h97NzveaRKXVIxwrTCZsTxH65yeC/hkxH+lflpndCVLRw==}
 
   '@exodus/bytes@1.16.0':
     resolution: {integrity: sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==}
@@ -13573,7 +13573,7 @@ snapshots:
 
   '@excalidraw/random-username@1.1.0': {}
 
-  '@exercism/highlightjs-gdscript@0.0.1': {}
+  '@exercism/highlightjs-gdscript@1.0.1': {}
 
   '@exodus/bytes@1.16.0(@noble/hashes@2.4.0)':
     optionalDependencies:

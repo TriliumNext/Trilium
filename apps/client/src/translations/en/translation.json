@@ -383,6 +383,13 @@
     "choose_file": "Obsidian vault (.zip)",
     "import": "Import"
   },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description": "From .sdocx files",
+    "description_long": "In Samsung Notes, share or save a note as a \"Samsung Notes file\", then choose one or more .sdocx files here. Each file is imported as a separate note.",
+    "choose_file": "Samsung Notes files (.sdocx)",
+    "import": "Import"
+  },
   "evernote_import": {
     "name": "Evernote",
     "description": "From .enex files",

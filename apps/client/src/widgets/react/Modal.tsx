@@ -278,8 +278,17 @@ export default function Modal({ children, className = "", size, title, customTit
      * detached — the transition it waits on has a timer behind it — and a dialog that was already
      * hidden is told nothing, `hide()` being a no-op once it is down.
      */
-    useEffect(() => () => {
-        modalInstanceRef.current?.hide();
+    useEffect(() => {
+        const modalElement = modalRef.current;
+        return () => {
+            modalInstanceRef.current?.hide();
+            // Bootstrap drops that `hide()` while the dialog is opening, and its `_showElement()`
+            // then appends the detached dialog to `document.body`, so it is removed once shown.
+            modalElement?.addEventListener("shown.bs.modal", () => {
+                modalElement.remove();
+                BootstrapModal.getInstance(modalElement)?.hide();
+            }, { once: true });
+        };
     }, []);
 
     // Memoize styles to prevent recreation on every render
