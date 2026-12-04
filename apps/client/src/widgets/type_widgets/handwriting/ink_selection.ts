@@ -14,6 +14,10 @@ export type SelectableObject = Stroke | InkImage;
 /** The corner of the selection that a resize drags. */
 export type SelectionHandle = "nw" | "ne" | "sw" | "se";
 const HANDLES: SelectionHandle[] = [ "nw", "ne", "sw", "se" ];
+/** The handle below the selection that rotates it. */
+const ROTATE_HANDLE = "rotate";
+/** The step that a rotation with Shift snaps to, in radians. */
+const ROTATION_STEP = Math.PI / 12;
 
 /** The share of a stroke's length, or an image's area, that a lasso encloses to select it. */
 export const LASSO_COVERAGE = 0.8;
@@ -41,12 +45,14 @@ export interface Lasso {
 
 /**
  * How a drag changes the selection: each point moves to
- * `origin + (point - origin) * scale + (dx, dy)`, and the width of the ink scales with it.
+ * `origin + rotate(point - origin) * scale + (dx, dy)`, and the width of the ink scales with it.
  */
 export interface SelectionTransform {
     originX: number;
     originY: number;
     scale: number;
+    /** The rotation around the origin, in radians, clockwise on the screen. */
+    rotation: number;
     dx: number;
     dy: number;
 }
@@ -66,8 +72,8 @@ export interface SelectionLayerHost {
 }
 
 interface Drag {
-    /** The corner that resizes the selection, or `undefined` for a move. */
-    handle: SelectionHandle | undefined;
+    /** The corner that resizes the selection, the handle that rotates it, or `undefined` for a move. */
+    handle: SelectionHandle | typeof ROTATE_HANDLE | undefined;
     /** Where the drag began, in world units. */
     startX: number;
     startY: number;
@@ -79,10 +85,11 @@ interface Drag {
 }
 
 /**
- * The strokes and the images that the select tool picked, shown as a box with a bar above it and a
- * handle at each corner, and the lasso that picks them. A drag inside the box or of the bar moves
- * the selection, a drag of a handle resizes it, keeping its proportions, and the buttons of the bar
- * duplicate and delete it.
+ * The strokes and the images that the select tool picked, shown as a box with a bar above it, a
+ * handle at each corner and one below it, and the lasso that picks them. A drag inside the box or
+ * of the bar moves the selection, a drag of a corner resizes it, keeping its proportions, a drag of
+ * the handle below rotates the strokes around their middle, and the buttons of the bar duplicate
+ * and delete it. Images do not rotate, so a selection holding one has no handle below.
  *
  * While a drag moves the selection, the tiles leave it out and a picture of it follows the
  * pointer. `endDrag()` returns the transform, which the surface applies to the objects.
@@ -93,13 +100,17 @@ export default class SelectionLayer {
     readonly images = new Set<InkImage>();
     private bounds: Bounds | undefined;
     private box: HTMLElement;
+    private rotateHandle: HTMLElement;
     private barHost = document.createElement("div");
     private lassoElement: SVGSVGElement;
     private lassoPath: SVGPathElement;
     private lassoPoints: number[] | undefined;
     private drag: Drag | undefined;
-    /** Where the pointer of the drag is, in world units, until the next frame applies it. */
-    private pendingPoint: { x: number, y: number } | undefined;
+    /**
+     * Where the pointer of the drag is, in world units, and whether a rotation snaps, until the
+     * next frame applies it.
+     */
+    private pendingPoint: { x: number, y: number, snap: boolean } | undefined;
     private dragFrame: number | undefined;
 
     constructor(private container: HTMLElement, private host: SelectionLayerHost) {
@@ -113,6 +124,11 @@ export default class SelectionLayer {
             element.dataset.handle = handle;
             this.box.append(element);
         }
+        this.rotateHandle = document.createElement("div");
+        this.rotateHandle.className = "handwriting-selection-handle";
+        this.rotateHandle.dataset.handle = ROTATE_HANDLE;
+        this.rotateHandle.title = t("handwriting.rotate_selection");
+        this.box.append(this.rotateHandle);
 
         this.lassoElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         this.lassoElement.classList.add("handwriting-lasso");
@@ -236,9 +252,9 @@ export default class SelectionLayer {
     //#region Drag
 
     /**
-     * Starts a drag for the pointer of `e` at `x, y` in world units: a resize on a handle, and a
-     * move on the bar or inside the box, or anywhere with `force`. Returns `false`, starting
-     * nothing, for a pointer elsewhere or an empty selection.
+     * Starts a drag for the pointer of `e` at `x, y` in world units: a resize on a corner, a
+     * rotation on the handle below, and a move on the bar or inside the box, or anywhere with
+     * `force`. Returns `false`, starting nothing, for a pointer elsewhere or an empty selection.
      */
     beginDrag(e: PointerEvent, x: number, y: number, force = false) {
         const { bounds } = this;
@@ -246,7 +262,9 @@ export default class SelectionLayer {
         const target = e.target instanceof HTMLElement && this.box.contains(e.target)
             ? e.target
             : undefined;
-        const handle = HANDLES.find((name) => name === target?.dataset.handle);
+        const handle = target === this.rotateHandle && !this.rotateHandle.hidden
+            ? ROTATE_HANDLE
+            : HANDLES.find((name) => name === target?.dataset.handle);
         const isOnBar = !!target?.closest(`.${BAR_CLASS}`);
         const isInside = x >= bounds.minX && x <= bounds.maxX
             && y >= bounds.minY && y <= bounds.maxY;
@@ -257,9 +275,10 @@ export default class SelectionLayer {
         return true;
     }
 
-    moveDrag(x: number, y: number) {
+    /** Moves the pointer of the drag to `x, y` in world units; with `snap`, a rotation snaps to 15°. */
+    moveDrag(x: number, y: number, snap = false) {
         if (!this.drag) return;
-        this.pendingPoint = { x, y };
+        this.pendingPoint = { x, y, snap };
         this.dragFrame ??= requestAnimationFrame(() => {
             this.dragFrame = undefined;
             this.applyDrag();
@@ -303,9 +322,14 @@ export default class SelectionLayer {
         const { drag, pendingPoint: point } = this;
         this.pendingPoint = undefined;
         if (!drag || !point) return;
-        drag.transform = drag.handle
-            ? getResizeTransform(drag.bounds, drag.handle, point.x, point.y)
-            : getMoveTransform(point.x - drag.startX, point.y - drag.startY);
+        const { handle, bounds, startX, startY } = drag;
+        if (handle === ROTATE_HANDLE) {
+            drag.transform = getRotateTransform(bounds, startX, startY, point.x, point.y, point.snap);
+        } else if (handle) {
+            drag.transform = getResizeTransform(bounds, handle, point.x, point.y);
+        } else {
+            drag.transform = getMoveTransform(point.x - startX, point.y - startY);
+        }
         if (!drag.canvas && !isIdentity(drag.transform)) {
             drag.canvas = this.paintDragCanvas(drag.bounds);
             this.host.redrawBounds(drag.bounds);
@@ -343,11 +367,15 @@ export default class SelectionLayer {
 
     //#endregion
 
-    /** Places the box, the picture of a drag and the lasso in the current view. */
+    /**
+     * Places the box, the picture of a drag and the lasso in the current view. A rotation turns
+     * the box and the picture around their middle, which is the origin of the rotation.
+     */
     updateBox() {
         this.drawLasso();
         const transform = this.drag?.transform;
-        const bounds = this.bounds && transform
+        const rotation = transform?.rotation ?? 0;
+        const bounds = this.bounds && transform && !rotation
             ? transformBounds(this.bounds, transform)
             : this.bounds;
         this.box.hidden = !bounds;
@@ -359,11 +387,13 @@ export default class SelectionLayer {
             element.style.top = `${bounds.minY * zoom + y}px`;
             element.style.width = `${(bounds.maxX - bounds.minX) * zoom}px`;
             element.style.height = `${(bounds.maxY - bounds.minY) * zoom}px`;
+            element.style.transform = rotation ? `rotate(${round(rotation * 180 / Math.PI)}deg)` : "";
         }
     }
 
     private changed() {
         this.bounds = getBounds([ ...this.strokes, ...this.images ]);
+        this.rotateHandle.hidden = this.images.size > 0;
         this.updateBox();
         this.host.onSelectionChange();
     }
@@ -504,15 +534,30 @@ export function getResizeTransform(
         ? ((x - anchorX) * diagonalX + (y - anchorY) * diagonalY) / lengthSquared
         : 1;
     const scale = Math.max(smallest, projected);
-    return { originX: anchorX, originY: anchorY, scale, dx: 0, dy: 0 };
+    return { originX: anchorX, originY: anchorY, scale, rotation: 0, dx: 0, dy: 0 };
 }
 
-/** Returns `stroke` moved and scaled by `transform`, with the same `id`, its width scaled too. */
+/**
+ * Returns the transform that rotates `bounds` around its middle by the angle between where the
+ * drag began, `startX, startY`, and the point `x, y`, all in world units. With `snap`, the angle
+ * is rounded to a multiple of 15°.
+ */
+export function getRotateTransform(
+    bounds: Bounds, startX: number, startY: number, x: number, y: number, snap: boolean
+): SelectionTransform {
+    const originX = (bounds.minX + bounds.maxX) / 2;
+    const originY = (bounds.minY + bounds.maxY) / 2;
+    const turn = Math.atan2(y - originY, x - originX) - Math.atan2(startY - originY, startX - originX);
+    let rotation = Math.atan2(Math.sin(turn), Math.cos(turn));
+    if (snap) rotation = Math.round(rotation / ROTATION_STEP) * ROTATION_STEP;
+    return { originX, originY, scale: 1, rotation, dx: 0, dy: 0 };
+}
+
+/** Returns `stroke` changed by `transform`, with the same `id`, its width scaled too. */
 export function transformStroke(stroke: Stroke, transform: SelectionTransform): Stroke {
     const points = stroke.points.slice();
     for (let i = 0; i + 1 < points.length; i += 3) {
-        points[i] = transformX(transform, points[i]);
-        points[i + 1] = transformY(transform, points[i + 1]);
+        [ points[i], points[i + 1] ] = transformPoint(transform, points[i], points[i + 1]);
     }
     return recreateStroke(stroke, { points, size: scaleSize(stroke.size, transform.scale) });
 }
@@ -529,37 +574,51 @@ export function recreateStroke(
     });
 }
 
-/** Returns `image` moved and scaled by `transform`, with the same `id`. */
+/**
+ * Returns `image` moved and scaled by `transform`, with the same `id`. An image stays upright: a
+ * rotation turns only its middle around the origin.
+ */
 export function transformImage(image: InkImage, transform: SelectionTransform): InkImage {
-    return createImage({
-        ...image,
-        x: transformX(transform, image.x),
-        y: transformY(transform, image.y),
-        width: image.width * transform.scale,
-        height: image.height * transform.scale
-    });
+    const width = image.width * transform.scale;
+    const height = image.height * transform.scale;
+    const [ middleX, middleY ] = transformPoint(
+        transform, image.x + image.width / 2, image.y + image.height / 2
+    );
+    return createImage({ ...image, x: middleX - width / 2, y: middleY - height / 2, width, height });
 }
 
+/** Returns the bounds of `bounds` changed by `transform`, around all four of its corners. */
 export function transformBounds(bounds: Bounds, transform: SelectionTransform): Bounds {
+    const corners = [
+        transformPoint(transform, bounds.minX, bounds.minY),
+        transformPoint(transform, bounds.maxX, bounds.minY),
+        transformPoint(transform, bounds.minX, bounds.maxY),
+        transformPoint(transform, bounds.maxX, bounds.maxY)
+    ];
+    const xs = corners.map(([ x ]) => x);
+    const ys = corners.map(([ , y ]) => y);
     return {
-        minX: transformX(transform, bounds.minX),
-        minY: transformY(transform, bounds.minY),
-        maxX: transformX(transform, bounds.maxX),
-        maxY: transformY(transform, bounds.maxY)
+        minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys)
     };
 }
 
 /** Returns the transform that moves objects by `dx, dy`. */
 export function getMoveTransform(dx: number, dy: number): SelectionTransform {
-    return { originX: 0, originY: 0, scale: 1, dx, dy };
+    return { originX: 0, originY: 0, scale: 1, rotation: 0, dx, dy };
 }
 
-function transformX({ originX, scale, dx }: SelectionTransform, x: number) {
-    return originX + (x - originX) * scale + dx;
-}
-
-function transformY({ originY, scale, dy }: SelectionTransform, y: number) {
-    return originY + (y - originY) * scale + dy;
+function transformPoint(
+    { originX, originY, scale, rotation, dx, dy }: SelectionTransform, x: number, y: number
+): [ number, number ] {
+    const offsetX = x - originX;
+    const offsetY = y - originY;
+    if (!rotation) return [ originX + offsetX * scale + dx, originY + offsetY * scale + dy ];
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    return [
+        originX + (offsetX * cos - offsetY * sin) * scale + dx,
+        originY + (offsetX * sin + offsetY * cos) * scale + dy
+    ];
 }
 
 /** The width of ink scaled by `scale`, to two decimals, and within what a document can hold. */
@@ -568,8 +627,8 @@ function scaleSize(size: number, scale: number) {
     return Math.min(MAX_STROKE_SIZE, Math.max(0.01, Math.round(size * scale * 100) / 100));
 }
 
-function isIdentity({ scale, dx, dy }: SelectionTransform) {
-    return scale === 1 && dx === 0 && dy === 0;
+function isIdentity({ scale, rotation, dx, dy }: SelectionTransform) {
+    return scale === 1 && rotation === 0 && dx === 0 && dy === 0;
 }
 
 function round(value: number) {

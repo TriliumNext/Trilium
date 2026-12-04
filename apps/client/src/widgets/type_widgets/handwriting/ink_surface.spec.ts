@@ -1195,6 +1195,49 @@ describe("ink surface input", () => {
                 expect(box()?.style).toMatchObject({ left: "47px", top: "97px", width: "12px", height: "92px" });
             });
 
+            it("rotates the strokes around their middle from the handle below them, in one step to undo", async () => {
+                drawStroke(1, 50, 100);
+                lasso("mouse", 2, [ 20, 80, 100, 170 ]);
+                const size = strokes()[0].size;
+                const handle = container.querySelector<HTMLElement>('[data-handle="rotate"]');
+                expect(handle).not.toBeNull();
+                expect(handle?.hidden).toBe(false);
+                const pressHandle = (pointerId: number) => handle?.dispatchEvent(new PointerEvent("pointerdown", {
+                    pointerId, pointerType: "mouse", clientX: 50, clientY: 190, button: 0, buttons: 1, bubbles: true
+                }));
+                onChange.mockClear();
+
+                // A quarter turn clockwise, from below the middle at 50, 120 to its left.
+                pressHandle(3);
+                press("pointermove", "mouse", 3, -20, 120);
+                await nextFrame();
+                // The picture and the box turn as they are, around their middle.
+                const picture = () => container.querySelector<HTMLElement>(".handwriting-selection-picture");
+                expect(picture()?.style).toMatchObject({ left: "47px", top: "97px", transform: "rotate(90deg)" });
+                expect(box()?.style).toMatchObject({ left: "47px", top: "97px", transform: "rotate(90deg)" });
+                press("pointerup", "mouse", 3, -20, 120);
+                expect(starts()).toEqual([ [ 70, 120 ] ]);
+                expect(strokes()[0].size).toBe(size);
+                expect(onChange).toHaveBeenCalledOnce();
+                // The box goes around the turned stroke.
+                expect(box()?.style).toMatchObject({ left: "27px", top: "117px", width: "46px", height: "6px", transform: "" });
+
+                surface.undo();
+                expect(starts()).toEqual([ [ 50, 100 ] ]);
+
+                // With Shift, the turn snaps to steps of 15 degrees: 83.5 degrees becomes a quarter turn.
+                pressHandle(4);
+                press("pointermove", "mouse", 4, -20, 128, true);
+                press("pointerup", "mouse", 4, -20, 128, true);
+                expect(starts()).toEqual([ [ 70, 120 ] ]);
+
+                // A selection holding an image does not turn.
+                surface.addImage(URL, 100, 50);
+                expect(handle?.hidden).toBe(true);
+                lasso("mouse", 5, [ 20, 80, 100, 170 ]);
+                expect(handle?.hidden).toBe(false);
+            });
+
             it("picks a stroke with a tap, takes it out with Shift, and duplicates, copies, pastes and restyles", () => {
                 drawStroke(1, 50, 100);
                 drawStroke(2, 300, 100);

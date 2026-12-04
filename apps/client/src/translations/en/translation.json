@@ -4453,6 +4453,7 @@
     "insert_image": "Image...",
     "duplicate_selection": "Duplicate",
     "delete_selection": "Delete",
+    "rotate_selection": "Rotate",
     "insert_pdf": "PDF...",
     "insert_note": "Note...",
     "insert_note_title": "Show a note on the paper",

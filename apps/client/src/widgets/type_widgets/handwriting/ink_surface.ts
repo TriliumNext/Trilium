@@ -1150,7 +1150,7 @@ export default class InkSurface {
         } else if (this.mode === "lasso" || this.mode === "transform") {
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
-            else this.selection.moveDrag(x, y);
+            else this.selection.moveDrag(x, y, e.shiftKey);
         } else if (this.mode === "pan" && (!touch || touch.moved)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
         }

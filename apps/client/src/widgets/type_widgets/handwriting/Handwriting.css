@@ -130,6 +130,22 @@
                 bottom: 0;
                 cursor: nwse-resize;
             }
+
+            &[data-handle="rotate"] {
+                top: calc(100% + 24px);
+                left: 50%;
+                cursor: grab;
+
+                &::before {
+                    content: "";
+                    position: absolute;
+                    bottom: calc(100% + 2px);
+                    left: calc(50% - 1px);
+                    width: 2px;
+                    height: 17px;
+                    background-color: var(--main-link-color, #4d99e6);
+                }
+            }
         }
 
         /* Drawn as the eraser's cursor above, 8px being `ERASER_RADIUS` in ink_surface.ts. */

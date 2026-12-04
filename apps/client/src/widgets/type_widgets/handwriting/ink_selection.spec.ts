@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createImage, createStroke, serializeStroke } from "./ink_document";
 import {
-    createLasso, getBounds, getResizeTransform, isImageInLasso, isPointInLasso, isStrokeInLasso,
-    MIN_SELECTION_SIZE, recreateStroke, transformImage, transformStroke
+    createLasso, getBounds, getResizeTransform, getRotateTransform, isImageInLasso, isPointInLasso,
+    isStrokeInLasso, MIN_SELECTION_SIZE, recreateStroke, transformBounds, transformImage, transformStroke
 } from "./ink_selection";
 
 /** A square lasso from `0, 0` to `100, 100`. */
@@ -56,8 +56,8 @@ describe("ink selection", () => {
 
     it("resizes from the opposite corner along the diagonal, down to the smallest size", () => {
         const bounds = { minX: 100, minY: 100, maxX: 300, maxY: 200 };
-        expect(getResizeTransform(bounds, "se", 500, 300)).toEqual({ originX: 100, originY: 100, scale: 2, dx: 0, dy: 0 });
-        expect(getResizeTransform(bounds, "nw", 200, 150)).toEqual({ originX: 300, originY: 200, scale: 0.5, dx: 0, dy: 0 });
+        expect(getResizeTransform(bounds, "se", 500, 300)).toEqual({ originX: 100, originY: 100, scale: 2, rotation: 0, dx: 0, dy: 0 });
+        expect(getResizeTransform(bounds, "nw", 200, 150)).toEqual({ originX: 300, originY: 200, scale: 0.5, rotation: 0, dx: 0, dy: 0 });
         // The corner follows the pointer along the diagonal, so a move across it changes the size less.
         expect(getResizeTransform(bounds, "ne", 300, 0).scale).toBeCloseTo(1.2);
 
@@ -77,7 +77,7 @@ describe("ink selection", () => {
             simulatePressure: true, sensitivity: 30, points: [ 10, 10, 0.5, 20, 30, 0.7 ]
         });
         serializeStroke(stroke);
-        const transform = { originX: 10, originY: 10, scale: 2, dx: 5, dy: -5 };
+        const transform = { originX: 10, originY: 10, scale: 2, rotation: 0, dx: 5, dy: -5 };
 
         const moved = transformStroke(stroke, transform);
         expect(moved).toMatchObject({
@@ -101,4 +101,34 @@ describe("ink selection", () => {
         expect(getBounds([ stroke, image ])).toEqual({ minX: 0, minY: 0, maxX: 110, maxY: 70 });
         expect(getBounds([])).toBeUndefined();
     });
+
+    it("rotates around the middle of the selection, by steps of 15 degrees when snapping", () => {
+        const bounds = { minX: 0, minY: 0, maxX: 100, maxY: 40 };
+        // From below the middle to its left is a quarter turn clockwise on the screen.
+        const quarter = getRotateTransform(bounds, 50, 80, -10, 20, false);
+        expect(quarter).toMatchObject({ originX: 50, originY: 20, scale: 1, dx: 0, dy: 0 });
+        expect(quarter.rotation).toBeCloseTo(Math.PI / 2);
+        expect(getRotateTransform(bounds, 50, 80, -10, 25, false).rotation).toBeCloseTo(85.24 * Math.PI / 180, 3);
+        expect(getRotateTransform(bounds, 50, 80, -10, 25, true).rotation).toBeCloseTo(Math.PI / 2);
+        // A turn past the left of the middle goes on, instead of jumping back the other way.
+        expect(getRotateTransform(bounds, 50, 80, 40, 10, false).rotation).toBeCloseTo(3 * Math.PI / 4);
+
+        const stroke = createStroke({
+            id: "s", order: 0, tool: "pen", color: "auto", size: 4, simulatePressure: false,
+            points: [ 50, 0, 0.5, 50, 40, 0.7 ]
+        });
+        const turned = transformStroke(stroke, quarter);
+        expect(turned.points.map(round)).toEqual([ 70, 20, 0.5, 30, 20, 0.7 ]);
+        expect(turned).toMatchObject({ id: "s", size: 4 });
+
+        const { minX, minY, maxX, maxY } = transformBounds(bounds, quarter);
+        expect([ minX, minY, maxX, maxY ].map(round)).toEqual([ 30, -30, 70, 70 ]);
+        // An image stays upright, its middle turning with the selection.
+        const image = transformImage(createImage({ url: "a", x: 0, y: 0, width: 20, height: 10, order: 0 }), quarter);
+        expect([ image.x, image.y, image.width, image.height ].map(round)).toEqual([ 55, -25, 20, 10 ]);
+    });
 });
+
+function round(value: number) {
+    return Math.round(value * 100) / 100;
+}

@@ -82,7 +82,7 @@ A shape drawn by hand can be turned into a clean one. Draw the shape in a single
 
 ## Selecting
 
-The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and images to move, resize, copy, restyle or delete them together.
+The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and images to move, resize, rotate, copy, restyle or delete them together.
 
 *   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
 *   To select a single stroke or image, press it. Ink lies over images, so pressing ink on an image selects the ink.
@@ -91,15 +91,16 @@ The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and 
 *   To let go of the selection, press <kbd>Esc</kbd> or start a loop outside it.
 *   On a touch screen, a finger drags a stroke or an image but moves the page elsewhere, unless _Finger drawing_ is turned on, in which case it draws the loop.
 
-A box with handles at its corners and a bar above it surrounds the selection.
+A box with handles at its corners, a handle below it and a bar above it surrounds the selection.
 
 *   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke or an image that is not selected yet can be pressed and dragged at once.
 *   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it.
+*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images cannot be rotated, so a selection that holds one has no handle below the box.
 *   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
 *   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
 *   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from.
 *   While strokes are selected, the rail on the side of the note shows their color and thickness. Choosing a color or a thickness there, or pressing <kbd>[</kbd> and <kbd>]</kbd>, changes all the selected strokes. Selected highlighter strokes take the width that the highlighter draws at that thickness.
-*   Moving, resizing, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
+*   Moving, resizing, rotating, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
 
 Text boxes are not part of a selection; they are moved and deleted on their own (see _Text boxes_ below).
 
@@ -111,7 +112,7 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   Alternatively, paste an image from the clipboard with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drag an image file onto the note.
 *   Text on the clipboard pastes into a text box in the middle of the view.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
-*   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
+*   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions. Images cannot be rotated.
 *   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
