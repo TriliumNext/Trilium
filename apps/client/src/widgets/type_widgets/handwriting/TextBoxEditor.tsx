@@ -38,8 +38,11 @@ export default function TextBoxEditor({ edited, onReady, onChange }: TextBoxEdit
     const [ uiLanguage ] = useTriliumOption("locale");
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
-    /** Whether the content of another box is being loaded, which is no change of the box. */
-    const isLoadingRef = useRef(false);
+    /**
+     * Whether the content of another box is being loaded, which is no change of the box. Until
+     * the editor is ready, `CKEditor` sets the empty content it starts with, which is none either.
+     */
+    const isLoadingRef = useRef(true);
     const editedRef = useRef(edited);
     editedRef.current = edited;
 
@@ -80,6 +83,7 @@ export default function TextBoxEditor({ edited, onReady, onChange }: TextBoxEdit
             }}
             onInitialized={(editor) => {
                 editorRef.current = editor;
+                isLoadingRef.current = false;
                 setReady(true);
                 onReady();
             }}
