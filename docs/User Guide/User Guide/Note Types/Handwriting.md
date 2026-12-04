@@ -268,6 +268,10 @@ A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of 
 *   Xournal++ keeps the PDF under the pages in a file of its own, next to the document (such as `Lecture.xopp.bg.pdf` for `Lecture.xopp`). To bring it along, put both files in a ZIP archive and import the archive: the PDF is saved as an attachment of the note and its pages lie on their sheets, as after _Insert PDF_ (see _Writing on a PDF_ above). A PDF that Xournal++ names by its full path on another computer is looked for by its file name, in the folder of the document within the archive. Without the PDF, the sheets keep the size of its pages but are blank.
 *   LaTeX formulas are left out, apart from those that older versions of Xournal++ saved as pictures, which become images. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
 
+## Importing from Samsung Notes
+
+A note of Samsung Notes (a `.sdocx` file) with handwriting or drawings on it is imported as a handwriting note, with its typed text as text boxes and the paper of its template. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export/Importing%20data%20from%20other%20applications/Samsung%20Notes.md">Samsung Notes</a> for what is imported.
+
 ## Technical information
 
 To see how smoothly a note draws (for example before reporting that writing or scrolling feels slow), open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Technical information_. A panel in the corner of the note then shows, twice a second:

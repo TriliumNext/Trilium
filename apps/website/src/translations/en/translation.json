@@ -79,7 +79,7 @@
     "mindmap_title": "Mindmap",
     "mindmap_description": "Organize your thoughts visually or brainstorm ideas.",
     "handwriting_title": "Handwriting",
-    "handwriting_description": "Write by hand with a pen or a stylus, on ruled, grid or dotted paper or on a canvas without bounds, with pressure-sensitive ink, a highlighter and shapes that straighten themselves. Write over the pages of a PDF, and import your pages from OneNote, RNote and Xournal++.",
+    "handwriting_description": "Write by hand with a pen or a stylus, on ruled, grid or dotted paper or on a canvas without bounds, with pressure-sensitive ink, a highlighter and shapes that straighten themselves. Write over the pages of a PDF, and import your pages from OneNote, Samsung Notes, RNote and Xournal++.",
     "others_label": "And more",
     "notemap_title": "Note map",
     "relationmap_title": "Relation map",
@@ -128,6 +128,7 @@
     "keep_title": "Google Keep",
     "evernote_title": "Evernote",
     "anytype_title": "Anytype",
+    "samsung_notes_title": "Samsung Notes",
     "obsidian_title": "Obsidian"
   },
   "ai_integration": {
