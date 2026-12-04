@@ -5516,8 +5516,6 @@
     "pdf_failed": "PDF \"{{name}}\" 추가에 실패했습니다.",
     "image_failed": "이미지 \"{{name}}\" 추가에 실패했습니다.",
     "text": "텍스트",
-    "text_box_empty": "두 번 클릭하여 입력",
-    "delete_text_box": "텍스트 상자 제거",
     "newer_version": "이 노트는 더 최신 버전의 Trilium에서 저장되었습니다. 편집하려면 이 기기의 Trilium을 업데이트하세요.",
     "color_light_green": "연한 녹색",
     "color_aquamarine": "아쿠아마린",
@@ -5529,16 +5527,12 @@
     "insert_note_self": "손글씨 노트는 자기 자신을 표시할 수 없습니다.",
     "annotate_failed": "주석을 달기 위해 PDF \"{{title}}\" 파일을 열 수 없습니다.",
     "open_note_box": "새 탭에서 노트 열기",
-    "delete_note_box": "노트 제거",
     "technical_info_stroke": "획 그리기: {{time}} ms",
     "technical_info_strokes": "획: {{count}}",
     "technical_info_tiles": "타일: {{count}}",
     "paper_isometric_grid": "등각 격자",
     "paper_isometric_dots": "등각 점 격자",
-    "paper_always_light": "항상 밝게",
-    "writing_hand": "필기하는 손",
-    "hand_right": "오른손",
-    "hand_left": "왼손"
+    "paper_always_light": "항상 밝게"
   },
   "technical_info": {
     "title": "기술 정보",

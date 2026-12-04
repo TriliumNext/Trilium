@@ -5705,20 +5705,14 @@
     "annotate_failed": "Не удалось открыть PDF-файл \"{{title}}\" для аннотации.",
     "image_failed": "Не удалось добавить изображение \"{{name}}\".",
     "text": "Текст",
-    "text_box_empty": "Дважды щелкните, чтобы ввести",
-    "delete_text_box": "Удалить текстовое поле",
     "open_note_box": "Открыть заметку в новой вкладке",
-    "delete_note_box": "Удалить заметку",
     "newer_version": "Эта заметка была сохранена в более новой версии Trilium. Чтобы редактировать её, обновите Trilium на этом устройстве.",
     "technical_info_stroke": "Рисование штриха: {{time}} мс",
     "technical_info_strokes": "Штрихи: {{count}}",
     "technical_info_tiles": "Плитки: {{count}}",
     "paper_isometric_grid": "Изометрическая сетка",
     "paper_isometric_dots": "Изометрические точки",
-    "paper_always_light": "Всегда светлая",
-    "writing_hand": "Пишущая рука",
-    "hand_right": "Правая",
-    "hand_left": "Левая"
+    "paper_always_light": "Всегда светлая"
   },
   "technical_info": {
     "title": "Техническая информация",

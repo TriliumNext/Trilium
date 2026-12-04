@@ -5525,20 +5525,14 @@
     "annotate_failed": "无法打开 PDF「{{title}}」进行批注。",
     "image_failed": "无法添加图片「{{name}}」。",
     "text": "文本",
-    "text_box_empty": "双击即可输入",
-    "delete_text_box": "移除文本框",
     "open_note_box": "在新标签页中打开笔记",
-    "delete_note_box": "移除笔记",
     "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
     "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
     "technical_info_strokes": "笔画数：{{count}}",
     "technical_info_tiles": "图块数：{{count}}",
     "paper_isometric_grid": "等距网格",
     "paper_isometric_dots": "等距点阵",
-    "paper_always_light": "始终浅色",
-    "writing_hand": "书写手",
-    "hand_right": "右手",
-    "hand_left": "左手"
+    "paper_always_light": "始终浅色"
   },
   "technical_info": {
     "title": "技术信息",
