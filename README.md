@@ -138,6 +138,10 @@ Here's the [repo](https://github.com/StephenArg/Trinote) if you're interested in
 
 To install TriliumNext on your own server (including via Docker from [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
+You can also deploy it on your own server with [Appdonia](https://appdonia.com):
+
+[![Deploy on Appdonia](https://appdonia.com/images/badges/deploy-on-appdonia.svg)](https://appdonia.com/self-host/trilium-notes)
+
 
 ## 💻 Contribute
 
