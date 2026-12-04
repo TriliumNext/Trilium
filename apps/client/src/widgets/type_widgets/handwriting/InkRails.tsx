@@ -38,6 +38,8 @@ const INK_PRESETS: Record<InkTool, { colors: { color: string, name: string }[], 
     }
 };
 const SIZE_NAMES = [ "fine", "medium", "bold" ];
+/** The color of `AUTO_COLOR` ink, which Handwriting.css also gives the surface. */
+const AUTO_INK_CSS_COLOR = "var(--handwriting-ink-color, var(--main-text-color))";
 
 export const DEFAULT_INK_SETTINGS: Record<InkTool, InkSettings> = {
     pen: { color: AUTO_COLOR, size: INK_PRESETS.pen.sizes[1] },
@@ -148,7 +150,7 @@ function titlePositionFor(hand: WritingHand) {
 }
 
 function swatchStyle(color: string): CSSProperties {
-    return { "--swatch-color": color === AUTO_COLOR ? "var(--main-text-color)" : color } as CSSProperties;
+    return { "--swatch-color": color === AUTO_COLOR ? AUTO_INK_CSS_COLOR : color } as CSSProperties;
 }
 
 function dotStyle(diameter: number): CSSProperties {

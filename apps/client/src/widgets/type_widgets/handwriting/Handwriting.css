@@ -15,6 +15,7 @@
     &:has(> .handwriting-surface.light-paper) .handwriting-text-layer {
         --main-background-color: white;
         --main-text-color: black;
+        --handwriting-ink-color: black;
         --main-border-color: #dbdbdb;
         --note-list-view-content-background: #b1b1b133;
         color-scheme: light;
@@ -24,7 +25,7 @@
         position: absolute;
         inset: 0;
         overflow: hidden;
-        color: var(--main-text-color);
+        color: var(--handwriting-ink-color, var(--main-text-color));
         background-color: var(--main-background-color);
         cursor: crosshair;
         touch-action: none;
@@ -230,7 +231,7 @@
         box-sizing: border-box;
         transform-origin: 0 0;
         padding: 4px 8px;
-        color: var(--main-text-color);
+        color: var(--handwriting-ink-color, var(--main-text-color));
         pointer-events: none;
 
         &.interactive {
