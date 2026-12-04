@@ -128,7 +128,7 @@ describe("Samsung Notes handwriting import", () => {
     it("adds a sheet without a PDF for the part of a page that none covers", () => {
         const note = { title: "", body: { text: "", spans: [], paragraphs: [] }, pageWidth: 1000, createdUsec: 0n, modifiedUsec: 0n };
         const page = {
-            width: 1000, height: 2000, textBoxes: [], skipped: {},
+            width: 1000, height: 2000, textBoxes: [], memos: [], skipped: {},
             pdfPages: [ { mediaId: 0, pageIndex: 0, left: 0, top: 0, right: 1000, bottom: 1000 } ],
             strokes: [ { points: [ { x: 500, y: 1500, pressure: 0.5 }, { x: 600, y: 1500, pressure: 0.5 } ] } ]
         };
@@ -144,7 +144,7 @@ describe("Samsung Notes handwriting import", () => {
     it("writes on the paper of the first page's template, and on blank paper for a template without a pattern", () => {
         const note = { title: "", body: { text: "", spans: [], paragraphs: [] }, pageWidth: 1000, createdUsec: 0n, modifiedUsec: 0n };
         const page = (templateType?: number) => ({
-            width: 1000, height: 2000, textBoxes: [], skipped: {}, pdfPages: [], templateType,
+            width: 1000, height: 2000, textBoxes: [], memos: [], skipped: {}, pdfPages: [], templateType,
             strokes: [ { points: [ { x: 500, y: 500, pressure: 0.5 } ] } ]
         });
         const paper = (...templateTypes: (number | undefined)[]) =>

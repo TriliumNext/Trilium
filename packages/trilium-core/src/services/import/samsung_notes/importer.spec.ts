@@ -105,6 +105,16 @@ describe("Samsung Notes importer", () => {
         expect(content).toContain(`<figure class="include-note" data-attachment-id="${recording?.attachmentId}" data-box-size="compact"></figure>`);
     });
 
+    it("imports a sticky memo as an aside of its color, by its icon on the page", async () => {
+        const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes table.sdocx")));
+        const note = await importBytes("Cha-Ching_261203_232154.sdocx", bytes);
+        const content = decodeUtf8(note.getContent());
+
+        // The memo is a note of its own in `media/`; its icon sits left of the page's middle.
+        expect(content).toContain(`<aside data-position="wrap-left" style="background-color:#ffe6ae;--tn-background:#ffe6ae"><p>Sticky note</p></aside>`);
+        expect(note.getAttachments().some((attachment) => attachment.title.includes("stickymemo"))).toBe(false);
+    });
+
     it("imports code blocks with their language", async () => {
         const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes code block.sdocx")));
         const note = await importBytes("Markdown import with code block_261204_175742.sdocx", bytes);
@@ -268,6 +278,8 @@ describe("Samsung Notes text boxes", () => {
         expect(convertTextBox(box(1100, 1900), 2000)).toBe(`<aside data-position="wrap-right"><p>Box</p></aside>`);
         expect(convertTextBox(box(100, 1900), 2000)).toBe(`<aside><p>Box</p></aside>`);
         expect(convertTextBox(box(100, 800, "\n"), 2000)).toBe("");
+        expect(convertTextBox({ ...box(100, 800), backgroundColor: 0xffffe6ae }, 2000))
+            .toBe(`<aside data-position="wrap-left" style="background-color:#ffe6ae;--tn-background:#ffe6ae;"><p>Box</p></aside>`);
     });
 });
 

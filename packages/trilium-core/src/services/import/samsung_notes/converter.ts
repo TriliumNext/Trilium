@@ -76,7 +76,9 @@ export function convertTextBox(box: TextBox, pageWidth: number): string {
     const width = box.right - box.left;
     const center = (box.left + box.right) / 2;
     const position = width > pageWidth * 0.75 ? "" : center < pageWidth / 2 ? "wrap-left" : "wrap-right";
-    return `<aside${position ? ` data-position="${position}"` : ""}>${content}</aside>`;
+    const background = toHexColor(box.backgroundColor);
+    return `<aside${position ? ` data-position="${position}"` : ""}`
+        + `${background ? ` style="background-color:${background};--tn-background:${background};"` : ""}>${content}</aside>`;
 }
 
 interface CharacterStyle {

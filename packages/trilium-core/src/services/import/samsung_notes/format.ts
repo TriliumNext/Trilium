@@ -105,6 +105,22 @@ export interface TextBox {
     top: number;
     right: number;
     bottom: number;
+    /** ARGB, set for a sticky memo. */
+    backgroundColor?: number;
+}
+
+/**
+ * A sticky memo on a page: a note of its own, saved as an `.sdocx` file in `media/`, shown as an
+ * icon in the rectangle given, in page units.
+ */
+export interface StickyMemo {
+    mediaId: number;
+    /** ARGB, when the memo has a color. */
+    backgroundColor?: number;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
 }
 
 /** A pen stroke, with its points in page units and their pressure from 0 to 1. */
@@ -137,6 +153,8 @@ export interface SamsungPage {
     /** The pages of PDF files drawn on the page, from top to bottom. */
     pdfPages: PdfPage[];
     textBoxes: TextBox[];
+    /** The sticky memos on the page; their content is in their own files. */
+    memos: StickyMemo[];
     strokes: Stroke[];
     /** How many objects of each type the importer does not read, by type name. */
     skipped: Record<string, number>;
@@ -254,14 +272,14 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
     header.skip(header.u16() * 2); // page ID
     // The modification time and the format version follow in files that have them.
     const formatVersion = header.position + 12 <= headerEnd ? (header.skip(8), header.u32()) : undefined;
-    const { backgroundColor, templateType, pdfPages } = propertyOffset
+    const { backgroundColor, templateType, pdfPages, memos } = propertyOffset
         ? readPageProperties(new Reader(data.subarray(propertyOffset, layerOffset)), properties, formatVersion)
-        : { backgroundColor: undefined, templateType: undefined, pdfPages: [] };
+        : { backgroundColor: undefined, templateType: undefined, pdfPages: [], memos: [] };
 
     const reader = new Reader(data, layerOffset);
     const layerCount = reader.u16();
     reader.u16(); // current layer
-    const page: SamsungPage = { width, height, backgroundColor, templateType, pdfPages, textBoxes: [], strokes: [], skipped: {} };
+    const page: SamsungPage = { width, height, backgroundColor, templateType, pdfPages, memos, textBoxes: [], strokes: [], skipped: {} };
     for (let layer = 0; layer < layerCount; layer++) {
         reader.skip(reader.u32() - 4); // layer header, whose size counts its own size field
         const objectCount = reader.u32();
@@ -282,8 +300,11 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
  * before.
  */
 function readPageProperties(reader: Reader, fields: Mask, formatVersion: number | undefined) {
-    const properties: { backgroundColor?: number; templateType?: number; pdfPages: PdfPage[] } = { pdfPages: [] };
-    if (!fields.has(5) && !fields.has(8) && !fields.has(9)) {
+    const properties: { backgroundColor?: number; templateType?: number; pdfPages: PdfPage[]; memos: StickyMemo[] } = {
+        pdfPages: [],
+        memos: []
+    };
+    if (!fields.has(5) && !fields.has(8) && !fields.has(9) && !fields.has(18)) {
         return properties;
     }
     if (fields.has(0)) {
@@ -329,7 +350,47 @@ function readPageProperties(reader: Reader, fields: Mask, formatVersion: number 
     if (fields.has(9)) {
         properties.templateType = reader.u32();
     }
+    // The memos follow bits 10 to 17, whose sizes are not known; a page that has one of them keeps
+    // its memos unread.
+    const knownBefore = [ 10, 11, 12, 13, 14, 15, 16, 17 ].every((bit) => !fields.has(bit));
+    if (fields.has(18) && knownBefore) {
+        const count = reader.u32();
+        for (let i = 0; i < count; i++) {
+            reader.u32();
+            const memo = parseStickyMemo(reader.bytes(reader.u32()));
+            if (memo) {
+                properties.memos.push(memo);
+            }
+        }
+    }
     return properties;
+}
+
+/**
+ * Reads a sticky memo record: a header (flexible-data offset and two masks), the memo's UUID, its
+ * integer properties (`co_attach_file` names its file by media ID), its string properties
+ * (`skn_bg_color` is its color as a signed ARGB), then its icon's rectangle as four doubles.
+ */
+function parseStickyMemo(data: Uint8Array): StickyMemo | undefined {
+    const record = readRecord(data).fixed;
+    record.skip(record.u16()); // UUID, in ASCII
+    const integers = new Map<string, number>();
+    const integerCount = record.u32();
+    for (let i = 0; i < integerCount; i++) {
+        integers.set(record.ascii(record.u32()), record.i32());
+    }
+    const strings = new Map<string, string>();
+    const stringCount = record.u32();
+    for (let i = 0; i < stringCount; i++) {
+        strings.set(record.ascii(record.u32()), record.ascii(record.u32()));
+    }
+    const [ left, top, right, bottom ] = [ record.f64(), record.f64(), record.f64(), record.f64() ];
+    const mediaId = integers.get("co_attach_file");
+    if (mediaId === undefined || mediaId < 0) {
+        return undefined;
+    }
+    const color = Number.parseInt(strings.get("skn_bg_color") ?? "", 10);
+    return { mediaId, ...(Number.isFinite(color) && { backgroundColor: color >>> 0 }), left, top, right, bottom };
 }
 
 function readPageObject(reader: Reader, page: SamsungPage) {
@@ -709,7 +770,7 @@ function parseTableCell(data: Uint8Array): TableCell {
 }
 
 /**
- * Reads a table, row or cell record: the offset of its flexible data (from the record's start), a
+ * Reads a table, row, cell or memo record: the offset of its flexible data (from the record's start), a
  * property mask and a field mask, then the fixed data up to that offset.
  */
 function readRecord(data: Uint8Array): { properties: Mask; fixed: Reader } {
@@ -719,7 +780,7 @@ function readRecord(data: Uint8Array): { properties: Mask; fixed: Reader } {
     const fields = header.mask();
     const fixedEnd = flexibleOffset === 0 && fields.isEmpty() ? data.length : flexibleOffset;
     if (fixedEnd < header.position || fixedEnd > data.length) {
-        throw new Error("sdocx: a table record has its flexible data outside the record");
+        throw new Error("sdocx: a record has its flexible data outside the record");
     }
     return { properties, fixed: new Reader(data.subarray(0, fixedEnd), header.position) };
 }
@@ -860,6 +921,10 @@ class Reader {
     /** A bit mask preceded by its length in bytes. */
     mask(): Mask {
         return new Mask(this.bytes(this.u8()));
+    }
+
+    ascii(length: number): string {
+        return String.fromCharCode(...this.bytes(length));
     }
 
     utf16(units: number): string {

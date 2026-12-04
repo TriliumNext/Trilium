@@ -55,7 +55,11 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     // handwriting note keeps its recordings as attachments and writes on its PDFs.
     const objects = embeddedObjects(parsed.body).filter((object) => object.voice || (!isDrawing && object.image));
     const pdfIds = isDrawing ? [ ...new Set(pages.flatMap((page) => page.pdfPages.map((pdf) => pdf.mediaId))) ] : [];
-    const media = await readMedia(source, [ ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds ], entries);
+    const memoIds = pages.flatMap((page) => page.memos.map((memo) => memo.mediaId));
+    const media = await readMedia(source, [
+        ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds, ...memoIds
+    ], entries);
+    await addMemoTextBoxes(pages, media);
     if (isDrawing) {
         for (const object of objects) {
             saveVoice(note, object, media);
@@ -157,6 +161,26 @@ interface MediaFile {
     /** The file name without the `<media ID>@` prefix Samsung Notes gives it. */
     name: string;
     bytes: Uint8Array;
+}
+
+/**
+ * Adds the sticky memos of the pages to their text boxes, each with the body of its own note, its
+ * color and the rectangle of its icon, so that a text note shows it as an aside and a handwriting
+ * note as a text box.
+ */
+async function addMemoTextBoxes(pages: SamsungPage[], media: Map<number, MediaFile>) {
+    for (const page of pages) {
+        for (const memo of page.memos) {
+            const file = media.get(memo.mediaId);
+            const memoEntries = file && await readEntries(file.bytes);
+            const memoNote = memoEntries?.get("note.note");
+            if (!memoNote) {
+                continue;
+            }
+            const { left, top, right, bottom, backgroundColor } = memo;
+            page.textBoxes.push({ text: parseNoteFile(memoNote).body, left, top, right, bottom, backgroundColor });
+        }
+    }
 }
 
 /** Reads the files of `media/` with the IDs given. */

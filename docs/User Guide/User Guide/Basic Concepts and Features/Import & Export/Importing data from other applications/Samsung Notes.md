@@ -33,6 +33,7 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 *   Voice recordings, as audio attachments of the note played where they were in the text. A recording keeps the name Samsung Notes shows for it.
 *   Drawings made with the drawing tool, as the picture Samsung Notes shows of them, where they were in the text. The picture is an image: the drawing can no longer be edited with its brushes.
 *   Text boxes, as asides on the side of the page they were placed on. Samsung Notes does not store where the lines of the note fall, so Trilium estimates which paragraph a text box was next to; it can land a paragraph or two away, and a text box beside a list goes after the list.
+*   Sticky memos, as asides of their color, beside the paragraph their icon was next to. In a note with handwriting, a sticky memo becomes a text box where its icon was.
 *   The background color of the note, as its [note color](../../Notes/Note%20Icons%20%26%20Colors.md).
 *   Creation and modification dates are preserved.
 
