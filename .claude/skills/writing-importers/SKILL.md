@@ -1,6 +1,6 @@
 ---
 name: writing-importers
-description: Use when adding or changing an importer for another application's notes (Samsung Notes, Google Keep, Notion, Evernote, Anytype, Obsidian, OneNote, or a new one) or a binary note format — the importer in `packages/trilium-core/src/services/import/`, its routing in `dispatch.ts` and in the server's upload middleware (`isStreamableZipUpload` in `apps/server/src/routes/route_api.ts`), its card in the import dialog (`apps/client/src/widgets/dialogs/import/`), the brand mark on that card (`apps/icon-pack-builder/brand-icons/`, the `tn-brand` font, the README credits), its User Guide page and changelog entry. Covers choosing a format tag or an extension, reading zips in place, reverse-engineering a binary format from a sample and a reference implementation, building and sanitizing the HTML, creating notes with their dates and labels, testing through the dispatcher on both runners, and the traps already hit (a deleted temp file left in `file.path`, `<u>` stripped on older installs, flags with uncleared bytes, a glyph shifted or oversized in the brand font).
+description: Use when adding or changing an importer for another application's notes (Samsung Notes, Google Keep, Notion, Evernote, Anytype, Obsidian, OneNote, or a new one) or a binary note format — the importer in `packages/trilium-core/src/services/import/`, its routing in `dispatch.ts` and in the server's upload middleware (`isStreamableZipUpload` in `apps/server/src/routes/route_api.ts`), its card in the import dialog (`apps/client/src/widgets/dialogs/import/`), the brand mark on that card (`apps/icon-pack-builder/brand-icons/`, the `tn-brand` font, the README credits), the website's "Imports directly from" logos (`apps/website`), its User Guide page and changelog entry. Covers choosing a format tag or an extension, reading zips in place, reverse-engineering a binary format from a sample and a reference implementation, building and sanitizing the HTML, creating notes with their dates and labels, testing through the dispatcher on both runners, and the traps already hit (a deleted temp file left in `file.path`, `<u>` stripped on older installs, flags with uncleared bytes, a glyph shifted or oversized in the brand font).
 ---
 
 # Writing an importer
@@ -19,6 +19,7 @@ one dispatcher, and every service the import dialog lists is a card registered o
 | Card | `apps/client/src/widgets/dialogs/import/<app>.tsx`, registered in `index.ts` | An `ImportProvider`: `id`, `name`, `icon`, `description`, `helpPage`, `Panel`. |
 | Brand mark | `apps/icon-pack-builder/brand-icons/<name>.svg` → `tn-brand-<name>` | Built into `brand-icons.woff2` + `icon_pack_brands.json`; credited in `README.md`. |
 | Strings | client: `apps/client/src/translations/en/translation.json` (`<app>_import.*`); importer errors: `apps/server/src/assets/translations/en/server.json` | Core uses `t()` from `i18next` with the server catalogue. |
+| Website | `apps/website/src/pages/Home/index.tsx` (`ImportSection`), `apps/website/src/assets/import/<name>.svg`, `apps/website/src/translations/en/translation.json` (`import.<app>_title`) | The home page's "Imports directly from" logos. See _The website_ below. |
 | Help page | `docs/User Guide/…/Import & Export/Importing data from other applications/<App>.md` | Its noteId is the card's `helpPage`; listed on the parent page. |
 | Changelog | `.changelog/<timestamp>_<slug>.md` | `type: improvement`, `area: Import and export`. |
 | Samples | `packages/trilium-core/src/services/import/samples/` | Real exports used by the specs. Ask before committing a user's file. |
@@ -165,18 +166,35 @@ Every service card shows the app's mark from the `tn-brand` font;
 4. **Add it** as `apps/icon-pack-builder/brand-icons/<name>.svg`, then
    `pnpm --filter @triliumnext/icon-pack-builder start tn-brand`, and commit
    `apps/client/src/fonts/brand-icons.woff2` and
-   `packages/trilium-core/src/services/icon_pack_brands.json` with the SVG (the copies under
-   `apps/website` are not tracked).
+   `packages/trilium-core/src/services/icon_pack_brands.json` with the SVG (the icon packs the
+   builder also writes under `apps/website/*/resources/icon-packs` are not tracked; the website's
+   logo is a separate copy, see _The website_).
 5. **Check the glyph**: render every glyph of the built font on a crosshair in headless Chromium
    (`chromium --headless --screenshot=… file://…/glyphs.html`, an `@font-face` on the woff2 and one
    cell per `icon_pack_brands.json` entry) and compare with its neighbours.
-6. **Credit it** in `README.md`, next to the other import marks.
+6. **Credit it** in `README.md`, next to the other import marks, and in `docs/README.md`, the base
+   the README translations are made from.
 7. Use the class on the card (`icon: "tn-brand tn-brand-<name>"`), as the help page's `iconClass`,
    and before the app's name in the help page's steps.
 
 `svgToGlyphPath()` once shifted every glyph whose `viewBox` does not start at `0 0` (paper.js's
 `importSVG()` already moves the origin); it no longer does, but a glyph that renders off-center is
 the first thing to compare against a `0 0` one.
+
+## The website
+
+The home page of `apps/website` lists every import source by its logo, so a new importer is not
+finished until the website names it too:
+
+1. Copy the brand mark's SVG to `apps/website/src/assets/import/<name>.svg` (the same file as
+   `apps/icon-pack-builder/brand-icons/<name>.svg`).
+2. In `apps/website/src/pages/Home/index.tsx`, import it as `?raw` with the other logos and add a
+   `<span className="import-logo">` for it in `ImportSection()`, with `aria-label` and `title`
+   from `t("import.<app>_title")`.
+3. Add `import.<app>_title` (the app's name) to `apps/website/src/translations/en/translation.json`.
+4. Check the other cards of the home page for text that names the import sources: an importer that
+   brings in drawings goes into `note_types.handwriting_description` (change the English value,
+   keep the key).
 
 ## Documentation
 
