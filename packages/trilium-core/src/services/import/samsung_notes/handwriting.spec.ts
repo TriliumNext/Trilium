@@ -157,6 +157,27 @@ describe("Samsung Notes handwriting import", () => {
         expect(paper(6, 1)).toBe("grid");
     });
 
+    it("draws strokes as wide as Samsung Notes renders them", () => {
+        // A page 360 wide: a world unit is a page unit.
+        const note = { title: "", body: { text: "", spans: [], paragraphs: [] }, pageWidth: 360, createdUsec: 0n, modifiedUsec: 0n };
+        const stroke = (color: number, ...pressures: number[]) => ({
+            color, penSize: 10, points: pressures.map((pressure, index) => ({ x: index * 10, y: 0, pressure }))
+        });
+        const page = {
+            width: 360, height: 500, textBoxes: [], skipped: {}, pdfPages: [], memos: [],
+            strokes: [ stroke(0xff000000, 0.2, 0.6, 0.4), stroke(0xff000000, 1, 1), stroke(0x80ffcb30, 0.1, 0.5) ]
+        };
+
+        const [ stylus, finger, marker ] = (JSON.parse(convertHandwriting(note, [ page ]).content) as { objects: SavedObject[] }).objects;
+        // A stylus stroke is 0.27 + 0.58 × the pressure of its pen size wide: a size of 0.56 at a
+        // sensitivity of 52 draws 0.56 × (0.48 + 1.04 × pressure).
+        expect([ stylus.w, stylus.k ]).toEqual([ 5.6, 52 ]);
+        // A stroke at one pressure, as a finger draws, is half its pen size wide.
+        expect([ finger.w, finger.k ]).toEqual([ 5, 0 ]);
+        // A marker is its pen size wide whatever the pressure.
+        expect([ marker.t, marker.w, marker.k ]).toEqual([ "h", 10, undefined ]);
+    });
+
     it("cuts paragraphs out of a body with their styles", () => {
         const body: RichText = {
             text: "one\ntwo bold\nthree",

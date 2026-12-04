@@ -30,11 +30,23 @@ const BODY_FONT_SIZE = 15;
 /** The space around the body when the note does not store it, in text units. */
 const DEFAULT_MARGINS = { left: 16, top: 10, right: 16, bottom: 10 };
 /**
- * How wide a stroke draws, relative to its pen size: a pen draws about half of it, a marker
- * (a translucent color) nearly all of it.
+ * How wide a stroke draws, relative to its pen size, as Samsung Notes renders it: a stroke at one
+ * pressure (drawn with a finger) about half of it, a marker (a translucent color) all of it
+ * whatever the pressure.
  */
 const PEN_WIDTH_RATIO = 0.5;
-const MARKER_WIDTH_RATIO = 0.9;
+const MARKER_WIDTH_RATIO = 1;
+/**
+ * A stylus stroke is `base + perPressure × pressure` of its pen size wide. The pressure counts for
+ * little: Samsung Notes draws a light stroke nearly as wide as a firm one.
+ */
+const STYLUS_WIDTH = { base: 0.27, perPressure: 0.58 };
+/**
+ * The size and sensitivity that draw `STYLUS_WIDTH`. A handwriting stroke of size `s` at a
+ * sensitivity of `k` percent is `s × (1 - k + 2k × pressure)` wide.
+ */
+const STYLUS_SIZE_RATIO = STYLUS_WIDTH.base + STYLUS_WIDTH.perPressure / 2;
+const STYLUS_SENSITIVITY = Math.round(100 * STYLUS_WIDTH.perPressure / 2 / STYLUS_SIZE_RATIO);
 /** The width of a stroke without a pen size, in world units. */
 const DEFAULT_STROKE_WIDTH = 2;
 
@@ -261,26 +273,25 @@ export function sliceParagraphs(body: RichText, start: number, end: number): Ric
 
 /**
  * Converts a stroke to world units, `pageTop` page units down the stacked pages. A translucent
- * color is Samsung Notes' marker, which becomes the highlighter. A stroke drawn at one pressure
- * keeps an even width; one whose pressure varies follows it.
+ * color is Samsung Notes' marker, which becomes the highlighter and keeps an even width. A stroke
+ * drawn at one pressure keeps an even width; one whose pressure varies follows it as
+ * `STYLUS_WIDTH` says.
  */
 function convertStroke(stroke: Stroke, placement: Placement, pageTop: number): SerializedStroke | undefined {
     const alpha = stroke.color === undefined ? 0xff : stroke.color >>> 24;
     const isMarker = alpha < 0xff;
     const color = stroke.color === undefined ? undefined : `#${(stroke.color & 0xffffff).toString(16).padStart(6, "0")}`;
     const look: Pick<SerializedStroke, "t" | "c"> = { ...(isMarker && { t: "h" as const }), ...(color && { c: color }) };
+    const first = stroke.points[0]?.pressure;
+    const isEven = isMarker || stroke.points.every(({ pressure }) => pressure === first);
+    const ratio = isMarker ? MARKER_WIDTH_RATIO : isEven ? PEN_WIDTH_RATIO : STYLUS_SIZE_RATIO;
     const width = stroke.penSize === undefined
         ? DEFAULT_STROKE_WIDTH * placement.textUnit
-        : stroke.penSize * (isMarker ? MARKER_WIDTH_RATIO : PEN_WIDTH_RATIO) / placement.unit;
+        : stroke.penSize * ratio / placement.unit;
 
-    const first = stroke.points[0]?.pressure;
-    const isEven = stroke.points.every(({ pressure }) => pressure === first);
     const points = stroke.points.flatMap(({ x, y, pressure }) => {
         const world = placement.toWorld(x, pageTop + y);
         return [ world.x, world.y, isEven ? EVEN_PRESSURE : pressure ];
     });
-    // At a sensitivity of 100, a stroke is as wide as twice its size times the pressure.
-    return isEven
-        ? buildImportedStroke(look, width, 0, points)
-        : buildImportedStroke(look, width / 2, 100, points);
+    return buildImportedStroke(look, width, isEven ? 0 : STYLUS_SENSITIVITY, points);
 }
