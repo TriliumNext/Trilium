@@ -89,6 +89,8 @@ interface InkSurfaceOptions {
     onBoxDrag?(boxes: InkBox[], transform: SelectionTransform | undefined): void;
     /** Opens the note that a note box shows, from the bar of the selection. */
     openNote?(noteId: string): void;
+    /** Opens the editor of the text box `id`, from the bar of the selection. */
+    openTextBox?(id: string): void;
 }
 
 /** A part of the paper that a box covers, turned around its top left corner by `rotation`. */
@@ -353,7 +355,8 @@ export default class InkSurface {
             onSelectionChange: () => this.reportState(),
             onDuplicate: () => this.duplicateSelection(),
             onDelete: () => this.deleteSelection(),
-            onOpenNote: (box) => this.options.openNote?.(box.noteId)
+            onOpenNote: (box) => this.options.openNote?.(box.noteId),
+            onEditText: (box) => this.options.openTextBox?.(box.id)
         });
         this.pdf = new PdfLayer({
             openPdf: async (url) => this.options.openPdf?.(url),

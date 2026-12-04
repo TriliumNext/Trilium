@@ -97,6 +97,8 @@ export interface SelectionLayerHost {
     onDelete(): void;
     /** Called when the button of the bar asks for the note of the selected note box to be opened. */
     onOpenNote(box: InkNoteBox): void;
+    /** Called when the button of the bar asks for the selected text box to be edited. */
+    onEditText(box: InkTextBox): void;
 }
 
 /** The size of a box that its handle sets: the width, and for a note box, the height. */
@@ -493,9 +495,8 @@ export default class SelectionLayer {
         this.bounds = this.getSelectionBounds();
         const boxes = this.getBoxes();
         this.soleBox = boxes.length === 1 && !this.strokes.size && !this.images.size ? boxes[0] : undefined;
-        const soleNote = this.soleBox && isNoteBox(this.soleBox) ? this.soleBox : undefined;
-        this.box.classList.toggle("sole-note-box", !!soleNote);
-        this.renderBar(soleNote);
+        this.box.classList.toggle("sole-note-box", !!this.soleBox && isNoteBox(this.soleBox));
+        this.renderBar(this.soleBox);
         this.updateBox();
         this.host.onSelectionChange();
     }
@@ -507,8 +508,11 @@ export default class SelectionLayer {
         ]);
     }
 
-    /** Renders the bar, with a button that opens the note of `noteBox` when it is the selection. */
-    private renderBar(noteBox?: InkNoteBox) {
+    /**
+     * Renders the bar, with a button that opens the note of `soleBox`, or edits its text, when
+     * that box is the selection.
+     */
+    private renderBar(soleBox?: InkBox) {
         const actions: BoxBarAction[] = [
             {
                 icon: "bx-duplicate",
@@ -521,11 +525,17 @@ export default class SelectionLayer {
                 run: () => this.host.onDelete()
             }
         ];
-        if (noteBox) {
+        if (soleBox && isNoteBox(soleBox)) {
             actions.unshift({
                 icon: "bx-link-external",
                 title: t("handwriting.open_note_box"),
-                run: () => this.host.onOpenNote(noteBox)
+                run: () => this.host.onOpenNote(soleBox)
+            });
+        } else if (soleBox && isTextBox(soleBox)) {
+            actions.unshift({
+                icon: "bx-edit",
+                title: t("handwriting.edit_text_box"),
+                run: () => this.host.onEditText(soleBox)
             });
         }
         render(h(BoxBar, { actions }), this.barHost);

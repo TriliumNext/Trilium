@@ -4469,6 +4469,7 @@
     "image_failed": "The image \"{{name}}\" could not be added.",
     "text": "Text",
     "open_note_box": "Open note in a new tab",
+    "edit_text_box": "Edit text",
     "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
     "technical_info_stroke": "Stroke drawing: {{time}} ms",
     "technical_info_strokes": "Strokes: {{count}}",

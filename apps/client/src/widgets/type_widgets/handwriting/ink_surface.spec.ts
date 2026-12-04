@@ -1076,9 +1076,10 @@ describe("ink surface input", () => {
             const onBoxDrag = vi.fn();
             const onBoxesChange = vi.fn();
             const openNote = vi.fn();
+            const openTextBox = vi.fn();
             surface.destroy();
             surface = new InkSurface(container, {
-                onChange, onGesture, onStateChange, loadImage, onBoxDrag, onBoxesChange, openNote,
+                onChange, onGesture, onStateChange, loadImage, onBoxDrag, onBoxesChange, openNote, openTextBox,
                 getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
             });
             const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
@@ -1145,6 +1146,14 @@ describe("ink surface input", () => {
             expect(open).not.toBeNull();
             open?.click();
             expect(openNote).toHaveBeenCalledWith("other");
+            expect(box()?.querySelector("button.bx-edit")).toBeNull();
+
+            // A text box selected alone has a button that opens its editor instead.
+            surface.pressBox(press(150, 120), text, false);
+            expect(box()?.querySelector("button.bx-link-external")).toBeNull();
+            box()?.querySelector<HTMLElement>("button.bx-edit")?.click();
+            expect(openTextBox).toHaveBeenCalledExactlyOnceWith("t");
+            surface.pressBox(press(250, 120), note, false);
 
             // Shift adds a box, and a press on a text box drags the selection.
             surface.pressBox(press(150, 120, true), text, true);

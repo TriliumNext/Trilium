@@ -43,7 +43,8 @@ describe("TextBoxLayer", () => {
     });
 
     function renderLayer(props: {
-        noteId: string, boxes: InkTextBox[], isAdding?: boolean, drag?: BoxDrag
+        noteId: string, boxes: InkTextBox[], isAdding?: boolean, drag?: BoxDrag,
+        editRef?: { current: ((id: string) => void) | undefined }
     }) {
         const surfaceRef = { current: surface };
         act(() => render(
@@ -56,6 +57,7 @@ describe("TextBoxLayer", () => {
                 isAdding={props.isAdding ?? false}
                 isSelecting={!props.isAdding}
                 drag={props.drag}
+                editRef={props.editRef}
             />, host));
     }
 
@@ -195,6 +197,16 @@ describe("TextBoxLayer", () => {
         expect(editorBox()?.hidden).toBe(true);
         expect(editorBox()?.dataset.boxId).toBeUndefined();
         expect(editorMounts.count).toBe(1);
+    });
+
+    it("opens the editor of a box on request, as the bar of the selection asks", () => {
+        const box = { id: "b", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 };
+        const editRef: { current: ((id: string) => void) | undefined } = { current: undefined };
+        renderLayer({ noteId: "a", boxes: [ box ], editRef });
+        expect(host.querySelector(".handwriting-text-editor-box")).toBeNull();
+        act(() => editRef.current?.("b"));
+        expect(host.querySelector<HTMLElement>(".handwriting-text-editor-box")?.dataset.boxId).toBe("b");
+        expect(inkSurface.clearSelection).toHaveBeenCalled();
     });
 
     it("shows a box turned by its rotation, and following a drag of the selection", () => {

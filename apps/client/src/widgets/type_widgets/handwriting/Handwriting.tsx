@@ -83,6 +83,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ boxDrag, setBoxDrag ] = useState<BoxDrag>();
     const noteLayerRef = useRef<HTMLDivElement>(null);
     const textLayerRef = useRef<HTMLDivElement>(null);
+    /** Opens the editor of a text box, once `TextBoxLayer` gives the function. */
+    const editTextBoxRef = useRef<((id: string) => void) | undefined>(undefined);
     const textMeasurerRef = useRef(new TextBoxMeasurer(() => textLayerRef.current));
     const [ inkSettings, setInkSettings ] = useInkSettings();
     const inkTool: InkTool | undefined = tool === "pen" || tool === "highlighter" ? tool : undefined;
@@ -205,6 +207,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             },
             onBoxDrag: (boxes, transform) => setBoxDrag(transform && { ids: new Set(boxes.map(({ id }) => id)), transform }),
             openNote: (noteId) => void appContext.tabManager.openInNewTab(noteId, null, true),
+            openTextBox: (id) => editTextBoxRef.current?.(id),
             onViewChange: () => {
                 // The surface reports its first view from its constructor, before the ref holds it.
                 const view = surfaceRef.current?.getView() ?? { zoom: 1, x: 0, y: 0 };
@@ -519,6 +522,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     isAdding={!isReadOnly && activeTool === "text"}
                     isSelecting={!isReadOnly && activeTool === "select"}
                     drag={boxDrag}
+                    editRef={editTextBoxRef}
                 />
             )}
 

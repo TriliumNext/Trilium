@@ -51,6 +51,8 @@ interface TextBoxLayerProps {
     /** Whether a press on a box selects it and moves the selection, as with the select tool. */
     isSelecting: boolean;
     drag: BoxDrag | undefined;
+    /** Takes the function that opens the editor of a box by its ID, as the bar of the selection does. */
+    editRef?: RefObject<((id: string) => void) | undefined>;
 }
 
 /**
@@ -59,7 +61,7 @@ interface TextBoxLayerProps {
  * and selects them with its other objects; a second press on a box opens its editor.
  */
 export default function TextBoxLayer({
-    layerRef, surfaceRef, surface, noteId, boxes, isAdding, isSelecting, drag
+    layerRef, surfaceRef, surface, noteId, boxes, isAdding, isSelecting, drag, editRef
 }: TextBoxLayerProps) {
     const isInteractive = isAdding || isSelecting;
     // The surface reports a change of its view, and has shown its first one before the layer is there.
@@ -73,6 +75,7 @@ export default function TextBoxLayer({
     noteIdRef.current = noteId;
     const addBoxRef = useRef(addBox);
     addBoxRef.current = addBox;
+    if (editRef) editRef.current = edit;
     const getKey = (id: string) => `${noteId}:${id}`;
     const setEditedId = (id: string | undefined) => setEditedKey(id && getKey(id));
     const editedBox = editedKey === undefined ? undefined : boxes.find((box) => getKey(box.id) === editedKey);
