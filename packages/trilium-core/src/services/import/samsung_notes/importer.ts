@@ -4,8 +4,8 @@
  * An `.sdocx` file is a zip whose `note.note` entry holds the title, the body text with its
  * formatting and the timestamps; the importer converts that body, with its tables, images and voice
  * recordings (whose files are in `media/`) and the text boxes of the pages (`*.page`) as asides
- * placed beside the paragraphs they were next to. A note with drawings on its pages becomes a
- * handwriting note, which keeps its recordings as attachments.
+ * placed beside the paragraphs they were next to. A note with drawings or PDF files on its pages
+ * becomes a handwriting note, which keeps its recordings as attachments.
  *
  * The shared file-import dispatcher routes every `.sdocx` upload here and reports progress,
  * completion and failure through its `TaskContext`.
@@ -26,7 +26,7 @@ import { getZipProvider, type ZipSource } from "../../zip_provider.js";
 import mimeService from "../mime.js";
 import { convertRichText, convertTextBox, type PlacedAside } from "./converter.js";
 import { type EmbeddedObject, parseMediaInfo, parseNoteFile, parsePageFile, parsePageIds, type RichText, type SamsungNote, type SamsungPage } from "./format.js";
-import { convertHandwriting, hasDrawings } from "./handwriting.js";
+import { convertHandwriting, isHandwritingNote } from "./handwriting.js";
 import { estimateParagraphTops } from "./layout.js";
 
 async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipSource, parentNote: BNote, fileName: string): Promise<BNote> {
@@ -38,7 +38,7 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     const parsed = parseNoteFile(noteEntry);
     const pages = readPages(entries);
     const title = parsed.title.trim() || titleFromFileName(fileName);
-    const isDrawing = hasDrawings(pages);
+    const isDrawing = isHandwritingNote(pages);
 
     // The protected-session branch requires importing into a protected note with an active
     // protected session, which the import specs don't exercise.
@@ -102,8 +102,8 @@ export function noteColor(pages: Pick<SamsungPage, "backgroundColor">[]): string
 const DEFAULT_PAGE_COLORS = new Set([ 0xfcfcfc, 0xffffff ]);
 
 /**
- * A note with a stroke, a shape or a line on a page becomes a handwriting note, whose text boxes
- * hold the tables and images of its text.
+ * A note that `isHandwritingNote()` accepts becomes a handwriting note, whose text boxes hold the
+ * tables and images of its text.
  */
 function convertDrawingNote(
     parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>,

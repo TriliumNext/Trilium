@@ -57,7 +57,7 @@ Text boxes and sticky memos float beside the text in Samsung Notes. In Trilium, 
 
 ## Notes with handwriting
 
-A note with handwriting or drawings on it is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note.
+A note with handwriting or drawings on it, or with a PDF file in it, is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note.
 
 ### Strokes
 
@@ -81,6 +81,8 @@ A note with handwriting or drawings on it is imported as a <a class="reference-l
 ### Notes written on PDF files
 
 A note written on PDF files keeps the pages of the PDF instead of using an infinite canvas. Each page of a PDF becomes a page of the handwriting note, at the same size, with the writing that was on it. The PDF files themselves are attached to the note.
+
+This also applies to a PDF that has not been written on yet.
 
 As in Samsung Notes, such a note stays light in a dark theme, since _Always light_ is selected under _Paper_.
 

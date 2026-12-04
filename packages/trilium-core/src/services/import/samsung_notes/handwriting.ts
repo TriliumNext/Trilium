@@ -50,9 +50,12 @@ const STYLUS_SENSITIVITY = Math.round(100 * STYLUS_WIDTH.perPressure / 2 / STYLU
 /** The width of a stroke without a pen size, in world units. */
 const DEFAULT_STROKE_WIDTH = 2;
 
-/** Whether a page of the note holds a stroke, a shape or a line. */
-export function hasDrawings(pages: SamsungPage[]): boolean {
-    return pages.some((page) => page.strokes.length > 0
+/**
+ * Whether the note becomes a handwriting note: a page holds a stroke, a shape or a line, or shows a
+ * page of a PDF file, which only a handwriting note can keep.
+ */
+export function isHandwritingNote(pages: SamsungPage[]): boolean {
+    return pages.some((page) => page.strokes.length > 0 || page.pdfPages.length > 0
         || DRAWING_OBJECT_TYPES.some((type) => (page.skipped[type] ?? 0) > 0));
 }
 

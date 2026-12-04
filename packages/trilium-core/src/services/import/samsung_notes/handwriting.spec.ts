@@ -11,7 +11,7 @@ import TaskContext from "../../task_context.js";
 import { decodeUtf8 } from "../../utils/binary.js";
 import importFile from "../dispatch.js";
 import { type RichText, SpanType } from "./format.js";
-import { convertHandwriting, sliceParagraphs } from "./handwriting.js";
+import { convertHandwriting, isHandwritingNote, sliceParagraphs } from "./handwriting.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
 
@@ -163,6 +163,18 @@ describe("Samsung Notes handwriting import", () => {
         expect(document.sheets).toEqual([ [ 794, 794, 0, 0 ], [ 794, 794 ] ]);
         // Half way down the blank sheet: one sheet and a gap above it.
         expect(document.objects[0].p?.slice(0, 2)).toEqual([ 3970, Math.round((794 + 24 + 500 * 0.794) * 10) ]);
+    });
+
+    it("makes a handwriting note of a page with a drawing or a PDF, written on or not", () => {
+        const page = { width: 1000, height: 2000, textBoxes: [], memos: [], strokes: [], skipped: {}, pdfPages: [] };
+        const pdfPage = { mediaId: 0, pageIndex: 0, left: 0, top: 0, right: 1000, bottom: 1000 };
+        const stroke = { points: [ { x: 0, y: 0, pressure: 0.5 } ] };
+
+        expect(isHandwritingNote([ page ])).toBe(false);
+        expect(isHandwritingNote([ { ...page, skipped: { images: 1 } } ])).toBe(false);
+        expect(isHandwritingNote([ page, { ...page, strokes: [ stroke ] } ])).toBe(true);
+        expect(isHandwritingNote([ { ...page, skipped: { shapes: 1 } } ])).toBe(true);
+        expect(isHandwritingNote([ page, { ...page, pdfPages: [ pdfPage ] } ])).toBe(true);
     });
 
     it("writes on the paper of the first page's template, and on blank paper for a template without a pattern", () => {
