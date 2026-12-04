@@ -2,9 +2,10 @@
  * Imports a Samsung Notes file (`.sdocx`), one note per file, as a text note under the target note.
  *
  * An `.sdocx` file is a zip whose `note.note` entry holds the title, the body text with its
- * formatting and the timestamps; the importer converts that body, with its tables and images (whose
- * files are in `media/`) and the text boxes of the pages (`*.page`) as asides placed beside the
- * paragraphs they were next to. A note with drawings on its pages becomes a handwriting note.
+ * formatting and the timestamps; the importer converts that body, with its tables, images and voice
+ * recordings (whose files are in `media/`) and the text boxes of the pages (`*.page`) as asides
+ * placed beside the paragraphs they were next to. A note with drawings on its pages becomes a
+ * handwriting note, which keeps its recordings as attachments.
  *
  * The shared file-import dispatcher routes every `.sdocx` upload here and reports progress,
  * completion and failure through its `TaskContext`.
@@ -22,6 +23,7 @@ import { sanitizeHtml } from "../../sanitizer.js";
 import type TaskContext from "../../task_context.js";
 import dateUtils from "../../utils/date.js";
 import { getZipProvider, type ZipSource } from "../../zip_provider.js";
+import mimeService from "../mime.js";
 import { convertRichText, convertTextBox, type PlacedAside } from "./converter.js";
 import { type EmbeddedObject, parseMediaInfo, parseNoteFile, parsePageFile, parsePageIds, type RichText, type SamsungNote, type SamsungPage } from "./format.js";
 import { convertHandwriting, hasDrawings } from "./handwriting.js";
@@ -48,11 +50,17 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
         isProtected,
         ...(isDrawing ? convertDrawingNote(parsed, pages, title) : { content: "", type: "text", mime: "text/html" })
     });
-    if (!isDrawing) {
-        // The images are attachments of the note, so its content follows them.
-        const images = await readImages(source, parsed.body, entries);
+    // The images and recordings are attachments of the note, so its content follows them. A
+    // handwriting note keeps only its recordings, as attachments.
+    const objects = embeddedObjects(parsed.body).filter((object) => object.voice || (!isDrawing && object.image));
+    const media = await readMedia(source, objects, entries);
+    if (isDrawing) {
+        for (const object of objects) {
+            saveVoice(note, object, media);
+        }
+    } else {
         const shrinkImages = !!taskContext.data?.shrinkImages;
-        note.setContent(convertTextNote(parsed, pages, (object) => saveImage(note, object, images, shrinkImages)));
+        note.setContent(convertTextNote(parsed, pages, (object) => saveObject(note, object, media, shrinkImages)));
     }
     const color = noteColor(pages);
     if (color) {
@@ -126,40 +134,51 @@ interface MediaFile {
     bytes: Uint8Array;
 }
 
-/** Reads the files of the images placed in the text, table cells included, by media ID. */
-async function readImages(source: ZipSource, body: RichText, entries: Map<string, Uint8Array>): Promise<Map<number, MediaFile>> {
+/** Reads the files of the images and recordings among `objects`, by media ID. */
+async function readMedia(source: ZipSource, objects: EmbeddedObject[], entries: Map<string, Uint8Array>): Promise<Map<number, MediaFile>> {
     const mediaInfo = entries.get(MEDIA_INFO);
     const fileNames = mediaInfo ? parseMediaInfo(mediaInfo) : new Map<number, string>();
     const wanted = new Map<string, number>();
-    for (const mediaId of imageMediaIds(body)) {
+    const mediaIds = objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []);
+    for (const mediaId of mediaIds) {
         const fileName = fileNames.get(mediaId);
         if (fileName) {
             wanted.set(`media/${fileName}`, mediaId);
         }
     }
 
-    const images = new Map<number, MediaFile>();
+    const media = new Map<number, MediaFile>();
     if (wanted.size) {
         await getZipProvider().readZipFile(source, async (entry, readContent) => {
             const mediaId = wanted.get(entry.fileName);
             if (mediaId !== undefined) {
-                images.set(mediaId, { name: entry.fileName.replace(/^media\/\d+@/, ""), bytes: await readContent() });
+                media.set(mediaId, { name: entry.fileName.replace(/^media\/\d+@/, ""), bytes: await readContent() });
             }
         });
     }
-    return images;
+    return media;
 }
 
-function imageMediaIds(text: RichText): number[] {
+/** The objects placed in the text, those in table cells included. */
+function embeddedObjects(text: RichText): EmbeddedObject[] {
     return (text.objects ?? []).flatMap((object) => [
-        ...object.image ? [ object.image.mediaId ] : [],
-        ...(object.table?.rows ?? []).flat().flatMap((cell) => imageMediaIds(cell.text))
+        object,
+        ...(object.table?.rows ?? []).flat().flatMap((cell) => embeddedObjects(cell.text))
     ]);
 }
 
-/** Saves an image placed in the text as an attachment of the note and returns its block. */
-function saveImage(note: BNote, object: EmbeddedObject, images: Map<number, MediaFile>, shrinkImages: boolean): string | undefined {
-    const file = object.image && images.get(object.image.mediaId);
+/**
+ * Saves an image or a recording placed in the text as an attachment of the note and returns its
+ * block: an image, or an audio player, Compact being the size that shows its controls.
+ */
+function saveObject(note: BNote, object: EmbeddedObject, media: Map<number, MediaFile>, shrinkImages: boolean): string | undefined {
+    if (object.voice) {
+        const attachmentId = saveVoice(note, object, media);
+        return attachmentId
+            ? `<figure class="include-note" data-attachment-id="${attachmentId}" data-box-size="compact"></figure>`
+            : undefined;
+    }
+    const file = object.image && media.get(object.image.mediaId);
     if (!file) {
         return undefined;
     }
@@ -167,6 +186,22 @@ function saveImage(note: BNote, object: EmbeddedObject, images: Map<number, Medi
     return attachmentId
         ? `<figure class="image"><img src="api/attachments/${attachmentId}/image/${encodeURIComponent(title)}"></figure>`
         : undefined;
+}
+
+/** Saves a recording as an audio attachment, titled after its name with the extension of its file. */
+function saveVoice(note: BNote, object: EmbeddedObject, media: Map<number, MediaFile>): string | undefined {
+    const file = object.voice && media.get(object.voice.mediaId);
+    if (!object.voice || !file) {
+        return undefined;
+    }
+    const extension = file.name.match(/\.[^.]+$/)?.[0] ?? "";
+    const title = object.voice.name.trim() ? `${object.voice.name.trim()}${extension}` : file.name;
+    return note.saveAttachment({
+        role: "file",
+        mime: mimeService.getMime(title) || "application/octet-stream",
+        title,
+        content: file.bytes
+    }).attachmentId;
 }
 
 /** The pages in the order `pageIdInfo.dat` lists them. */

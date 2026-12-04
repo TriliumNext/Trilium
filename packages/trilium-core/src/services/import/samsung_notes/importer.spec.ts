@@ -81,7 +81,7 @@ describe("Samsung Notes importer", () => {
         expect(content).not.toContain("#252525");
     });
 
-    it("imports a table and an image placed in the text", async () => {
+    it("imports a table, an image and a recording placed in the text", async () => {
         const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes table.sdocx")));
         const note = await importBytes("Cha-Ching_261203_232154.sdocx", bytes);
         const content = decodeUtf8(note.getContent());
@@ -90,10 +90,16 @@ describe("Samsung Notes importer", () => {
         expect(content).toContain(`<figure class="table"><table><tbody>`
             + `<tr><td><p>Table</p></td><td><p>Goes</p></td></tr><tr><td><p>Herd</p></td><td></td></tr>`
             + `</tbody></table></figure>`);
-        // The media table names the image's file; the other media of the note are not in the fixture.
-        const [ image ] = note.getAttachments();
-        expect([ image?.role, image?.title, note.getAttachments().length ]).toEqual([ "image", "files_261203_232022_519.jpg", 1 ]);
+        // The media table names the files; the drawing and the sticky note are not in the fixture.
+        const attachments = note.getAttachments();
+        const image = attachments.find((attachment) => attachment.role === "image");
+        const recording = attachments.find((attachment) => attachment.role === "file");
+        expect(attachments.length).toBe(2);
+        expect(image?.title).toBe("files_261203_232022_519.jpg");
         expect(content).toContain(`<figure class="image"><img src="api/attachments/${image?.attachmentId}/image/files_261203_232022_519.jpg" /></figure>`);
+        // The recording is titled after its name in Samsung Notes and plays where it was.
+        expect([ recording?.title, recording?.mime ]).toEqual([ "Cha-Ching.ogg", "audio/ogg" ]);
+        expect(content).toContain(`<figure class="include-note" data-attachment-id="${recording?.attachmentId}" data-box-size="compact"></figure>`);
     });
 
     it("reports a zip without a note and leaves an archive as a file when archives are not read", async () => {

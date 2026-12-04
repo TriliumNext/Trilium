@@ -42,12 +42,21 @@ export interface RichText {
 /** An object placed in the text at the UTF-16 offset `textIndex`. */
 export interface EmbeddedObject {
     textIndex: number;
-    /** The object type: 3 for an image, 22 for a table, others not read yet. */
+    /** The object type: 3 for an image, 10 for a voice recording, 22 for a table, others not read yet. */
     type: number;
     /** Set for a table. */
     table?: Table;
-    /** Set for an image; other object types are not read yet. */
+    /** Set for an image. */
     image?: EmbeddedImage;
+    /** Set for a voice recording; other object types are not read yet. */
+    voice?: EmbeddedVoice;
+}
+
+export interface EmbeddedVoice {
+    /** The bind ID of its audio file in `media/`. */
+    mediaId: number;
+    /** The name Samsung Notes shows, the note's title unless it was renamed; empty when unset. */
+    name: string;
 }
 
 export interface EmbeddedImage {
@@ -134,7 +143,7 @@ export const ParagraphType = {
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
 /** The page object types the importer reads. */
-const ObjectType = { stroke: 1, textBox: 2, image: 3, table: 22 } as const;
+const ObjectType = { stroke: 1, textBox: 2, image: 3, voice: 10, table: 22 } as const;
 
 /** The names of the other object types, which a page reports as skipped. */
 const SKIPPED_OBJECT_NAMES: Record<number, string> = {
@@ -433,6 +442,9 @@ function readEmbeddedObjects(reader: Reader): EmbeddedObject[] {
         } else if (type === ObjectType.image) {
             const image = parseImage(new Reader(data));
             objects.push({ textIndex, type, ...(image && { image }) });
+        } else if (type === ObjectType.voice) {
+            const voice = parseVoice(new Reader(data));
+            objects.push({ textIndex, type, ...(voice && { voice }) });
         } else {
             objects.push({ textIndex, type });
         }
@@ -476,6 +488,24 @@ function parseImage(reader: Reader): EmbeddedImage | undefined {
     fill.u8(); // fill mode
     const mediaId = fill.i32();
     return mediaId >= 0 ? { mediaId } : undefined;
+}
+
+/**
+ * Reads a voice recording: the object base, then a frame of kind 10 whose flexible data holds, by
+ * field bit, the media ID of the audio file (0), the recording's name (1) and its length as text
+ * (2), followed by the colors of its player. Returns `undefined` for a hidden recording and one
+ * without a file.
+ */
+function parseVoice(reader: Reader): EmbeddedVoice | undefined {
+    const base = parseObjectBase(readFrame(reader, 0));
+    const frame = readFrame(reader, ObjectType.voice);
+    if (!base.visible || !frame.fields.has(0)) {
+        return undefined;
+    }
+    const fields = new Reader(frame.flexible);
+    const mediaId = fields.i32();
+    const name = frame.fields.has(1) ? fields.utf16(fields.u16()) : "";
+    return mediaId >= 0 ? { mediaId, name } : undefined;
 }
 
 /**
