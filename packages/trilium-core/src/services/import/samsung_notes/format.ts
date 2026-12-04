@@ -70,6 +70,21 @@ export interface EmbeddedVoice {
 export interface EmbeddedImage {
     /** The bind ID of its file in `media/`, which `media/mediaInfo.dat` maps to a file name. */
     mediaId: number;
+    /** The rotation around its middle, in degrees clockwise, when it is turned. */
+    rotation?: number;
+    /**
+     * Where the image lies, upright, in page units down the stacked pages, for an image placed on
+     * the page rather than in a line of the text.
+     */
+    bounds?: Bounds;
+}
+
+/** A rectangle in page units. */
+export interface Bounds {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
 }
 
 export interface Table {
@@ -107,6 +122,8 @@ export interface TextBox {
     bottom: number;
     /** ARGB, set for a sticky memo. */
     backgroundColor?: number;
+    /** The rotation around the middle of the bounds, in degrees clockwise, when the box is turned. */
+    rotation?: number;
 }
 
 /**
@@ -435,7 +452,7 @@ function readPageObject(reader: Reader, page: SamsungPage) {
     if (type === ObjectType.textBox) {
         const { text, base } = parseTextObject(new Reader(payload));
         if (base.visible) {
-            page.textBoxes.push({ text, ...base.bounds });
+            page.textBoxes.push({ text, ...base.bounds, ...(base.rotation && { rotation: base.rotation }) });
         }
     } else if (type === ObjectType.stroke) {
         const stroke = readStroke(payload);
@@ -455,7 +472,11 @@ function readPageObject(reader: Reader, page: SamsungPage) {
 
 interface ObjectBase {
     visible: boolean;
-    bounds: { left: number; top: number; right: number; bottom: number };
+    bounds: Bounds;
+    /** The rotation around the middle of `bounds`, in degrees clockwise, or 0. */
+    rotation: number;
+    /** Whether the object is placed on the page rather than in a line of the text. */
+    placedFreely: boolean;
 }
 
 function parseTextObject(reader: Reader): { text: RichText; base: ObjectBase } {
@@ -548,13 +569,25 @@ function signedDelta(raw: number, divisor: number): number {
     return raw & 0x8000 ? -magnitude : magnitude;
 }
 
+/**
+ * Reads the object base: its fixed data holds a format version, the UUID, the modification time and
+ * the bounds, upright. Its flexible data starts with the rotation around the middle of the bounds,
+ * in degrees, when field 0 is set; the points of a stroke are stored turned already. Field 18 is
+ * set on an object placed on the page, and not on an object in a line of the text.
+ */
 function parseObjectBase(frame: Frame): ObjectBase {
     const fixed = new Reader(frame.fixed);
     fixed.u32();
     fixed.skip(fixed.u16()); // UUID, in UTF-8
     fixed.i64();
     const bounds = { left: fixed.f64(), top: fixed.f64(), right: fixed.f64(), bottom: fixed.f64() };
-    return { visible: frame.properties.has(3), bounds };
+    const degrees = frame.fields.has(0) ? new Reader(frame.flexible).f32() : 0;
+    return {
+        visible: frame.properties.has(3),
+        bounds,
+        rotation: Number.isFinite(degrees) ? degrees % 360 : 0,
+        placedFreely: frame.fields.has(18)
+    };
 }
 
 function parseTextCommon(outer: Reader): RichText {
@@ -675,7 +708,14 @@ function parseImage(reader: Reader): EmbeddedImage | undefined {
     }
     fill.u8(); // fill mode
     const mediaId = fill.i32();
-    return mediaId >= 0 ? { mediaId } : undefined;
+    if (mediaId < 0) {
+        return undefined;
+    }
+    return {
+        mediaId,
+        ...(base.rotation && { rotation: base.rotation }),
+        ...(base.placedFreely && { bounds: base.bounds })
+    };
 }
 
 /**

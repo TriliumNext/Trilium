@@ -68,7 +68,8 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
             saveVoice(note, object, media);
         }
         const imageHtml = (object: EmbeddedObject) => object.image ? saveObject(note, object, media, shrinkImages) : undefined;
-        note.setContent(convertDrawingNote(parsed, pages, title, savePdfs(note, pdfIds, media, title), imageHtml));
+        const imageUrl = (object: EmbeddedObject) => saveImage(note, object, media, shrinkImages);
+        note.setContent(convertDrawingNote(parsed, pages, title, savePdfs(note, pdfIds, media, title), imageHtml, imageUrl));
     } else {
         note.setContent(convertTextNote(parsed, pages, (object) => saveObject(note, object, media, shrinkImages)));
     }
@@ -109,9 +110,9 @@ const DEFAULT_PAGE_COLORS = new Set([ 0xfcfcfc, 0xffffff ]);
  */
 function convertDrawingNote(
     parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>,
-    objectHtml: (object: EmbeddedObject) => string | undefined
+    objectHtml: (object: EmbeddedObject) => string | undefined, imageUrl: (object: EmbeddedObject) => string | undefined
 ): string {
-    const { content, skipped } = convertHandwriting(parsed, pages, pdfUrls, objectHtml);
+    const { content, skipped } = convertHandwriting(parsed, pages, pdfUrls, objectHtml, imageUrl);
     const kinds = Object.entries(skipped).map(([ kind, count ]) => `${count} ${kind}`);
     if (kinds.length) {
         getLog().info(`Imported '${title}' from Samsung Notes without: ${kinds.join(", ")}`);
@@ -238,15 +239,19 @@ function saveObject(note: BNote, object: EmbeddedObject, media: Map<number, Medi
             ? `<figure class="include-note" data-attachment-id="${attachmentId}" data-box-size="compact"></figure>`
             : undefined;
     }
+    const url = saveImage(note, object, media, shrinkImages);
+    return url ? `<figure class="image"><img src="${url}"></figure>` : undefined;
+}
+
+/** Saves an image placed in the text as an attachment of the note and returns its URL. */
+function saveImage(note: BNote, object: EmbeddedObject, media: Map<number, MediaFile>, shrinkImages: boolean): string | undefined {
     const file = object.image && media.get(object.image.mediaId);
     if (!file) {
         return undefined;
     }
     const { attachmentId, title } = imageService.saveImageToAttachment(note.noteId, file.bytes, file.name, shrinkImages);
     /* v8 ignore next -- a new image attachment always has an ID; the type allows none */
-    return attachmentId
-        ? `<figure class="image"><img src="api/attachments/${attachmentId}/image/${encodeURIComponent(title)}"></figure>`
-        : undefined;
+    return attachmentId ? `api/attachments/${attachmentId}/image/${encodeURIComponent(title)}` : undefined;
 }
 
 /** Saves a recording as an audio attachment, titled after its name with the extension of its file. */
