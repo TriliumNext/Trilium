@@ -27,35 +27,62 @@ Many `.sdocx` files can also come in a `.zip` (such as the one Google Drive down
 
 ## Supported features
 
-*   Note titles. An untitled note is named after its file.
-*   Headings, body text, alignment and indentation.
+Most of what a note contains in Samsung Notes is imported, starting with its text:
+
+*   The title of the note. An untitled note is named after its file.
+*   Headings, alignment and indentation.
 *   Bold, italic, underline and strikethrough.
-*   Font colors, highlight colors and font sizes. Sizes are rounded to the sizes the text editor offers.
+*   Font colors, highlight colors and font sizes. Sizes are rounded to one of the sizes the text editor offers.
 *   Bulleted lists, numbered lists and checklists, including nested ones.
 *   Links.
-*   Tables, with their heading row or column, merged cells and cell colors.
-*   Code blocks, as [code blocks](../../../Note%20Types/Text/Developer-specific%20formatting/Code%20blocks.md) with their language. A language that Trilium does not know is detected from the code.
-*   Images placed in the text, as [images](../../../Note%20Types/Text/Images.md) of the note. They can be compressed with the _Compress images_ option of the import.
-*   Voice recordings, as audio attachments of the note played where they were in the text. A recording keeps the name Samsung Notes shows for it.
-*   Drawings made with the drawing tool, as the picture Samsung Notes shows of them, where they were in the text. The picture is an image: the drawing can no longer be edited with its brushes.
-*   Text boxes, as asides on the side of the page they were placed on. Samsung Notes does not store where the lines of the note fall, so Trilium estimates which paragraph a text box was next to; it can land a paragraph or two away, and a text box beside a list goes after the list.
-*   Sticky memos, as asides of their color, beside the paragraph their icon was next to. In a note with handwriting, a sticky memo becomes a text box where its icon was.
-*   The background color of the note, as its [note color](../../Notes/Note%20Icons%20%26%20Colors.md).
-*   Creation and modification dates are preserved.
+*   Tables, including their heading row or column, merged cells and cell colors.
+*   [Code blocks](../../../Note%20Types/Text/Developer-specific%20formatting/Code%20blocks.md), which keep their language. If Trilium does not know the language, it detects one from the code.
+*   The background color of the note, which becomes its [note color](../../Notes/Note%20Icons%20%26%20Colors.md).
+*   The creation and modification dates.
+
+### Images, recordings and drawings
+
+Everything inserted into the text stays at the same place in the imported note:
+
+*   [Images](../../../Note%20Types/Text/Images.md) are stored with the note. To make them smaller, enable the _Compress images_ option of the import.
+*   Voice recordings are attached to the note as audio files and can be played directly from the text. Each recording keeps the name it has in Samsung Notes.
+*   A drawing made with the drawing tool is imported as a picture that looks the same as in Samsung Notes. Since it is now an image, it can no longer be edited with the brushes.
+
+### Text boxes and sticky memos
+
+Text boxes and sticky memos float beside the text in Samsung Notes. In Trilium, both become [asides](../../../Note%20Types/Text/Aside%20blocks.md):
+
+*   A text box is placed on the same side of the page as in Samsung Notes. Its position is an estimate, because Samsung Notes does not store where the lines of the note fall: the text box can end up a paragraph or two away from where it was, and a text box that was beside a list is placed after the list.
+*   A sticky memo keeps its color and is placed beside the paragraph that had its icon.
 
 ## Notes with handwriting
 
-A note with handwriting or drawings on it is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note:
+A note with handwriting or drawings on it is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note.
 
-*   Pen strokes keep their color and width. Strokes of the marker, which Samsung Notes draws translucent, become highlighter strokes.
-*   Each stroke has an even width. Samsung Notes draws the fountain pen thicker or thinner depending on the direction of the stroke, which Trilium does not reproduce.
-*   Shapes that Samsung Notes straightens from a drawing are pen strokes, and are imported like the other strokes.
-*   The typed text becomes text boxes on the canvas, at the place Samsung Notes shows it, and keeps its formatting. Consecutive lines stay in one text box, so a list stays one list. Tables and images placed in the text stay in its text boxes.
+### Strokes
+
+*   Pen strokes keep their color and width.
+*   Marker strokes, which are translucent in Samsung Notes, become highlighter strokes.
+*   Every stroke has an even width. In Samsung Notes, a fountain pen stroke gets thicker or thinner depending on its direction, which Trilium does not reproduce.
+*   A shape that Samsung Notes straightened from a drawing is still made of pen strokes, so it is imported like any other stroke.
+
+### Text and recordings
+
+*   Typed text is placed in text boxes on the canvas, at the same position as in Samsung Notes and with its formatting. Consecutive lines share a text box, so a list remains a single list. Tables and images that were part of the text stay inside its text box.
 *   Text boxes keep their place on the page.
+*   A sticky memo becomes a text box at the position of its icon.
 *   Voice recordings become attachments of the note.
-*   The pages are joined into a single canvas without bounds.
-*   The template of the page becomes the paper of the note: _Lined_ and _Oxford_ become ruled paper, _Grid_ becomes grid paper and _Dot_ becomes dotted paper. Their narrow and wide variants become the same paper, at Trilium's spacing. Any other template becomes blank paper.
-*   A note written on PDF files keeps their pages instead: each page of a PDF becomes a page of the handwriting note, at the size of the PDF page, with the writing on the page it was on. The PDF files are attached to the note. As in Samsung Notes, such a note stays light in a dark theme: _Always light_ is selected under _Paper_.
+
+### Pages and paper
+
+*   The pages are joined into a single infinite canvas.
+*   The template of the page decides the paper of the note: _Lined_ and _Oxford_ become ruled paper, _Grid_ becomes grid paper and _Dot_ becomes dotted paper. The narrow and wide variants of a template give the same paper, at Trilium's spacing. Any other template gives blank paper.
+
+### Notes written on PDF files
+
+A note written on PDF files keeps the pages of the PDF instead of using an infinite canvas. Each page of a PDF becomes a page of the handwriting note, at the same size, with the writing that was on it. The PDF files themselves are attached to the note.
+
+As in Samsung Notes, such a note stays light in a dark theme, since _Always light_ is selected under _Paper_.
 
 ## Limitations
 
