@@ -137,7 +137,7 @@ describe("TextBoxLayer", () => {
         dispatch(document.body, "pointerdown");
         expect(isEditing()).toBe(false);
         expect(inkSurface.editTextBox).not.toHaveBeenCalled();
-        expect(inkSurface.commitBoxEdits).toHaveBeenCalledOnce();
+        expect(inkSurface.commitBoxEdits).toHaveBeenCalledExactlyOnceWith("rnote1");
 
         // With the text tool, a press edits, and a box left empty is removed.
         renderLayer({ noteId: "a", boxes: [ { ...box, html: "" } ], isAdding: true });

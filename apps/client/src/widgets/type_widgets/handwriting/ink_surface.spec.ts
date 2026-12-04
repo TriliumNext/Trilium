@@ -1273,6 +1273,21 @@ describe("ink surface input", () => {
             expect(saved()[0]).toMatchObject({ w: 100 });
         });
 
+        it("records the edit of one box apart from the next box it hands over to", () => {
+            const canUndo = () => onStateChange.mock.lastCall?.[0].canUndo;
+            surface.beginTextBox({ id: "a", order: surface.takeOrder(), x: 0, y: 0, width: 100, html: "<p>a</p>" });
+            // The text tool adds the next box before the edit of the first one ends.
+            surface.beginTextBox({ id: "b", order: surface.takeOrder(), x: 0, y: 50, width: 100, html: "" });
+            surface.commitBoxEdits("a");
+            // Left empty, the next box goes without a step.
+            surface.editTextBox("b", null);
+            surface.commitBoxEdits("b");
+            expect(surface.getTextBoxes().map(({ id }) => id)).toEqual([ "a" ]);
+            surface.undo();
+            expect(surface.getTextBoxes()).toEqual([]);
+            expect(canUndo()).toBe(false);
+        });
+
         it("makes the edits of a text box one step to undo, and leaves none for a box left empty", () => {
             const typed = { id: "t", order: surface.takeOrder(), x: 0, y: 0, width: 100, html: "" };
             const canUndo = () => onStateChange.mock.lastCall?.[0].canUndo;

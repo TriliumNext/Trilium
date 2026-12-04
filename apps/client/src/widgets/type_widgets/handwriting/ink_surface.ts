@@ -1415,9 +1415,12 @@ export default class InkSurface {
         }
     }
 
-    /** Pushes `entry` on the history to undo, after the edits of boxes before it. */
-    private pushHistory(entry: HistoryEntry) {
-        this.commitBoxEdits();
+    /**
+     * Pushes `entry` on the history to undo, after the edits of boxes before it unless
+     * `commitsBoxEdits` is false, as for the step of those edits themselves.
+     */
+    private pushHistory(entry: HistoryEntry, commitsBoxEdits = true) {
+        if (commitsBoxEdits) this.commitBoxEdits();
         this.undoStack.push(entry);
         this.redoStack = [];
         this.reportState();
@@ -1682,20 +1685,24 @@ export default class InkSurface {
 
     /**
      * Makes the edits of boxes since the last call one step to undo, as when the text of a box is
-     * no longer edited. A box that the edits added and then removed leaves no step.
+     * no longer edited, or with `textBoxId`, the edits of that text box alone, leaving those of the
+     * next box the text tool already added to its own step. A box that the edits added and then
+     * removed leaves no step.
      */
-    commitBoxEdits() {
-        if (!this.boxEdits.size) return;
+    commitBoxEdits(textBoxId?: string) {
         const addedBoxes: InkBox[] = [];
         const removedBoxes: InkBox[] = [];
         for (const [ key, before ] of this.boxEdits) {
+            if (textBoxId !== undefined && key !== `text:${textBoxId}`) continue;
+            this.boxEdits.delete(key);
             const after = [ ...this.texts, ...this.notes ].find((box) => getBoxKey(box) === key);
             if (after === before) continue;
             if (before) removedBoxes.push(before);
             if (after) addedBoxes.push(after);
         }
-        this.boxEdits.clear();
-        if (addedBoxes.length || removedBoxes.length) this.pushHistory({ added: [], removed: [], addedBoxes, removedBoxes });
+        if (addedBoxes.length || removedBoxes.length) {
+            this.pushHistory({ added: [], removed: [], addedBoxes, removedBoxes }, false);
+        }
     }
 
     /**

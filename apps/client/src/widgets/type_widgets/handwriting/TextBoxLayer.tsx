@@ -181,7 +181,7 @@ export default function TextBoxLayer({
                     onEdit={() => edit(box.id)}
                     onEditEnd={ifShown((isEmpty: boolean) => {
                         if (isEmpty) surface.editTextBox(box.id, null);
-                        surface.commitBoxEdits();
+                        surface.commitBoxEdits(box.id);
                     })}
                 />
             ))}
