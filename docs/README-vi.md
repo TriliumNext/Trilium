@@ -353,6 +353,9 @@ liệu](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/
         OneNote, Google Keep, Evernote.
     *   [Font Awesome](https://fontawesome.com/) cho Notion, Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) cho Anytype.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  Các biểu tượng nhà cung cấp LLM có nguồn gốc từ [Lobe
    Icons](https://lobehub.com/icons).
 
