@@ -365,6 +365,9 @@ collegamenti presenti nella precedente sezione "Discuti con noi".
         OneNote, Google Keep, Evernote.
     *   [Font Awesome](https://fontawesome.com/) per Notion, Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) per Anytype.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  Le icone dei fornitori di corsi LLM provengono da [Lobe
    Icons](https://lobehub.com/icons).
 

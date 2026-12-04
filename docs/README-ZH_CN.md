@@ -271,6 +271,9 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
         Icons](https://pictogrammers.com/library/mdi/) 。
     *   适用于 Notion 和 Obsidian 的 [Font Awesome](https://fontawesome.com/)。
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) 适用于 Anytype。
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  LLM 提供商的图标来自 [Lobe Icons](https://lobehub.com/icons)。
 
 Trilium 的诞生离不开其背后的技术支持：

@@ -355,6 +355,9 @@ bağlantılardan bize ulaşmaktan çekinmeyin.
         Icons](https://pictogrammers.com/library/mdi/).
     *   Notion, Obsidian için [Font Awesome](https://fontawesome.com/).
     *   Anytype için [SVGicons.com](https://svgicons.com/icon/187676/anytype).
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  LLM sağlayıcı simgeleri [Lobe Icons](https://lobehub.com/icons) kaynaklıdır.
 
 Trilium, arkasındaki teknolojiler olmadan mümkün olmazdı:
