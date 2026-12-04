@@ -17,8 +17,9 @@ traducción](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://h
 [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) |
 [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md)
 | [Italian](./README-it.md) | [Japanese](./README-ja.md) |
-[Korean](./README-ko.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md)
-| [Russian](./README-ru.md) | [Spanish](./README-es.md) |
+[Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md)
+| [Romanian](./README-ro.md) | [Russian](./README-ru.md) |
+[Spanish](./README-es.md) | [Turkish](./README-tr.md) |
 [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md)
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
