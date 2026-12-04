@@ -1,12 +1,14 @@
+import type { EventLabelName } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+
 import FNote from "../../../entities/fnote";
 import { useNoteLabel, useNoteLabelByName } from "../../react/hooks/note";
-import { drawnEventLabels, EventLabelName } from "./utils";
+import { drawnEventLabels } from "./utils";
 
 /**
  * Reads and writes one of the labels the calendar draws an event by, honouring the note's own
  * renaming of it: with `#calendar:startDate=myStartDate`, the value is `#myStartDate`'s — falling
  * back to the stock `#startDate` where the renamed label holds nothing, exactly as the event
- * builder falls back (see getCustomisableLabel) — and an edit writes the renamed label, as a drag
+ * builder falls back (see readEventLabels()) — and an edit writes the renamed label, as a drag
  * on the grid does (see changeEvent in api.ts). Clearing clears the stock label too: a stale value
  * left there would come back through the builder's fallback the moment the renamed one went.
  */

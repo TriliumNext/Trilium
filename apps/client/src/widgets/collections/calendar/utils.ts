@@ -1,5 +1,17 @@
+import {
+    EVENT_LABELS,
+    type EventLabelReaders
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    createLabelReader,
+    createWalkPass,
+    walkAttributes,
+    type WalkNote,
+    type WalkPass
+} from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { CalendarApi, DateSelectInfo, EventApi } from "fullcalendar";
 
+import type FAttribute from "../../../entities/fattribute";
 import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
@@ -136,12 +148,6 @@ export function updateEventTitles(calendar: CalendarApi, noteIds: Set<string>) {
     }
 }
 
-/** The labels the calendar draws an event by, each of which a note may rename for itself via the
- *  matching `#calendar:` label (see {@link getCustomisableLabel}). */
-export type EventLabelName = "startDate" | "endDate" | "startTime" | "endTime" | "recurrence";
-
-export const EVENT_LABELS: EventLabelName[] = [ "startDate", "endDate", "startTime", "endTime", "recurrence" ];
-
 /**
  * The label names the calendar draws events by: the stock ones, and the custom names `note` sets
  * through `#calendar:startDate` and its siblings.
@@ -154,25 +160,42 @@ export function drawnEventLabels(note: FNote): string[] {
 }
 
 /**
- * Allows the user to customize the attribute from which to obtain a particular value. For example, if `customLabelNameAttribute` is `calendar:startDate`
- * and `defaultLabelName` is `startDate` and the note at hand has `#calendar:startDate=myStartDate #myStartDate=2025-02-26` then the value returned will
- * be `2025-02-26`. If there is no custom attribute value, then the value of the default attribute is returned instead (e.g. `#startDate`).
+ * The readers of the date labels of a note, in the order that the reminder service reads them
+ * (`walkAttributes()` of commons). For a note that the walk does not read, they read Froca.
  *
- * @param note the note from which to read the values.
- * @param defaultLabelName the name of the label in case a custom value is not found.
- * @param customLabelNameAttribute the name of the label to look for a custom value.
- * @returns the value of either the custom label or the default label.
+ * @param pass shared by the notes of one build of the events, so that each note is read once.
  */
-export function getCustomisableLabel(note: FNote, defaultLabelName: string, customLabelNameAttribute: string) {
-    const customAttributeName = note.getLabelValue(customLabelNameAttribute);
-    if (customAttributeName) {
-        const customValue = note.getLabelValue(customAttributeName);
-        if (customValue) {
-            return customValue;
-        }
+export function getEventLabelReaders(
+    note: FNote, pass: WalkPass<FAttribute> = createWalkPass()
+): EventLabelReaders {
+    const attributes = walkAttributes(toWalkNote(note), pass);
+    if (!attributes) {
+        return {
+            read: (name) => note.getLabelValue(name),
+            readInherited: (name) => note.getAttributes("label", name)
+                .find((label) => label.noteId !== note.noteId)?.value ?? null
+        };
     }
 
-    return note.getLabelValue(defaultLabelName);
+    const inherited = attributes.filter((attribute) => attribute.noteId !== note.noteId);
+    return { read: createLabelReader(attributes), readInherited: createLabelReader(inherited) };
+}
+
+/** A note of Froca as the walk reads it. A search note is no parent. */
+export function toWalkNote(note: FNote): WalkNote<FAttribute> {
+    return {
+        noteId: note.noteId,
+        getOwnedAttributes: () => note.getOwnedAttributes(),
+        getParents: () => note.getParentNotes()
+            .filter((parent) => parent.type !== "search")
+            .map((parent) => ({
+                branchId: note.parentToBranch[parent.noteId], note: toWalkNote(parent)
+            })),
+        getTarget: (noteId) => {
+            const target = froca.notes[noteId];
+            return target ? toWalkNote(target) : null;
+        }
+    };
 }
 
 // Bounds for a FullCalendar slot duration / label interval, in seconds.

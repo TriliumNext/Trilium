@@ -1,0 +1,203 @@
+import { describe, expect, it } from "vitest";
+
+import type { EventDates } from "./event_dates.js";
+import {
+    parseReminderShorthand,
+    replaceShorthandDates,
+    SHORTHAND_MAX_LENGTH,
+    type ShorthandReminder
+} from "./shorthand.js";
+
+describe("parseReminderShorthand", () => {
+    it("reads the examples of the design", () => {
+        expect(read("2026-12-16")).toMatchObject({
+            dates: dates("2026-12-16"), recurrence: null, rule: null, notifyInAdvance: null,
+            snooze: null, anchorId: null, asksForReschedule: false, tracksOngoingProgress: false,
+            description: null
+        });
+        expect(read("2026-12-16 09:00 | Call the dentist")).toMatchObject({
+            dates: dates("2026-12-16", "09:00"), description: "Call the dentist"
+        });
+        expect(read("2026-12-16 09:00 -> 10:30 notifyInAdvance=1d")).toMatchObject({
+            dates: dates("2026-12-16", "09:00", null, "10:30"),
+            notifyInAdvance: { days: 1, minutes: 0 },
+            tokens: [
+                { kind: "start-date", from: 0, to: 10 },
+                { kind: "start-time", from: 11, to: 16 },
+                { kind: "arrow", from: 17, to: 19 },
+                { kind: "end-time", from: 20, to: 25 },
+                { kind: "property", from: 26, to: 44 }
+            ]
+        });
+        expect(read("2026-12-16 09:00 -> 2026-12-18 17:00 trackOngoingProgress")).toMatchObject({
+            dates: dates("2026-12-16", "09:00", "2026-12-18", "17:00"), tracksOngoingProgress: true
+        });
+        expect(read("2026-01-05 08:45 RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR snooze=10m | Stand-up"))
+            .toMatchObject({
+                dates: dates("2026-01-05", "08:45"),
+                recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
+                rule: { frequency: "WEEKLY", interval: 1, weekdays: [ "MO", "WE", "FR" ] },
+                snooze: { days: 0, minutes: 10 },
+                description: "Stand-up"
+            });
+        expect(read("2026-12-16T09:00 notifyInAdvance=14d anchorId=838489393 | A sample reminder"))
+            .toMatchObject({
+                dates: dates("2026-12-16", "09:00"),
+                notifyInAdvance: { days: 14, minutes: 0 },
+                anchorId: "838489393",
+                description: "A sample reminder",
+                tokens: [
+                    { kind: "start-date", from: 0, to: 16 },
+                    { kind: "property", from: 17, to: 36 },
+                    { kind: "property", from: 37, to: 55 }
+                ]
+            });
+    });
+
+    it("takes both arrows, items in any order and names in any case", () => {
+        expect(read("2026-12-16 09:00 → 10:30").dates)
+            .toEqual(dates("2026-12-16", "09:00", null, "10:30"));
+        expect(read("2026-12-16 SNOOZE=5m askforreschedule NotifyInAdvance=2h")).toMatchObject({
+            snooze: { days: 0, minutes: 5 },
+            asksForReschedule: true,
+            notifyInAdvance: { days: 0, minutes: 120 }
+        });
+    });
+
+    it("keeps and ignores unknown properties and flags, the state words among them", () => {
+        const reminder = read("2026-12-16\tcolor=red urgent snoozed status=x =bare | Note");
+        expect(reminder).toMatchObject({ dates: dates("2026-12-16"), description: "Note",
+            asksForReschedule: false, tracksOngoingProgress: false });
+        expect(reminder.tokens.map((token) => token.kind)).toEqual(
+            [ "start-date", "property", "flag", "flag", "property", "property" ]);
+
+        // Spaces split the tokens of a shorthand, so a duration has none.
+        const spaced = read("2026-12-16 notifyInAdvance=24h 30m");
+        expect(spaced.notifyInAdvance).toEqual({ days: 0, minutes: 1440 });
+        expect(spaced.tokens[2]).toEqual({ kind: "flag", from: 31, to: 34 });
+    });
+
+    it.each([
+        [ "a value too long", `2026-12-16 | ${"x".repeat(988)}`, "too-long", SHORTHAND_MAX_LENGTH ],
+        [ "an empty value", "", "no-start", 0 ],
+        [ "a description alone", "  | Call", "no-start", 0 ],
+        [ "a word before the date", "next 2026-12-16", "no-start", 0 ],
+        [ "a start date that does not exist", "2026-02-30", "invalid-date", 0 ],
+        [ "an end date that does not exist", "2026-12-16 -> 2026-02-30", "invalid-date", 14 ],
+        [ "a start time out of the day", "2026-12-16 25:00", "invalid-time", 11 ],
+        [ "a joined start time out of the day", "2026-12-16T25:00", "invalid-time", 0 ],
+        [ "an end time out of the hour", "2026-12-16 -> 2026-12-17 10:61", "invalid-time", 25 ],
+        [ "an arrow at the end", "2026-12-16 ->", "invalid-end", 13 ],
+        [ "an arrow before the description", "2026-12-16 -> | Call", "invalid-end", 14 ],
+        [ "a word after the arrow", "2026-12-16 -> soon", "invalid-end", 14 ],
+        [ "a timed end before the start", "2026-12-16 09:00 -> 2026-12-15 08:00",
+            "end-before-start", 20 ],
+        [ "a whole day ending before it", "2026-12-16 -> 2026-12-14", "end-before-start", 14 ],
+        [ "a time among the items", "2026-12-16 snooze=5m 10:00", "misplaced", 21 ],
+        [ "an arrow among the items", "2026-12-16 snooze=5m -> 10:00", "misplaced", 21 ],
+        [ "a second start time", "2026-12-16T09:00 10:00", "misplaced", 17 ],
+        [ "a second date", "2026-12-16 09:00 2026-12-17", "misplaced", 17 ],
+        [ "a property given twice", "2026-12-16 snooze=5m Snooze=10m", "duplicate", 21 ],
+        [ "a flag given twice", "2026-12-16 askForReschedule ASKFORRESCHEDULE", "duplicate", 28 ],
+        [ "a lead time that is no duration", "2026-12-16 notifyInAdvance=1x",
+            "invalid-duration", 11 ],
+        [ "a snooze of no time", "2026-12-16 snooze=0m", "invalid-duration", 11 ],
+        [ "an anchor with another character", "2026-12-16 anchorId=bad!", "invalid-anchor", 11 ],
+        [ "an anchor too long", `2026-12-16 anchorId=${"a".repeat(33)}`, "invalid-anchor", 11 ],
+        [ "a second rule", "2026-12-16 RRULE:FREQ=DAILY RRULE:FREQ=WEEKLY",
+            "unsupported-rule", 28 ],
+        [ "a rule line of another name", "2026-12-16 EXDATE:20261224", "unsupported-rule", 11 ],
+        [ "a rule beyond the editor's", "2026-12-16 RRULE:FREQ=MONTHLY;BYMONTHDAY=15",
+            "unsupported-rule", 11 ]
+    ])("gives the position of %s", (_case, value, code, position) => {
+        expect(parseReminderShorthand(value)).toEqual({ fault: code, position });
+    });
+
+    it("takes a value at its limit, and an anchor of 32 characters", () => {
+        const schedule = `2026-12-16 anchorId=${"a".repeat(32)} | `;
+        const longest = schedule + "x".repeat(SHORTHAND_MAX_LENGTH - schedule.length);
+        expect(longest).toHaveLength(SHORTHAND_MAX_LENGTH);
+        expect(read(longest).anchorId).toHaveLength(32);
+    });
+
+    it("never throws, and reads back what its rewrite writes, for generated values", () => {
+        const random = createRandom(20261216);
+        let readCount = 0;
+        for (let index = 0; index < 10_000; index++) {
+            const value = createRandomValue(random);
+            const result = parseReminderShorthand(value);
+            if ("reminder" in result) {
+                readCount++;
+                const { dates: readDates } = result.reminder;
+                const rewritten = replaceShorthandDates(value, result.reminder, readDates);
+                expect(read(rewritten).dates, `${value} -> ${rewritten}`).toEqual(readDates);
+            }
+        }
+        expect(readCount).toBeGreaterThan(500);
+    });
+});
+
+describe("replaceShorthandDates", () => {
+    it("changes the tokens of the dates alone", () => {
+        const value = "2026-12-16 09:00 -> 10:30  mystery=1  notifyInAdvance=1d | Call  me";
+        expect(rewrite(value, dates("2026-12-20", "10:15", null, "11:45")))
+            .toBe("2026-12-20 10:15 -> 11:45  mystery=1  notifyInAdvance=1d | Call  me");
+        expect(rewrite("2026-12-16 09:00 -> 2026-12-18 17:00 trackOngoingProgress",
+            dates("2026-12-20", "09:00", "2026-12-22", "17:00")))
+            .toBe("2026-12-20 09:00 -> 2026-12-22 17:00 trackOngoingProgress");
+    });
+
+    it("keeps a joined start joined, and adds or drops the start time", () => {
+        expect(rewrite("2026-12-16T09:00 snooze=5m", dates("2026-12-20", "10:00")))
+            .toBe("2026-12-20T10:00 snooze=5m");
+        expect(rewrite("2026-12-16T09:00 snooze=5m", dates("2026-12-20")))
+            .toBe("2026-12-20 snooze=5m");
+        expect(rewrite("2026-12-16  snooze=5m", dates("2026-12-20", "08:00")))
+            .toBe("2026-12-20 08:00  snooze=5m");
+        expect(rewrite("2026-12-16 09:00 x", dates("2026-12-20"))).toBe("2026-12-20 x");
+    });
+});
+
+function read(value: string): ShorthandReminder {
+    const result = parseReminderShorthand(value);
+    if (!("reminder" in result)) {
+        throw new Error(`${result.fault} at ${result.position}: ${value}`);
+    }
+    return result.reminder;
+}
+
+function rewrite(value: string, newDates: EventDates) {
+    return replaceShorthandDates(value, read(value), newDates);
+}
+
+function dates(
+    startDate: string, startTime: string | null = null, endDate: string | null = null,
+    endTime: string | null = null
+): EventDates {
+    return { startDate, startTime, endDate, endTime };
+}
+
+/** Values made of the pieces of the grammar and of noise, apart by one or two spaces or none. */
+function createRandomValue(random: () => number) {
+    const pieces = [
+        "2026-12-16", "2026-02-30", "2026-12-16T09:00", "9:00", "09:00", "25:61", "->", "→",
+        "2026-12-18", "17:00", "notifyInAdvance=1d", "snooze=10m", "snooze=0m", "anchorId=a-1",
+        "askForReschedule", "trackOngoingProgress", "RRULE:FREQ=DAILY", "RRULE:FREQ=HOURLY",
+        "EXDATE:20261224", "status=x", "|", "Call", "=", ":", "", "\t", "x".repeat(40)
+    ];
+    const separators = [ " ", "  ", "" ];
+    let value = random() < 0.8 ? "2026-12-16" : "";
+    for (let count = Math.floor(random() * 8); count > 0; count--) {
+        value += separators[Math.floor(random() * separators.length)]
+            + pieces[Math.floor(random() * pieces.length)];
+    }
+    return value;
+}
+
+function createRandom(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+        return state / 2 ** 32;
+    };
+}
