@@ -2,7 +2,7 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CustomPressureItem, InsertMenu, WritingHandMenu } from "./HandwritingToolbar";
+import { CustomPressureItem, InsertMenu, LeftHandedToggle } from "./HandwritingToolbar";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // Renders a submenu as its row followed by its rows, as the menu draws them once it is open.
@@ -67,21 +67,30 @@ describe("InsertMenu", () => {
     });
 });
 
-describe("WritingHandMenu", () => {
+describe("LeftHandedToggle", () => {
     const host = document.createElement("div");
     document.body.append(host);
     afterEach(() => act(() => render(null, host)));
 
-    it("offers both hands, checks the current one and picks the other", () => {
+    it("is a toggle that is on for the left hand and switches to the other hand", async () => {
         const onChange = vi.fn();
-        act(() => render(<WritingHandMenu hand="right" onChange={onChange} />, host));
+        const toggle = (hand: "left" | "right") => {
+            act(() => render(<LeftHandedToggle hand={hand} onChange={onChange} />, host));
+            const row = host.querySelector<HTMLElement>("li.tn-menu-toggle");
+            const input = row?.querySelector<HTMLInputElement>("input[type=checkbox]");
+            if (!row || !input) throw new Error("The toggle is missing.");
+            return { row, input };
+        };
 
-        expect(host.querySelector(".submenu-row")?.textContent).toBe("handwriting.writing_hand");
-        const items = [ ...host.querySelectorAll<HTMLElement>("li.dropdown-item") ];
-        expect(items.map((item) => item.textContent?.trim())).toEqual([ "handwriting.hand_right", "handwriting.hand_left" ]);
-        expect(items.map((item) => !!item.querySelector(".bx-check"))).toEqual([ true, false ]);
+        const right = toggle("right");
+        expect(right.row.textContent?.trim()).toBe("handwriting.left_handed");
+        expect(right.input.checked).toBe(false);
+        await act(async () => right.row.click());
+        expect(onChange).toHaveBeenLastCalledWith("left");
 
-        act(() => items[1].click());
-        expect(onChange).toHaveBeenCalledExactlyOnceWith("left");
+        const left = toggle("left");
+        expect(left.input.checked).toBe(true);
+        await act(async () => left.row.click());
+        expect(onChange).toHaveBeenLastCalledWith("right");
     });
 });

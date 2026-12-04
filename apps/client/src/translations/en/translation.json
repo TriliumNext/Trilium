@@ -4404,9 +4404,6 @@
     "eraser_partial": "Erase parts of strokes",
     "finger_drawing": "Finger drawing",
     "pressure_sensitivity": "Pressure sensitivity",
-    "writing_hand": "Writing hand",
-    "hand_right": "Right",
-    "hand_left": "Left",
     "pressure_off": "Off",
     "pressure_low": "Low",
     "pressure_normal": "Normal",
@@ -4471,7 +4468,8 @@
     "newer_version": "This note was saved by a newer version of Trilium. To edit it, update Trilium on this device.",
     "technical_info_stroke": "Stroke drawing: {{time}} ms",
     "technical_info_strokes": "Strokes: {{count}}",
-    "technical_info_tiles": "Tiles: {{count}}"
+    "technical_info_tiles": "Tiles: {{count}}",
+    "left_handed": "Left-handed"
   },
   "mind-map": {
     "addChild": "Add child",

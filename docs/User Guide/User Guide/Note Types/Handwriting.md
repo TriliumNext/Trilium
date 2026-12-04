@@ -58,7 +58,7 @@ To write with a finger on a touch screen, open the <span class="tn-icon bx bx-do
 
 ### Writing with the left hand
 
-The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select _Left_ under <span class="tn-icon bx bxs-hand-left"></span> _Writing hand_: the rails then move to the right side, so the hand does not cover them. The setting applies to every device.
+The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on <span class="tn-icon bx bxs-hand-left"></span> _Left-handed_: the rails then move to the right side, so the hand does not cover them, and their tooltips open toward the middle of the note. The setting applies to every device.
 
 ## Shapes
 

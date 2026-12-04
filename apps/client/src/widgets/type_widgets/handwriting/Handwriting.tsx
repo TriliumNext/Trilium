@@ -559,16 +559,18 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     color={color}
                     size={size}
                     customColor={inkSettings[inkTool].customColor}
+                    hand={hand}
                     onChange={(changes) => updateInk(changes)}
                 />
             )}
-            {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} onChange={setEraserMode} />}
+            {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} hand={hand} onChange={setEraserMode} />}
             {selectionStyle && (
                 <InkRail
                     tool={selectionStyle.tool}
                     color={selectionStyle.color}
                     size={selectionStyle.size}
                     customColor={inkSettings[selectionStyle.tool].customColor}
+                    hand={hand}
                     onChange={(changes) => restyleSelection(changes, selectionStyle.tool)}
                 />
             )}
