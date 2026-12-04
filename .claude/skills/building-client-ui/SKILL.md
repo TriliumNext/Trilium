@@ -64,6 +64,7 @@ Form controls:
 - `Slider` — range slider with label.
 - `ColorPicker` — preset swatches plus the browser's native `<input type="color">`; value is a CSS color string, `onChange(null)` clears. It is a controlled, flat swatch row: wrap it in a `DropdownPanel` for a popover or use it inline; don't hand-roll a palette. `NoteColorPicker` is the note-bound variant that reads/writes the note's `color` label.
 - `IconPicker` — boxicons picker.
+- `TilePicker` — a grid of tiles, each a preview above a label, picking one value (`tiles`, `value`, `onChange`, `columns`). Use it for a choice the user recognizes by sight, such as the papers of a handwriting note; inside a menu, wrap it in `FormListCustomItem`, and it keeps Up and Down between its rows and hands them to the menu at its edges.
 - `FormGroup` — label + control + hint row for settings panes; `PropertySheet` for a whole sheet of them.
 - `FormFileUpload`, `FileDropZone` — file input and drag-and-drop target.
 

@@ -39,36 +39,6 @@
 }
 
 .handwriting-paper-picker {
-    display: grid;
-    grid-template-columns: repeat(3, 72px);
-    gap: 8px;
-    padding: 4px 10px;
-
-    .handwriting-paper-option {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 4px;
-        padding: 4px;
-        border-radius: 8px;
-        font-size: 0.85em;
-        text-align: center;
-        cursor: pointer;
-
-        &:hover {
-            background-color: var(--hover-item-background-color);
-        }
-
-        &[aria-selected="true"] svg {
-            outline: 2px solid var(--main-link-color, #4d99e6);
-            outline-offset: 1px;
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--input-focus-outline-color);
-        }
-    }
-
     svg {
         width: 64px;
         height: 48px;

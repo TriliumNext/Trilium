@@ -6,13 +6,13 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
-import { handleRightToLeftPlacement } from "../../../services/utils";
 import {
     FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListItem, FormListToggleableItem
 } from "../../react/FormList";
 import FormTextBox from "../../react/FormTextBox";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
+import TilePicker from "../../react/TilePicker";
 import { DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, PAPER_STYLES, type PaperStyle } from "./ink_document";
 import { createPaperLines } from "./ink_paper";
 import type InkSurface from "./ink_surface";
@@ -247,33 +247,20 @@ interface PaperPickerProps {
     onChange(paper: PaperStyle): void;
 }
 
-/**
- * The papers as a row of tiles that show each one, for the paper submenu. The arrows, Home and End
- * move between the tiles, and Enter, Space or a click picks one.
- */
+/** The papers as tiles that show each one, for the paper submenu. */
 export function PaperPicker({ paper, lightPaper, onChange }: PaperPickerProps) {
     return (
-        <div
+        <TilePicker
             className={clsx("handwriting-paper-picker", lightPaper && "light-paper")}
-            role="listbox"
-            aria-label={t("handwriting.paper")}
-            aria-orientation="horizontal"
-            onKeyDown={onPaperPickerKeyDown}
-        >
-            {PAPER_STYLES.map((style) => (
-                <div
-                    key={style}
-                    className="handwriting-paper-option"
-                    role="option"
-                    aria-selected={style === paper}
-                    tabIndex={style === paper ? 0 : -1}
-                    onClick={() => onChange(style)}
-                >
-                    <PaperPreview paper={style} />
-                    <span>{t(`handwriting.paper_${style}`)}</span>
-                </div>
-            ))}
-        </div>
+            label={t("handwriting.paper")}
+            tiles={PAPER_STYLES.map((style) => ({
+                value: style,
+                label: t(`handwriting.paper_${style}`),
+                preview: <PaperPreview paper={style} />
+            }))}
+            value={paper}
+            onChange={onChange}
+        />
     );
 }
 
@@ -294,31 +281,6 @@ function PaperPreview({ paper }: { paper: PaperStyle }) {
 
     const { maxX, maxY } = PAPER_PREVIEW_AREA;
     return <svg ref={svgRef} viewBox={`0 0 ${maxX} ${maxY}`} aria-hidden="true" />;
-}
-
-/** Moves the focus between the tiles of `PaperPicker` without picking, as `ColorPicker` does. */
-function onPaperPickerKeyDown(e: KeyboardEvent) {
-    const options = [ ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[role='option']") ];
-    const index = options.indexOf(e.target as HTMLElement);
-    if (index < 0) return;
-
-    const forward = handleRightToLeftPlacement("right") === "right" ? "ArrowRight" : "ArrowLeft";
-    const backward = forward === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
-    let target: number;
-    switch (e.key) {
-        case forward: target = Math.min(index + 1, options.length - 1); break;
-        case backward: target = Math.max(index - 1, 0); break;
-        case "Home": target = 0; break;
-        case "End": target = options.length - 1; break;
-        case "Enter":
-        case " ":
-            e.preventDefault();
-            options[index]?.click();
-            return;
-        default: return;
-    }
-    e.preventDefault();
-    options[target]?.focus();
 }
 
 /**

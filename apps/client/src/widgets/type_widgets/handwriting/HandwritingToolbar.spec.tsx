@@ -38,26 +38,19 @@ describe("PaperPicker", () => {
     document.body.append(host);
     afterEach(() => act(() => render(null, host)));
 
-    it("shows each paper as a preview, picks on click and moves with the arrows", () => {
+    it("shows each paper as a preview, with the current one selected, and picks on click", () => {
         const onChange = vi.fn();
         act(() => render(<PaperPicker paper="grid" lightPaper={false} onChange={onChange} />, host));
         const options = [ ...host.querySelectorAll<HTMLElement>("[role='option']") ];
-        expect(options).toHaveLength(PAPER_STYLES.length);
         expect(options.map((option) => option.textContent)).toEqual(PAPER_STYLES.map((paper) => `handwriting.paper_${paper}`));
+        expect(options.filter((option) => option.getAttribute("aria-selected") === "true"))
+            .toEqual([ options[PAPER_STYLES.indexOf("grid")] ]);
 
-        // Only the current paper is selected, and it is where the keys enter the picker.
-        const grid = options[PAPER_STYLES.indexOf("grid")];
-        expect(options.filter((option) => option.getAttribute("aria-selected") === "true")).toEqual([ grid ]);
-        expect(options.filter((option) => option.tabIndex === 0)).toEqual([ grid ]);
-
-        // Every paper but the blank one draws its lines or dots.
+        // Every paper but the blank one draws its lines or dots, and the dots are outlined to stay visible.
         const previews = options.map((option) => option.querySelector("svg .handwriting-paper path"));
         expect(previews.map((path) => path !== null)).toEqual(PAPER_STYLES.map((paper) => paper !== "blank"));
-
-        grid.focus();
-        grid.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-        expect(document.activeElement).toBe(options[PAPER_STYLES.indexOf("grid") + 1]);
-        expect(onChange).not.toHaveBeenCalled();
+        expect(previews[PAPER_STYLES.indexOf("dots")]?.getAttribute("stroke-width")).toBe("1.5");
+        expect(previews[PAPER_STYLES.indexOf("grid")]?.getAttribute("stroke-width")).toBe("1");
 
         options[PAPER_STYLES.indexOf("dots")].click();
         expect(onChange).toHaveBeenCalledWith("dots");
