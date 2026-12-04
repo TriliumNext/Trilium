@@ -55,7 +55,7 @@ describe("NoteBoxLayer", () => {
         // The ink that crosses the box is shown on its canvas, over the note.
         const ink = box?.querySelector("canvas.handwriting-note-box-ink");
         expect(ink?.previousElementSibling?.classList.contains("embedded")).toBe(true);
-        expect(inkSurface.setInkOverlay).toHaveBeenLastCalledWith(ink, { minX: 10, minY: 20, maxX: 490, maxY: 340 });
+        expect(inkSurface.setInkOverlay).toHaveBeenLastCalledWith(ink, { x: 10, y: 20, width: 480, height: 320, rotation: undefined });
 
         // A press selects the box, without moving it, which is left to the bar of the selection.
         press(box, "pointerdown");
@@ -83,7 +83,18 @@ describe("NoteBoxLayer", () => {
         inkSurface.removeInkOverlay.mockClear();
         renderLayer([ { ...BOX, x: 110 } ]);
         expect(inkSurface.removeInkOverlay).toHaveBeenCalledWith(ink);
-        expect(inkSurface.setInkOverlay).toHaveBeenLastCalledWith(ink, { minX: 110, minY: 20, maxX: 590, maxY: 340 });
+        expect(inkSurface.setInkOverlay).toHaveBeenLastCalledWith(ink, { x: 110, y: 20, width: 480, height: 320, rotation: undefined });
+        // A turned box is shown turned, and its size follows a drag along its sides.
+        renderLayer([ { ...BOX, rotation: Math.PI / 2 } ], true, "n1");
+        expect(host.querySelector<HTMLElement>(".handwriting-note-box")?.style.transform).toBe("rotate(90deg)");
+        expect(inkSurface.setInkOverlay).toHaveBeenLastCalledWith(ink, expect.objectContaining({ rotation: Math.PI / 2 }));
+        const turnedResize = host.querySelector<HTMLElement>(".handwriting-note-box-resize");
+        if (turnedResize) turnedResize.setPointerCapture = () => {};
+        press(turnedResize, "pointerdown", 0, 0);
+        press(turnedResize, "pointermove", -40, 60);
+        expect(inkSurface.editNoteBox).toHaveBeenLastCalledWith("n1", { width: 510, height: 340 });
+        press(turnedResize, "pointerup", -40, 60);
+
         inkSurface.removeInkOverlay.mockClear();
         renderLayer([]);
         expect(inkSurface.removeInkOverlay).toHaveBeenCalledExactlyOnceWith(ink);

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
     getStrokeSvgPath,
-    getTextBoxBounds, hasObjects, type InkDocument, isPointInImage,
+    getTurnedBounds, hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimLiftOff, trimPrediction
 } from "./ink_document";
@@ -196,7 +196,7 @@ describe("ink document", () => {
         expect(read(0)?.rotation).toBeUndefined();
     });
 
-    it("saves the rotation of a text box around its top left corner, as version 3", () => {
+    it("saves the rotation of a text box or a note box around its top left corner, as version 3", () => {
         const upright = { id: "u", order: 0, x: 0, y: 0, width: 100, html: "<p>a</p>" };
         const turned = { id: "t", order: 1, x: 200, y: 0, width: 100, rotation: -Math.PI / 4, html: "<p>b</p>" };
         expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], texts: [ upright ] })).version).toBe(2);
@@ -208,8 +208,15 @@ describe("ink document", () => {
         expect(second.rotation).toBeCloseTo(-Math.PI / 4);
         expect(second.extra).toBeUndefined();
 
+        // A note box keeps its rotation the same way.
+        const note = { id: "n", order: 2, noteId: "abc", x: 0, y: 0, width: 60, height: 40, rotation: Math.PI };
+        const withNote = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], notes: [ note ] }));
+        expect(withNote.version).toBe(3);
+        expect(withNote.objects[0]).toMatchObject({ o: "note", r: 180 });
+        expect(parseInkDocument(JSON.stringify(withNote)).notes?.[0].rotation).toBeCloseTo(Math.PI);
+
         // The bounds go around the corners turned around the top left one, here a quarter turn.
-        const { minX, minY, maxX, maxY } = getTextBoxBounds({ x: 200, y: 0, width: 100, rotation: Math.PI / 2 }, 40);
+        const { minX, minY, maxX, maxY } = getTurnedBounds({ x: 200, y: 0, width: 100, rotation: Math.PI / 2 }, 40);
         expect([ minX, minY, maxX, maxY ].map(Math.round)).toEqual([ 160, 0, 200, 100 ]);
     });
 

@@ -65,7 +65,7 @@
                 pointer-events: auto;
             }
 
-            &.sole-note-box > .handwriting-selection-handle {
+            &.sole-note-box > .handwriting-selection-handle:not([data-handle="rotate"]) {
                 display: none;
             }
         }

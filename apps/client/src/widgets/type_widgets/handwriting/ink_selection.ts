@@ -4,7 +4,7 @@ import { h, render } from "preact";
 import { t } from "../../../services/i18n";
 import BoxBar, { type BoxBarAction } from "./BoxBar";
 import {
-    type Bounds, boundsIntersect, clampFontSize, createImage, createStroke, getPiecePoints, getTextBoxBounds,
+    type Bounds, boundsIntersect, clampFontSize, createImage, createStroke, getPiecePoints, getTurnedBounds,
     type InkImage, type InkNoteBox, type InkTextBox, normalizeRotation, type Stroke, turnBoxPoint, turnImagePoint
 } from "./ink_document";
 import { getContext } from "./ink_live_stroke";
@@ -102,8 +102,8 @@ interface Drag {
  * bar above it, a handle at each corner and one below it, and the lasso that picks them. A drag
  * inside the box or of the bar moves the selection, a drag of a corner resizes it, keeping its
  * proportions, a drag of the handle below rotates it around its middle, and the buttons of the bar
- * duplicate and delete it. A selection that holds a note box has no handle to rotate it, and a
- * single note box has no corners, as it is resized by a handle of its own.
+ * duplicate and delete it. A single note box has no corners, as it is resized by a handle of its
+ * own.
  *
  * While a drag moves the selection, the tiles leave its strokes and images out and a picture of
  * them follows the pointer, and `onDragTransform()` moves the boxes. `endDrag()` returns the
@@ -117,7 +117,6 @@ export default class SelectionLayer {
     readonly notes = new Set<InkNoteBox>();
     private bounds: Bounds | undefined;
     private box: HTMLElement;
-    private rotateHandle: HTMLElement;
     private barHost = document.createElement("div");
     private lassoElement: SVGSVGElement;
     private lassoPath: SVGPathElement;
@@ -142,11 +141,11 @@ export default class SelectionLayer {
             element.dataset.handle = handle;
             this.box.append(element);
         }
-        this.rotateHandle = document.createElement("div");
-        this.rotateHandle.className = "handwriting-selection-handle";
-        this.rotateHandle.dataset.handle = ROTATE_HANDLE;
-        this.rotateHandle.title = t("handwriting.rotate_selection");
-        this.box.append(this.rotateHandle);
+        const rotateHandle = document.createElement("div");
+        rotateHandle.className = "handwriting-selection-handle";
+        rotateHandle.dataset.handle = ROTATE_HANDLE;
+        rotateHandle.title = t("handwriting.rotate_selection");
+        this.box.append(rotateHandle);
 
         this.lassoElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         this.lassoElement.classList.add("handwriting-lasso");
@@ -439,7 +438,6 @@ export default class SelectionLayer {
         const isSoleNote = !!soleNote && this.notes.size === 1 && !this.strokes.size && !this.images.size
             && !this.texts.size;
         this.box.classList.toggle("sole-note-box", isSoleNote);
-        this.rotateHandle.hidden = this.notes.size > 0;
         this.renderBar(isSoleNote ? soleNote : undefined);
         this.updateBox();
         this.host.onSelectionChange();
@@ -561,7 +559,7 @@ export function isImageInLasso(image: InkImage, lasso: Lasso) {
  * top left corner by its rotation.
  */
 export function isBoxInLasso(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number, lasso: Lasso) {
-    if (!boundsIntersect(getTextBoxBounds(box, height), lasso.bounds)) return false;
+    if (!boundsIntersect(getTurnedBounds(box, height), lasso.bounds)) return false;
     return isRectangleInLasso({ ...box, height }, lasso, (x, y) => turnBoxPoint(box, x, y, 1));
 }
 
@@ -697,10 +695,15 @@ export function transformTextBox(
     };
 }
 
-/** Returns `box` moved and scaled by `transform`, with the same `id`. */
+/** Returns `box` moved, scaled and rotated by `transform` as a text box is, with the same `id`. */
 export function transformNoteBox(box: InkNoteBox, transform: SelectionTransform): InkNoteBox {
     const [ x, y ] = transformPoint(transform, box.x, box.y);
-    return { ...box, x, y, width: box.width * transform.scale, height: box.height * transform.scale };
+    const { rotation: _, ...upright } = box;
+    const rotation = normalizeRotation((box.rotation ?? 0) + transform.rotation);
+    return {
+        ...upright, x, y, width: box.width * transform.scale, height: box.height * transform.scale,
+        ...(rotation !== undefined && { rotation })
+    };
 }
 
 /**

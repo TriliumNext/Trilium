@@ -3,7 +3,7 @@ import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/c
 import { isIOS } from "../../../services/utils";
 import {
     AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId, createStroke,
-    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, getTextBoxBounds, HIGHLIGHTER_ALPHA, type InkDocument,
+    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument,
     type InkImage, type InkLayout, type InkNoteBox, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
     serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
@@ -92,6 +92,9 @@ interface InkSurfaceOptions {
     /** Opens the note that a note box shows, from the bar of the selection. */
     openNote?(noteId: string): void;
 }
+
+/** A part of the paper that a box covers, turned around its top left corner by `rotation`. */
+export type InkOverlayArea = Pick<InkNoteBox, "x" | "y" | "width" | "height" | "rotation">;
 
 /** A text box as it is laid out, in world units. */
 export interface TextBoxLayout {
@@ -228,7 +231,7 @@ export default class InkSurface {
     /** Where `Handwriting` puts the boxes that lie over the paper and under the stroke being drawn. */
     readonly boxHost: HTMLDivElement;
     /** The canvases that show the ink over a part of the paper, with that part. */
-    private inkOverlays = new Map<HTMLCanvasElement, Bounds>();
+    private inkOverlays = new Map<HTMLCanvasElement, InkOverlayArea>();
     /** The note boxes, which `NoteBoxLayer` shows, in drawing order. */
     private notes: InkNoteBox[] = [];
     /** What the loaded document holds that this build does not read, for `serialize()` to write back. */
@@ -1458,8 +1461,8 @@ export default class InkSurface {
         for (const { x, y, width } of this.texts) {
             yield { bounds: { minX: x, minY: y, maxX: x + width, maxY: y } };
         }
-        for (const { x, y, width, height } of this.notes) {
-            yield { bounds: { minX: x, minY: y, maxX: x + width, maxY: y + height } };
+        for (const note of this.notes) {
+            yield { bounds: getTurnedBounds(note, note.height) };
         }
     }
 
@@ -1729,7 +1732,7 @@ export default class InkSurface {
 
     /** The bounds of `box`, a text box as tall as it is laid out and as it is turned. */
     private getBoxBounds(box: InkBox): Bounds {
-        return getTextBoxBounds(isTextBox(box) ? box : { ...box, rotation: undefined }, this.getBoxHeight(box));
+        return getTurnedBounds(box, this.getBoxHeight(box));
     }
 
     private getBoxHeight(box: InkBox) {
@@ -1783,13 +1786,13 @@ export default class InkSurface {
     }
 
     /**
-     * Shows the ink that crosses `bounds` on `canvas`, which lies over that part of the paper, and
-     * keeps it up to date until `removeInkOverlay()`. The tiles hold the paper and the ink as one,
-     * so what lies over the paper covers its ink, which the canvas draws again.
+     * Shows the ink that crosses `area` on `canvas`, which lies over that part of the paper, turned
+     * with it, and keeps it up to date until `removeInkOverlay()`. The tiles hold the paper and the
+     * ink as one, so what lies over the paper covers its ink, which the canvas draws again.
      */
-    setInkOverlay(canvas: HTMLCanvasElement, bounds: Bounds) {
-        this.inkOverlays.set(canvas, bounds);
-        this.paintInkOverlay(canvas, bounds);
+    setInkOverlay(canvas: HTMLCanvasElement, area: InkOverlayArea) {
+        this.inkOverlays.set(canvas, area);
+        this.paintInkOverlay(canvas, area);
     }
 
     removeInkOverlay(canvas: HTMLCanvasElement) {
@@ -1798,14 +1801,13 @@ export default class InkSurface {
 
     /** Draws the ink overlays again: those that cross `changed`, or all of them. */
     private paintInkOverlays(changed?: Bounds) {
-        for (const [ canvas, bounds ] of this.inkOverlays) {
-            if (!changed || boundsIntersect(bounds, changed)) this.paintInkOverlay(canvas, bounds);
+        for (const [ canvas, area ] of this.inkOverlays) {
+            if (!changed || boundsIntersect(getTurnedBounds(area, area.height), changed)) this.paintInkOverlay(canvas, area);
         }
     }
 
-    private paintInkOverlay(canvas: HTMLCanvasElement, bounds: Bounds) {
-        const width = bounds.maxX - bounds.minX;
-        const height = bounds.maxY - bounds.minY;
+    private paintInkOverlay(canvas: HTMLCanvasElement, area: InkOverlayArea) {
+        const { x, y, width, height, rotation } = area;
         const scale = Math.min(this.zoom * this.dpr, MAX_OVERLAY_SIDE / Math.max(width, height));
         const [ pixelWidth, pixelHeight ] = [ Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)) ];
         if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
@@ -1814,8 +1816,10 @@ export default class InkSurface {
         const ctx = getContext(canvas);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-        ctx.setTransform(scale, 0, 0, scale, -bounds.minX * scale, -bounds.minY * scale);
-        for (const stroke of this.index.query(bounds)) {
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        if (rotation) ctx.rotate(-rotation);
+        ctx.translate(-x, -y);
+        for (const stroke of this.index.query(getTurnedBounds(area, height))) {
             if (!this.selection.hides(stroke)) this.fillStroke(ctx, stroke);
         }
     }

@@ -5,7 +5,7 @@ import { adaptInkColor, TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/ha
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, getStrokeSvgPath, getTextBoxBounds, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
+    AUTO_COLOR, type Bounds, getStrokeSvgPath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
     type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource
 } from "./ink_document";
 import type { Picture } from "./ink_images";
@@ -298,7 +298,7 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
     return placed.map(({ box, object, element }) => {
         const height = Math.max(element.offsetHeight, 2 * TEXT_BOX_PADDING.y);
         object.setAttribute("height", String(height));
-        return { bounds: getTextBoxBounds(box, height), element: object };
+        return { bounds: getTurnedBounds(box, height), element: object };
     });
 }
 

@@ -101,20 +101,25 @@ interface NoteBoxProps {
 
 function NoteBox({ box, surface, isInteractive, isSelected, dragTransform }: NoteBoxProps) {
     const inkRef = useRef<HTMLCanvasElement>(null);
-    const { x, y, width, height } = box;
+    const { x, y, width, height, rotation } = box;
     useLayoutEffect(() => {
         const canvas = inkRef.current;
         if (!canvas) return;
-        surface.setInkOverlay(canvas, { minX: x, minY: y, maxX: x + width, maxY: y + height });
+        surface.setInkOverlay(canvas, { x, y, width, height, rotation });
         return () => surface.removeInkOverlay(canvas);
-    }, [ surface, x, y, width, height ]);
+    }, [ surface, x, y, width, height, rotation ]);
 
     const startResize = useDrag<InkNoteBox>(
         () => surface.getView().zoom,
-        (dx, dy, start) => surface.editNoteBox(box.id, {
-            width: Math.max(MIN_WIDTH, start.width + dx),
-            height: Math.max(MIN_HEIGHT, start.height + dy)
-        }),
+        (dx, dy, start) => {
+            // The size grows along the sides of the box as it is turned.
+            const cos = Math.cos(start.rotation ?? 0);
+            const sin = Math.sin(start.rotation ?? 0);
+            surface.editNoteBox(box.id, {
+                width: Math.max(MIN_WIDTH, start.width + dx * cos + dy * sin),
+                height: Math.max(MIN_HEIGHT, start.height - dx * sin + dy * cos)
+            });
+        },
         () => surface.commitBoxEdits()
     );
 

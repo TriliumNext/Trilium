@@ -1097,7 +1097,7 @@ describe("ink surface input", () => {
             expect(hasSelection()).toBe(true);
             expect(selectedBoxId()).toBeUndefined();
             expect(box()?.style).toMatchObject({ left: "100px", top: "100px", width: "180px", height: "40px" });
-            expect(container.querySelector<HTMLElement>('[data-handle="rotate"]')?.hidden).toBe(true);
+            expect(container.querySelector<HTMLElement>('[data-handle="rotate"]')?.hidden).toBe(false);
 
             // The boxes follow a drag, and land in one step to undo.
             pointer("pointerdown", "mouse", 2, 120, 150);
@@ -1159,7 +1159,7 @@ describe("ink surface input", () => {
             ]);
         });
 
-        it("rotates a text box around the middle of the selection, turning it around its top left corner", () => {
+        it("rotates text and note boxes around the middle of the selection, each around its top left corner", () => {
             surface.destroy();
             surface = new InkSurface(container, {
                 onChange, onGesture, onStateChange, loadImage, getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
@@ -1182,6 +1182,22 @@ describe("ink surface input", () => {
             expect(saved.objects).toEqual([ { o: "text", id: "t", x: 170, y: 70, w: 100, r: 90, html: "<p>a</p>" } ]);
             // The selection goes around the box as it is turned.
             expect(box()?.style).toMatchObject({ left: "130px", top: "70px", width: "40px", height: "100px" });
+
+            // A note box turns with a text box, here around the middle of both at 190, 120.
+            const note = { id: "n", order: 1, noteId: "other", x: 220, y: 100, width: 60, height: 40 };
+            surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
+            surface.tool = "select";
+            surface.selectAll();
+            handle?.dispatchEvent(new PointerEvent("pointerdown", {
+                pointerId: 3, pointerType: "mouse", clientX: 190, clientY: 200, button: 0, buttons: 1, bubbles: true
+            }));
+            pointer("pointermove", "mouse", 3, 120, 110);
+            pointer("pointerup", "mouse", 3, 120, 110);
+            expect(JSON.parse(surface.serialize()).objects).toEqual([
+                { o: "text", id: "t", x: 210, y: 30, w: 100, r: 90, html: "<p>a</p>" },
+                { o: "note", id: "n", noteId: "other", x: 210, y: 150, w: 60, h: 40, r: 90 }
+            ]);
+            expect(box()?.style).toMatchObject({ left: "170px", top: "30px", width: "40px", height: "180px" });
         });
 
         it("makes the edits of a text box one step to undo, and leaves none for a box left empty", () => {
@@ -1676,9 +1692,11 @@ describe("ink surface input", () => {
         /** A canvas that counts the strokes filled on it since it was last cleared. */
         function makeOverlay() {
             const canvas = document.createElement("canvas");
-            const drawn = { strokes: 0, clears: 0 };
+            const drawn = { strokes: 0, clears: 0, turns: [] as string[] };
             const ctx = stubContext(canvas, [], [], [], []);
             ctx.fill = () => void drawn.strokes++;
+            ctx.rotate = (angle) => void drawn.turns.push(`rotate ${angle}`);
+            ctx.translate = (x, y) => void drawn.turns.push(`translate ${x} ${y}`);
             ctx.clearRect = () => {
                 drawn.strokes = 0;
                 drawn.clears++;
@@ -1695,9 +1713,16 @@ describe("ink surface input", () => {
             const { minX, minY, maxX, maxY } = strokes()[0].bounds;
             const over = makeOverlay();
             const aside = makeOverlay();
-            surface.setInkOverlay(over.canvas, { minX: minX - 10, minY: minY - 10, maxX: maxX + 190, maxY: maxY + 90 });
-            surface.setInkOverlay(aside.canvas, { minX: maxX + 500, minY, maxX: maxX + 600, maxY: minY + 50 });
+            surface.setInkOverlay(over.canvas, { x: minX - 10, y: minY - 10, width: maxX - minX + 200, height: maxY - minY + 100 });
+            surface.setInkOverlay(aside.canvas, { x: maxX + 500, y: minY, width: 100, height: 50 });
             expect([ over.drawn.strokes, aside.drawn.strokes ]).toEqual([ 1, 0 ]);
+
+            // A turned box shows the ink under it turned back, as the box turns its canvas.
+            const turned = makeOverlay();
+            surface.setInkOverlay(turned.canvas, { x: maxX + 20, y: minY - 10, width: 300, height: 50, rotation: Math.PI / 2 });
+            expect(turned.drawn.strokes).toBe(1);
+            expect(turned.drawn.turns).toEqual([ `rotate ${-Math.PI / 2}`, `translate ${-(maxX + 20)} ${-(minY - 10)}` ]);
+            surface.removeInkOverlay(turned.canvas);
             // As sharp as the paper around it: a pixel of the canvas for each one of the screen.
             const { zoom } = surface.getView();
             expect(over.canvas.width).toBe(Math.round((maxX - minX + 200) * zoom));

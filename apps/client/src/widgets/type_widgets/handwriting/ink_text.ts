@@ -1,6 +1,6 @@
 import { measureTextLines } from "../../../services/text_lines";
 import { isHtmlEmpty } from "../../../services/utils";
-import { type Bounds, getTextBoxBounds, type InkTextBox } from "./ink_document";
+import { type Bounds, getTurnedBounds, type InkTextBox } from "./ink_document";
 import type { TextBoxLayout } from "./ink_surface";
 
 /** A run of the text of a text box, as a canvas draws it: in one font, on one line. */
@@ -65,7 +65,7 @@ export default class TextBoxMeasurer {
                 this.measurements.set(box.id, measurement);
             }
             measured.push({
-                bounds: getTextBoxBounds(box, measurement.height),
+                bounds: getTurnedBounds(box, measurement.height),
                 runs: measurement.runs.map((run) => ({ ...run, x: box.x + run.x, y: box.y + run.y })),
                 x: box.x,
                 y: box.y,
