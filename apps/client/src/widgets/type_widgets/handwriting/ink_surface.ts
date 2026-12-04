@@ -888,11 +888,6 @@ export default class InkSurface {
                 bounds.minY = Math.min(bounds.minY, item.bounds.minY);
                 bounds.maxX = Math.max(bounds.maxX, item.bounds.maxX);
             }
-            for (const text of this.texts) {
-                bounds.minX = Math.min(bounds.minX, text.x);
-                bounds.minY = Math.min(bounds.minY, text.y);
-                bounds.maxX = Math.max(bounds.maxX, text.x + text.width);
-            }
         }
 
         const fitWidth = Math.max(1, width - 2 * FIT_MARGIN) / (bounds.maxX - bounds.minX);
@@ -1478,14 +1473,14 @@ export default class InkSurface {
     }
 
     /**
-     * The strokes, the images and the text boxes, for what needs only their bounds. A text box
-     * counts by its top edge, as the surface does not know how tall its text is.
+     * The strokes, the images and the boxes, for what needs only their bounds. A text box counts
+     * by its top edge as it is turned, as the surface does not know how tall its text is.
      */
     private *getItems(): Iterable<{ bounds: Bounds }> {
         yield* this.strokes;
         yield* this.images.getAll();
-        for (const { x, y, width } of this.texts) {
-            yield { bounds: { minX: x, minY: y, maxX: x + width, maxY: y } };
+        for (const text of this.texts) {
+            yield { bounds: getTurnedBounds(text, 0) };
         }
         for (const note of this.notes) {
             yield { bounds: getTurnedBounds(note, note.height) };

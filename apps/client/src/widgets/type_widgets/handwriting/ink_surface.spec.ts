@@ -405,6 +405,14 @@ describe("ink surface input", () => {
         expect(Math.abs(surface.getCenterView().x - 1504)).toBeLessThanOrEqual(1.5);
         expect(Math.abs(surface.getCenterView().y - 1350)).toBeLessThanOrEqual(1.5);
         expect(surface.getCenterView().zoom).toBeCloseTo(336 / 1008);
+
+        // A box turned half around lies to the left of its corner, from 700 to 1000.
+        surface.load({
+            version: 3, paper: "ruled", layout: "infinite", strokes: [],
+            texts: [ { id: "a", order: 0, html: "<p>a</p>", x: 1000, y: 996, width: 300, rotation: Math.PI } ]
+        });
+        surface.showView("content");
+        expect(Math.abs(surface.getCenterView().x - 850)).toBeLessThanOrEqual(1.5);
     });
 
     it("shows pages up to an empty one after the last ink, and fits their width", () => {
