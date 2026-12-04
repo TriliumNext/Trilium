@@ -1161,7 +1161,15 @@
     "always-show": "始终显示",
     "always-show-title": "无论涉及多少篇笔记，都始终显示这篇笔记的笔记图谱。",
     "note-limit": "笔记数量上限",
-    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。"
+    "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。",
+    "scope": "范围",
+    "scope-linked": "链接的笔记",
+    "scope-linked-description": "链接到「{{title}}」的笔记，或这个标题链接到的笔记。",
+    "scope-subtree": "子树",
+    "scope-subtree-description": "「{{title}}」之下的笔记，以及它们之间的链接。",
+    "depth": "深度",
+    "depth-direct": "直接链接的",
+    "depth-up-to": "最多相隔 {{count}} 层链接"
   },
   "note_paths": {
     "title": "笔记路径",
@@ -3673,7 +3681,8 @@
     "source_description_draft": "未保存的改动，在笔记于别处被改动后保留下来",
     "source_description_fragment": "某段摘录的未保存改动，其块已不存在",
     "fragment_not_restorable": "此版本只包含这篇笔记的部分块，而这些块已不在笔记中。它无法恢复，但可以复制。",
-    "copy_button": "复制"
+    "copy_button": "复制",
+    "diff_too_large": "此版本与当前笔记的差异过大，无法高亮显示变更。"
   },
   "database": {
     "title": "数据库",
@@ -5526,7 +5535,10 @@
     "technical_info_tiles": "图块数：{{count}}",
     "paper_isometric_grid": "等距网格",
     "paper_isometric_dots": "等距点阵",
-    "paper_always_light": "始终浅色"
+    "paper_always_light": "始终浅色",
+    "writing_hand": "书写手",
+    "hand_right": "右手",
+    "hand_left": "左手"
   },
   "technical_info": {
     "title": "技术信息",
@@ -5541,5 +5553,9 @@
   "unsupported_note": {
     "missing-plugin": "这篇笔记由插件创建，而已安装的插件都无法显示它。\n它的 MIME 类型是「{{mime}}」。",
     "unknown-type": "此版本的 Trilium 无法显示类型为「{{type}}」的笔记。"
+  },
+  "note-map": {
+    "button-links": "链接 \n\n「{{title}}」与其他笔记之间的内部链接和关系。三点菜单可设置包含哪些笔记。",
+    "button-hierarchy": "层级 \n\n笔记树中「{{title}}」之下的笔记。"
   }
 }
