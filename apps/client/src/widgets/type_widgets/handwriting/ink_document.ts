@@ -776,7 +776,12 @@ export class StrokeBuilder {
             return;
         }
         this.points.push(next.point);
-        if (this.points.length === 2) this.points[0].vector = next.point.vector;
+        if (this.points.length === 2) {
+            // The first point joins the second across the start that `next()` skips, so it takes the
+            // second's pressure too: the pressure a pen reports as it touches down is only an estimate.
+            this.points[0].vector = next.point.vector;
+            this.points[0].pressure = next.point.pressure;
+        }
         this.runningLength = next.runningLength;
         this.pastStart = this.points.length > 1;
         this.pressure = next.point.pressure;

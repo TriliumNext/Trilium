@@ -34,6 +34,18 @@ function isInsidePolygon(x: number, y: number, polygon: number[][]) {
     return winding !== 0;
 }
 
+/**
+ * Returns raw `points` as perfect-freehand takes them, with the first pressed as hard as the first
+ * point that `StrokeBuilder` keeps after the start it skips, as `StrokeBuilder` presses it.
+ */
+function toFreehandInput(points: number[], size: number) {
+    const raw: number[][] = [];
+    for (let i = 0; i < points.length; i += 3) raw.push(points.slice(i, i + 3));
+    const [ , second ] = buildStrokePoints({ size, simulatePressure: false, points });
+    raw[0] = [ raw[0][0], raw[0][1], second.pressure ];
+    return raw;
+}
+
 /** A wavy line of `count` raw points with a varying pressure, as a pen draws it. */
 function wavyPoints(count: number) {
     const points: number[] = [];
@@ -341,10 +353,7 @@ describe("ink document", () => {
 
     it("outlines a pen stroke as perfect-freehand does, built all at once or point by point", () => {
         const stroke = makeStroke(wavyPoints(300));
-        const raw: number[][] = [];
-        for (let i = 0; i < stroke.points.length; i += 3) {
-            raw.push(stroke.points.slice(i, i + 3));
-        }
+        const raw = toFreehandInput(stroke.points, 4);
         const expected = getStroke(raw, {
             size: 4, thinning: 0.6, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
@@ -362,6 +371,22 @@ describe("ink document", () => {
         expect(builder.points).toHaveLength(before);
         expect(preview).toHaveLength(1);
         expect(preview[0].point).not.toEqual(finished[finished.length - 1].point);
+    });
+
+    it("starts a stroke as wide as the point after the samples its start skips", () => {
+        // An Apple Pencil touches down at a pressure of 0.078 and presses harder from the next sample on.
+        const points = [ 0, 0, 0.078, 0, 1, 0.078 ];
+        for (let i = 1; i <= 20; i++) points.push(i, 1, 0.34);
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 10, simulatePressure: false, order: 0, sensitivity: 80, points
+        });
+        const [ first, second ] = buildStrokePoints(stroke);
+        expect(second.runningLength).toBeGreaterThanOrEqual(10);
+        expect(first.pressure).toBe(second.pressure);
+
+        const builder = new StrokeBuilder(stroke);
+        for (let i = 0; i + 2 < points.length; i += 3) builder.add(points[i], points[i + 1], points[i + 2]);
+        expect(builder.points[0].pressure).toBe(builder.points[1].pressure);
     });
 
     it("outlines a stroke of two points as wide as its pressure", () => {
@@ -398,8 +423,7 @@ describe("ink document", () => {
 
     it("keeps the pressure sensitivity each stroke was drawn with", () => {
         const points = wavyPoints(100);
-        const raw: number[][] = [];
-        for (let i = 0; i < points.length; i += 3) raw.push(points.slice(i, i + 3));
+        const raw = toFreehandInput(points, 4);
         const outlineAt = (thinning: number) => getStroke(raw, {
             size: 4, thinning, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
