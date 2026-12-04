@@ -86,16 +86,19 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
 }
 
 /**
- * The note's color for its `#color` label: the background of its first page that has one. A white
- * or transparent background is the default page, not a color.
+ * The note's color for its `#color` label: the background of its first page that has one. A
+ * transparent background, or one of `DEFAULT_PAGE_COLORS`, is the default page, not a color.
  */
 export function noteColor(pages: Pick<SamsungPage, "backgroundColor">[]): string | undefined {
     const argb = pages.find((page) => page.backgroundColor !== undefined)?.backgroundColor;
-    if (argb === undefined || argb >>> 24 === 0 || (argb & 0xffffff) === 0xffffff) {
+    if (argb === undefined || argb >>> 24 === 0 || DEFAULT_PAGE_COLORS.has(argb & 0xffffff)) {
         return undefined;
     }
     return `#${(argb & 0xffffff).toString(16).padStart(6, "0")}`;
 }
+
+/** The page color of a new note (`base_background_color_white` in the app), and plain white. */
+const DEFAULT_PAGE_COLORS = new Set([ 0xfcfcfc, 0xffffff ]);
 
 /** A note with a stroke, a shape or a line on a page becomes a handwriting note. */
 function convertDrawingNote(parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>): string {

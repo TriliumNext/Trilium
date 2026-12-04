@@ -161,9 +161,11 @@ describe("Samsung Notes importer", () => {
         expect(orderPageIds([ "b", "a" ])).toEqual([ "a", "b" ]);
     });
 
-    it("colors a note after its first page with a background, but not after a white one", () => {
+    it("colors a note after its first page with a background, but not after the default page", () => {
         expect(noteColor([ {}, { backgroundColor: 0xff6491af }, { backgroundColor: 0xff000000 } ])).toBe("#6491af");
         expect(noteColor([ { backgroundColor: 0xffffffff } ])).toBeUndefined();
+        // The page color of a new note, `base_background_color_white` in the app.
+        expect(noteColor([ { backgroundColor: 0xfffcfcfc } ])).toBeUndefined();
         expect(noteColor([ { backgroundColor: 0x006491af } ])).toBeUndefined();
         expect(noteColor([ {} ])).toBeUndefined();
     });
