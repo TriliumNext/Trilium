@@ -301,9 +301,8 @@
             margin-bottom: 0;
         }
 
-        .handwriting-text-editor-host.pending {
-            position: absolute;
-            inset: 4px 8px auto;
+        &.covered,
+        &.handwriting-text-editor-box.pending {
             visibility: hidden;
         }
 

@@ -69,12 +69,16 @@ export default function TextBoxLayer({
     useLayoutEffect(() => showLayerView(layerRef.current, surface.getView()), []);
     // Keyed by the note as well, as two imported notes can hold boxes of the same ID.
     const [ editedKey, setEditedKey ] = useState<string>();
+    /** Whether a box has been edited, after which the layer keeps its one editor. */
+    const [ hasEditor, setHasEditor ] = useState(false);
+    const [ isEditorReady, setEditorReady ] = useState(false);
     const noteIdRef = useRef(noteId);
     noteIdRef.current = noteId;
     const addBoxRef = useRef(addBox);
     addBoxRef.current = addBox;
     const getKey = (id: string) => `${noteId}:${id}`;
     const setEditedId = (id: string | undefined) => setEditedKey(id && getKey(id));
+    const editedBox = editedKey === undefined ? undefined : boxes.find((box) => getKey(box.id) === editedKey);
 
     useEffect(() => {
         if (isInteractive) {
@@ -139,6 +143,7 @@ export default function TextBoxLayer({
     function edit(id: string) {
         surface.clearSelection();
         setEditedId(id);
+        setHasEditor(true);
     }
 
     // An editor that closes as another note opens changes nothing in the note now shown.
@@ -158,13 +163,14 @@ export default function TextBoxLayer({
                     isInteractive={isInteractive}
                     isSelected={selectedBoxId === box.id}
                     isEditing={editedKey === getKey(box.id)}
+                    isCovered={editedKey === getKey(box.id) && isEditorReady}
                     dragTransform={drag?.ids.has(box.id) ? drag.transform : undefined}
                     getZoom={() => surface.getView().zoom}
                     onPress={(e) => {
                         if (isAdding) edit(box.id);
                         else if (isSelecting) surface.pressBox(e, box, true);
                     }}
-                    onEdit={(isEditing) => (isEditing ? edit(box.id) : setEditedId(undefined))}
+                    onEdit={() => edit(box.id)}
                     onChange={ifShown((changes: Partial<InkTextBox>) => surface.editTextBox(box.id, changes))}
                     onEditEnd={ifShown((isEmpty: boolean) => {
                         if (isEmpty) surface.editTextBox(box.id, null);
@@ -172,6 +178,39 @@ export default function TextBoxLayer({
                     })}
                 />
             ))}
+            {hasEditor && (
+                // The one editor of the layer, over the box being edited. It carries the ID of that
+                // box, so `TextBoxMeasurer` measures the text as it is typed.
+                <div
+                    className={clsx(
+                        "handwriting-text-box interactive editing handwriting-text-editor-box",
+                        editedBox?.fontSize !== undefined && "sized", !isEditorReady && "pending"
+                    )}
+                    hidden={!editedBox}
+                    data-box-id={editedBox?.id}
+                    style={editedBox && {
+                        left: `${editedBox.x}px`, top: `${editedBox.y}px`, width: `${editedBox.width}px`,
+                        ...(editedBox.fontSize !== undefined && { fontSize: `${editedBox.fontSize}px` }),
+                        ...getDragStyle(drag?.ids.has(editedBox.id) ? drag.transform : undefined, editedBox)
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Escape" && !e.defaultPrevented && editedBox) {
+                            e.preventDefault();
+                            setEditedId(undefined);
+                        }
+                    }}
+                >
+                    <Suspense fallback={null}>
+                        <TextBoxEditor
+                            edited={editedBox && editedKey ? { key: editedKey, html: editedBox.html } : undefined}
+                            onReady={() => setEditorReady(true)}
+                            onChange={(html) => {
+                                if (editedBox) surface.editTextBox(editedBox.id, { html });
+                            }}
+                        />
+                    </Suspense>
+                </div>
+            )}
         </div>
     );
 }
@@ -184,7 +223,7 @@ export function isInTextBox(target: EventTarget | null) {
 /** Whether `target` is inside a text box being edited or a note box, which handle their own focus. */
 export function isInEditedBox(target: EventTarget | null) {
     return target instanceof Element
-        && !!target.closest(".handwriting-text-box.editing, .handwriting-text-editor-host, .handwriting-note-box");
+        && !!target.closest(".handwriting-text-box.editing, .handwriting-note-box");
 }
 
 /** Moves and scales `layer`, whose content is laid out in world units, to `view`. */
@@ -211,22 +250,23 @@ interface TextBoxProps {
     /** Whether the box is the whole selection, which shows the handle that sets its width. */
     isSelected: boolean;
     isEditing: boolean;
+    /** Whether the editor of the layer lies over the box, which shows its text instead. */
+    isCovered: boolean;
     /** The drag of the selection that the box follows. */
     dragTransform: SelectionTransform | undefined;
     getZoom(): number;
     /** Called for a press that does not open the editor. */
     onPress(e: TargetedPointerEvent<HTMLElement>): void;
-    onEdit(isEditing: boolean): void;
+    /** Called for a second press, which opens the editor. */
+    onEdit(): void;
     onChange(changes: Partial<InkTextBox>): void;
     /** Called once the editor closes, with whether the box was left without text. */
     onEditEnd(isEmpty: boolean): void;
 }
 
 function TextBox({
-    box, isInteractive, isSelected, isEditing, dragTransform, getZoom, onPress, onEdit, onChange, onEditEnd
+    box, isInteractive, isSelected, isEditing, isCovered, dragTransform, getZoom, onPress, onEdit, onChange, onEditEnd
 }: TextBoxProps) {
-    /** Whether the editor shows the text, and so stands in place of the rendered text. */
-    const [ isEditorReady, setEditorReady ] = useState(false);
     const startResize = useDrag(
         getZoom,
         // The width grows along the box as it is turned.
@@ -244,18 +284,14 @@ function TextBox({
     // A box left without text goes away, so that pressing around with the text tool leaves none.
     useEffect(() => {
         if (!isEditing) return;
-        return () => {
-            setEditorReady(false);
-            onEditEndRef.current(isHtmlEmpty(htmlRef.current));
-        };
+        return () => onEditEndRef.current(isHtmlEmpty(htmlRef.current));
     }, [ isEditing ]);
 
     return (
         <div
             className={clsx(
                 "handwriting-text-box",
-                isInteractive && "interactive", isSelected && "selected",
-                isEditing && isEditorReady && "editing",
+                isInteractive && "interactive", isSelected && "selected", isCovered && "covered",
                 box.fontSize !== undefined && "sized"
             )}
             data-box-id={box.id}
@@ -270,28 +306,11 @@ function TextBox({
                 const isDoublePress = !!last && e.timeStamp - last.at < DOUBLE_PRESS_TIME
                     && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= DOUBLE_PRESS_SLOP;
                 lastPressRef.current = isDoublePress ? undefined : { at: e.timeStamp, x: e.clientX, y: e.clientY };
-                if (isDoublePress) onEdit(true);
+                if (isDoublePress) onEdit();
                 else onPress(e);
             }}
-            onKeyDown={(e) => {
-                if (e.key === "Escape" && !e.defaultPrevented && isEditing) {
-                    e.preventDefault();
-                    onEdit(false);
-                }
-            }}
         >
-            {isEditing && (
-                <div className={clsx("handwriting-text-editor-host", !isEditorReady && "pending")}>
-                    <Suspense fallback={null}>
-                        <TextBoxEditor
-                            html={box.html}
-                            onReady={() => setEditorReady(true)}
-                            onChange={(html) => onChange({ html })}
-                        />
-                    </Suspense>
-                </div>
-            )}
-            {!(isEditing && isEditorReady) && <TextPreview html={box.html} />}
+            <TextPreview html={box.html} />
             {isSelected && !isEditing && (
                 <div className="handwriting-text-box-resize" onPointerDown={(e) => startResize(e, box)} />
             )}

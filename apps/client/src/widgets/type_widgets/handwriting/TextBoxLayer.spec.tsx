@@ -7,7 +7,19 @@ import TextBoxLayer, { type BoxDrag } from "./TextBoxLayer";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // `TextBoxLayer` preloads the editor without awaiting it, and CKEditor can finish loading after teardown.
-vi.mock("./TextBoxEditor", () => ({ default: () => null }));
+// The stand-in counts its mounts and shows the box it edits.
+const editorMounts = vi.hoisted(() => ({ count: 0 }));
+vi.mock("./TextBoxEditor", async () => {
+    const { useEffect } = await import("preact/hooks");
+    return {
+        default: ({ edited }: { edited?: { key: string } }) => {
+            useEffect(() => {
+                editorMounts.count++;
+            }, []);
+            return <div className="mock-editor" data-key={edited?.key} />;
+        }
+    };
+});
 // KaTeX checks for standards mode when it loads, and happy-dom has no `document.compatMode`.
 vi.hoisted(() => {
     Object.defineProperty(document, "compatMode", { value: "CSS1Compat", configurable: true });
@@ -99,7 +111,7 @@ describe("TextBoxLayer", () => {
         const box = { id: "rnote1", order: 0, html: "<p>A</p>", x: 0, y: 0, width: 100 };
         renderLayer({ noteId: "a", boxes: [ box ] });
         const element = () => host.querySelector<HTMLElement>(".handwriting-text-box");
-        const isEditing = () => !!element()?.querySelector(".handwriting-text-editor-host");
+        const isEditing = () => !!host.querySelector(".handwriting-text-editor-box:not([hidden])");
 
         dispatch(element(), "pointerdown", { clientX: 10, clientY: 10 });
         expect(inkSurface.pressBox).toHaveBeenCalledExactlyOnceWith(expect.any(PointerEvent), box, true);
@@ -130,6 +142,35 @@ describe("TextBoxLayer", () => {
         expect(element()?.textContent).toContain("B");
         expect(isEditing()).toBe(false);
         expect(inkSurface.commitBoxEdits).not.toHaveBeenCalled();
+    });
+
+    it("moves one editor from box to box instead of creating one for each", () => {
+        const first = { id: "one", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 };
+        const second = { id: "two", order: 1, html: "<p>B</p>", x: 200, y: 40, width: 150, fontSize: 24 };
+        editorMounts.count = 0;
+        renderLayer({ noteId: "a", boxes: [ first, second ], isAdding: true });
+        const boxElement = (id: string) => host.querySelector<HTMLElement>(`.handwriting-text-box[data-box-id="${id}"]:not(.handwriting-text-editor-box)`);
+        const editorBox = () => host.querySelector<HTMLElement>(".handwriting-text-editor-box");
+
+        dispatch(boxElement("one"), "pointerdown");
+        expect(editorBox()?.hidden).toBe(false);
+        expect(editorBox()?.dataset.boxId).toBe("one");
+        expect(editorBox()?.style).toMatchObject({ left: "10px", top: "20px", width: "100px" });
+        expect(host.querySelector(".mock-editor")?.getAttribute("data-key")).toBe("a:one");
+
+        // A press on another box ends the first edit and moves the editor over the second box.
+        dispatch(boxElement("two"), "pointerdown");
+        expect(inkSurface.commitBoxEdits).toHaveBeenCalledOnce();
+        expect(editorBox()?.dataset.boxId).toBe("two");
+        expect(editorBox()?.style).toMatchObject({ left: "200px", top: "40px", width: "150px", fontSize: "24px" });
+        expect(editorBox()?.classList.contains("sized")).toBe(true);
+        expect(host.querySelector(".mock-editor")?.getAttribute("data-key")).toBe("a:two");
+
+        // Once the edit ends, the editor hides and keeps no box.
+        dispatch(document.body, "pointerdown");
+        expect(editorBox()?.hidden).toBe(true);
+        expect(editorBox()?.dataset.boxId).toBeUndefined();
+        expect(editorMounts.count).toBe(1);
     });
 
     it("sets the width of a box that is the whole selection, and shows a box following a drag", () => {
