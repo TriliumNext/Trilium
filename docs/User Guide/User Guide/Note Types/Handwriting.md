@@ -235,7 +235,7 @@ A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into 
 *   The strokes of the _Draw_ tool, the text and the images are kept at their position, on an infinite canvas with blank paper (or grid paper if the canvas showed its grid).
 *   Strokes keep their color, their thickness and the pressure of the pen. Black ink takes the _Text color_, and translucent ink becomes highlighter ink.
 *   Text becomes text boxes, with its color, its font size, its line breaks and its alignment. The font is that of text notes, so lines can be a little longer or shorter than on the canvas. Rotated text is laid out upright.
-*   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image is shown whole, with the part the canvas showed in its place.
+*   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image keeps its crop.
 *   Rectangles, diamonds, ellipses, lines and arrows become images, one for each shape, drawn as on the canvas with their fill, their line style and their hand-drawn look. Like any image they can be selected, moved, resized and deleted, but not edited or erased in part.
 *   The shapes are taken from the preview that the canvas saves a few seconds after each change. Shapes are left out if the canvas has no preview yet, or was changed after its last one; in that case, restore the revision, wait a moment with the canvas open and convert again.
 *   Images, including the shapes, lie under the ink and text boxes over it, whatever their order on the canvas.
