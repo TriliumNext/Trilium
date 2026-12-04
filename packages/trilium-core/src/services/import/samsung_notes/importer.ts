@@ -264,23 +264,24 @@ function saveVoice(note: BNote, object: EmbeddedObject, media: Map<number, Media
     }).attachmentId;
 }
 
-/** The pages in the order `pageIdInfo.dat` lists them. */
 /**
  * Reads the pages in the order of `pageIdInfo.dat`, or of `orderPageIds()` when it is missing or
- * cannot be read. A page that cannot be read becomes a blank page as large as the page before it
- * (or the first readable one), so the pages after it keep their place, and counts as skipped.
+ * cannot be read. A page that is missing or cannot be read becomes a blank page as large as the
+ * page before it (or the first readable one), so the pages after it keep their place, and counts as
+ * skipped.
  */
 function readPages(entries: Map<string, Uint8Array>): SamsungPage[] {
-    const pages = readPageIds(entries).flatMap((pageId) => {
+    const pages = readPageIds(entries).map((pageId) => {
         const pageEntry = entries.get(`${pageId}.page`);
         if (!pageEntry) {
-            return [];
+            getLog().info(`Samsung Notes: skipped page ${pageId}, which is missing`);
+            return undefined;
         }
         try {
-            return [ parsePageFile(pageEntry) ];
+            return parsePageFile(pageEntry);
         } catch (e) {
-            getLog().info(`Samsung Notes: skipped page ${pageId}, which cannot be read: ${e instanceof Error ? e.message : e}`);
-            return [ undefined ];
+            getLog().info(`Samsung Notes: skipped page ${pageId}, which cannot be read: ${e}`);
+            return undefined;
         }
     });
     const firstReadable = pages.find((page) => page !== undefined);

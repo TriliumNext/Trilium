@@ -15,7 +15,7 @@ import { decodeUtf8 } from "../../utils/binary.js";
 import { getZipProvider } from "../../zip_provider.js";
 import importFile, { type ImportOptions } from "../dispatch.js";
 import { convertRichText, convertTextBox } from "./converter.js";
-import { ParagraphType, parseNoteFile, type RichText, SpanType, type TableCell } from "./format.js";
+import { ParagraphType, parseNoteFile, parsePageFile, type RichText, SpanType, type TableCell } from "./format.js";
 import { noteColor, orderPageIds, titleFromFileName } from "./importer.js";
 import { estimateParagraphTops } from "./layout.js";
 
@@ -161,6 +161,24 @@ describe("Samsung Notes importer", () => {
         expect(orderPageIds([ "b", "a" ])).toEqual([ "a", "b" ]);
     });
 
+    it("keeps the place of the pages after a page that is missing or a page list that cannot be read", async () => {
+        const entries = await readZipEntries(path.join(samplesDir, "Samsung Notes handwriting.sdocx"));
+        const files = Object.fromEntries(entries);
+        const pageName = [ ...entries.keys() ].find((name) => name.endsWith(".page")) ?? "";
+        const pageId = pageName.slice(0, -".page".length);
+        const { height } = parsePageFile(files[pageName] ?? new Uint8Array());
+        const firstStrokeY = (note: BNote) => (JSON.parse(decodeUtf8(note.getContent())) as { objects: { o?: string; p?: number[] }[] })
+            .objects.find((object) => !object.o)?.p?.[1] ?? Number.NaN;
+
+        const original = await importBytes("Handwriting.sdocx", await createZip(files));
+        // A page listed before the note's page, whose entry is missing, is a blank page as tall as it.
+        const missing = await importBytes("Handwriting.sdocx", await createZip({ ...files, "pageIdInfo.dat": pageList([ "missing", pageId ]) }));
+        expect(firstStrokeY(missing) - firstStrokeY(original)).toBeCloseTo(height / (1968 / 360) * 10, -1);
+
+        const unreadable = await importBytes("Handwriting.sdocx", await createZip({ ...files, "pageIdInfo.dat": new Uint8Array(3) }));
+        expect([ unreadable.mime, firstStrokeY(unreadable) ]).toEqual([ HANDWRITING_MIME, firstStrokeY(original) ]);
+    });
+
     it("creates no note for a file whose media table cannot be read", async () => {
         const entries = Object.fromEntries(await readZipEntries(path.join(samplesDir, "Samsung Notes table.sdocx")));
         const root = becca.getNoteOrThrow("root");
@@ -270,6 +288,18 @@ describe("Samsung Notes tables", () => {
             + `<tr><td><p>4</p></td></tr></tbody></table></figure><p>after</p>`);
     });
 });
+
+/** A `pageIdInfo.dat` listing `ids`, with empty hashes. */
+function pageList(ids: string[]): Uint8Array {
+    const bytes: number[] = new Array(32).fill(0);
+    bytes.push(ids.length & 0xff, ids.length >> 8);
+    for (const id of ids) {
+        bytes.push(id.length & 0xff, id.length >> 8);
+        for (const char of id) bytes.push(char.charCodeAt(0), 0);
+        bytes.push(...new Array(32).fill(0));
+    }
+    return new Uint8Array(bytes);
+}
 
 async function readZipEntries(file: string): Promise<Map<string, Uint8Array>> {
     const entries = new Map<string, Uint8Array>();
