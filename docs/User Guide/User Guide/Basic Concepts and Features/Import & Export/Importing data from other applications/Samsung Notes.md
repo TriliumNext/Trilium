@@ -40,6 +40,8 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 A note with handwriting or drawings on it is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note:
 
 *   Pen strokes keep their color and width. Strokes of the marker, which Samsung Notes draws translucent, become highlighter strokes.
+*   Each stroke has an even width. Samsung Notes draws the fountain pen thicker or thinner depending on the direction of the stroke, which Trilium does not reproduce.
+*   Shapes that Samsung Notes straightens from a drawing are pen strokes, and are imported like the other strokes.
 *   The typed text becomes text boxes on the canvas, at the place Samsung Notes shows it, and keeps its formatting. Consecutive lines stay in one text box, so a list stays one list.
 *   Text boxes keep their place on the page.
 *   Voice recordings become attachments of the note.
@@ -50,7 +52,7 @@ A note with handwriting or drawings on it is imported as a <a class="reference-l
 
 Currently the following content is not imported:
 
-*   Shapes and lines, such as the ones that Samsung Notes makes from a drawing.
+*   Shapes and lines inserted as objects rather than drawn.
 *   The background and the pattern of the page.
 *   Drawings placed in the text, and attached files.
 *   Images placed on the pages of a note with handwriting.
