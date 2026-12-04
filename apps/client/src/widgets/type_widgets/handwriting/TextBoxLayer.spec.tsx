@@ -68,9 +68,11 @@ describe("TextBoxLayer", () => {
         });
     }
 
-    function press(type: "pointerdown" | "pointerup", pointerId: number, x: number, y: number) {
+    function press(
+        type: "pointerdown" | "pointermove" | "pointerup", pointerId: number, x: number, y: number, pointerType = "pen"
+    ) {
         act(() => {
-            surface.dispatchEvent(new PointerEvent(type, { pointerId, clientX: x, clientY: y, button: 0, bubbles: true }));
+            surface.dispatchEvent(new PointerEvent(type, { pointerId, pointerType, clientX: x, clientY: y, button: 0, bubbles: true }));
         });
     }
 
@@ -85,10 +87,19 @@ describe("TextBoxLayer", () => {
         press("pointerup", 2, 80, 80);
         expect(inkSurface.beginTextBox).not.toHaveBeenCalled();
 
+        // A pen that moves less than the surface needs to pan taps, as it wobbles on the paper, but
+        // not once it went farther, even back to where it was pressed; a finger pans sooner.
         press("pointerdown", 1, 40, 50);
+        press("pointermove", 1, 60, 50);
         press("pointerup", 1, 42, 51);
+        press("pointerdown", 1, 40, 50, "touch");
+        press("pointerup", 1, 52, 50, "touch");
+        expect(inkSurface.beginTextBox).not.toHaveBeenCalled();
+        press("pointerdown", 1, 40, 50);
+        press("pointermove", 1, 50, 58);
+        press("pointerup", 1, 52, 51);
         expect(inkSurface.beginTextBox).toHaveBeenCalledOnce();
-        expect(inkSurface.beginTextBox.mock.lastCall?.[0]).toMatchObject({ x: 42, y: 51, html: "" });
+        expect(inkSurface.beginTextBox.mock.lastCall?.[0]).toMatchObject({ x: 52, y: 51, html: "" });
         expect(inkSurface.clearSelection).toHaveBeenCalled();
     });
 

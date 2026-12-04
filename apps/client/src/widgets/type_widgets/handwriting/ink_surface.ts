@@ -157,6 +157,11 @@ const TWO_FINGER_TAP_TIME = 300;
  * as a tap.
  */
 const TOUCH_SLOP = 10;
+/**
+ * How far a pen or a mouse moves, in CSS pixels, before it pans. A pen moves this far as it taps
+ * and lifts, which with the text tool would pan the view under the box being placed.
+ */
+const PEN_SLOP = 16;
 /** How much the distance between two fingers changes, in CSS pixels, before they zoom. */
 const PINCH_ZOOM_SLOP = 24;
 /** How long after the last event of a pen, hovering or not, a new touch counts as a palm, in ms. */
@@ -308,6 +313,8 @@ export default class InkSurface {
     private pendingPanY = 0;
     private panFrame: number | undefined;
     private pinchDistance = 0;
+    /** Where a pen or a mouse that pans was pressed, until it moves past `PEN_SLOP`. */
+    private panStart: { x: number, y: number } | undefined;
 
     constructor(private container: HTMLElement, private options: InkSurfaceOptions) {
         this.tiles = new TileLayer(container, (ctx, scale, tx, ty, x, y, width, height) =>
@@ -1148,6 +1155,7 @@ export default class InkSurface {
         this.lastY = e.clientY;
         this.panRemainderX = 0;
         this.panRemainderY = 0;
+        this.panStart = mode === "pan" && e.pointerType !== "touch" ? { x: e.clientX, y: e.clientY } : undefined;
         if (mode === "draw" || mode === "erase" || mode === "transform") {
             this.options.onGesture();
             clearInterval(this.gestureTimer);
@@ -1225,7 +1233,7 @@ export default class InkSurface {
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
             else this.selection.moveDrag(x, y, e.shiftKey);
-        } else if (this.mode === "pan" && (!touch || touch.moved)) {
+        } else if (this.mode === "pan" && (!touch || touch.moved) && this.isPastPanSlop(e)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
         }
         this.lastX = e.clientX;
@@ -1299,6 +1307,15 @@ export default class InkSurface {
         } else {
             this.panByClient(-e.deltaX * unit, -e.deltaY * unit);
         }
+    }
+
+    /** Whether a pen or a mouse that pans has moved past `PEN_SLOP`, which a finger tracks itself. */
+    private isPastPanSlop(e: PointerEvent) {
+        const start = this.panStart;
+        if (!start) return true;
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) <= PEN_SLOP) return false;
+        this.panStart = undefined;
+        return true;
     }
 
     private getPinch() {
@@ -1923,6 +1940,14 @@ function getUnmeasuredBounds({ x, y, width, rotation }: InkTextBox): Bounds {
 /** A key of `box` that tells a text box from a note box of the same ID. */
 function getBoxKey(box: InkBox) {
     return `${isTextBox(box) ? "text" : "note"}:${box.id}`;
+}
+
+/**
+ * How far a pointer of `pointerType` moves, in CSS pixels, before it pans: a press that stays
+ * within it is a tap.
+ */
+export function getPanSlop(pointerType: string) {
+    return pointerType === "touch" ? TOUCH_SLOP : PEN_SLOP;
 }
 
 /** Whether the eraser end or the barrel button of the pen of `e` is pressed. */

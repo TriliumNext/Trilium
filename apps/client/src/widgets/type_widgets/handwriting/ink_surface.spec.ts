@@ -117,6 +117,27 @@ describe("ink surface input", () => {
         expect(surface.getView().y).toBe(start.y + 80);
     });
 
+    it("pans with a pen or a mouse only past a few pixels, so that a tap of the text tool keeps the view", async () => {
+        surface.tool = "pan";
+        const start = surface.getView();
+        for (const type of [ "pen", "mouse" ]) {
+            pointer("pointerdown", type, 1, 100);
+            // Farther than a finger moves before it pans, as a pen does as it lifts.
+            pointer("pointermove", type, 1, 110, 58);
+            pointer("pointerup", type, 1, 110, 58);
+            await nextFrame();
+            expect(surface.getView()).toEqual(start);
+        }
+
+        // Past them, the pan follows the pointer from where it was pressed, as a finger does.
+        pointer("pointerdown", "pen", 2, 100);
+        pointer("pointermove", "pen", 2, 120);
+        pointer("pointermove", "pen", 2, 150);
+        pointer("pointerup", "pen", 2, 150);
+        await nextFrame();
+        expect(surface.getView()).toEqual({ ...start, y: start.y + 50 });
+    });
+
     it("pans with a finger past a few pixels, and zooms with two past a larger change", async () => {
         const start = surface.getView();
         pointer("pointerdown", "touch", 1, 100);
@@ -1318,11 +1339,11 @@ describe("ink surface input", () => {
             // A read-only note pans from anywhere.
             surface.readOnly = true;
             pointer("pointerdown", "mouse", 5, 150, 100);
-            pointer("pointermove", "mouse", 5, 160, 100);
-            pointer("pointerup", "mouse", 5, 160, 100);
+            pointer("pointermove", "mouse", 5, 170, 100);
+            pointer("pointerup", "mouse", 5, 170, 100);
             await nextFrame();
             expect(hasSelection()).toBe(false);
-            expect(surface.getView().y).toBe(40);
+            expect(surface.getView().y).toBe(50);
             expect(images()[0]).toMatchObject({ x: 40, y: 70 });
         });
 

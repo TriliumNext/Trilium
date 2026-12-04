@@ -10,14 +10,13 @@ import { RawHtmlBlock } from "../../react/RawHtml";
 import { createObjectId, type InkTextBox, type InkView } from "./ink_document";
 import { getBoxTransformCss, type SelectionTransform } from "./ink_selection";
 import type InkSurface from "./ink_surface";
+import { getPanSlop } from "./ink_surface";
 
 const loadTextBoxEditor = () => import("./TextBoxEditor");
 const TextBoxEditor = lazy(loadTextBoxEditor);
 
 /** The width of a new text box, in world units. */
 export const DEFAULT_TEXT_BOX_WIDTH = 320;
-/** How far a press can move, in CSS pixels, and still be a tap that adds a text box. */
-const TAP_SLOP = 6;
 /** How soon a second press on a box opens its editor, in ms, and how near the first, in CSS pixels. */
 const DOUBLE_PRESS_TIME = 500;
 const DOUBLE_PRESS_SLOP = 10;
@@ -89,30 +88,39 @@ export default function TextBoxLayer({
         setEditedId(undefined);
     }, [ isInteractive ]);
 
-    // A tap adds a box, which leaves drags and pinches to the surface, as the text tool pans it.
+    // A tap adds a box, which leaves drags and pinches to the surface, as the text tool pans it. A
+    // press is a tap as long as it stays within the distance the surface pans past (`getPanSlop()`),
+    // at its farthest, so that a press either pans or adds a box.
     useEffect(() => {
         const surface = surfaceRef.current;
         if (!isAdding || !surface) return;
-        const presses = new Map<number, { x: number, y: number }>();
+        const presses = new Map<number, { x: number, y: number, isTap: boolean }>();
         let isGesture = false;
+        const isWithinSlop = (e: PointerEvent, start: { x: number, y: number }) =>
+            Math.hypot(e.clientX - start.x, e.clientY - start.y) <= getPanSlop(e.pointerType);
         const onDown = (e: PointerEvent) => {
-            presses.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            presses.set(e.pointerId, { x: e.clientX, y: e.clientY, isTap: true });
             if (presses.size > 1) isGesture = true;
         };
+        const onMove = (e: PointerEvent) => {
+            const press = presses.get(e.pointerId);
+            if (press?.isTap && !isWithinSlop(e, press)) press.isTap = false;
+        };
         const onEnd = (e: PointerEvent) => {
-            const start = presses.get(e.pointerId);
+            const press = presses.get(e.pointerId);
             presses.delete(e.pointerId);
-            if (e.type === "pointerup" && start && !isGesture && e.button === 0
-                && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= TAP_SLOP) {
+            if (e.type === "pointerup" && press?.isTap && isWithinSlop(e, press) && !isGesture && e.button === 0) {
                 addBoxRef.current(e.clientX, e.clientY);
             }
             if (!presses.size) isGesture = false;
         };
         surface.addEventListener("pointerdown", onDown);
+        surface.addEventListener("pointermove", onMove);
         surface.addEventListener("pointerup", onEnd);
         surface.addEventListener("pointercancel", onEnd);
         return () => {
             surface.removeEventListener("pointerdown", onDown);
+            surface.removeEventListener("pointermove", onMove);
             surface.removeEventListener("pointerup", onEnd);
             surface.removeEventListener("pointercancel", onEnd);
         };
