@@ -2,7 +2,7 @@ import "./HandwritingToolbar.css";
 
 import clsx from "clsx";
 import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
@@ -10,12 +10,13 @@ import {
     FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem,
     FormListToggleableItem
 } from "../../react/FormList";
-import FormTextBox from "../../react/FormTextBox";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
+import PreviewSlider from "../../react/PreviewSlider";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
 import TilePicker from "../../react/TilePicker";
 import {
-    type Bounds, DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, type InkLayout, PAPER_STYLES, type PaperStyle
+    AUTO_COLOR, type Bounds, createStroke, getStrokeSvgPath, INK_LAYOUTS, type InkLayout, PAPER_STYLES,
+    type PaperStyle
 } from "./ink_document";
 import { createPaperLines } from "./ink_paper";
 import type InkSurface from "./ink_surface";
@@ -46,15 +47,6 @@ interface ToolbarTool {
     /** Whether the key picks the tool with Shift held. */
     shift?: boolean;
 }
-
-/** The pressure sensitivities offered in the toolbar's menu, from none to the most. */
-const PRESSURE_PRESETS = [
-    { name: "off", value: 0 },
-    { name: "low", value: 30 },
-    { name: "normal", value: DEFAULT_PRESSURE_SENSITIVITY },
-    { name: "high", value: 80 },
-    { name: "maximum", value: 100 }
-] as const;
 
 /** Whether the device has a touch screen, the only one on which fingers can draw. */
 const HAS_TOUCH = navigator.maxTouchPoints > 0;
@@ -152,19 +144,9 @@ export default function HandwritingToolbar({
                     )}
                     <FormDropdownDivider />
                     <FormDropdownSubmenu icon="bx bx-tachometer" title={t("handwriting.pressure_sensitivity")}>
-                        {PRESSURE_PRESETS.map(({ name, value }) => (
-                            <FormListItem
-                                key={name}
-                                checkable
-                                checked={sensitivity === value}
-                                trailingText={String(value)}
-                                onClick={() => onSensitivityChange(value)}
-                            >
-                                {t(`handwriting.pressure_${name}`)}
-                            </FormListItem>
-                        ))}
-                        <FormDropdownDivider />
-                        <CustomPressureItem value={sensitivity} onChange={onSensitivityChange} />
+                        <FormListCustomItem>
+                            <PressureSlider value={sensitivity} onChange={onSensitivityChange} />
+                        </FormListCustomItem>
                     </FormDropdownSubmenu>
                     <LeftHandedToggle hand={hand} onChange={onHandChange} />
                     {HAS_TOUCH && (
@@ -231,7 +213,7 @@ function usePdfNames(note: FNote | null | undefined, urls: string[]) {
     return pdfNames;
 }
 
-interface CustomPressureItemProps {
+interface PressureSliderProps {
     value: number;
     onChange(value: number): void;
 }
@@ -336,49 +318,49 @@ function PaperPreview({ paper, area = PAPER_PREVIEW_AREA, sheets }: {
     );
 }
 
-/**
- * The last row of the pressure sensitivity submenu, for a value between the presets: a number from 0
- * to 100 typed into the row, or stepped with Up and Down, which the box keeps from the menu. It is
- * checked while the value is none of the presets. The typed value is held as a draft and saved once
- * the box commits: on leaving it, on Enter or on a step.
- */
-export function CustomPressureItem({ value, onChange }: CustomPressureItemProps) {
-    const [ draft, setDraft ] = useState(String(value));
-    const inputRef = useRef<HTMLInputElement>(null);
-    useEffect(() => setDraft(String(value)), [ value ]);
-
-    function commit(typed: string) {
-        const parsed = parseInt(typed, 10);
-        if (!Number.isFinite(parsed)) {
-            setDraft(String(value));
-            return;
-        }
-        const next = Math.min(100, Math.max(0, parsed));
-        setDraft(String(next));
-        if (next !== value) onChange(next);
-    }
-
+/** The pressure sensitivity as a slider over a sample stroke drawn with it, for its submenu. */
+export function PressureSlider({ value, onChange }: PressureSliderProps) {
     return (
-        <FormListItem
-            checkable
-            checked={!PRESSURE_PRESETS.some((preset) => preset.value === value)}
-            onClick={(e) => {
-                // Enter on the row, from the keyboard, picks it too.
-                e.stopPropagation();
-                inputRef.current?.focus();
-            }}
-        >
-            {t("handwriting.pressure_custom")}
-            <FormTextBox
-                inputRef={inputRef}
-                className="handwriting-pressure-input"
-                type="number"
-                data-menu-keys="ArrowUp ArrowDown"
-                min={0} max={100} step={5}
-                currentValue={draft} onChange={setDraft} onBlur={commit}
-            />
-        </FormListItem>
+        <PreviewSlider
+            className="handwriting-pressure-slider"
+            label={t("handwriting.pressure_sensitivity")}
+            value={value}
+            step={5}
+            onChange={onChange}
+            renderPreview={(sensitivity) => <PressureSample sensitivity={sensitivity} />}
+        />
     );
+}
+
+/** The sample stroke of `PressureSlider`: a wave pressed lightly at its ends and hardest in its middle. */
+const PRESSURE_SAMPLE_POINTS = buildPressureSample();
+const PRESSURE_SAMPLE_SIZE = 4;
+
+function PressureSample({ sensitivity }: { sensitivity: number }) {
+    const d = useMemo(() => getStrokeSvgPath(createStroke({
+        tool: "pen",
+        color: AUTO_COLOR,
+        size: PRESSURE_SAMPLE_SIZE,
+        simulatePressure: false,
+        points: PRESSURE_SAMPLE_POINTS,
+        sensitivity,
+        order: 0
+    })), [ sensitivity ]);
+    return <svg viewBox="0 0 200 40" aria-hidden="true"><path d={d} /></svg>;
+}
+
+function buildPressureSample() {
+    const points: number[] = [];
+    const count = 48;
+    for (let i = 0; i <= count; i++) {
+        const progress = i / count;
+        points.push(
+            10 + 180 * progress,
+            20 + 10 * Math.sin(progress * 2 * Math.PI),
+            0.1 + 0.9 * Math.sin(progress * Math.PI)
+        );
+    }
+    return points;
 }
 
 interface InsertMenuProps {

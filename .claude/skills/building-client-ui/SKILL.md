@@ -62,6 +62,7 @@ Form controls:
 - `FormSelect` — dropdown/combobox taking an object array as data. `FormDropdownList` for a list of items with icons; `FormAutocomplete` / `NoteAutocomplete` for typeahead (the latter searches notes).
 - `FormCheckbox`, `FormToggle`, `FormRadioGroup` / `FormInlineRadioGroup` — boolean and exclusive choices. `SegmentedChoice` is a row of buttons acting as one exclusive choice (use where a dropdown would hide the alternatives).
 - `Slider` — range slider with label.
+- `PreviewSlider` — a `Slider` with a preview of its value above it and the value beside it (`renderPreview(value)`, `formatValue`). The preview follows a drag and `onChange` runs once on release, so an option is written once. Inside a menu, wrap it in `FormListCustomItem`; a click on it leaves the menu open.
 - `ColorPicker` — preset swatches plus the browser's native `<input type="color">`; value is a CSS color string, `onChange(null)` clears. It is a controlled, flat swatch row: wrap it in a `DropdownPanel` for a popover or use it inline; don't hand-roll a palette. `NoteColorPicker` is the note-bound variant that reads/writes the note's `color` label.
 - `IconPicker` — boxicons picker.
 - `TilePicker` — a grid of tiles, each a preview above a label, picking one value (`tiles`, `value`, `onChange`, `columns`). Use it for a choice the user recognizes by sight, such as the papers of a handwriting note; inside a menu, wrap it in `FormListCustomItem`, and it keeps Up and Down between its rows and hands them to the menu at its edges.

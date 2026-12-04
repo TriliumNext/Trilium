@@ -20,24 +20,6 @@
     }
 }
 
-.handwriting-pressure-input.form-control {
-    flex: none;
-    width: 4.5em;
-    margin-inline-start: auto;
-    margin-inline-end: -6px;
-    padding: 0 6px;
-    font-size: inherit;
-    line-height: inherit;
-    text-align: end;
-    appearance: textfield;
-
-    &::-webkit-inner-spin-button,
-    &::-webkit-outer-spin-button {
-        appearance: none;
-        margin: 0;
-    }
-}
-
 .handwriting-paper-picker {
     svg {
         width: 64px;
@@ -83,4 +65,10 @@
             fill: white;
         }
     }
+}
+
+.handwriting-pressure-slider svg {
+    width: 100%;
+    height: 40px;
+    fill: var(--handwriting-ink-color, var(--main-text-color));
 }

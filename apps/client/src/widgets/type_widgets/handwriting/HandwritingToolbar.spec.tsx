@@ -2,7 +2,7 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CustomPressureItem, InsertMenu, LayoutPicker, LeftHandedToggle, PaperPicker } from "./HandwritingToolbar";
+import { InsertMenu, LayoutPicker, LeftHandedToggle, PaperPicker, PressureSlider } from "./HandwritingToolbar";
 import { INK_LAYOUTS, type InkLayout, PAPER_STYLES } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -17,19 +17,33 @@ vi.mock("../../react/FormList", async (importOriginal) => ({
     )
 }));
 
-describe("CustomPressureItem", () => {
+describe("PressureSlider", () => {
     const host = document.createElement("div");
     document.body.append(host);
-    afterEach(() => render(null, host));
+    afterEach(() => act(() => render(null, host)));
 
-    it("puts the focus in its box when the row is picked, as Enter does from the keyboard", () => {
-        render(<CustomPressureItem value={60} onChange={() => {}} />, host);
-        const row = host.querySelector<HTMLElement>(".dropdown-item");
-        const input = host.querySelector<HTMLInputElement>("input");
-        if (!row || !input) throw new Error("expected the row and its box");
+    it("draws a sample stroke whose width follows the sensitivity, and saves the value once let go", () => {
+        const onChange = vi.fn();
+        act(() => render(<PressureSlider value={0} onChange={onChange} />, host));
+        const input = host.querySelector<HTMLInputElement>("input[type='range']");
+        if (!input) throw new Error("expected the slider");
+        expect(input.getAttribute("aria-label")).toBe("handwriting.pressure_sensitivity");
+        const sample = () => host.querySelector("svg path")?.getAttribute("d");
+        const even = sample();
+        expect(even).toBeTruthy();
 
-        row.click();
-        expect(document.activeElement).toBe(input);
+        input.value = "100";
+        act(() => {
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(sample()).toBeTruthy();
+        expect(sample()).not.toBe(even);
+        expect(onChange).not.toHaveBeenCalled();
+
+        act(() => {
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(100);
     });
 });
 
