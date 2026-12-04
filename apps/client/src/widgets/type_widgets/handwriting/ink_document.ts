@@ -1,6 +1,7 @@
 import type { SerializedStroke } from "@triliumnext/commons";
 import {
-    decodePoints, encodePoints, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH
+    decodePoints, encodePoints, HANDWRITING_BASE_VERSION, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP,
+    PAGE_HEIGHT, PAGE_WIDTH, ROTATED_OBJECT_VERSION
 } from "@triliumnext/commons/src/lib/handwriting.js";
 import { getStroke, getStrokeOutlinePoints, type StrokePoint } from "perfect-freehand";
 
@@ -122,11 +123,17 @@ export interface Stroke extends InkObject {
 export interface InkImage extends InkObject {
     /** Where the attachment holding the picture is served from, which matches {@link IMAGE_URL_PATTERN}. */
     url: string;
-    /** The top left corner and the size, in world units. */
+    /** The top left corner and the size, in world units, before the rotation. */
     x: number;
     y: number;
     width: number;
     height: number;
+    /**
+     * The rotation around the middle of the image, in radians clockwise on the screen, between
+     * -π and π. Left out for an upright image.
+     */
+    rotation?: number;
+    /** The bounds of the image as rotated. */
     bounds: Bounds;
 }
 
@@ -153,6 +160,11 @@ export interface InkTextBox extends InkObject {
     width: number;
     /** The font size in world units, or `undefined` for the font size of text notes. */
     fontSize?: number;
+    /**
+     * The rotation around the top left corner, in radians, clockwise on the screen, from -π to π,
+     * or `undefined` for a box upright. The corner keeps its place as the text changes the height.
+     */
+    rotation?: number;
 }
 
 /** A box on the paper that shows another note, as the note is rendered where it is included. */
@@ -164,11 +176,18 @@ export interface InkNoteBox extends InkObject {
     y: number;
     width: number;
     height: number;
+    /** The rotation around the top left corner, as that of a text box. */
+    rotation?: number;
 }
 
 /** The smallest and the largest font size of a text box, in world units. */
 const MIN_FONT_SIZE = 4;
 const MAX_FONT_SIZE = 400;
+
+/** Returns `size` within the font sizes that a text box can have. */
+export function clampFontSize(size: number) {
+    return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size));
+}
 
 export interface InkDocument {
     /**
@@ -229,9 +248,9 @@ const DOCUMENT_FIELDS = new Set<string>([
     "version", "paper", "lightPaper", "layout", "view", "pdfs", "sheets", "objects"
 ] satisfies (keyof SerializedDocument)[]);
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
-const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h" ]);
-const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "html" ]);
-const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h" ]);
+const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r" ]);
+const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "r", "html" ]);
+const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h", "r" ]);
 
 /**
  * The pressure sensitivity of a stroke that saved none: perfect-freehand's `thinning` of 0.6,
@@ -257,14 +276,95 @@ export function createStroke(
     };
 }
 
-/** Returns an image with its bounds, and with a new `id` unless `props` has one. */
-export function createImage(props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height">): InkImage {
+/**
+ * Returns an image with its bounds, and with a new `id` unless `props` has one. Its rotation is
+ * brought between -π and π, and left out when it is none.
+ */
+export function createImage(
+    props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height"> & Pick<InkImage, "rotation">
+): InkImage {
+    const { rotation: givenRotation, ...rest } = props;
+    const rotation = normalizeRotation(givenRotation);
     const { x, y, width, height } = props;
     return {
-        ...props,
+        ...rest,
+        ...(rotation !== undefined && { rotation }),
         id: props.id ?? createObjectId(),
-        bounds: { minX: x, minY: y, maxX: x + width, maxY: y + height }
+        bounds: getTurnedRectangleBounds(props, rotation, x + width / 2, y + height / 2)
     };
+}
+
+/** Returns `rotation`, in radians, from -π to π, or `undefined` for none. */
+export function normalizeRotation(rotation: number | undefined) {
+    const turn = rotation ? Math.atan2(Math.sin(rotation), Math.cos(rotation)) : 0;
+    return Math.abs(turn) < 1e-9 ? undefined : turn;
+}
+
+/** Returns `rotation`, in radians, in degrees to two decimals, or 0 for none. */
+export function toDegrees(rotation: number | undefined) {
+    return rotation ? round(rotation * 180 / Math.PI, 100) : 0;
+}
+
+/**
+ * Returns the point `x, y` turned by `rotation` radians, clockwise on the screen, around
+ * `pivotX, pivotY`. An image turns around its middle, and a text box or a note box around its top
+ * left corner.
+ */
+export function turnPoint(
+    pivotX: number, pivotY: number, rotation: number | undefined, x: number, y: number
+): [ number, number ] {
+    if (!rotation) return [ x, y ];
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const offsetX = x - pivotX;
+    const offsetY = y - pivotY;
+    return [ pivotX + offsetX * cos - offsetY * sin, pivotY + offsetX * sin + offsetY * cos ];
+}
+
+/** The bounds of a rectangle turned by `rotation` around `pivotX, pivotY`, around its four corners. */
+export function getTurnedRectangleBounds(
+    { x, y, width, height }: { x: number, y: number, width: number, height: number },
+    rotation: number | undefined, pivotX: number, pivotY: number
+): Bounds {
+    const corners = [ [ x, y ], [ x + width, y ], [ x, y + height ], [ x + width, y + height ] ]
+        .map(([ cornerX, cornerY ]) => turnPoint(pivotX, pivotY, rotation, cornerX, cornerY));
+    return {
+        minX: Math.min(...corners.map(([ cornerX ]) => cornerX)),
+        minY: Math.min(...corners.map(([ , cornerY ]) => cornerY)),
+        maxX: Math.max(...corners.map(([ cornerX ]) => cornerX)),
+        maxY: Math.max(...corners.map(([ , cornerY ]) => cornerY))
+    };
+}
+
+/** The bounds of a text box or a note box of `height`, turned around its top left corner. */
+export function getTurnedBounds(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number): Bounds {
+    return getTurnedRectangleBounds({ ...box, height }, box.rotation, box.x, box.y);
+}
+
+/** Whether the point `x, y`, in world units, lies on `image` as rotated. */
+export function isPointInImage(image: InkImage, x: number, y: number) {
+    const [ localX, localY ] = turnPoint(
+        image.x + image.width / 2, image.y + image.height / 2, -(image.rotation ?? 0), x, y
+    );
+    return localX >= image.x && localX <= image.x + image.width
+        && localY >= image.y && localY <= image.y + image.height;
+}
+
+/** Calls `draw`, which draws `image` upright on `ctx`, with `ctx` turned by the rotation of the image. */
+export function drawTurned(ctx: CanvasRenderingContext2D, image: InkImage, draw: () => void) {
+    const { x, y, width, height, rotation } = image;
+    if (!rotation) {
+        draw();
+        return;
+    }
+    const middleX = x + width / 2;
+    const middleY = y + height / 2;
+    ctx.save();
+    ctx.translate(middleX, middleY);
+    ctx.rotate(rotation);
+    ctx.translate(-middleX, -middleY);
+    draw();
+    ctx.restore();
 }
 
 /** What `serializeInkDocument()` saves of a note. */
@@ -294,20 +394,24 @@ export function serializeInkDocument({
     for (const stroke of strokes) {
         objects.push({ order: stroke.order, json: serializeStroke(stroke) });
     }
+    let hasRotation = false;
     for (const image of images) {
         objects.push({ order: image.order, json: serializeImage(image) });
+        if (image.rotation) hasRotation = true;
     }
     for (const text of texts) {
         objects.push({ order: text.order, json: serializeTextBox(text) });
+        if (text.rotation) hasRotation = true;
     }
     for (const note of notes) {
         objects.push({ order: note.order, json: serializeNoteBox(note) });
+        if (note.rotation) hasRotation = true;
     }
     objects.sort((a, b) => a.order - b.order);
 
     const pdfs = getPdfUrls(sheets);
     const fields: Record<string, unknown> = {
-        version: HANDWRITING_FORMAT_VERSION,
+        version: hasRotation ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION,
         paper,
         ...(lightPaper && { lightPaper }),
         layout,
@@ -349,27 +453,33 @@ export function serializeStroke(stroke: Stroke): string {
     return stroke.json;
 }
 
-function serializeImage({ id, at, url, x, y, width, height, extra }: InkImage) {
+function serializeImage({ id, at, url, x, y, width, height, rotation, extra }: InkImage) {
+    const degrees = toDegrees(rotation);
     return JSON.stringify({
         o: "image", id, ...(at !== undefined && { at }), url,
         x: round(x, 10), y: round(y, 10), w: round(width, 10), h: round(height, 10),
+        ...(degrees && { r: degrees }),
         ...extra
     });
 }
 
-function serializeTextBox({ id, at, x, y, width, fontSize, html, extra }: InkTextBox) {
+function serializeTextBox({ id, at, x, y, width, fontSize, rotation, html, extra }: InkTextBox) {
+    const degrees = toDegrees(rotation);
     return JSON.stringify({
         o: "text", id, ...(at !== undefined && { at }),
         x: round(x, 10), y: round(y, 10), w: round(width, 10),
-        ...(fontSize !== undefined && { s: round(fontSize, 10) }), html,
+        ...(fontSize !== undefined && { s: round(fontSize, 10) }),
+        ...(degrees && { r: degrees }), html,
         ...extra
     });
 }
 
-function serializeNoteBox({ id, at, noteId, x, y, width, height, extra }: InkNoteBox) {
+function serializeNoteBox({ id, at, noteId, x, y, width, height, rotation, extra }: InkNoteBox) {
+    const degrees = toDegrees(rotation);
     return JSON.stringify({
         o: "note", id, ...(at !== undefined && { at }), noteId,
         x: round(x, 10), y: round(y, 10), w: round(width, 10), h: round(height, 10),
+        ...(degrees && { r: degrees }),
         ...extra
     });
 }
@@ -393,7 +503,7 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         return empty;
     }
     if (!isRecord(raw)) return empty;
-    const version = isFiniteNumber(raw.version) ? raw.version : HANDWRITING_FORMAT_VERSION;
+    const version = isFiniteNumber(raw.version) ? raw.version : HANDWRITING_BASE_VERSION;
     const saved = Array.isArray(raw.objects) ? raw.objects : [];
 
     const strokes: Stroke[] = [];
@@ -525,25 +635,34 @@ function parseStroke({ t, c, w, s, k, g, p }: Record<string, unknown>) {
     };
 }
 
-function parseTextBox({ x, y, w, s, html }: Record<string, unknown>) {
+function parseTextBox({ x, y, w, s, r, html }: Record<string, unknown>) {
     if (typeof html !== "string") return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || w <= 0) return undefined;
-    const fontSize = isFiniteNumber(s) && s > 0 ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, s)) : undefined;
-    return { x, y, width: w, html, ...(fontSize !== undefined && { fontSize }) };
+    const fontSize = isFiniteNumber(s) && s > 0 ? clampFontSize(s) : undefined;
+    const rotation = isFiniteNumber(r) ? normalizeRotation(r * Math.PI / 180) : undefined;
+    return {
+        x, y, width: w, html,
+        ...(fontSize !== undefined && { fontSize }),
+        ...(rotation !== undefined && { rotation })
+    };
 }
 
-function parseNoteBox({ noteId, x, y, w, h }: Record<string, unknown>) {
+function parseNoteBox({ noteId, x, y, w, h, r }: Record<string, unknown>) {
     if (typeof noteId !== "string" || !/^[a-zA-Z0-9_]+$/.test(noteId)) return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h)) return undefined;
     if (w <= 0 || h <= 0) return undefined;
-    return { noteId, x, y, width: w, height: h };
+    const rotation = isFiniteNumber(r) ? normalizeRotation(r * Math.PI / 180) : undefined;
+    return { noteId, x, y, width: w, height: h, ...(rotation !== undefined && { rotation }) };
 }
 
-function parseImage({ url, x, y, w, h }: Record<string, unknown>) {
+function parseImage({ url, x, y, w, h, r }: Record<string, unknown>) {
     if (typeof url !== "string" || !IMAGE_URL_PATTERN.test(url)) return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h)) return undefined;
     if (w <= 0 || h <= 0) return undefined;
-    return { url, x, y, width: w, height: h };
+    return {
+        url, x, y, width: w, height: h,
+        ...(isFiniteNumber(r) && r !== 0 && { rotation: r * Math.PI / 180 })
+    };
 }
 
 function parseView(view: unknown): InkView | undefined {
@@ -671,6 +790,11 @@ const STREAMLINE = 0.35;
 const STREAMLINE_STEP = 0.15 + (1 - STREAMLINE) * 0.85;
 /** How fast a simulated pressure follows the speed, as in perfect-freehand's `getStrokeOutlinePoints()`. */
 const PRESSURE_RATE = 0.275;
+/**
+ * The spacing of the points along each side of an outline, as a fraction of the stroke's size.
+ * A light pressure draws a stroke much thinner than its size, whose curves a wider spacing cuts across.
+ */
+const SMOOTHING = 0.1;
 
 type OutlinedStroke = Pick<Stroke, "tool" | "size" | "simulatePressure" | "points" | "sensitivity">;
 
@@ -698,7 +822,12 @@ export class StrokeBuilder {
             return;
         }
         this.points.push(next.point);
-        if (this.points.length === 2) this.points[0].vector = next.point.vector;
+        if (this.points.length === 2) {
+            // The first point joins the second across the start that `next()` skips, so it takes the
+            // second's pressure too: the pressure a pen reports as it touches down is only an estimate.
+            this.points[0].vector = next.point.vector;
+            this.points[0].pressure = next.point.pressure;
+        }
         this.runningLength = next.runningLength;
         this.pastStart = this.points.length > 1;
         this.pressure = next.point.pressure;
@@ -791,6 +920,31 @@ export function trimPrediction(
         remaining -= step;
     }
     return kept;
+}
+
+/** The most samples `trimLiftOff()` drops from the end of a stroke. */
+const LIFT_OFF_SAMPLES = 3;
+/** How many samples before one `trimLiftOff()` compares its pressure to. */
+const LIFT_OFF_WINDOW = 5;
+
+/**
+ * Returns the raw `x, y, pressure` triples of a finished pen stroke without the samples of the pen
+ * leaving the screen: up to `LIFT_OFF_SAMPLES` at its end, each pressed less than half as hard as
+ * the firmest of the `LIFT_OFF_WINDOW` samples before it. A pen still reports them as it lifts,
+ * turning aside or running on toward the next stroke, and they would end the stroke in a hook or a
+ * ball. A taper that fades steadily keeps its samples above that half.
+ */
+export function trimLiftOff(points: number[]) {
+    let end = points.length / 3;
+    const last = end - LIFT_OFF_SAMPLES;
+    while (end > Math.max(last, LIFT_OFF_WINDOW)) {
+        const index = end - 1;
+        let firmest = 0;
+        for (let i = index - LIFT_OFF_WINDOW; i < index; i++) firmest = Math.max(firmest, points[i * 3 + 2]);
+        if (points[index * 3 + 2] >= firmest / 2) break;
+        end = index;
+    }
+    return end * 3 === points.length ? points : points.slice(0, end * 3);
 }
 
 /** Builds the stroke points of a finished stroke. */
@@ -888,11 +1042,24 @@ function outlineToSvgPath(outline: number[][]) {
     return commands.join("");
 }
 
+/** The scale at which `outlineStrokePoints()` outlines a stroke. */
+const OUTLINE_SCALE = 1000;
+
 /** Returns the outline of a run of a stroke's points, which can be any part of the stroke. */
 export function outlineStrokePoints(
     stroke: Pick<Stroke, "tool" | "size" | "sensitivity">, points: StrokePoint[]
 ): number[][] {
-    return getStrokeOutlinePoints(points, { ...outlineOptions(stroke), simulatePressure: false });
+    // perfect-freehand leaves the last 3 units of a stroke off its sides and draws its end cap alone
+    // around the last point, which puts a ball beside a stroke that curls as it ends. Outlining at
+    // `OUTLINE_SCALE` shrinks those 3 units to nothing; every other length scales with the size.
+    const scaled = points.map((point) => ({
+        ...point,
+        point: [ point.point[0] * OUTLINE_SCALE, point.point[1] * OUTLINE_SCALE ] as [ number, number ],
+        distance: point.distance * OUTLINE_SCALE,
+        runningLength: point.runningLength * OUTLINE_SCALE
+    }));
+    const options = { ...outlineOptions(stroke), size: stroke.size * OUTLINE_SCALE, simulatePressure: false };
+    return getStrokeOutlinePoints(scaled, options).map(([ x, y ]) => [ x / OUTLINE_SCALE, y / OUTLINE_SCALE ]);
 }
 
 /**
@@ -903,6 +1070,16 @@ export function getShortStrokeOutline(stroke: OutlinedStroke): number[][] {
     const input: number[][] = [];
     for (let i = 0; i + 2 < stroke.points.length; i += 3) {
         input.push([ stroke.points[i], stroke.points[i + 1], stroke.points[i + 2] ]);
+    }
+    if (input.length === 2) {
+        // perfect-freehand fills in the points between two points without their pressure, which
+        // outlines them at its default pressure of 0.5, so the points come filled in here.
+        const [ [ ax, ay, ap ], [ bx, by, bp ] ] = input;
+        input.splice(1, 1);
+        for (let i = 1; i <= 4; i++) {
+            const t = i / 4;
+            input.push([ ax + (bx - ax) * t, ay + (by - ay) * t, ap + (bp - ap) * t ]);
+        }
     }
     return getStroke(input, {
         ...outlineOptions(stroke),
@@ -916,7 +1093,7 @@ function outlineOptions(stroke: Pick<Stroke, "tool" | "size" | "sensitivity">) {
     return {
         size: stroke.size,
         thinning: getThinning(stroke),
-        smoothing: 0.5
+        smoothing: SMOOTHING
     };
 }
 

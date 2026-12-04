@@ -69,7 +69,8 @@ A note with handwriting or drawings on it, or with a PDF file in it, is imported
 ### Text and recordings
 
 *   Typed text is placed in text boxes on the canvas, at the same position as in Samsung Notes and with its formatting. Consecutive lines share a text box, so a list remains a single list. Tables and images that were part of the text stay inside its text box.
-*   Text boxes keep their place on the page.
+*   An image moved freely on the page becomes an image of the handwriting note, with its place, size and rotation.
+*   Text boxes keep their place and rotation on the page.
 *   A sticky memo becomes a text box at the position of its icon.
 *   Voice recordings become attachments of the note.
 

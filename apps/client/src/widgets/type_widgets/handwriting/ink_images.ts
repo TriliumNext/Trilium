@@ -1,4 +1,4 @@
-import { type Bounds, boundsIntersect, type InkImage, type Sheet } from "./ink_document";
+import { type Bounds, boundsIntersect, drawTurned, type InkImage, isPointInImage, type Sheet } from "./ink_document";
 
 /** How much of the view a new image fills at most on a canvas without bounds. */
 const VIEW_FILL = 0.8;
@@ -87,24 +87,28 @@ export default class ImageLayer {
         }
     }
 
-    /** Draws `image` on `ctx`, or a rectangle of `placeholderColor` while it has no picture. */
+    /**
+     * Draws `image` on `ctx`, turned by its rotation, or a rectangle of `placeholderColor` while
+     * it has no picture.
+     */
     drawImage(ctx: CanvasRenderingContext2D, image: InkImage, placeholderColor: string) {
         const picture = this.getPicture(image);
-        if (picture) {
-            ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(picture, image.x, image.y, image.width, image.height);
-        } else {
-            ctx.globalAlpha = PLACEHOLDER_ALPHA;
-            ctx.fillStyle = placeholderColor;
-            ctx.fillRect(image.x, image.y, image.width, image.height);
-            ctx.globalAlpha = 1;
-        }
+        drawTurned(ctx, image, () => {
+            if (picture) {
+                ctx.imageSmoothingQuality = "high";
+                ctx.drawImage(picture, image.x, image.y, image.width, image.height);
+            } else {
+                ctx.globalAlpha = PLACEHOLDER_ALPHA;
+                ctx.fillStyle = placeholderColor;
+                ctx.fillRect(image.x, image.y, image.width, image.height);
+                ctx.globalAlpha = 1;
+            }
+        });
     }
 
     /** The topmost image at a point, in world units. */
     hit(x: number, y: number) {
-        return this.getAll().reverse().find(({ bounds }) =>
-            x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
+        return this.getAll().reverse().find((image) => isPointInImage(image, x, y));
     }
 
     private request({ url }: InkImage) {

@@ -1,11 +1,15 @@
 /**
- * The version of the saved content that this build writes. `parseInkDocument()` of the client
- * reads any version up to it, and shows a note of a later version read-only, as it cannot tell
- * what a save would lose. A build that adds to the content keeps this version for a note that
- * older builds still show right, which keep the fields and the objects they do not know, and
- * writes a later one only for a note they would show wrong.
+ * The latest version of the saved content, which this build reads and writes.
+ * `parseInkDocument()` of the client reads any version up to it, and shows a note of a later
+ * version read-only, as it cannot tell what a save would lose. Older builds keep the fields and the
+ * objects they do not know, so a note is saved at the earliest version that shows it right:
+ * `HANDWRITING_BASE_VERSION`, or a later one only for a note that older builds would show wrong.
  */
-export const HANDWRITING_FORMAT_VERSION = 2;
+export const HANDWRITING_FORMAT_VERSION = 3;
+/** The version of a note that holds nothing that a later version added. */
+export const HANDWRITING_BASE_VERSION = 2;
+/** The version of a note with a rotated image or box, which builds before it draw upright. */
+export const ROTATED_OBJECT_VERSION = 3;
 
 /**
  * What every object in the `objects` of a saved handwriting note holds. The objects are in
@@ -53,6 +57,8 @@ export interface SerializedImage {
     y: number;
     w: number;
     h: number;
+    /** The rotation around the middle of the image, in degrees clockwise, left out for none. */
+    r?: number;
 }
 
 /** A text box of a handwriting note, which is saved as an object whose `o` is `"text"`. */
@@ -63,6 +69,8 @@ export interface SerializedTextBox {
     w: number;
     /** The font size, left out for the font size of text notes. */
     s?: number;
+    /** The rotation around the top left corner, in degrees clockwise, left out for none. */
+    r?: number;
     html: string;
 }
 
@@ -73,6 +81,34 @@ export interface SerializedTextBox {
 export const TEXT_BOX_PADDING = { x: 8, y: 4 };
 /** The narrowest text box, in world units. */
 export const MIN_TEXT_BOX_WIDTH = 80;
+
+/**
+ * What an imported element keeps of the linear part of the matrix that places it, given as its two
+ * columns `(a, b)` and `(c, d)`: the rotation of its first axis, in degrees clockwise on the screen
+ * (0 for none); the stretch along each axis; and the stretch across the first axis, which a matrix
+ * with shear makes smaller than the stretch along the second one. A handwriting note shows no shear.
+ */
+export function readImportedTransform(a: number, b: number, c: number, d: number) {
+    const degrees = Math.atan2(b, a) * 180 / Math.PI;
+    const scaleX = Math.hypot(a, b);
+    return {
+        rotation: Math.abs(degrees) < 0.005 ? 0 : degrees,
+        scaleX,
+        scaleY: Math.hypot(c, d),
+        scaleAcross: scaleX && Math.abs(a * d - b * c) / scaleX
+    };
+}
+
+/**
+ * Returns the top left corner of a text box whose text starts at `x, y` and which is turned by
+ * `rotation` degrees around that corner: `TEXT_BOX_PADDING` before the text, along its sides.
+ */
+export function getTextBoxCorner(x: number, y: number, rotation: number) {
+    const cos = Math.cos(rotation * Math.PI / 180);
+    const sin = Math.sin(rotation * Math.PI / 180);
+    const { x: padX, y: padY } = TEXT_BOX_PADDING;
+    return { x: x - (padX * cos - padY * sin), y: y - (padX * sin + padY * cos) };
+}
 
 /**
  * The size of a page (A4 at 96 dpi) and the gap between two pages, in world units. A note laid out
@@ -111,17 +147,24 @@ export interface ImportedHandwriting {
  */
 export function serializeImportedHandwriting({ paper, lightPaper, strokes, images = [], texts = [], sheets }: ImportedHandwriting) {
     const round = (value: number) => Math.round(value * POSITION_SCALE) / POSITION_SCALE;
+    const turn = (r: number | undefined) => {
+        const degrees = r ? Math.round(r * 100) / 100 : 0;
+        return degrees ? { r: degrees } : {};
+    };
     const objects = [
-        ...images.map(({ url, x, y, w, h }, index) => JSON.stringify(
-            { o: "image", id: `i${index + 1}`, url, x: round(x), y: round(y), w: round(w), h: round(h) }
+        ...images.map(({ url, x, y, w, h, r }, index) => JSON.stringify(
+            { o: "image", id: `i${index + 1}`, url, x: round(x), y: round(y), w: round(w), h: round(h), ...turn(r) }
         )),
         ...strokes.map((stroke, index) => `{"id":"s${index + 1}",${stroke.slice(1)}`),
-        ...texts.map(({ id, x, y, w, s, html }) => JSON.stringify(
-            { o: "text", id, x: round(x), y: round(y), w: round(w), ...(s !== undefined && { s: round(s) }), html }
-        ))
+        ...texts.map(({ id, x, y, w, s, r, html }) => JSON.stringify({
+            o: "text", id, x: round(x), y: round(y), w: round(w),
+            ...(s !== undefined && { s: round(s) }), ...turn(r), html
+        }))
     ];
+    const isTurned = [ ...images, ...texts ].some(({ r }) => "r" in turn(r));
+    const version = isTurned ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION;
     const layout = sheets ? `"layout":"pages",${serializeSheets(sheets, round)}` : `"layout":"infinite"`;
-    return `{"version":${HANDWRITING_FORMAT_VERSION},"paper":${JSON.stringify(paper)},${lightPaper ? `"lightPaper":true,` : ""}${layout},`
+    return `{"version":${version},"paper":${JSON.stringify(paper)},${lightPaper ? `"lightPaper":true,` : ""}${layout},`
         + `"objects":[${objects.join(",")}]}`;
 }
 

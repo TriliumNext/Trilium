@@ -15,12 +15,15 @@
 
 import {
     buildImportedStroke, EVEN_PRESSURE, type ImportedHandwriting, type ImportedSheet, PAGE_GAP, PAGE_WIDTH,
-    type SerializedStroke, type SerializedTextBox, serializeImportedHandwriting, TEXT_BOX_PADDING
+    type SerializedImage, type SerializedStroke, type SerializedTextBox, serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
 
 import { sanitizeHtml } from "../../sanitizer.js";
 import { type ConvertOptions, convertRichText } from "./converter.js";
-import { DRAWING_OBJECT_TYPES, type RichText, type SamsungNote, type SamsungPage, type Stroke, TemplateType } from "./format.js";
+import {
+    type Bounds, DRAWING_OBJECT_TYPES, type EmbeddedObject, type RichText, type SamsungNote, type SamsungPage, type Stroke,
+    TemplateType, type TextBox
+} from "./format.js";
 import { estimateParagraphTops } from "./layout.js";
 
 /** The page width that holds 360 units of text. */
@@ -68,14 +71,23 @@ export interface ConvertedHandwriting {
 /**
  * Converts the note. `pdfUrls` gives the URL of each PDF file saved as an attachment, by media ID;
  * a page of a PDF without one becomes an empty sheet. `objectHtml` gives the HTML of an object
- * placed in the text other than a table, as `convertRichText()` takes it.
+ * placed in the text other than a table, as `convertRichText()` takes it. An image of the body
+ * placed on the page instead becomes an image of the note, at the URL `imageUrl` gives, and
+ * leaves the text.
  */
 export function convertHandwriting(
-    note: SamsungNote, pages: SamsungPage[], pdfUrls = new Map<number, string>(), objectHtml?: ConvertOptions["objectHtml"]
+    note: SamsungNote, pages: SamsungPage[], pdfUrls = new Map<number, string>(), objectHtml?: ConvertOptions["objectHtml"],
+    imageUrl?: (object: EmbeddedObject) => string | undefined
 ): ConvertedHandwriting {
     const pageWidth = note.pageWidth ?? pages[0]?.width ?? REFERENCE_WIDTH;
     const placement = placePages(pages, pageWidth, pdfUrls);
-    const handwriting: Required<Pick<ImportedHandwriting, "strokes" | "texts">> = { strokes: [], texts: [] };
+    const handwriting: Required<Pick<ImportedHandwriting, "strokes" | "texts" | "images">> = { strokes: [], texts: [], images: [] };
+    const inlineHtml = objectHtml && ((object: EmbeddedObject) => (object.image?.bounds ? undefined : objectHtml(object)));
+    for (const object of note.body.objects ?? []) {
+        const bounds = object.image?.bounds;
+        const url = bounds && imageUrl?.(object);
+        if (bounds && url) handwriting.images.push(convertFreeImage(bounds, object.image?.rotation, url, placement));
+    }
     const skipped: Record<string, number> = {};
 
     let pageTop = 0;
@@ -87,17 +99,9 @@ export function convertHandwriting(
             }
         }
         for (const box of page.textBoxes) {
-            const html = sanitizeHtml(convertRichText(box.text, { objectHtml }));
+            const html = sanitizeHtml(convertRichText(box.text, { objectHtml: inlineHtml }));
             if (html) {
-                const { x, y } = placement.toWorld(box.left, pageTop + box.top);
-                handwriting.texts.push({
-                    id: "",
-                    x,
-                    y,
-                    w: (box.right - box.left) / placement.unit,
-                    s: BODY_FONT_SIZE * placement.textUnit,
-                    html
-                });
+                handwriting.texts.push({ ...placeTextBox(box, placement, pageTop), s: BODY_FONT_SIZE * placement.textUnit, html });
             }
         }
         for (const [ kind, count ] of Object.entries(page.skipped)) {
@@ -105,7 +109,7 @@ export function convertHandwriting(
         }
         pageTop += page.height;
     }
-    handwriting.texts.unshift(...convertBody(note.body, pageWidth, placement, objectHtml));
+    handwriting.texts.unshift(...convertBody(note.body, pageWidth, placement, inlineHtml));
     for (const [ index, text ] of handwriting.texts.entries()) {
         text.id = `t${index + 1}`;
     }
@@ -212,6 +216,41 @@ function placePages(pages: SamsungPage[], pageWidth: number, pdfUrls: Map<number
             return { x: area.worldLeft + (x - area.left) / unit, y: area.worldTop + (y - area.top) / unit };
         }
     };
+}
+
+/**
+ * Places a text box of a page, `pageTop` page units down the stacked pages. Samsung Notes turns a
+ * box around its middle and a handwriting note around its top left corner, so a turned box takes
+ * the corner that the turn around the middle moves, with the height it has in Samsung Notes.
+ */
+function placeTextBox(box: TextBox, placement: Placement, pageTop: number): Pick<SerializedTextBox, "id" | "x" | "y" | "w" | "r"> {
+    const w = (box.right - box.left) / placement.unit;
+    const { x, y } = placement.toWorld(box.left, pageTop + box.top);
+    if (!box.rotation) {
+        return { id: "", x, y, w };
+    }
+    const h = (box.bottom - box.top) / placement.unit;
+    const turn = box.rotation * Math.PI / 180;
+    const [ cos, sin ] = [ Math.cos(turn), Math.sin(turn) ];
+    const middle = { x: x + w / 2, y: y + h / 2 };
+    return {
+        id: "",
+        x: middle.x - (w / 2 * cos - h / 2 * sin),
+        y: middle.y - (w / 2 * sin + h / 2 * cos),
+        w,
+        r: box.rotation
+    };
+}
+
+/**
+ * Converts an image of the body placed on the page, at `bounds` and turned by `rotation` degrees
+ * around its middle, to an image of the note, which turns around its middle too.
+ */
+function convertFreeImage(
+    { left, top, right, bottom }: Bounds, rotation: number | undefined, url: string, placement: Placement
+): SerializedImage {
+    const { x, y } = placement.toWorld(left, top);
+    return { url, x, y, w: (right - left) / placement.unit, h: (bottom - top) / placement.unit, ...(rotation && { r: rotation }) };
 }
 
 /** The shortest part of a page, as a share of the page width, that becomes a sheet of its own. */

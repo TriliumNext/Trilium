@@ -10,6 +10,7 @@ import { useSpacedUpdate } from "../../react/hooks/dom";
 import { useTriliumOption } from "../../react/hooks/options";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import { AUTO_COLOR, type InkTool } from "./ink_document";
+import type { WritingHand } from "./HandwritingToolbar";
 import { ERASER_MODES, type EraserMode, PEN_NEAR_TIME } from "./ink_surface";
 
 export interface InkSettings {
@@ -52,6 +53,8 @@ interface InkRailProps {
     color: string | undefined;
     size: number;
     customColor: string | undefined;
+    /** The hand that writes, whose side of the note the rail keeps away from. */
+    hand: WritingHand;
     onChange(changes: Partial<InkSettings>): void;
 }
 
@@ -60,7 +63,7 @@ interface InkRailProps {
  * steps and the value of the thickness, its three presets, then the colors. The custom color
  * swatch applies `customColor`, and opens the color picker when that color is in use or unset.
  */
-export function InkRail({ tool, color, size, customColor, onChange }: InkRailProps) {
+export function InkRail({ tool, color, size, customColor, hand, onChange }: InkRailProps) {
     const customInputRef = useRef<HTMLInputElement>(null);
     const presets = INK_PRESETS[tool];
     const isCustomColor = color !== undefined
@@ -70,7 +73,7 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
 
     return (
         <Rail>
-            <OverlayControlGroup vertical titlePosition="right">
+            <OverlayControlGroup vertical titlePosition={titlePositionFor(hand)}>
                 <OverlayControlButton
                     title={t("handwriting.thicker")}
                     icon="bx-plus"
@@ -92,11 +95,11 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
                 />
             </OverlayControlGroup>
 
-            <OverlayControlGroup vertical titlePosition="right">
+            <OverlayControlGroup vertical titlePosition={titlePositionFor(hand)}>
                 {presets.sizes.map((presetSize, index) => (
                     <OverlayControlButton
                         key={presetSize}
-                        title={t(`handwriting.size_${SIZE_NAMES[index]}`)}
+                        aria-label={t(`handwriting.size_${SIZE_NAMES[index]}`)}
                         text={<span className="handwriting-dot" style={dotStyle(4 + index * 5)} />}
                         active={size === presetSize}
                         onClick={() => setSize(presetSize)}
@@ -104,11 +107,11 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
                 ))}
             </OverlayControlGroup>
 
-            <OverlayControlGroup vertical titlePosition="right">
+            <OverlayControlGroup vertical titlePosition={titlePositionFor(hand)}>
                 {presets.colors.map((preset) => (
                     <OverlayControlButton
                         key={preset.color}
-                        title={t(`handwriting.color_${preset.name}`)}
+                        aria-label={t(`handwriting.color_${preset.name}`)}
                         text={<span className="handwriting-swatch" style={swatchStyle(preset.color)} />}
                         active={color === preset.color}
                         onClick={() => onChange({ color: preset.color })}
@@ -139,6 +142,11 @@ export function InkRail({ tool, color, size, customColor, onChange }: InkRailPro
     );
 }
 
+/** The tooltips of a rail open toward the middle of the note: a left hand puts the rail on the right edge. */
+function titlePositionFor(hand: WritingHand) {
+    return hand === "left" ? "left" : "right";
+}
+
 function swatchStyle(color: string): CSSProperties {
     return { "--swatch-color": color === AUTO_COLOR ? "var(--main-text-color)" : color } as CSSProperties;
 }
@@ -152,14 +160,15 @@ const ERASER_ICONS: Record<EraserMode, string> = { stroke: "bx-eraser", partial:
 
 interface EraserRailProps {
     mode: EraserMode;
+    hand: WritingHand;
     onChange(mode: EraserMode): void;
 }
 
 /** The ways the eraser can erase, on the rail that the pen and the highlighter keep their settings on. */
-export function EraserRail({ mode, onChange }: EraserRailProps) {
+export function EraserRail({ mode, hand, onChange }: EraserRailProps) {
     return (
         <Rail>
-            <OverlayControlGroup vertical titlePosition="right">
+            <OverlayControlGroup vertical titlePosition={titlePositionFor(hand)}>
                 {ERASER_MODES.map((eraserMode) => (
                     <OverlayControlButton
                         key={eraserMode}

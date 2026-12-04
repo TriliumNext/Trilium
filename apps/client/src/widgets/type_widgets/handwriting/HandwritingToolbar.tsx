@@ -161,16 +161,14 @@ export default function HandwritingToolbar({
                         <FormDropdownDivider />
                         <CustomPressureItem value={sensitivity} onChange={onSensitivityChange} />
                     </FormDropdownSubmenu>
-                    <WritingHandMenu hand={hand} onChange={onHandChange} />
+                    <LeftHandedToggle hand={hand} onChange={onHandChange} />
                     {HAS_TOUCH && (
-                        <FormListItem
+                        <FormListToggleableItem
                             icon="bx bxs-hand-up"
-                            checkable
-                            checked={fingerDrawing}
-                            onClick={() => onFingerDrawingChange(!fingerDrawing)}
-                        >
-                            {t("handwriting.finger_drawing")}
-                        </FormListItem>
+                            title={t("handwriting.finger_drawing")}
+                            currentValue={fingerDrawing}
+                            onChange={onFingerDrawingChange}
+                        />
                     )}
                     <FormDropdownDivider />
                     <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={onTechnicalInfoChange} />
@@ -180,21 +178,20 @@ export default function HandwritingToolbar({
     );
 }
 
-interface WritingHandMenuProps {
+interface LeftHandedToggleProps {
     hand: WritingHand;
     onChange(hand: WritingHand): void;
 }
 
-/** The submenu that picks the hand that writes, which the rails keep away from. */
-export function WritingHandMenu({ hand, onChange }: WritingHandMenuProps) {
+/** The toggle that picks the hand that writes, which the rails keep away from. */
+export function LeftHandedToggle({ hand, onChange }: LeftHandedToggleProps) {
     return (
-        <FormDropdownSubmenu icon="bx bxs-hand-left" title={t("handwriting.writing_hand")}>
-            {WRITING_HANDS.map((value) => (
-                <FormListItem key={value} checkable checked={hand === value} onClick={() => onChange(value)}>
-                    {t(`handwriting.hand_${value}`)}
-                </FormListItem>
-            ))}
-        </FormDropdownSubmenu>
+        <FormListToggleableItem
+            icon="bx bxs-hand-left"
+            title={t("handwriting.left_handed")}
+            currentValue={hand === "left"}
+            onChange={(isLeft) => onChange(isLeft ? "left" : "right")}
+        />
     );
 }
 

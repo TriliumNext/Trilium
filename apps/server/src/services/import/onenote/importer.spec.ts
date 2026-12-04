@@ -1,4 +1,4 @@
-import { becca, cls, date_utils, imageService, note_service as noteService, ws } from "@triliumnext/core";
+import { becca, cls, date_utils, imageService, note_service as noteService, resolveYouTubePreview, ws } from "@triliumnext/core";
 import { parse } from "node-html-parser";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -19,6 +19,11 @@ vi.mock("./graph.js", () => ({
         isEncryptedSectionError: vi.fn(() => false)
     },
     sanitizeGraphUrl: (url: string) => url
+}));
+
+vi.mock("@triliumnext/core", async (importActual) => ({
+    ...await importActual<typeof import("@triliumnext/core")>(),
+    resolveYouTubePreview: vi.fn()
 }));
 
 // Delegates to the real converter, but lets a test force a content-processing failure for pages whose
@@ -42,6 +47,7 @@ vi.mock("./converter.js", async (importActual) => {
 });
 
 const graphMock = vi.mocked(graph);
+const resolveYouTubePreviewMock = vi.mocked(resolveYouTubePreview);
 
 describe("resolveSubpageParents", () => {
     it("keeps top-level pages directly under the section", () => {
@@ -771,6 +777,55 @@ describe("importSelection resources, ink, links and failures (real DB)", () => {
         expect(report).toContain("2 resources could not be downloaded");
         expect(report).toContain(`href="#root/${inkPage?.noteId}"`);
         expect(report).not.toContain("Clean Image Page");
+    });
+
+    it("gives a YouTube video the thumbnail of its preview, keeping the page's dates", async () => {
+        graphMock.listPages.mockResolvedValue([
+            { id: "1-video", title: "Video Page", level: 0, createdDateTime: "2020-08-26T08:52:00Z", lastModifiedDateTime: "2021-01-02T03:04:05Z" }
+        ]);
+        const player = (link: string) => `<iframe width="480" height="270" data-original-src="${link}" src="https://www.youtube.com/embed/x" />`;
+        graphMock.getPageContent.mockResolvedValue({
+            html: `<body><div style="position:absolute;left:48px;top:115px">${player("https://youtu.be/zGQjc5dXV4A?t=211")}${player("https://youtu.be/aaaaaaaaaaa")}${player("https://youtu.be/ccccccccccc")}</div></body>`,
+            inkml: ""
+        });
+        resolveYouTubePreviewMock.mockReset().mockImplementation(async (_noteId, url, videoId) => {
+            if (videoId === "aaaaaaaaaaa") throw new Error("offline");
+            if (videoId === "ccccccccccc") throw "refused";
+            return { url, embedType: "youtube", title: "Doar Noi", siteName: "YouTube", image: "api/attachments/thumb/image/thumb.jpg" };
+        });
+
+        await runImport(createParent("video parent").noteId, [{ id: "sec-video", title: "Video Section", groupPath: [], notebookId: "nb-video", notebookTitle: "Video Notebook" }], "task-video");
+
+        const note = Object.values(becca.notes).find((candidate) => candidate.title === "Video Page");
+        const [ resolved, offline ] = parse(note?.getContent().toString() ?? "").querySelectorAll("section.link-embed");
+        expect(resolveYouTubePreviewMock).toHaveBeenCalledWith(note?.noteId, "https://youtu.be/zGQjc5dXV4A?t=211", "zGQjc5dXV4A");
+        expect(resolved?.attributes).toMatchObject({
+            "data-url": "https://youtu.be/zGQjc5dXV4A?t=211",
+            "data-embed-type": "youtube",
+            "data-title": "Doar Noi",
+            "data-site-name": "YouTube",
+            "data-image": "api/attachments/thumb/image/thumb.jpg"
+        });
+        // A video whose preview cannot be fetched still plays.
+        expect(offline?.attributes).toMatchObject({ "data-url": "https://youtu.be/aaaaaaaaaaa", "data-embed-type": "youtube" });
+        expect(offline?.getAttribute("data-image")).toBeUndefined();
+        expect(note?.utcDateModified).toBe("2021-01-02 03:04:05.000Z");
+    });
+
+    it("leaves a page alone when none of its videos has a preview to fetch", async () => {
+        graphMock.listPages.mockResolvedValue([ { id: "1-no-video", title: "No Preview Page", level: 0 } ]);
+        // The pasted link is not on YouTube, though the player is, and a video embed has no link.
+        graphMock.getPageContent.mockResolvedValue({
+            html: `<body><div style="position:absolute;left:48px;top:115px"><iframe data-original-src="https://example.com/v" src="https://www.youtube.com/embed/zGQjc5dXV4A" /><section class="link-embed" data-embed-type="youtube"></section></div></body>`,
+            inkml: ""
+        });
+        resolveYouTubePreviewMock.mockReset();
+
+        await runImport(createParent("no preview parent").noteId, [{ id: "sec-no-video", title: "No Preview Section", groupPath: [], notebookId: "nb-no-video", notebookTitle: "No Preview Notebook" }], "task-no-video");
+
+        const note = Object.values(becca.notes).find((candidate) => candidate.title === "No Preview Page");
+        expect(parse(note?.getContent().toString() ?? "").querySelector("section.link-embed")?.getAttribute("data-url")).toBe("https://example.com/v");
+        expect(resolveYouTubePreviewMock).not.toHaveBeenCalled();
     });
 
     it("turns non-Error fetch and processing failures into placeholders, unprotected without a protected session", async () => {

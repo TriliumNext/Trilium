@@ -346,6 +346,42 @@ describe("convertRnote", () => {
         expect(screenshot.images).toHaveLength(1);
     });
 
+    it("keeps the rotation of an image around its middle and of a text box around its start", () => {
+        // A quarter turn clockwise on the screen, scaled by 2, as RNote stores it a column at a time.
+        const turn = (x: number, y: number) => [ 0, 2, 0, -2, 0, 0, x, y, 1 ];
+        const pixel = btoa(String.fromCharCode(255, 0, 0, 255));
+        const { document } = convert(rnote([
+            {
+                bitmapimage: {
+                    image: { data: pixel, pixel_width: 1, pixel_height: 1, memory_format: "R8g8b8a8Premultiplied" },
+                    rectangle: { cuboid: { half_extents: [ 20, 10 ] }, transform: { affine: turn(100, 50) } }
+                }
+            },
+            { textstroke: { text: "Up", transform: { affine: turn(300, 200) }, text_style: { font_size: 10 } } },
+            { textstroke: { text: "Flat", transform: { affine: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ] }, text_style: { font_size: 10 } } }
+        ]));
+        // Builds before rotated objects would draw them upright, so the note is version 3.
+        expect(document.version).toBe(3);
+        // The image keeps its middle and its size, 80 by 40, and lies turned.
+        expect(document.images).toEqual([ { url: "api/attachments/a0/image/image.png", x: 60, y: 30, w: 80, h: 40, r: 90 } ]);
+        // The text starts where it did: the corner of the box lies the padding before it, turned.
+        const [ up, flat ] = document.texts;
+        expect(up).toMatchObject({ x: 300 + 4, y: 200 - 8, s: 20, r: 90 });
+        expect(flat).not.toHaveProperty("r");
+
+        // RNote shears a box it stretches after turning it: the box follows the baseline, and the
+        // font the height of a line across it. This matrix is from a document of RNote.
+        const sheared = convert(rnote([ { textstroke: {
+            text: "Sheared", transform: { affine: [ 1.466, 0.766, 0, -1.304, 0.861, 0, 255.132, 644.397, 1 ] },
+            text_style: { font_size: 32 }
+        } } ])).document.texts[0];
+        expect(sheared.r).toBeCloseTo(27.59, 2);
+        expect(sheared.s).toBeCloseTo(32 * (1.466 * 0.861 + 0.766 * 1.304) / Math.hypot(1.466, 0.766), 1);
+
+        // A note without a rotated object stays at version 2.
+        expect(convert(rnote([ brush([ [ 0, 0, 1 ] ]) ])).document.version).toBe(2);
+    });
+
     it("keeps the italic, bold, underlined and struck-through text of a text box", () => {
         const text = (content: string, style: object) => convert(rnote([ { textstroke: {
             text: content, transform: { affine: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ] }, text_style: style

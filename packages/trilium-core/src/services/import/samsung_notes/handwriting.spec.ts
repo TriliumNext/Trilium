@@ -10,7 +10,7 @@ import sql_init from "../../sql_init.js";
 import TaskContext from "../../task_context.js";
 import { decodeUtf8 } from "../../utils/binary.js";
 import importFile from "../dispatch.js";
-import { type RichText, SpanType } from "./format.js";
+import { type EmbeddedObject, type RichText, SpanType } from "./format.js";
 import { convertHandwriting, isHandwritingNote, sliceParagraphs } from "./handwriting.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
@@ -81,6 +81,38 @@ describe("Samsung Notes handwriting import", () => {
         expect(texts[1].y).toBeCloseTo(10 + 4 * 20.25 - 4, 0);
         // The text box keeps its stored bounds: 718 × 1133 page units.
         expect([ texts[4].x, texts[4].y ]).toEqual([ 131.3, 207.2 ]);
+    });
+
+    it("keeps a turned text box and a turned image placed on the page, and the stroke turned already", async () => {
+        const buffer = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes rotation.sdocx")));
+        const taskContext = TaskContext.getInstance("samsung-notes-rotation", "importNotes", {});
+        const note = await getContext().init(() => importFile(taskContext, {
+            originalname: "Rotation test_261204_224923.sdocx", mimetype: "application/octet-stream", buffer
+        }, becca.getNoteOrThrow("root"), {
+            safeImport: true, shrinkImages: false, textImportedAsText: true, codeImportedAsCode: true,
+            spreadsheetImportedAsSpreadsheet: true, drawingImportedAsHandwriting: true, explodeArchives: true,
+            replaceUnderscoresWithSpaces: true
+        }));
+        if (!note || Array.isArray(note)) {
+            throw new Error("the import created no note");
+        }
+
+        const document = JSON.parse(decodeUtf8(note.getContent())) as { version: number; objects: (SavedObject & { r?: number; h?: number })[] };
+        expect(document.version).toBe(3);
+        // A world unit is 1/360 of the 1968-unit page. The photo, 861 × 1148 page units at
+        // (326, 860), is turned 32° counterclockwise around its middle.
+        const [ image, ...otherImages ] = document.objects.filter(({ o }) => o === "image");
+        expect(otherImages).toEqual([]);
+        expect(image.r).toBe(-32);
+        expect([ image.x, image.y, image.w, image.h ].map((value) => Math.round(value ?? 0))).toEqual([ 60, 157, 158, 210 ]);
+        // The text box, 896 × 266 page units, is turned 56° around its middle: its top left corner
+        // moves to (134.9, 32.3), and the photo is no longer in the text of the body.
+        const texts = document.objects.filter(({ o }) => o === "text");
+        expect(texts).toHaveLength(1);
+        expect(texts[0]).toMatchObject({ r: 56 });
+        expect(texts[0].html).toContain("Rotated text");
+        expect([ texts[0].x, texts[0].y, texts[0].w ].map((value) => Math.round((value ?? 0) * 10) / 10)).toEqual([ 134.9, 32.3, 163.9 ]);
+        expect(document.objects.filter(({ o }) => !o)).toHaveLength(1);
     });
 
     it("lays a note written on PDF files out as their pages, with the writing on the page it was on", async () => {
@@ -193,6 +225,43 @@ describe("Samsung Notes handwriting import", () => {
         // Without a page width or pages, a canvas 360 wide.
         const canvas = JSON.parse(convertHandwriting(note, []).content) as { objects: SavedObject[] };
         expect(canvas.objects.map(({ html }) => html)).toEqual([ "<p>a</p><p>b</p><p>c</p><p>d</p><p>e</p>" ]);
+    });
+
+    it("turns a text box around its middle, and places a body image placed freely as an image of the canvas", () => {
+        // A page 360 wide: a world unit is a page unit.
+        const free = { left: 50, top: 400, right: 150, bottom: 600 };
+        const note = {
+            title: "", pageWidth: 360, createdUsec: 0n, modifiedUsec: 0n,
+            body: {
+                text: "\ufffc\ninline \ufffc", spans: [], paragraphs: [],
+                objects: [
+                    { textIndex: 0, type: 3, image: { mediaId: 1, rotation: -32, bounds: free } },
+                    { textIndex: 9, type: 3, image: { mediaId: 2 } }
+                ]
+            }
+        };
+        const page = {
+            width: 360, height: 1000, memos: [], skipped: {}, pdfPages: [], strokes: [],
+            textBoxes: [ { text: { text: "Turned", spans: [], paragraphs: [] }, left: 100, top: 100, right: 300, bottom: 160, rotation: 90 } ]
+        };
+        const objectHtml = ({ image }: EmbeddedObject) => `<figure class="image"><img src="api/attachments/i${image?.mediaId}/image/a.png"></figure>`;
+        const imageUrl = ({ image }: EmbeddedObject) => `api/attachments/i${image?.mediaId}/image/a.png`;
+
+        const document = JSON.parse(convertHandwriting(note, [ page ], new Map(), objectHtml, imageUrl).content) as {
+            version: number; objects: SavedObject[];
+        };
+        expect(document.version).toBe(3);
+        // The image keeps its middle and its size, turned as in Samsung Notes.
+        expect(document.objects.filter(({ o }) => o === "image")).toEqual([
+            { o: "image", id: "i1", url: "api/attachments/i1/image/a.png", x: 50, y: 400, w: 100, h: 200, r: -32 }
+        ]);
+        // The box turns around its corner, which lies where Samsung Notes turns it to around the middle (200, 130).
+        const texts = document.objects.filter(({ o }) => o === "text");
+        expect(texts.find(({ html }) => html?.includes("Turned"))).toMatchObject({ x: 230, y: 30, w: 200, r: 90 });
+        // The image placed freely leaves the text, and the one in a line stays in it.
+        const body = texts.map(({ html }) => html).join("");
+        expect(body).toContain("i2/image");
+        expect(body).not.toContain("i1/image");
     });
 
     it("makes a handwriting note of a page with a drawing or a PDF, written on or not", () => {

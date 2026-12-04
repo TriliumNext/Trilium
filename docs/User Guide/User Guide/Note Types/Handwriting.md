@@ -58,7 +58,7 @@ To write with a finger on a touch screen, open the <span class="tn-icon bx bx-do
 
 ### Writing with the left hand
 
-The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select _Left_ under <span class="tn-icon bx bxs-hand-left"></span> _Writing hand_: the rails then move to the right side, so the hand does not cover them. The setting applies to every device.
+The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on <span class="tn-icon bx bxs-hand-left"></span> _Left-handed_: the rails then move to the right side, so the hand does not cover them, and their tooltips open toward the middle of the note. The setting applies to every device.
 
 ## Shapes
 
@@ -82,26 +82,25 @@ A shape drawn by hand can be turned into a clean one. Draw the shape in a single
 
 ## Selecting
 
-The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and images to move, resize, copy, restyle or delete them together.
+The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes, images, text boxes and boxes showing another note to move, resize, rotate, copy, restyle or delete them together.
 
-*   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
-*   To select a single stroke or image, press it. Ink lies over images, so pressing ink on an image selects the ink.
-*   To add to the selection, hold <kbd>Shift</kbd> while drawing the loop or pressing a stroke or an image. Pressing a selected one with <kbd>Shift</kbd> held takes it out of the selection.
+*   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image or a box is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
+*   To select a single stroke, image or box, press it. Ink lies over images, so pressing ink on an image selects the ink.
+*   To add to the selection, hold <kbd>Shift</kbd> while drawing the loop or pressing a stroke, an image or a box. Pressing a selected one with <kbd>Shift</kbd> held takes it out of the selection.
 *   To select everything, press <kbd>Ctrl</kbd>+<kbd>A</kbd>.
 *   To let go of the selection, press <kbd>Esc</kbd> or start a loop outside it.
 *   On a touch screen, a finger drags a stroke or an image but moves the page elsewhere, unless _Finger drawing_ is turned on, in which case it draws the loop.
 
-A box with handles at its corners and a bar above it surrounds the selection.
+A box with handles at its corners, a handle below it and a bar above it surrounds the selection.
 
-*   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke or an image that is not selected yet can be pressed and dragged at once.
-*   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it.
+*   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke, an image or a text box that is not selected yet can be pressed and dragged at once. A box showing another note moves only by the bar, as dragging inside it scrolls its content.
+*   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it, and the text of a text box larger or smaller.
+*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images and boxes turn with the ink; a text box or a box showing another note turns around its top left corner, so a text box keeps its place as its text grows.
 *   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
 *   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
-*   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from.
+*   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from, and text boxes and boxes showing another note into any handwriting note.
 *   While strokes are selected, the rail on the side of the note shows their color and thickness. Choosing a color or a thickness there, or pressing <kbd>[</kbd> and <kbd>]</kbd>, changes all the selected strokes. Selected highlighter strokes take the width that the highlighter draws at that thickness.
-*   Moving, resizing, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
-
-Text boxes are not part of a selection; they are moved and deleted on their own (see _Text boxes_ below).
+*   Moving, resizing, rotating, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
 
 ## Images
 
@@ -111,7 +110,7 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   Alternatively, paste an image from the clipboard with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drag an image file onto the note.
 *   Text on the clipboard pastes into a text box in the middle of the view.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
-*   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
+*   An image is moved, resized, rotated, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
 *   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
@@ -127,9 +126,9 @@ Typed text goes in text boxes, which lie over the ink and the images.
 *   The text is formatted as in a <a class="reference-link" href="Text.md">Text</a> note: select some of it to show a toolbar with bold, italics, the size and the colors of the text, and links.
 *   To add a heading, a list, a quote, an admonition (see <a class="reference-link" href="Text/Block%20quotes%20%26%20admonitions.md">Block quotes &amp; admonitions</a>), a code block, a table, a math equation (see <a class="reference-link" href="Text/Math%20Equations.md">Math Equations</a>) or a horizontal line, press the sequence of dots to the left of the paragraph being typed. While <a class="reference-link" href="Text/Slash%20Commands.md">Slash Commands</a> are turned on for text notes, typing <kbd>/</kbd> in a text box offers them as well.
 *   To finish typing, press <kbd>Esc</kbd> or press outside the box. A box left without text is removed.
-*   To edit a text box later, double-click it with the _Text_ tool or the <span class="tn-icon bx bx-pointer"></span> _Select_ tool.
-*   To move a text box, press it with one of those tools and drag the <span class="tn-icon bx bx-move"></span> bar above it. To make it wider or narrower, drag its right edge; its height follows the text.
-*   To delete a text box, press it and then the <span class="tn-icon bx bx-trash"></span> button of the bar above it.
+*   To edit a text box later, press it with the _Text_ tool, or press it twice with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool. A text box selected alone also has an <span class="tn-icon bx bx-edit"></span> _Edit text_ button in the bar above it.
+*   To move, resize, copy or delete a text box, select it with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). To make a text box wider or narrower, select it alone and drag the handle in the middle of its right side; its height follows the text.
+*   Adding, typing in, moving and deleting a text box are undone and redone like ink. The text typed while the box is open is undone in a single step once it is closed; while typing, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes within the text.
 *   With the other tools, the pen writes through the text boxes.
 
 ## Showing another note
@@ -137,8 +136,9 @@ Typed text goes in text boxes, which lie over the ink and the images.
 A handwriting note can show another note in a box on the paper, in the same way as a <a class="reference-link" href="Canvas.md">Canvas</a> shows an embedded note: a text note is shown with its formatting, and a collection or a web view can be used inside the box. A collection is shown read-only, without the buttons that switch its view and open its settings: to change it, open the note itself.
 
 *   To add a note, drag it from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> onto the paper. Several notes dragged together each get a box. Alternatively, press <span class="tn-icon bx bx-plus"></span> _Insert_ in the toolbar, select _Note..._ and look for the note, whose box appears in the middle of the view. Either way, the <span class="tn-icon bx bx-pointer"></span> _Select_ tool is picked, ready for the box to be moved into place.
-*   With the _Select_ tool, press a box to select it. Drag the <span class="tn-icon bx bx-move"></span> bar above it to move it, and its bottom right corner to resize it. The content of the box scrolls and takes clicks.
-*   To open the note in a new tab, press the <span class="tn-icon bx bx-link-external"></span> button of the bar. To remove the box, press the <span class="tn-icon bx bx-trash"></span> button; the note itself is not deleted.
+*   With the _Select_ tool, press a box to select it, or select it together with ink (see _Selecting_ above). Drag the <span class="tn-icon bx bx-move"></span> bar above the selection to move it. A box selected alone is resized by the handle on its bottom right corner, which changes its width and its height separately. The content of the box scrolls and takes clicks.
+*   To open the note in a new tab, select the box alone and press the <span class="tn-icon bx bx-link-external"></span> button of the bar. To remove the box, press the <span class="tn-icon bx bx-trash"></span> button; the note itself is not deleted.
+*   Adding, moving, resizing and removing a box are undone and redone like ink.
 *   With the other tools, the pen writes through the box, and the ink shows over the note, so that the note can be annotated. The ink keeps its place on the paper: it does not follow the content of the box when that scrolls or when the note changes.
 
 ## Writing on a PDF
@@ -194,7 +194,7 @@ To print a handwriting note or export it as a PDF, select _Print/export to PDF�
 *   Everything is printed at the size it has in the note at 100% zoom, so an exported PDF has the pages of the note, with no margins.
 *   The page orientation, size, scale and margins are not offered in the print preview. A printer prints each page on the chosen paper size, turned to match the first page and scaled to fit, with the paper of the note shrunk with the ink so the writing stays on its lines.
 *   The ink stays sharp at any size, and the text of a text box stays text, so it can be selected and searched in an exported PDF.
-*   The note is printed on white paper, with ink in the _Text color_ in black, whatever the theme. The title of the note is not printed.
+*   The note is printed on white paper, whatever the theme, with its ink as a light theme shows it: ink in the _Text color_ in black, and nearly white ink darkened so it stays visible. The title of the note is not printed.
 *   Boxes showing another note are left out, and the pages of a PDF are printed as pictures, so their text cannot be selected in an exported PDF.
 
 ## Read-only mode
@@ -251,9 +251,9 @@ To keep an RNote document as it is, as a <a class="reference-link" href="File.md
 *   Pen strokes keep their position, color, thickness and pressure. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme, and translucent ink becomes highlighter ink.
 *   The shapes of the shape tool (lines, arrows, rectangles, ellipses, curves, polylines and polygons) become ordinary ink, drawn smooth even when RNote draws them in its rough style. A filled shape keeps only its outline.
 *   The note uses the infinite canvas, with the paper nearest to the background pattern of the document, and opens at the top of its ink, fitting its width.
-*   Images keep their position and size, and are saved as attachments of the note. A rotated image is imported upright, and a vector image is saved as an SVG.
+*   Images keep their position, size and rotation, and are saved as attachments of the note. A vector image is saved as an SVG.
 *   RNote keeps the pages of a PDF it annotates as vector images, not as the PDF, so they are imported as SVG images under the ink. Their text cannot be selected or searched. To read the PDF with its text, open it in another program, or add it to a handwriting note of its own (see _Writing on a PDF_ above).
-*   Typed text becomes text boxes at the same place, keeping its size, line breaks and colors, and its italic, bold, underlined and struck-through parts. The text takes the font of the note, so its lines can break at other words than in RNote.
+*   Typed text becomes text boxes at the same place, keeping its size, rotation, line breaks and colors, and its italic, bold, underlined and struck-through parts. The text takes the font of the note, so its lines can break at other words than in RNote.
 *   A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
 
 ## Importing from Xournal++
@@ -262,8 +262,8 @@ A document of [Xournal++](https://xournalpp.github.io/) (a `.xopp` file), or of 
 
 *   The note uses the _Pages_ layout, with a sheet for each page of the document, at the size of that page. The paper is the one nearest to the background of the first page that has one: lined and staves become _Ruled_, graph _Grid_, dotted _Dots_, isometric graph _Isometric grid_ and isometric dotted _Isometric dots_.
 *   Pen strokes keep their position, color, thickness and pressure, and highlighter strokes become highlighter ink. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme.
-*   Images keep their position and size, and are saved as attachments of the note.
-*   Text becomes text boxes at the same place, keeping its size, line breaks and color, and is bold or italic when its font is. The text takes the font of the note, so its lines can break at other words than in Xournal++.
+*   Images keep their position, size and rotation, and are saved as attachments of the note.
+*   Text becomes text boxes at the same place, keeping its size, rotation, line breaks and color, and is bold or italic when its font is. The text takes the font of the note, so its lines can break at other words than in Xournal++.
 *   The layers of a page are merged, with their ink in the order of the layers.
 *   Xournal++ keeps the PDF under the pages in a file of its own, next to the document (such as `Lecture.xopp.bg.pdf` for `Lecture.xopp`). To bring it along, put both files in a ZIP archive and import the archive: the PDF is saved as an attachment of the note and its pages lie on their sheets, as after _Insert PDF_ (see _Writing on a PDF_ above). A PDF that Xournal++ names by its full path on another computer is looked for by its file name, in the folder of the document within the archive. Without the PDF, the sheets keep the size of its pages but are blank.
 *   LaTeX formulas are left out, apart from those that older versions of Xournal++ saved as pictures, which become images. A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
@@ -289,7 +289,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 
 ## Limitations
 
-*   A selection cannot be rotated, and its strokes and images keep their place in the drawing order when they are moved.
+*   The strokes and images of a selection keep their place in the drawing order when they are moved.
 *   Where a highlighter stroke crosses itself, erasing a part of it can leave two pieces that overlap, which show darker where they do.
 *   A shape becomes ordinary ink once the pen is lifted: it can be moved and resized with the _Select_ tool like any ink, but not reshaped.
 *   An arrow is recognized only when it is drawn in a single stroke, in the order described above.
@@ -297,11 +297,11 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   Outside the note itself, only a picture of the first page is shown (see _Previews_ above), and a handwriting note [shared](../Advanced%20Usage/Sharing.md) on a page of its own is not displayed.
 *   The buttons of a pen work only if the tablet driver reports them as mouse buttons. A button mapped to a keystroke has no effect.
 *   On an iPad or iPhone with a 120 Hz screen, Safari shows web pages at 60 frames per second, so the ink trails the pen further than in a native app. To draw at 120 frames per second, open _Settings_ → _Apps_ → _Safari_ → _Advanced_ → _Feature Flags_ on the device, turn off _Prefer Page Rendering Updates near 60fps_, and force-quit Safari. The flag applies to every website in Safari.
-*   Images cannot be rotated or cropped, and always lie under the ink.
+*   Images cannot be cropped, and always lie under the ink.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
 *   The pages of a PDF cannot be reordered, removed or rotated. A note printed or exported as a PDF holds them as pictures (see _Printing_ above).
-*   Adding, moving, editing and deleting a text box cannot be undone with the undo button, and the text boxes always lie over the ink.
-*   A box showing another note lies under all the ink, also the ink written before the box was added. Adding, moving, resizing and removing a box cannot be undone with the undo button, and the boxes are left out of the picture of the note (see _Previews_ above).
+*   Text boxes always lie over the ink.
+*   A box showing another note lies under all the ink, also the ink written before the box was added. It is left out of the picture of the note (see _Previews_ above).
 *   Other kinds of content, such as shapes that stay editable, cannot be added. For those, use a <a class="reference-link" href="Canvas.md">Canvas</a> note.
 
 ## Under the hood

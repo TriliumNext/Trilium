@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AUTO_COLOR, createStroke, MAX_SHEETS, parseInkDocument } from "./ink_document";
 import { darkenPicture } from "./ink_images";
+import LiveStroke from "./ink_live_stroke";
 import type { PdfPages } from "./ink_pdf";
 import InkSurface, { isDarkColor } from "./ink_surface";
 
@@ -116,6 +117,27 @@ describe("ink surface input", () => {
         expect(surface.getView().y).toBe(start.y + 80);
     });
 
+    it("pans with a pen or a mouse only past a few pixels, so that a tap of the text tool keeps the view", async () => {
+        surface.tool = "pan";
+        const start = surface.getView();
+        for (const type of [ "pen", "mouse" ]) {
+            pointer("pointerdown", type, 1, 100);
+            // Farther than a finger moves before it pans, as a pen does as it lifts.
+            pointer("pointermove", type, 1, 110, 58);
+            pointer("pointerup", type, 1, 110, 58);
+            await nextFrame();
+            expect(surface.getView()).toEqual(start);
+        }
+
+        // Past them, the pan follows the pointer from where it was pressed, as a finger does.
+        pointer("pointerdown", "pen", 2, 100);
+        pointer("pointermove", "pen", 2, 120);
+        pointer("pointermove", "pen", 2, 150);
+        pointer("pointerup", "pen", 2, 150);
+        await nextFrame();
+        expect(surface.getView()).toEqual({ ...start, y: start.y + 50 });
+    });
+
     it("pans with a finger past a few pixels, and zooms with two past a larger change", async () => {
         const start = surface.getView();
         pointer("pointerdown", "touch", 1, 100);
@@ -224,6 +246,43 @@ describe("ink surface input", () => {
         expect(stroke.bounds.maxX - stroke.bounds.minX).toBe(2 * stroke.size);
         const pressures = stroke.points.filter((_, index) => index % 3 === 2).map((pressure) => Math.round(pressure * 10) / 10);
         expect(pressures).toEqual([ 0.5, 0.6, 0.5, 0.5 ]);
+    });
+
+    it("leaves out the samples of a pen leaving the screen when its stroke ends", () => {
+        const press = (kind: string, y: number, pressure: number) => container.dispatchEvent(new PointerEvent(kind, {
+            pointerId: 1, pointerType: "pen", clientX: 50, clientY: y, button: 0,
+            buttons: kind === "pointerup" ? 0 : 1, pressure, bubbles: true
+        }));
+        press("pointerdown", 100, 0.5);
+        for (const [ index, pressure ] of [ 0.5, 0.5, 0.5, 0.5, 0.5, 0.05, 0.04 ].entries()) {
+            press("pointermove", 110 + index * 10, pressure);
+        }
+        press("pointerup", 170, 0);
+
+        const [ stroke ] = parseInkDocument(surface.serialize()).strokes;
+        expect(stroke.points.length / 3).toBe(6);
+        expect(stroke.points[stroke.points.length - 2]).toBe(150);
+    });
+
+    it("follows a move that Safari delivers twice only once", () => {
+        const move = vi.spyOn(LiveStroke.prototype, "move");
+        const sample = (y: number, timeStamp: number) => {
+            const event = new PointerEvent("pointermove", {
+                pointerId: 1, pointerType: "pen", clientX: 50, clientY: y, button: 0, buttons: 1, pressure: 0.5, bubbles: true
+            });
+            Object.defineProperty(event, "timeStamp", { value: timeStamp });
+            container.dispatchEvent(event);
+        };
+        pointer("pointerdown", "pen", 1, 100);
+        sample(110, 8);
+        sample(110, 8);
+        expect(move).toHaveBeenCalledTimes(1);
+
+        // A pen resting in place sends moves of its own, which still reach the stroke.
+        sample(110, 16);
+        sample(120, 16);
+        expect(move).toHaveBeenCalledTimes(3);
+        pointer("pointerup", "pen", 1, 120);
     });
 
     it("pans with a pen or a mouse while space is held or the pan tool is picked", async () => {
@@ -346,6 +405,14 @@ describe("ink surface input", () => {
         expect(Math.abs(surface.getCenterView().x - 1504)).toBeLessThanOrEqual(1.5);
         expect(Math.abs(surface.getCenterView().y - 1350)).toBeLessThanOrEqual(1.5);
         expect(surface.getCenterView().zoom).toBeCloseTo(336 / 1008);
+
+        // A box turned half around lies to the left of its corner, from 700 to 1000.
+        surface.load({
+            version: 3, paper: "ruled", layout: "infinite", strokes: [],
+            texts: [ { id: "a", order: 0, html: "<p>a</p>", x: 1000, y: 996, width: 300, rotation: Math.PI } ]
+        });
+        surface.showView("content");
+        expect(Math.abs(surface.getCenterView().x - 850)).toBeLessThanOrEqual(1.5);
     });
 
     it("shows pages up to an empty one after the last ink, and fits their width", () => {
@@ -381,9 +448,9 @@ describe("ink surface input", () => {
         const typed = { id: "t1", order: 1, html: "<p>Typed</p>", x: 100, y: 1500, width: 200 };
         surface.load({ version: 2, paper: "blank", layout: "pages", strokes: [], texts: [ typed ] });
         expect(surface.getPageCount()).toBe(3);
-        surface.setTextBoxes([]);
+        surface.editTextBox("t1", null);
         expect(surface.getPageCount()).toBe(1);
-        surface.setTextBoxes([ typed ]);
+        surface.beginTextBox(typed);
         expect(surface.getPageCount()).toBe(3);
         surface.load({ version: 2, paper: "blank", layout: "pages", strokes: [] });
 
@@ -883,7 +950,7 @@ describe("ink surface input", () => {
             swipe("pen", 2, 200);
             surface.addImage(URL, 100, 50);
             const boxOrder = surface.takeOrder();
-            surface.setTextBoxes([ { id: "box", order: boxOrder, x: 0, y: 0, width: 100, html: "<p>a</p>" } ]);
+            surface.beginTextBox({ id: "box", order: boxOrder, x: 0, y: 0, width: 100, html: "<p>a</p>" });
 
             // A new image goes under the ink and the text, and over the images already there.
             const saved = objects();
@@ -932,17 +999,19 @@ describe("ink surface input", () => {
             const box = (id: string, x: number, y: number) => ({ id, order: surface.takeOrder(), x, y, width: 100, html: "<p>a</p>" });
             const [ onPage, above, below, beside ] = [ box("a", 10, 10), box("b", 10, -500), box("c", 10, 5000), box("d", 2000, 10) ];
             // A box on another page leaves the picture as it is.
-            surface.setTextBoxes([ below ]);
+            surface.beginTextBox(below);
             expect(await surface.exportThumbnail()).toBeUndefined();
 
-            surface.setTextBoxes([ below, onPage, above, beside ]);
+            for (const other of [ onPage, above, beside ]) {
+                surface.beginTextBox(other);
+            }
             expect(await surface.exportThumbnail()).toBeDefined();
             expect(measureTexts).toHaveBeenLastCalledWith([ onPage, above ]);
 
             // On a canvas without bounds, every box is part of the picture.
             surface.setLayout("infinite");
             await surface.exportThumbnail();
-            expect(measureTexts).toHaveBeenLastCalledWith([ below, onPage, above, beside ]);
+            expect(measureTexts).toHaveBeenLastCalledWith([ onPage, above, below, beside ]);
         });
 
         it("moves, resizes and deletes the selected image with the select tool, each in one step to undo", async () => {
@@ -1032,6 +1101,228 @@ describe("ink surface input", () => {
             expect(images()).toHaveLength(1);
         });
 
+        it("selects text boxes and note boxes with the lasso, and moves, resizes, copies and deletes them", () => {
+            const onBoxDrag = vi.fn();
+            const onBoxesChange = vi.fn();
+            const openNote = vi.fn();
+            const openTextBox = vi.fn();
+            surface.destroy();
+            surface = new InkSurface(container, {
+                onChange, onGesture, onStateChange, loadImage, onBoxDrag, onBoxesChange, openNote, openTextBox,
+                getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+            });
+            const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
+            const note = { id: "n", order: 1, noteId: "other", x: 220, y: 100, width: 60, height: 40 };
+            surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
+            surface.tool = "select";
+            const boxes = () => objects().map(({ id, at, ...box }) => box);
+            const boxHandle = () => container.querySelector<HTMLElement>('[data-handle="box"]');
+
+            // A text box is as tall as it is laid out, and a selection with a box has no rotate handle.
+            pointer("pointerdown", "mouse", 1, 90, 90);
+            for (const [ y, x ] of [ [ 90, 300 ], [ 160, 300 ], [ 160, 90 ] ]) {
+                pointer("pointermove", "mouse", 1, y, x);
+            }
+            pointer("pointerup", "mouse", 1, 160, 90);
+            expect(hasSelection()).toBe(true);
+            expect(boxHandle()?.hidden).toBe(true);
+            expect(box()?.style).toMatchObject({ left: "100px", top: "100px", width: "180px", height: "40px" });
+            expect(container.querySelector<HTMLElement>('[data-handle="rotate"]')?.hidden).toBe(false);
+
+            // The boxes follow a drag, and land in one step to undo.
+            pointer("pointerdown", "mouse", 2, 120, 150);
+            pointer("pointermove", "mouse", 2, 150, 170);
+            pointer("pointerup", "mouse", 2, 150, 170);
+            expect(onBoxDrag).toHaveBeenCalledWith([ text, note ], expect.objectContaining({ dx: 20, dy: 30 }));
+            expect(onBoxDrag).toHaveBeenLastCalledWith([ text, note ], undefined);
+            expect(boxes()).toEqual([
+                { o: "text", x: 120, y: 130, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 240, y: 130, w: 60, h: 40 }
+            ]);
+            expect(onBoxesChange).toHaveBeenCalled();
+            surface.undo();
+            expect(surface.getTextBoxes()).toEqual([ text ]);
+            expect(surface.getNoteBoxes()).toEqual([ note ]);
+
+            // A corner scales the boxes, and the font of a text box from the size it is shown at.
+            dragHandle("se", 460, 180);
+            expect(boxes()).toEqual([
+                { o: "text", x: 100, y: 100, w: 200, s: 32, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 340, y: 100, w: 120, h: 80 }
+            ]);
+            surface.undo();
+
+            // A copy has IDs of its own, and deleting it leaves the originals.
+            surface.duplicateSelection();
+            expect(boxes()).toEqual([
+                { o: "text", x: 100, y: 100, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 220, y: 100, w: 60, h: 40 },
+                { o: "text", x: 124, y: 124, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 244, y: 124, w: 60, h: 40 }
+            ]);
+            expect(new Set(objects().map(({ id }) => id)).size).toBe(4);
+            surface.deleteSelection();
+            expect(boxes()).toHaveLength(2);
+
+            // A press on a note box selects it alone, without corners, and its bar opens its note.
+            const press = (clientX: number, clientY: number, shiftKey = false) => new PointerEvent("pointerdown", {
+                pointerId: 5, pointerType: "mouse", clientX, clientY, button: 0, buttons: 1, shiftKey, bubbles: true
+            });
+            surface.pressBox(press(250, 120), note, false);
+            expect(boxHandle()?.hidden).toBe(false);
+            expect(box()?.classList.contains("sole-note-box")).toBe(true);
+            const open = box()?.querySelector<HTMLElement>("button.bx-link-external");
+            expect(open).not.toBeNull();
+            open?.click();
+            expect(openNote).toHaveBeenCalledWith("other");
+            expect(box()?.querySelector("button.bx-edit")).toBeNull();
+
+            // A text box selected alone has a button that opens its editor instead.
+            surface.pressBox(press(150, 120), text, false);
+            expect(box()?.querySelector("button.bx-link-external")).toBeNull();
+            box()?.querySelector<HTMLElement>("button.bx-edit")?.click();
+            expect(openTextBox).toHaveBeenCalledExactlyOnceWith("t");
+            surface.pressBox(press(250, 120), note, false);
+
+            // Shift adds a box, and a press on a text box drags the selection.
+            surface.pressBox(press(150, 120, true), text, true);
+            expect(boxHandle()?.hidden).toBe(true);
+            expect(box()?.classList.contains("sole-note-box")).toBe(false);
+            surface.pressBox(press(150, 120), text, true);
+            pointer("pointermove", "mouse", 5, 130, 160);
+            pointer("pointerup", "mouse", 5, 130, 160);
+            expect(boxes()).toEqual([
+                { o: "text", x: 110, y: 110, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 230, y: 110, w: 60, h: 40 }
+            ]);
+        });
+
+        it("rotates text and note boxes around the middle of the selection, each around its top left corner", () => {
+            surface.destroy();
+            surface = new InkSurface(container, {
+                onChange, onGesture, onStateChange, loadImage, getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+            });
+            const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
+            surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ] });
+            surface.tool = "select";
+            surface.pressBox(new PointerEvent("pointerdown", { pointerId: 1, clientX: 150, clientY: 120, button: 0 }), text, false);
+            const handle = container.querySelector<HTMLElement>('[data-handle="rotate"]');
+            expect(handle?.hidden).toBe(false);
+
+            // A quarter turn around 150, 120, from below the middle to its left.
+            handle?.dispatchEvent(new PointerEvent("pointerdown", {
+                pointerId: 2, pointerType: "mouse", clientX: 150, clientY: 200, button: 0, buttons: 1, bubbles: true
+            }));
+            pointer("pointermove", "mouse", 2, 120, 70);
+            pointer("pointerup", "mouse", 2, 120, 70);
+            const saved = JSON.parse(surface.serialize());
+            expect(saved.version).toBe(3);
+            expect(saved.objects).toEqual([ { o: "text", id: "t", x: 170, y: 70, w: 100, r: 90, html: "<p>a</p>" } ]);
+            // The selection goes around the box as it is turned.
+            expect(box()?.style).toMatchObject({ left: "130px", top: "70px", width: "40px", height: "100px" });
+
+            // A note box turns with a text box, here around the middle of both at 190, 120.
+            const note = { id: "n", order: 1, noteId: "other", x: 220, y: 100, width: 60, height: 40 };
+            surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
+            surface.tool = "select";
+            surface.selectAll();
+            handle?.dispatchEvent(new PointerEvent("pointerdown", {
+                pointerId: 3, pointerType: "mouse", clientX: 190, clientY: 200, button: 0, buttons: 1, bubbles: true
+            }));
+            pointer("pointermove", "mouse", 3, 120, 110);
+            pointer("pointerup", "mouse", 3, 120, 110);
+            expect(JSON.parse(surface.serialize()).objects).toEqual([
+                { o: "text", id: "t", x: 210, y: 30, w: 100, r: 90, html: "<p>a</p>" },
+                { o: "note", id: "n", noteId: "other", x: 210, y: 150, w: 60, h: 40, r: 90 }
+            ]);
+            expect(box()?.style).toMatchObject({ left: "170px", top: "30px", width: "40px", height: "180px" });
+        });
+
+        it("resizes a box selected alone by its own handle, along its sides, in one step to undo", () => {
+            surface.destroy();
+            surface = new InkSurface(container, {
+                onChange, onGesture, onStateChange, loadImage, getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+            });
+            const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
+            const note = { id: "n", order: 1, noteId: "other", x: 220, y: 200, width: 160, height: 100, rotation: Math.PI / 2 };
+            surface.load({ version: 3, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
+            surface.tool = "select";
+            const handle = () => container.querySelector<HTMLElement>('[data-handle="box"]');
+            const press = (pointerId: number, clientX: number, clientY: number) => new PointerEvent("pointerdown", {
+                pointerId, pointerType: "mouse", clientX, clientY, button: 0, buttons: 1, bubbles: true
+            });
+            const saved = () => JSON.parse(surface.serialize()).objects.map(({ id, at, ...object }: Record<string, unknown>) => object);
+
+            // A text box has its handle in the middle of its right side, which sets its width.
+            surface.pressBox(press(1, 150, 120), text, false);
+            expect(handle()?.hidden).toBe(false);
+            expect(handle()?.classList.contains("width")).toBe(true);
+            expect(handle()?.style).toMatchObject({ left: "100px", top: "20px" });
+            handle()?.dispatchEvent(press(2, 200, 120));
+            pointer("pointermove", "mouse", 2, 140, 230);
+            pointer("pointerup", "mouse", 2, 140, 230);
+            expect(saved()[0]).toMatchObject({ o: "text", x: 100, y: 100, w: 130 });
+            // Lifting the pointer makes the resize a step to undo.
+            expect(onStateChange.mock.lastCall?.[0].canUndo).toBe(true);
+            expect(handle()?.style).toMatchObject({ left: "130px", top: "20px" });
+
+            // A note box has it on its bottom right corner, here turned a quarter to 120, 360.
+            surface.pressBox(press(3, 170, 280), note, false);
+            expect(handle()?.classList.contains("width")).toBe(false);
+            expect(handle()?.style).toMatchObject({ left: "0px", top: "160px" });
+            handle()?.dispatchEvent(press(4, 120, 360));
+            pointer("pointermove", "mouse", 4, 390, 100);
+            pointer("pointerup", "mouse", 4, 390, 100);
+            expect(saved()[1]).toMatchObject({ o: "note", x: 220, y: 200, w: 190, h: 120, r: 90 });
+
+            surface.undo();
+            expect(saved()[1]).toMatchObject({ w: 160, h: 100 });
+            surface.undo();
+            expect(saved()[0]).toMatchObject({ w: 100 });
+        });
+
+        it("records the edit of one box apart from the next box it hands over to", () => {
+            const canUndo = () => onStateChange.mock.lastCall?.[0].canUndo;
+            surface.beginTextBox({ id: "a", order: surface.takeOrder(), x: 0, y: 0, width: 100, html: "<p>a</p>" });
+            // The text tool adds the next box before the edit of the first one ends.
+            surface.beginTextBox({ id: "b", order: surface.takeOrder(), x: 0, y: 50, width: 100, html: "" });
+            surface.commitBoxEdits("a");
+            // Left empty, the next box goes without a step.
+            surface.editTextBox("b", null);
+            surface.commitBoxEdits("b");
+            expect(surface.getTextBoxes().map(({ id }) => id)).toEqual([ "a" ]);
+            surface.undo();
+            expect(surface.getTextBoxes()).toEqual([]);
+            expect(canUndo()).toBe(false);
+        });
+
+        it("makes the edits of a text box one step to undo, and leaves none for a box left empty", () => {
+            const typed = { id: "t", order: surface.takeOrder(), x: 0, y: 0, width: 100, html: "" };
+            const canUndo = () => onStateChange.mock.lastCall?.[0].canUndo;
+            surface.beginTextBox(typed);
+            surface.editTextBox("t", { html: "<p>a</p>" });
+            surface.editTextBox("t", { html: "<p>ab</p>" });
+            expect(canUndo()).toBe(false);
+            surface.commitBoxEdits();
+            expect(canUndo()).toBe(true);
+            surface.undo();
+            expect(surface.getTextBoxes()).toEqual([]);
+            surface.redo();
+            expect(surface.getTextBoxes()).toMatchObject([ { html: "<p>ab</p>" } ]);
+
+            // An undo takes back the edits not recorded yet first.
+            surface.editTextBox("t", { width: 200 });
+            surface.undo();
+            expect(surface.getTextBoxes()).toMatchObject([ { width: 100, html: "<p>ab</p>" } ]);
+
+            // A box added and then removed leaves the history as it was, which still redoes the width.
+            surface.beginTextBox({ ...typed, id: "empty" });
+            surface.editTextBox("empty", null);
+            surface.commitBoxEdits();
+            surface.redo();
+            expect(surface.getTextBoxes()).toMatchObject([ { id: "t", width: 200 } ]);
+        });
+
         it("selects only with the select tool, draws a lasso beside the objects, and pans with a finger", async () => {
             surface.addImage(URL, 1000, 500);
             surface.tool = "pen";
@@ -1071,11 +1362,11 @@ describe("ink surface input", () => {
             // A read-only note pans from anywhere.
             surface.readOnly = true;
             pointer("pointerdown", "mouse", 5, 150, 100);
-            pointer("pointermove", "mouse", 5, 160, 100);
-            pointer("pointerup", "mouse", 5, 160, 100);
+            pointer("pointermove", "mouse", 5, 170, 100);
+            pointer("pointerup", "mouse", 5, 170, 100);
             await nextFrame();
             expect(hasSelection()).toBe(false);
-            expect(surface.getView().y).toBe(40);
+            expect(surface.getView().y).toBe(50);
             expect(images()[0]).toMatchObject({ x: 40, y: 70 });
         });
 
@@ -1193,6 +1484,77 @@ describe("ink surface input", () => {
                 expect(starts()[0]).toEqual([ 53, 103 ]);
                 expect(strokes()[0].size).toBe(6);
                 expect(box()?.style).toMatchObject({ left: "47px", top: "97px", width: "12px", height: "92px" });
+            });
+
+            it("rotates the strokes around their middle from the handle below them, in one step to undo", async () => {
+                drawStroke(1, 50, 100);
+                lasso("mouse", 2, [ 20, 80, 100, 170 ]);
+                const size = strokes()[0].size;
+                const handle = container.querySelector<HTMLElement>('[data-handle="rotate"]');
+                expect(handle).not.toBeNull();
+                expect(handle?.hidden).toBe(false);
+                const pressHandle = (pointerId: number) => handle?.dispatchEvent(new PointerEvent("pointerdown", {
+                    pointerId, pointerType: "mouse", clientX: 50, clientY: 190, button: 0, buttons: 1, bubbles: true
+                }));
+                onChange.mockClear();
+
+                // A quarter turn clockwise, from below the middle at 50, 120 to its left.
+                pressHandle(3);
+                press("pointermove", "mouse", 3, -20, 120);
+                await nextFrame();
+                // The picture and the box turn as they are, around their middle.
+                const picture = () => container.querySelector<HTMLElement>(".handwriting-selection-picture");
+                expect(picture()?.style).toMatchObject({ left: "47px", top: "97px", transform: "rotate(90deg)" });
+                expect(box()?.style).toMatchObject({ left: "47px", top: "97px", transform: "rotate(90deg)" });
+                press("pointerup", "mouse", 3, -20, 120);
+                expect(starts()).toEqual([ [ 70, 120 ] ]);
+                expect(strokes()[0].size).toBe(size);
+                expect(onChange).toHaveBeenCalledOnce();
+                // The box goes around the turned stroke.
+                expect(box()?.style).toMatchObject({ left: "27px", top: "117px", width: "46px", height: "6px", transform: "" });
+
+                surface.undo();
+                expect(starts()).toEqual([ [ 50, 100 ] ]);
+
+                // With Shift, the turn snaps to steps of 15 degrees: 83.5 degrees becomes a quarter turn.
+                pressHandle(4);
+                press("pointermove", "mouse", 4, -20, 128, true);
+                press("pointerup", "mouse", 4, -20, 128, true);
+                expect(starts()).toEqual([ [ 70, 120 ] ]);
+
+            });
+
+            it("rotates an image, saves its rotation, and picks it by its turned shape", () => {
+                // A picture of 100 by 50 lies around the middle of the view, at 200, 150.
+                surface.addImage(URL, 100, 50);
+                expect(images()).toEqual([ { url: URL, x: 150, y: 125, w: 100, h: 50 } ]);
+                surface.tool = "select";
+                expect(JSON.parse(surface.serialize()).version).toBe(2);
+                // An eighth of a turn, from below the middle to below and to its left.
+                container.querySelector('[data-handle="rotate"]')?.dispatchEvent(new PointerEvent("pointerdown", {
+                    pointerId: 3, pointerType: "mouse", clientX: 200, clientY: 200, button: 0, buttons: 1, bubbles: true
+                }));
+                press("pointermove", "mouse", 3, 150, 200);
+                press("pointerup", "mouse", 3, 150, 200);
+                expect(images()).toEqual([ { url: URL, x: 150, y: 125, w: 100, h: 50, r: 45 } ]);
+                expect(JSON.parse(surface.serialize()).version).toBe(3);
+                // The box goes around the turned picture.
+                const style = box()?.style;
+                expect([ style?.left, style?.top, style?.width, style?.height ].map((value) => Math.round(parseFloat(value ?? ""))))
+                    .toEqual([ 147, 97, 106, 106 ]);
+
+                // A press inside the box but off the turned picture selects nothing, and one on the picture selects it.
+                surface.clearSelection();
+                press("pointerdown", "mouse", 4, 240, 110);
+                press("pointerup", "mouse", 4, 240, 110);
+                expect(hasSelection()).toBe(false);
+                press("pointerdown", "mouse", 5, 200, 150);
+                press("pointerup", "mouse", 5, 200, 150);
+                expect(hasSelection()).toBe(true);
+
+                surface.undo();
+                expect(images()).toEqual([ { url: URL, x: 150, y: 125, w: 100, h: 50 } ]);
+                expect(JSON.parse(surface.serialize()).version).toBe(2);
             });
 
             it("picks a stroke with a tap, takes it out with Shift, and duplicates, copies, pastes and restyles", () => {
@@ -1426,9 +1788,11 @@ describe("ink surface input", () => {
         /** A canvas that counts the strokes filled on it since it was last cleared. */
         function makeOverlay() {
             const canvas = document.createElement("canvas");
-            const drawn = { strokes: 0, clears: 0 };
+            const drawn = { strokes: 0, clears: 0, turns: [] as string[] };
             const ctx = stubContext(canvas, [], [], [], []);
             ctx.fill = () => void drawn.strokes++;
+            ctx.rotate = (angle) => void drawn.turns.push(`rotate ${angle}`);
+            ctx.translate = (x, y) => void drawn.turns.push(`translate ${x} ${y}`);
             ctx.clearRect = () => {
                 drawn.strokes = 0;
                 drawn.clears++;
@@ -1445,9 +1809,16 @@ describe("ink surface input", () => {
             const { minX, minY, maxX, maxY } = strokes()[0].bounds;
             const over = makeOverlay();
             const aside = makeOverlay();
-            surface.setInkOverlay(over.canvas, { minX: minX - 10, minY: minY - 10, maxX: maxX + 190, maxY: maxY + 90 });
-            surface.setInkOverlay(aside.canvas, { minX: maxX + 500, minY, maxX: maxX + 600, maxY: minY + 50 });
+            surface.setInkOverlay(over.canvas, { x: minX - 10, y: minY - 10, width: maxX - minX + 200, height: maxY - minY + 100 });
+            surface.setInkOverlay(aside.canvas, { x: maxX + 500, y: minY, width: 100, height: 50 });
             expect([ over.drawn.strokes, aside.drawn.strokes ]).toEqual([ 1, 0 ]);
+
+            // A turned box shows the ink under it turned back, as the box turns its canvas.
+            const turned = makeOverlay();
+            surface.setInkOverlay(turned.canvas, { x: maxX + 20, y: minY - 10, width: 300, height: 50, rotation: Math.PI / 2 });
+            expect(turned.drawn.strokes).toBe(1);
+            expect(turned.drawn.turns).toEqual([ `rotate ${-Math.PI / 2}`, `translate ${-(maxX + 20)} ${-(minY - 10)}` ]);
+            surface.removeInkOverlay(turned.canvas);
             // As sharp as the paper around it: a pixel of the canvas for each one of the screen.
             const { zoom } = surface.getView();
             expect(over.canvas.width).toBe(Math.round((maxX - minX + 200) * zoom));

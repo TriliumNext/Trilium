@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
     getStrokeSvgPath,
-    hasObjects, type InkDocument,
+    getTurnedBounds, hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
-    type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimPrediction
+    type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimLiftOff, trimPrediction
 } from "./ink_document";
 
 function distanceToPolygon(x: number, y: number, polygon: number[][]) {
@@ -20,6 +20,35 @@ function distanceToPolygon(x: number, y: number, polygon: number[][]) {
         closest = Math.min(closest, Math.hypot(ax + t * dx - x, ay + t * dy - y));
     }
     return closest;
+}
+
+/** Whether `polygon` covers `(x, y)` under the nonzero rule, which `outlineToPath()` is filled by. */
+function isInsidePolygon(x: number, y: number, polygon: number[][]) {
+    let winding = 0;
+    for (const [ index, [ ax, ay ] ] of polygon.entries()) {
+        const [ bx, by ] = polygon[(index + 1) % polygon.length];
+        const cross = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+        if (ay <= y && by > y && cross > 0) winding++;
+        else if (ay > y && by <= y && cross < 0) winding--;
+    }
+    return winding !== 0;
+}
+
+/**
+ * Returns raw `points` as perfect-freehand takes them, with the first pressed as hard as the first
+ * point that `StrokeBuilder` keeps after the start it skips, as `StrokeBuilder` presses it.
+ */
+function toFreehandInput(points: number[], size: number) {
+    const raw: number[][] = [];
+    for (let i = 0; i < points.length; i += 3) raw.push(points.slice(i, i + 3));
+    const [ , second ] = buildStrokePoints({ size, simulatePressure: false, points });
+    raw[0] = [ raw[0][0], raw[0][1], second.pressure ];
+    return raw;
+}
+
+/** Rounds an outline, which `outlineStrokePoints()` computes at a scale of its own, to 1e-9. */
+function rounded(outline: number[][]) {
+    return outline.map((point) => point.map((value) => Math.round(value * 1e9) / 1e9));
 }
 
 /** A wavy line of `count` raw points with a varying pressure, as a pen draws it. */
@@ -131,6 +160,68 @@ describe("ink document", () => {
         ].map((image) => image && { o: "image", ...image }) }));
         expect(parsed.images).toHaveLength(1);
         expect(parseInkDocument(JSON.stringify({ version: 2, objects: "none" })).images).toEqual([]);
+    });
+
+    it("saves the rotation of an image, and the later version only for a note that has one", () => {
+        const url = "api/attachments/abc/image/a.png";
+        const upright = createImage({ id: "u", order: 0, url, x: 0, y: 0, width: 40, height: 20 });
+        const turned = createImage({ id: "t", order: 1, url, x: 100, y: 0, width: 40, height: 20, rotation: Math.PI / 2 });
+        // The bounds of a rotated image go around its corners, turned around its middle at 120, 10.
+        const { minX, minY, maxX, maxY } = turned.bounds;
+        expect([ minX, minY, maxX, maxY ].map(Math.round)).toEqual([ 110, -10, 130, 30 ]);
+        expect(isPointInImage(turned, 120, 28)).toBe(true);
+        expect(isPointInImage(turned, 135, 10)).toBe(false);
+        expect(isPointInImage(upright, 35, 10)).toBe(true);
+        // A point along a long image turned by 30° clockwise lies on it, and its mirror does not.
+        const slanted = createImage({ id: "s", order: 2, url, x: 0, y: 0, width: 100, height: 20, rotation: Math.PI / 6 });
+        expect(isPointInImage(slanted, 84.6, 30)).toBe(true);
+        expect(isPointInImage(slanted, 84.6, -10)).toBe(false);
+
+        // Builds before rotated images would draw one upright, so only a note with one is version 3.
+        expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ upright ] })).version).toBe(2);
+        const saved = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ upright, turned ] }));
+        expect(saved.version).toBe(3);
+        expect(saved.objects).toEqual([
+            { o: "image", id: "u", url, x: 0, y: 0, w: 40, h: 20 },
+            { o: "image", id: "t", url, x: 100, y: 0, w: 40, h: 20, r: 90 }
+        ]);
+        const [ first, second ] = parseInkDocument(JSON.stringify(saved)).images ?? [];
+        expect(first.rotation).toBeUndefined();
+        expect(second.rotation).toBeCloseTo(Math.PI / 2);
+        expect(second.extra).toBeUndefined();
+
+        // A rotation that cannot be read leaves the image upright.
+        const read = (r: unknown) => parseInkDocument(JSON.stringify({
+            version: 3, objects: [ { o: "image", url, x: 0, y: 0, w: 10, h: 10, r } ]
+        })).images?.[0];
+        expect(read(-45)?.rotation).toBeCloseTo(-Math.PI / 4);
+        expect(read("90")).not.toHaveProperty("rotation");
+        expect(read("90")).not.toHaveProperty("extra");
+        expect(read(0)?.rotation).toBeUndefined();
+    });
+
+    it("saves the rotation of a text box or a note box around its top left corner, as version 3", () => {
+        const upright = { id: "u", order: 0, x: 0, y: 0, width: 100, html: "<p>a</p>" };
+        const turned = { id: "t", order: 1, x: 200, y: 0, width: 100, rotation: -Math.PI / 4, html: "<p>b</p>" };
+        expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], texts: [ upright ] })).version).toBe(2);
+        const saved = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], texts: [ upright, turned ] }));
+        expect(saved.version).toBe(3);
+        expect(saved.objects[1]).toEqual({ o: "text", id: "t", x: 200, y: 0, w: 100, r: -45, html: "<p>b</p>" });
+        const [ first, second ] = parseInkDocument(JSON.stringify(saved)).texts ?? [];
+        expect(first).not.toHaveProperty("rotation");
+        expect(second.rotation).toBeCloseTo(-Math.PI / 4);
+        expect(second.extra).toBeUndefined();
+
+        // A note box keeps its rotation the same way.
+        const note = { id: "n", order: 2, noteId: "abc", x: 0, y: 0, width: 60, height: 40, rotation: Math.PI };
+        const withNote = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], notes: [ note ] }));
+        expect(withNote.version).toBe(3);
+        expect(withNote.objects[0]).toMatchObject({ o: "note", r: 180 });
+        expect(parseInkDocument(JSON.stringify(withNote)).notes?.[0].rotation).toBeCloseTo(Math.PI);
+
+        // The bounds go around the corners turned around the top left one, here a quarter turn.
+        const { minX, minY, maxX, maxY } = getTurnedBounds({ x: 200, y: 0, width: 100, rotation: Math.PI / 2 }, 40);
+        expect([ minX, minY, maxX, maxY ].map(Math.round)).toEqual([ 160, 0, 200, 100 ]);
     });
 
     it("saves the page of a PDF that lies on each sheet, and reads back only the note's attachments", () => {
@@ -265,8 +356,8 @@ describe("ink document", () => {
         expect(again).toEqual({ ...JSON.parse(saved), objects: JSON.parse(saved).objects.slice(0, 5) });
 
         expect(parsed.version).toBe(2);
-        expect(parseInkDocument(JSON.stringify({ version: 3, paper: "ruled", objects: [] })).version).toBe(3);
-        expect(parseInkDocument(JSON.stringify({ version: 3, pages: [] })).version).toBe(3);
+        expect(parseInkDocument(JSON.stringify({ version: 4, paper: "ruled", objects: [] })).version).toBe(4);
+        expect(parseInkDocument(JSON.stringify({ version: 4, pages: [] })).version).toBe(4);
         expect(parseInkDocument(JSON.stringify({ objects: [] })).version).toBe(2);
     });
 
@@ -295,14 +386,11 @@ describe("ink document", () => {
 
     it("outlines a pen stroke as perfect-freehand does, built all at once or point by point", () => {
         const stroke = makeStroke(wavyPoints(300));
-        const raw: number[][] = [];
-        for (let i = 0; i < stroke.points.length; i += 3) {
-            raw.push(stroke.points.slice(i, i + 3));
-        }
+        const raw = toFreehandInput(stroke.points, 4);
         const expected = getStroke(raw, {
-            size: 4, thinning: 0.6, smoothing: 0.5, streamline: 0.35, simulatePressure: false, last: true
+            size: 4, thinning: 0.6, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
-        expect(getStrokeOutline(stroke)).toEqual(expected);
+        expect(rounded(getStrokeOutline(stroke))).toEqual(rounded(expected));
 
         const builder = new StrokeBuilder(stroke);
         for (let i = 0; i + 5 < stroke.points.length; i += 3) {
@@ -316,6 +404,57 @@ describe("ink document", () => {
         expect(builder.points).toHaveLength(before);
         expect(preview).toHaveLength(1);
         expect(preview[0].point).not.toEqual(finished[finished.length - 1].point);
+    });
+
+    it("draws the curl at the end of a stroke instead of a ball beside it", () => {
+        // Down for 30 units, then a curl to the right and up in the last 3, as a pen turns before it lifts.
+        const points: number[] = [];
+        for (let y = 0; y <= 30; y++) points.push(0, y, 0.27);
+        const curl = [ [ 0.4, 31.2, 0.26 ], [ 1, 31.9, 0.25 ], [ 1.8, 32.1, 0.23 ], [ 2.6, 31.9, 0.2 ], [ 3.2, 31.3, 0.17 ], [ 3.6, 30.6, 0.15 ] ];
+        points.push(...curl.flat());
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 12, simulatePressure: false, order: 0, sensitivity: 80, points
+        });
+        const outline = getStrokeOutline(stroke);
+        const uncovered: number[][] = [];
+        for (const { point: [ x, y ], pressure } of buildStrokePoints(stroke)) {
+            const reach = 0.7 * 12 * (0.5 - 0.8 * (0.5 - pressure));
+            for (let step = 0; step < 8; step++) {
+                const angle = step / 8 * 2 * Math.PI;
+                const [ px, py ] = [ x + reach * Math.cos(angle), y + reach * Math.sin(angle) ];
+                if (!isInsidePolygon(px, py, outline)) uncovered.push([ px, py ]);
+            }
+        }
+        expect(uncovered).toEqual([]);
+    });
+
+    it("starts a stroke as wide as the point after the samples its start skips", () => {
+        // An Apple Pencil touches down at a pressure of 0.078 and presses harder from the next sample on.
+        const points = [ 0, 0, 0.078, 0, 1, 0.078 ];
+        for (let i = 1; i <= 20; i++) points.push(i, 1, 0.34);
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 10, simulatePressure: false, order: 0, sensitivity: 80, points
+        });
+        const [ first, second ] = buildStrokePoints(stroke);
+        expect(second.runningLength).toBeGreaterThanOrEqual(10);
+        expect(first.pressure).toBe(second.pressure);
+
+        const builder = new StrokeBuilder(stroke);
+        for (let i = 0; i + 2 < points.length; i += 3) builder.add(points[i], points[i + 1], points[i + 2]);
+        expect(builder.points[0].pressure).toBe(builder.points[1].pressure);
+    });
+
+    it("outlines a stroke of two points as wide as its pressure", () => {
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 12, simulatePressure: false, order: 0, sensitivity: 100,
+            points: [ 0, 0, 0.1, 4, 0, 0.2 ]
+        });
+        const outline = getStrokeOutline(stroke);
+        expect(outline.length).toBeGreaterThan(0);
+        const distanceToSegment = ([ x, y ]: number[]) => Math.hypot(x - Math.max(0, Math.min(4, x)), y);
+        const widest = Math.max(...outline.map(distanceToSegment));
+        expect(widest).toBeGreaterThan(12 * 0.1);
+        expect(widest).toBeLessThanOrEqual(12 * 0.2 + 0.01);
     });
 
     it("writes the outline of a stroke as an SVG path, one closed subpath per piece", () => {
@@ -339,10 +478,9 @@ describe("ink document", () => {
 
     it("keeps the pressure sensitivity each stroke was drawn with", () => {
         const points = wavyPoints(100);
-        const raw: number[][] = [];
-        for (let i = 0; i < points.length; i += 3) raw.push(points.slice(i, i + 3));
+        const raw = toFreehandInput(points, 4);
         const outlineAt = (thinning: number) => getStroke(raw, {
-            size: 4, thinning, smoothing: 0.5, streamline: 0.35, simulatePressure: false, last: true
+            size: 4, thinning, smoothing: 0.1, streamline: 0.35, simulatePressure: false, last: true
         });
         const pen = (sensitivity?: number) => createStroke({
             tool: "pen", color: AUTO_COLOR, size: 4, simulatePressure: false, points, order: 0, sensitivity
@@ -353,14 +491,14 @@ describe("ink document", () => {
         expect(JSON.parse(serializeStroke(soft)).k).toBe(20);
         const [ parsed ] = parseInkDocument(serializeInkDocument({ paper: "ruled", strokes: [ soft ] })).strokes;
         expect(parsed.sensitivity).toBe(20);
-        expect(getStrokeOutline(soft)).toEqual(outlineAt(0.2));
-        expect(getStrokeOutline(pen(0))).toEqual(outlineAt(0));
+        expect(rounded(getStrokeOutline(soft))).toEqual(rounded(outlineAt(0.2)));
+        expect(rounded(getStrokeOutline(pen(0)))).toEqual(rounded(outlineAt(0)));
 
         // The default is left out, and a stroke saved without one outlines as before the setting.
         expect(JSON.parse(serializeStroke(pen(60)))).not.toHaveProperty("k");
         const [ older ] = parseInkDocument(JSON.stringify({ objects: [ { w: 4, p: [ 0, 0, 128, 10, 0, 255 ] } ] })).strokes;
         expect(older.sensitivity).toBeUndefined();
-        expect(getStrokeOutline(pen())).toEqual(outlineAt(0.6));
+        expect(rounded(getStrokeOutline(pen()))).toEqual(rounded(outlineAt(0.6)));
 
         // A saved value out of range is brought back into it, and one that is not a number is dropped.
         const saved = [ 150, -5, "40" ].map((k) => ({ w: 4, k, p: [ 0, 0, 128 ] }));
@@ -371,7 +509,7 @@ describe("ink document", () => {
         const highlighter = createStroke({
             tool: "highlighter", color: AUTO_COLOR, size: 4, simulatePressure: false, points, order: 0, sensitivity: 90
         });
-        expect(getStrokeOutline(highlighter)).toEqual(outlineAt(0));
+        expect(rounded(getStrokeOutline(highlighter))).toEqual(rounded(outlineAt(0)));
     });
 
     it("gives a run of stroke points the width it has in the whole stroke", () => {
@@ -393,6 +531,21 @@ describe("ink document", () => {
                 expect(distanceToPolygon(x, y, whole)).toBeLessThan(0.05);
             }
         }
+    });
+
+    it("keeps the outline of a thin stroke on its path through tight curves", () => {
+        // A wave with crests 12 units apart, pressed lightly: a stroke about 2.4 units wide.
+        const points: number[] = [];
+        for (let i = 0; i <= 200; i++) {
+            const x = i * 0.3;
+            points.push(x, 3 * Math.sin(x / 2), 0.1);
+        }
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 12, simulatePressure: false, order: 0, sensitivity: 100, points
+        });
+        const outline = getStrokeOutline(stroke);
+        const uncovered = buildStrokePoints(stroke).filter(({ point: [ x, y ] }) => !isInsidePolygon(x, y, outline));
+        expect(uncovered).toEqual([]);
     });
 
     it("hits a stroke only where the eraser reaches its centerline", () => {
@@ -451,6 +604,28 @@ describe("hasObjects", () => {
         expect(hasObjects({ ...empty, strokes: [ makeStroke([ 0, 0, 0.5 ]) ] })).toBe(true);
         expect(hasObjects({ ...empty, images: [ createImage({ url: "a.png", order: 0, x: 0, y: 0, width: 1, height: 1 }) ] })).toBe(true);
         expect(hasObjects({ ...empty, texts: [ { id: "t", order: 0, html: "<p>a</p>", x: 0, y: 0, width: 1 } ] })).toBe(true);
+    });
+});
+
+describe("trimLiftOff", () => {
+    /** The number of samples kept of a line with these pressures. */
+    const kept = (pressures: number[]) => trimLiftOff(pressures.flatMap((pressure, index) => [ index, 0, pressure ])).length / 3;
+
+    it("drops the samples of a pen leaving the screen, whose pressure collapses", () => {
+        // An Apple Pencil whose last two samples turn aside as it lifts.
+        expect(kept([ 0.231, 0.216, 0.192, 0.188, 0.157, 0.149, 0.075, 0.035 ])).toBe(6);
+        // An Android pen that runs on toward the next stroke at a tenth of its pressure.
+        expect(kept([ 0.55, 0.56, 0.52, 0.51, 0.51, 0.5, 0.47, 0.4, 0.04, 0.035, 0.03 ])).toBe(8);
+        // A taper that fades steadily loses only the samples below half of the pressure before it.
+        expect(kept([ 0.63, 0.62, 0.63, 0.54, 0.46, 0.3, 0.18 ])).toBe(5);
+        // No more than three samples go, whatever the pressure.
+        expect(kept([ 0.5, 0.5, 0.5, 0.5, 0.5, 0.2, 0.1, 0.05, 0.02 ])).toBe(6);
+    });
+
+    it("keeps the end of a stroke that stays pressed, and short strokes", () => {
+        expect(kept([ 0.97, 0.97, 0.96, 0.94, 0.94, 0.64 ])).toBe(6);
+        expect(kept([ 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05 ])).toBe(7);
+        expect(kept([ 0.5, 0.1, 0.05 ])).toBe(3);
     });
 });
 

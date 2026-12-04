@@ -175,6 +175,31 @@ describe("Samsung Notes page format", () => {
         expect(parsed[18]?.table).toEqual({ headingColumn: false, headingRow: false, rows: [] });
     });
 
+    it("reads the rotation of a text box, and the place and rotation of an image placed freely", () => {
+        // The object base stores the rotation in degrees as field 0, and field 18 marks an object
+        // placed on the page rather than in the text.
+        const turned = { fields: [ 1, 0, 1 << 2 ], flexible: new Writer().f32(-32).u32(3).done() };
+        const fill = new Writer().u32(5).u8(2).u8(0).u32(7).done();
+        const image = (base?: { fields: number[]; flexible: Uint8Array }) => new Uint8Array([
+            ...frame(0, [ 1 << 3 ], base?.fields ?? [], objectBase(), base?.flexible),
+            ...frame(6, [], [], new Uint8Array()), ...frame(7, [], [ 0x20 ], new Uint8Array(), fill)
+        ]);
+        const page = parsePageFile(buildPage([
+            [ 2, textObject("\ufffc\ufffc", objectList([ [ 3, image(turned) ], [ 3, image() ] ]), true, {
+                fields: [ 1 ], flexible: new Writer().f32(56).done()
+            }) ],
+            [ 2, textObject("Upright") ],
+            [ 2, textObject("Unreadable", undefined, true, { fields: [ 1 ], flexible: new Writer().f32(Number.NaN).done() }) ]
+        ]));
+
+        // An angle that is not a number leaves the box upright.
+        expect(page.textBoxes.map(({ rotation }) => rotation)).toEqual([ 56, undefined, undefined ]);
+        expect(page.textBoxes[0].text.objects?.map(({ image }) => image)).toEqual([
+            { mediaId: 7, rotation: -32, bounds: { left: 0, top: 0, right: 100, bottom: 100 } },
+            { mediaId: 7 }
+        ]);
+    });
+
     it("reads a text without margins, or whose margins end it, as one without objects", () => {
         const margins = new Writer().f32(16).f32(10).f32(16).f32(10);
         const page = parsePageFile(buildPage([
@@ -206,13 +231,17 @@ function memo(integers: [string, number][], strings: [string, string][] = []): U
 }
 
 /**
- * A text object: the object base, a shape base and a shape whose flexible data holds the text, then
- * `tail` (the margins and the objects placed in the text).
+ * A text object: the object base, with the fields and flexible data of `base`, a shape base and a
+ * shape whose flexible data holds the text, then `tail` (the margins and the objects placed in the
+ * text).
  */
-function textObject(text: string, tail: Uint8Array = new Uint8Array(), visible = true): Uint8Array {
+function textObject(
+    text: string, tail: Uint8Array = new Uint8Array(), visible = true,
+    base: { fields: number[]; flexible: Uint8Array } = { fields: [], flexible: new Uint8Array() }
+): Uint8Array {
     const common = new Writer().u32(text.length).utf16(text).u32(0).u32(0).bytes(tail).done();
     return new Uint8Array([
-        ...frame(0, [ visible ? 1 << 3 : 0 ], [], objectBase()),
+        ...frame(0, [ visible ? 1 << 3 : 0 ], base.fields, objectBase(), base.flexible),
         ...frame(6, [], [], new Uint8Array()),
         ...frame(7, [], [ 1 ], new Uint8Array(), new Writer().u32(common.length).bytes(common).done())
     ]);

@@ -152,7 +152,7 @@ describe("ink thumbnail", () => {
 
     it("draws the text of the text boxes over the ink of the first page", async () => {
         const textBox = (text: string, y: number, color?: string): MeasuredTextBox => ({
-            bounds: { minX: 100, minY: y, maxX: 400, maxY: y + 40 },
+            bounds: { minX: 100, minY: y, maxX: 400, maxY: y + 40 }, x: 100, y,
             runs: [ { text, x: 108, y: y + 12, font: "16px serif", ...(color && { color }) } ]
         });
         draw(100, 500, "#ff0000");
@@ -177,7 +177,7 @@ describe("ink thumbnail", () => {
 
     it("fits the text boxes of a canvas without bounds, with or without ink", async () => {
         thumbnail.reset("infinite");
-        texts = [ { bounds: { minX: 1000, minY: 2000, maxX: 1200, maxY: 2100 }, runs: [ { text: "typed", x: 1008, y: 2012, font: "16px serif" } ] } ];
+        texts = [ { bounds: { minX: 1000, minY: 2000, maxX: 1200, maxY: 2100 }, x: 1000, y: 2000, runs: [ { text: "typed", x: 1008, y: 2012, font: "16px serif" } ] } ];
         thumbnail.markChanged(texts[0]);
         const exported = await thumbnail.export();
         expect(askedWithin).toBeUndefined();
