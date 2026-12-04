@@ -27,6 +27,7 @@ A `.sdocx` file can also be imported like any other file, through _Files & other
 *   Font colors, highlight colors and font sizes. Sizes are rounded to the sizes the text editor offers.
 *   Bulleted lists, numbered lists and checklists, including nested ones.
 *   Links.
+*   Tables, with their heading row or column, merged cells and cell colors.
 *   Text boxes, as asides on the side of the page they were placed on. Samsung Notes does not store where the lines of the note fall, so Trilium estimates which paragraph a text box was next to; it can land a paragraph or two away, and a text box beside a list goes after the list.
 *   The background color of the note, as its [note color](../../Notes/Note%20Icons%20%26%20Colors.md).
 *   Creation and modification dates are preserved.
@@ -46,7 +47,7 @@ Currently the following content is not imported:
 
 *   Shapes and lines, such as the ones that Samsung Notes makes from a drawing.
 *   The background and the pattern of the page.
-*   Images, tables, voice recordings and attached files.
+*   Images, voice recordings and attached files.
 
 ## Reporting issues
 

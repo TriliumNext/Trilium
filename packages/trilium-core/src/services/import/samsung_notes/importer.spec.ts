@@ -14,7 +14,7 @@ import { decodeUtf8 } from "../../utils/binary.js";
 import { getZipProvider } from "../../zip_provider.js";
 import importFile, { type ImportOptions } from "../dispatch.js";
 import { convertRichText, convertTextBox } from "./converter.js";
-import { ParagraphType, parseNoteFile, type RichText, SpanType } from "./format.js";
+import { ParagraphType, parseNoteFile, type RichText, SpanType, type TableCell } from "./format.js";
 import { noteColor, titleFromFileName } from "./importer.js";
 import { estimateParagraphTops } from "./layout.js";
 
@@ -81,6 +81,16 @@ describe("Samsung Notes importer", () => {
         expect(content).not.toContain("#252525");
     });
 
+    it("imports a table placed in the text", async () => {
+        const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes table.sdocx")));
+        const note = await importBytes("Cha-Ching_261203_232154.sdocx", bytes);
+
+        expect(note.title).toBe("Cha-Ching");
+        expect(decodeUtf8(note.getContent())).toContain(`<figure class="table"><table><tbody>`
+            + `<tr><td><p>Table</p></td><td><p>Goes</p></td></tr><tr><td><p>Herd</p></td><td></td></tr>`
+            + `</tbody></table></figure>`);
+    });
+
     it("reports a zip without a note and leaves an archive as a file when archives are not read", async () => {
         const zip = await createZip({ "readme.txt": "not a note" });
         await expect(importBytes("Other.sdocx", zip)).rejects.toThrow(/not a Samsung Notes note/);
@@ -127,6 +137,28 @@ describe("Samsung Notes body conversion", () => {
             + `<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled">`
             + `<span class="todo-list__label__description">&lt;c&gt;</span></label></li></ul></li></ol>`
             + `<p style="text-align:justify;">d</p>`);
+    });
+});
+
+describe("Samsung Notes tables", () => {
+    it("splits the paragraph around a table and renders its headings, spans and backgrounds", () => {
+        const cell = (columnIndex: number, text: string, extra: Partial<TableCell> = {}): TableCell => ({
+            columnIndex, rowSpan: 1, columnSpan: 1, text: richText(text, []), ...extra
+        });
+        const body = richText("Before\ufffcafter\n\ufffc", [], []);
+        body.objects = [
+            { textIndex: 6, table: { headingRow: true, headingColumn: true, rows: [
+                [ cell(0, "Item"), cell(1, "Price") ],
+                [ cell(0, "Tea", { rowSpan: 2 }), cell(1, "3", { backgroundColor: 0xffff3636 }) ],
+                [ cell(1, "4") ]
+            ] } },
+            { textIndex: 13 }
+        ];
+
+        expect(convertRichText(body)).toBe(`<p>Before</p><figure class="table"><table>`
+            + `<thead><tr><th><p>Item</p></th><th><p>Price</p></th></tr></thead><tbody>`
+            + `<tr><th rowspan="2"><p>Tea</p></th><td style="background-color:#ff3636;--tn-background:#ff3636;"><p>3</p></td></tr>`
+            + `<tr><td><p>4</p></td></tr></tbody></table></figure><p>after</p>`);
     });
 });
 

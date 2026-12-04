@@ -5,17 +5,21 @@
  * Samsung Notes keeps the body as one string whose paragraphs are separated by `\n`. Character
  * styles are spans over UTF-16 offsets that can overlap, where a later span overrides an earlier
  * one; paragraph styles are records over paragraph indexes. The converter resolves both into blocks
- * (paragraphs, headings and list items) holding runs of identically styled text.
+ * (paragraphs, headings and list items) holding runs of identically styled text. An object placed in
+ * the text, such as a table, stands on a U+FFFC character at its offset.
  */
 
 import { escapeHtml } from "../../utils/index.js";
-import { ParagraphType, payloadF32, payloadU32, type RichText, SpanType, type TextBox } from "./format.js";
+import { type EmbeddedObject, ParagraphType, payloadF32, payloadU32, type RichText, SpanType, type Table, type TextBox } from "./format.js";
 
 /** The size Samsung Notes stores for body text, the reference for the editor's named font sizes. */
 const BODY_FONT_SIZE = 15;
 
 /** Samsung Notes' default text color, left out so the text follows the theme. */
 const DEFAULT_TEXT_COLOR = 0xff252525;
+
+/** The character an object placed in the text stands on. */
+const OBJECT_PLACEHOLDER = "\ufffc";
 
 /** The editor's `IndentBlock` offset for one indentation level. */
 const INDENT_STEP_PX = 40;
@@ -70,6 +74,8 @@ interface CharacterStyle {
 interface Run {
     text: string;
     style: CharacterStyle;
+    /** Set on the run of a placeholder, empty when its object is not read. */
+    object?: EmbeddedObject | null;
 }
 
 interface ListKind {
@@ -104,9 +110,10 @@ function buildBlocks(body: RichText): Block[] {
         }
     }
 
+    const objects = new Map(body.objects?.map((object) => [ object.textIndex, object ]));
     let offset = 0;
     for (const [index, line] of lines.entries()) {
-        blocks[index].runs = splitRuns(line, styles.slice(offset, offset + line.length));
+        blocks[index].runs = splitRuns(line, styles.slice(offset, offset + line.length), offset, objects);
         offset += line.length + 1;
     }
     return blocks;
@@ -271,11 +278,14 @@ function toHref(payload: Uint8Array, spanText: string): string | undefined {
     return LINK_PREFIXES[kind] + (target || spanText.trim());
 }
 
-function splitRuns(line: string, styles: CharacterStyle[]): Run[] {
+/** Groups a line's characters into runs of one style; each placeholder is a run of its own. */
+function splitRuns(line: string, styles: CharacterStyle[], offset: number, objects: Map<number, EmbeddedObject>): Run[] {
     const runs: Run[] = [];
     for (let index = 0; index < line.length; index++) {
         const last = runs[runs.length - 1];
-        if (last && sameStyle(last.style, styles[index])) {
+        if (line[index] === OBJECT_PLACEHOLDER) {
+            runs.push({ text: "", style: styles[index], object: objects.get(offset + index) ?? null });
+        } else if (last && last.object === undefined && sameStyle(last.style, styles[index])) {
             last.text += line[index];
         } else {
             runs.push({ text: line[index], style: styles[index] });
@@ -291,7 +301,7 @@ function sameStyle(a: CharacterStyle, b: CharacterStyle): boolean {
 }
 
 function isEmptyParagraph(block: Block): boolean {
-    return !block.list && block.runs.every((run) => !run.text.trim());
+    return !block.list && block.runs.every((run) => !run.text.trim() && !run.object?.table);
 }
 
 function renderBlocks(blocks: Block[], paragraphTops: number[], asides: PlacedAside[]): string {
@@ -387,12 +397,53 @@ function renderParagraph(block: Block): string {
     const runs = block.heading
         ? block.runs.map((run) => ({ ...run, style: { ...run.style, bold: false, sizeClass: undefined } }))
         : block.runs;
-    const content = renderRuns(runs);
-    return `<${tag}${style}>${content || "&nbsp;"}</${tag}>`;
+    if (!runs.some((run) => run.object?.table)) {
+        return `<${tag}${style}>${renderRuns(runs) || "&nbsp;"}</${tag}>`;
+    }
+
+    // A table is a block of its own, so the paragraph's text goes before and after it.
+    let html = "";
+    let text: Run[] = [];
+    const flushText = () => {
+        if (text.some((run) => run.text.trim())) {
+            html += `<${tag}${style}>${renderRuns(text)}</${tag}>`;
+        }
+        text = [];
+    };
+    for (const run of runs) {
+        if (run.object?.table) {
+            flushText();
+            html += renderTable(run.object.table);
+        } else {
+            text.push(run);
+        }
+    }
+    flushText();
+    return html;
+}
+
+/**
+ * A table as the editor saves it. A heading row goes in `<thead>`; the cells of a heading column
+ * are `<th>`. Each cell's text is converted like the body.
+ */
+function renderTable(table: Table): string {
+    const renderRow = (cells: Table["rows"][number], isHeading: boolean) => `<tr>${cells.map((cell) => {
+        const tag = isHeading || (table.headingColumn && cell.columnIndex === 0) ? "th" : "td";
+        const background = toHexColor(cell.backgroundColor);
+        const attributes = (cell.columnSpan > 1 ? ` colspan="${cell.columnSpan}"` : "")
+            + (cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : "")
+            + (background ? ` style="background-color:${background};--tn-background:${background};"` : "");
+        return `<${tag}${attributes}>${convertRichText(cell.text)}</${tag}>`;
+    }).join("")}</tr>`;
+
+    const [ first, ...rest ] = table.rows;
+    const head = table.headingRow && first ? `<thead>${renderRow(first, true)}</thead>` : "";
+    const body = (table.headingRow ? rest : table.rows).map((cells) => renderRow(cells, false)).join("");
+    return `<figure class="table"><table>${head}<tbody>${body}</tbody></table></figure>`;
 }
 
 function renderRuns(runs: Run[]): string {
-    return runs.map(renderRun).join("");
+    return runs.filter((run) => run.object === undefined).map(renderRun).join("");
 }
 
 function renderRun({ text, style }: Run): string {

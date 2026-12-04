@@ -35,6 +35,31 @@ export interface RichText {
     paragraphs: ParagraphRecord[];
     /** The space around the text, in text units (1/360 of the page width); absent in older files. */
     margins?: { left: number; top: number; right: number; bottom: number };
+    /** The objects placed in the text, such as tables; absent when there are none. */
+    objects?: EmbeddedObject[];
+}
+
+/** An object placed in the text at the UTF-16 offset `textIndex`. */
+export interface EmbeddedObject {
+    textIndex: number;
+    /** Set for a table; other object types are not read yet. */
+    table?: Table;
+}
+
+export interface Table {
+    /** Whether the first row and the first column are headings. */
+    headingRow: boolean;
+    headingColumn: boolean;
+    rows: TableCell[][];
+}
+
+export interface TableCell {
+    columnIndex: number;
+    rowSpan: number;
+    columnSpan: number;
+    /** ARGB, when the cell has a background of its own. */
+    backgroundColor?: number;
+    text: RichText;
 }
 
 export interface SamsungNote {
@@ -100,7 +125,7 @@ export const ParagraphType = {
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
 /** The page object types the importer reads. */
-const ObjectType = { stroke: 1, textBox: 2 } as const;
+const ObjectType = { stroke: 1, textBox: 2, table: 22 } as const;
 
 /** The names of the other object types, which a page reports as skipped. */
 const SKIPPED_OBJECT_NAMES: Record<number, string> = {
@@ -359,11 +384,131 @@ function parseTextCommon(outer: Reader): RichText {
     const margins = reader.remaining() >= 16
         ? { left: reader.f32(), top: reader.f32(), right: reader.f32(), bottom: reader.f32() }
         : undefined;
+    const objects = margins ? readEmbeddedObjects(reader) : [];
 
-    return { text, spans, paragraphs, ...(margins && { margins }) };
+    return { text, spans, paragraphs, ...(margins && { margins }), ...(objects.length && { objects }) };
+}
+
+/**
+ * Reads the objects after the margins: the text's alignment in its box, the sections of the text,
+ * then a flags word whose bit 0 says that a list of objects follows. Each object is its size, type
+ * and data, then the text offset it sits at and two layout fields.
+ */
+function readEmbeddedObjects(reader: Reader): EmbeddedObject[] {
+    if (reader.remaining() < 1) {
+        return [];
+    }
+    reader.u8(); // gravity
+    if (reader.remaining() >= 2) {
+        reader.skip(reader.u16() * 8); // sections: start and length
+    }
+    if (reader.remaining() < 8) {
+        return [];
+    }
+    const flags = reader.u32();
+    reader.u32();
+    if (!(flags & 1)) {
+        return [];
+    }
+
+    const objects: EmbeddedObject[] = [];
+    const count = reader.u32();
+    for (let i = 0; i < count; i++) {
+        const record = new Reader(reader.bytes(reader.u32()));
+        const size = record.u32();
+        const type = record.u32();
+        const data = record.bytes(size);
+        const textIndex = record.u32();
+        objects.push({ textIndex, ...(type === ObjectType.table && { table: parseTable(new Reader(data)) }) });
+    }
+    return objects;
+}
+
+/**
+ * Reads a table: the object base, then a frame of kind 22 whose flexible data holds, by field bit,
+ * the minimum column width (0) and row height (1), the column widths (2) and the rows (3). Its
+ * property bits 0 and 1 make the first column and the first row headings.
+ */
+function parseTable(reader: Reader): Table {
+    readFrame(reader, 0);
+    let frame = readFrame(reader);
+    while (frame.kind !== ObjectType.table) {
+        frame = readFrame(reader);
+    }
+    const fields = new Reader(frame.flexible);
+    if (frame.fields.has(0)) {
+        fields.f32();
+    }
+    if (frame.fields.has(1)) {
+        fields.f32();
+    }
+    if (frame.fields.has(2)) {
+        fields.skip(fields.u32() * 4);
+    }
+    const rows: TableCell[][] = [];
+    if (frame.fields.has(3)) {
+        const rowCount = fields.u32();
+        for (let i = 0; i < rowCount; i++) {
+            rows.push(parseTableRow(fields.bytes(fields.u32())));
+        }
+    }
+    return { headingColumn: frame.properties.has(0), headingRow: frame.properties.has(1), rows };
+}
+
+/** A row's fixed data: its height and index, then its cells, each preceded by its size. */
+function parseTableRow(data: Uint8Array): TableCell[] {
+    const { fixed } = readRecord(data);
+    fixed.f32(); // height
+    fixed.u32(); // index
+    const cells: TableCell[] = [];
+    const cellCount = fixed.u32();
+    for (let i = 0; i < cellCount; i++) {
+        cells.push(parseTableCell(fixed.bytes(fixed.u32())));
+    }
+    return cells;
+}
+
+/**
+ * A cell's fixed data: its column index, row and column spans, background color, bounds, an
+ * editable flag, then its text as a sized rich-text object. Property bit 0 says the background is
+ * the cell's own rather than the table's.
+ */
+function parseTableCell(data: Uint8Array): TableCell {
+    const { properties, fixed } = readRecord(data);
+    const columnIndex = fixed.u32();
+    const rowSpan = fixed.u32();
+    const columnSpan = fixed.u32();
+    const backgroundColor = fixed.u32();
+    fixed.skip(4 * 8); // bounds
+    fixed.u8(); // editable
+    const { text } = parseTextObject(new Reader(fixed.bytes(fixed.u32())));
+    return {
+        columnIndex,
+        rowSpan: Math.max(rowSpan, 1),
+        columnSpan: Math.max(columnSpan, 1),
+        ...(properties.has(0) && { backgroundColor }),
+        text
+    };
+}
+
+/**
+ * Reads a table, row or cell record: the offset of its flexible data (from the record's start), a
+ * property mask and a field mask, then the fixed data up to that offset.
+ */
+function readRecord(data: Uint8Array): { properties: Mask; fixed: Reader } {
+    const header = new Reader(data);
+    const flexibleOffset = header.u32();
+    const properties = header.mask();
+    const fields = header.mask();
+    const fixedEnd = flexibleOffset === 0 && fields.isEmpty() ? data.length : flexibleOffset;
+    if (fixedEnd < header.position || fixedEnd > data.length) {
+        throw new Error("sdocx: a table record has its flexible data outside the record");
+    }
+    return { properties, fixed: new Reader(data.subarray(0, fixedEnd), header.position) };
 }
 
 interface Frame {
+    kind: number;
     properties: Mask;
     fields: Mask;
     fixed: Uint8Array;
@@ -373,9 +518,9 @@ interface Frame {
 /**
  * Reads one typed frame: its size (counting the size field), kind, the offset of its flexible data
  * (from the frame's start), a property mask and a field mask. A zero offset with no fields set means
- * the frame has no flexible data.
+ * the frame has no flexible data. Throws when the kind is not `expectedKind`, if given.
  */
-function readFrame(reader: Reader, expectedKind: number): Frame {
+function readFrame(reader: Reader, expectedKind?: number): Frame {
     const size = reader.u32();
     if (size < 12) {
         throw new Error(`sdocx: invalid frame size ${size}`);
@@ -383,7 +528,7 @@ function readFrame(reader: Reader, expectedKind: number): Frame {
     const data = reader.bytes(size - 4);
     const header = new Reader(data);
     const kind = header.i16();
-    if (kind !== expectedKind) {
+    if (expectedKind !== undefined && kind !== expectedKind) {
         throw new Error(`sdocx: expected frame ${expectedKind}, found ${kind}`);
     }
     const flexibleOffset = header.u32();
@@ -394,6 +539,7 @@ function readFrame(reader: Reader, expectedKind: number): Frame {
         throw new Error(`sdocx: frame ${kind} has its flexible data outside the frame`);
     }
     return {
+        kind,
         properties,
         fields,
         fixed: data.subarray(header.position, fixedEnd - 4),
