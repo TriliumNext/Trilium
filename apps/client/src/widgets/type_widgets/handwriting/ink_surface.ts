@@ -266,6 +266,8 @@ export default class InkSurface {
     private lassoAdds = false;
     private lastX = 0;
     private lastY = 0;
+    /** The last `pointermove`, which iPadOS Safari delivers twice while an Apple Pencil moves. */
+    private lastMove: Pick<PointerEvent, "pointerId" | "timeStamp" | "clientX" | "clientY"> | undefined;
     private panRemainderX = 0;
     private panRemainderY = 0;
     /** The pan, in CSS pixels, that the next animation frame applies. */
@@ -1107,6 +1109,13 @@ export default class InkSurface {
     }
 
     private onPointerMove(e: PointerEvent) {
+        // The second copy would look like a move of no length, which drops the predicted points.
+        const last = this.lastMove;
+        if (last && last.pointerId === e.pointerId && last.timeStamp === e.timeStamp
+            && last.clientX === e.clientX && last.clientY === e.clientY) {
+            return;
+        }
+        this.lastMove = { pointerId: e.pointerId, timeStamp: e.timeStamp, clientX: e.clientX, clientY: e.clientY };
         this.trackPenButtons(e);
         this.notePen(e);
         if (this.ignoredTouches.has(e.pointerId)) return;

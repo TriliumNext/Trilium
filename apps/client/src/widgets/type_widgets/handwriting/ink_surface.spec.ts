@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AUTO_COLOR, createStroke, MAX_SHEETS, parseInkDocument } from "./ink_document";
 import { darkenPicture } from "./ink_images";
+import LiveStroke from "./ink_live_stroke";
 import type { PdfPages } from "./ink_pdf";
 import InkSurface, { isDarkColor } from "./ink_surface";
 
@@ -224,6 +225,27 @@ describe("ink surface input", () => {
         expect(stroke.bounds.maxX - stroke.bounds.minX).toBe(2 * stroke.size);
         const pressures = stroke.points.filter((_, index) => index % 3 === 2).map((pressure) => Math.round(pressure * 10) / 10);
         expect(pressures).toEqual([ 0.5, 0.6, 0.5, 0.5 ]);
+    });
+
+    it("follows a move that Safari delivers twice only once", () => {
+        const move = vi.spyOn(LiveStroke.prototype, "move");
+        const sample = (y: number, timeStamp: number) => {
+            const event = new PointerEvent("pointermove", {
+                pointerId: 1, pointerType: "pen", clientX: 50, clientY: y, button: 0, buttons: 1, pressure: 0.5, bubbles: true
+            });
+            Object.defineProperty(event, "timeStamp", { value: timeStamp });
+            container.dispatchEvent(event);
+        };
+        pointer("pointerdown", "pen", 1, 100);
+        sample(110, 8);
+        sample(110, 8);
+        expect(move).toHaveBeenCalledTimes(1);
+
+        // A pen resting in place sends moves of its own, which still reach the stroke.
+        sample(110, 16);
+        sample(120, 16);
+        expect(move).toHaveBeenCalledTimes(3);
+        pointer("pointerup", "pen", 1, 120);
     });
 
     it("pans with a pen or a mouse while space is held or the pan tool is picked", async () => {
