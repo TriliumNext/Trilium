@@ -347,6 +347,9 @@ described in the "Discuss with us" section above.
         OneNote, Google Keep, Evernote.
     *   [Font Awesome](https://fontawesome.com/) for Notion, Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) for Anytype.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  The LLM provider icons are from [Lobe Icons](https://lobehub.com/icons).
 
 Trilium would not be possible without the technologies behind it:

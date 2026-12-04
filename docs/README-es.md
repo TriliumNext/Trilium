@@ -367,6 +367,9 @@ arriba.
         OneNote, Google Keep y Evernote.
     *   [Font Awesome](https://fontawesome.com/) para Notion y Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) para Anytype.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  Los iconos de los proveedores de LLM proceden de [Lobe
    Icons](https://lobehub.com/icons).
 

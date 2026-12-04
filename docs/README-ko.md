@@ -309,6 +309,9 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
     *   Notion, Obsidian에는 [Font Awesome](https://fontawesome.com/)을 사용합니다.
     *   Anytype에는 [SVGicons.com](https://svgicons.com/icon/187676/anytype)을
         사용합니다.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  LLM 제공업체 아이콘은 [Lobe Icons](https://lobehub.com/icons)에서 가져왔습니다.
 
 Trilium은 다음 기반 기술이 있었기에 만들어질 수 있었습니다:
