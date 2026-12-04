@@ -7,7 +7,8 @@
  * - A line is as tall as its largest text times the paragraph's line spacing, or 1.35 without
  *   one; a spacing in pixels is added to the size instead.
  * - The spacing before and after a paragraph is scaled like the text.
- * - A paragraph wraps at an average character width of half its font size.
+ * - A paragraph wraps at an average character width of half its font size, between the body's
+ *   margins.
  */
 
 import { ParagraphType, payloadF32, payloadU32, type RichText, SpanType } from "./format.js";
@@ -17,8 +18,8 @@ const DEFAULT_FONT_SIZE = 17;
 const DEFAULT_LINE_SPACING = 1.35;
 /** The page width that holds 360 units of text. */
 const REFERENCE_WIDTH = 360;
-/** The horizontal padding of the body on each side, in page units. */
-const HORIZONTAL_PADDING = 48;
+/** The space on each side of the body when the note does not store it, in text units. */
+const DEFAULT_SIDE_MARGIN = 16;
 /** The average width of a character, relative to the font size. */
 const CHARACTER_WIDTH = 0.5;
 
@@ -27,7 +28,8 @@ const LineSpacingKind = { pixels: 0, percent: 1 } as const;
 /** Returns the top of each paragraph of `body`, in page units from the top of the body. */
 export function estimateParagraphTops(body: RichText, pageWidth: number): number[] {
     const scale = pageWidth / REFERENCE_WIDTH;
-    const contentWidth = Math.max(pageWidth - 2 * HORIZONTAL_PADDING, 1);
+    const margins = (body.margins?.left ?? DEFAULT_SIDE_MARGIN) + (body.margins?.right ?? DEFAULT_SIDE_MARGIN);
+    const contentWidth = Math.max(pageWidth - margins * scale, 1);
     const lines = body.text.split("\n");
     const sizes = resolveFontSizes(body);
     const metrics = lines.map(() => ({ lineSpacing: { kind: -1, value: 0 }, before: 0, after: 0 }));

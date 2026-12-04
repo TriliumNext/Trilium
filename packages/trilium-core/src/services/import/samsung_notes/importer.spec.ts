@@ -267,8 +267,17 @@ describe("Samsung Notes text boxes", () => {
         ]);
 
         // At a page width of 720 the text doubles. A: 20 × 1.35. B, at the default 17: 5 + 17 × 2 + 5.
-        // The long line wraps over 624 units into three lines.
+        // The long line (1700 units) wraps over the 656 units between the default margins of 16 into
+        // three lines.
         expect(estimateParagraphTops(body, 720)).toEqual([ 0, 54, 142, 142 + 3 * 17 * 1.35 * 2 ]);
+    });
+
+    it("wraps the body between its own margins", () => {
+        // 38 characters at the default 17 are 323 text units wide: within 360 - 2 × 16, not within 360 - 2 × 40.
+        const body = { ...richText(`${"x".repeat(38)}\nB`, []), margins: { left: 40, top: 10, right: 40, bottom: 10 } };
+
+        expect(estimateParagraphTops(body, 1968)[1] / (1968 / 360)).toBeCloseTo(2 * 17 * 1.35);
+        expect(estimateParagraphTops({ ...body, margins: undefined }, 1968)[1] / (1968 / 360)).toBeCloseTo(17 * 1.35);
     });
 
     it("floats a text box to its side of the page, centers a wide one and skips an empty one", () => {
