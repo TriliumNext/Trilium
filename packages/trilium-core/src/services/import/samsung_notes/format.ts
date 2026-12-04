@@ -42,8 +42,17 @@ export interface RichText {
 /** An object placed in the text at the UTF-16 offset `textIndex`. */
 export interface EmbeddedObject {
     textIndex: number;
-    /** Set for a table; other object types are not read yet. */
+    /** The object type: 3 for an image, 22 for a table, others not read yet. */
+    type: number;
+    /** Set for a table. */
     table?: Table;
+    /** Set for an image; other object types are not read yet. */
+    image?: EmbeddedImage;
+}
+
+export interface EmbeddedImage {
+    /** The bind ID of its file in `media/`, which `media/mediaInfo.dat` maps to a file name. */
+    mediaId: number;
 }
 
 export interface Table {
@@ -125,7 +134,7 @@ export const ParagraphType = {
 const EMPTY_TEXT: RichText = { text: "", spans: [], paragraphs: [] };
 
 /** The page object types the importer reads. */
-const ObjectType = { stroke: 1, textBox: 2, table: 22 } as const;
+const ObjectType = { stroke: 1, textBox: 2, image: 3, table: 22 } as const;
 
 /** The names of the other object types, which a page reports as skipped. */
 const SKIPPED_OBJECT_NAMES: Record<number, string> = {
@@ -419,9 +428,71 @@ function readEmbeddedObjects(reader: Reader): EmbeddedObject[] {
         const type = record.u32();
         const data = record.bytes(size);
         const textIndex = record.u32();
-        objects.push({ textIndex, ...(type === ObjectType.table && { table: parseTable(new Reader(data)) }) });
+        if (type === ObjectType.table) {
+            objects.push({ textIndex, type, table: parseTable(new Reader(data)) });
+        } else if (type === ObjectType.image) {
+            const image = parseImage(new Reader(data));
+            objects.push({ textIndex, type, ...(image && { image }) });
+        } else {
+            objects.push({ textIndex, type });
+        }
     }
     return objects;
+}
+
+/**
+ * Reads an image: the object base, a shape base (kind 6), a shape (kind 7) and the image's own
+ * settings (kind 3: crop, border). The shape's flexible data holds, by field bit, its text (0), the
+ * text area type (1), a pen name (2), a pen setting (4) and its fill (5); a fill of kind 2 is an
+ * image fill, whose mode byte is followed by the media ID. Bit 3 is a field the image layout does
+ * not use. Returns `undefined` for a hidden image and one without a file.
+ */
+function parseImage(reader: Reader): EmbeddedImage | undefined {
+    const base = parseObjectBase(readFrame(reader, 0));
+    readFrame(reader, 6);
+    const shape = readFrame(reader, 7);
+    const fields = new Reader(shape.flexible);
+    if (!base.visible || shape.fields.has(3) || !shape.fields.has(5)) {
+        return undefined;
+    }
+    if (shape.fields.has(0)) {
+        fields.skip(fields.u32());
+    }
+    if (shape.fields.has(1)) {
+        fields.u8();
+    }
+    if (shape.fields.has(2)) {
+        fields.u32();
+    }
+    if (shape.fields.has(4)) {
+        fields.u32();
+    }
+    const fillSize = fields.u32();
+    const fillKind = fields.u8();
+    const fill = new Reader(fields.bytes(fillSize));
+    if (fillKind !== 2) {
+        return undefined;
+    }
+    fill.u8(); // fill mode
+    const mediaId = fill.i32();
+    return mediaId >= 0 ? { mediaId } : undefined;
+}
+
+/**
+ * Reads `media/mediaInfo.dat`, which maps the media IDs of the objects to the files of `media/`: a
+ * format version and a count, then per file a sized record starting with its ID and its name.
+ */
+export function parseMediaInfo(data: Uint8Array): Map<number, string> {
+    const reader = new Reader(data);
+    reader.u32();
+    const files = new Map<number, string>();
+    const count = reader.u16();
+    for (let i = 0; i < count; i++) {
+        const record = new Reader(reader.bytes(reader.u32()));
+        const id = record.u32();
+        files.set(id, record.utf16(record.u16()));
+    }
+    return files;
 }
 
 /**
@@ -583,6 +654,13 @@ class Reader {
         this.ensure(2);
         const value = this.view.getUint16(this.position, true);
         this.position += 2;
+        return value;
+    }
+
+    i32(): number {
+        this.ensure(4);
+        const value = this.view.getInt32(this.position, true);
+        this.position += 4;
         return value;
     }
 

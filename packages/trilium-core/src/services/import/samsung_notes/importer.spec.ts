@@ -81,14 +81,19 @@ describe("Samsung Notes importer", () => {
         expect(content).not.toContain("#252525");
     });
 
-    it("imports a table placed in the text", async () => {
+    it("imports a table and an image placed in the text", async () => {
         const bytes = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes table.sdocx")));
         const note = await importBytes("Cha-Ching_261203_232154.sdocx", bytes);
+        const content = decodeUtf8(note.getContent());
 
         expect(note.title).toBe("Cha-Ching");
-        expect(decodeUtf8(note.getContent())).toContain(`<figure class="table"><table><tbody>`
+        expect(content).toContain(`<figure class="table"><table><tbody>`
             + `<tr><td><p>Table</p></td><td><p>Goes</p></td></tr><tr><td><p>Herd</p></td><td></td></tr>`
             + `</tbody></table></figure>`);
+        // The media table names the image's file; the other media of the note are not in the fixture.
+        const [ image ] = note.getAttachments();
+        expect([ image?.role, image?.title, note.getAttachments().length ]).toEqual([ "image", "files_261203_232022_519.jpg", 1 ]);
+        expect(content).toContain(`<figure class="image"><img src="api/attachments/${image?.attachmentId}/image/files_261203_232022_519.jpg" /></figure>`);
     });
 
     it("reports a zip without a note and leaves an archive as a file when archives are not read", async () => {
@@ -141,18 +146,40 @@ describe("Samsung Notes body conversion", () => {
 });
 
 describe("Samsung Notes tables", () => {
+    it("renders the other objects through objectHtml, in table cells and list items too", () => {
+        const image = (mediaId: number) => ({ mediaId });
+        const cellText = richText("\ufffc", []);
+        cellText.objects = [ { textIndex: 0, type: 3, image: image(2) } ];
+        const body = richText("\ufffc\nItem\ufffc\n\ufffc", [], [ paragraph(ParagraphType.bullet, 1, 2, u32(8)) ]);
+        body.objects = [
+            { textIndex: 0, type: 3, image: image(1) },
+            { textIndex: 6, type: 3, image: image(3) },
+            { textIndex: 8, type: 22, table: { headingRow: false, headingColumn: false, rows: [ [
+                { columnIndex: 0, rowSpan: 1, columnSpan: 1, text: cellText }
+            ] ] } }
+        ];
+        const seen: number[] = [];
+
+        expect(convertRichText(body, { objectHtml: (object) => {
+            seen.push(object.image?.mediaId ?? -1);
+            return `<img data-id="${object.image?.mediaId}">`;
+        } })).toBe(`<img data-id="1"><ul><li>Item<img data-id="3"></li></ul>`
+            + `<figure class="table"><table><tbody><tr><td><img data-id="2"></td></tr></tbody></table></figure>`);
+        expect(seen).toEqual([ 1, 3, 2 ]);
+    });
+
     it("splits the paragraph around a table and renders its headings, spans and backgrounds", () => {
         const cell = (columnIndex: number, text: string, extra: Partial<TableCell> = {}): TableCell => ({
             columnIndex, rowSpan: 1, columnSpan: 1, text: richText(text, []), ...extra
         });
         const body = richText("Before\ufffcafter\n\ufffc", [], []);
         body.objects = [
-            { textIndex: 6, table: { headingRow: true, headingColumn: true, rows: [
+            { textIndex: 6, type: 22, table: { headingRow: true, headingColumn: true, rows: [
                 [ cell(0, "Item"), cell(1, "Price") ],
                 [ cell(0, "Tea", { rowSpan: 2 }), cell(1, "3", { backgroundColor: 0xffff3636 }) ],
                 [ cell(1, "4") ]
             ] } },
-            { textIndex: 13 }
+            { textIndex: 13, type: 10 }
         ];
 
         expect(convertRichText(body)).toBe(`<p>Before</p><figure class="table"><table>`

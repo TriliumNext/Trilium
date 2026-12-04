@@ -2,9 +2,9 @@
  * Imports a Samsung Notes file (`.sdocx`), one note per file, as a text note under the target note.
  *
  * An `.sdocx` file is a zip whose `note.note` entry holds the title, the body text with its
- * formatting and the timestamps; the importer converts that body, with the text boxes of the
- * pages (`*.page`) as asides placed beside the paragraphs they were next to. The rest of the pages
- * (handwriting, images) and the `media/` folder are not read yet.
+ * formatting and the timestamps; the importer converts that body, with its tables and images (whose
+ * files are in `media/`) and the text boxes of the pages (`*.page`) as asides placed beside the
+ * paragraphs they were next to. A note with drawings on its pages becomes a handwriting note.
  *
  * The shared file-import dispatcher routes every `.sdocx` upload here and reports progress,
  * completion and failure through its `TaskContext`.
@@ -14,6 +14,7 @@ import { HANDWRITING_MIME } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import type BNote from "../../../becca/entities/bnote.js";
+import imageService from "../../image.js";
 import { getLog } from "../../log.js";
 import noteService from "../../notes.js";
 import protectedSessionService from "../../protected_session.js";
@@ -22,7 +23,7 @@ import type TaskContext from "../../task_context.js";
 import dateUtils from "../../utils/date.js";
 import { getZipProvider, type ZipSource } from "../../zip_provider.js";
 import { convertRichText, convertTextBox, type PlacedAside } from "./converter.js";
-import { parseNoteFile, parsePageFile, parsePageIds, type SamsungNote, type SamsungPage } from "./format.js";
+import { type EmbeddedObject, parseMediaInfo, parseNoteFile, parsePageFile, parsePageIds, type RichText, type SamsungNote, type SamsungPage } from "./format.js";
 import { convertHandwriting, hasDrawings } from "./handwriting.js";
 import { estimateParagraphTops } from "./layout.js";
 
@@ -35,13 +36,24 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     const parsed = parseNoteFile(noteEntry);
     const pages = readPages(entries);
     const title = parsed.title.trim() || titleFromFileName(fileName);
-    const content = hasDrawings(pages) ? convertDrawingNote(parsed, pages, title) : convertTextNote(parsed, pages);
+    const isDrawing = hasDrawings(pages);
 
     // The protected-session branch requires importing into a protected note with an active
     // protected session, which the import specs don't exercise.
     /* v8 ignore next */
     const isProtected = parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable();
-    const { note } = noteService.createNewNote({ parentNoteId: parentNote.noteId, title, isProtected, ...content });
+    const { note } = noteService.createNewNote({
+        parentNoteId: parentNote.noteId,
+        title,
+        isProtected,
+        ...(isDrawing ? convertDrawingNote(parsed, pages, title) : { content: "", type: "text", mime: "text/html" })
+    });
+    if (!isDrawing) {
+        // The images are attachments of the note, so its content follows them.
+        const images = await readImages(source, parsed.body, entries);
+        const shrinkImages = !!taskContext.data?.shrinkImages;
+        note.setContent(convertTextNote(parsed, pages, (object) => saveImage(note, object, images, shrinkImages)));
+    }
     const color = noteColor(pages);
     if (color) {
         note.addLabel("color", color);
@@ -81,25 +93,80 @@ function convertDrawingNote(parsed: SamsungNote, pages: SamsungPage[], title: st
 }
 
 /** A note with only text becomes a text note, with its text boxes as asides beside their paragraph. */
-function convertTextNote(parsed: SamsungNote, pages: SamsungPage[]) {
+function convertTextNote(parsed: SamsungNote, pages: SamsungPage[], objectHtml: (object: EmbeddedObject) => string | undefined): string {
     const pageWidth = parsed.pageWidth ?? pages[0]?.width;
-    const content = convertRichText(parsed.body, {
+    return sanitizeHtml(convertRichText(parsed.body, {
         paragraphTops: pageWidth ? estimateParagraphTops(parsed.body, pageWidth) : [],
-        asides: convertTextBoxes(pages)
-    });
-    return { content: sanitizeHtml(content), type: "text" as const, mime: "text/html" };
+        asides: convertTextBoxes(pages),
+        objectHtml
+    }));
 }
 
-/** Reads the entries the importer converts: `note.note`, `pageIdInfo.dat` and the pages. */
+/**
+ * Reads the entries the importer converts: `note.note`, `pageIdInfo.dat`, the pages and the media
+ * table. The media files are read on their own, once the note says which it uses.
+ */
 async function readEntries(source: ZipSource): Promise<Map<string, Uint8Array>> {
     const entries = new Map<string, Uint8Array>();
     await getZipProvider().readZipFile(source, async (entry, readContent) => {
         const name = entry.fileName;
-        if (name === "note.note" || name === "pageIdInfo.dat" || (name.endsWith(".page") && !name.includes("/"))) {
+        if (name === "note.note" || name === "pageIdInfo.dat" || name === MEDIA_INFO
+            || (name.endsWith(".page") && !name.includes("/"))) {
             entries.set(name, await readContent());
         }
     });
     return entries;
+}
+
+const MEDIA_INFO = "media/mediaInfo.dat";
+
+interface MediaFile {
+    /** The file name without the `<media ID>@` prefix Samsung Notes gives it. */
+    name: string;
+    bytes: Uint8Array;
+}
+
+/** Reads the files of the images placed in the text, table cells included, by media ID. */
+async function readImages(source: ZipSource, body: RichText, entries: Map<string, Uint8Array>): Promise<Map<number, MediaFile>> {
+    const mediaInfo = entries.get(MEDIA_INFO);
+    const fileNames = mediaInfo ? parseMediaInfo(mediaInfo) : new Map<number, string>();
+    const wanted = new Map<string, number>();
+    for (const mediaId of imageMediaIds(body)) {
+        const fileName = fileNames.get(mediaId);
+        if (fileName) {
+            wanted.set(`media/${fileName}`, mediaId);
+        }
+    }
+
+    const images = new Map<number, MediaFile>();
+    if (wanted.size) {
+        await getZipProvider().readZipFile(source, async (entry, readContent) => {
+            const mediaId = wanted.get(entry.fileName);
+            if (mediaId !== undefined) {
+                images.set(mediaId, { name: entry.fileName.replace(/^media\/\d+@/, ""), bytes: await readContent() });
+            }
+        });
+    }
+    return images;
+}
+
+function imageMediaIds(text: RichText): number[] {
+    return (text.objects ?? []).flatMap((object) => [
+        ...object.image ? [ object.image.mediaId ] : [],
+        ...(object.table?.rows ?? []).flat().flatMap((cell) => imageMediaIds(cell.text))
+    ]);
+}
+
+/** Saves an image placed in the text as an attachment of the note and returns its block. */
+function saveImage(note: BNote, object: EmbeddedObject, images: Map<number, MediaFile>, shrinkImages: boolean): string | undefined {
+    const file = object.image && images.get(object.image.mediaId);
+    if (!file) {
+        return undefined;
+    }
+    const { attachmentId, title } = imageService.saveImageToAttachment(note.noteId, file.bytes, file.name, shrinkImages);
+    return attachmentId
+        ? `<figure class="image"><img src="api/attachments/${attachmentId}/image/${encodeURIComponent(title)}"></figure>`
+        : undefined;
 }
 
 /** The pages in the order `pageIdInfo.dat` lists them. */

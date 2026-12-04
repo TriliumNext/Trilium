@@ -34,13 +34,31 @@ export interface PlacedAside {
  * Converts a body. Each aside goes before the first top-level block that starts below it, given the
  * top of each paragraph; an aside beside a list goes after the list.
  */
-export function convertRichText(body: RichText, placement?: { paragraphTops: number[]; asides: PlacedAside[] }): string {
+export function convertRichText(body: RichText, options: ConvertOptions = {}): string {
     const blocks = buildBlocks(body);
+    for (const run of blocks.flatMap((block) => block.runs)) {
+        if (run.object) {
+            run.blockHtml = run.object.table
+                ? renderTable(run.object.table, options.objectHtml)
+                : options.objectHtml?.(run.object);
+        }
+    }
     while (blocks.length && isEmptyParagraph(blocks[blocks.length - 1])) {
         blocks.pop();
     }
-    const asides = [ ...placement?.asides ?? [] ].sort((a, b) => a.top - b.top);
-    return renderBlocks(blocks, placement?.paragraphTops ?? [], asides);
+    const asides = [ ...options.asides ?? [] ].sort((a, b) => a.top - b.top);
+    return renderBlocks(blocks, options.paragraphTops ?? [], asides);
+}
+
+export interface ConvertOptions {
+    /** The top of each paragraph, which places the asides. */
+    paragraphTops?: number[];
+    asides?: PlacedAside[];
+    /**
+     * The HTML of an object placed in the text other than a table, such as an image, or
+     * `undefined` to leave it out. Called once per object, in the order of the text.
+     */
+    objectHtml?: (object: EmbeddedObject) => string | undefined;
 }
 
 /**
@@ -76,6 +94,8 @@ interface Run {
     style: CharacterStyle;
     /** Set on the run of a placeholder, empty when its object is not read. */
     object?: EmbeddedObject | null;
+    /** The HTML of the run's object, a block of its own. */
+    blockHtml?: string;
 }
 
 interface ListKind {
@@ -301,7 +321,7 @@ function sameStyle(a: CharacterStyle, b: CharacterStyle): boolean {
 }
 
 function isEmptyParagraph(block: Block): boolean {
-    return !block.list && block.runs.every((run) => !run.text.trim() && !run.object?.table);
+    return !block.list && block.runs.every((run) => !run.text.trim() && !run.blockHtml);
 }
 
 function renderBlocks(blocks: Block[], paragraphTops: number[], asides: PlacedAside[]): string {
@@ -373,14 +393,16 @@ function levelStyle(kind: ListKind | undefined, level: number): string | undefin
     return styles && level > 0 ? styles[level % styles.length] : undefined;
 }
 
+/** A list item's text, then the objects placed in it, which are blocks of their own. */
 function renderListItem(block: Block): string {
     const content = renderRuns(block.runs);
+    const objects = block.runs.map((run) => run.blockHtml ?? "").join("");
     if (!block.list?.todo) {
-        return content;
+        return content + objects;
     }
     const checked = block.checked ? ` checked="checked"` : "";
     return `<label class="todo-list__label"><input type="checkbox"${checked} disabled="disabled">`
-        + `<span class="todo-list__label__description">${content}</span></label>`;
+        + `<span class="todo-list__label__description">${content}</span></label>${objects}`;
 }
 
 function renderParagraph(block: Block): string {
@@ -397,11 +419,11 @@ function renderParagraph(block: Block): string {
     const runs = block.heading
         ? block.runs.map((run) => ({ ...run, style: { ...run.style, bold: false, sizeClass: undefined } }))
         : block.runs;
-    if (!runs.some((run) => run.object?.table)) {
+    if (!runs.some((run) => run.blockHtml)) {
         return `<${tag}${style}>${renderRuns(runs) || "&nbsp;"}</${tag}>`;
     }
 
-    // A table is a block of its own, so the paragraph's text goes before and after it.
+    // An object is a block of its own, so the paragraph's text goes before and after it.
     let html = "";
     let text: Run[] = [];
     const flushText = () => {
@@ -411,9 +433,9 @@ function renderParagraph(block: Block): string {
         text = [];
     };
     for (const run of runs) {
-        if (run.object?.table) {
+        if (run.blockHtml) {
             flushText();
-            html += renderTable(run.object.table);
+            html += run.blockHtml;
         } else {
             text.push(run);
         }
@@ -426,14 +448,14 @@ function renderParagraph(block: Block): string {
  * A table as the editor saves it. A heading row goes in `<thead>`; the cells of a heading column
  * are `<th>`. Each cell's text is converted like the body.
  */
-function renderTable(table: Table): string {
+function renderTable(table: Table, objectHtml: ConvertOptions["objectHtml"]): string {
     const renderRow = (cells: Table["rows"][number], isHeading: boolean) => `<tr>${cells.map((cell) => {
         const tag = isHeading || (table.headingColumn && cell.columnIndex === 0) ? "th" : "td";
         const background = toHexColor(cell.backgroundColor);
         const attributes = (cell.columnSpan > 1 ? ` colspan="${cell.columnSpan}"` : "")
             + (cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : "")
             + (background ? ` style="background-color:${background};--tn-background:${background};"` : "");
-        return `<${tag}${attributes}>${convertRichText(cell.text)}</${tag}>`;
+        return `<${tag}${attributes}>${convertRichText(cell.text, { objectHtml })}</${tag}>`;
     }).join("")}</tr>`;
 
     const [ first, ...rest ] = table.rows;
