@@ -6,6 +6,7 @@
  */
 
 import {
+    formatLocalDate,
     formatLocalDateTime,
     MINUTES_PER_DAY,
     parseExistingDate,
@@ -178,11 +179,70 @@ export function planEventDateWrites(
     return writes;
 }
 
+/**
+ * The dates of an event moved to a new start, with its end moved by the same distance (design
+ * 6.4): a timed end of a timed event by the minutes between the two starts, any other end by the
+ * days between them. A start without a time takes no end time, and a timed end gets a date where
+ * the move puts it on another day than the start. Returns `null` for dates that do not read.
+ */
+export function moveEventDates(
+    dates: EventDates, start: Pick<EventDates, "startDate" | "startTime">
+): EventDates | null {
+    const from = parseDates(dates);
+    const to = parseDates({ ...start, endDate: null, endTime: null });
+    if (!from || !to) {
+        return null;
+    }
+
+    const moved: EventDates = { ...start, endDate: null, endTime: null };
+    if (from.endDay === null && from.endTime === null) {
+        return moved;
+    }
+    if (from.startTime !== null && to.startTime !== null && from.endTime !== null) {
+        const fromStart = from.startDay * MINUTES_PER_DAY + from.startTime;
+        let end = (from.endDay ?? from.startDay) * MINUTES_PER_DAY + from.endTime;
+        // A timed end before the start counts for the next day, as in `applyEndRules()`.
+        if (end < fromStart) {
+            end += MINUTES_PER_DAY;
+        }
+        const movedEnd = end + to.startDay * MINUTES_PER_DAY + to.startTime - fromStart;
+        const endDay = Math.floor(movedEnd / MINUTES_PER_DAY);
+        moved.endDate = from.endDay !== null || endDay !== to.startDay
+            ? formatLocalDate(endDay)
+            : null;
+        moved.endTime = formatLocalDateTime(movedEnd, true).substring(11);
+        return moved;
+    }
+    moved.endDate = from.endDay === null
+        ? null
+        : formatLocalDate(from.endDay + to.startDay - from.startDay);
+    moved.endTime = to.startTime === null ? null : dates.endTime;
+    return moved;
+}
+
 /** A label of an event: the label that `#calendar:<name>` names, or else the stock one. */
 function readEventLabel(read: LabelReader, name: EventLabelName) {
     const customName = read(`calendar:${name}`);
     const customValue = customName ? read(customName) : null;
     return customValue || read(name) || null;
+}
+
+/** The dates as numbers, or `null` when a date that does not exist or a time does not read. */
+function parseDates(dates: EventDates): ParsedDates | null {
+    const startDay = parseExistingDate(dates.startDate);
+    const startTime = readPart(dates.startTime, parseLocalTime);
+    const endDay = readPart(dates.endDate, parseExistingDate);
+    const endTime = readPart(dates.endTime, parseLocalTime);
+    if (startDay === null || startTime === undefined || endDay === undefined
+        || endTime === undefined) {
+        return null;
+    }
+    return { startDay, startTime, endDay, endTime };
+}
+
+/** A part of the dates that can be absent: `null` when it is, `undefined` when it does not read. */
+function readPart(text: string | null, parse: (text: string) => number | null) {
+    return text ? parse(text) ?? undefined : null;
 }
 
 /** The rules of `buildEvent()` for the end, in minutes. */

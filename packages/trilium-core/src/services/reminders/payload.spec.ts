@@ -28,7 +28,7 @@ const CARD: LiveCard = {
     raisedAtMs: DUE,
     tag: { form: "due", key: KEY, occurrence: "2026-12-16T09:00" },
     noteId: "note1",
-    noteTitle: "John Smith",
+    note: { isProtected: false, title: "John Smith" },
     description: null,
     group: null,
     occurrence: START,
@@ -58,7 +58,7 @@ describe("the live card", () => {
         const input = buildLiveCard({
             ...CARD,
             group: "  Birth\tday\n ",
-            noteTitle: "John\r\nSmith",
+            note: { isProtected: false, title: "John\r\nSmith" },
             description: ` Line one\r\nLine\u{7}two\rthree ${"x".repeat(600)}`
         }, SETTINGS);
 
@@ -66,6 +66,30 @@ describe("the live card", () => {
         expect(input.title).toContain("John  Smith");
         expect(input.description).toMatch(/^Line one\nLine two\nthree x+$/u);
         expect(input.description).toHaveLength(500);
+    });
+
+    it("of a protected note keeps its title and description private, its captions public", () => {
+        const protectedCard = { ...CARD, note: { isProtected: true, title: null },
+            group: "Birthday", description: "Bring the cake" };
+        const closed = buildLiveCard(protectedCard, SETTINGS);
+        expect(closed.title).toBe("Birthday");
+        expect(closed.description).toContain(format("en-GB", START, true));
+        expect(closed.description).not.toContain("cake");
+        expect(closed.protectedTitle).toBeUndefined();
+        expect(closed.protectedDescription).toBe("Bring the cake");
+        expect(closed.actions?.map(({ caption }) => caption))
+            .toEqual(buildLiveCard(CARD, SETTINGS).actions?.map(({ caption }) => caption));
+
+        const opened = buildLiveCard({ ...protectedCard,
+            note: { isProtected: true, title: "John Smith" } }, SETTINGS);
+        expect(opened.title).toBe("Birthday");
+        expect(opened.protectedTitle).toBe("Birthday: John Smith");
+
+        const plain = buildLiveCard({ ...protectedCard, group: null, description: null },
+            SETTINGS);
+        expect(plain.title).toBeUndefined();
+        expect(plain.protectedTitle).toBeUndefined();
+        expect(plain.protectedDescription).toBe(plain.description);
     });
 
     it("says when the occurrence is, with its end, in the locale of the options", () => {
@@ -89,7 +113,7 @@ describe("the entries and the notices", () => {
         const tag = { form: "withdrawn" as const, key: KEY, occurrence: "2026-12-16T09:00",
             atMs: null, lineMs: DUE, mark: "seen" as const };
         const entry = buildEntry(stored, { raisedAtMs: DUE + 1, tag,
-            description: describeWithdrawal() });
+            description: describeWithdrawal() }, CARD.note);
         expect(entry).toEqual({
             id: CARD.id,
             raisedAt: formatUtcDateTime(DUE + 1),
@@ -103,9 +127,29 @@ describe("the entries and the notices", () => {
         });
         expect(parseReminderTag(entry.tag ?? "")).toEqual(tag);
         const bare = buildEntry({ id: CARD.id, noteId: null, content: "{}" },
-            { raisedAtMs: DUE + 1, tag, description: "x" });
+            { raisedAtMs: DUE + 1, tag, description: "x" }, CARD.note);
         expect(bare.noteId).toBeUndefined();
         expect(bare.title).toBeUndefined();
+    });
+
+    it("keep the text of a protected note's entry private, with the group public", () => {
+        const stored = { id: CARD.id, noteId: "note1",
+            content: JSON.stringify({ v: 1, title: "Birthday" }) };
+        const tag = { form: "dismissed" as const, key: KEY, occurrence: "2026-12-16T09:00",
+            atMs: DUE + 5 };
+        const entry = { raisedAtMs: DUE + 1, tag, description: "Dismissed" };
+        expect(buildEntry(stored, entry, { isProtected: true, title: null })).toMatchObject({
+            title: "Birthday", description: "Dismissed", protectedDescription: "Dismissed"
+        });
+        expect(buildEntry(stored, entry, { isProtected: true, title: null }).protectedTitle)
+            .toBeUndefined();
+        expect(buildEntry(stored, entry, { isProtected: true, title: "John" }).protectedTitle)
+            .toBe("Birthday: John");
+        const untitled = buildEntry({ ...stored, content: "{}" }, entry,
+            { isProtected: true, title: "John" });
+        expect(untitled.title).toBeUndefined();
+        expect(untitled.protectedTitle).toBeUndefined();
+        expect(untitled.protectedDescription).toBe("Dismissed");
     });
 
     it("say until when a snooze lasts, in the zone, and that a dismissal is done", () => {

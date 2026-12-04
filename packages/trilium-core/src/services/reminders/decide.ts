@@ -25,6 +25,8 @@ export interface CardFacts {
     tag: ReminderTag;
     /** The strongest mark that the generation has. */
     mark: ReminderMarkKind | null;
+    /** Whether the generation has a private text, which a protected note's card lacks (6.7). */
+    hasPrivateText: boolean;
 }
 
 /** A mark label of the reminder's key: the mark of a withdrawn card of an occurrence and line. */
@@ -74,6 +76,9 @@ export interface CommitFacts {
     canEndUnresolved: boolean;
     /** The latest time of the ID that the store refused as erased. */
     erasedUpToMs: number | null;
+    /** Whether the note is protected, and whether a protected session is open (design 6.7). */
+    isNoteProtected: boolean;
+    isSessionOpen: boolean;
 }
 
 export type CommitWrite =
@@ -89,6 +94,8 @@ export type CommitWrite =
     /** The erasure of a card whose entry cannot be stored, with its mark kept in a label. */
     | { kind: "erase"; card: CardFacts; mark: ReminderMarkKind | null }
     | { kind: "mark"; card: CardFacts; mark: ReminderMarkKind }
+    /** The raise of a stored live card again, which adds the private text that it lacks. */
+    | { kind: "complete"; card: CardFacts }
     /** The removal of the state of the key and of its mark labels. */
     | { kind: "remove-state" };
 
@@ -228,6 +235,14 @@ function decideWithReminder(
         if (strongerMark(live.mark, labelMark) !== live.mark && labelMark) {
             writes.push({ kind: "mark", card: live, mark: labelMark });
         }
+        // A raise that adds the private text waits for the pace, and the card stays as it is.
+        if (lacksPrivateText(facts, live)) {
+            if (capacity.paceLeft < 1) {
+                blocked = "pace";
+            } else {
+                writes.push({ kind: "complete", card: live });
+            }
+        }
     }
     return {
         writes,
@@ -286,6 +301,15 @@ function findRaise(facts: CommitFacts, reminder: NonNullable<CommitFacts["remind
         isSnoozeReturn: current.isSnoozeReturn,
         occurrence: current.occurrence
     };
+}
+
+/**
+ * Whether a live card of a protected note lacks the private text that a protected session lets
+ * the service add (design 6.7), while the card is vouched for and its category stores.
+ */
+function lacksPrivateText(facts: CommitFacts, card: CardFacts) {
+    return facts.isNoteProtected && facts.isSessionOpen && !card.hasPrivateText
+        && !facts.isNoteWaiting && !facts.capacity.isCategoryOff;
 }
 
 /** A snooze whose return has not come keeps the slot of its reminder (design 7.6). */

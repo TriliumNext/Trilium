@@ -9,12 +9,15 @@ import { getLog } from "../log.js";
 import {
     formatUtcDateTime,
     getNotificationId,
-    NotificationError
+    NotificationError,
+    parseContent
 } from "../notifications/model.js";
 import NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import notes from "../notes.js";
+import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
+import { encodeUtf8 } from "../utils/binary.js";
 import { commitReminder, type CommitEnvironment, type CommitTarget } from "./commit.js";
 import { readNoteReminders } from "./definitions.js";
 import { getStateAttributeId } from "./identity.js";
@@ -30,6 +33,7 @@ const WRITTEN = Date.UTC(2026, 11, 14, 4, 0, 0);
 const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
 const NOW = DUE + 20 * 60_000;
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
+const PROTECTED_KEY = encodeUtf8("0123456789abcdef");
 
 let notificationService: NotificationService;
 
@@ -146,6 +150,59 @@ describe("a raise", () => {
             raisedAt: formatUtcDateTime(DUE) } ], "handler");
         expect(cardsOf(note).map(({ raisedAt }) => raisedAt)).toEqual([
             formatUtcDateTime(next) ]);
+    });
+});
+
+describe("a card of a protected note", () => {
+    afterEach(() => {
+        protectedSessionService.resetDataKey();
+        // The notes are protected in Becca alone, and deleted as plain notes before the next test.
+        for (const label of becca.findAttributes("label", "reminder")) {
+            const owner = becca.notes[label.noteId];
+            if (owner) {
+                owner.isProtected = false;
+            }
+        }
+    });
+
+    it("gets its private text when a session opens, raised again with its public row kept",
+        () => {
+            const note = createNote("2026-12-14 09:00 | Bring the cake");
+            getContext().init(() => note.setLabel("notificationGroup", "Birthday"));
+            note.isProtected = true;
+            const target = targetOf(note);
+            commit(target, { nowMs: NOW });
+            const [ card ] = cardsOf(note);
+            expect(store.getPrivateText(card.notificationId)).toBeFalsy();
+            expect(parseContent(card.content)?.title).toBe("Birthday");
+
+            protectedSessionService.setDataKey(PROTECTED_KEY);
+            expect(commit(target, { nowMs: NOW + 1000 })).toMatchObject({ raises: 1,
+                decision: { writes: [ { kind: "complete" } ] },
+                live: { notificationId: card.notificationId, isVouched: true } });
+            expect(cardsOf(note)).toEqual([ card ]);
+            expect(parseContent(card.content)?.title).toBe("Birthday");
+            expect(notificationService.getById(card.id)).toMatchObject({
+                protectedTitle: "Birthday: Commit", protectedDescription: "Bring the cake" });
+            expect(commit(target, { nowMs: NOW + 2000 }).decision.writes).toEqual([]);
+        });
+
+    it("keeps its entry's text private, with the title of the group where it can be read", () => {
+        const note = createNote("2026-12-14 09:00 | Bring the cake");
+        getContext().init(() => note.setLabel("notificationGroup", "Birthday"));
+        note.isProtected = true;
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        dismiss(note, target.key, NOW);
+        protectedSessionService.setDataKey(PROTECTED_KEY);
+        commit(target, { nowMs: NOW + 1000 });
+
+        const [ entry ] = cardsOf(note);
+        expect(parseReminderTag(entry.tag ?? "")?.form).toBe("dismissed");
+        expect(parseContent(entry.content)).toMatchObject({ title: "Birthday",
+            description: "Dismissed" });
+        expect(notificationService.getById(entry.id)).toMatchObject({
+            protectedTitle: "Birthday: Commit", protectedDescription: "Dismissed" });
     });
 });
 

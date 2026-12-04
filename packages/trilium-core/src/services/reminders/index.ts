@@ -121,6 +121,7 @@ function subscribeService() {
         }
     });
     events.subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
+    events.subscribe(events.ENTER_PROTECTED_SESSION, () => service?.onProtectedSessionOpened());
 }
 
 /** Whether the user turned the category of reminders off. A value that does not parse: no. */

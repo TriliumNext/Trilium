@@ -6181,5 +6181,18 @@
   "unsupported_note": {
     "missing-plugin": "This note was created with a plugin, and none of the installed plugins can display it.\nIts MIME type is \"{{mime}}\".",
     "unknown-type": "This version of Trilium cannot display notes of type \"{{type}}\"."
+  },
+  "reminders": {
+    "snooze_title": "Snooze reminder",
+    "snooze_message": "Snooze for how long? For example 10m, 1h 30m or 1d.",
+    "reschedule_title": "Reschedule reminder",
+    "reschedule_entry_message": "Move this calendar entry and the reminders that use its date to:",
+    "reschedule_message": "Move this reminder to:",
+    "start_invalid": "Enter a date such as 2030-01-31 or 2030-01-31 09:00.",
+    "date_passed": "This date has passed. Enter a later one.",
+    "changed_elsewhere": "This reminder was changed on another device, so its date was not changed.",
+    "read_only": "The database is read-only, so the reminder cannot be answered.",
+    "not_ready": "Trilium is not ready yet. Try again in a moment.",
+    "answer_failed": "The reminder could not be answered."
   }
 }

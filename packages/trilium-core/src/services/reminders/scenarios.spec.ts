@@ -1,15 +1,27 @@
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+    type EntityChange,
+    type EntityChangeRecord,
+    REMINDER_HANDLER,
+    REMINDER_PRODUCER_NAME
+} from "@triliumnext/commons";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
 import ReminderInstances from "../../test/reminder_instances.js";
 import type { SyncInstance } from "../../test/sync_instances.js";
+import entityChangesService from "../entity_changes.js";
 import getInstanceId from "../instance_id.js";
 import notes from "../notes.js";
+import { getNotificationService } from "../notifications/index.js";
+import { formatUtcDateTime, parseContent } from "../notifications/model.js";
+import * as store from "../notifications/store.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import { RECORD_LABEL } from "./activation.js";
+import { type AnswerContext, dismissCard, snoozeCard } from "./answers.js";
+import reminderHooks, { NO_REMINDER_RULES, type ReminderHooks } from "./hooks.js";
 import { FIRST_SYNC_WAIT_MS } from "./service.js";
+import { parseReminderState, STATE_LABEL } from "./state.js";
 import { parseReminderTag } from "./tags.js";
 
 const ZONE = "Europe/Bucharest";
@@ -19,18 +31,28 @@ const START = Date.UTC(2026, 11, 14, 4, 0, 0);
 const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** The tables of a card: its generations, their marks and their private texts. */
+const CARD_TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
 
 let instances: ReminderInstances;
 let server: SyncInstance;
+/** The instances that run as a version before reminders: the rules of `hooks.ts` do nothing. */
+let olderVersions: Set<SyncInstance>;
 
 beforeEach(() => {
     instances = new ReminderInstances(START);
     server = instances.server;
+    olderVersions = new Set();
+    const run = instances.run.bind(instances);
+    instances.run = <T>(instance: SyncInstance, fn: () => T) => run(instance, () =>
+        olderVersions.has(instance) ? withRules(NO_REMINDER_RULES, fn) : fn());
     instances.run(server, () => optionService.setOption("reminderTimeZone", ZONE));
 });
 
 afterEach(() => {
     instances.dispose();
+    vi.restoreAllMocks();
 });
 
 describe("instances that raise by themselves", () => {
@@ -355,6 +377,594 @@ describe("cards raised offline", () => {
     });
 });
 
+describe("an answer that sync brings in parts", () => {
+    it("lets the receiver demote its own card with the answer's generation, the label first (5)",
+        () => {
+            const desktop = instances.create("desktop");
+            const noteId = startWith([ desktop ]);
+            const card = answerAfterDue(desktop, noteId, (context, ref) =>
+                snoozeCard({ ...ref, duration: "10m" }, context));
+            const demoted = cardsOf(desktop, noteId);
+            expect(demoted.map(({ form }) => form)).toEqual([ "snoozed" ]);
+            expect(cardsOf(server, noteId)).toEqual([ card ]);
+
+            expect(instances.pushSelected(desktop, isStateRecord)).toBe(1);
+            instances.tick(server);
+            expect(cardsOf(server, noteId)).toEqual(demoted);
+
+            instances.converge(desktop);
+            settle([ server, desktop ]);
+            for (const instance of [ server, desktop ]) {
+                expect(cardsOf(instance, noteId), instance.name).toEqual(demoted);
+                expect(statesOf(instance, noteId), instance.name)
+                    .toEqual(statesOf(desktop, noteId));
+            }
+        });
+
+    it("reads a snooze from its demoted card that comes first, writes nothing, and raises its "
+        + "return from the tag alone (6)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "2h" }, context));
+        const untilMs = untilOf(desktop, noteId);
+        const lastChangeId = getLastChangeId(server);
+
+        instances.pushSelected(desktop, isCardRecord);
+        settle([ server ]);
+        expect(cardsOf(server, noteId)).toEqual(cardsOf(desktop, noteId));
+        expect(statesOf(server, noteId)).toEqual([]);
+        // The snooze keeps the slot of its reminder.
+        expect(instances.getServices(server).reminders.getSlotCount()).toBe(1);
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+
+        moveTo(untilMs, [ server ]);
+        expect(cardsOf(server, noteId).at(-1)).toMatchObject({ form: "return",
+            raisedAt: formatUtcDateTime(untilMs) });
+        expect(statesOf(server, noteId)).toEqual([]);
+    });
+
+    it("raises nothing where only the erasure of the answered card has arrived, and takes the "
+        + "demoted card and the label after it (7)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "10m" }, context));
+        const lastChangeId = getLastChangeId(server);
+
+        expect(instances.pushSelected(desktop, ({ entityChange }) =>
+            entityChange.entityName === "notifications" && !!entityChange.isErased)).toBe(1);
+        settle([ server ]);
+        expect(cardsOf(server, noteId)).toEqual([]);
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        expect(cardsOf(server, noteId)).toEqual(cardsOf(desktop, noteId));
+        expect(statesOf(server, noteId)).toEqual(statesOf(desktop, noteId));
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+    });
+
+    it("reads until when from the newest demoted card, when the rows of two snoozes come "
+        + "before the label (8)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "10m" }, context));
+        const firstUntil = untilOf(desktop, noteId);
+        settle([ desktop ]);
+        moveTo(firstUntil, [ desktop ]);
+        const back = cardsOf(desktop, noteId).at(-1);
+        expect(back?.form).toBe("return");
+        moveTo(firstUntil + MINUTE, [ desktop ]);
+        answerOn(desktop, (context) => snoozeCard({ ...refOf(back), duration: "2h" }, context));
+        const untilMs = untilOf(desktop, noteId);
+        settle([ desktop ]);
+        const lastChangeId = getLastChangeId(server);
+
+        instances.pushSelected(desktop, isCardRecord);
+        settle([ server ]);
+        const newest = cardsOf(server, noteId).at(-1);
+        expect(newest).toEqual(cardsOf(desktop, noteId).at(-1));
+        expect(parseReminderTag(newest?.tag ?? "")).toMatchObject({ form: "snoozed", untilMs });
+        expect(statesOf(server, noteId)).toEqual([]);
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+
+        moveTo(untilMs, [ server ]);
+        expect(cardsOf(server, noteId).at(-1)).toMatchObject({ form: "return",
+            raisedAt: formatUtcDateTime(untilMs) });
+    });
+});
+
+describe("a snooze that ends", () => {
+    it("raises its return on every instance, live with its buttons, and alerts each (9)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "10m" }, context));
+        const untilMs = untilOf(desktop, noteId);
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+
+        moveTo(untilMs, [ server, desktop ]);
+        const back = cardsOf(desktop, noteId).at(-1);
+        expect(back).toMatchObject({ form: "return", raisedAt: formatUtcDateTime(untilMs) });
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, noteId).at(-1), instance.name).toEqual(back);
+            expect(rowOf(instance, back), instance.name).toMatchObject({ type: "persistent",
+                attentionLevel: "high", handler: REMINDER_HANDLER,
+                actions: [ "snooze", "dismiss" ] });
+            expect(isHeldOn(instance, noteId), instance.name).toBe(false);
+            expect(alertsOf(instance), instance.name).toContain(back?.notificationId);
+        }
+    });
+
+    it.each([ "the label", "the rows" ])("shows the later of two returns of one card on both "
+        + "devices, live, with %s delivered first (10)", (first) => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "9m" }, context));
+        const laterUntil = untilOf(desktop, noteId);
+        moveTo(DUE + 2 * MINUTE, [ server, desktop ]);
+        const [ serverCard ] = cardsOf(server, noteId);
+        answerOn(server, (context) => snoozeCard({ ...refOf(serverCard), duration: "3m" },
+            context));
+        const earlierUntil = untilOf(server, noteId);
+        const winner = statesOf(server, noteId);
+        moveTo(earlierUntil, [ server, desktop ]);
+        moveTo(laterUntil, [ server, desktop ]);
+        const later = cardsOf(desktop, noteId).at(-1);
+        expect(later).toMatchObject({ form: "return", raisedAt: formatUtcDateTime(laterUntil) });
+        expect(cardsOf(server, noteId).at(-1)).toMatchObject({ form: "return",
+            raisedAt: formatUtcDateTime(earlierUntil) });
+        const changeIds = [ getLastChangeId(server), getLastChangeId(desktop) ];
+
+        instances.pushSelected(desktop, first === "the label" ? isStateRecord : isCardRecord);
+        settle([ server ]);
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const [ index, instance ] of [ server, desktop ].entries()) {
+            expect(cardsOf(instance, noteId).at(-1), instance.name).toEqual(later);
+            expect(isHeldOn(instance, noteId), instance.name).toBe(false);
+            expect(countOwnCardWrites(instance, changeIds[index]), instance.name).toBe(0);
+            // The later answer stays: the server's Snooze, whose return came first.
+            expect(statesOf(instance, noteId), instance.name).toEqual(winner);
+        }
+    });
+});
+
+describe("two answers to one card before a sync", () => {
+    it.each([ [ "a later Dismiss", MINUTE ], [ "a Dismiss with the same at", 0 ] ])(
+        "keep the answer that wins in the label on both, and rewrite no card, with %s (12)",
+        (_name, gapMs) => {
+            const desktop = instances.create("desktop");
+            const noteId = startWith([ desktop ]);
+            answerAfterDue(desktop, noteId, (context, ref) =>
+                snoozeCard({ ...ref, duration: "10m" }, context));
+            const untilMs = untilOf(desktop, noteId);
+            instances.advance(gapMs);
+            const [ serverCard ] = cardsOf(server, noteId);
+            answerOn(server, (context) => dismissCard(refOf(serverCard), context));
+            const changeIds = [ getLastChangeId(server), getLastChangeId(desktop) ];
+
+            instances.converge(desktop);
+            settle([ server, desktop ]);
+            const winner = gapMs > 0 ? "dismissed" : "snoozed";
+            for (const [ index, instance ] of [ server, desktop ].entries()) {
+                expect(statesOf(instance, noteId).map(parseState).map(({ kind }) => kind),
+                    instance.name).toEqual([ winner ]);
+                expect(cardsOf(instance, noteId), instance.name).toEqual(cardsOf(server, noteId));
+                expect(countOwnCardWrites(instance, changeIds[index]), instance.name).toBe(0);
+            }
+
+            // Sync keeps either demoted row, and only a Snooze that won comes back at its end.
+            moveTo(untilMs, [ server, desktop ]);
+            for (const instance of [ server, desktop ]) {
+                expect(liveCardsOf(instance, noteId).map(({ raisedAt }) => raisedAt),
+                    instance.name).toEqual(gapMs > 0 ? [] : [ formatUtcDateTime(untilMs) ]);
+            }
+        });
+
+    it("keep a Snooze's return live where a Dismiss with the same at has not met the Snooze's "
+        + "state yet, and send no erasure upstream (13)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "10m" }, context));
+        const [ serverCard ] = cardsOf(server, noteId);
+        answerOn(server, (context) => dismissCard(refOf(serverCard), context));
+        const untilMs = untilOf(desktop, noteId);
+        settle([ server, desktop ]);
+        moveTo(untilMs, [ desktop ]);
+        const back = cardsOf(desktop, noteId).at(-1);
+        expect(back?.form).toBe("return");
+        const lastChangeId = getLastChangeId(server);
+
+        instances.pushSelected(desktop, isCardRecord);
+        settle([ server ]);
+        expect(cardsOf(server, noteId).at(-1)).toEqual(back);
+        expect(statesOf(server, noteId).map(parseState).map(({ kind }) => kind))
+            .toEqual([ "dismissed" ]);
+        expect(countOwnCardWrites(server, lastChangeId)).toBe(0);
+
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, noteId).at(-1), instance.name).toEqual(back);
+            expect(isHeldOn(instance, noteId), instance.name).toBe(false);
+            expect(statesOf(instance, noteId).map(parseState).map(({ kind }) => kind),
+                instance.name).toEqual([ "snoozed" ]);
+        }
+        expect(countOwnCardWrites(server, lastChangeId)).toBe(0);
+    });
+});
+
+describe("a client of an older version", () => {
+    it("cannot bring back a Snooze over a Dismiss that stored no demoted card, also after "
+        + "restarts (16)", () => {
+        const desktop = instances.create("desktop");
+        const older = instances.create("older");
+        olderVersions.add(older);
+        const noteId = createNote(server, "Dentist", "2026-12-14 09:00");
+        for (const client of [ desktop, older ]) {
+            instances.converge(client);
+        }
+        instances.startServices(server);
+        instances.startServices(desktop);
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "10m" }, context));
+        const untilMs = untilOf(desktop, noteId);
+        for (const client of [ desktop, older ]) {
+            instances.converge(client);
+        }
+        settle([ server, desktop ]);
+        moveTo(untilMs, [ server, desktop ]);
+        const back = cardsOf(desktop, noteId).at(-1);
+        expect(back?.form).toBe("return");
+
+        // The budget is used up, so the Dismiss erases the card instead of demoting it.
+        moveTo(untilMs + MINUTE, [ server, desktop ]);
+        vi.spyOn(instances.getServices(desktop).notifications, "create")
+            .mockReturnValueOnce({ outcome: "overBudget", notification: null });
+        answerOn(desktop, (context) => dismissCard(refOf(back), context));
+        vi.restoreAllMocks();
+        expect(cardsOf(desktop, noteId)).toEqual([]);
+        instances.advance(MINUTE);
+        saveStateAgain(older, noteId);
+
+        for (const client of [ older, desktop, older ]) {
+            instances.converge(client);
+        }
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop, older ]) {
+            expect(statesOf(instance, noteId).map(parseState).map(({ kind }) => kind),
+                instance.name).toEqual([ "dismissed" ]);
+        }
+        for (const instance of [ server, desktop ]) {
+            instances.restartServices(instance);
+        }
+        moveTo(DUE + 2 * HOUR, [ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(liveCardsOf(instance, noteId), instance.name).toEqual([]);
+            expect(statesOf(instance, noteId).map(parseState).map(({ kind }) => kind),
+                instance.name).toEqual([ "dismissed" ]);
+        }
+    });
+
+    it("puts a card away on every instance by erasing it, and the next occurrence comes as "
+        + "usual (46)", () => {
+        const older = instances.create("older");
+        olderVersions.add(older);
+        const noteId = createNote(server, "Stand-up", "2026-12-14 09:00 RRULE:FREQ=DAILY");
+        instances.startServices(server);
+        moveTo(DUE, [ server ]);
+        const [ card ] = cardsOf(server, noteId);
+        instances.converge(older);
+        instances.run(older, () => getNotificationService().dismiss([ refOf(card) ], "force"));
+        const lastChangeId = getLastChangeId(server);
+
+        instances.converge(older);
+        settle([ server ]);
+        expect(cardsOf(server, noteId)).toEqual([]);
+        expect(statesOf(server, noteId)).toEqual([]);
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+
+        moveTo(DUE + DAY, [ server ]);
+        expect(cardsOf(server, noteId).map(({ raisedAt, form }) => [ raisedAt, form ]))
+            .toEqual([ [ formatUtcDateTime(DUE + DAY), "due" ] ]);
+    });
+
+    it("leaves a reminder coming back when it saves the state again or deletes it (47)", () => {
+        const desktop = instances.create("desktop");
+        const older = instances.create("older");
+        olderVersions.add(older);
+        const saved = createNote(server, "Saved", "2026-12-14 09:00");
+        const deleted = createNote(server, "Deleted", "2026-12-14 09:00");
+        for (const client of [ desktop, older ]) {
+            instances.converge(client);
+        }
+        instances.startServices(server);
+        instances.startServices(desktop);
+        moveTo(DUE, [ server, desktop ]);
+        moveTo(DUE + MINUTE, [ server, desktop ]);
+        for (const noteId of [ saved, deleted ]) {
+            const [ card ] = cardsOf(desktop, noteId);
+            answerOn(desktop, (context) => snoozeCard({ ...refOf(card), duration: "10m" },
+                context));
+        }
+        const state = statesOf(desktop, saved);
+        const untilMs = untilOf(desktop, saved);
+        expect(untilOf(desktop, deleted)).toBe(untilMs);
+        for (const client of [ desktop, older ]) {
+            instances.converge(client);
+        }
+
+        instances.advance(MINUTE);
+        saveStateAgain(older, saved);
+        instances.run(older, () => {
+            for (const label of becca.getNoteOrThrow(deleted).getOwnedLabels(STATE_LABEL)) {
+                label.markAsDeleted();
+            }
+        });
+        for (const client of [ older, desktop ]) {
+            instances.converge(client);
+        }
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(statesOf(instance, saved), instance.name).toEqual(state);
+            expect(statesOf(instance, deleted), instance.name).toEqual([]);
+        }
+
+        // The demoted card still says until when.
+        moveTo(untilMs, [ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            for (const noteId of [ saved, deleted ]) {
+                expect(cardsOf(instance, noteId).at(-1), instance.name).toMatchObject({
+                    form: "return", raisedAt: formatUtcDateTime(untilMs) });
+            }
+        }
+    });
+});
+
+describe("a definition that sync brings in parts", () => {
+    it("keeps a description edited on one device and a Snooze given on another, and the "
+        + "return shows the new text (17)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ], "2026-12-14 09:00 | Call");
+        moveTo(DUE, [ server, desktop ]);
+        moveTo(DUE + MINUTE, [ server, desktop ]);
+        instances.run(desktop, () => setReminder(noteId, "2026-12-14 09:00 | Call the clinic"));
+        instances.tick(desktop);
+        const [ serverCard ] = cardsOf(server, noteId);
+        answerOn(server, (context) => snoozeCard({ ...refOf(serverCard), duration: "10m" },
+            context));
+        const untilMs = untilOf(server, noteId);
+
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(instances.run(instance, () => becca.getNoteOrThrow(noteId)
+                .getOwnedLabelValue("reminder")), instance.name)
+                .toBe("2026-12-14 09:00 | Call the clinic");
+            expect(statesOf(instance, noteId).map(parseState).map(({ kind }) => kind),
+                instance.name).toEqual([ "snoozed" ]);
+        }
+        moveTo(untilMs, [ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            const back = cardsOf(instance, noteId).at(-1);
+            expect(back?.form, instance.name).toBe("return");
+            expect(rowOf(instance, back)?.description, instance.name).toBe("Call the clinic");
+        }
+    });
+
+    it("holds the cards of a reminder whose label comes last, writes and alerts nothing, and "
+        + "reads them when the label comes (18)", () => {
+        const desktop = instances.create("desktop");
+        instances.converge(desktop);
+        instances.startServices(server);
+        instances.startServices(desktop);
+        const noteId = createNote(desktop, "Dentist", "2026-12-14 09:00 | Call");
+        answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard({ ...ref, duration: "10m" }, context));
+        const untilMs = untilOf(desktop, noteId);
+        settle([ desktop ]);
+        moveTo(untilMs, [ server, desktop ]);
+        const back = cardsOf(desktop, noteId).at(-1);
+        expect(back?.form).toBe("return");
+        moveTo(untilMs + MINUTE, [ server, desktop ]);
+        instances.run(desktop, () => setReminder(noteId, "2026-12-14 09:00 | Call the clinic"));
+        instances.tick(desktop);
+        const lastChangeId = getLastChangeId(server);
+
+        instances.pushSelected(desktop, (record) => !isReminderRecord(record));
+        settle([ server ]);
+        // Longer than the grace time of a channel, with the timers of the server run.
+        moveTo(DUE + 30 * MINUTE, [ server ]);
+        settle([ server ]);
+        expect(cardsOf(server, noteId).at(-1)).toEqual(back);
+        expect(isHeldOn(server, noteId)).toBe(true);
+        expect(statesOf(server, noteId)).toEqual(statesOf(desktop, noteId));
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+        expect(alertsOf(server)).toEqual([]);
+
+        instances.converge(desktop);
+        settle([ server ]);
+        expect(cardsOf(server, noteId).at(-1)).toEqual(back);
+        expect(isHeldOn(server, noteId)).toBe(false);
+        expect(statesOf(server, noteId)).toEqual(statesOf(desktop, noteId));
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+        expect(alertsOf(server)).toEqual([]);
+    });
+
+    it("holds a card that comes before the option of its zone, and withdraws nothing (19)", () => {
+        instances.run(server, () => optionService.setOption("reminderTimeZone", ""));
+        const desktop = instances.create("desktop");
+        const noteId = createNote(server, "Dentist", "2026-12-14 09:00");
+        instances.converge(desktop);
+        instances.startServices(server);
+        instances.startServices(desktop);
+        instances.run(desktop, () => optionService.setOption("reminderTimeZone", ZONE));
+        moveTo(DUE, [ server, desktop ]);
+        const [ card ] = cardsOf(desktop, noteId);
+        expect(cardsOf(server, noteId)).toEqual([]);
+        const lastChangeId = getLastChangeId(server);
+
+        instances.pushSelected(desktop, isCardRecord);
+        settle([ server ]);
+        expect(cardsOf(server, noteId)).toEqual([ card ]);
+        expect(isHeldOn(server, noteId)).toBe(true);
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+
+        instances.converge(desktop);
+        settle([ server ]);
+        expect(cardsOf(server, noteId)).toEqual([ card ]);
+        expect(isHeldOn(server, noteId)).toBe(false);
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+    });
+
+    it("holds a card between two batches of a save that moves its reminder to another label, "
+        + "and keeps one generation and one alert (20)", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        moveTo(DUE, [ server, desktop ]);
+        const [ card ] = cardsOf(server, noteId);
+        expect(alertsOf(server)).toEqual([ card.notificationId ]);
+        moveTo(DUE + MINUTE, [ server, desktop ]);
+        instances.run(desktop, () => getSql().transactional(() => {
+            removeLabels(noteId, "reminder", "2026-12-14 09:00");
+            becca.getNoteOrThrow(noteId).addLabel("reminder", "2026-12-14 09:00");
+        }));
+        instances.tick(desktop);
+        expect(cardsOf(desktop, noteId)).toEqual([ card ]);
+
+        // The removal of the old label in one batch, the new label in the next.
+        expect(instances.pushSelected(desktop, (record) => isReminderRecord(record)
+            && !!(record.entity as { isDeleted?: number } | undefined)?.isDeleted)).toBe(1);
+        settle([ server ]);
+        expect(cardsOf(server, noteId)).toEqual([ card ]);
+        expect(isHeldOn(server, noteId)).toBe(true);
+
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, noteId), instance.name).toEqual([ card ]);
+            expect(isHeldOn(instance, noteId), instance.name).toBe(false);
+        }
+        expect(alertsOf(server)).toEqual([ card.notificationId ]);
+    });
+});
+
+describe("a start or a zone set back", () => {
+    it("brings a withdrawn card back with its mark on a device that received only the "
+        + "withdrawal and the erasure of the card (22)", () => {
+        const desktop = instances.create("desktop");
+        const seen = createNote(server, "Seen", "2026-12-14 09:00");
+        const unseen = createNote(server, "Unseen", "2026-12-14 09:00");
+        instances.converge(desktop);
+        instances.startServices(server);
+        instances.startServices(desktop);
+        moveTo(DUE, [ server, desktop ]);
+        const [ seenCard ] = cardsOf(desktop, seen);
+        instances.run(desktop, () => instances.getServices(desktop).notifications
+            .setState([ refOf(seenCard) ], "seen"));
+        moveTo(DUE + MINUTE, [ server, desktop ]);
+        instances.run(desktop, () => {
+            setReminder(seen, "2026-12-15 09:00");
+            setReminder(unseen, "2026-12-15 09:00");
+        });
+        instances.tick(desktop);
+        expect(countForms(desktop, [ seen, unseen ])).toEqual({ withdrawn: 2 });
+
+        instances.pushSelected(desktop, isCardRecord);
+        settle([ server ]);
+        const broughtBack = [ cardsOf(server, seen).at(-1), cardsOf(server, unseen).at(-1) ];
+        expect(broughtBack.map((card) => [ card?.form, card?.raisedAt ])).toEqual([
+            [ "back", formatUtcDateTime(DUE + 2) ], [ "back", formatUtcDateTime(DUE + 2) ] ]);
+        expect(broughtBack.map((card) => markOf(server, card))).toEqual([ "seen", null ]);
+
+        instances.run(desktop, () => {
+            setReminder(seen, "2026-12-14 09:00");
+            setReminder(unseen, "2026-12-14 09:00");
+        });
+        instances.tick(desktop);
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            const cards = [ cardsOf(instance, seen).at(-1), cardsOf(instance, unseen).at(-1) ];
+            expect(cards, instance.name).toEqual(broughtBack);
+            expect(cards.map((card) => markOf(instance, card)), instance.name)
+                .toEqual([ "seen", null ]);
+        }
+    });
+
+    it("answers a card that came back by its exact time, also where the label comes before "
+        + "the rows, and keeps an answered occurrence answered (22)", () => {
+        const desktop = instances.create("desktop");
+        const pending = createNote(server, "Pending", "2026-12-14 09:00");
+        const answered = createNote(server, "Answered", "2026-12-14 09:00");
+        instances.converge(desktop);
+        instances.startServices(server);
+        instances.startServices(desktop);
+        answerAfterDue(desktop, answered, (context, ref) => dismissCard(ref, context));
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+
+        for (const zone of [ "Asia/Tokyo", ZONE ]) {
+            instances.run(desktop, () => optionService.setOption("reminderTimeZone", zone));
+            instances.tick(desktop);
+        }
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        const back = cardsOf(desktop, pending).at(-1);
+        expect(back).toMatchObject({ form: "back", raisedAt: formatUtcDateTime(DUE + 2) });
+        expect(cardsOf(server, pending).at(-1)).toEqual(back);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, answered).at(-1)?.form, instance.name).toBe("dismissed");
+        }
+
+        answerOn(desktop, (context) => dismissCard(refOf(back), context));
+        const demoted = cardsOf(desktop, pending).at(-1);
+        expect(demoted).toMatchObject({ form: "dismissed",
+            raisedAt: formatUtcDateTime(DUE + 3) });
+        expect(instances.pushSelected(desktop, isStateRecord)).toBe(1);
+        instances.tick(server);
+        expect(cardsOf(server, pending).at(-1)).toEqual(demoted);
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, pending).at(-1), instance.name).toEqual(demoted);
+            expect(parseState(statesOf(instance, pending)[0]), instance.name)
+                .toMatchObject({ kind: "dismissed", answeredMs: DUE + 2 });
+            expect(liveCardsOf(instance, answered), instance.name).toEqual([]);
+        }
+    });
+});
+
+describe("an instance that starts", () => {
+    it("holds a stored card whose definition it lacks from its start, and alerts nothing (34)",
+        () => {
+            const desktop = instances.create("desktop");
+            const noteId = createNote(server, "Dentist", "off");
+            instances.converge(desktop);
+            instances.run(server, () => setReminder(noteId, "2026-12-14 09:00", "off"));
+            instances.startServices(server);
+            moveTo(DUE, [ server ]);
+            const [ card ] = cardsOf(server, noteId);
+            expect(instances.pullSelected(desktop, isCardRecord)).toBeGreaterThan(0);
+            expect(cardsOf(desktop, noteId)).toEqual([ card ]);
+            const lastChangeId = getLastChangeId(desktop);
+
+            instances.startServices(desktop);
+            settle([ desktop ]);
+            expect(isHeldOn(desktop, noteId)).toBe(true);
+            expect(alertsOf(desktop)).toEqual([]);
+            expect(countOwnChanges(desktop, lastChangeId)).toBe(0);
+        });
+});
+
 /** Moves the clock to a time and lets each instance run what came due. */
 function moveTo(timeMs: number, running: SyncInstance[]) {
     instances.advance(Math.max(0, timeMs - Date.now()));
@@ -532,4 +1142,157 @@ function countChangesBeforeEdit(source: SyncInstance, cursor: number, noteId: st
             WHERE changes.entityName = 'attributes' AND attributes.noteId = ?
                 AND attributes.name IN ('reminder', ?))`,
     [ cursor, noteId, RECORD_LABEL ]));
+}
+
+type Card = ReturnType<typeof cardsOf>[number];
+
+/** A note that reminds on the server, synced to the clients, with every service running. */
+function startWith(clients: SyncInstance[], reminder = "2026-12-14 09:00") {
+    const noteId = createNote(server, "Dentist", reminder);
+    for (const client of clients) {
+        instances.converge(client);
+    }
+    for (const instance of [ server, ...clients ]) {
+        instances.startServices(instance);
+    }
+    return noteId;
+}
+
+/**
+ * Lets the server and an instance raise the card of a note at its due time, and answers the card
+ * on the instance a minute later. Returns the card.
+ */
+function answerAfterDue(
+    instance: SyncInstance, noteId: string,
+    answer: (context: AnswerContext, ref: { id: string; raisedAt: string }) => unknown
+) {
+    moveTo(DUE, [ server, instance ]);
+    const [ card ] = cardsOf(instance, noteId);
+    moveTo(DUE + MINUTE, [ server, instance ]);
+    answerOn(instance, (context) => answer(context, refOf(card)));
+    return card;
+}
+
+/** Runs an answer on an instance as its route does: in one transaction, on its own services. */
+function answerOn<T>(instance: SyncInstance, answer: (context: AnswerContext) => T): T {
+    return instances.run(instance, () => getSql().transactional(() =>
+        answer({ notifications: instances.getServices(instance).notifications })));
+}
+
+/** The generation that an answer names. */
+function refOf(card: Card | undefined) {
+    if (!card) {
+        throw new Error("There is no card to answer.");
+    }
+    return { id: card.id, raisedAt: card.raisedAt };
+}
+
+/** When the snooze of the newest card of a note ends: the card is the demoted one. */
+function untilOf(instance: SyncInstance, noteId: string) {
+    const tag = parseReminderTag(cardsOf(instance, noteId).at(-1)?.tag ?? "");
+    if (tag?.form !== "snoozed") {
+        throw new Error("The newest card of the note is no snoozed one.");
+    }
+    return tag.untilMs;
+}
+
+/** The values of the state labels that a note owns. */
+function statesOf(instance: SyncInstance, noteId: string) {
+    return instances.run(instance, () => becca.getNoteOrThrow(noteId)
+        .getOwnedLabels(STATE_LABEL).map(({ value }) => value));
+}
+
+function parseState(value: string | undefined) {
+    const state = parseReminderState(value ?? "");
+    if (!state) {
+        throw new Error("The state does not read.");
+    }
+    return state;
+}
+
+/** The live generations of a note: due, back from a snooze or back after a withdrawal. */
+function liveCardsOf(instance: SyncInstance, noteId: string) {
+    return cardsOf(instance, noteId).filter(({ form }) =>
+        form === "due" || form === "return" || form === "back");
+}
+
+/** What a stored generation shows: its type, its level, its handler, its buttons and its text. */
+function rowOf(instance: SyncInstance, card: Card | undefined) {
+    return instances.run(instance, () => {
+        const row = card ? becca.notifications[card.notificationId] : undefined;
+        const content = row ? parseContent(row.content) : null;
+        return row && content ? {
+            type: row.type,
+            attentionLevel: row.attentionLevel,
+            handler: content.handler,
+            actions: content.actions?.map(({ id }) => id),
+            description: content.description
+        } : null;
+    });
+}
+
+/** The strongest mark that a generation has. */
+function markOf(instance: SyncInstance, card: Card | undefined) {
+    return instances.run(instance, () => {
+        if (!card) {
+            return null;
+        }
+        if (store.hasMark(card.notificationId, "read")) {
+            return "read";
+        }
+        return store.hasMark(card.notificationId, "seen") ? "seen" : null;
+    });
+}
+
+function isStateRecord({ entityChange, entity }: EntityChangeRecord) {
+    return entityChange.entityName === "attributes"
+        && (entity as { name?: string } | undefined)?.name === STATE_LABEL;
+}
+
+function isReminderRecord({ entityChange, entity }: EntityChangeRecord) {
+    return entityChange.entityName === "attributes"
+        && (entity as { name?: string } | undefined)?.name === "reminder";
+}
+
+/** Whether a record is a generation, a mark or a private text. */
+function isCardRecord({ entityChange }: EntityChangeRecord) {
+    return CARD_TABLES.includes(entityChange.entityName);
+}
+
+/** The changes of generations, marks and private texts that an instance wrote after `afterId`. */
+function countOwnCardWrites(instance: SyncInstance, afterId: number) {
+    return instances.run(instance, () => getSql().getValue<number>(/*sql*/`SELECT COUNT(*)
+        FROM entity_changes WHERE isSynced = 1 AND instanceId = ? AND id > ?
+            AND entityName IN ('notifications', 'notification_marks',
+                'notification_private_texts')`,
+    [ getInstanceId(), afterId ]));
+}
+
+/**
+ * Saves the state label of a note again with a new date, by SQL with its entity change, as a
+ * client of an older version does when it saves the attributes of the note.
+ */
+function saveStateAgain(instance: SyncInstance, noteId: string) {
+    instances.run(instance, () => {
+        const [ label ] = becca.getNoteOrThrow(noteId).getOwnedLabels(STATE_LABEL);
+        const date = new Date(Date.now()).toISOString().replace("T", " ");
+        const change = getSql().getRow<EntityChange>(/*sql*/`SELECT * FROM entity_changes
+            WHERE entityName = 'attributes' AND entityId = ?`, [ label.attributeId ]);
+        getSql().execute("UPDATE attributes SET utcDateModified = ? WHERE attributeId = ?",
+            [ date, label.attributeId ]);
+        entityChangesService.putEntityChange({
+            ...change, id: undefined, changeId: null, instanceId: null, utcDateChanged: date
+        });
+    });
+}
+
+/** Runs `fn` with the rules of the reminder code that sync and attributes call replaced. */
+function withRules<T>(rules: ReminderHooks, fn: () => T): T {
+    const saved = { ...reminderHooks };
+    Object.assign(reminderHooks, rules);
+    try {
+        return fn();
+    } finally {
+        Object.assign(reminderHooks, saved);
+    }
 }

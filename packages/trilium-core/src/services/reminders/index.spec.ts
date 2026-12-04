@@ -122,6 +122,8 @@ describe("the service of the database", () => {
 
         events.emit(events.SYNC_CONVERGED);
         expect(service.onSyncConverged).toHaveBeenCalledTimes(1);
+        events.emit(events.ENTER_PROTECTED_SESSION);
+        expect(service.onProtectedSessionOpened).toHaveBeenCalledTimes(1);
     });
 
     it("reads whether the category of reminders is off", () => {
@@ -147,6 +149,7 @@ function fakeService() {
         onLocalAttributeWrite: vi.fn(),
         onLocalEntityChange: vi.fn(),
         onSyncedEntityChange: vi.fn(),
-        onSyncConverged: vi.fn()
+        onSyncConverged: vi.fn(),
+        onProtectedSessionOpened: vi.fn()
     };
 }

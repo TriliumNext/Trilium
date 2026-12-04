@@ -4,6 +4,7 @@ import type { EventDates } from "./event_dates.js";
 import {
     getReminderMode,
     parseReminderShorthand,
+    parseReminderStart,
     replaceShorthandDates,
     SHORTHAND_MAX_LENGTH,
     type ShorthandReminder
@@ -165,6 +166,35 @@ describe("replaceShorthandDates", () => {
         expect(rewrite("2026-12-16  snooze=5m", dates("2026-12-20", "08:00")))
             .toBe("2026-12-20 08:00  snooze=5m");
         expect(rewrite("2026-12-16 09:00 x", dates("2026-12-20"))).toBe("2026-12-20 x");
+    });
+
+    it("drops an end that the dates lack, with its arrow", () => {
+        expect(rewrite("2026-12-16 09:00 -> 10:30  snooze=5m | Call", dates("2026-12-20")))
+            .toBe("2026-12-20  snooze=5m | Call");
+        expect(rewrite("2026-12-16T09:00 → 2026-12-18 17:00", dates("2026-12-20")))
+            .toBe("2026-12-20");
+    });
+});
+
+describe("parseReminderStart", () => {
+    it("reads a date, with a time after a space or a T, and pads the hour", () => {
+        expect(parseReminderStart(" 2026-12-20 ")).toEqual({
+            startDate: "2026-12-20", startTime: null
+        });
+        expect(parseReminderStart("2026-12-20 9:05")).toEqual({
+            startDate: "2026-12-20", startTime: "09:05"
+        });
+        expect(parseReminderStart("2026-12-20T17:30")).toEqual({
+            startDate: "2026-12-20", startTime: "17:30"
+        });
+    });
+
+    it("refuses anything beside the start, and a start that does not exist", () => {
+        for (const text of [ "", "9:00", "2026-02-30", "2026-12-20 24:00", "2026-12-20 |",
+            "2026-12-20 | Call", "2026-12-20 09:00 -> 10:00", "2026-12-20 snooze=5m",
+            "2026-12-20 9:00 x" ]) {
+            expect(parseReminderStart(text), text).toBeNull();
+        }
     });
 });
 

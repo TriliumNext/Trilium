@@ -20,6 +20,7 @@ import {
 } from "../notifications/model.js";
 import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
+import { isProtectedSessionAvailable } from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import {
     type CardFacts,
@@ -35,6 +36,7 @@ import { readMarks, removeStateAndMarks, writeMark } from "./marks.js";
 import {
     buildEntry,
     buildLiveCard,
+    type CardNote,
     describeAnswer,
     describeWithdrawal,
     REMINDER_PRODUCER,
@@ -118,6 +120,7 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
     const answer = getAnswer(state, card);
     const { zone } = env.settings;
     const schedule = definition && zone ? getSchedule(definition, zone, card, answer, env) : null;
+    const note = readCardNote(target.noteId);
 
     const decision = decide({
         nowMs: env.nowMs,
@@ -134,7 +137,9 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         isFirstSyncPending: env.isFirstSyncPending,
         heldSinceMs: env.heldSinceMs,
         canEndUnresolved: env.canEndUnresolved,
-        erasedUpToMs: env.erasedUpToMs
+        erasedUpToMs: env.erasedUpToMs,
+        isNoteProtected: note.isProtected,
+        isSessionOpen: isProtectedSessionAvailable()
     });
 
     const result: CommitResult = {
@@ -148,7 +153,7 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         hasState: state !== null
             && !decision.writes.some(({ kind }) => kind === "remove-state")
     };
-    const writer = new CommitWriter(target, env, newest?.row ?? null, result);
+    const writer = new CommitWriter(target, env, { row: newest?.row ?? null, note }, result);
     try {
         if (decision.writes.length > 0) {
             getSql().transactional(() => {
@@ -185,7 +190,8 @@ class CommitWriter {
     constructor(
         private readonly target: CommitTarget,
         private readonly env: CommitEnvironment,
-        private readonly cardRow: BNotification | null,
+        /** The newest stored generation of the ID, and the note as the text of a card reads it. */
+        private readonly read: { row: BNotification | null; note: CardNote },
         private readonly result: CommitResult
     ) {}
 
@@ -194,8 +200,11 @@ class CommitWriter {
             case "raise":
                 this.raise(write);
                 return;
+            case "complete":
+                this.complete(write.card);
+                return;
             case "demote":
-                this.replaceWithEntry(write.card, toDemotedTag(write.card, write.answer),
+                this.replaceWithEntry(write.card, toDemotedTag(write.answer),
                     describeAnswer(write.answer, this.env.settings.text), null);
                 return;
             case "withdraw":
@@ -216,7 +225,7 @@ class CommitWriter {
     }
 
     private raise({ raisedAtMs, tag, mark, replaces, occurrence }: RaiseWrite) {
-        const { definition, noteId, id } = this.target;
+        const { definition, id } = this.target;
         /* v8 ignore next 3 -- decide() raises only for a reminder that gives the ID */
         if (!definition) {
             return;
@@ -225,19 +234,7 @@ class CommitWriter {
             this.env.notifications.dismiss([ this.toRef(replaces.raisedAtMs) ], "handler");
         }
 
-        const { start, end } = definition.schedule;
-        const outcome = this.create(buildLiveCard({
-            id,
-            raisedAtMs,
-            tag,
-            noteId,
-            noteTitle: becca.notes[noteId].getTitleOrProtected(),
-            description: definition.description,
-            group: definition.group,
-            occurrence,
-            durationMinutes: end === null ? null : end - start,
-            isAllDay: definition.schedule.isAllDay
-        }, this.env.settings.text));
+        const outcome = this.create(this.buildCard(definition, raisedAtMs, tag, occurrence));
         if (outcome === "erased") {
             this.result.erasedUpToMs = Math.max(this.result.erasedUpToMs ?? -Infinity, raisedAtMs);
             return;
@@ -252,39 +249,48 @@ class CommitWriter {
         }
     }
 
-    /**
-     * Puts an entry in a card's place, one millisecond after it, marked read. When the entry
-     * cannot be stored, the card is erased instead (design 6.5, 6.6).
-     */
+    /** Raises a stored live card again, which adds the private text that it lacks (6.7). */
+    private complete(card: CardFacts) {
+        const { definition } = this.target;
+        const occurrence = parseLocalDateTime(card.tag.occurrence);
+        /* v8 ignore next 3 -- decide() completes a card of the reminder that gives the ID */
+        if (!definition || occurrence === null) {
+            return;
+        }
+        this.create(this.buildCard(definition, card.raisedAtMs, card.tag, occurrence));
+        this.result.raises++;
+    }
+
+    /** The input of a live card of the reminder. */
+    private buildCard(
+        definition: ReminderDefinition, raisedAtMs: number, tag: ReminderTag, occurrence: number
+    ) {
+        const { start, end, isAllDay } = definition.schedule;
+        return buildLiveCard({
+            id: this.target.id,
+            raisedAtMs,
+            tag,
+            noteId: this.target.noteId,
+            note: this.read.note,
+            description: definition.description,
+            group: definition.group,
+            occurrence,
+            durationMinutes: end === null ? null : end - start,
+            isAllDay
+        }, this.env.settings.text);
+    }
+
     private replaceWithEntry(
         card: CardFacts, tag: ReminderTag, description: string, mark: ReminderMarkKind | null
     ) {
-        const row = this.cardRow;
+        const { row, note } = this.read;
         /* v8 ignore next 3 -- decide() names the newest stored generation, which is the row */
         if (!row || row.notificationId !== card.notificationId) {
             return;
         }
-        if (this.env.capacity.isStoreFull) {
-            this.env.notifications.dismiss([ this.toRef(card.raisedAtMs) ], "handler");
-        }
-
-        let outcome: string;
-        try {
-            outcome = this.env.notifications.create(
-                buildEntry(row, { raisedAtMs: card.raisedAtMs + 1, tag, description }),
-                REMINDER_PRODUCER, { whenOverBudget: "refuse", nowMs: this.env.nowMs }).outcome;
-        } catch (e) {
-            if (!(e instanceof NotificationError && e.code === "full")) {
-                throw e;
-            }
-            outcome = "full";
-        }
-        if (outcome === "new" || outcome === "stored") {
-            this.result.raises++;
-            this.env.notifications.setState([ this.toRef(card.raisedAtMs + 1) ], "read");
-        } else if (outcome !== "late" && outcome !== "erased") {
-            this.env.notifications.dismiss([ this.toRef(card.raisedAtMs) ], "handler");
-        }
+        const isWritten = writeEntry(this.env.notifications, row, { tag, description, note },
+            { isStoreFull: this.env.capacity.isStoreFull, nowMs: this.env.nowMs });
+        this.result.raises += Number(isWritten);
         this.writeMarkLabel(card, mark);
     }
 
@@ -325,6 +331,55 @@ class CommitWriter {
 
 }
 
+/**
+ * Puts an entry in a card's place, one millisecond after it, marked read. When the entry cannot
+ * be stored, the card is erased instead (design 6.5, 6.6). At the store's limit the card is
+ * erased first, since the store counts its rows before it replaces one.
+ *
+ * @returns whether the entry was stored, which counts as a raise.
+ */
+export function writeEntry(
+    notifications: NotificationService,
+    row: BNotification,
+    entry: { tag: ReminderTag; description: string; note: CardNote },
+    { isStoreFull, nowMs }: { isStoreFull: boolean; nowMs: number }
+): boolean {
+    const raisedAtMs = getTimeOfNotificationId(row.notificationId);
+    const toRef = (timeMs: number) => ({ id: row.id, raisedAt: formatUtcDateTime(timeMs) });
+    if (isStoreFull) {
+        notifications.dismiss([ toRef(raisedAtMs) ], "handler");
+    }
+
+    let outcome: string;
+    try {
+        outcome = notifications.create(buildEntry(row,
+            { raisedAtMs: raisedAtMs + 1, tag: entry.tag, description: entry.description },
+            entry.note), REMINDER_PRODUCER, { whenOverBudget: "refuse", nowMs }).outcome;
+    } catch (e) {
+        if (!(e instanceof NotificationError && e.code === "full")) {
+            throw e;
+        }
+        outcome = "full";
+    }
+    if (outcome === "new" || outcome === "stored") {
+        notifications.setState([ toRef(raisedAtMs + 1) ], "read");
+        return true;
+    }
+    if (outcome !== "late" && outcome !== "erased") {
+        notifications.dismiss([ toRef(raisedAtMs) ], "handler");
+    }
+    return false;
+}
+
+/** The note of a card as its text reads it: its title only where it can be read. */
+export function readCardNote(noteId: string): CardNote {
+    const note = becca.getNote(noteId);
+    return {
+        isProtected: !!note?.isProtected,
+        title: note?.isContentAvailable() ? note.title : null
+    };
+}
+
 /** The newest stored generation of an ID, as a card when its tag names the reminder's key. */
 function getNewestCard(id: string, key: string) {
     let newest: { row: BNotification; card: CardFacts } | null = null;
@@ -335,7 +390,8 @@ function getNewestCard(id: string, key: string) {
                 notificationId: row.notificationId,
                 raisedAtMs: getTimeOfNotificationId(row.notificationId),
                 tag,
-                mark: getStrongestMark(row.notificationId)
+                mark: getStrongestMark(row.notificationId),
+                hasPrivateText: !!store.getPrivateText(row.notificationId)
             } };
         }
     }
@@ -396,8 +452,9 @@ function toScheduleAnswer(answer: ReminderAnswer | null): ScheduleAnswer | null 
         : { kind: "snoozed", occurrence, untilMs: answer.untilMs };
 }
 
-function toDemotedTag(card: CardFacts, answer: ReminderAnswer): ReminderTag {
-    const base = { key: card.tag.key, occurrence: answer.occurrence };
+/** The tag of a demoted card, which repeats the answer that covers it (design 6.5). */
+export function toDemotedTag(answer: ReminderAnswer): ReminderTag {
+    const base = { key: answer.key, occurrence: answer.occurrence };
     return answer.untilMs === null
         ? { form: "dismissed", ...base, atMs: answer.atMs }
         : { form: "snoozed", ...base, untilMs: answer.untilMs, atMs: answer.atMs };

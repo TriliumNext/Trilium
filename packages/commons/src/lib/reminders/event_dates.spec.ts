@@ -5,6 +5,7 @@ import {
     checkEventDates,
     type EventDates,
     type LabelReader,
+    moveEventDates,
     normalizeEventDates,
     planEventDateWrites,
     readEventLabels
@@ -142,6 +143,68 @@ describe("planEventDateWrites", () => {
     });
 });
 
+describe("moveEventDates", () => {
+    it("moves the start alone where there is no end", () => {
+        expect(moveEventDates(dates({ startDate: "2026-12-16", startTime: "09:00" }),
+            start("2026-12-20"))).toEqual(dates({ startDate: "2026-12-20" }));
+        expect(moveEventDates(dates({ startDate: "2026-12-16" }), start("2026-12-20", "08:15")))
+            .toEqual(dates({ startDate: "2026-12-20", startTime: "08:15" }));
+    });
+
+    it("moves a timed end of a timed event by minutes, with a date once it falls on another day",
+        () => {
+            const meeting = dates({
+                startDate: "2026-12-16", startTime: "09:00", endTime: "10:30"
+            });
+            expect(moveEventDates(meeting, start("2026-12-20", "14:00"))).toEqual(dates({
+                startDate: "2026-12-20", startTime: "14:00", endTime: "15:30"
+            }));
+            expect(moveEventDates(meeting, start("2026-12-20", "23:30"))).toEqual(dates({
+                startDate: "2026-12-20", startTime: "23:30", endDate: "2026-12-21", endTime: "01:00"
+            }));
+            expect(moveEventDates(dates({
+                startDate: "2026-12-16", startTime: "09:00", endDate: "2026-12-18", endTime: "17:00"
+            }), start("2026-12-20", "10:00"))).toEqual(dates({
+                startDate: "2026-12-20", startTime: "10:00", endDate: "2026-12-22", endTime: "18:00"
+            }));
+            // An end time before the start time ends on the next day.
+            expect(moveEventDates(dates({
+                startDate: "2026-12-16", startTime: "22:00", endTime: "01:00"
+            }), start("2026-12-20", "21:00"))).toEqual(dates({
+                startDate: "2026-12-20", startTime: "21:00", endDate: "2026-12-21", endTime: "00:00"
+            }));
+        });
+
+    it("moves any other end by days, and drops the end time for a start without a time", () => {
+        const days = dates({ startDate: "2026-12-16", endDate: "2026-12-18" });
+        expect(moveEventDates(days, start("2026-12-30"))).toEqual(dates({
+            startDate: "2026-12-30", endDate: "2027-01-01"
+        }));
+        expect(moveEventDates(days, start("2026-12-20", "09:00"))).toEqual(dates({
+            startDate: "2026-12-20", startTime: "09:00", endDate: "2026-12-22"
+        }));
+        expect(moveEventDates(dates({
+            startDate: "2026-12-16", startTime: "09:00", endDate: "2026-12-17"
+        }), start("2026-12-20", "23:00"))).toEqual(dates({
+            startDate: "2026-12-20", startTime: "23:00", endDate: "2026-12-21"
+        }));
+        expect(moveEventDates(dates({
+            startDate: "2026-12-16", startTime: "09:00", endTime: "10:30"
+        }), start("2026-12-20"))).toEqual(dates({ startDate: "2026-12-20" }));
+    });
+
+    it("gives nothing for dates that do not read", () => {
+        const valid = dates({ startDate: "2026-12-16", startTime: "09:00" });
+        expect(moveEventDates(dates({ startDate: "2026-02-30" }), start("2026-12-20"))).toBeNull();
+        expect(moveEventDates(dates({ startDate: "2026-12-16", startTime: "25:00" }),
+            start("2026-12-20"))).toBeNull();
+        expect(moveEventDates({ ...valid, endDate: "2026-13-01" }, start("2026-12-20")))
+            .toBeNull();
+        expect(moveEventDates({ ...valid, endTime: "x" }, start("2026-12-20"))).toBeNull();
+        expect(moveEventDates(valid, start("2026-12-32"))).toBeNull();
+    });
+});
+
 /** Reads labels from a record, as a note that owns them reads them. */
 function reader(labels: Record<string, string>): LabelReader {
     return (name) => (name in labels ? labels[name] : null);
@@ -159,6 +222,10 @@ function dates(value: Partial<Record<keyof EventDates, string | null>>): EventDa
         startTime: value.startTime ?? null,
         endTime: value.endTime ?? null
     };
+}
+
+function start(startDate: string, startTime: string | null = null) {
+    return { startDate, startTime };
 }
 
 function minutes(text: string) {

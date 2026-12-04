@@ -12,6 +12,7 @@ import {
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 
+import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import * as cls from "../context.js";
 import { getLog } from "../log.js";
@@ -255,6 +256,19 @@ export default class ReminderService {
         for (const card of this.cards.values()) {
             if (this.heldSince.has(card.id)) {
                 this.converged.add(card.noteId);
+                this.pending.add(card.noteId);
+            }
+        }
+        this.arm(0);
+    }
+
+    /** A protected session opened: the cards of protected notes can get their private text. */
+    onProtectedSessionOpened() {
+        if (!this.isStarted) {
+            return;
+        }
+        for (const card of this.cards.values()) {
+            if (becca.getNote(card.noteId)?.isProtected) {
                 this.pending.add(card.noteId);
             }
         }
@@ -608,7 +622,7 @@ export default class ReminderService {
             this.queue.set({ notificationId: id, noteId, nextWakeMs: result.nextWakeMs });
         }
 
-        this.vouch(id, result.live);
+        this.vouch(result.live);
         this.setHeldSince(id, refusal ? this.heldSince.get(id) ?? null : decision.heldSinceMs);
         if (isWritten) {
             const storedBefore = this.storedCount;
@@ -640,10 +654,11 @@ export default class ReminderService {
     }
 
     /**
-     * Keeps the vouching of the card that stays. A stored card that the service vouches for again
-     * is released to the alert and the channels (design 6.6).
+     * Keeps the vouching of the card that stays. A card that the service starts to vouch for is
+     * released to the alert and the channels (design 6.6): a stored card that was held, and a card
+     * that the commit raised, which the forwarder found held while the commit wrote it.
      */
-    private vouch(id: string, live: { notificationId: string; isVouched: boolean } | null) {
+    private vouch(live: { notificationId: string; isVouched: boolean } | null) {
         if (!live) {
             return;
         }
@@ -653,7 +668,7 @@ export default class ReminderService {
             return;
         }
         this.vouched.add(live.notificationId);
-        if (!wasVouched && this.cards.get(id)?.notificationId === live.notificationId) {
+        if (!wasVouched) {
             this.deps.notifications.releaseHeld([ live.notificationId ]);
         }
     }

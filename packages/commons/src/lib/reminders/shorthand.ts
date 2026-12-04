@@ -158,9 +158,27 @@ export function parseReminderShorthand(value: string): ShorthandResult {
 }
 
 /**
+ * Reads a start alone, as the prompt of a reschedule takes it: a date, with a time after a space
+ * or a `T`. Returns `null` for any other text. The hour of the time is written with two digits.
+ */
+export function parseReminderStart(
+    text: string
+): Pick<EventDates, "startDate" | "startTime"> | null {
+    const result = text.includes("|") ? null : parseReminderShorthand(text.trim());
+    if (!result || "fault" in result) {
+        return null;
+    }
+    const { dates, tokens } = result.reminder;
+    if (tokens.some(({ kind }) => kind !== "start-date" && kind !== "start-time")) {
+        return null;
+    }
+    return { startDate: dates.startDate, startTime: dates.startTime?.padStart(5, "0") ?? null };
+}
+
+/**
  * Writes new dates into a shorthand value: its start tokens get the start of `dates`, and its end
  * tokens, where the value has an end, get the end. Every other character stays as it was. A start
- * joined by a `T` stays joined.
+ * joined by a `T` stays joined. An end that `dates` lacks goes with its arrow.
  */
 export function replaceShorthandDates(
     value: string, reminder: ShorthandReminder, dates: EventDates
@@ -177,7 +195,10 @@ export function replaceShorthandDates(
     let result = value;
     if (end.length > 0) {
         const endText = [ dates.endDate, dates.endTime ].filter((part) => part).join(" ");
-        result = replaceRange(result, end[0].from, end[end.length - 1].to, endText);
+        const endTo = end[end.length - 1].to;
+        result = endText
+            ? replaceRange(result, end[0].from, endTo, endText)
+            : replaceRange(result, (startTime ?? start).to, endTo, "");
     }
     return replaceRange(result, start.from, (startTime ?? start).to, startText);
 }

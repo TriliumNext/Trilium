@@ -49,13 +49,21 @@ export interface TextSettings {
     zone: string;
 }
 
+/** The note of a card, as its text reads it. */
+export interface CardNote {
+    /** Whether the note is protected: its title and description go to the private text (6.7). */
+    isProtected: boolean;
+    /** The title of the note, `null` for a protected note while no protected session is open. */
+    title: string | null;
+}
+
 /** What the live card of an occurrence shows. */
 export interface LiveCard {
     id: string;
     raisedAtMs: number;
     tag: ReminderTag;
     noteId: string;
-    noteTitle: string;
+    note: CardNote;
     description: string | null;
     group: string | null;
     /** The occurrence on the local clock, in minutes, midnight for a whole day. */
@@ -67,23 +75,30 @@ export interface LiveCard {
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
-/** The input of a live card: persistent, `high`, with Snooze and Dismiss. */
+/**
+ * The input of a live card: persistent, `high`, with Snooze and Dismiss. For a protected note the
+ * public title is the group alone and the public description the default text, which holds the
+ * date and nothing else; the description and the title with the group are private (design 6.7).
+ */
 export function buildLiveCard(card: LiveCard, settings: TextSettings): NotificationInput {
     const group = card.group === null ? "" : cleanLine(card.group, GROUP_MAX_LENGTH);
     const description = card.description === null
         ? ""
         : cleanText(card.description.trim(), DESCRIPTION_MAX_LENGTH);
+    const defaultText = getDefaultText(card, settings.locale);
+    const groupTitle = group ? getGroupTitle(group, card.note.title) : null;
+    const isProtected = card.note.isProtected;
     return {
         id: card.id,
         raisedAt: formatUtcDateTime(card.raisedAtMs),
         tag: formatReminderTag(card.tag),
         noteId: card.noteId,
-        ...group ? {
-            title: t("reminders.group-title", {
-                group, title: cleanLine(card.noteTitle, TITLE_MAX_LENGTH)
-            })
+        ...withText(isProtected ? group : groupTitle, "title"),
+        description: isProtected ? defaultText : description || defaultText,
+        ...isProtected ? {
+            ...withText(groupTitle, "protectedTitle"),
+            protectedDescription: description || defaultText
         } : {},
-        description: description || getDefaultText(card, settings.locale),
         category: "reminder",
         type: "persistent",
         attentionLevel: "high",
@@ -97,11 +112,13 @@ export function buildLiveCard(card: LiveCard, settings: TextSettings): Notificat
 
 /**
  * The input of an entry that takes a card's place in the list: a demoted or a withdrawn card.
- * Standard, `low` and without buttons, with the card's note and title.
+ * Standard, `low` and without buttons, with the card's note and title. For a protected note the
+ * description is private too, and the title with the group while it can be read.
  */
 export function buildEntry(
     card: Pick<BNotification, "id" | "noteId" | "content">,
-    entry: { raisedAtMs: number; tag: ReminderTag; description: string }
+    entry: { raisedAtMs: number; tag: ReminderTag; description: string },
+    note: CardNote
 ): NotificationInput {
     const title = parseContent(card.content)?.title;
     return {
@@ -109,8 +126,13 @@ export function buildEntry(
         raisedAt: formatUtcDateTime(entry.raisedAtMs),
         tag: formatReminderTag(entry.tag),
         ...card.noteId ? { noteId: card.noteId } : {},
-        ...title ? { title } : {},
+        ...withText(title, "title"),
         description: entry.description,
+        // The public title of a protected note's card is its group alone.
+        ...note.isProtected ? {
+            ...withText(title ? getGroupTitle(title, note.title) : null, "protectedTitle"),
+            protectedDescription: entry.description
+        } : {},
         category: "reminder",
         type: "standard",
         attentionLevel: "low"
@@ -179,6 +201,20 @@ export function cleanText(text: string, maxLength: number) {
 /** Text on one line, trimmed and cut to a length. */
 export function cleanLine(text: string, maxLength: number) {
     return cut(text.replace(LINE_CONTROL, " ").trim(), maxLength);
+}
+
+/** The group and the note's title through one pattern, `null` while the title cannot be read. */
+function getGroupTitle(group: string, noteTitle: string | null) {
+    return noteTitle === null
+        ? null
+        : t("reminders.group-title", { group, title: cleanLine(noteTitle, TITLE_MAX_LENGTH) });
+}
+
+/** A field of text, left out when it is empty. */
+function withText(
+    text: string | null | undefined, field: "title" | "protectedTitle"
+): Partial<Pick<NotificationInput, "title" | "protectedTitle">> {
+    return text ? { [field]: text } : {};
 }
 
 /**

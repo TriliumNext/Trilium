@@ -267,6 +267,16 @@ describe("the channels card", () => {
     });
 });
 
+describe("the page", () => {
+    it("has the reminders card after the alerts card", async () => {
+        const page = await open();
+        const reminders = page.querySelector(".reminder-settings");
+        const alerts = toggleOf(page, "notification-sound").closest(".tn-card");
+        expect(reminders).not.toBeNull();
+        expect(alerts?.nextElementSibling).toBe(reminders);
+    });
+});
+
 describe("the categories card", () => {
     it("turns a category off and on, keeping the names this client does not know", async () => {
         options.set("notificationDisabledCategories", JSON.stringify([ "later" ]));

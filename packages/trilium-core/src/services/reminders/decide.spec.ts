@@ -168,6 +168,22 @@ describe("a reminder that gives the ID", () => {
             stays: { card: live, isVouched: false }, needsSlot: false });
     });
 
+    it("raises a protected note's card again in a session, to add its private text", () => {
+        const live = card("due", DUE);
+        const session = { schedule: due(OCCURRENCE, DUE), card: live, isNoteProtected: true,
+            isSessionOpen: true };
+        expect(decide(facts(session))).toMatchObject({ writes: [ { kind: "complete", card: live } ],
+            blocked: null, stays: { card: live, isVouched: true } });
+        for (const overrides of [ { isSessionOpen: false }, { isNoteProtected: false },
+            { card: { ...live, hasPrivateText: true } }, { isNoteWaiting: true },
+            { capacity: { isCategoryOff: true } } ]) {
+            expect(decide(facts({ ...session, ...overrides })).writes).toEqual([]);
+        }
+        // The card stays vouched for while the raise waits for the pace.
+        expect(decide(facts({ ...session, capacity: { paceLeft: 0 } }))).toMatchObject({
+            writes: [], blocked: "pace", stays: { card: live, isVouched: true } });
+    });
+
     it("parks a new card at the store's limit, and replaces a stored one there", () => {
         expect(decide(facts({ schedule: due(OCCURRENCE, DUE),
             capacity: { isStoreFull: true } })).blocked).toBe("store");
@@ -266,6 +282,8 @@ function facts({ schedule = null, capacity, ...overrides }: FactsOverrides): Com
         heldSinceMs: null,
         canEndUnresolved: false,
         erasedUpToMs: null,
+        isNoteProtected: false,
+        isSessionOpen: false,
         ...overrides,
         capacity: {
             isCategoryOff: false, hasFreeSlot: true, isStoreFull: false, isParkedAtStore: false,
@@ -304,7 +322,8 @@ function card(
     form: ReminderTag["form"], raisedAtMs: number,
     { mark = null, ...fields }: Record<string, unknown> & { mark?: CardFacts["mark"] } = {}
 ): CardFacts {
-    return { notificationId: `${ID}_${raisedAtMs}`, raisedAtMs, tag: tag(form, fields), mark };
+    return { notificationId: `${ID}_${raisedAtMs}`, raisedAtMs, tag: tag(form, fields), mark,
+        hasPrivateText: false };
 }
 
 function snooze(atMs: number): ReminderAnswer {

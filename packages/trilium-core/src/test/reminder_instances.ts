@@ -35,6 +35,8 @@ export interface PulledPage {
 
 /** The most rounds of `converge()`. */
 const MAX_ROUNDS = 10;
+/** The most changes that a selected transfer reads. */
+const SELECTED_LIMIT = 100_000;
 /** The most timers that one tick runs: more means a timer that arms itself again at once. */
 const MAX_TIMER_RUNS = 10_000;
 
@@ -191,6 +193,35 @@ export default class ReminderInstances extends SyncInstances {
             sent += page.records.length;
         }
         return sent;
+    }
+
+    /**
+     * Pushes only the changes of a client that `select` takes, in one batch, without moving the
+     * cursor: a later push sends the rest, and the server skips what it applied already.
+     */
+    pushSelected(client: SyncInstance, select: (record: EntityChangeRecord) => boolean) {
+        const read = this.readBatch(client, this.server, client.lastSyncedPush, SELECTED_LIMIT);
+        const records = read ? read.records.filter(select) : [];
+        if (records.length > 0) {
+            this.run(this.server, () => getSql().transactional(() =>
+                syncUpdateService.applyPushBatch(records, client.name)));
+        }
+        return records.length;
+    }
+
+    /**
+     * Pulls only the changes that `select` takes, as one answer with the server's list, without
+     * moving the cursor: a later pull brings the rest, and the client skips what it applied.
+     */
+    pullSelected(client: SyncInstance, select: (record: EntityChangeRecord) => boolean) {
+        const page = this.fetchPage(client, SELECTED_LIMIT);
+        this.arrive(client, page);
+        const records = page.records.filter(select);
+        if (records.length > 0) {
+            this.run(client, () => getSql().transactional(() =>
+                syncUpdateService.applyPullBatch(records, this.server.name)));
+        }
+        return records.length;
     }
 
     /** The next answer of a pull, as the server builds it for the version that the client holds. */

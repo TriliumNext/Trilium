@@ -18,7 +18,10 @@ import NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
+import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
+import { encodeUtf8 } from "../utils/binary.js";
+import { snoozeCard } from "./answers.js";
 import { readNoteReminders } from "./definitions.js";
 import reminderHooks from "./hooks.js";
 import { setReminderService } from "./index.js";
@@ -42,6 +45,7 @@ const WRITTEN = NOW - 2 * 60 * MINUTE;
 /** The due time of a reminder at 09:00 on 14 December in the zone. */
 const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
+const PROTECTED_KEY = encodeUtf8("0123456789abcdef");
 
 let notificationService: NotificationService;
 let service: ReminderService;
@@ -155,6 +159,35 @@ describe("a reminder that comes due", () => {
         settle();
         expect(cardsOf(overdue)).toHaveLength(1);
     });
+});
+
+describe("an answer", () => {
+    it("that could store no demoted card brings the snooze back after a restart, from the state",
+        () => {
+            const note = createNote("Old", "2025-12-12 09:00", NOW - 400 * 24 * 60 * MINUTE);
+            start();
+            const [ card ] = cardsOf(note);
+            expect(card.raisedAt).toBe(formatUtcDateTime(Date.UTC(2025, 11, 12, 7, 0, 0)));
+
+            // The budget is used up, so the snoozed card is erased and only the state stays.
+            vi.spyOn(notificationService, "create")
+                .mockReturnValueOnce({ outcome: "overBudget", notification: null });
+            getContext().init(() => getSql().transactional(() => snoozeCard(
+                { id: card.id, raisedAt: card.raisedAt, duration: "10m" },
+                { nowMs: NOW, notifications: notificationService })));
+            vi.restoreAllMocks();
+            expect(cardsOf(note)).toEqual([]);
+
+            service.stop();
+            service = makeService();
+            start();
+            moveTo(NOW + 10 * MINUTE);
+            const [ back ] = cardsOf(note);
+            expect(back).toMatchObject({ raisedAt: formatUtcDateTime(NOW + 10 * MINUTE),
+                type: "persistent", attentionLevel: "high" });
+            expect(parseReminderTag(back.tag ?? "")).toMatchObject({ form: "return", atMs: NOW });
+            expect(service.isHeld(back)).toBe(false);
+        });
 });
 
 describe("the vouching", () => {
@@ -639,11 +672,43 @@ describe("the options", () => {
     });
 });
 
+describe("a protected session", () => {
+    afterEach(() => {
+        protectedSessionService.resetDataKey();
+    });
+
+    it("gives the cards of protected notes their private text when it opens", () => {
+        const secret = createNote("Dentist", "2026-12-14 09:00 | Bring the X-rays");
+        const plain = createNote("Plain", "2026-12-14 09:00");
+        secret.isProtected = true;
+        try {
+            start();
+            moveTo(DUE);
+            const [ card ] = cardsOf(secret);
+            expect(store.getPrivateText(card.notificationId)).toBeFalsy();
+
+            protectedSessionService.setDataKey(PROTECTED_KEY);
+            const create = vi.spyOn(notificationService, "create");
+            getContext().init(() => service.onProtectedSessionOpened());
+            vi.advanceTimersByTime(0);
+            expect(store.getPrivateText(card.notificationId)).toBeTruthy();
+            expect(notificationService.getById(card.id))
+                .toMatchObject({ protectedDescription: "Bring the X-rays" });
+            // Only the protected note is read, and its card is raised again once.
+            expect(create).toHaveBeenCalledTimes(1);
+            expect(cardsOf(plain)).toHaveLength(1);
+        } finally {
+            secret.isProtected = false;
+        }
+    });
+});
+
 describe("the edges of the service", () => {
     it("answers for a row without a tag, starts once, and hears nothing before it starts", () => {
         expect(service.isHeld({ notificationId: "abcdefghijkl000000001", tag: null }))
             .toBe(false);
         getContext().init(() => {
+            service.onProtectedSessionOpened();
             service.onSyncConverged();
             service.onLocalEntityChange("notes", {});
             service.onSyncedEntityChange("branches", {});
