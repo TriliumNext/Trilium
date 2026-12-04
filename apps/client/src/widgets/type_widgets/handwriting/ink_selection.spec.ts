@@ -49,6 +49,11 @@ describe("ink selection", () => {
         const image = (x: number, width: number) => createImage({ url: "a", x, y: 10, width, height: 80, order: 0 });
         expect(isImageInLasso(image(10, 80), SQUARE)).toBe(true);
         expect(isImageInLasso(image(30, 80), SQUARE)).toBe(true);
+        // A lasso around a turned image selects it, and leaves out the same image upright.
+        const tall = createLasso([ 30, -50, 70, -50, 70, 70, 30, 70 ]);
+        const wide = { url: "a", x: 0, y: 0, width: 100, height: 20, order: 0 };
+        expect(isImageInLasso(createImage({ ...wide, rotation: Math.PI / 2 }), tall)).toBe(true);
+        expect(isImageInLasso(createImage(wide), tall)).toBe(false);
         // A lasso around ink on a large picture leaves the picture out.
         expect(isImageInLasso(image(-200, 400), SQUARE)).toBe(false);
         expect(isImageInLasso(image(60, 80), SQUARE)).toBe(false);
@@ -123,9 +128,14 @@ describe("ink selection", () => {
 
         const { minX, minY, maxX, maxY } = transformBounds(bounds, quarter);
         expect([ minX, minY, maxX, maxY ].map(round)).toEqual([ 30, -30, 70, 70 ]);
-        // An image stays upright, its middle turning with the selection.
+        // An image turns around the middle of the selection, and keeps its size.
         const image = transformImage(createImage({ url: "a", x: 0, y: 0, width: 20, height: 10, order: 0 }), quarter);
         expect([ image.x, image.y, image.width, image.height ].map(round)).toEqual([ 55, -25, 20, 10 ]);
+        expect(image.rotation).toBeCloseTo(Math.PI / 2);
+        // Another quarter turn makes a half turn, and a full turn leaves it upright.
+        expect(transformImage(image, quarter).rotation).toBeCloseTo(Math.PI);
+        const full = [ quarter, quarter, quarter ].reduce((turning, step) => transformImage(turning, step), image);
+        expect(full.rotation).toBeUndefined();
     });
 });
 

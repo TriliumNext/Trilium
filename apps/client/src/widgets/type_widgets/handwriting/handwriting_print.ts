@@ -206,8 +206,11 @@ function addImages(svg: SVGSVGElement, images: InkImage[]) {
     const placed: Placed[] = [];
     const loading: Promise<void>[] = [];
     for (const image of images) {
+        const { x, y, width, height, rotation } = image;
+        const degrees = rotation ? Math.round(rotation * 180 / Math.PI * 100) / 100 : 0;
         const element = createSvgElement("image", {
-            x: image.x, y: image.y, width: image.width, height: image.height, preserveAspectRatio: "none"
+            x, y, width, height, preserveAspectRatio: "none",
+            ...(degrees && { transform: `rotate(${degrees} ${x + width / 2} ${y + height / 2})` })
         });
         svg.append(element);
         loading.push(whenLoaded(element, image.url));

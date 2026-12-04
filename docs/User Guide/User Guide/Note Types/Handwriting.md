@@ -95,7 +95,7 @@ A box with handles at its corners, a handle below it and a bar above it surround
 
 *   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke or an image that is not selected yet can be pressed and dragged at once.
 *   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it.
-*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images cannot be rotated, so a selection that holds one has no handle below the box.
+*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images turn with the ink.
 *   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
 *   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
 *   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from.
@@ -112,7 +112,7 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   Alternatively, paste an image from the clipboard with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drag an image file onto the note.
 *   Text on the clipboard pastes into a text box in the middle of the view.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
-*   An image is moved, resized, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions. Images cannot be rotated.
+*   An image is moved, resized, rotated, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
 *   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
@@ -282,7 +282,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 
 ## Limitations
 
-*   A selection cannot be rotated, and its strokes and images keep their place in the drawing order when they are moved.
+*   The strokes and images of a selection keep their place in the drawing order when they are moved.
 *   Where a highlighter stroke crosses itself, erasing a part of it can leave two pieces that overlap, which show darker where they do.
 *   A shape becomes ordinary ink once the pen is lifted: it can be moved and resized with the _Select_ tool like any ink, but not reshaped.
 *   An arrow is recognized only when it is drawn in a single stroke, in the order described above.
@@ -290,7 +290,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   Outside the note itself, only a picture of the first page is shown (see _Previews_ above), and a handwriting note [shared](../Advanced%20Usage/Sharing.md) on a page of its own is not displayed.
 *   The buttons of a pen work only if the tablet driver reports them as mouse buttons. A button mapped to a keystroke has no effect.
 *   On an iPad or iPhone with a 120 Hz screen, Safari shows web pages at 60 frames per second, so the ink trails the pen further than in a native app. To draw at 120 frames per second, open _Settings_ → _Apps_ → _Safari_ → _Advanced_ → _Feature Flags_ on the device, turn off _Prefer Page Rendering Updates near 60fps_, and force-quit Safari. The flag applies to every website in Safari.
-*   Images cannot be rotated or cropped, and always lie under the ink.
+*   Images cannot be cropped, and always lie under the ink.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
 *   The pages of a PDF cannot be reordered, removed or rotated. A note printed or exported as a PDF holds them as pictures (see _Printing_ above).
 *   Adding, moving, editing and deleting a text box cannot be undone with the undo button, and the text boxes always lie over the ink.

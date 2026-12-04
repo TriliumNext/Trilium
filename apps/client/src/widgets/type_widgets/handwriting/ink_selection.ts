@@ -4,7 +4,8 @@ import { h, render } from "preact";
 import { t } from "../../../services/i18n";
 import BoxBar from "./BoxBar";
 import {
-    type Bounds, boundsIntersect, createImage, createStroke, getPiecePoints, type InkImage, type Stroke
+    type Bounds, boundsIntersect, createImage, createStroke, getPiecePoints, type InkImage, type Stroke,
+    turnImagePoint
 } from "./ink_document";
 import { getContext } from "./ink_live_stroke";
 
@@ -88,8 +89,8 @@ interface Drag {
  * The strokes and the images that the select tool picked, shown as a box with a bar above it, a
  * handle at each corner and one below it, and the lasso that picks them. A drag inside the box or
  * of the bar moves the selection, a drag of a corner resizes it, keeping its proportions, a drag of
- * the handle below rotates the strokes around their middle, and the buttons of the bar duplicate
- * and delete it. Images do not rotate, so a selection holding one has no handle below.
+ * the handle below rotates it around its middle, and the buttons of the bar duplicate and delete
+ * it.
  *
  * While a drag moves the selection, the tiles leave it out and a picture of it follows the
  * pointer. `endDrag()` returns the transform, which the surface applies to the objects.
@@ -100,7 +101,6 @@ export default class SelectionLayer {
     readonly images = new Set<InkImage>();
     private bounds: Bounds | undefined;
     private box: HTMLElement;
-    private rotateHandle: HTMLElement;
     private barHost = document.createElement("div");
     private lassoElement: SVGSVGElement;
     private lassoPath: SVGPathElement;
@@ -124,11 +124,11 @@ export default class SelectionLayer {
             element.dataset.handle = handle;
             this.box.append(element);
         }
-        this.rotateHandle = document.createElement("div");
-        this.rotateHandle.className = "handwriting-selection-handle";
-        this.rotateHandle.dataset.handle = ROTATE_HANDLE;
-        this.rotateHandle.title = t("handwriting.rotate_selection");
-        this.box.append(this.rotateHandle);
+        const rotateHandle = document.createElement("div");
+        rotateHandle.className = "handwriting-selection-handle";
+        rotateHandle.dataset.handle = ROTATE_HANDLE;
+        rotateHandle.title = t("handwriting.rotate_selection");
+        this.box.append(rotateHandle);
 
         this.lassoElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         this.lassoElement.classList.add("handwriting-lasso");
@@ -262,7 +262,7 @@ export default class SelectionLayer {
         const target = e.target instanceof HTMLElement && this.box.contains(e.target)
             ? e.target
             : undefined;
-        const handle = target === this.rotateHandle && !this.rotateHandle.hidden
+        const handle = target?.dataset.handle === ROTATE_HANDLE
             ? ROTATE_HANDLE
             : HANDLES.find((name) => name === target?.dataset.handle);
         const isOnBar = !!target?.closest(`.${BAR_CLASS}`);
@@ -393,7 +393,6 @@ export default class SelectionLayer {
 
     private changed() {
         this.bounds = getBounds([ ...this.strokes, ...this.images ]);
-        this.rotateHandle.hidden = this.images.size > 0;
         this.updateBox();
         this.host.onSelectionChange();
     }
@@ -481,15 +480,17 @@ export function isStrokeInLasso(stroke: Stroke, lasso: Lasso) {
 
 /**
  * Whether the lasso encloses at least `LASSO_COVERAGE` of an image, measured on a grid of points
- * across it, so that a lasso around ink written on a large picture leaves the picture out.
+ * across it as rotated, so that a lasso around ink written on a large picture leaves the picture out.
  */
-export function isImageInLasso({ x, y, width, height, bounds }: InkImage, lasso: Lasso) {
+export function isImageInLasso(image: InkImage, lasso: Lasso) {
+    const { x, y, width, height, bounds } = image;
     if (!boundsIntersect(bounds, lasso.bounds)) return false;
     let inside = 0;
     for (let i = 0; i < IMAGE_SAMPLES; i++) {
         for (let j = 0; j < IMAGE_SAMPLES; j++) {
-            const sampleX = x + (i + 0.5) * width / IMAGE_SAMPLES;
-            const sampleY = y + (j + 0.5) * height / IMAGE_SAMPLES;
+            const [ sampleX, sampleY ] = turnImagePoint(
+                image, x + (i + 0.5) * width / IMAGE_SAMPLES, y + (j + 0.5) * height / IMAGE_SAMPLES, 1
+            );
             if (isPointInLasso(lasso, sampleX, sampleY)) inside++;
         }
     }
@@ -574,17 +575,17 @@ export function recreateStroke(
     });
 }
 
-/**
- * Returns `image` moved and scaled by `transform`, with the same `id`. An image stays upright: a
- * rotation turns only its middle around the origin.
- */
+/** Returns `image` moved, scaled and rotated by `transform`, with the same `id`. */
 export function transformImage(image: InkImage, transform: SelectionTransform): InkImage {
     const width = image.width * transform.scale;
     const height = image.height * transform.scale;
     const [ middleX, middleY ] = transformPoint(
         transform, image.x + image.width / 2, image.y + image.height / 2
     );
-    return createImage({ ...image, x: middleX - width / 2, y: middleY - height / 2, width, height });
+    return createImage({
+        ...image, x: middleX - width / 2, y: middleY - height / 2, width, height,
+        rotation: (image.rotation ?? 0) + transform.rotation
+    });
 }
 
 /** Returns the bounds of `bounds` changed by `transform`, around all four of its corners. */

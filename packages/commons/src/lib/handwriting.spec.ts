@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
-    getTextBoxWidth, HANDWRITING_FORMAT_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
+    getTextBoxWidth, HANDWRITING_BASE_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
     polygonToPoints, reflectLightness, serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
@@ -16,7 +16,7 @@ describe("serializeImportedHandwriting", () => {
             texts: [ { id: "box", x: 1.04, y: 2, w: 100, s: 12.04, html: "<p>a</p>" }, { id: "plain", x: 0, y: 0, w: 50, html: "" } ]
         });
         expect(JSON.parse(content)).toEqual({
-            version: HANDWRITING_FORMAT_VERSION, paper: "grid", layout: "infinite",
+            version: HANDWRITING_BASE_VERSION, paper: "grid", layout: "infinite",
             objects: [
                 { o: "image", id: "i1", url, x: 10, y: 20, w: 300.3, h: 150 },
                 { id: "s1", w: 3, p: [ 1, 2, 128 ] },
@@ -33,7 +33,7 @@ describe("serializeImportedHandwriting", () => {
             paper: "ruled", strokes: [], sheets: [ { width: 1122.51, height: 793.7 }, { width: 794, height: 1123 } ]
         });
         expect(JSON.parse(content)).toEqual({
-            version: HANDWRITING_FORMAT_VERSION, paper: "ruled", layout: "pages",
+            version: HANDWRITING_BASE_VERSION, paper: "ruled", layout: "pages",
             sheets: [ [ 1122.5, 793.7 ], [ 794, 1123 ] ], objects: []
         });
 
@@ -47,7 +47,7 @@ describe("serializeImportedHandwriting", () => {
             ]
         });
         expect(JSON.parse(annotated)).toEqual({
-            version: HANDWRITING_FORMAT_VERSION, paper: "blank", layout: "pages", pdfs: [ slides ],
+            version: HANDWRITING_BASE_VERSION, paper: "blank", layout: "pages", pdfs: [ slides ],
             sheets: [ [ 1056, 816, 0, 1 ], [ 794, 1123 ], [ 1056, 816, 0, 0 ] ], objects: []
         });
     });

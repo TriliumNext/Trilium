@@ -1,11 +1,15 @@
 /**
- * The version of the saved content that this build writes. `parseInkDocument()` of the client
- * reads any version up to it, and shows a note of a later version read-only, as it cannot tell
- * what a save would lose. A build that adds to the content keeps this version for a note that
- * older builds still show right, which keep the fields and the objects they do not know, and
- * writes a later one only for a note they would show wrong.
+ * The latest version of the saved content, which this build reads and writes.
+ * `parseInkDocument()` of the client reads any version up to it, and shows a note of a later
+ * version read-only, as it cannot tell what a save would lose. Older builds keep the fields and the
+ * objects they do not know, so a note is saved at the earliest version that shows it right:
+ * `HANDWRITING_BASE_VERSION`, or a later one only for a note that older builds would show wrong.
  */
-export const HANDWRITING_FORMAT_VERSION = 2;
+export const HANDWRITING_FORMAT_VERSION = 3;
+/** The version of a note that holds nothing that a later version added. */
+export const HANDWRITING_BASE_VERSION = 2;
+/** The version of a note with a rotated image, which builds before it draw upright. */
+export const ROTATED_IMAGE_VERSION = 3;
 
 /**
  * What every object in the `objects` of a saved handwriting note holds. The objects are in
@@ -53,6 +57,8 @@ export interface SerializedImage {
     y: number;
     w: number;
     h: number;
+    /** The rotation around the middle of the image, in degrees clockwise, left out for none. */
+    r?: number;
 }
 
 /** A text box of a handwriting note, which is saved as an object whose `o` is `"text"`. */
@@ -119,7 +125,7 @@ export function serializeImportedHandwriting({ paper, strokes, images = [], text
         ))
     ];
     const layout = sheets ? `"layout":"pages",${serializeSheets(sheets, round)}` : `"layout":"infinite"`;
-    return `{"version":${HANDWRITING_FORMAT_VERSION},"paper":${JSON.stringify(paper)},${layout},`
+    return `{"version":${HANDWRITING_BASE_VERSION},"paper":${JSON.stringify(paper)},${layout},`
         + `"objects":[${objects.join(",")}]}`;
 }
 

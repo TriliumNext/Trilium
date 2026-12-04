@@ -1,6 +1,7 @@
 import type { SerializedStroke } from "@triliumnext/commons";
 import {
-    decodePoints, encodePoints, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH
+    decodePoints, encodePoints, HANDWRITING_BASE_VERSION, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP,
+    PAGE_HEIGHT, PAGE_WIDTH, ROTATED_IMAGE_VERSION
 } from "@triliumnext/commons/src/lib/handwriting.js";
 import { getStroke, getStrokeOutlinePoints, type StrokePoint } from "perfect-freehand";
 
@@ -122,11 +123,17 @@ export interface Stroke extends InkObject {
 export interface InkImage extends InkObject {
     /** Where the attachment holding the picture is served from, which matches {@link IMAGE_URL_PATTERN}. */
     url: string;
-    /** The top left corner and the size, in world units. */
+    /** The top left corner and the size, in world units, before the rotation. */
     x: number;
     y: number;
     width: number;
     height: number;
+    /**
+     * The rotation around the middle of the image, in radians clockwise on the screen, between
+     * -π and π. Left out for an upright image.
+     */
+    rotation?: number;
+    /** The bounds of the image as rotated. */
     bounds: Bounds;
 }
 
@@ -229,7 +236,7 @@ const DOCUMENT_FIELDS = new Set<string>([
     "version", "paper", "lightPaper", "layout", "view", "pdfs", "sheets", "objects"
 ] satisfies (keyof SerializedDocument)[]);
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
-const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h" ]);
+const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r" ]);
 const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "html" ]);
 const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h" ]);
 
@@ -257,14 +264,73 @@ export function createStroke(
     };
 }
 
-/** Returns an image with its bounds, and with a new `id` unless `props` has one. */
-export function createImage(props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height">): InkImage {
+/**
+ * Returns an image with its bounds, and with a new `id` unless `props` has one. Its rotation is
+ * brought between -π and π, and left out when it is none.
+ */
+export function createImage(
+    props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height"> & Pick<InkImage, "rotation">
+): InkImage {
+    const { rotation: givenRotation, ...rest } = props;
+    const turn = givenRotation ? Math.atan2(Math.sin(givenRotation), Math.cos(givenRotation)) : 0;
+    const rotation = Math.abs(turn) < 1e-9 ? undefined : turn;
     const { x, y, width, height } = props;
+    const shape = { x, y, width, height, rotation };
+    const corners = [ [ x, y ], [ x + width, y ], [ x, y + height ], [ x + width, y + height ] ]
+        .map(([ cornerX, cornerY ]) => turnImagePoint(shape, cornerX, cornerY, 1));
     return {
-        ...props,
+        ...rest,
+        ...(rotation !== undefined && { rotation }),
         id: props.id ?? createObjectId(),
-        bounds: { minX: x, minY: y, maxX: x + width, maxY: y + height }
+        bounds: {
+            minX: Math.min(...corners.map(([ cornerX ]) => cornerX)),
+            minY: Math.min(...corners.map(([ , cornerY ]) => cornerY)),
+            maxX: Math.max(...corners.map(([ cornerX ]) => cornerX)),
+            maxY: Math.max(...corners.map(([ , cornerY ]) => cornerY))
+        }
     };
+}
+
+/** Whether the point `x, y`, in world units, lies on `image` as rotated. */
+export function isPointInImage(image: InkImage, x: number, y: number) {
+    const [ localX, localY ] = turnImagePoint(image, x, y, -1);
+    return localX >= image.x && localX <= image.x + image.width
+        && localY >= image.y && localY <= image.y + image.height;
+}
+
+/**
+ * Returns the point `x, y` turned around the middle of `image` by its rotation, or with
+ * `direction` -1, turned back: from the image as rotated to the image upright.
+ */
+export function turnImagePoint(
+    { x, y, width, height, rotation }: Pick<InkImage, "x" | "y" | "width" | "height" | "rotation">,
+    pointX: number, pointY: number, direction: 1 | -1
+): [ number, number ] {
+    if (!rotation) return [ pointX, pointY ];
+    const middleX = x + width / 2;
+    const middleY = y + height / 2;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation) * direction;
+    const offsetX = pointX - middleX;
+    const offsetY = pointY - middleY;
+    return [ middleX + offsetX * cos - offsetY * sin, middleY + offsetX * sin + offsetY * cos ];
+}
+
+/** Calls `draw`, which draws `image` upright on `ctx`, with `ctx` turned by the rotation of the image. */
+export function drawTurned(ctx: CanvasRenderingContext2D, image: InkImage, draw: () => void) {
+    const { x, y, width, height, rotation } = image;
+    if (!rotation) {
+        draw();
+        return;
+    }
+    const middleX = x + width / 2;
+    const middleY = y + height / 2;
+    ctx.save();
+    ctx.translate(middleX, middleY);
+    ctx.rotate(rotation);
+    ctx.translate(-middleX, -middleY);
+    draw();
+    ctx.restore();
 }
 
 /** What `serializeInkDocument()` saves of a note. */
@@ -294,8 +360,10 @@ export function serializeInkDocument({
     for (const stroke of strokes) {
         objects.push({ order: stroke.order, json: serializeStroke(stroke) });
     }
+    let hasRotatedImage = false;
     for (const image of images) {
         objects.push({ order: image.order, json: serializeImage(image) });
+        if (image.rotation) hasRotatedImage = true;
     }
     for (const text of texts) {
         objects.push({ order: text.order, json: serializeTextBox(text) });
@@ -307,7 +375,7 @@ export function serializeInkDocument({
 
     const pdfs = getPdfUrls(sheets);
     const fields: Record<string, unknown> = {
-        version: HANDWRITING_FORMAT_VERSION,
+        version: hasRotatedImage ? ROTATED_IMAGE_VERSION : HANDWRITING_BASE_VERSION,
         paper,
         ...(lightPaper && { lightPaper }),
         layout,
@@ -349,10 +417,12 @@ export function serializeStroke(stroke: Stroke): string {
     return stroke.json;
 }
 
-function serializeImage({ id, at, url, x, y, width, height, extra }: InkImage) {
+function serializeImage({ id, at, url, x, y, width, height, rotation, extra }: InkImage) {
+    const degrees = rotation ? round(rotation * 180 / Math.PI, 100) : 0;
     return JSON.stringify({
         o: "image", id, ...(at !== undefined && { at }), url,
         x: round(x, 10), y: round(y, 10), w: round(width, 10), h: round(height, 10),
+        ...(degrees && { r: degrees }),
         ...extra
     });
 }
@@ -393,7 +463,7 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
         return empty;
     }
     if (!isRecord(raw)) return empty;
-    const version = isFiniteNumber(raw.version) ? raw.version : HANDWRITING_FORMAT_VERSION;
+    const version = isFiniteNumber(raw.version) ? raw.version : HANDWRITING_BASE_VERSION;
     const saved = Array.isArray(raw.objects) ? raw.objects : [];
 
     const strokes: Stroke[] = [];
@@ -539,11 +609,14 @@ function parseNoteBox({ noteId, x, y, w, h }: Record<string, unknown>) {
     return { noteId, x, y, width: w, height: h };
 }
 
-function parseImage({ url, x, y, w, h }: Record<string, unknown>) {
+function parseImage({ url, x, y, w, h, r }: Record<string, unknown>) {
     if (typeof url !== "string" || !IMAGE_URL_PATTERN.test(url)) return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h)) return undefined;
     if (w <= 0 || h <= 0) return undefined;
-    return { url, x, y, width: w, height: h };
+    return {
+        url, x, y, width: w, height: h,
+        ...(isFiniteNumber(r) && r !== 0 && { rotation: r * Math.PI / 180 })
+    };
 }
 
 function parseView(view: unknown): InkView | undefined {

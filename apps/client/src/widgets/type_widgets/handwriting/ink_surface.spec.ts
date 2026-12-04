@@ -1231,11 +1231,39 @@ describe("ink surface input", () => {
                 press("pointerup", "mouse", 4, -20, 128, true);
                 expect(starts()).toEqual([ [ 70, 120 ] ]);
 
-                // A selection holding an image does not turn.
+            });
+
+            it("rotates an image, saves its rotation, and picks it by its turned shape", () => {
+                // A picture of 100 by 50 lies around the middle of the view, at 200, 150.
                 surface.addImage(URL, 100, 50);
-                expect(handle?.hidden).toBe(true);
-                lasso("mouse", 5, [ 20, 80, 100, 170 ]);
-                expect(handle?.hidden).toBe(false);
+                expect(images()).toEqual([ { url: URL, x: 150, y: 125, w: 100, h: 50 } ]);
+                surface.tool = "select";
+                expect(JSON.parse(surface.serialize()).version).toBe(2);
+                // An eighth of a turn, from below the middle to below and to its left.
+                container.querySelector('[data-handle="rotate"]')?.dispatchEvent(new PointerEvent("pointerdown", {
+                    pointerId: 3, pointerType: "mouse", clientX: 200, clientY: 200, button: 0, buttons: 1, bubbles: true
+                }));
+                press("pointermove", "mouse", 3, 150, 200);
+                press("pointerup", "mouse", 3, 150, 200);
+                expect(images()).toEqual([ { url: URL, x: 150, y: 125, w: 100, h: 50, r: 45 } ]);
+                expect(JSON.parse(surface.serialize()).version).toBe(3);
+                // The box goes around the turned picture.
+                const style = box()?.style;
+                expect([ style?.left, style?.top, style?.width, style?.height ].map((value) => Math.round(parseFloat(value ?? ""))))
+                    .toEqual([ 147, 97, 106, 106 ]);
+
+                // A press inside the box but off the turned picture selects nothing, and one on the picture selects it.
+                surface.clearSelection();
+                press("pointerdown", "mouse", 4, 240, 110);
+                press("pointerup", "mouse", 4, 240, 110);
+                expect(hasSelection()).toBe(false);
+                press("pointerdown", "mouse", 5, 200, 150);
+                press("pointerup", "mouse", 5, 200, 150);
+                expect(hasSelection()).toBe(true);
+
+                surface.undo();
+                expect(images()).toEqual([ { url: URL, x: 150, y: 125, w: 100, h: 50 } ]);
+                expect(JSON.parse(surface.serialize()).version).toBe(2);
             });
 
             it("picks a stroke with a tap, takes it out with Shift, and duplicates, copies, pastes and restyles", () => {

@@ -1,7 +1,7 @@
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import {
-    AUTO_COLOR, type Bounds, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, type Stroke
+    AUTO_COLOR, type Bounds, drawTurned, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, type Stroke
 } from "./ink_document";
 import type { Picture } from "./ink_images";
 import { drawTextBox, type MeasuredTextBox } from "./ink_text";
@@ -207,7 +207,9 @@ export default class InkThumbnail {
             const layer = this.addLayer(area, false);
             if (!layer) return;
             for (const { image, picture } of pictures) {
-                layer.ctx.drawImage(picture, image.x, image.y, image.width, image.height);
+                drawTurned(layer.ctx, image, () => {
+                    layer.ctx.drawImage(picture, image.x, image.y, image.width, image.height);
+                });
             }
             layer.hasPictures = true;
         }

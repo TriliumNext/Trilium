@@ -45,6 +45,19 @@ describe("renderHandwritingPrint", () => {
 
     const pageRules = () => [ ...document.head.querySelectorAll("style") ].map((style) => style.textContent);
 
+    it("turns a rotated image around its middle", async () => {
+        const url = "api/attachments/abc/image/cat.png";
+        await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            images: [
+                createImage({ id: "upright", order: 0, url, x: 0, y: 0, width: 150, height: 100 }),
+                createImage({ id: "turned", order: 1, url, x: 200, y: 0, width: 150, height: 100, rotation: Math.PI / 2 })
+            ]
+        }));
+        const images = [ ...container.querySelectorAll("svg.handwriting-print image") ];
+        expect(images.map((image) => image.getAttribute("transform"))).toEqual([ null, "rotate(90 275 50)" ]);
+    });
+
     it("draws a canvas without bounds as one page of its content", async () => {
         const content = serializeInkDocument({
             paper: "grid",

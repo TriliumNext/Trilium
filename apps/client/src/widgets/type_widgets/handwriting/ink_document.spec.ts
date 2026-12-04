@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
     getStrokeSvgPath,
-    hasObjects, type InkDocument,
+    hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimPrediction
 } from "./ink_document";
@@ -131,6 +131,40 @@ describe("ink document", () => {
         ].map((image) => image && { o: "image", ...image }) }));
         expect(parsed.images).toHaveLength(1);
         expect(parseInkDocument(JSON.stringify({ version: 2, objects: "none" })).images).toEqual([]);
+    });
+
+    it("saves the rotation of an image, and the later version only for a note that has one", () => {
+        const url = "api/attachments/abc/image/a.png";
+        const upright = createImage({ id: "u", order: 0, url, x: 0, y: 0, width: 40, height: 20 });
+        const turned = createImage({ id: "t", order: 1, url, x: 100, y: 0, width: 40, height: 20, rotation: Math.PI / 2 });
+        // The bounds of a rotated image go around its corners, turned around its middle at 120, 10.
+        const { minX, minY, maxX, maxY } = turned.bounds;
+        expect([ minX, minY, maxX, maxY ].map(Math.round)).toEqual([ 110, -10, 130, 30 ]);
+        expect(isPointInImage(turned, 120, 28)).toBe(true);
+        expect(isPointInImage(turned, 135, 10)).toBe(false);
+        expect(isPointInImage(upright, 35, 10)).toBe(true);
+
+        // Builds before rotated images would draw one upright, so only a note with one is version 3.
+        expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ upright ] })).version).toBe(2);
+        const saved = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ upright, turned ] }));
+        expect(saved.version).toBe(3);
+        expect(saved.objects).toEqual([
+            { o: "image", id: "u", url, x: 0, y: 0, w: 40, h: 20 },
+            { o: "image", id: "t", url, x: 100, y: 0, w: 40, h: 20, r: 90 }
+        ]);
+        const [ first, second ] = parseInkDocument(JSON.stringify(saved)).images ?? [];
+        expect(first.rotation).toBeUndefined();
+        expect(second.rotation).toBeCloseTo(Math.PI / 2);
+        expect(second.extra).toBeUndefined();
+
+        // A rotation that cannot be read leaves the image upright.
+        const read = (r: unknown) => parseInkDocument(JSON.stringify({
+            version: 3, objects: [ { o: "image", url, x: 0, y: 0, w: 10, h: 10, r } ]
+        })).images?.[0];
+        expect(read(-45)?.rotation).toBeCloseTo(-Math.PI / 4);
+        expect(read("90")).not.toHaveProperty("rotation");
+        expect(read("90")).not.toHaveProperty("extra");
+        expect(read(0)?.rotation).toBeUndefined();
     });
 
     it("saves the page of a PDF that lies on each sheet, and reads back only the note's attachments", () => {
@@ -265,8 +299,8 @@ describe("ink document", () => {
         expect(again).toEqual({ ...JSON.parse(saved), objects: JSON.parse(saved).objects.slice(0, 5) });
 
         expect(parsed.version).toBe(2);
-        expect(parseInkDocument(JSON.stringify({ version: 3, paper: "ruled", objects: [] })).version).toBe(3);
-        expect(parseInkDocument(JSON.stringify({ version: 3, pages: [] })).version).toBe(3);
+        expect(parseInkDocument(JSON.stringify({ version: 4, paper: "ruled", objects: [] })).version).toBe(4);
+        expect(parseInkDocument(JSON.stringify({ version: 4, pages: [] })).version).toBe(4);
         expect(parseInkDocument(JSON.stringify({ objects: [] })).version).toBe(2);
     });
 
