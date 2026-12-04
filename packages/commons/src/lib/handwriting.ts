@@ -69,6 +69,8 @@ export interface SerializedTextBox {
     w: number;
     /** The font size, left out for the font size of text notes. */
     s?: number;
+    /** The rotation around the top left corner, in degrees clockwise, left out for none. */
+    r?: number;
     html: string;
 }
 
@@ -115,17 +117,24 @@ export interface ImportedHandwriting {
  */
 export function serializeImportedHandwriting({ paper, strokes, images = [], texts = [], sheets }: ImportedHandwriting) {
     const round = (value: number) => Math.round(value * POSITION_SCALE) / POSITION_SCALE;
+    const turn = (r: number | undefined) => {
+        const degrees = r ? Math.round(r * 100) / 100 : 0;
+        return degrees ? { r: degrees } : {};
+    };
     const objects = [
-        ...images.map(({ url, x, y, w, h }, index) => JSON.stringify(
-            { o: "image", id: `i${index + 1}`, url, x: round(x), y: round(y), w: round(w), h: round(h) }
+        ...images.map(({ url, x, y, w, h, r }, index) => JSON.stringify(
+            { o: "image", id: `i${index + 1}`, url, x: round(x), y: round(y), w: round(w), h: round(h), ...turn(r) }
         )),
         ...strokes.map((stroke, index) => `{"id":"s${index + 1}",${stroke.slice(1)}`),
-        ...texts.map(({ id, x, y, w, s, html }) => JSON.stringify(
-            { o: "text", id, x: round(x), y: round(y), w: round(w), ...(s !== undefined && { s: round(s) }), html }
-        ))
+        ...texts.map(({ id, x, y, w, s, r, html }) => JSON.stringify({
+            o: "text", id, x: round(x), y: round(y), w: round(w),
+            ...(s !== undefined && { s: round(s) }), ...turn(r), html
+        }))
     ];
+    const isTurned = [ ...images, ...texts ].some(({ r }) => "r" in turn(r));
+    const version = isTurned ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION;
     const layout = sheets ? `"layout":"pages",${serializeSheets(sheets, round)}` : `"layout":"infinite"`;
-    return `{"version":${HANDWRITING_BASE_VERSION},"paper":${JSON.stringify(paper)},${layout},`
+    return `{"version":${version},"paper":${JSON.stringify(paper)},${layout},`
         + `"objects":[${objects.join(",")}]}`;
 }
 

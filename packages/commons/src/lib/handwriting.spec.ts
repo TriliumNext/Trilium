@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
     getTextBoxWidth, HANDWRITING_BASE_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
-    polygonToPoints, reflectLightness, serializeImportedHandwriting, TEXT_BOX_PADDING
+    polygonToPoints, reflectLightness, ROTATED_OBJECT_VERSION, serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
 describe("serializeImportedHandwriting", () => {
@@ -26,6 +26,18 @@ describe("serializeImportedHandwriting", () => {
             ]
         });
         expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", strokes: [] })).objects).toEqual([]);
+
+        // A rotated image or text box keeps its turn, and makes the note one that older builds open read-only.
+        const turned = JSON.parse(serializeImportedHandwriting({
+            paper: "blank", strokes: [],
+            images: [ { url, x: 0, y: 0, w: 10, h: 10, r: 45.004 } ],
+            texts: [ { id: "t", x: 0, y: 0, w: 100, r: -90, html: "<p>a</p>" } ]
+        }));
+        expect(turned.version).toBe(ROTATED_OBJECT_VERSION);
+        expect(turned.objects).toEqual([
+            { o: "image", id: "i1", url, x: 0, y: 0, w: 10, h: 10, r: 45 },
+            { o: "text", id: "t", x: 0, y: 0, w: 100, r: -90, html: "<p>a</p>" }
+        ]);
     });
 
     it("lays the note out in pages of the sizes given", () => {

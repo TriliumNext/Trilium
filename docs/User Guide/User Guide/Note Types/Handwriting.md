@@ -251,9 +251,9 @@ To keep an RNote document as it is, as a <a class="reference-link" href="File.md
 *   Pen strokes keep their position, color, thickness and pressure. Black ink becomes ink in the _Text color_, so it stays readable in a dark theme, and translucent ink becomes highlighter ink.
 *   The shapes of the shape tool (lines, arrows, rectangles, ellipses, curves, polylines and polygons) become ordinary ink, drawn smooth even when RNote draws them in its rough style. A filled shape keeps only its outline.
 *   The note uses the infinite canvas, with the paper nearest to the background pattern of the document, and opens at the top of its ink, fitting its width.
-*   Images keep their position and size, and are saved as attachments of the note. A rotated image is imported upright, and a vector image is saved as an SVG.
+*   Images keep their position, size and rotation, and are saved as attachments of the note. A vector image is saved as an SVG.
 *   RNote keeps the pages of a PDF it annotates as vector images, not as the PDF, so they are imported as SVG images under the ink. Their text cannot be selected or searched. To read the PDF with its text, open it in another program, or add it to a handwriting note of its own (see _Writing on a PDF_ above).
-*   Typed text becomes text boxes at the same place, keeping its size, line breaks and colors, and its italic, bold, underlined and struck-through parts. The text takes the font of the note, so its lines can break at other words than in RNote.
+*   Typed text becomes text boxes at the same place, keeping its size, rotation, line breaks and colors, and its italic, bold, underlined and struck-through parts. The text takes the font of the note, so its lines can break at other words than in RNote.
 *   A document with nothing that can be imported becomes a <a class="reference-link" href="File.md">File</a> note.
 
 ## Importing from Xournal++
