@@ -121,11 +121,18 @@ describe("renderHandwritingPrint", () => {
         };
 
         // A page is rounded down to whole points, 4 CSS pixels each: 50 by 50 is 48 by 48.
-        const blank = await draw("blank", [ stroke("pen", [ 0, 0, 10, 10 ], 4, { color: "red" }) ]);
+        // Near-white ink prints dark on the white page, as a light theme shows it; other ink keeps its color.
+        const blank = await draw("blank", [
+            stroke("red", [ 0, 0, 10, 10 ], 4, { color: "red" }),
+            stroke("white", [ 0, 0, 10, 10 ], 4, { color: "#fff" }),
+            stroke("pale", [ 0, 0, 10, 10 ], 4, { color: "#f0f8ff" }),
+            stroke("yellow", [ 0, 0, 10, 10 ], 4, { color: "#ffff80" })
+        ]);
         expect(blank.drawn).toEqual({ pageSizes: [ { width: 48, height: 48 } ] });
         expect([ blank.svg?.getAttribute("width"), blank.svg?.getAttribute("height") ]).toEqual([ "48", "48" ]);
         expect(blank.svg?.querySelector(".handwriting-paper")).toBeNull();
-        expect(blank.svg?.querySelector("path")?.getAttribute("fill")).toBe("red");
+        expect([ ...blank.svg?.querySelectorAll("path") ?? [] ].map((path) => path.getAttribute("fill")))
+            .toEqual([ "red", "#000000", "#00080f", "#ffff80" ]);
 
         // An empty canvas prints on the chosen paper.
         const empty = await draw("grid", []);

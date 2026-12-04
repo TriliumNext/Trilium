@@ -194,7 +194,7 @@ To print a handwriting note or export it as a PDF, select _Print/export to PDFâ€
 *   Everything is printed at the size it has in the note at 100% zoom, so an exported PDF has the pages of the note, with no margins.
 *   The page orientation, size, scale and margins are not offered in the print preview. A printer prints each page on the chosen paper size, turned to match the first page and scaled to fit, with the paper of the note shrunk with the ink so the writing stays on its lines.
 *   The ink stays sharp at any size, and the text of a text box stays text, so it can be selected and searched in an exported PDF.
-*   The note is printed on white paper, with ink in the _Text color_ in black, whatever the theme. The title of the note is not printed.
+*   The note is printed on white paper, whatever the theme, with its ink as a light theme shows it: ink in the _Text color_ in black, and nearly white ink darkened so it stays visible. The title of the note is not printed.
 *   Boxes showing another note are left out, and the pages of a PDF are printed as pictures, so their text cannot be selected in an exported PDF.
 
 ## Read-only mode

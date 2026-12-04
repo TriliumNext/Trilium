@@ -1,6 +1,6 @@
 import "./handwriting_print.css";
 
-import { TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/handwriting.js";
+import { adaptInkColor, TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
@@ -250,7 +250,7 @@ function addStrokes(svg: SVGSVGElement, doc: InkDocument): Placed[] {
         if (!d) continue;
         const element = createSvgElement("path", {
             d,
-            fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : stroke.color,
+            fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : adaptInkColor(stroke.color, false),
             ...(stroke.tool === "highlighter" && { "fill-opacity": HIGHLIGHTER_ALPHA })
         });
         svg.append(element);
