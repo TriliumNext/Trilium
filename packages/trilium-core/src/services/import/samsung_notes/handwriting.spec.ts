@@ -48,8 +48,12 @@ describe("Samsung Notes handwriting import", () => {
         }
 
         expect([ note.title, note.type, note.mime ]).toEqual([ "Handwriting test", "code", HANDWRITING_MIME ]);
-        const document = JSON.parse(decodeUtf8(note.getContent())) as { layout: string; lightPaper?: boolean; objects: SavedObject[] };
+        const document = JSON.parse(decodeUtf8(note.getContent())) as {
+            layout: string; paper: string; lightPaper?: boolean; objects: SavedObject[];
+        };
         expect(document.layout).toBe("infinite");
+        // The note is written on Samsung Notes' narrow dots.
+        expect(document.paper).toBe("dots");
         expect(document.lightPaper).toBeUndefined();
 
         // Six strokes; the shape is not imported yet. The translucent marker becomes the highlighter.
@@ -135,6 +139,22 @@ describe("Samsung Notes handwriting import", () => {
         expect(document.sheets).toEqual([ [ 794, 794, 0, 0 ], [ 794, 794 ] ]);
         // Half way down the blank sheet: one sheet and a gap above it.
         expect(document.objects[0].p?.slice(0, 2)).toEqual([ 3970, Math.round((794 + 24 + 500 * 0.794) * 10) ]);
+    });
+
+    it("writes on the paper of the first page's template, and on blank paper for a template without a pattern", () => {
+        const note = { title: "", body: { text: "", spans: [], paragraphs: [] }, pageWidth: 1000, createdUsec: 0n, modifiedUsec: 0n };
+        const page = (templateType?: number) => ({
+            width: 1000, height: 2000, textBoxes: [], skipped: {}, pdfPages: [], templateType,
+            strokes: [ { points: [ { x: 500, y: 500, pressure: 0.5 } ] } ]
+        });
+        const paper = (...templateTypes: (number | undefined)[]) =>
+            (JSON.parse(convertHandwriting(note, templateTypes.map(page)).content) as { paper: string }).paper;
+
+        expect([ 1, 2, 3, 11 ].map((type) => paper(type))).toEqual([ "ruled", "ruled", "ruled", "ruled" ]);
+        expect([ 4, 5, 6 ].map((type) => paper(type))).toEqual([ "grid", "grid", "grid" ]);
+        expect([ 7, 8, 9 ].map((type) => paper(type))).toEqual([ "dots", "dots", "dots" ]);
+        expect([ paper(0), paper(10), paper(12), paper(undefined) ]).toEqual([ "blank", "blank", "blank", "blank" ]);
+        expect(paper(6, 1)).toBe("grid");
     });
 
     it("cuts paragraphs out of a body with their styles", () => {

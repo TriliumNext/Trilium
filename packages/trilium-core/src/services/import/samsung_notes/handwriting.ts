@@ -20,7 +20,7 @@ import {
 
 import { sanitizeHtml } from "../../sanitizer.js";
 import { convertRichText } from "./converter.js";
-import { DRAWING_OBJECT_TYPES, type RichText, type SamsungNote, type SamsungPage, type Stroke } from "./format.js";
+import { DRAWING_OBJECT_TYPES, type RichText, type SamsungNote, type SamsungPage, type Stroke, TemplateType } from "./format.js";
 import { estimateParagraphTops } from "./layout.js";
 
 /** The page width that holds 360 units of text. */
@@ -94,13 +94,30 @@ export function convertHandwriting(note: SamsungNote, pages: SamsungPage[], pdfU
 
     return {
         content: serializeImportedHandwriting({
-            paper: "blank",
+            paper: PAPERS[pages[0]?.templateType ?? 0] ?? "blank",
             ...handwriting,
             ...(placement.sheets && { sheets: placement.sheets, lightPaper: true })
         }),
         skipped
     };
 }
+
+/**
+ * The handwriting paper of each template with a pattern. The paper has one spacing, so the narrow
+ * and wide variants share it; the Oxford template is ruled paper with a margin.
+ */
+const PAPERS: Record<number, string> = {
+    [TemplateType.narrowLines]: "ruled",
+    [TemplateType.lines]: "ruled",
+    [TemplateType.wideLines]: "ruled",
+    [TemplateType.oxford]: "ruled",
+    [TemplateType.narrowGrid]: "grid",
+    [TemplateType.grid]: "grid",
+    [TemplateType.wideGrid]: "grid",
+    [TemplateType.narrowDots]: "dots",
+    [TemplateType.dots]: "dots",
+    [TemplateType.wideDots]: "dots"
+};
 
 /** Where the content of the pages lands in the handwriting note. */
 interface Placement {

@@ -46,6 +46,7 @@ A note with handwriting or drawings on it is imported as a <a class="reference-l
 *   Text boxes keep their place on the page.
 *   Voice recordings become attachments of the note.
 *   The pages are joined into a single canvas without bounds.
+*   The template of the page becomes the paper of the note: _Lined_ and _Oxford_ become ruled paper, _Grid_ becomes grid paper and _Dot_ becomes dotted paper. Their narrow and wide variants become the same paper, at Trilium's spacing. Any other template becomes blank paper.
 *   A note written on PDF files keeps their pages instead: each page of a PDF becomes a page of the handwriting note, at the size of the PDF page, with the writing on the page it was on. The PDF files are attached to the note. As in Samsung Notes, such a note stays light in a dark theme: _Always light_ is selected under _Paper_.
 
 ## Limitations
@@ -53,7 +54,7 @@ A note with handwriting or drawings on it is imported as a <a class="reference-l
 Currently the following content is not imported:
 
 *   Shapes and lines inserted as objects rather than drawn.
-*   The background and the pattern of the page.
+*   Templates other than the lined, grid and dot ones, such as _Checklist_ or _Weekly planner_.
 *   Drawings placed in the text, and attached files.
 *   Images placed on the pages of a note with handwriting.
 

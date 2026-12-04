@@ -132,6 +132,8 @@ export interface SamsungPage {
     height: number;
     /** The page's background color as ARGB, when one is set. */
     backgroundColor?: number;
+    /** The page's template, a {@link TemplateType} or another, when one is set. */
+    templateType?: number;
     /** The pages of PDF files drawn on the page, from top to bottom. */
     pdfPages: PdfPage[];
     textBoxes: TextBox[];
@@ -139,6 +141,20 @@ export interface SamsungPage {
     /** How many objects of each type the importer does not read, by type name. */
     skipped: Record<string, number>;
 }
+
+/** The templates with a pattern, as the app's `SpenWPage.TYPE_*` constants number them. */
+export const TemplateType = {
+    narrowLines: 1,
+    lines: 2,
+    wideLines: 3,
+    narrowGrid: 4,
+    grid: 5,
+    wideGrid: 6,
+    narrowDots: 7,
+    dots: 8,
+    wideDots: 9,
+    oxford: 11
+} as const;
 
 export const SpanType = {
     foregroundColor: 1,
@@ -238,14 +254,14 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
     header.skip(header.u16() * 2); // page ID
     // The modification time and the format version follow in files that have them.
     const formatVersion = header.position + 12 <= headerEnd ? (header.skip(8), header.u32()) : undefined;
-    const { backgroundColor, pdfPages } = propertyOffset
+    const { backgroundColor, templateType, pdfPages } = propertyOffset
         ? readPageProperties(new Reader(data.subarray(propertyOffset, layerOffset)), properties, formatVersion)
-        : { backgroundColor: undefined, pdfPages: [] };
+        : { backgroundColor: undefined, templateType: undefined, pdfPages: [] };
 
     const reader = new Reader(data, layerOffset);
     const layerCount = reader.u16();
     reader.u16(); // current layer
-    const page: SamsungPage = { width, height, backgroundColor, pdfPages, textBoxes: [], strokes: [], skipped: {} };
+    const page: SamsungPage = { width, height, backgroundColor, templateType, pdfPages, textBoxes: [], strokes: [], skipped: {} };
     for (let layer = 0; layer < layerCount; layer++) {
         reader.skip(reader.u32() - 4); // layer header, whose size counts its own size field
         const objectCount = reader.u32();
@@ -260,13 +276,14 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
 /**
  * Reads the page properties, which follow the header in the order of the bits set in its field
  * mask: the content bounds (bit 0), tags (1), a template URI (2), a background image and its mode
- * (3, 4), the background color (5), the background's width and rotation (6, 7), then the pages of
- * PDF files drawn on the page (8). Each PDF page is its media ID, its page index and its rectangle,
- * whose edges are integers since format version 2034 and the bits of floats before.
+ * (3, 4), the background color (5), the background's width and rotation (6, 7), the pages of PDF
+ * files drawn on the page (8), then the template type (9). Each PDF page is its media ID, its page
+ * index and its rectangle, whose edges are integers since format version 2034 and the bits of floats
+ * before.
  */
 function readPageProperties(reader: Reader, fields: Mask, formatVersion: number | undefined) {
-    const properties: { backgroundColor?: number; pdfPages: PdfPage[] } = { pdfPages: [] };
-    if (!fields.has(5) && !fields.has(8)) {
+    const properties: { backgroundColor?: number; templateType?: number; pdfPages: PdfPage[] } = { pdfPages: [] };
+    if (!fields.has(5) && !fields.has(8) && !fields.has(9)) {
         return properties;
     }
     if (fields.has(0)) {
@@ -308,6 +325,9 @@ function readPageProperties(reader: Reader, fields: Mask, formatVersion: number 
             }
         }
         properties.pdfPages.sort((a, b) => a.top - b.top);
+    }
+    if (fields.has(9)) {
+        properties.templateType = reader.u32();
     }
     return properties;
 }
