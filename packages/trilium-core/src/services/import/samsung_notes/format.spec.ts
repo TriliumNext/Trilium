@@ -155,7 +155,9 @@ describe("Samsung Notes page format", () => {
             [ 23, framed(23, 0b10, sized(textObject("x"))) ],
             [ 23, framed(23, 0, new Uint8Array(), false) ],
             [ 22, table ],
-            [ 99, new Uint8Array() ]
+            [ 99, new Uint8Array() ],
+            // A table without rows.
+            [ 22, new Uint8Array([ ...frame(0, [], [], objectBase()), ...frame(22, [], [ 0 ], new Uint8Array()) ]) ]
         ];
 
         const page = parsePageFile(buildPage([ [ 2, textObject("\ufffc".repeat(objects.length), objectList(objects)) ] ]));
@@ -164,12 +166,13 @@ describe("Samsung Notes page format", () => {
             { mediaId: 7 }, undefined, undefined, undefined, undefined, undefined,
             { mediaId: 8 }, undefined, undefined, undefined,
             { mediaId: 9, name: "" }, undefined, undefined, undefined,
-            { language: "", text: "x" }, undefined, undefined, undefined
+            { language: "", text: "x" }, undefined, undefined, undefined, undefined
         ]);
         expect(parsed[16]?.table).toEqual({ headingColumn: false, headingRow: false, rows: [
             [ { columnIndex: 1, rowSpan: 1, columnSpan: 1, backgroundColor: 0xff0000ff, text: { text: "A", spans: [], paragraphs: [] } } ]
         ] });
         expect(parsed[17]).toEqual({ textIndex: 17, type: 99 });
+        expect(parsed[18]?.table).toEqual({ headingColumn: false, headingRow: false, rows: [] });
     });
 
     it("reads a text without margins, or whose margins end it, as one without objects", () => {

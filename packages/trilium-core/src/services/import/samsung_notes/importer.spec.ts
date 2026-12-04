@@ -176,6 +176,10 @@ describe("Samsung Notes importer", () => {
         expect(content).toContain(`<figure class="table">`);
         expect(content).not.toMatch(/<img|include-note|Sticky note/);
 
+        // Without the media table, no media file is known.
+        const withoutTable = await importBytes("Cha-Ching.sdocx", await createZip({ ...files, "media/mediaInfo.dat": undefined }));
+        expect(withoutTable.getAttachments()).toEqual([]);
+
         const memo = media.find((name) => name.includes("stickymemo")) ?? "";
         const emptyMemo = await importBytes("Cha-Ching.sdocx", await createZip({ ...files, [memo]: await createZip({ "readme.txt": "no note" }) }));
         expect(decodeUtf8(emptyMemo.getContent())).not.toContain("Sticky note");
@@ -516,7 +520,7 @@ describe("Samsung Notes text boxes", () => {
         });
         const aside = (text: string) => `<aside data-position="wrap-left"><p>${text}</p></aside>`;
 
-        expect(convertTextBoxes([ page([ [ 900, 500, "C" ], [ 100, 0, "B" ], [ 0, 0, "A" ] ]), page([ [ 0, 0, "D" ] ]) ]))
+        expect(convertTextBoxes([ page([ [ 900, 500, "C" ], [ 100, 0, "B" ], [ 0, 0, "A" ], [ 0, 800, "\n" ] ]), page([ [ 0, 0, "D" ] ]) ]))
             .toEqual([ { top: 50, html: aside("A") }, { top: 50, html: aside("B") }, { top: 550, html: aside("C") }, { top: 1050, html: aside("D") } ]);
     });
 

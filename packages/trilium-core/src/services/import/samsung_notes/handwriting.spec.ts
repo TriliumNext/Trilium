@@ -230,11 +230,16 @@ describe("Samsung Notes handwriting import", () => {
             color, penSize: 10, points: pressures.map((pressure, index) => ({ x: index * 10, y: 0, pressure }))
         });
         const page = {
-            width: 360, height: 500, textBoxes: [], skipped: {}, pdfPages: [], memos: [],
-            strokes: [ stroke(0xff000000, 0.2, 0.6, 0.4), stroke(0xff000000, 1, 1), stroke(0x80ffcb30, 0.1, 0.5) ]
+            width: 360, height: 500, skipped: {}, pdfPages: [], memos: [],
+            strokes: [ stroke(0xff000000, 0.2, 0.6, 0.4), stroke(0xff000000, 1, 1), stroke(0x80ffcb30, 0.1, 0.5), { ...stroke(0xff000000, 1), penSize: 0 } ],
+            // An empty text box, which is left out.
+            textBoxes: [ { text: { text: "\n", spans: [], paragraphs: [] }, left: 0, top: 0, right: 100, bottom: 100 } ]
         };
 
-        const [ stylus, finger, marker ] = (JSON.parse(convertHandwriting(note, [ page ]).content) as { objects: SavedObject[] }).objects;
+        const objects = (JSON.parse(convertHandwriting(note, [ page ]).content) as { objects: SavedObject[] }).objects;
+        // A stroke without a width is left out.
+        expect(objects).toHaveLength(3);
+        const [ stylus, finger, marker ] = objects;
         // A stylus stroke is 0.27 + 0.58 × the pressure of its pen size wide: a size of 0.56 at a
         // sensitivity of 52 draws 0.56 × (0.48 + 1.04 × pressure).
         expect([ stylus.w, stylus.k ]).toEqual([ 5.6, 52 ]);
