@@ -5516,8 +5516,6 @@
     "pdf_failed": "PDF \"{{name}}\" を追加できませんでした。",
     "image_failed": "画像 \"{{name}}\" を追加できませんでした。",
     "text": "テキスト",
-    "text_box_empty": "ダブルクリックして入力",
-    "delete_text_box": "テキストボックスを削除",
     "newer_version": "このノートは新しいバージョンの Trilium で保存されています。編集するには、このデバイスの Trilium を更新してください。",
     "technical_info_stroke": "ストローク描画: {{time}} ms",
     "technical_info_strokes": "ストローク数: {{count}}",
@@ -5532,13 +5530,9 @@
     "insert_note_self": "手書きノート自身を表示することはできません。",
     "annotate_failed": "PDF \"{{title}}\" を注釈用として開くことができませんでした。",
     "open_note_box": "新しいタブでノートを開く",
-    "delete_note_box": "ノートを削除",
     "paper_isometric_grid": "等角グリッド",
     "paper_isometric_dots": "等角ドット",
-    "paper_always_light": "常にライト表示",
-    "writing_hand": "利き手",
-    "hand_right": "右",
-    "hand_left": "左"
+    "paper_always_light": "常にライト表示"
   },
   "technical_info": {
     "title": "技術情報",
