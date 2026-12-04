@@ -281,4 +281,20 @@ describe("the side of a rail", () => {
             expect(placements()).toEqual(new Set([ placement ]));
         }
     });
+
+    it("names the color and size presets without a tooltip, as each shows what it picks", () => {
+        act(() => render(<InkRail tool="pen" color={undefined} size={4} customColor={undefined} hand="right" onChange={vi.fn()} />, host));
+        const titled = new Set(staticTooltipSpy.mock.calls
+            .filter(([ , options ]) => (options as { title?: string }).title)
+            .map(([ ref ]) => (ref as { current: HTMLElement | null }).current));
+        const swatches = [ ...host.querySelectorAll(".handwriting-swatch:not(.handwriting-swatch-custom), .handwriting-dot") ]
+            .map((face) => face.closest("button"));
+        expect(swatches).toHaveLength(DEFAULT_COLOR_PALETTE.length + 1 + 3);
+        for (const button of swatches) {
+            expect(button?.getAttribute("aria-label")).toMatch(/^handwriting\.(color|size)_/);
+            expect(titled.has(button)).toBe(false);
+        }
+        const custom = host.querySelector(".handwriting-swatch-custom")?.closest("button");
+        expect(titled.has(custom ?? null)).toBe(true);
+    });
 });

@@ -99,7 +99,7 @@ export function InkRail({ tool, color, size, customColor, hand, onChange }: InkR
                 {presets.sizes.map((presetSize, index) => (
                     <OverlayControlButton
                         key={presetSize}
-                        title={t(`handwriting.size_${SIZE_NAMES[index]}`)}
+                        aria-label={t(`handwriting.size_${SIZE_NAMES[index]}`)}
                         text={<span className="handwriting-dot" style={dotStyle(4 + index * 5)} />}
                         active={size === presetSize}
                         onClick={() => setSize(presetSize)}
@@ -111,7 +111,7 @@ export function InkRail({ tool, color, size, customColor, hand, onChange }: InkR
                 {presets.colors.map((preset) => (
                     <OverlayControlButton
                         key={preset.color}
-                        title={t(`handwriting.color_${preset.name}`)}
+                        aria-label={t(`handwriting.color_${preset.name}`)}
                         text={<span className="handwriting-swatch" style={swatchStyle(preset.color)} />}
                         active={color === preset.color}
                         onClick={() => onChange({ color: preset.color })}
