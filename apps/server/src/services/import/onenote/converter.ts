@@ -265,14 +265,13 @@ export function extractPageCreatedDate(rawHtml: string): string | undefined {
 
 /**
  * A OneNote page is a free-form canvas of absolutely-positioned text boxes (the top-level outline
- * <div>s). Their document order need not match their visual order, so reorder them top-to-bottom then
- * left-to-right to linearize the page into a sensible reading order. A no-op for the common
- * single-outline page.
+ * <div>s) and images. Their document order need not match their visual order, so reorder them
+ * top-to-bottom then left-to-right to linearize the page into a sensible reading order. A no-op for
+ * the common single-outline page.
  */
 function sortPositionedOutlines(scope: HTMLElement) {
     const outlines = scope.childNodes.filter(
-        (node): node is HTMLElement =>
-            node instanceof HTMLElement && node.tagName?.toLowerCase() === "div" && parseStyle(node.getAttribute("style")).has("position")
+        (node): node is HTMLElement => node instanceof HTMLElement && parseStyle(node.getAttribute("style")).has("position")
     );
     if (outlines.length < 2) {
         return;

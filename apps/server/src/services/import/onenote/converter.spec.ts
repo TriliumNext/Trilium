@@ -380,6 +380,17 @@ describe("convertPageHtml", () => {
         expect(paragraphs).toEqual(["unplaced", "left", "right"]);
     });
 
+    it("places an image that lies on the page by itself between the outlines above and below it", () => {
+        const sample = `<body>
+            <div style="position:absolute;left:48px;top:115px;width:576px"><p>above</p></div>
+            <img width="638" height="391" src="https://graph.microsoft.com/v1.0/me/onenote/resources/img/$value" style="position:absolute;left:576px;top:475px" />
+            <div style="position:absolute;left:96px;top:907px;width:624px"><p>below</p></div>
+        </body>`;
+        const root = parse(converter.convertPageHtml(sample));
+        const order = root.querySelectorAll("p, img").map((el) => el.tagName === "IMG" ? "image" : el.textContent.trim());
+        expect(order).toEqual(["above", "image", "below"]);
+    });
+
     it("moves OneNote list marker types from <li> onto the list, mapping alpha to latin", () => {
         const out = converter.convertPageHtml(LISTS_SAMPLE);
         const root = parse(out);

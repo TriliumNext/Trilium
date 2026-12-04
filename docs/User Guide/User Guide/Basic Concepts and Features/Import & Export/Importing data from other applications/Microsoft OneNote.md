@@ -70,7 +70,7 @@ Pages imported from OneNote have a few built-in [labels](../../../Advanced%20Usa
 
 OneNote is fundamentally different to Trilium in structure because it allows freehand drawing to coexist with text, and text boxes can be placed anywhere in the document (e.g. a common use case is to have columns). Trilium has a document flow mechanism for <a class="reference-link" href="../../../Note%20Types/Text.md">Text</a> notes which means that it can't be freely positioned.
 
-To cope with this difference, a page without handwriting or drawings is flattened into normal paragraphs. The paragraphs will be ordered visually based on the original position of the text boxes, but their horizontal position will not be preserved. Parallel text such as columns may appear interleaved which can cause problems.
+To cope with this difference, a page without handwriting or drawings is flattened into normal paragraphs. The text boxes and the images placed directly on the page are ordered visually based on their original position, but their horizontal position will not be preserved. Parallel text such as columns may appear interleaved which can cause problems.
 
 ### Pages with handwriting or drawings
 
@@ -84,7 +84,7 @@ There are a few differences to keep in mind:
 
 *   The text uses the font of Trilium instead of the fonts of the page, so lines can break at different words and a text box can be slightly taller or shorter than in OneNote.
 *   <a class="reference-link" href="../../Navigation/Search.md">Search</a> finds the text of the text boxes, but not what is written by hand.
-*   Shapes that OneNote stores as ink are imported as ink. They cannot be moved or resized afterwards.
+*   Shapes that OneNote stores as ink, such as lines and rectangles, are imported as ink with straight sides and sharp corners. They cannot be moved or resized afterwards.
 
 ### Password-protected sections
 
