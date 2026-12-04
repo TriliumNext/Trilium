@@ -1,7 +1,7 @@
 ---
 name: developing-handwriting
 description: >-
-  Use when changing handwriting notes (`apps/client/src/widgets/type_widgets/handwriting/`, the `HANDWRITING_MIME` code notes) — the surface, tools, paper, pages and infinite canvas, images, PDFs written on, text boxes, note boxes, the saved format (`ink_document.ts`, `packages/commons/src/lib/handwriting.ts`), the thumbnail attachment that previews, image embeds and share pages show, imports from RNote, Xournal++ and OneNote, converting a canvas — and above all when printing or exporting a handwriting note to PDF (`handwriting_print.ts`, the page-size report, `withReportedPageSize()` in `apps/desktop/src/services/printing.ts`, the print preview dialog). Covers the module map, the format's compatibility rules, the print pipeline on desktop and in the browser with the traps already hit (patterns rasterized in PDFs, `vh` in the print iframe, rounding to points, `#context-menu-cover`), and print-check.mjs, which prints a note in headless Chromium and inspects the PDFs; don't improvise a new print harness.
+  Use when changing handwriting notes (`apps/client/src/widgets/type_widgets/handwriting/`, the `HANDWRITING_MIME` code notes) — the surface, tools, paper, pages and infinite canvas, images, PDFs written on, text boxes, note boxes, the saved format (`ink_document.ts`, `packages/commons/src/lib/handwriting.ts`), the thumbnail attachment that previews, image embeds and share pages show, imports from RNote, Xournal++ and OneNote, converting a canvas — when the shape of a stroke looks wrong (a bulge while drawing, a dot or a ball at its start or end, a hook, a stroke that changes on pen-up: `StrokeBuilder`, `outlineStrokePoints()`, `trimLiftOff()`, perfect-freehand), with stroke-log.ts and stroke-replay.mjs to log strokes from a tablet and replay them — and above all when printing or exporting a handwriting note to PDF (`handwriting_print.ts`, the page-size report, `withReportedPageSize()` in `apps/desktop/src/services/printing.ts`, the print preview dialog). Covers the module map, the format's compatibility rules, the print pipeline on desktop and in the browser with the traps already hit (patterns rasterized in PDFs, `vh` in the print iframe, rounding to points, `#context-menu-cover`), and print-check.mjs, which prints a note in headless Chromium and inspects the PDFs; don't improvise a new print harness.
 ---
 
 # Developing handwriting notes
@@ -68,6 +68,106 @@ Elsewhere:
   `checkImageAttachments()` keeps the attachments a note uses by these shapes, and the importers
   and the canvas conversion write them. A new kind of URL needs both sides.
 - Strokes are encoded as deltas in tenths of a world unit, so a round trip rounds positions.
+
+## From the pen to the outline
+
+A stroke is saved as raw `x, y, pressure` samples; its outline is computed from them each time it
+is drawn, so **a change to the outline redraws every saved stroke**, while a change to what
+`LiveStroke` records reaches only new ones.
+
+1. **Input** (`LiveStroke.start()`, `move()`): the pointer-down sample, then each move's coalesced
+   samples, in world units. A pen sample at pressure 0 is a hovering pen and is skipped; a sample
+   closer than `0.5 / zoom` to the last is skipped. `InkSurface.onPointerMove()` drops a move with
+   the `pointerId`, `timeStamp` and position of the one before it.
+2. **Prediction**: `getPredictedEvents()`, cut by `trimPrediction()` where it turns back or outruns
+   the last move, extends the live tip only (`StrokeBuilder.preview()`); it is never saved.
+3. **Finish** (`LiveStroke.finish()`): `trimLiftOff()` drops up to 3 trailing samples of a pen
+   (not simulated pressure, not a shape made by a hold) pressed less than half as hard as the
+   firmest of the 5 before them.
+4. **Stroke points** (`StrokeBuilder`, a copy of perfect-freehand's `getStrokePoints()` that can
+   run point by point): streamlined toward each sample; the samples within the first `size` units
+   are skipped, and the first point then takes the second's direction **and pressure**; the last
+   sample of a finished stroke is kept unsmoothed.
+5. **Outline** (`outlineStrokePoints()`): perfect-freehand's `getStrokeOutlinePoints()` with
+   `SMOOTHING` 0.1, at `OUTLINE_SCALE` (1000×). A stroke of one or two samples goes through
+   `getShortStrokeOutline()` instead, which fills in the points between two samples itself.
+6. **Live stroke** (`LiveStroke.draw()`): runs of `SETTLE_CHUNK` stroke points are fixed on one
+   canvas, overlapping by `SETTLE_OVERLAP`; the rest plus the prediction is outlined again each
+   frame on a small canvas that follows the tip. Live and finished outlines come from the same
+   functions, so they differ only at the tip, where later samples change the outline.
+
+### Rules learned the hard way
+
+perfect-freehand is tuned for strokes as wide as their `size`. A pen with pressure sensitivity
+draws much thinner ones (an Apple Pencil writes at 0.03 to 0.35, so at sensitivity 100 a stroke
+is a tenth to a third of its size), and its fixed lengths then show:
+
+- **Two points lose their pressure.** `getStrokePoints()` fills in the points between exactly two
+  samples with `lrp()`, which drops the pressure, so they fall back to 0.5: a light tap or the
+  first frame of a stroke became a blob of radius `size / 2`. Never hand it two samples.
+- **The sides of an outline are spaced by `size × smoothing`.** At the default 0.5 that was 6
+  units on a stroke 1 to 2.5 wide: the sides cut across curves as chords, so the live tip, which
+  follows the pen, bulged out of what the finished stroke drew, and the stroke changed on pen-up.
+  `SMOOTHING` 0.1 halves the outline's fidelity loss and the bulge for twice the outline points.
+- **The last 3 units of a stroke are left off its sides** (`END_NOISE_THRESHOLD`, no option), and
+  the round end cap is drawn alone around the last point: a stroke that curls as it ends got a
+  ball beside its end. The constant is the one length that does not scale with `size`, hence
+  `OUTLINE_SCALE`; it also made the cut depend on the zoom (24 CSS px at zoom 8).
+- **The first `size` units are skipped** and the first point joins the next one straight. With a
+  first pressure lower than the next, its round start cap sat apart from a stroke that widened
+  across the gap: a dot at the start.
+- `getStroke()` and our outline agree to 6e-14 only, because of the scaling: compare outlines in
+  specs after rounding.
+
+The pens themselves:
+
+- **iPadOS Safari delivers every `pointermove` of a moving Apple Pencil twice**, with the same
+  `timeStamp`, position and predictions, and one coalesced event per move (120 Hz). The copy
+  looked like a move of no length, which threw the prediction away.
+- **An Apple Pencil touches down at a pressure of 0.078** (271 of 288 strokes in one note) and
+  reports its real pressure from the next sample on.
+- **Pens report a few samples as they leave the screen**, at a fraction of the stroke's pressure,
+  turning aside (iPad) or running on toward the next stroke (Android, #12954). A threshold against
+  the stroke's peak cuts real tapers, as the Pencil's pressure fades over a whole flourish; compare
+  with the samples just before.
+- A live tip wider than the finished stroke is not always a defect: when the pressure drops as the
+  pen lifts, the tip showed the pressure of that moment.
+
+### Diagnosing the shape of a stroke: stroke-log.ts and stroke-replay.mjs
+
+Shapes reported from a tablet can rarely be reproduced at a desk, and a screenshot does not say
+which stage drew them. Log the pen's input on the device, then replay it here:
+
+1. Copy `stroke-log.ts` next to `ink_live_stroke.ts` and wire it into `LiveStroke`:
+   - `start()`, after `createStroke()`: `this.strokeLog = new StrokeLog(e, this.stroke, this.host);`
+   - `move()`, after `trimPrediction()`: `this.strokeLog?.move(events.length ? events : [ e ], predicted, this.predicted);`
+   - `finish()`, before `this.cancel()`: `if (!this.snapped) this.strokeLog?.flush();`
+2. Load the client on the tablet from `pnpm server:start` and draw. Each stroke writes one
+   `JS Info: [stroke-log] {…}` line to `apps/server/data/log/trilium-<date>.log`.
+3. Replay:
+
+   ```bash
+   node .claude/skills/developing-handwriting/stroke-replay.mjs                   # the last logged stroke
+   node .claude/skills/developing-handwriting/stroke-replay.mjs --stroke 3         # the third last
+   node .claude/skills/developing-handwriting/stroke-replay.mjs --note <noteId>    # a saved stroke, no logging needed
+   ```
+
+   It replays the stroke through the real `ink_document.ts` (a throwaway spec under
+   `apps/client/src/__stroke_replay__/`, always deleted) and prints its first and last samples
+   (pressure against the stroke's peak, step, turn), then, for a logged stroke, how far each live
+   frame stuck out of the finished outline and where (`(predicted)` when at a predicted point).
+   It writes `start.png`, `end.png` and `worst-frame.png`: the finished outline in grey, the live
+   one in red, samples green, stroke points blue, outline points black. **Look at the PNGs**: the
+   ball, the dot and the chords were each obvious in a picture and invisible in the numbers.
+4. To try a fix, change `ink_document.ts` and replay again. To compare several values of a
+   setting over many strokes, write a spec of your own that loops over the logged lines, and
+   measure two things: the mean distance live frames stick out of the finished outline, and the
+   stroke points the finished outline does not cover.
+5. Delete the copy of `stroke-log.ts` and its call sites.
+
+`stroke-replay.template.ts` repeats `LiveStroke`'s frame logic (`SETTLE_CHUNK`, `SETTLE_OVERLAP`, one
+frame per move); keep it in step when that changes. The PNGs fill the outline as a polygon, while
+the app curves through the midpoints of its points: close enough to see a shape, not its last pixel.
 
 ## Outside the editor: the thumbnail
 
@@ -201,6 +301,6 @@ breaks only show up in `page.pdf()`.
 - **developing-electron-desktop**: the print windows and the IPC behind them.
 - **developing-pdf-viewer**: pdf.js, which `ink_pdf.ts` also uses for PDF pages on sheets.
 - **profiling-client-performance**: `gesture_perf.ts` measures pan, pinch and drawing per frame on
-  a tablet.
+  a tablet; stroke-log.ts sends its lines to the server log the same way.
 - **writing-documentation**: `docs/User Guide/User Guide/Note Types/Handwriting.md`, whose
   _Printing_ section describes the behavior above.
