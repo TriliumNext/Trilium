@@ -1,6 +1,9 @@
 import becca from "../../../becca/becca.js";
+import type BNote from "../../../becca/entities/bnote.js";
 import * as cls from "../../../services/context.js";
 import noteService from "../../../services/notes.js";
+import { getStateAttributeId } from "../../../services/reminders/identity.js";
+import { parseReminderState, writeState } from "../../../services/reminders/state.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { attributeTools } from "./attribute_tools.js";
@@ -436,6 +439,88 @@ describe("attribute_tools", () => {
                 noteId: protectedNote.noteId, attributeId: pAttr.attributeId
             })).toMatchObject({ error: expect.stringContaining("protected") });
             protectedNote.isProtected = false;
+        });
+    });
+
+    describe("the labels of reminders", () => {
+        function createReminderNote() {
+            const note = createNote("Reminder host");
+            const labels = cls.init(() => [
+                note.addLabel("reminder", "2026-12-16 09:00"),
+                note.addLabel("reminder", "2026-12-17 10:00 | Call"),
+                note.addLabel("reminder", "off")
+            ]);
+            return { note, labels };
+        }
+
+        const activeOf = (note: BNote) => note.getOwnedLabels("reminder")
+            .map((label) => [ label.attributeId, label.value ]);
+
+        it("adds a reminder disabled beside the active ones, which it leaves as they are", () => {
+            const { note, labels } = createReminderNote();
+            const before = activeOf(note);
+
+            const results = cls.init(() => [
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "reminder", value: "2026-12-18 08:00"
+                }),
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "reminder", value: "2026-12-19",
+                    attributeId: labels[0].attributeId
+                }),
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "child:notificationGroup",
+                    value: "Bills", isInheritable: true
+                })
+            ]);
+
+            for (const result of results) {
+                expect(result).toMatchObject({ success: true, disabled: true });
+                const { message } = result as { message: string };
+                expect(message).toContain("notifications");
+                expect(message).toContain("editing");
+            }
+            expect(activeOf(note)).toEqual(before);
+            expect(note.getOwnedLabels("disabled:reminder").map((label) => label.value))
+                .toEqual([ "2026-12-18 08:00", "2026-12-19" ]);
+            expect(note.getOwnedLabel("disabled:child:notificationGroup")?.isInheritable)
+                .toBe(true);
+        });
+
+        it("deletes no reminder and no opt-out, and sees no label of the service", () => {
+            const { note, labels } = createReminderNote();
+            const state = parseReminderState("k3Jd82LmQp0x 2026-12-16 dismissed "
+                + "2026-12-16T07:00:00.000Z 2026-12-16T07:20:04.512Z");
+            if (!state) {
+                throw new Error("The state of the spec does not parse.");
+            }
+            cls.init(() => writeState(note.noteId, state));
+            const stateId = getStateAttributeId(note.noteId, state.key);
+            const before = activeOf(note);
+
+            const results = cls.init(() => [
+                ...[ labels[2], labels[1] ].map((label) => getTool("delete_attribute").execute({
+                    noteId: note.noteId, attributeId: label.attributeId
+                })),
+                getTool("delete_attribute").execute({ noteId: note.noteId, attributeId: stateId }),
+                getTool("get_attribute").execute({ attributeId: stateId }),
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "reminder:state", value: "x"
+                })
+            ]);
+
+            expect(results.map((result) => (result as { error?: string }).error))
+                .toEqual([
+                    expect.stringContaining("reminder"), expect.stringContaining("reminder"),
+                    "Attribute not found", "Attribute not found",
+                    expect.stringContaining("Trilium")
+                ]);
+            expect(activeOf(note)).toEqual(before);
+            expect(becca.getAttribute(stateId)?.name).toBe("reminder:state");
+            const listed = getTool("get_attributes").execute({ noteId: note.noteId }) as
+                { name: string }[];
+            expect(listed.map((attribute) => attribute.name))
+                .toEqual([ "reminder", "reminder", "reminder" ]);
         });
     });
 });

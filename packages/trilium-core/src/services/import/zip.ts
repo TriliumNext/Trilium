@@ -28,7 +28,7 @@ import treeService from "../tree.js";
 import { convertDrawing, type ConvertedDrawing, type DrawingPdf, findDrawingPdfPath } from "./drawing.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
-import { importedAttributeName } from "./utils.js";
+import { addImportedAttribute, importedAttributeName } from "./utils.js";
 import { AttachmentMeta, AttributeMeta, NoteMeta } from "../../meta.js";
 import { getArchivedLinkSuffix, getLinkTargetParameters } from "../export/rewrite_links.js";
 import { sanitizeHtml } from "../sanitizer.js";
@@ -369,7 +369,11 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
                 attr.value = sanitizeHtml(attr.value);
             }
 
-            attr.name = importedAttributeName(attr.type, attr.name, taskContext.data?.safeImport);
+            const name = importedAttributeName(attr.type, attr.name, taskContext.data);
+            if (name === null) {
+                continue;
+            }
+            attr.name = name;
 
             attributes.push(attr);
         }
@@ -863,7 +867,8 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
             saveAttributes(note, noteMeta);
             for (const attribute of frontmatterAttributes) {
-                note.addLabel(importedAttributeName("label", attribute.name, taskContext.data?.safeImport), attribute.value);
+                addImportedAttribute(note, "label", attribute.name, attribute.value,
+                    taskContext.data);
             }
 
             trackFirstNote(note);
@@ -1152,7 +1157,9 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     timingMark = Date.now();
     for (const attr of attributes) {
         if (attr.type !== "relation" || attr.value in becca.notes) {
-            new BAttribute(attr).save();
+            // The metadata can name an attribute ID, which must not replace a row of this database.
+            const { noteId, type, name, value, position, isInheritable } = attr;
+            new BAttribute({ noteId, type, name, value, position, isInheritable }).save();
         } else {
             getLog().info(`Relation not imported since the target note doesn't exist: ${JSON.stringify(attr)}`);
         }

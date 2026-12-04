@@ -1,6 +1,7 @@
 import type {
     DeviceRecordEntry,
     EntityChange,
+    EntityRow,
     EtapiTokenRow,
     OptionDefinitions,
     OptionMap,
@@ -31,6 +32,7 @@ import {
 } from "./options_init.js";
 import { getPlatform } from "./platform.js";
 import { getSql } from "./sql/index.js";
+import syncUpdateService from "./sync_update.js";
 import * as utils from "./utils/index.js";
 import dateUtils from "./utils/date.js";
 
@@ -480,6 +482,38 @@ describe("the start step", () => {
             .toBe("1970-01-01 00:00:00.000Z");
         expect(getSql().getValue("SELECT utcDateModified FROM options WHERE name = 'treeDensity'"))
             .not.toBe("1970-01-01 00:00:00.000Z");
+    });
+
+    it("gives an older database the options of reminders, which a later value replaces", () => {
+        const names = [
+            "reminderTimeZone", "reminderAllDayTime", "reminderDefaultSnooze"
+        ] as const;
+        for (const name of names) {
+            removeOption(name);
+        }
+
+        runStartStep();
+
+        expect(names.map((name) => getSql().getRow(
+            "SELECT value, isSynced, utcDateModified FROM options WHERE name = ?", [ name ])))
+            .toEqual([ "", "09:00", "10m" ].map((value) => ({
+                value, isSynced: 1, utcDateModified: "1970-01-01 00:00:00.000Z"
+            })));
+
+        const peerDate = "2026-12-04 10:00:00.000Z";
+        cls.init(() => syncUpdateService.updateEntities([ {
+            entityChange: {
+                entityName: "options", entityId: "reminderTimeZone", hash: "peer",
+                isErased: false, isSynced: true, utcDateChanged: peerDate, changeId: "peerChange"
+            } as EntityChange,
+            entity: {
+                name: "reminderTimeZone", value: "Europe/Bucharest", isSynced: 1,
+                utcDateModified: peerDate
+            } as unknown as EntityRow
+        } ], "peer"));
+
+        expect(getSql().getValue("SELECT value FROM options WHERE name = 'reminderTimeZone'"))
+            .toBe("Europe/Bucharest");
     });
 
     it("creates an option no owner sets, which older databases lack, without recording it", () => {

@@ -61,6 +61,8 @@ type TaskDataDefinitions = {
         replaceUnderscoresWithSpaces?: boolean;
         shrinkImages?: boolean;
         safeImport?: boolean;
+        /** `false` saves the labels that define a reminder disabled, as Safe import does. */
+        canSetReminders?: boolean;
     } | null,
     importAttachments: null,
     compressImages: null

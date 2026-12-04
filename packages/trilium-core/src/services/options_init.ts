@@ -417,6 +417,9 @@ const defaultOptions: DefaultOption[] = [
     { name: "notificationSoundEnabled", value: "true", isSynced: true },
     { name: "notificationDisabledCategories", value: "[]", isSynced: true },
     { name: "notificationsSilent", value: "false", isSynced: false },
+    { name: "reminderTimeZone", value: "", isSynced: true },
+    { name: "reminderAllDayTime", value: "09:00", isSynced: true },
+    { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
 
     // AI / LLM
     // Was previously the "llm" experimental feature; inherit the value from there for existing users.

@@ -1,7 +1,10 @@
+import "./notifications.css";
+
 import {
     NOTIFICATION_CATEGORIES, NOTIFICATION_SOUND_MAX_BYTES, NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCategory, RESOURCES_NOTE_ID
 } from "@triliumnext/commons/src/lib/notifications.js";
+import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -16,6 +19,8 @@ import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import { FormFileUploadButton } from "../../react/FormFileUpload";
+import FormSelect from "../../react/FormSelect";
+import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
 import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
@@ -24,6 +29,8 @@ import OptionsPageHeader from "./components/OptionsPageHeader";
 
 /** What the file picker offers: the three formats that a custom sound can have. */
 const SOUND_FILE_TYPES = "audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.oga,.wav";
+/** The value of a time box, `HH:mm`, as `reminderAllDayTime` holds it. */
+const TIME_PATTERN = /^\d\d:\d\d$/;
 
 export default function NotificationSettings() {
     return (
@@ -167,6 +174,91 @@ function CategorySettings() {
     );
 }
 
+/** The settings of reminders: their time zone, the time of all-day ones and the default snooze. */
+export function ReminderSettings() {
+    const [ zone, setZone ] = useTriliumOption("reminderTimeZone");
+    const [ allDayTime, setAllDayTime ] = useTriliumOption("reminderAllDayTime");
+    const [ defaultSnooze, setDefaultSnooze ] = useTriliumOption("reminderDefaultSnooze");
+
+    return (
+        <Card className="reminder-settings" heading={t("notification_settings.reminders_title")}>
+            <OptionCardSection
+                name="reminder-time-zone"
+                label={t("notification_settings.reminder_time_zone")}
+                description={t("notification_settings.reminder_time_zone_description")}
+                error={getZoneError(zone)}
+            >
+                <FormSelect
+                    values={getZoneChoices(zone)} keyProperty="name" titleProperty="title"
+                    currentValue={zone} onChange={setZone}
+                />
+            </OptionCardSection>
+            <CheckedTextOption
+                name="reminder-all-day-time"
+                type="time"
+                label={t("notification_settings.reminder_all_day_time")}
+                description={t("notification_settings.reminder_all_day_time_description")}
+                error={t("notification_settings.reminder_all_day_time_invalid")}
+                value={allDayTime}
+                isValid={(text) => TIME_PATTERN.test(text)}
+                onSave={setAllDayTime}
+            />
+            <CheckedTextOption
+                name="reminder-default-snooze"
+                label={t("notification_settings.reminder_default_snooze")}
+                description={t("notification_settings.reminder_default_snooze_description")}
+                error={t("notification_settings.reminder_default_snooze_invalid")}
+                value={defaultSnooze}
+                isValid={(text) => parseReminderDuration(text, "snooze") !== null}
+                onSave={setDefaultSnooze}
+            />
+        </Card>
+    );
+}
+
+interface CheckedTextOptionProps {
+    name: string;
+    type?: "text" | "time";
+    label: string;
+    description: string;
+    /** Shown while the text is refused. */
+    error: string;
+    value: string;
+    isValid(text: string): boolean;
+    onSave(text: string): void;
+}
+
+/**
+ * A text box that saves its trimmed text when it loses the focus, if `isValid()` takes it. A
+ * refused text stays on screen with `error`.
+ */
+function CheckedTextOption(
+    { name, type, label, description, error, value, isValid, onSave }: CheckedTextOptionProps
+) {
+    const [ refused, setRefused ] = useState<string | null>(null);
+
+    function commit(text: string) {
+        const trimmed = text.trim();
+        if (!isValid(trimmed)) {
+            setRefused(text);
+            return;
+        }
+        setRefused(null);
+        if (trimmed !== value) {
+            onSave(trimmed);
+        }
+    }
+
+    return (
+        <OptionCardSection
+            name={name} label={label} description={description}
+            error={refused === null ? undefined : error}
+        >
+            <FormTextBox type={type} currentValue={refused ?? value} onBlur={commit} />
+        </OptionCardSection>
+    );
+}
+
 /** The blob of the custom sound while one is set: a reset leaves the note empty. */
 function useCustomSound() {
     const resources = useChildNotes(RESOURCES_NOTE_ID);
@@ -200,6 +292,43 @@ function parseCategories(value: string): string[] {
             : [];
     } catch {
         return [];
+    }
+}
+
+/**
+ * The zones that the browser knows, with `UTC` and the stored zone added when the list lacks them,
+ * and a "Not set" entry while no zone is stored.
+ */
+function getZoneChoices(stored: string) {
+    const names = new Set(Intl.supportedValuesOf("timeZone"));
+    names.add("UTC");
+    if (stored) {
+        names.add(stored);
+    }
+
+    const choices = [ ...names ].sort().map((name) => ({ name, title: name }));
+    if (stored) {
+        return choices;
+    }
+    const notSet = { name: "", title: t("notification_settings.reminder_time_zone_not_set") };
+    return [ notSet, ...choices ];
+}
+
+/** Why no reminder is shown, while no zone is set or the browser does not know the one set. */
+function getZoneError(zone: string) {
+    if (!zone) {
+        return t("notification_settings.reminder_time_zone_missing");
+    }
+    return isKnownZone(zone) ? undefined : t("notification_settings.reminder_time_zone_unknown");
+}
+
+/** Whether the browser knows a zone, tested as the backend tests it. */
+function isKnownZone(name: string) {
+    try {
+        new Intl.DateTimeFormat("en-US", { timeZone: name });
+        return true;
+    } catch {
+        return false;
     }
 }
 

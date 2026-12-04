@@ -76,6 +76,18 @@ const TIME_SHAPE = /^\d{1,2}:\d{2}$/;
 const JOINED_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{1,2}:\d{2}$/;
 const ANCHOR_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
+/**
+ * What a value of `#reminder` defines (design 5.1): an empty value the longhand, `off` in any case
+ * the opt-out of the longhand, and anything else a shorthand.
+ */
+export function getReminderMode(value: string): "longhand" | "off" | "shorthand" {
+    const text = value.trim();
+    if (text === "") {
+        return "longhand";
+    }
+    return text.toLowerCase() === "off" ? "off" : "shorthand";
+}
+
 /** Reads a shorthand value. */
 export function parseReminderShorthand(value: string): ShorthandResult {
     if (value.length > SHORTHAND_MAX_LENGTH) {

@@ -367,6 +367,22 @@ const BUILTIN_ATTRIBUTES = [
     ] },
     { type: "label", name: "slide:background", valueType: "text", hasUserValue: true },
 
+    // Reminders. Writing one of the first seven raises notifications, so they are guarded as code.
+    { type: "label", name: "reminder", valueType: "text", isDangerous: true, hasUserValue: true },
+    { type: "label", name: "reminder:notifyInAdvance", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:snooze", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:askForReschedule", valueType: "boolean", isDangerous: true },
+    { type: "label", name: "reminder:trackOngoingProgress", valueType: "boolean",
+        isDangerous: true },
+    { type: "label", name: "reminder:description", valueType: "textarea", isDangerous: true,
+        hasUserValue: true },
+    { type: "label", name: "notificationGroup", valueType: "text", isDangerous: true,
+        hasUserValue: true },
+    // Written only by the reminder code, under attribute IDs that it computes from the note.
+    { type: "label", name: "reminder:state", valueType: "text" },
+    { type: "label", name: "reminder:activated", valueType: "text" },
+    { type: "label", name: "reminder:mark", valueType: "text" },
+
     // Code notes
     { type: "label", name: "tabWidth", valueType: "number" },
     { type: "label", name: "indentWithTabs", valueType: "boolean" },
@@ -471,3 +487,39 @@ export type RelationNames = RelationEntry["name"] | DisabledForms<RelationEntry>
 
 /** The names of the labels whose value is read as `U`, e.g. `FilterLabelsByType<boolean>` for flags. */
 export type FilterLabelsByType<U> = LabelsWithValueType<U>["name"] | DisabledForms<LabelsWithValueType<U>>;
+
+/** The labels that define a reminder. Whoever can write one can raise a notification. */
+export const REMINDER_GRANT_LABELS = [
+    "reminder", "reminder:notifyInAdvance", "reminder:snooze", "reminder:askForReschedule",
+    "reminder:trackOngoingProgress", "reminder:description", "notificationGroup"
+] as const satisfies readonly LabelNames[];
+
+/** The labels that only the reminder code writes: the state, the activation record, the mark. */
+export const REMINDER_SERVICE_LABELS = [
+    "reminder:state", "reminder:activated", "reminder:mark"
+] as const satisfies readonly LabelNames[];
+
+const GRANT_LABEL_KEYS = new Set<string>(REMINDER_GRANT_LABELS.map((name) => name.toLowerCase()));
+const SERVICE_LABEL_KEYS = new Set<string>(
+    REMINDER_SERVICE_LABELS.map((name) => name.toLowerCase()));
+
+/**
+ * Whether an attribute of this name is one of {@link REMINDER_GRANT_LABELS}. The name is read as
+ * `isAttributeDangerous()` reads it, so `child:reminder` is one too.
+ */
+export function isReminderGrantLabel(name: string) {
+    return GRANT_LABEL_KEYS.has(toGuardedName(name));
+}
+
+/**
+ * Whether an attribute of this name is one of {@link REMINDER_SERVICE_LABELS}, read as
+ * {@link isReminderGrantLabel} reads a name.
+ */
+export function isReminderServiceLabel(name: string) {
+    return SERVICE_LABEL_KEYS.has(toGuardedName(name));
+}
+
+/** The name trimmed, in lower case and without its leading `child:` prefixes. */
+function toGuardedName(name: string) {
+    return name.trim().toLowerCase().replace(/^(child:)+/, "");
+}

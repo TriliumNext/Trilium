@@ -6,6 +6,7 @@ import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
 import { setupLinkHandlers } from "../services/link.js";
 import notificationStore from "../services/notifications.js";
+import options from "../services/options.js";
 import { whenPluginsListed } from "../plugins/plugins.js";
 import toastService from "../services/toast.js";
 import utils from "../services/utils.js";
@@ -54,9 +55,21 @@ export async function startAppAroundLayout(root: HTMLElement) {
     }
 
     notificationStore.start();
+    checkReminderZone();
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
     preloadCommonNoteTypes();
     return true;
+}
+
+/** Sets the zone of reminders when none is set. Loads `services/reminders.ts` only then. */
+function checkReminderZone() {
+    if (options.get("reminderTimeZone")) {
+        return;
+    }
+
+    import("../services/reminders.js")
+        .then(({ ensureReminderZone }) => ensureReminderZone())
+        .catch((e) => console.error("Could not set the time zone of reminders.", e));
 }
 
 function initComponents() {

@@ -29,7 +29,7 @@ import { NotificationRequestError } from "../../../services/notifications";
 import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
-import NotificationSettings from "./notifications";
+import NotificationSettings, { ReminderSettings } from "./notifications";
 
 class FakeAudio {
 
@@ -300,4 +300,115 @@ describe("the categories card", () => {
             }
         }
     });
+});
+
+describe("the reminders card", () => {
+    beforeEach(() => {
+        options.set("reminderTimeZone", "UTC");
+        options.set("reminderAllDayTime", "09:00");
+        options.set("reminderDefaultSnooze", "10m");
+    });
+
+    it("saves the time zone, and says so while none is set or the one set is unknown", async () => {
+        options.set("reminderTimeZone", "");
+        const empty = await openReminders();
+        const zone = controlOf<HTMLSelectElement>(empty, "reminder-time-zone");
+        // happy-dom reads the selected option wrong, so the list is asserted instead of the value.
+        expect(zonesOf(zone)[0]).toBe("");
+        expect(zonesOf(zone))
+            .toEqual(expect.arrayContaining([ "UTC", "Europe/Bucharest", "Asia/Tokyo" ]));
+        expect(errorOf(empty, "reminder-time-zone"))
+            .toBe("notification_settings.reminder_time_zone_missing");
+
+        await act(async () => {
+            zone.value = "Europe/Bucharest";
+            zone.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(save).toHaveBeenCalledExactlyOnceWith("reminderTimeZone", "Europe/Bucharest");
+
+        options.set("reminderTimeZone", "Mars/Olympus_Mons");
+        const unknown = await openReminders();
+        const unknownZones = zonesOf(controlOf<HTMLSelectElement>(unknown, "reminder-time-zone"));
+        expect(unknownZones).toContain("Mars/Olympus_Mons");
+        expect(unknownZones).not.toContain("");
+        expect(errorOf(unknown, "reminder-time-zone"))
+            .toBe("notification_settings.reminder_time_zone_unknown");
+
+        options.set("reminderTimeZone", "UTC");
+        const known = await openReminders();
+        expect(zonesOf(controlOf<HTMLSelectElement>(known, "reminder-time-zone")))
+            .not.toContain("");
+        expect(errorOf(known, "reminder-time-zone")).toBeNull();
+    });
+
+    it("saves the time of all-day reminders when it changes, and refuses no time", async () => {
+        const card = await openReminders();
+        const time = controlOf<HTMLInputElement>(card, "reminder-all-day-time");
+        expect([ time.type, time.value ]).toEqual([ "time", "09:00" ]);
+
+        await leave(time, "09:00");
+        await leave(time, "");
+        expect(errorOf(card, "reminder-all-day-time"))
+            .toBe("notification_settings.reminder_all_day_time_invalid");
+        expect(save).not.toHaveBeenCalled();
+
+        await leave(time, "07:30");
+        expect(save).toHaveBeenCalledExactlyOnceWith("reminderAllDayTime", "07:30");
+        expect(errorOf(card, "reminder-all-day-time")).toBeNull();
+    });
+
+    it("saves a default snooze that the grammar reads, and keeps a refused one shown", async () => {
+        const card = await openReminders();
+        const snooze = controlOf<HTMLInputElement>(card, "reminder-default-snooze");
+        expect(snooze.value).toBe("10m");
+
+        for (const refused of [ "0m", "1.5h", "1h1h", "367d", "soon", "" ]) {
+            await leave(snooze, refused);
+            expect(errorOf(card, "reminder-default-snooze"), refused)
+                .toBe("notification_settings.reminder_default_snooze_invalid");
+            expect(snooze.value, refused).toBe(refused);
+        }
+        expect(save).not.toHaveBeenCalled();
+
+        await leave(snooze, " 1h 30m ");
+        expect(save).toHaveBeenCalledExactlyOnceWith("reminderDefaultSnooze", "1h 30m");
+        expect(errorOf(card, "reminder-default-snooze")).toBeNull();
+    });
+
+    async function openReminders() {
+        let container: HTMLElement | undefined;
+        await act(async () => {
+            container = renderInto(<ReminderSettings />);
+        });
+        if (!container) {
+            throw new Error("The card was not rendered");
+        }
+        return container;
+    }
+
+    function controlOf<T extends HTMLElement>(card: HTMLElement, name: string) {
+        const control = card.querySelector<T>(`[id^="${name}-"]`);
+        if (!control) {
+            throw new Error(`No control for ${name}`);
+        }
+        return control;
+    }
+
+    function zonesOf(select: HTMLSelectElement) {
+        return [ ...select.options ].map(({ value }) => value);
+    }
+
+    function errorOf(card: HTMLElement, name: string) {
+        return controlOf(card, name).closest(".tn-card-option")
+            ?.querySelector(".form-field-error")?.textContent ?? null;
+    }
+
+    /** Types `value` into a text box and moves the focus away. */
+    async function leave(input: HTMLInputElement, value: string) {
+        await act(async () => {
+            input.value = value;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new Event("focusout", { bubbles: true }));
+        });
+    }
 });

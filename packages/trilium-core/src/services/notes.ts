@@ -1,4 +1,4 @@
-import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, isEmbeddedAttachmentRole, isImageAttachmentRole, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
+import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, isEmbeddedAttachmentRole, isImageAttachmentRole, isReminderServiceLabel, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
 import {
     getContentFormat, isNoteEmbed, type NoteSaveBase, type SaveConflictReason,
     type SaveConflictResponse, type SavedAttachmentBase, type SavedAttachmentRow,
@@ -10,7 +10,7 @@ import { parse as parseHtml } from "node-html-parser";
 
 import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
-import BAttribute from "../becca/entities/battribute.js";
+import BAttribute, { REMINDER_WRITE } from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
 import { DetailedConflictError, ValidationError } from "../errors.js";
@@ -124,7 +124,7 @@ function copyChildAttributes(parentNote: BNote, childNote: BNote, isTypeDefaulte
     const hasUserChosenTemplate = childNote.hasOwnedRelation("template");
 
     for (const attr of parentNote.getAttributes()) {
-        if (attr.name.startsWith("child:")) {
+        if (attr.name.startsWith("child:") && !isReminderServiceLabel(attr.name)) {
             const name = attr.name.substring(6);
 
             if (attr.type === "relation" && name === "template") {
@@ -344,6 +344,9 @@ function createNewNote(params: NoteParams): {
 
             // Create attributes atomically.
             for (const attribute of params.attributes || []) {
+                if (isReminderServiceLabel(attribute.name)) {
+                    continue;
+                }
                 new BAttribute({
                     ...attribute,
                     noteId: note.noteId
@@ -1649,7 +1652,10 @@ function restoreNoteAndDescendants(noteRow: NoteRow, deleteId: string, taskConte
 
     for (const attributeRow of attributeRows) {
         // relation might point to a note which hasn't been undeleted yet and would thus throw up
-        new BAttribute(attributeRow).save({ skipValidation: true });
+        new BAttribute(attributeRow).save({
+            skipValidation: true,
+            writer: isReminderServiceLabel(attributeRow.name) ? REMINDER_WRITE : undefined
+        });
     }
 
     const attachmentRows = sql.getRows<AttachmentRow>(
@@ -1837,6 +1843,9 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         duplicateAttachments(origNote, newNote);
 
         for (const attribute of origNote.getOwnedAttributes()) {
+            if (isReminderServiceLabel(attribute.name)) {
+                continue;
+            }
             const attr = new BAttribute({
                 ...attribute,
                 attributeId: undefined,

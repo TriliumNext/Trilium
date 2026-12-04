@@ -358,7 +358,12 @@ paths:
                   $ref: "#/components/schemas/EntityId"
         post:
             summary: Import a ZIP archive
-            description: Imports ZIP file into a given note.
+            description: >
+                Imports ZIP file into a given note. For a token without `notifications:write`, the
+                labels that define a reminder, which raises notifications, are saved disabled with
+                the prefix `disabled:`: `reminder`, the `reminder:` labels and `notificationGroup`.
+                The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium
+                keeps for reminders, are never imported.
             tags: [Notes]
             operationId: importZip
             requestBody:
@@ -828,6 +833,18 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Attribute"
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); or the label is `reminder:state`, `reminder:activated` or `reminder:mark`, which Trilium keeps for reminders (`ATTRIBUTE_RESERVED_NAME`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "403":
+                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
                 "409":
                     description: an attribute with the given attributeId already exists (ATTRIBUTE_ALREADY_EXISTS)
                     content:
@@ -883,6 +900,18 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Attribute"
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); or the label is `reminder:state`, `reminder:activated` or `reminder:mark`, which Trilium keeps for reminders (`ATTRIBUTE_RESERVED_NAME`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "403":
+                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
                 default:
                     description: unexpected error
                     content:
@@ -897,6 +926,18 @@ paths:
             responses:
                 "204":
                     description: attribute deleted
+                "400":
+                    description: "the label is `reminder:state`, `reminder:activated` or `reminder:mark`, which Trilium keeps for reminders (`ATTRIBUTE_RESERVED_NAME`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "403":
+                    description: "the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
                 default:
                     description: unexpected error
                     content:

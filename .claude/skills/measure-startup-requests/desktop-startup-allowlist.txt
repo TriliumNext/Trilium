@@ -404,6 +404,7 @@ ws://*/
 ? /src/services/native_window.ts
 ? /src/services/note_save.ts
 ? /src/services/note_types.ts
+? /src/services/reminders.ts
 ? /src/widgets/PromotedAttributes.css
 ? /src/widgets/PromotedAttributes.tsx
 ? /src/widgets/attribute_widgets/multi_value_input.tsx

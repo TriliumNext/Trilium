@@ -2,11 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import type { EventDates } from "./event_dates.js";
 import {
+    getReminderMode,
     parseReminderShorthand,
     replaceShorthandDates,
     SHORTHAND_MAX_LENGTH,
     type ShorthandReminder
 } from "./shorthand.js";
+
+describe("getReminderMode", () => {
+    it("reads an empty value as the longhand, off as the opt-out, the rest as shorthand", () => {
+        expect([ "", "  ", "off", " OFF ", "Off", "offf", "2026-12-16", "off 2026-12-16" ]
+            .map(getReminderMode))
+            .toEqual([ "longhand", "longhand", "off", "off", "off", "shorthand", "shorthand",
+                "shorthand" ]);
+    });
+});
 
 describe("parseReminderShorthand", () => {
     it("reads the examples of the design", () => {

@@ -261,6 +261,16 @@ describe("Options API (core)", () => {
         expect(getOptionValue("zoomFactor")).toBe("1.5");
     });
 
+    it("updates the options of reminders", async () => {
+        const values = {
+            reminderTimeZone: "Europe/Bucharest", reminderAllDayTime: "08:30",
+            reminderDefaultSnooze: "1h 30m"
+        };
+        expect((await api.put("/api/options", { body: values })).status).toBe(204);
+        expect(Object.keys(values).map((name) => getOptionValue(name)))
+            .toEqual(Object.values(values));
+    });
+
     it("rejects a not-allowed single option with a ValidationError (400)", async () => {
         const res = await api.put("/api/options/passwordVerificationHash/hacked");
         expect(res.status).toBe(400);

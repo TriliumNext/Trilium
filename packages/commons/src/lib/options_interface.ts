@@ -441,6 +441,12 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     notificationDisabledCategories: string;
     /** Silences the toasts and the sound of notifications on this device. */
     notificationsSilent: boolean;
+    /** The IANA zone of reminders, such as `Europe/Bucharest`. Empty until a client sets it. */
+    reminderTimeZone: string;
+    /** When a reminder whose start has no time is due, as `HH:mm`. */
+    reminderAllDayTime: string;
+    /** The delay that the Snooze prompt offers when a reminder names none, such as `10m`. */
+    reminderDefaultSnooze: string;
 
     // AI / LLM
     /** Whether the AI/LLM features (chat sidebar, LLM chat notes) are enabled. */

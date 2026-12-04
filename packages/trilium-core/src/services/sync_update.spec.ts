@@ -23,6 +23,8 @@ import { formatUtcDateTime, getMarkId, getNotificationId } from "./notifications
 import * as notificationStore from "./notifications/store.js";
 import optionService from "./options.js";
 import { getDefaultOptionSyncedFlag, isDeviceOption } from "./options_init.js";
+import { getStateAttributeId } from "./reminders/identity.js";
+import { parseReminderState, writeState } from "./reminders/state.js";
 import { getSql } from "./sql/index.js";
 import syncUpdateService from "./sync_update.js";
 import { decodeBase64, encodeBase64 } from "./utils/binary.js";
@@ -842,6 +844,95 @@ describe("sync_update of notifications", () => {
                 notificationId, content, utcDateCreated: now, utcDateModified: now
             } as unknown as EntityRow
         };
+    }
+});
+
+describe("sync_update of the labels of reminders", () => {
+    const NOW = Date.UTC(2026, 11, 4, 12, 0, 0, 7);
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    function createOptOut() {
+        const noteId = createNote("opt-out");
+        const label = cls.init(() => becca.getNoteOrThrow(noteId).addLabel("reminder", "off"));
+        return { noteId, attributeId: label.attributeId };
+    }
+
+    function erasureOf(attributeId: string, utcDateChanged?: string): EntityChangeRecord {
+        return {
+            entityChange: buildEC({
+                entityName: "attributes", entityId: attributeId, isErased: true,
+                utcDateChanged, changeId: `erased${attributeId}`
+            })
+        };
+    }
+
+    function recordsOn(noteId: string) {
+        return getSql().getColumn<string>(/*sql*/`SELECT value FROM attributes
+            WHERE noteId = ? AND name = 'reminder:activated' AND isDeleted = 0`, [ noteId ]);
+    }
+
+    it("records the erasure of an opt-out that it held, unless the note is deleted or gone", () => {
+        const [ kept, deleted, gone ] = [ 1, 2, 3 ].map(() => createOptOut());
+        cls.init(() => {
+            getSql().execute("UPDATE notes SET isDeleted = 1 WHERE noteId = ?", [ deleted.noteId ]);
+            getSql().execute("DELETE FROM notes WHERE noteId = ?", [ gone.noteId ]);
+        });
+
+        apply([ kept, deleted, gone ].map(({ attributeId }) => erasureOf(attributeId, FUTURE)));
+
+        expect([ kept, deleted, gone ].map(({ noteId }) => recordsOn(noteId)))
+            .toEqual([ [ `longhand ${FUTURE.replace(" ", "T")}` ], [], [] ]);
+    });
+
+    it.each([
+        [ "local", "" ], [ "local", "unreadable" ], [ "incoming", "" ]
+    ])("dates a winner at now when the %s date is %j", (side, oddDate) => {
+        const noteId = createNote("unreadable-date");
+        const answered = "2026-12-13T07:00:00.000Z";
+        const stateValue = (kind: string, at: string) => `k3Jd82LmQp0x 2026-12-14 ${kind} `
+            + `${answered} ${kind === "snoozed" ? "2026-12-13T09:20:00Z " : ""}${at}`;
+        const snoozed = parseReminderState(stateValue("snoozed", "2026-12-13T07:20:00.000Z"));
+        if (!snoozed) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(NOW - 60 * 60 * 1000);
+        cls.init(() => writeState(noteId, snoozed));
+        const stateId = getStateAttributeId(noteId, snoozed.key);
+        if (side === "local") {
+            cls.init(() => getSql().execute(/*sql*/`UPDATE entity_changes SET utcDateChanged = ?
+                WHERE entityName = 'attributes' AND entityId = ?`, [ oddDate, stateId ]));
+        }
+        vi.setSystemTime(NOW);
+
+        apply([ {
+            entityChange: buildEC({
+                entityName: "attributes", entityId: stateId,
+                utcDateChanged: side === "incoming" ? oddDate : PAST, changeId: `merge${stateId}`
+            }),
+            entity: {
+                attributeId: stateId, noteId, type: "label", name: "reminder:state",
+                value: stateValue("dismissed", "2026-12-13T07:25:00.000Z"), position: 0,
+                isInheritable: 0, isDeleted: 0, deleteId: null, utcDateModified: PAST
+            } as unknown as EntityRow
+        } ]);
+
+        const now = utcDate(NOW);
+        expect(getSql().getRow(/*sql*/`SELECT value, utcDateModified FROM attributes
+            WHERE attributeId = ?`, [ stateId ])).toEqual({
+            value: stateValue("dismissed", "2026-12-13T07:25:00.000Z"), utcDateModified: now
+        });
+        expect(localChange("attributes", stateId)).toMatchObject({
+            utcDateChanged: now, instanceId: getInstanceId()
+        });
+    });
+
+    function utcDate(ms: number) {
+        return new Date(ms).toISOString().replace("T", " ");
     }
 });
 

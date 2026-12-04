@@ -203,6 +203,16 @@ describe("attributes service", () => {
             expect(attributeService.completeAttributeNames([ "internalLink", "zzLink" ], "relation", "zzlink"))
                 .toEqual([ "zzLink" ]);
         });
+
+        it("leaves out the labels of the reminder service, found or built in", () => {
+            expect(attributeService.completeAttributeNames(
+                [ "reminder:state", "child:reminder:mark", "reminderNote" ], "label", "reminder"))
+                .toEqual([
+                    "reminder", "reminder:askForReschedule", "reminder:description",
+                    "reminder:notifyInAdvance", "reminder:snooze", "reminder:trackOngoingProgress",
+                    "reminderNote"
+                ]);
+        });
     });
 
     describe("getAttributeNames (real DB + built-ins)", () => {

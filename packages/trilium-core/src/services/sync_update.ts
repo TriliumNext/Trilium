@@ -23,6 +23,7 @@ import {
     getDefaultOptionSyncedFlag,
     isDeviceOption as isDeviceOptionName
 } from "./options_init.js";
+import reminderHooks, { type StoredAttributeRow } from "./reminders/hooks.js";
 import { getSql } from "./sql/index.js";
 import ws from "./ws.js";
 import { default as eventService } from "./events.js";
@@ -192,8 +193,21 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
         return false;
     }
 
+    const localAttribute = remoteEC.entityName === "attributes"
+        ? getSql().getRowOrNull<StoredAttributeRow>(
+            "SELECT * FROM attributes WHERE attributeId = ?", [ remoteEC.entityId ])
+        : null;
+    const merge = localEC && localAttribute && remoteEntityRow && !remoteEC.isErased
+        ? mergeServiceLabels(localEC, incomingEC, localAttribute,
+            remoteEntityRow as StoredAttributeRow, now)
+        : null;
+    if (localEC && localAttribute && merge?.winner === "local") {
+        keepLocalWinner(localEC, localAttribute, merge.date);
+        return false;
+    }
+
     const localECIsOlderOrSameAsRemote = !!localEC
-        && isIncomingChangeTaken(localEC, incomingEC, now);
+        && (!!merge || isIncomingChangeTaken(localEC, incomingEC, now));
 
     if (!localEC || localECIsOlderOrSameAsRemote) {
         if (remoteEC.isErased) {
@@ -204,6 +218,7 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 eraseEntity(remoteEC);
                 updateContext.erased++;
             }
+            recordSyncedRemoval(localAttribute, null, incomingEC.utcDateChanged);
         } else {
             if (!remoteEntityRow) {
                 throw new Error(`Empty entity row for: ${JSON.stringify(remoteEC)}`);
@@ -226,14 +241,29 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
             if (remoteEC.entityName === "options") {
                 (remoteEntityRow as { isSynced: number }).isSynced = 1;
             }
+            if (merge?.date) {
+                (remoteEntityRow as StoredAttributeRow).utcDateModified = merge.date;
+            }
 
             getSql().replace(remoteEC.entityName, remoteEntityRow);
 
             updateContext.updated[remoteEC.entityName] = updateContext.updated[remoteEC.entityName] || [];
             updateContext.updated[remoteEC.entityName].push(remoteEC.entityId);
+
+            if (remoteEC.entityName === "attributes") {
+                recordSyncedRemoval(localAttribute, remoteEntityRow as StoredAttributeRow,
+                    incomingEC.utcDateChanged);
+            }
         }
 
-        entityChangesService.putEntityChangeWithInstanceId(remoteEC, instanceId);
+        if (merge?.date) {
+            // A winner saved again after the loser is a change of this instance, for a push.
+            entityChangesService.putEntityChange({
+                ...remoteEC, utcDateChanged: merge.date, changeId: null, instanceId: null
+            });
+        } else {
+            entityChangesService.putEntityChangeWithInstanceId(remoteEC, instanceId);
+        }
 
         return true;
     } else if ((localEC.hash !== remoteEC.hash || localEC.isErased !== remoteEC.isErased) && !localECIsOlderOrSameAsRemote) {
@@ -268,6 +298,109 @@ export function isIncomingChangeTaken(
 
 function clampDate(utcDateChanged: string | undefined, now: string) {
     return utcDateChanged && utcDateChanged > now ? now : utcDateChanged;
+}
+
+/**
+ * Merges two rows of a state label or of an activation record by their values (plan 3.4). The
+ * winner keeps its date when that is later than the loser's, as carried by their entity changes.
+ * Otherwise it is saved again one millisecond after the loser, or at `now` if that is later, so
+ * that an instance which compares dates alone takes it too. `null` leaves the rows to the date
+ * rule, as for every deletion.
+ */
+function mergeServiceLabels(
+    localEC: EntityChange,
+    incomingEC: EntityChange,
+    local: StoredAttributeRow,
+    incoming: StoredAttributeRow,
+    now: string
+): { winner: "local" | "incoming"; date: string | null } | null {
+    const winner = !local.isDeleted && !incoming.isDeleted
+        ? reminderHooks.mergeServiceLabel(local, incoming)
+        : null;
+    if (!winner) {
+        return null;
+    }
+
+    const [ winnerDate, loserDate ] = winner === "local"
+        ? [ localEC.utcDateChanged, incomingEC.utcDateChanged ]
+        : [ incomingEC.utcDateChanged, localEC.utcDateChanged ];
+    if (winnerDate && loserDate && winnerDate > loserDate) {
+        return { winner, date: null };
+    }
+    const afterLoser = loserDate ? addMillisecond(loserDate) : null;
+    return { winner, date: afterLoser && afterLoser > now ? afterLoser : now };
+}
+
+/** Keeps a local row that won a merge, and queues it again for the other instances. */
+function keepLocalWinner(localEC: EntityChange, local: StoredAttributeRow, date: string | null) {
+    if (!date) {
+        entityChangesService.putEntityChangeForOtherInstances(localEC);
+        return;
+    }
+
+    getSql().execute("UPDATE attributes SET utcDateModified = ? WHERE attributeId = ?",
+        [ date, local.attributeId ]);
+    entityChangesService.putEntityChange({
+        ...localEC, utcDateChanged: date, changeId: null, instanceId: null
+    });
+    eventService.emit(eventService.ENTITY_CHANGE_SYNCED, {
+        entityName: "attributes",
+        entityRow: { ...local, utcDateModified: date } as EntityRow
+    });
+}
+
+/**
+ * Records a removal that a synced change of an attribute makes (plan 3.5). A deletion that finds
+ * no local row is compared with the deleted row, which keeps its name and value.
+ *
+ * @param incoming the synced row, `null` for an erasure.
+ * @param removedAt the date of the entity change as carried, which a row carries too.
+ */
+function recordSyncedRemoval(
+    local: StoredAttributeRow | null,
+    incoming: StoredAttributeRow | null,
+    removedAt: string | undefined
+) {
+    const isDeletion = !incoming || !!incoming.isDeleted;
+    const deleteId = incoming?.isDeleted ? incoming.deleteId ?? null : null;
+    const before = local ?? (incoming?.isDeleted ? { ...incoming, isDeleted: 0 } : null);
+    if (!before?.noteId) {
+        return;
+    }
+    const noteId = before.noteId;
+
+    reminderHooks.recordRemoval({
+        before,
+        after: isDeletion ? null : incoming,
+        removedAt,
+        deleteId,
+        isOwnerGoingAway: isDeletion
+            ? () => isOwnerGoingAway(noteId, deleteId, !incoming)
+            : undefined
+    });
+}
+
+/**
+ * Whether the owner of a deleted or erased row goes away with it, which only the rows can tell
+ * here. The deleting instance deletes the last branch of a note before its attributes, under the
+ * same `deleteId`.
+ */
+function isOwnerGoingAway(noteId: string, deleteId: string | null, isErasure: boolean) {
+    const sql = getSql();
+    const note = sql.getRowOrNull<{ isDeleted: number }>(
+        "SELECT isDeleted FROM notes WHERE noteId = ?", [ noteId ]);
+    if (isErasure || note?.isDeleted) {
+        return !note || !!note.isDeleted;
+    }
+    return !!deleteId
+        && !!sql.getValue(/*sql*/`SELECT 1 FROM branches
+            WHERE noteId = ? AND isDeleted = 1 AND deleteId = ?`, [ noteId, deleteId ])
+        && !sql.getValue("SELECT 1 FROM branches WHERE noteId = ? AND isDeleted = 0", [ noteId ]);
+}
+
+function addMillisecond(utcDate: string) {
+    const ms = Date.parse(utcDate.replace(" ", "T"));
+    return Number.isNaN(ms) ? null : dateUtils.utcDateTimeStr(new Date(ms + 1));
 }
 
 /** Entities whose erasure is final: it wins against every write, whatever the dates. */
