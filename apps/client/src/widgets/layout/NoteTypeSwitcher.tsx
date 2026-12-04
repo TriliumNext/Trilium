@@ -31,7 +31,8 @@ import { onWheelHorizontalScroll } from "../widget_utils";
 /** The note types offered as a pill of their own, each a single click away. */
 const PINNED_NOTE_TYPES: { type: NoteType, mime?: string }[] = [
     { type: "code", mime: MARKDOWN_NOTE_TYPE_MIME },
-    { type: "canvas" }
+    { type: "canvas" },
+    { type: "code", mime: HANDWRITING_MIME }
 ];
 
 export default function NoteTypeSwitcher({ note }: { note?: FNote | null }) {
