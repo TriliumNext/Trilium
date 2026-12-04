@@ -48,7 +48,7 @@ A note with handwriting or drawings on it is imported as a <a class="reference-l
 *   Pen strokes keep their color and width. Strokes of the marker, which Samsung Notes draws translucent, become highlighter strokes.
 *   Each stroke has an even width. Samsung Notes draws the fountain pen thicker or thinner depending on the direction of the stroke, which Trilium does not reproduce.
 *   Shapes that Samsung Notes straightens from a drawing are pen strokes, and are imported like the other strokes.
-*   The typed text becomes text boxes on the canvas, at the place Samsung Notes shows it, and keeps its formatting. Consecutive lines stay in one text box, so a list stays one list.
+*   The typed text becomes text boxes on the canvas, at the place Samsung Notes shows it, and keeps its formatting. Consecutive lines stay in one text box, so a list stays one list. Tables and images placed in the text stay in its text boxes.
 *   Text boxes keep their place on the page.
 *   Voice recordings become attachments of the note.
 *   The pages are joined into a single canvas without bounds.

@@ -125,6 +125,30 @@ describe("Samsung Notes handwriting import", () => {
         expect(texts[1].y).toBeCloseTo(1121.6 + 24 + (3692 - 2780) * 794 / 1968, 0);
     });
 
+    it("keeps the tables and images of the body in its text boxes", async () => {
+        const buffer = new Uint8Array(fs.readFileSync(path.join(samplesDir, "Samsung Notes handwriting table.sdocx")));
+        const taskContext = TaskContext.getInstance("samsung-notes-handwriting-table", "importNotes", {});
+        const note = await getContext().init(() => importFile(taskContext, {
+            originalname: "Formatting test_261204_192149.sdocx", mimetype: "application/octet-stream", buffer
+        }, becca.getNoteOrThrow("root"), {
+            safeImport: true, shrinkImages: false, textImportedAsText: true, codeImportedAsCode: true,
+            spreadsheetImportedAsSpreadsheet: true, drawingImportedAsHandwriting: true, explodeArchives: true,
+            replaceUnderscoresWithSpaces: true
+        }));
+        if (!note || Array.isArray(note)) {
+            throw new Error("the import created no note");
+        }
+
+        expect(note.mime).toBe(HANDWRITING_MIME);
+        const html = (JSON.parse(decodeUtf8(note.getContent())) as { objects: SavedObject[] }).objects
+            .flatMap(({ html }) => html ?? []).join("");
+        expect(html).toContain(`<figure class="table"><table><tbody><tr><td><p>1</p></td><td><p>2</p></td></tr>`
+            + `<tr><td><p>3</p></td><td><p>4</p></td></tr></tbody></table></figure>`);
+        const [ image ] = note.getAttachments();
+        expect(image?.role).toBe("image");
+        expect(html).toContain(`<img src="api/attachments/${image?.attachmentId}/image/`);
+    });
+
     it("adds a sheet without a PDF for the part of a page that none covers", () => {
         const note = { title: "", body: { text: "", spans: [], paragraphs: [] }, pageWidth: 1000, createdUsec: 0n, modifiedUsec: 0n };
         const page = {

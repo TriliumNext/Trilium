@@ -19,7 +19,7 @@ import {
 } from "@triliumnext/commons";
 
 import { sanitizeHtml } from "../../sanitizer.js";
-import { convertRichText } from "./converter.js";
+import { type ConvertOptions, convertRichText } from "./converter.js";
 import { DRAWING_OBJECT_TYPES, type RichText, type SamsungNote, type SamsungPage, type Stroke, TemplateType } from "./format.js";
 import { estimateParagraphTops } from "./layout.js";
 
@@ -64,9 +64,12 @@ export interface ConvertedHandwriting {
 
 /**
  * Converts the note. `pdfUrls` gives the URL of each PDF file saved as an attachment, by media ID;
- * a page of a PDF without one becomes an empty sheet.
+ * a page of a PDF without one becomes an empty sheet. `objectHtml` gives the HTML of an object
+ * placed in the text other than a table, as `convertRichText()` takes it.
  */
-export function convertHandwriting(note: SamsungNote, pages: SamsungPage[], pdfUrls = new Map<number, string>()): ConvertedHandwriting {
+export function convertHandwriting(
+    note: SamsungNote, pages: SamsungPage[], pdfUrls = new Map<number, string>(), objectHtml?: ConvertOptions["objectHtml"]
+): ConvertedHandwriting {
     const pageWidth = note.pageWidth ?? pages[0]?.width ?? REFERENCE_WIDTH;
     const placement = placePages(pages, pageWidth, pdfUrls);
     const handwriting: Required<Pick<ImportedHandwriting, "strokes" | "texts">> = { strokes: [], texts: [] };
@@ -81,7 +84,7 @@ export function convertHandwriting(note: SamsungNote, pages: SamsungPage[], pdfU
             }
         }
         for (const box of page.textBoxes) {
-            const html = sanitizeHtml(convertRichText(box.text));
+            const html = sanitizeHtml(convertRichText(box.text, { objectHtml }));
             if (html) {
                 const { x, y } = placement.toWorld(box.left, pageTop + box.top);
                 handwriting.texts.push({
@@ -99,7 +102,7 @@ export function convertHandwriting(note: SamsungNote, pages: SamsungPage[], pdfU
         }
         pageTop += page.height;
     }
-    handwriting.texts.unshift(...convertBody(note.body, pageWidth, placement));
+    handwriting.texts.unshift(...convertBody(note.body, pageWidth, placement, objectHtml));
     for (const [ index, text ] of handwriting.texts.entries()) {
         text.id = `t${index + 1}`;
     }
@@ -211,7 +214,7 @@ const MIN_BLANK_SHEET = 0.05;
  * Places each run of consecutive non-empty paragraphs of the body as a text box at the top of its
  * first paragraph, so that a list stays one list. The box spans the width of the body.
  */
-function convertBody(body: RichText, pageWidth: number, placement: Placement): SerializedTextBox[] {
+function convertBody(body: RichText, pageWidth: number, placement: Placement, objectHtml: ConvertOptions["objectHtml"]): SerializedTextBox[] {
     const margins = body.margins ?? DEFAULT_MARGINS;
     const tops = estimateParagraphTops(body, pageWidth);
     /** Page units per text unit. */
@@ -229,7 +232,7 @@ function convertBody(body: RichText, pageWidth: number, placement: Placement): S
         while (end < lines.length && lines[end].trim()) {
             end++;
         }
-        const html = sanitizeHtml(convertRichText(sliceParagraphs(body, start, end)));
+        const html = sanitizeHtml(convertRichText(sliceParagraphs(body, start, end), { objectHtml }));
         if (html) {
             const { x, y } = placement.toWorld(margins.left * textScale, margins.top * textScale + tops[start]);
             boxes.push({
@@ -246,7 +249,7 @@ function convertBody(body: RichText, pageWidth: number, placement: Placement): S
     return boxes;
 }
 
-/** The paragraphs `[start, end)` of `body`, with the offsets of their styles moved to match. */
+/** The paragraphs `[start, end)` of `body`, with the offsets of their styles and objects moved to match. */
 export function sliceParagraphs(body: RichText, start: number, end: number): RichText {
     const lines = body.text.split("\n");
     let from = 0;
@@ -255,9 +258,13 @@ export function sliceParagraphs(body: RichText, start: number, end: number): Ric
     }
     const text = lines.slice(start, end).join("\n");
     const to = from + text.length;
+    const objects = body.objects
+        ?.filter((object) => object.textIndex >= from && object.textIndex < to)
+        .map((object) => ({ ...object, textIndex: object.textIndex - from }));
 
     return {
         text,
+        ...(objects?.length && { objects }),
         spans: body.spans
             .filter((span) => span.end > from && span.start < to)
             .map((span) => ({ ...span, start: Math.max(span.start, from) - from, end: Math.min(span.end, to) - from })),

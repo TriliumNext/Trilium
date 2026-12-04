@@ -53,20 +53,21 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     });
     // The images, recordings and PDFs are attachments of the note, so its content follows them. A
     // handwriting note keeps its recordings as attachments and writes on its PDFs.
-    const objects = embeddedObjects(parsed.body).filter((object) => object.voice || (!isDrawing && object.image));
+    const objects = embeddedObjects(parsed.body).filter((object) => object.voice || object.image);
     const pdfIds = isDrawing ? [ ...new Set(pages.flatMap((page) => page.pdfPages.map((pdf) => pdf.mediaId))) ] : [];
     const memoIds = pages.flatMap((page) => page.memos.map((memo) => memo.mediaId));
     const media = await readMedia(source, [
         ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds, ...memoIds
     ], entries);
     await addMemoTextBoxes(pages, media);
+    const shrinkImages = !!taskContext.data?.shrinkImages;
     if (isDrawing) {
         for (const object of objects) {
             saveVoice(note, object, media);
         }
-        note.setContent(convertDrawingNote(parsed, pages, title, savePdfs(note, pdfIds, media, title)));
+        const imageHtml = (object: EmbeddedObject) => object.image ? saveObject(note, object, media, shrinkImages) : undefined;
+        note.setContent(convertDrawingNote(parsed, pages, title, savePdfs(note, pdfIds, media, title), imageHtml));
     } else {
-        const shrinkImages = !!taskContext.data?.shrinkImages;
         note.setContent(convertTextNote(parsed, pages, (object) => saveObject(note, object, media, shrinkImages)));
     }
     const color = noteColor(pages);
@@ -100,9 +101,15 @@ export function noteColor(pages: Pick<SamsungPage, "backgroundColor">[]): string
 /** The page color of a new note (`base_background_color_white` in the app), and plain white. */
 const DEFAULT_PAGE_COLORS = new Set([ 0xfcfcfc, 0xffffff ]);
 
-/** A note with a stroke, a shape or a line on a page becomes a handwriting note. */
-function convertDrawingNote(parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>): string {
-    const { content, skipped } = convertHandwriting(parsed, pages, pdfUrls);
+/**
+ * A note with a stroke, a shape or a line on a page becomes a handwriting note, whose text boxes
+ * hold the tables and images of its text.
+ */
+function convertDrawingNote(
+    parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>,
+    objectHtml: (object: EmbeddedObject) => string | undefined
+): string {
+    const { content, skipped } = convertHandwriting(parsed, pages, pdfUrls, objectHtml);
     const kinds = Object.entries(skipped).map(([ kind, count ]) => `${count} ${kind}`);
     if (kinds.length) {
         getLog().info(`Imported '${title}' from Samsung Notes without: ${kinds.join(", ")}`);
