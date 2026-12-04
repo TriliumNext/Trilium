@@ -1,6 +1,6 @@
 import { measureTextLines } from "../../../services/text_lines";
 import { isHtmlEmpty } from "../../../services/utils";
-import type { Bounds, InkTextBox } from "./ink_document";
+import { type Bounds, getTextBoxBounds, type InkTextBox } from "./ink_document";
 import type { TextBoxLayout } from "./ink_surface";
 
 /** A run of the text of a text box, as a canvas draws it: in one font, on one line. */
@@ -15,10 +15,16 @@ export interface TextRun {
     color?: string;
 }
 
-/** The text of a text box where the browser laid it out, and the rectangle of the box. */
+/**
+ * The text of a text box where the browser laid it out, upright, the rectangle around the box as
+ * it is turned, and the turn: `rotation` radians around `x, y`, its top left corner.
+ */
 export interface MeasuredTextBox {
     bounds: Bounds;
     runs: TextRun[];
+    x: number;
+    y: number;
+    rotation?: number;
 }
 
 /** What `TextBoxMeasurer` keeps of a box: its height and its runs, from its top left corner. */
@@ -59,8 +65,11 @@ export default class TextBoxMeasurer {
                 this.measurements.set(box.id, measurement);
             }
             measured.push({
-                bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + measurement.height },
-                runs: measurement.runs.map((run) => ({ ...run, x: box.x + run.x, y: box.y + run.y }))
+                bounds: getTextBoxBounds(box, measurement.height),
+                runs: measurement.runs.map((run) => ({ ...run, x: box.x + run.x, y: box.y + run.y })),
+                x: box.x,
+                y: box.y,
+                ...(box.rotation && { rotation: box.rotation })
             });
         }
 
@@ -95,16 +104,27 @@ export default class TextBoxMeasurer {
 
 /** Draws the text of `box` on `ctx`, which is in world units, with `autoColor` as the text color of the theme. */
 export function drawTextBox(ctx: CanvasRenderingContext2D, box: MeasuredTextBox, autoColor: string) {
+    if (box.rotation) {
+        ctx.save();
+        ctx.translate(box.x, box.y);
+        ctx.rotate(box.rotation);
+        ctx.translate(-box.x, -box.y);
+    }
     ctx.textBaseline = "middle";
     for (const run of box.runs) {
         ctx.font = run.font;
         ctx.fillStyle = run.color ?? autoColor;
         ctx.fillText(run.text, run.x, run.y);
     }
+    if (box.rotation) ctx.restore();
 }
 
 function readTextBox(element: HTMLElement, signature: string): Measurement | undefined {
+    // The lines are measured on the screen, so a turned box is measured upright.
+    const { transform } = element.style;
+    element.style.transform = "";
     const lines = measureTextLines(element, true);
+    element.style.transform = transform;
     if (!lines) return undefined;
 
     const autoColor = getComputedStyle(element).color;

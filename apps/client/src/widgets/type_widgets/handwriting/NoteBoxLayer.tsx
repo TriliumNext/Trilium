@@ -124,7 +124,7 @@ function NoteBox({ box, surface, isInteractive, isSelected, dragTransform }: Not
             data-box-id={box.id}
             style={{
                 left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px`,
-                ...getDragStyle(dragTransform, box.x, box.y)
+                ...getDragStyle(dragTransform, box)
             }}
             onPointerDown={(e) => {
                 if (isInteractive) surface.pressBox(e, box, false);

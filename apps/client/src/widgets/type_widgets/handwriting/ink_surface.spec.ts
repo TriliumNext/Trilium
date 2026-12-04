@@ -1159,6 +1159,31 @@ describe("ink surface input", () => {
             ]);
         });
 
+        it("rotates a text box around the middle of the selection, turning it around its top left corner", () => {
+            surface.destroy();
+            surface = new InkSurface(container, {
+                onChange, onGesture, onStateChange, loadImage, getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+            });
+            const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
+            surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ] });
+            surface.tool = "select";
+            surface.pressBox(new PointerEvent("pointerdown", { pointerId: 1, clientX: 150, clientY: 120, button: 0 }), text, false);
+            const handle = container.querySelector<HTMLElement>('[data-handle="rotate"]');
+            expect(handle?.hidden).toBe(false);
+
+            // A quarter turn around 150, 120, from below the middle to its left.
+            handle?.dispatchEvent(new PointerEvent("pointerdown", {
+                pointerId: 2, pointerType: "mouse", clientX: 150, clientY: 200, button: 0, buttons: 1, bubbles: true
+            }));
+            pointer("pointermove", "mouse", 2, 120, 70);
+            pointer("pointerup", "mouse", 2, 120, 70);
+            const saved = JSON.parse(surface.serialize());
+            expect(saved.version).toBe(3);
+            expect(saved.objects).toEqual([ { o: "text", id: "t", x: 170, y: 70, w: 100, r: 90, html: "<p>a</p>" } ]);
+            // The selection goes around the box as it is turned.
+            expect(box()?.style).toMatchObject({ left: "130px", top: "70px", width: "40px", height: "100px" });
+        });
+
         it("makes the edits of a text box one step to undo, and leaves none for a box left empty", () => {
             const typed = { id: "t", order: surface.takeOrder(), x: 0, y: 0, width: 100, html: "" };
             const canUndo = () => onStateChange.mock.lastCall?.[0].canUndo;

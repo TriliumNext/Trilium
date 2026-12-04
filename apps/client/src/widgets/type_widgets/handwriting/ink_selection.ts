@@ -4,8 +4,8 @@ import { h, render } from "preact";
 import { t } from "../../../services/i18n";
 import BoxBar, { type BoxBarAction } from "./BoxBar";
 import {
-    type Bounds, boundsIntersect, clampFontSize, createImage, createStroke, getPiecePoints, type InkImage,
-    type InkNoteBox, type InkTextBox, type Stroke, turnImagePoint
+    type Bounds, boundsIntersect, clampFontSize, createImage, createStroke, getPiecePoints, getTextBoxBounds,
+    type InkImage, type InkNoteBox, type InkTextBox, normalizeRotation, type Stroke, turnBoxPoint, turnImagePoint
 } from "./ink_document";
 import { getContext } from "./ink_live_stroke";
 
@@ -102,8 +102,8 @@ interface Drag {
  * bar above it, a handle at each corner and one below it, and the lasso that picks them. A drag
  * inside the box or of the bar moves the selection, a drag of a corner resizes it, keeping its
  * proportions, a drag of the handle below rotates it around its middle, and the buttons of the bar
- * duplicate and delete it. A selection that holds a box has no handle to rotate it, and a single
- * note box has no corners, as it is resized by a handle of its own.
+ * duplicate and delete it. A selection that holds a note box has no handle to rotate it, and a
+ * single note box has no corners, as it is resized by a handle of its own.
  *
  * While a drag moves the selection, the tiles leave its strokes and images out and a picture of
  * them follows the pointer, and `onDragTransform()` moves the boxes. `endDrag()` returns the
@@ -439,7 +439,7 @@ export default class SelectionLayer {
         const isSoleNote = !!soleNote && this.notes.size === 1 && !this.strokes.size && !this.images.size
             && !this.texts.size;
         this.box.classList.toggle("sole-note-box", isSoleNote);
-        this.rotateHandle.hidden = this.texts.size > 0 || this.notes.size > 0;
+        this.rotateHandle.hidden = this.notes.size > 0;
         this.renderBar(isSoleNote ? soleNote : undefined);
         this.updateBox();
         this.host.onSelectionChange();
@@ -556,11 +556,13 @@ export function isImageInLasso(image: InkImage, lasso: Lasso) {
     return isRectangleInLasso(image, lasso, (x, y) => turnImagePoint(image, x, y, 1));
 }
 
-/** Whether the lasso encloses at least `LASSO_COVERAGE` of a box whose bounds are `bounds`. */
-export function isBoxInLasso(bounds: Bounds, lasso: Lasso) {
-    if (!boundsIntersect(bounds, lasso.bounds)) return false;
-    const { minX, minY, maxX, maxY } = bounds;
-    return isRectangleInLasso({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, lasso);
+/**
+ * Whether the lasso encloses at least `LASSO_COVERAGE` of a box of `height`, turned around its
+ * top left corner by its rotation.
+ */
+export function isBoxInLasso(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number, lasso: Lasso) {
+    if (!boundsIntersect(getTextBoxBounds(box, height), lasso.bounds)) return false;
+    return isRectangleInLasso({ ...box, height }, lasso, (x, y) => turnBoxPoint(box, x, y, 1));
 }
 
 /**
@@ -675,18 +677,22 @@ export function transformImage(image: InkImage, transform: SelectionTransform): 
 }
 
 /**
- * Returns `box` moved and scaled by `transform`, with the same `id`. Its font is scaled from
- * its own size, or from `fontSize`, the size it is shown at, for a box without one.
+ * Returns `box` moved, scaled and rotated by `transform`, with the same `id`: its top left
+ * corner follows the transform and the box turns around it. Its font is scaled from its own size,
+ * or from `fontSize`, the size it is shown at, for a box without one.
  */
 export function transformTextBox(
     box: InkTextBox, transform: SelectionTransform, fontSize: number | undefined
 ): InkTextBox {
     const [ x, y ] = transformPoint(transform, box.x, box.y);
+    const { rotation: _, ...upright } = box;
+    const rotation = normalizeRotation((box.rotation ?? 0) + transform.rotation);
+    const turned = { ...upright, x, y, ...(rotation !== undefined && { rotation }) };
     const { scale } = transform;
-    if (scale === 1) return { ...box, x, y };
+    if (scale === 1) return turned;
     const shownSize = box.fontSize ?? fontSize;
     return {
-        ...box, x, y, width: box.width * scale,
+        ...turned, width: box.width * scale,
         ...(shownSize !== undefined && { fontSize: clampFontSize(Math.round(shownSize * scale * 100) / 100) })
     };
 }
@@ -699,12 +705,16 @@ export function transformNoteBox(box: InkNoteBox, transform: SelectionTransform)
 
 /**
  * Returns the CSS `transform` that shows a box whose top left corner is at `x, y`, in world
- * units, changed by `transform`, around that corner.
+ * units, turned by `rotation` around that corner, and changed by `transform` if any.
  */
-export function getBoxTransformCss(transform: SelectionTransform, x: number, y: number) {
+export function getBoxTransformCss(
+    transform: SelectionTransform | undefined, x: number, y: number, rotation: number | undefined
+) {
+    const turn = rotation ? `rotate(${rotation * 180 / Math.PI}deg)` : "";
+    if (!transform) return turn;
     const [ movedX, movedY ] = transformPoint(transform, x, y);
     const degrees = transform.rotation * 180 / Math.PI;
-    return `translate(${movedX - x}px, ${movedY - y}px) rotate(${degrees}deg) scale(${transform.scale})`;
+    return `translate(${movedX - x}px, ${movedY - y}px) rotate(${degrees}deg) scale(${transform.scale}) ${turn}`.trim();
 }
 
 /** Returns the bounds of `bounds` changed by `transform`, around all four of its corners. */

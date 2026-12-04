@@ -1,7 +1,7 @@
 import type { SerializedStroke } from "@triliumnext/commons";
 import {
     decodePoints, encodePoints, HANDWRITING_BASE_VERSION, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP,
-    PAGE_HEIGHT, PAGE_WIDTH, ROTATED_IMAGE_VERSION
+    PAGE_HEIGHT, PAGE_WIDTH, ROTATED_OBJECT_VERSION
 } from "@triliumnext/commons/src/lib/handwriting.js";
 import { getStroke, getStrokeOutlinePoints, type StrokePoint } from "perfect-freehand";
 
@@ -160,6 +160,11 @@ export interface InkTextBox extends InkObject {
     width: number;
     /** The font size in world units, or `undefined` for the font size of text notes. */
     fontSize?: number;
+    /**
+     * The rotation around the top left corner, in radians, clockwise on the screen, from -π to π,
+     * or `undefined` for a box upright. The corner keeps its place as the text changes the height.
+     */
+    rotation?: number;
 }
 
 /** A box on the paper that shows another note, as the note is rendered where it is included. */
@@ -242,7 +247,7 @@ const DOCUMENT_FIELDS = new Set<string>([
 ] satisfies (keyof SerializedDocument)[]);
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
 const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r" ]);
-const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "html" ]);
+const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "r", "html" ]);
 const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h" ]);
 
 /**
@@ -277,8 +282,7 @@ export function createImage(
     props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height"> & Pick<InkImage, "rotation">
 ): InkImage {
     const { rotation: givenRotation, ...rest } = props;
-    const turn = givenRotation ? Math.atan2(Math.sin(givenRotation), Math.cos(givenRotation)) : 0;
-    const rotation = Math.abs(turn) < 1e-9 ? undefined : turn;
+    const rotation = normalizeRotation(givenRotation);
     const { x, y, width, height } = props;
     const shape = { x, y, width, height, rotation };
     const corners = [ [ x, y ], [ x + width, y ], [ x, y + height ], [ x + width, y + height ] ]
@@ -293,6 +297,41 @@ export function createImage(
             maxX: Math.max(...corners.map(([ cornerX ]) => cornerX)),
             maxY: Math.max(...corners.map(([ , cornerY ]) => cornerY))
         }
+    };
+}
+
+/** Returns `rotation`, in radians, from -π to π, or `undefined` for none. */
+export function normalizeRotation(rotation: number | undefined) {
+    const turn = rotation ? Math.atan2(Math.sin(rotation), Math.cos(rotation)) : 0;
+    return Math.abs(turn) < 1e-9 ? undefined : turn;
+}
+
+/**
+ * Returns the point `x, y` of a text box turned around its top left corner by its rotation, or
+ * with `direction` -1, turned back.
+ */
+export function turnBoxPoint(
+    { x, y, rotation }: Pick<InkTextBox, "x" | "y" | "rotation">,
+    pointX: number, pointY: number, direction: 1 | -1
+): [ number, number ] {
+    if (!rotation) return [ pointX, pointY ];
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation) * direction;
+    const offsetX = pointX - x;
+    const offsetY = pointY - y;
+    return [ x + offsetX * cos - offsetY * sin, y + offsetX * sin + offsetY * cos ];
+}
+
+/** The bounds of a text box of `height`, around its corners as it is turned. */
+export function getTextBoxBounds(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number): Bounds {
+    const { x, y, width } = box;
+    const corners = [ [ x, y ], [ x + width, y ], [ x, y + height ], [ x + width, y + height ] ]
+        .map(([ cornerX, cornerY ]) => turnBoxPoint(box, cornerX, cornerY, 1));
+    return {
+        minX: Math.min(...corners.map(([ cornerX ]) => cornerX)),
+        minY: Math.min(...corners.map(([ , cornerY ]) => cornerY)),
+        maxX: Math.max(...corners.map(([ cornerX ]) => cornerX)),
+        maxY: Math.max(...corners.map(([ , cornerY ]) => cornerY))
     };
 }
 
@@ -365,13 +404,14 @@ export function serializeInkDocument({
     for (const stroke of strokes) {
         objects.push({ order: stroke.order, json: serializeStroke(stroke) });
     }
-    let hasRotatedImage = false;
+    let hasRotation = false;
     for (const image of images) {
         objects.push({ order: image.order, json: serializeImage(image) });
-        if (image.rotation) hasRotatedImage = true;
+        if (image.rotation) hasRotation = true;
     }
     for (const text of texts) {
         objects.push({ order: text.order, json: serializeTextBox(text) });
+        if (text.rotation) hasRotation = true;
     }
     for (const note of notes) {
         objects.push({ order: note.order, json: serializeNoteBox(note) });
@@ -380,7 +420,7 @@ export function serializeInkDocument({
 
     const pdfs = getPdfUrls(sheets);
     const fields: Record<string, unknown> = {
-        version: hasRotatedImage ? ROTATED_IMAGE_VERSION : HANDWRITING_BASE_VERSION,
+        version: hasRotation ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION,
         paper,
         ...(lightPaper && { lightPaper }),
         layout,
@@ -423,7 +463,7 @@ export function serializeStroke(stroke: Stroke): string {
 }
 
 function serializeImage({ id, at, url, x, y, width, height, rotation, extra }: InkImage) {
-    const degrees = rotation ? round(rotation * 180 / Math.PI, 100) : 0;
+    const degrees = toDegrees(rotation);
     return JSON.stringify({
         o: "image", id, ...(at !== undefined && { at }), url,
         x: round(x, 10), y: round(y, 10), w: round(width, 10), h: round(height, 10),
@@ -432,13 +472,20 @@ function serializeImage({ id, at, url, x, y, width, height, rotation, extra }: I
     });
 }
 
-function serializeTextBox({ id, at, x, y, width, fontSize, html, extra }: InkTextBox) {
+function serializeTextBox({ id, at, x, y, width, fontSize, rotation, html, extra }: InkTextBox) {
+    const degrees = toDegrees(rotation);
     return JSON.stringify({
         o: "text", id, ...(at !== undefined && { at }),
         x: round(x, 10), y: round(y, 10), w: round(width, 10),
-        ...(fontSize !== undefined && { s: round(fontSize, 10) }), html,
+        ...(fontSize !== undefined && { s: round(fontSize, 10) }),
+        ...(degrees && { r: degrees }), html,
         ...extra
     });
+}
+
+/** A saved rotation: `rotation` in degrees, to two decimals, or 0 for none. */
+function toDegrees(rotation: number | undefined) {
+    return rotation ? round(rotation * 180 / Math.PI, 100) : 0;
 }
 
 function serializeNoteBox({ id, at, noteId, x, y, width, height, extra }: InkNoteBox) {
@@ -600,11 +647,16 @@ function parseStroke({ t, c, w, s, k, g, p }: Record<string, unknown>) {
     };
 }
 
-function parseTextBox({ x, y, w, s, html }: Record<string, unknown>) {
+function parseTextBox({ x, y, w, s, r, html }: Record<string, unknown>) {
     if (typeof html !== "string") return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || w <= 0) return undefined;
     const fontSize = isFiniteNumber(s) && s > 0 ? clampFontSize(s) : undefined;
-    return { x, y, width: w, html, ...(fontSize !== undefined && { fontSize }) };
+    const rotation = isFiniteNumber(r) ? normalizeRotation(r * Math.PI / 180) : undefined;
+    return {
+        x, y, width: w, html,
+        ...(fontSize !== undefined && { fontSize }),
+        ...(rotation !== undefined && { rotation })
+    };
 }
 
 function parseNoteBox({ noteId, x, y, w, h }: Record<string, unknown>) {

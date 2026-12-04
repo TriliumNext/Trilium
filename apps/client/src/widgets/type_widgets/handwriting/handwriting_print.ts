@@ -5,7 +5,7 @@ import { adaptInkColor, TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/ha
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, getStrokeSvgPath, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
+    AUTO_COLOR, type Bounds, getStrokeSvgPath, getTextBoxBounds, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
     type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource
 } from "./ink_document";
 import type { Picture } from "./ink_images";
@@ -269,8 +269,10 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
     await import("@triliumnext/ckeditor5/src/theme/ck-content.css");
 
     const placed = shown.map((box) => {
+        const degrees = box.rotation ? Math.round(box.rotation * 180 / Math.PI * 100) / 100 : 0;
         const object = createSvgElement("foreignObject", {
-            x: box.x, y: box.y, width: box.width, height: UNMEASURED_HEIGHT
+            x: box.x, y: box.y, width: box.width, height: UNMEASURED_HEIGHT,
+            ...(degrees && { transform: `rotate(${degrees} ${box.x} ${box.y})` })
         });
         const element = document.createElement("div");
         element.className = box.fontSize !== undefined ? "handwriting-print-text-box sized" : "handwriting-print-text-box";
@@ -296,7 +298,7 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
     return placed.map(({ box, object, element }) => {
         const height = Math.max(element.offsetHeight, 2 * TEXT_BOX_PADDING.y);
         object.setAttribute("height", String(height));
-        return { bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + height }, element: object };
+        return { bounds: getTextBoxBounds(box, height), element: object };
     });
 }
 

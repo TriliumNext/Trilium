@@ -3,7 +3,7 @@ import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/c
 import { isIOS } from "../../../services/utils";
 import {
     AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId, createStroke,
-    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, HIGHLIGHTER_ALPHA, type InkDocument,
+    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, getTextBoxBounds, HIGHLIGHTER_ALPHA, type InkDocument,
     type InkImage, type InkLayout, type InkNoteBox, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
     serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
@@ -370,9 +370,8 @@ export default class InkSurface {
             },
             getBackground: () => this.pdf.getFirstPage(),
             isLightPaper: () => this.lightPaper,
-            // The height of a box is not known before it is measured, so one above `within` counts.
             getTexts: (within) => this.options.measureTexts?.(within
-                ? this.texts.filter(({ x, y, width }) => y <= within.maxY && x <= within.maxX && x + width >= within.minX)
+                ? this.texts.filter((box) => boundsIntersect(getUnmeasuredBounds(box), within))
                 : this.texts) ?? []
         });
 
@@ -751,7 +750,7 @@ export default class InkSurface {
         const strokes = this.index.query(lasso.bounds)
             .filter((stroke) => isStrokeInLasso(stroke, lasso));
         const images = this.images.getAll().filter((image) => isImageInLasso(image, lasso));
-        const boxes = [ ...this.texts, ...this.notes ].filter((box) => isBoxInLasso(this.getBoxBounds(box), lasso));
+        const boxes = [ ...this.texts, ...this.notes ].filter((box) => isBoxInLasso(box, this.getBoxHeight(box), lasso));
         if (add) this.selection.add([ ...strokes, ...images, ...boxes ]);
         else this.selection.set([ ...strokes, ...images, ...boxes ]);
     }
@@ -1719,10 +1718,7 @@ export default class InkSurface {
 
     private replaceBoxes(removed: InkBox[], added: InkBox[]) {
         for (const box of [ ...removed, ...added ]) {
-            // A box is as tall as its text, which the surface does not know.
-            if (isTextBox(box)) {
-                this.thumbnail.markChanged({ bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: Infinity } });
-            }
+            if (isTextBox(box)) this.thumbnail.markChanged({ bounds: getUnmeasuredBounds(box) });
         }
         const kept = (box: InkBox) => !removed.includes(box);
         const byOrder = (a: InkBox, b: InkBox) => a.order - b.order;
@@ -1731,10 +1727,13 @@ export default class InkSurface {
         this.options.onBoxesChange?.();
     }
 
-    /** The bounds of `box`, a text box as tall as it is laid out. */
+    /** The bounds of `box`, a text box as tall as it is laid out and as it is turned. */
     private getBoxBounds(box: InkBox): Bounds {
-        const height = isTextBox(box) ? this.options.getTextBoxLayout?.(box)?.height ?? 0 : box.height;
-        return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + height };
+        return getTextBoxBounds(isTextBox(box) ? box : { ...box, rotation: undefined }, this.getBoxHeight(box));
+    }
+
+    private getBoxHeight(box: InkBox) {
+        return isTextBox(box) ? this.options.getTextBoxLayout?.(box)?.height ?? 0 : box.height;
     }
 
     //#endregion
@@ -1908,6 +1907,15 @@ function reverse(entry: HistoryEntry): HistoryEntry {
         addedBoxes: entry.removedBoxes,
         removedBoxes: entry.addedBoxes
     };
+}
+
+/**
+ * The bounds that a text box can reach before it is measured, as its height is not known: below
+ * its top edge, or anywhere for a box that is turned.
+ */
+function getUnmeasuredBounds({ x, y, width, rotation }: InkTextBox): Bounds {
+    if (rotation) return { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };
+    return { minX: x, minY: y, maxX: x + width, maxY: Infinity };
 }
 
 /** A key of `box` that tells a text box from a note box of the same ID. */

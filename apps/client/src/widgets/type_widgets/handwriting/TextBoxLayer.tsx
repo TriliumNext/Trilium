@@ -192,9 +192,12 @@ export function showLayerView(layer: HTMLElement | null, { x, y, zoom }: InkView
     if (layer) layer.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
 }
 
-/** Returns the style that shows a box whose top left corner is at `x, y` changed by `transform`. */
-export function getDragStyle(transform: SelectionTransform | undefined, x: number, y: number) {
-    return transform ? { transform: getBoxTransformCss(transform, x, y) } : {};
+/** Returns the style that turns `box` by its rotation, and changes it by `transform` while it is dragged. */
+export function getDragStyle(
+    transform: SelectionTransform | undefined, { x, y, rotation }: { x: number, y: number, rotation?: number }
+) {
+    const css = getBoxTransformCss(transform, x, y, rotation);
+    return css ? { transform: css } : {};
 }
 
 /** Whether `target` is in a toolbar or a panel of the text editor, which float outside the box. */
@@ -226,7 +229,10 @@ function TextBox({
     const [ isEditorReady, setEditorReady ] = useState(false);
     const startResize = useDrag(
         getZoom,
-        (dx, _dy, start) => onChange({ width: Math.max(MIN_TEXT_BOX_WIDTH, start.width + dx) }),
+        // The width grows along the box as it is turned.
+        (dx, dy, start) => onChange({
+            width: Math.max(MIN_TEXT_BOX_WIDTH, start.width + dx * Math.cos(start.rotation ?? 0) + dy * Math.sin(start.rotation ?? 0))
+        }),
         () => onEditEnd(false)
     );
     const htmlRef = useRef(box.html);
@@ -256,7 +262,7 @@ function TextBox({
             style={{
                 left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`,
                 ...(box.fontSize !== undefined && { fontSize: `${box.fontSize}px` }),
-                ...getDragStyle(dragTransform, box.x, box.y)
+                ...getDragStyle(dragTransform, box)
             }}
             onPointerDown={(e) => {
                 if (isEditing || !isInteractive) return;

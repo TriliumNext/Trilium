@@ -154,5 +154,19 @@ describe("TextBoxLayer", () => {
         renderLayer({ noteId: "a", boxes: [ box ], drag: { ids: new Set([ "b" ]), transform } });
         expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform)
             .toBe("translate(15px, 20px) rotate(0deg) scale(2)");
+
+        // A turned box is shown turned, also while dragged, and its width follows a drag along it.
+        const turned = { ...box, rotation: Math.PI / 2 };
+        renderLayer({ noteId: "a", boxes: [ turned ], selectedBoxId: "b" });
+        expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform).toBe("rotate(90deg)");
+        const turnedHandle = host.querySelector<HTMLElement>(".handwriting-text-box-resize");
+        if (turnedHandle) turnedHandle.setPointerCapture = () => {};
+        dispatch(turnedHandle, "pointerdown", { clientX: 0, clientY: 0 });
+        dispatch(turnedHandle, "pointermove", { clientX: 200, clientY: 60 });
+        expect(inkSurface.editTextBox).toHaveBeenLastCalledWith("b", { width: 130 });
+        dispatch(turnedHandle, "pointerup");
+        renderLayer({ noteId: "a", boxes: [ turned ], drag: { ids: new Set([ "b" ]), transform } });
+        expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform)
+            .toBe("translate(15px, 20px) rotate(0deg) scale(2) rotate(90deg)");
     });
 });

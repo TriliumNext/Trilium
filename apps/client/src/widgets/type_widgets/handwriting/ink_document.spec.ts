@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
     getStrokeSvgPath,
-    hasObjects, type InkDocument, isPointInImage,
+    getTextBoxBounds, hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimLiftOff, trimPrediction
 } from "./ink_document";
@@ -194,6 +194,23 @@ describe("ink document", () => {
         expect(read("90")).not.toHaveProperty("rotation");
         expect(read("90")).not.toHaveProperty("extra");
         expect(read(0)?.rotation).toBeUndefined();
+    });
+
+    it("saves the rotation of a text box around its top left corner, as version 3", () => {
+        const upright = { id: "u", order: 0, x: 0, y: 0, width: 100, html: "<p>a</p>" };
+        const turned = { id: "t", order: 1, x: 200, y: 0, width: 100, rotation: -Math.PI / 4, html: "<p>b</p>" };
+        expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], texts: [ upright ] })).version).toBe(2);
+        const saved = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], texts: [ upright, turned ] }));
+        expect(saved.version).toBe(3);
+        expect(saved.objects[1]).toEqual({ o: "text", id: "t", x: 200, y: 0, w: 100, r: -45, html: "<p>b</p>" });
+        const [ first, second ] = parseInkDocument(JSON.stringify(saved)).texts ?? [];
+        expect(first).not.toHaveProperty("rotation");
+        expect(second.rotation).toBeCloseTo(-Math.PI / 4);
+        expect(second.extra).toBeUndefined();
+
+        // The bounds go around the corners turned around the top left one, here a quarter turn.
+        const { minX, minY, maxX, maxY } = getTextBoxBounds({ x: 200, y: 0, width: 100, rotation: Math.PI / 2 }, 40);
+        expect([ minX, minY, maxX, maxY ].map(Math.round)).toEqual([ 160, 0, 200, 100 ]);
     });
 
     it("saves the page of a PDF that lies on each sheet, and reads back only the note's attachments", () => {

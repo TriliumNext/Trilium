@@ -8,8 +8,8 @@
 export const HANDWRITING_FORMAT_VERSION = 3;
 /** The version of a note that holds nothing that a later version added. */
 export const HANDWRITING_BASE_VERSION = 2;
-/** The version of a note with a rotated image, which builds before it draw upright. */
-export const ROTATED_IMAGE_VERSION = 3;
+/** The version of a note with a rotated image or text box, which builds before it draw upright. */
+export const ROTATED_OBJECT_VERSION = 3;
 
 /**
  * What every object in the `objects` of a saved handwriting note holds. The objects are in

@@ -58,6 +58,18 @@ describe("renderHandwritingPrint", () => {
         expect(images.map((image) => image.getAttribute("transform"))).toEqual([ null, "rotate(90 275 50)" ]);
     });
 
+    it("turns a rotated text box around its top left corner", async () => {
+        await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            texts: [
+                { id: "upright", order: 0, x: 0, y: 0, width: 100, html: "<p>a</p>" },
+                { id: "turned", order: 1, x: 200, y: 50, width: 100, rotation: Math.PI / 2, html: "<p>b</p>" }
+            ]
+        }));
+        const texts = [ ...container.querySelectorAll("svg.handwriting-print foreignObject") ];
+        expect(texts.map((text) => text.getAttribute("transform"))).toEqual([ null, "rotate(90 200 50)" ]);
+    });
+
     it("draws a canvas without bounds as one page of its content", async () => {
         const content = serializeInkDocument({
             paper: "grid",

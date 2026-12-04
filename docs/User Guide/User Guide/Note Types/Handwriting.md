@@ -95,7 +95,7 @@ A box with handles at its corners, a handle below it and a bar above it surround
 
 *   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke, an image or a text box that is not selected yet can be pressed and dragged at once. A box showing another note moves only by the bar, as dragging inside it scrolls its content.
 *   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it, and the text of a text box larger or smaller.
-*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images turn with the ink. A selection that holds a text box or a box showing another note has no handle to rotate it.
+*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images and text boxes turn with the ink; a text box turns around its top left corner, so it keeps its place as its text grows. A selection that holds a box showing another note has no handle to rotate it.
 *   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
 *   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
 *   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from, and text boxes and boxes showing another note into any handwriting note.
@@ -292,7 +292,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   Images cannot be cropped, and always lie under the ink.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
 *   The pages of a PDF cannot be reordered, removed or rotated. A note printed or exported as a PDF holds them as pictures (see _Printing_ above).
-*   Text boxes always lie over the ink, and they cannot be rotated.
+*   Text boxes always lie over the ink.
 *   A box showing another note lies under all the ink, also the ink written before the box was added. It cannot be rotated, and it is left out of the picture of the note (see _Previews_ above).
 *   Other kinds of content, such as shapes that stay editable, cannot be added. For those, use a <a class="reference-link" href="Canvas.md">Canvas</a> note.
 
