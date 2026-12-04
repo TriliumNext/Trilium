@@ -182,7 +182,17 @@
     "headings": "Başlıklar",
     "title_from_heading": "Eğer ayarlanmamışsa her zaman başlığın metnini yansıtır",
     "retrieving_from_page": "Web sayfasından alınıyor..",
-    "title_from_attachment": "Eğer ayarlanmamışsa her zaman ekin başlığını yansıtır"
+    "title_from_attachment": "Eğer ayarlanmamışsa her zaman ekin başlığını yansıtır",
+    "button_fix_link": "linki düzelt",
+    "web_link": "Web sayfası",
+    "url": "Adres (URL)",
+    "display_as": "Şu şekilde göster",
+    "display_plain": "Metin",
+    "display_inline": "İkon & Metin",
+    "display_card": "Kart",
+    "display_embed": "Gömme",
+    "invalid_url": "Bu geçerli bir URL değil.",
+    "script_link_not_allowed": "{{scheme}} ile başlayan bağlantılar kod çalıştırabilir, dolayısıyla bunlara izin verilmez."
   },
   "bulk_actions": {
     "bulk_actions": "Toplu eylemler",
