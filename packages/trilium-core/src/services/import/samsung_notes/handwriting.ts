@@ -10,6 +10,7 @@
  * A note written on PDF files becomes a column of sheets instead, one per PDF page, scaled so that a
  * page as wide as the note is `PAGE_WIDTH` across, as a PDF opened in Trilium is. Each point lands
  * on the sheet it falls on, the sheets being apart and centered where the Samsung pages are not.
+ * Such a note stays light in a dark theme, as Samsung Notes shows a PDF.
  */
 
 import {
@@ -92,7 +93,11 @@ export function convertHandwriting(note: SamsungNote, pages: SamsungPage[], pdfU
     }
 
     return {
-        content: serializeImportedHandwriting({ paper: "blank", ...handwriting, ...(placement.sheets && { sheets: placement.sheets }) }),
+        content: serializeImportedHandwriting({
+            paper: "blank",
+            ...handwriting,
+            ...(placement.sheets && { sheets: placement.sheets, lightPaper: true })
+        }),
         skipped
     };
 }
