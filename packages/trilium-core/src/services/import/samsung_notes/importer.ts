@@ -39,6 +39,15 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     const pages = readPages(entries);
     const title = parsed.title.trim() || titleFromFileName(fileName);
     const isDrawing = isHandwritingNote(pages);
+    // The media and the sticky memos are read before the note is created, so that a file that
+    // cannot be read leaves no note behind.
+    const objects = embeddedObjects(parsed.body).filter((object) => object.voice || object.image);
+    const pdfIds = isDrawing ? [ ...new Set(pages.flatMap((page) => page.pdfPages.map((pdf) => pdf.mediaId))) ] : [];
+    const memoIds = pages.flatMap((page) => page.memos.map((memo) => memo.mediaId));
+    const media = await readMedia(source, [
+        ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds, ...memoIds
+    ], entries);
+    await addMemoTextBoxes(pages, media);
 
     // The protected-session branch requires importing into a protected note with an active
     // protected session, which the import specs don't exercise.
@@ -53,13 +62,6 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     });
     // The images, recordings and PDFs are attachments of the note, so its content follows them. A
     // handwriting note keeps its recordings as attachments and writes on its PDFs.
-    const objects = embeddedObjects(parsed.body).filter((object) => object.voice || object.image);
-    const pdfIds = isDrawing ? [ ...new Set(pages.flatMap((page) => page.pdfPages.map((pdf) => pdf.mediaId))) ] : [];
-    const memoIds = pages.flatMap((page) => page.memos.map((memo) => memo.mediaId));
-    const media = await readMedia(source, [
-        ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds, ...memoIds
-    ], entries);
-    await addMemoTextBoxes(pages, media);
     const shrinkImages = !!taskContext.data?.shrinkImages;
     if (isDrawing) {
         for (const object of objects) {

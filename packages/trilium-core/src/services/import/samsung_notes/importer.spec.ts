@@ -161,6 +161,17 @@ describe("Samsung Notes importer", () => {
         expect(orderPageIds([ "b", "a" ])).toEqual([ "a", "b" ]);
     });
 
+    it("creates no note for a file whose media table cannot be read", async () => {
+        const entries = Object.fromEntries(await readZipEntries(path.join(samplesDir, "Samsung Notes table.sdocx")));
+        const root = becca.getNoteOrThrow("root");
+        const before = root.getChildNotes().length;
+
+        await expect(importBytes("Truncated media.sdocx", await createZip({
+            ...entries, "media/mediaInfo.dat": (entries["media/mediaInfo.dat"] ?? new Uint8Array()).subarray(0, 10)
+        }))).rejects.toThrow(/past the end/);
+        expect(root.getChildNotes().length).toBe(before);
+    });
+
     it("colors a note after its first page with a background, but not after the default page", () => {
         expect(noteColor([ {}, { backgroundColor: 0xff6491af }, { backgroundColor: 0xff000000 } ])).toBe("#6491af");
         expect(noteColor([ { backgroundColor: 0xffffffff } ])).toBeUndefined();
