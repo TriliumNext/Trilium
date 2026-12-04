@@ -419,9 +419,9 @@ describe("ink surface input", () => {
         const typed = { id: "t1", order: 1, html: "<p>Typed</p>", x: 100, y: 1500, width: 200 };
         surface.load({ version: 2, paper: "blank", layout: "pages", strokes: [], texts: [ typed ] });
         expect(surface.getPageCount()).toBe(3);
-        surface.setTextBoxes([]);
+        surface.editTextBox("t1", null);
         expect(surface.getPageCount()).toBe(1);
-        surface.setTextBoxes([ typed ]);
+        surface.beginTextBox(typed);
         expect(surface.getPageCount()).toBe(3);
         surface.load({ version: 2, paper: "blank", layout: "pages", strokes: [] });
 
@@ -921,7 +921,7 @@ describe("ink surface input", () => {
             swipe("pen", 2, 200);
             surface.addImage(URL, 100, 50);
             const boxOrder = surface.takeOrder();
-            surface.setTextBoxes([ { id: "box", order: boxOrder, x: 0, y: 0, width: 100, html: "<p>a</p>" } ]);
+            surface.beginTextBox({ id: "box", order: boxOrder, x: 0, y: 0, width: 100, html: "<p>a</p>" });
 
             // A new image goes under the ink and the text, and over the images already there.
             const saved = objects();
@@ -970,17 +970,19 @@ describe("ink surface input", () => {
             const box = (id: string, x: number, y: number) => ({ id, order: surface.takeOrder(), x, y, width: 100, html: "<p>a</p>" });
             const [ onPage, above, below, beside ] = [ box("a", 10, 10), box("b", 10, -500), box("c", 10, 5000), box("d", 2000, 10) ];
             // A box on another page leaves the picture as it is.
-            surface.setTextBoxes([ below ]);
+            surface.beginTextBox(below);
             expect(await surface.exportThumbnail()).toBeUndefined();
 
-            surface.setTextBoxes([ below, onPage, above, beside ]);
+            for (const other of [ onPage, above, beside ]) {
+                surface.beginTextBox(other);
+            }
             expect(await surface.exportThumbnail()).toBeDefined();
             expect(measureTexts).toHaveBeenLastCalledWith([ onPage, above ]);
 
             // On a canvas without bounds, every box is part of the picture.
             surface.setLayout("infinite");
             await surface.exportThumbnail();
-            expect(measureTexts).toHaveBeenLastCalledWith([ below, onPage, above, beside ]);
+            expect(measureTexts).toHaveBeenLastCalledWith([ onPage, above, below, beside ]);
         });
 
         it("moves, resizes and deletes the selected image with the select tool, each in one step to undo", async () => {
@@ -1068,6 +1070,120 @@ describe("ink surface input", () => {
             expect(box()?.hidden).toBe(true);
             surface.undo();
             expect(images()).toHaveLength(1);
+        });
+
+        it("selects text boxes and note boxes with the lasso, and moves, resizes, copies and deletes them", () => {
+            const onBoxDrag = vi.fn();
+            const onBoxesChange = vi.fn();
+            const openNote = vi.fn();
+            surface.destroy();
+            surface = new InkSurface(container, {
+                onChange, onGesture, onStateChange, loadImage, onBoxDrag, onBoxesChange, openNote,
+                getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+            });
+            const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
+            const note = { id: "n", order: 1, noteId: "other", x: 220, y: 100, width: 60, height: 40 };
+            surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
+            surface.tool = "select";
+            const boxes = () => objects().map(({ id, at, ...box }) => box);
+            const selectedBoxId = () => onStateChange.mock.lastCall?.[0].selectedBoxId;
+
+            // A text box is as tall as it is laid out, and a selection with a box has no rotate handle.
+            pointer("pointerdown", "mouse", 1, 90, 90);
+            for (const [ y, x ] of [ [ 90, 300 ], [ 160, 300 ], [ 160, 90 ] ]) {
+                pointer("pointermove", "mouse", 1, y, x);
+            }
+            pointer("pointerup", "mouse", 1, 160, 90);
+            expect(hasSelection()).toBe(true);
+            expect(selectedBoxId()).toBeUndefined();
+            expect(box()?.style).toMatchObject({ left: "100px", top: "100px", width: "180px", height: "40px" });
+            expect(container.querySelector<HTMLElement>('[data-handle="rotate"]')?.hidden).toBe(true);
+
+            // The boxes follow a drag, and land in one step to undo.
+            pointer("pointerdown", "mouse", 2, 120, 150);
+            pointer("pointermove", "mouse", 2, 150, 170);
+            pointer("pointerup", "mouse", 2, 150, 170);
+            expect(onBoxDrag).toHaveBeenCalledWith([ text, note ], expect.objectContaining({ dx: 20, dy: 30 }));
+            expect(onBoxDrag).toHaveBeenLastCalledWith([ text, note ], undefined);
+            expect(boxes()).toEqual([
+                { o: "text", x: 120, y: 130, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 240, y: 130, w: 60, h: 40 }
+            ]);
+            expect(onBoxesChange).toHaveBeenCalled();
+            surface.undo();
+            expect(surface.getTextBoxes()).toEqual([ text ]);
+            expect(surface.getNoteBoxes()).toEqual([ note ]);
+
+            // A corner scales the boxes, and the font of a text box from the size it is shown at.
+            dragHandle("se", 460, 180);
+            expect(boxes()).toEqual([
+                { o: "text", x: 100, y: 100, w: 200, s: 32, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 340, y: 100, w: 120, h: 80 }
+            ]);
+            surface.undo();
+
+            // A copy has IDs of its own, and deleting it leaves the originals.
+            surface.duplicateSelection();
+            expect(boxes()).toEqual([
+                { o: "text", x: 100, y: 100, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 220, y: 100, w: 60, h: 40 },
+                { o: "text", x: 124, y: 124, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 244, y: 124, w: 60, h: 40 }
+            ]);
+            expect(new Set(objects().map(({ id }) => id)).size).toBe(4);
+            surface.deleteSelection();
+            expect(boxes()).toHaveLength(2);
+
+            // A press on a note box selects it alone, without corners, and its bar opens its note.
+            const press = (clientX: number, clientY: number, shiftKey = false) => new PointerEvent("pointerdown", {
+                pointerId: 5, pointerType: "mouse", clientX, clientY, button: 0, buttons: 1, shiftKey, bubbles: true
+            });
+            surface.pressBox(press(250, 120), note, false);
+            expect(selectedBoxId()).toBe("n");
+            expect(box()?.classList.contains("sole-note-box")).toBe(true);
+            const open = box()?.querySelector<HTMLElement>("button.bx-link-external");
+            expect(open).not.toBeNull();
+            open?.click();
+            expect(openNote).toHaveBeenCalledWith("other");
+
+            // Shift adds a box, and a press on a text box drags the selection.
+            surface.pressBox(press(150, 120, true), text, true);
+            expect(selectedBoxId()).toBeUndefined();
+            expect(box()?.classList.contains("sole-note-box")).toBe(false);
+            surface.pressBox(press(150, 120), text, true);
+            pointer("pointermove", "mouse", 5, 130, 160);
+            pointer("pointerup", "mouse", 5, 130, 160);
+            expect(boxes()).toEqual([
+                { o: "text", x: 110, y: 110, w: 100, html: "<p>a</p>" },
+                { o: "note", noteId: "other", x: 230, y: 110, w: 60, h: 40 }
+            ]);
+        });
+
+        it("makes the edits of a text box one step to undo, and leaves none for a box left empty", () => {
+            const typed = { id: "t", order: surface.takeOrder(), x: 0, y: 0, width: 100, html: "" };
+            const canUndo = () => onStateChange.mock.lastCall?.[0].canUndo;
+            surface.beginTextBox(typed);
+            surface.editTextBox("t", { html: "<p>a</p>" });
+            surface.editTextBox("t", { html: "<p>ab</p>" });
+            expect(canUndo()).toBe(false);
+            surface.commitBoxEdits();
+            expect(canUndo()).toBe(true);
+            surface.undo();
+            expect(surface.getTextBoxes()).toEqual([]);
+            surface.redo();
+            expect(surface.getTextBoxes()).toMatchObject([ { html: "<p>ab</p>" } ]);
+
+            // An undo takes back the edits not recorded yet first.
+            surface.editTextBox("t", { width: 200 });
+            surface.undo();
+            expect(surface.getTextBoxes()).toMatchObject([ { width: 100, html: "<p>ab</p>" } ]);
+
+            // A box added and then removed leaves the history as it was, which still redoes the width.
+            surface.beginTextBox({ ...typed, id: "empty" });
+            surface.editTextBox("empty", null);
+            surface.commitBoxEdits();
+            surface.redo();
+            expect(surface.getTextBoxes()).toMatchObject([ { id: "t", width: 200 } ]);
         });
 
         it("selects only with the select tool, draws a lasso beside the objects, and pans with a finger", async () => {

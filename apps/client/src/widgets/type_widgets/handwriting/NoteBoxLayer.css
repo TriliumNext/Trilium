@@ -12,6 +12,7 @@
     .handwriting-note-box {
         position: absolute;
         box-sizing: border-box;
+        transform-origin: 0 0;
         outline: 1px solid var(--main-border-color);
         border-radius: 4px;
         pointer-events: none;
@@ -21,10 +22,6 @@
             pointer-events: auto;
             user-select: text;
             -webkit-user-select: text;
-        }
-
-        &.selected {
-            outline: 2px solid var(--main-link-color, #4d99e6);
         }
 
         .canvas-note-embeddable {

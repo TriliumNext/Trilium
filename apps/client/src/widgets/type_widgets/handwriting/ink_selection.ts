@@ -2,15 +2,18 @@ import { MAX_STROKE_SIZE } from "@triliumnext/commons/src/lib/handwriting.js";
 import { h, render } from "preact";
 
 import { t } from "../../../services/i18n";
-import BoxBar from "./BoxBar";
+import BoxBar, { type BoxBarAction } from "./BoxBar";
 import {
-    type Bounds, boundsIntersect, createImage, createStroke, getPiecePoints, type InkImage, type Stroke,
-    turnImagePoint
+    type Bounds, boundsIntersect, clampFontSize, createImage, createStroke, getPiecePoints, type InkImage,
+    type InkNoteBox, type InkTextBox, type Stroke, turnImagePoint
 } from "./ink_document";
 import { getContext } from "./ink_live_stroke";
 
-/** A stroke or an image, the objects that the select tool picks. */
-export type SelectableObject = Stroke | InkImage;
+/** A text box or a note box: an element over the paper, which the surface does not draw. */
+export type InkBox = InkTextBox | InkNoteBox;
+
+/** The objects that the select tool picks. */
+export type SelectableObject = Stroke | InkImage | InkBox;
 
 /** The corner of the selection that a resize drags. */
 export type SelectionHandle = "nw" | "ne" | "sw" | "se";
@@ -22,8 +25,8 @@ const ROTATION_STEP = Math.PI / 12;
 
 /** The share of a stroke's length, or an image's area, that a lasso encloses to select it. */
 export const LASSO_COVERAGE = 0.8;
-/** How many points across and down `isImageInLasso()` tests on an image. */
-const IMAGE_SAMPLES = 5;
+/** How many points across and down `isImageInLasso()` and `isBoxInLasso()` test on a rectangle. */
+const RECTANGLE_SAMPLES = 5;
 /** The longer side of the smallest selection a resize leaves, in world units. */
 export const MIN_SELECTION_SIZE = 24;
 /** How far the pointer moves, in CSS pixels, before the lasso takes another point. */
@@ -66,10 +69,19 @@ export interface SelectionLayerHost {
     redrawBounds(bounds: Bounds): void;
     /** Draws `strokes` and `images` on `ctx`, which is set to draw in world units. */
     paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], images: InkImage[]): void;
+    /** The bounds of `box` as it is laid out, in world units. */
+    getBoxBounds(box: InkBox): Bounds;
+    /**
+     * Called with the transform of a drag of the selection at each frame, and with `undefined`
+     * once the drag ends, for the boxes, which are elements, to follow it.
+     */
+    onDragTransform(transform: SelectionTransform | undefined): void;
     onSelectionChange(): void;
     /** Called when the buttons of the bar ask for the selection to be duplicated or deleted. */
     onDuplicate(): void;
     onDelete(): void;
+    /** Called when the button of the bar asks for the note of the selected note box to be opened. */
+    onOpenNote(box: InkNoteBox): void;
 }
 
 interface Drag {
@@ -86,21 +98,26 @@ interface Drag {
 }
 
 /**
- * The strokes and the images that the select tool picked, shown as a box with a bar above it, a
- * handle at each corner and one below it, and the lasso that picks them. A drag inside the box or
- * of the bar moves the selection, a drag of a corner resizes it, keeping its proportions, a drag of
- * the handle below rotates it around its middle, and the buttons of the bar duplicate and delete
- * it.
+ * The strokes, images, text boxes and note boxes that the select tool picked, shown as a box with a
+ * bar above it, a handle at each corner and one below it, and the lasso that picks them. A drag
+ * inside the box or of the bar moves the selection, a drag of a corner resizes it, keeping its
+ * proportions, a drag of the handle below rotates it around its middle, and the buttons of the bar
+ * duplicate and delete it. A selection that holds a box has no handle to rotate it, and a single
+ * note box has no corners, as it is resized by a handle of its own.
  *
- * While a drag moves the selection, the tiles leave it out and a picture of it follows the
- * pointer. `endDrag()` returns the transform, which the surface applies to the objects.
+ * While a drag moves the selection, the tiles leave its strokes and images out and a picture of
+ * them follows the pointer, and `onDragTransform()` moves the boxes. `endDrag()` returns the
+ * transform, which the surface applies to the objects.
  */
 export default class SelectionLayer {
 
     readonly strokes = new Set<Stroke>();
     readonly images = new Set<InkImage>();
+    readonly texts = new Set<InkTextBox>();
+    readonly notes = new Set<InkNoteBox>();
     private bounds: Bounds | undefined;
     private box: HTMLElement;
+    private rotateHandle: HTMLElement;
     private barHost = document.createElement("div");
     private lassoElement: SVGSVGElement;
     private lassoPath: SVGPathElement;
@@ -117,18 +134,19 @@ export default class SelectionLayer {
         this.box = document.createElement("div");
         this.box.className = "handwriting-selection-box";
         this.box.hidden = true;
-        this.box.append(this.createBar());
+        this.renderBar();
+        this.box.append(this.barHost);
         for (const handle of HANDLES) {
             const element = document.createElement("div");
             element.className = "handwriting-selection-handle";
             element.dataset.handle = handle;
             this.box.append(element);
         }
-        const rotateHandle = document.createElement("div");
-        rotateHandle.className = "handwriting-selection-handle";
-        rotateHandle.dataset.handle = ROTATE_HANDLE;
-        rotateHandle.title = t("handwriting.rotate_selection");
-        this.box.append(rotateHandle);
+        this.rotateHandle = document.createElement("div");
+        this.rotateHandle.className = "handwriting-selection-handle";
+        this.rotateHandle.dataset.handle = ROTATE_HANDLE;
+        this.rotateHandle.title = t("handwriting.rotate_selection");
+        this.box.append(this.rotateHandle);
 
         this.lassoElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         this.lassoElement.classList.add("handwriting-lasso");
@@ -147,7 +165,7 @@ export default class SelectionLayer {
     }
 
     get isEmpty() {
-        return !this.strokes.size && !this.images.size;
+        return !this.strokes.size && !this.images.size && !this.texts.size && !this.notes.size;
     }
 
     /** Whether a drag is moving or resizing the selection. */
@@ -161,28 +179,35 @@ export default class SelectionLayer {
     }
 
     has(object: SelectableObject) {
-        return isImage(object) ? this.images.has(object) : this.strokes.has(object);
+        return this.getSet(object).has(object);
     }
 
     /** Selects `objects`, and only them. */
     set(objects: Iterable<SelectableObject>) {
         this.strokes.clear();
         this.images.clear();
+        this.texts.clear();
+        this.notes.clear();
         this.add(objects);
     }
 
     add(objects: Iterable<SelectableObject>) {
         for (const object of objects) {
-            if (isImage(object)) this.images.add(object);
-            else this.strokes.add(object);
+            this.getSet(object).add(object);
         }
         this.changed();
     }
 
     remove(object: SelectableObject) {
-        if (isImage(object)) this.images.delete(object);
-        else this.strokes.delete(object);
+        this.getSet(object).delete(object);
         this.changed();
+    }
+
+    /** Places the box again around the selection, whose boxes can have changed their height. */
+    refresh() {
+        if (this.isEmpty || this.drag) return;
+        this.bounds = this.getSelectionBounds();
+        this.updateBox();
     }
 
     clear() {
@@ -191,13 +216,27 @@ export default class SelectionLayer {
         this.set([]);
     }
 
-    /** The selected strokes and images, each in drawing order. */
+    /** The selected objects, each kind in drawing order. */
     getObjects() {
         const byOrder = (a: SelectableObject, b: SelectableObject) => a.order - b.order;
         return {
             strokes: [ ...this.strokes ].sort(byOrder),
-            images: [ ...this.images ].sort(byOrder)
+            images: [ ...this.images ].sort(byOrder),
+            texts: [ ...this.texts ].sort(byOrder),
+            notes: [ ...this.notes ].sort(byOrder)
         };
+    }
+
+    /** The selected text boxes and note boxes. */
+    getBoxes(): InkBox[] {
+        return [ ...this.texts, ...this.notes ];
+    }
+
+    private getSet(object: SelectableObject): Set<SelectableObject> {
+        if (isImage(object)) return this.images;
+        if (isTextBox(object)) return this.texts;
+        if (isNoteBox(object)) return this.notes;
+        return this.strokes;
     }
 
     //#region Lasso
@@ -297,6 +336,7 @@ export default class SelectionLayer {
         const { transform, canvas, bounds } = drag;
         this.drag = undefined;
         canvas?.remove();
+        this.host.onDragTransform(undefined);
         this.updateBox();
         if (transform && !isIdentity(transform)) return transform;
         if (canvas) this.host.redrawBounds(bounds);
@@ -310,6 +350,7 @@ export default class SelectionLayer {
         this.clearDragFrame();
         this.pendingPoint = undefined;
         this.drag = undefined;
+        this.host.onDragTransform(undefined);
         if (drag.canvas) {
             drag.canvas.remove();
             this.host.redrawBounds(drag.bounds);
@@ -334,6 +375,7 @@ export default class SelectionLayer {
             drag.canvas = this.paintDragCanvas(drag.bounds);
             this.host.redrawBounds(drag.bounds);
         }
+        this.host.onDragTransform(drag.transform);
         this.updateBox();
     }
 
@@ -392,32 +434,59 @@ export default class SelectionLayer {
     }
 
     private changed() {
-        this.bounds = getBounds([ ...this.strokes, ...this.images ]);
+        this.bounds = this.getSelectionBounds();
+        const [ soleNote ] = this.notes;
+        const isSoleNote = !!soleNote && this.notes.size === 1 && !this.strokes.size && !this.images.size
+            && !this.texts.size;
+        this.box.classList.toggle("sole-note-box", isSoleNote);
+        this.rotateHandle.hidden = this.texts.size > 0 || this.notes.size > 0;
+        this.renderBar(isSoleNote ? soleNote : undefined);
         this.updateBox();
         this.host.onSelectionChange();
     }
 
-    private createBar() {
-        render(h(BoxBar, {
-            actions: [
-                {
-                    icon: "bx-duplicate",
-                    title: t("handwriting.duplicate_selection"),
-                    run: () => this.host.onDuplicate()
-                },
-                {
-                    icon: "bx-trash",
-                    title: t("handwriting.delete_selection"),
-                    run: () => this.host.onDelete()
-                }
-            ]
-        }), this.barHost);
-        return this.barHost;
+    private getSelectionBounds() {
+        return getBounds([
+            ...this.strokes, ...this.images,
+            ...this.getBoxes().map((box) => ({ bounds: this.host.getBoxBounds(box) }))
+        ]);
+    }
+
+    /** Renders the bar, with a button that opens the note of `noteBox` when it is the selection. */
+    private renderBar(noteBox?: InkNoteBox) {
+        const actions: BoxBarAction[] = [
+            {
+                icon: "bx-duplicate",
+                title: t("handwriting.duplicate_selection"),
+                run: () => this.host.onDuplicate()
+            },
+            {
+                icon: "bx-trash",
+                title: t("handwriting.delete_selection"),
+                run: () => this.host.onDelete()
+            }
+        ];
+        if (noteBox) {
+            actions.unshift({
+                icon: "bx-link-external",
+                title: t("handwriting.open_note_box"),
+                run: () => this.host.onOpenNote(noteBox)
+            });
+        }
+        render(h(BoxBar, { actions }), this.barHost);
     }
 }
 
 export function isImage(object: SelectableObject): object is InkImage {
     return "url" in object;
+}
+
+export function isTextBox(object: SelectableObject): object is InkTextBox {
+    return "html" in object;
+}
+
+export function isNoteBox(object: SelectableObject): object is InkNoteBox {
+    return "noteId" in object;
 }
 
 /** Returns the lasso through `points`, flat `x, y` pairs in world units, closed at its end. */
@@ -483,18 +552,35 @@ export function isStrokeInLasso(stroke: Stroke, lasso: Lasso) {
  * across it as rotated, so that a lasso around ink written on a large picture leaves the picture out.
  */
 export function isImageInLasso(image: InkImage, lasso: Lasso) {
-    const { x, y, width, height, bounds } = image;
+    if (!boundsIntersect(image.bounds, lasso.bounds)) return false;
+    return isRectangleInLasso(image, lasso, (x, y) => turnImagePoint(image, x, y, 1));
+}
+
+/** Whether the lasso encloses at least `LASSO_COVERAGE` of a box whose bounds are `bounds`. */
+export function isBoxInLasso(bounds: Bounds, lasso: Lasso) {
     if (!boundsIntersect(bounds, lasso.bounds)) return false;
+    const { minX, minY, maxX, maxY } = bounds;
+    return isRectangleInLasso({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, lasso);
+}
+
+/**
+ * Whether the lasso encloses at least `LASSO_COVERAGE` of a grid of points across a rectangle,
+ * each placed by `place`, which turns the rectangle.
+ */
+function isRectangleInLasso(
+    { x, y, width, height }: { x: number, y: number, width: number, height: number }, lasso: Lasso,
+    place = (pointX: number, pointY: number): [ number, number ] => [ pointX, pointY ]
+) {
     let inside = 0;
-    for (let i = 0; i < IMAGE_SAMPLES; i++) {
-        for (let j = 0; j < IMAGE_SAMPLES; j++) {
-            const [ sampleX, sampleY ] = turnImagePoint(
-                image, x + (i + 0.5) * width / IMAGE_SAMPLES, y + (j + 0.5) * height / IMAGE_SAMPLES, 1
+    for (let i = 0; i < RECTANGLE_SAMPLES; i++) {
+        for (let j = 0; j < RECTANGLE_SAMPLES; j++) {
+            const [ sampleX, sampleY ] = place(
+                x + (i + 0.5) * width / RECTANGLE_SAMPLES, y + (j + 0.5) * height / RECTANGLE_SAMPLES
             );
             if (isPointInLasso(lasso, sampleX, sampleY)) inside++;
         }
     }
-    return inside >= IMAGE_SAMPLES * IMAGE_SAMPLES * LASSO_COVERAGE;
+    return inside >= RECTANGLE_SAMPLES * RECTANGLE_SAMPLES * LASSO_COVERAGE;
 }
 
 /** The bounds of all of `objects`, or `undefined` for none. */
@@ -586,6 +672,39 @@ export function transformImage(image: InkImage, transform: SelectionTransform): 
         ...image, x: middleX - width / 2, y: middleY - height / 2, width, height,
         rotation: (image.rotation ?? 0) + transform.rotation
     });
+}
+
+/**
+ * Returns `box` moved and scaled by `transform`, with the same `id`. Its font is scaled from
+ * its own size, or from `fontSize`, the size it is shown at, for a box without one.
+ */
+export function transformTextBox(
+    box: InkTextBox, transform: SelectionTransform, fontSize: number | undefined
+): InkTextBox {
+    const [ x, y ] = transformPoint(transform, box.x, box.y);
+    const { scale } = transform;
+    if (scale === 1) return { ...box, x, y };
+    const shownSize = box.fontSize ?? fontSize;
+    return {
+        ...box, x, y, width: box.width * scale,
+        ...(shownSize !== undefined && { fontSize: clampFontSize(Math.round(shownSize * scale * 100) / 100) })
+    };
+}
+
+/** Returns `box` moved and scaled by `transform`, with the same `id`. */
+export function transformNoteBox(box: InkNoteBox, transform: SelectionTransform): InkNoteBox {
+    const [ x, y ] = transformPoint(transform, box.x, box.y);
+    return { ...box, x, y, width: box.width * transform.scale, height: box.height * transform.scale };
+}
+
+/**
+ * Returns the CSS `transform` that shows a box whose top left corner is at `x, y`, in world
+ * units, changed by `transform`, around that corner.
+ */
+export function getBoxTransformCss(transform: SelectionTransform, x: number, y: number) {
+    const [ movedX, movedY ] = transformPoint(transform, x, y);
+    const degrees = transform.rotation * 180 / Math.PI;
+    return `translate(${movedX - x}px, ${movedY - y}px) rotate(${degrees}deg) scale(${transform.scale})`;
 }
 
 /** Returns the bounds of `bounds` changed by `transform`, around all four of its corners. */

@@ -49,8 +49,10 @@
             cursor: text;
         }
 
+        /* Above the text boxes of `.handwriting-text-layer`, which the selection can hold. */
         .handwriting-selection-box {
             position: absolute;
+            z-index: 1;
             outline: 2px solid var(--main-link-color, #4d99e6);
             pointer-events: none;
 
@@ -61,6 +63,10 @@
             .handwriting-box-bar {
                 left: 12px;
                 pointer-events: auto;
+            }
+
+            &.sole-note-box > .handwriting-selection-handle {
+                display: none;
             }
         }
 
@@ -214,6 +220,7 @@
     .handwriting-text-box {
         position: absolute;
         box-sizing: border-box;
+        transform-origin: 0 0;
         padding: 4px 8px;
         color: var(--main-text-color);
         pointer-events: none;
@@ -222,10 +229,10 @@
             outline: 1px dashed var(--main-border-color);
             cursor: default;
             pointer-events: auto;
-        }
 
-        &.selected {
-            outline: 2px solid var(--main-link-color, #4d99e6);
+            &:not(.editing) {
+                touch-action: none;
+            }
         }
 
         &.editing {
@@ -255,9 +262,6 @@
                 vertical-align: top;
             }
 
-            .handwriting-box-bar {
-                font-size: var(--bs-body-font-size, 1rem);
-            }
         }
 
         .handwriting-text-preview {

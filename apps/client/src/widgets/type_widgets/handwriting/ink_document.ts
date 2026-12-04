@@ -177,6 +177,11 @@ export interface InkNoteBox extends InkObject {
 const MIN_FONT_SIZE = 4;
 const MAX_FONT_SIZE = 400;
 
+/** Returns `size` within the font sizes that a text box can have. */
+export function clampFontSize(size: number) {
+    return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size));
+}
+
 export interface InkDocument {
     /**
      * The version of the saved document. A note of a version after `HANDWRITING_FORMAT_VERSION`
@@ -598,7 +603,7 @@ function parseStroke({ t, c, w, s, k, g, p }: Record<string, unknown>) {
 function parseTextBox({ x, y, w, s, html }: Record<string, unknown>) {
     if (typeof html !== "string") return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || w <= 0) return undefined;
-    const fontSize = isFiniteNumber(s) && s > 0 ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, s)) : undefined;
+    const fontSize = isFiniteNumber(s) && s > 0 ? clampFontSize(s) : undefined;
     return { x, y, width: w, html, ...(fontSize !== undefined && { fontSize }) };
 }
 

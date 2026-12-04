@@ -2,7 +2,7 @@ import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/c
 
 import { isIOS } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, boundsIntersect, createImage, createStroke,
+    AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId, createStroke,
     DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, HIGHLIGHTER_ALPHA, type InkDocument,
     type InkImage, type InkLayout, type InkNoteBox, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
@@ -14,8 +14,9 @@ import LiveStroke, { getContext } from "./ink_live_stroke";
 import type { MeasuredTextBox } from "./ink_text";
 import { DESK_ALPHA, drawPaper, type PaperScene } from "./ink_paper";
 import SelectionLayer, {
-    getBounds, getMoveTransform, isImageInLasso, isStrokeInLasso, type Lasso, recreateStroke,
-    type SelectableObject, type SelectionTransform, transformImage, transformStroke
+    getBounds, getMoveTransform, type InkBox, isBoxInLasso, isImageInLasso, isNoteBox, isStrokeInLasso,
+    isTextBox, type Lasso, recreateStroke, type SelectableObject, type SelectionTransform, transformImage,
+    transformNoteBox, transformStroke, transformTextBox
 } from "./ink_selection";
 import InkThumbnail from "./ink_thumbnail";
 import TileLayer from "./ink_tiles";
@@ -39,8 +40,10 @@ export interface InkSurfaceState {
     /** The index of the page that fills most of the view, counted from zero. */
     page: number;
     pageCount: number;
-    /** Whether the select tool has picked strokes or images. */
+    /** Whether the select tool has picked objects. */
     hasSelection: boolean;
+    /** The ID of the text box or note box that is the whole selection, which shows the handle that resizes it. */
+    selectedBoxId: string | undefined;
     /** The look of the selected strokes, if any, for the rail that changes it. */
     selectionStyle: SelectionStyle | undefined;
     /** Whether the note has a PDF as its paper. */
@@ -74,6 +77,26 @@ interface InkSurfaceOptions {
     openPdf?(url: string): Promise<PdfPages | undefined>;
     /** Returns the text of `boxes` as it is laid out, for the thumbnail. Without it, the thumbnail shows none. */
     measureTexts?(boxes: InkTextBox[]): MeasuredTextBox[];
+    /**
+     * Returns the height of `box` and the font size of its text as it is laid out, in world units,
+     * or `undefined` for a box not shown. Without it, a box is as tall as its top edge.
+     */
+    getTextBoxLayout?(box: InkTextBox): TextBoxLayout | undefined;
+    /** Called after the surface changes the text boxes or the note boxes, as an undo does. */
+    onBoxesChange?(): void;
+    /**
+     * Called with the transform of a drag of a selection that holds `boxes` at each frame, and
+     * with `undefined` once the drag ends, for the boxes to follow it.
+     */
+    onBoxDrag?(boxes: InkBox[], transform: SelectionTransform | undefined): void;
+    /** Opens the note that a note box shows, from the bar of the selection. */
+    openNote?(noteId: string): void;
+}
+
+/** A text box as it is laid out, in world units. */
+export interface TextBoxLayout {
+    height: number;
+    fontSize: number | undefined;
 }
 
 interface HistoryEntry {
@@ -81,6 +104,8 @@ interface HistoryEntry {
     removed: Stroke[];
     addedImages?: InkImage[];
     removedImages?: InkImage[];
+    addedBoxes?: InkBox[];
+    removedBoxes?: InkBox[];
 }
 
 /** A finger on the screen: where it is, where and when it landed, and whether it left the slop. */
@@ -193,13 +218,18 @@ export default class InkSurface {
     private thumbnail: InkThumbnail;
     /** The `order` of the next object, over every object of the note. */
     private nextOrder = 0;
-    /** The text boxes, which `TextBoxLayer` shows and changes. The surface only saves them. */
+    /** The text boxes, which `TextBoxLayer` shows, in drawing order. */
     private texts: InkTextBox[] = [];
+    /**
+     * The boxes that `editTextBox()` and the other edits changed since `commitBoxEdits()`, by
+     * `getBoxKey()`, each as it was before, or `undefined` for a box they added.
+     */
+    private boxEdits = new Map<string, InkBox | undefined>();
     /** Where `Handwriting` puts the boxes that lie over the paper and under the stroke being drawn. */
     readonly boxHost: HTMLDivElement;
     /** The canvases that show the ink over a part of the paper, with that part. */
     private inkOverlays = new Map<HTMLCanvasElement, Bounds>();
-    /** The note boxes, which `NoteBoxLayer` shows and changes. The surface only saves them. */
+    /** The note boxes, which `NoteBoxLayer` shows, in drawing order. */
     private notes: InkNoteBox[] = [];
     /** What the loaded document holds that this build does not read, for `serialize()` to write back. */
     private opaque: OpaqueObject[] = [];
@@ -309,9 +339,15 @@ export default class InkSurface {
                     this.fillStroke(ctx, stroke);
                 }
             },
+            getBoxBounds: (box) => this.getBoxBounds(box),
+            onDragTransform: (transform) => {
+                const boxes = this.selection.getBoxes();
+                if (boxes.length) this.options.onBoxDrag?.(boxes, transform);
+            },
             onSelectionChange: () => this.reportState(),
             onDuplicate: () => this.duplicateSelection(),
-            onDelete: () => this.deleteSelection()
+            onDelete: () => this.deleteSelection(),
+            onOpenNote: (box) => this.options.openNote?.(box.noteId)
         });
         this.pdf = new PdfLayer({
             openPdf: async (url) => this.options.openPdf?.(url),
@@ -407,6 +443,7 @@ export default class InkSurface {
         }
         this.texts = doc.texts ?? [];
         this.notes = doc.notes ?? [];
+        this.boxEdits.clear();
         const images = doc.images ?? [];
         this.images.load(images);
         this.selection.clear();
@@ -567,20 +604,18 @@ export default class InkSurface {
             order: this.takeImageOrder(),
             at: Date.now()
         });
-        this.pushHistory({ added: [], removed: [], addedImages: [ image ] });
-        this.applyHistory([], [], [ image ]);
+        this.record({ added: [], removed: [], addedImages: [ image ] });
         this.selection.set([ image ]);
         this.options.onChange();
     }
 
     //#region Selection
 
-    /** Removes the selected strokes and images from the note. */
+    /** Removes the selected objects from the note. */
     deleteSelection() {
         if (this.selection.isEmpty || this.selection.isDragging) return;
-        const { strokes, images } = this.selection.getObjects();
-        this.pushHistory({ added: [], removed: strokes, removedImages: images });
-        this.applyHistory([], strokes, [], images);
+        const { strokes, images, texts, notes } = this.selection.getObjects();
+        this.record({ added: [], removed: strokes, removedImages: images, removedBoxes: [ ...texts, ...notes ] });
         this.options.onChange();
     }
 
@@ -588,40 +623,44 @@ export default class InkSurface {
         this.selection.clear();
     }
 
-    /** Selects every stroke and image of the note. */
+    /** Selects every object of the note. */
     selectAll() {
-        this.selection.set([ ...this.strokes, ...this.images.getAll() ]);
+        this.selection.set([ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ]);
     }
 
-    /** Adds a copy of the selected strokes and images beside them, on top, and selects it. */
+    /** Adds a copy of the selected objects beside them, on top, and selects it. */
     duplicateSelection() {
         if (this.selection.isEmpty || this.selection.isDragging) return;
-        const { strokes, images } = this.selection.getObjects();
-        this.addCopies(strokes, images, getMoveTransform(COPY_OFFSET, COPY_OFFSET));
+        const { strokes, images, texts, notes } = this.selection.getObjects();
+        this.addCopies(strokes, images, [ ...texts, ...notes ], getMoveTransform(COPY_OFFSET, COPY_OFFSET));
     }
 
     /**
-     * Returns the selected strokes and images as the content of a note, for `paste()` to add to
-     * this note or another, or `undefined` for an empty selection.
+     * Returns the selected objects as the content of a note, for `paste()` to add to this note or
+     * another, or `undefined` for an empty selection.
      */
     copySelection() {
         if (this.selection.isEmpty) return undefined;
-        const { strokes, images } = this.selection.getObjects();
-        return serializeInkDocument({ paper: this.paper, layout: "infinite", strokes, images });
+        const { strokes, images, texts, notes } = this.selection.getObjects();
+        return serializeInkDocument({ paper: this.paper, layout: "infinite", strokes, images, texts, notes });
     }
 
     /**
-     * Adds a copy of the strokes, and `withImages`, of the images of `content`, from
-     * `copySelection()`, on top of the note, and selects it. The copy keeps its place when it is
-     * in view, beside its original if the note still holds it, and goes to the middle of the view
-     * otherwise. Returns whether `content` held anything to add.
+     * Adds a copy of the strokes, the text boxes and the note boxes of `content`, from
+     * `copySelection()`, and `withImages`, of its images, on top of the note, and selects it. A
+     * note box that would show `noteId`, the note itself, is left out. The copy keeps its place
+     * when it is in view, beside its original if the note still holds it, and goes to the middle
+     * of the view otherwise. Returns whether `content` held anything to add.
      */
-    paste(content: string, withImages: boolean) {
+    paste(content: string, withImages: boolean, noteId?: string) {
         if (this.readOnly) return false;
         const doc = parseInkDocument(content);
         const strokes = doc.strokes;
         const images = withImages ? doc.images ?? [] : [];
-        const bounds = getBounds([ ...strokes, ...images ]);
+        const boxes = [ ...doc.texts ?? [], ...(doc.notes ?? []).filter((box) => box.noteId !== noteId) ];
+        const bounds = getBounds([
+            ...strokes, ...images, ...boxes.map((box) => ({ bounds: this.getBoxBounds(box) }))
+        ]);
         if (!bounds) return false;
 
         const view = this.getCenterView();
@@ -637,12 +676,12 @@ export default class InkSurface {
             const middleY = (bounds.minY + bounds.maxY) / 2;
             transform = getMoveTransform(view.x - middleX, view.y - middleY);
         } else {
-            const ids = new Set([ ...this.strokes, ...this.images.getAll() ].map(({ id }) => id));
-            if ([ ...strokes, ...images ].some(({ id }) => ids.has(id))) {
+            const ids = new Set([ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ].map(({ id }) => id));
+            if ([ ...strokes, ...images, ...boxes ].some(({ id }) => ids.has(id))) {
                 transform = getMoveTransform(COPY_OFFSET, COPY_OFFSET);
             }
         }
-        this.addCopies(strokes, images, transform);
+        this.addCopies(strokes, images, boxes, transform);
         return true;
     }
 
@@ -659,36 +698,51 @@ export default class InkSurface {
                 size: stroke.tool === "highlighter" ? size * HIGHLIGHTER_WIDTH_FACTOR : size
             })
         }));
-        this.pushHistory({ added: restyled, removed: strokes });
-        this.applyHistory(restyled, strokes);
+        this.record({ added: restyled, removed: strokes });
         this.options.onChange();
     }
 
-    /** Adds copies of `strokes` and `images`, changed by `transform`, and selects them. */
-    private addCopies(strokes: Stroke[], images: InkImage[], transform: SelectionTransform) {
+    /**
+     * Adds copies of `strokes`, `images` and `boxes`, changed by `transform`, in the drawing
+     * order of the originals, and selects them.
+     */
+    private addCopies(strokes: Stroke[], images: InkImage[], boxes: InkBox[], transform: SelectionTransform) {
         const at = Date.now();
         const byOrder = (a: SelectableObject, b: SelectableObject) => a.order - b.order;
-        const copiedStrokes = [ ...strokes ].sort(byOrder).map((stroke) => createStroke({
-            ...transformStroke(stroke, transform), id: undefined, at, order: this.takeOrder()
-        }));
+        const copiedStrokes: Stroke[] = [];
+        const copiedBoxes: InkBox[] = [];
+        for (const object of [ ...strokes, ...boxes ].sort(byOrder)) {
+            const order = this.takeOrder();
+            if (isTextBox(object)) {
+                copiedBoxes.push({ ...transformTextBox(object, transform, undefined), id: createObjectId(), at, order });
+            } else if (isNoteBox(object)) {
+                copiedBoxes.push({ ...transformNoteBox(object, transform), id: createObjectId(), at, order });
+            } else {
+                copiedStrokes.push(createStroke({ ...transformStroke(object, transform), id: undefined, at, order }));
+            }
+        }
         const copiedImages = [ ...images ].sort(byOrder).map((image) => createImage({
             ...transformImage(image, transform), id: undefined, at, order: this.takeImageOrder()
         }));
-        this.pushHistory({ added: copiedStrokes, removed: [], addedImages: copiedImages });
-        this.applyHistory(copiedStrokes, [], copiedImages);
-        this.selection.set([ ...copiedStrokes, ...copiedImages ]);
+        this.record({ added: copiedStrokes, removed: [], addedImages: copiedImages, addedBoxes: copiedBoxes });
+        this.selection.set([ ...copiedStrokes, ...copiedImages, ...copiedBoxes ]);
         this.options.onChange();
     }
 
-    /** Applies `transform` to the selected strokes and images, in one step to undo. */
+    /** Applies `transform` to the selected objects, in one step to undo. */
     private transformSelection(transform: SelectionTransform) {
-        const { strokes, images } = this.selection.getObjects();
-        const movedStrokes = strokes.map((stroke) => transformStroke(stroke, transform));
-        const movedImages = images.map((image) => transformImage(image, transform));
-        this.pushHistory({
-            added: movedStrokes, removed: strokes, addedImages: movedImages, removedImages: images
+        const { strokes, images, texts, notes } = this.selection.getObjects();
+        this.record({
+            added: strokes.map((stroke) => transformStroke(stroke, transform)),
+            removed: strokes,
+            addedImages: images.map((image) => transformImage(image, transform)),
+            removedImages: images,
+            addedBoxes: [
+                ...texts.map((box) => transformTextBox(box, transform, this.options.getTextBoxLayout?.(box)?.fontSize)),
+                ...notes.map((box) => transformNoteBox(box, transform))
+            ],
+            removedBoxes: [ ...texts, ...notes ]
         });
-        this.applyHistory(movedStrokes, strokes, movedImages, images);
         this.options.onChange();
     }
 
@@ -697,8 +751,9 @@ export default class InkSurface {
         const strokes = this.index.query(lasso.bounds)
             .filter((stroke) => isStrokeInLasso(stroke, lasso));
         const images = this.images.getAll().filter((image) => isImageInLasso(image, lasso));
-        if (add) this.selection.add([ ...strokes, ...images ]);
-        else this.selection.set([ ...strokes, ...images ]);
+        const boxes = [ ...this.texts, ...this.notes ].filter((box) => isBoxInLasso(this.getBoxBounds(box), lasso));
+        if (add) this.selection.add([ ...strokes, ...images, ...boxes ]);
+        else this.selection.set([ ...strokes, ...images, ...boxes ]);
     }
 
     /** The topmost stroke within `HIT_RADIUS` of a point in world units, else the topmost image. */
@@ -899,18 +954,20 @@ export default class InkSurface {
     }
 
     undo() {
+        this.commitBoxEdits();
         const entry = this.undoStack.pop();
         if (!entry) return;
-        this.applyHistory(entry.removed, entry.added, entry.removedImages, entry.addedImages);
+        this.applyHistory(reverse(entry));
         this.redoStack.push(entry);
         this.reportState();
         this.options.onChange();
     }
 
     redo() {
+        this.commitBoxEdits();
         const entry = this.redoStack.pop();
         if (!entry) return;
-        this.applyHistory(entry.added, entry.removed, entry.addedImages, entry.removedImages);
+        this.applyHistory(entry);
         this.undoStack.push(entry);
         this.reportState();
         this.options.onChange();
@@ -1250,7 +1307,7 @@ export default class InkSurface {
         this.selection.cancelLasso();
         this.selection.cancelDrag();
         if (this.erased.length) {
-            this.applyHistory(this.erased, [ ...this.erasePieces ]);
+            this.applyHistory({ added: this.erased, removed: [ ...this.erasePieces ] });
             this.erased = [];
             this.erasePieces.clear();
         }
@@ -1333,48 +1390,58 @@ export default class InkSurface {
         }
     }
 
+    /** Pushes `entry` on the history to undo, after the edits of boxes before it. */
     private pushHistory(entry: HistoryEntry) {
+        this.commitBoxEdits();
         this.undoStack.push(entry);
         this.redoStack = [];
         this.reportState();
     }
 
-    private applyHistory(
-        add: Stroke[], remove: Stroke[], addImages: InkImage[] = [], removeImages: InkImage[] = []
-    ) {
+    /** Makes `entry` a step to undo and applies it. */
+    private record(entry: HistoryEntry) {
+        this.pushHistory(entry);
+        this.applyHistory(entry);
+    }
+
+    private applyHistory({
+        added, removed, addedImages = [], removedImages = [], addedBoxes = [], removedBoxes = []
+    }: HistoryEntry) {
+        const removedObjects = new Set<SelectableObject>([ ...removed, ...removedImages, ...removedBoxes ]);
         // Objects put back in the place of selected ones, as by undoing a move, are selected.
-        const reselect = remove.some((stroke) => this.selection.has(stroke))
-            || removeImages.some((image) => this.selection.has(image));
-        for (const image of removeImages) {
+        const reselect = [ ...removedObjects ].some((object) => this.selection.has(object));
+        for (const image of removedImages) {
             this.images.remove(image);
             this.thumbnail.markChanged(image);
         }
-        for (const image of addImages) {
+        for (const image of addedImages) {
             this.images.add(image);
             this.thumbnail.markChanged(image);
         }
-        for (const stroke of remove) {
+        for (const stroke of removed) {
             this.strokes.delete(stroke);
             this.index.remove(stroke);
             this.thumbnail.markChanged(stroke);
             this.redrawBounds(stroke.bounds);
         }
-        for (const stroke of add) {
+        for (const stroke of added) {
             this.strokes.add(stroke);
             this.index.add(stroke);
             this.thumbnail.markChanged(stroke);
             this.redrawBounds(stroke.bounds);
         }
-        if (reselect) {
-            const removed = new Set<SelectableObject>([ ...remove, ...removeImages ]);
-            const { strokes, images } = this.selection.getObjects();
-            this.selection.set([
-                ...[ ...strokes, ...images ].filter((object) => !removed.has(object)),
-                ...add,
-                ...addImages
-            ]);
-        }
+        if (addedBoxes.length || removedBoxes.length) this.replaceBoxes(removedBoxes, addedBoxes);
+        if (reselect) this.reselect(removedObjects, [ ...added, ...addedImages, ...addedBoxes ]);
         this.updatePageCount();
+    }
+
+    /** Selects `added` in the place of the selected objects among `removed`. */
+    private reselect(removed: Set<SelectableObject>, added: SelectableObject[]) {
+        const { strokes, images, texts, notes } = this.selection.getObjects();
+        this.selection.set([
+            ...[ ...strokes, ...images, ...texts, ...notes ].filter((object) => !removed.has(object)),
+            ...added
+        ]);
     }
 
     /** How many pages the note shows: its sheets with a size of their own at least. */
@@ -1522,9 +1589,17 @@ export default class InkSurface {
             page: this.reportedPage,
             pageCount: this.pageCount,
             hasSelection: !this.selection.isEmpty,
+            selectedBoxId: this.getSelectedBoxId(),
             selectionStyle: this.getSelectionStyle(),
             pdfs: this.getPdfs()
         });
+    }
+
+    /** The ID of the text box or note box that is the whole selection, if one is. */
+    private getSelectedBoxId() {
+        const boxes = this.selection.getBoxes();
+        const isOnlyBox = boxes.length === 1 && !this.selection.strokes.size && !this.selection.images.size;
+        return isOnlyBox ? boxes[0].id : undefined;
     }
 
     private getVisiblePage() {
@@ -1550,34 +1625,119 @@ export default class InkSurface {
         };
     }
 
+    //#region Boxes
+
     getTextBoxes() {
         return this.texts;
-    }
-
-    setTextBoxes(texts: InkTextBox[]) {
-        const before = new Set(this.texts);
-        const after = new Set(texts);
-        for (const box of [ ...this.texts, ...texts ]) {
-            if (before.has(box) && after.has(box)) continue;
-            // A box is as tall as its text, which the surface does not know.
-            this.thumbnail.markChanged({
-                bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: Infinity }
-            });
-        }
-        this.texts = texts;
-        this.updatePageCount();
-        this.options.onChange();
     }
 
     getNoteBoxes() {
         return this.notes;
     }
 
-    setNoteBoxes(notes: InkNoteBox[]) {
-        this.notes = notes;
+    /** Adds `boxes` in one step to undo, and selects them. */
+    addBoxes(boxes: InkBox[]) {
+        if (!boxes.length) return;
+        this.record({ added: [], removed: [], addedBoxes: boxes });
+        this.selection.set(boxes);
+        this.options.onChange();
+    }
+
+    /** Adds `box`, a text box about to be typed in, as an edit that `commitBoxEdits()` records. */
+    beginTextBox(box: InkTextBox) {
+        this.editBox(undefined, box);
+    }
+
+    /**
+     * Changes the text box `id`, as its text is typed or its width dragged, or with `null`, removes
+     * it, as an edit that `commitBoxEdits()` records.
+     */
+    editTextBox(id: string, changes: Partial<InkTextBox> | null) {
+        const box = this.texts.find((text) => text.id === id);
+        if (box) this.editBox(box, changes ? { ...box, ...changes } : undefined);
+    }
+
+    /** Changes the note box `id`, as its size is dragged, as an edit that `commitBoxEdits()` records. */
+    editNoteBox(id: string, changes: Partial<InkNoteBox>) {
+        const box = this.notes.find((note) => note.id === id);
+        if (box) this.editBox(box, { ...box, ...changes });
+    }
+
+    /**
+     * Makes the edits of boxes since the last call one step to undo, as when the text of a box is
+     * no longer edited. A box that the edits added and then removed leaves no step.
+     */
+    commitBoxEdits() {
+        if (!this.boxEdits.size) return;
+        const addedBoxes: InkBox[] = [];
+        const removedBoxes: InkBox[] = [];
+        for (const [ key, before ] of this.boxEdits) {
+            const after = [ ...this.texts, ...this.notes ].find((box) => getBoxKey(box) === key);
+            if (after === before) continue;
+            if (before) removedBoxes.push(before);
+            if (after) addedBoxes.push(after);
+        }
+        this.boxEdits.clear();
+        if (addedBoxes.length || removedBoxes.length) this.pushHistory({ added: [], removed: [], addedBoxes, removedBoxes });
+    }
+
+    /**
+     * Takes a press of the select tool on `box`, which is outside the paper: with Shift, adds the
+     * box to the selection or takes it out. Otherwise, selects it unless it is selected, and with
+     * `drag`, starts to move the selection with the pointer.
+     */
+    pressBox(e: PointerEvent, box: InkBox, drag: boolean) {
+        const shown = [ ...this.texts, ...this.notes ].find((other) => getBoxKey(other) === getBoxKey(box));
+        if (!shown || !this.selects() || this.mode !== "idle") return;
+        if (e.shiftKey) {
+            if (this.selection.has(shown)) this.selection.remove(shown);
+            else this.selection.add([ shown ]);
+            return;
+        }
+        if (!this.selection.has(shown)) this.selection.set([ shown ]);
+        if (!drag) return;
+        const { x, y } = this.toWorld(e.clientX, e.clientY);
+        this.selection.beginDrag(e, x, y, true);
+        this.begin("transform", e);
+    }
+
+    /** Places the selection again around its boxes, as they are laid out once more. */
+    refreshSelection() {
+        this.selection.refresh();
+    }
+
+    /** Replaces `before` with `after`, adds `after` or removes `before`, as an edit to record later. */
+    private editBox(before: InkBox | undefined, after: InkBox | undefined) {
+        for (const box of [ before, after ]) {
+            if (box && !this.boxEdits.has(getBoxKey(box))) this.boxEdits.set(getBoxKey(box), before);
+        }
+        this.replaceBoxes(before ? [ before ] : [], after ? [ after ] : []);
+        if (before && this.selection.has(before)) this.reselect(new Set([ before ]), after ? [ after ] : []);
         this.updatePageCount();
         this.options.onChange();
     }
+
+    private replaceBoxes(removed: InkBox[], added: InkBox[]) {
+        for (const box of [ ...removed, ...added ]) {
+            // A box is as tall as its text, which the surface does not know.
+            if (isTextBox(box)) {
+                this.thumbnail.markChanged({ bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: Infinity } });
+            }
+        }
+        const kept = (box: InkBox) => !removed.includes(box);
+        const byOrder = (a: InkBox, b: InkBox) => a.order - b.order;
+        this.texts = [ ...this.texts.filter(kept), ...added.filter(isTextBox) ].sort(byOrder);
+        this.notes = [ ...this.notes.filter(kept), ...added.filter(isNoteBox) ].sort(byOrder);
+        this.options.onBoxesChange?.();
+    }
+
+    /** The bounds of `box`, a text box as tall as it is laid out. */
+    private getBoxBounds(box: InkBox): Bounds {
+        const height = isTextBox(box) ? this.options.getTextBoxLayout?.(box)?.height ?? 0 : box.height;
+        return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + height };
+    }
+
+    //#endregion
 
     toWorld(clientX: number, clientY: number) {
         const device = this.toDevice(clientX, clientY);
@@ -1736,6 +1896,23 @@ export default class InkSurface {
     }
 
     //#endregion
+}
+
+/** Returns the step that undoes `entry`. */
+function reverse(entry: HistoryEntry): HistoryEntry {
+    return {
+        added: entry.removed,
+        removed: entry.added,
+        addedImages: entry.removedImages,
+        removedImages: entry.addedImages,
+        addedBoxes: entry.removedBoxes,
+        removedBoxes: entry.addedBoxes
+    };
+}
+
+/** A key of `box` that tells a text box from a note box of the same ID. */
+function getBoxKey(box: InkBox) {
+    return `${isTextBox(box) ? "text" : "note"}:${box.id}`;
 }
 
 /** Whether the eraser end or the barrel button of the pen of `e` is pressed. */

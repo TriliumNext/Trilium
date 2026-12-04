@@ -82,27 +82,25 @@ A shape drawn by hand can be turned into a clean one. Draw the shape in a single
 
 ## Selecting
 
-The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes and images to move, resize, rotate, copy, restyle or delete them together.
+The <span class="tn-icon bx bx-pointer"></span> _Select_ tool picks strokes, images, text boxes and boxes showing another note to move, resize, rotate, copy, restyle or delete them together.
 
-*   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
-*   To select a single stroke or image, press it. Ink lies over images, so pressing ink on an image selects the ink.
-*   To add to the selection, hold <kbd>Shift</kbd> while drawing the loop or pressing a stroke or an image. Pressing a selected one with <kbd>Shift</kbd> held takes it out of the selection.
+*   To select, pick the <span class="tn-icon bx bx-pointer"></span> _Select_ tool and draw a loop around the ink with the pen or the mouse. A stroke is selected when most of its length lies inside the loop, so a tail or a dot that crosses it does not keep a word out. An image or a box is selected when most of it lies inside, so a loop around ink written on a large picture leaves the picture out.
+*   To select a single stroke, image or box, press it. Ink lies over images, so pressing ink on an image selects the ink.
+*   To add to the selection, hold <kbd>Shift</kbd> while drawing the loop or pressing a stroke, an image or a box. Pressing a selected one with <kbd>Shift</kbd> held takes it out of the selection.
 *   To select everything, press <kbd>Ctrl</kbd>+<kbd>A</kbd>.
 *   To let go of the selection, press <kbd>Esc</kbd> or start a loop outside it.
 *   On a touch screen, a finger drags a stroke or an image but moves the page elsewhere, unless _Finger drawing_ is turned on, in which case it draws the loop.
 
 A box with handles at its corners, a handle below it and a bar above it surrounds the selection.
 
-*   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke or an image that is not selected yet can be pressed and dragged at once.
-*   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it.
-*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images turn with the ink.
+*   To move the selection, drag it from inside the box, or drag the <span class="tn-icon bx bx-move"></span> bar above it. A stroke, an image or a text box that is not selected yet can be pressed and dragged at once. A box showing another note moves only by the bar, as dragging inside it scrolls its content.
+*   To resize it, drag one of the handles at its corners. The selection keeps its proportions, and the ink becomes thicker or thinner with it, and the text of a text box larger or smaller.
+*   To rotate it, drag the handle below the box around the selection, which turns around its middle. Hold <kbd>Shift</kbd> while dragging to turn it in steps of 15°. Images turn with the ink. A selection that holds a text box or a box showing another note has no handle to rotate it.
 *   To duplicate it, press the <span class="tn-icon bx bx-duplicate"></span> button of the bar or <kbd>Ctrl</kbd>+<kbd>D</kbd>. The copy appears slightly below and to the right, and is selected.
 *   To delete it, press <kbd>Delete</kbd> or the <span class="tn-icon bx bx-trash"></span> button of the bar.
-*   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from.
+*   To copy or cut it, press <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>X</kbd>, and paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> into the same handwriting note or another one. A copy pasted where it is in view keeps its place, or lies slightly beside the original if that is still there, and a copy whose place is not in view goes to the middle of the view. Images are pasted only into the note they were copied from, and text boxes and boxes showing another note into any handwriting note.
 *   While strokes are selected, the rail on the side of the note shows their color and thickness. Choosing a color or a thickness there, or pressing <kbd>[</kbd> and <kbd>]</kbd>, changes all the selected strokes. Selected highlighter strokes take the width that the highlighter draws at that thickness.
 *   Moving, resizing, rotating, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
-
-Text boxes are not part of a selection; they are moved and deleted on their own (see _Text boxes_ below).
 
 ## Images
 
@@ -128,9 +126,9 @@ Typed text goes in text boxes, which lie over the ink and the images.
 *   The text is formatted as in a <a class="reference-link" href="Text.md">Text</a> note: select some of it to show a toolbar with bold, italics, the size and the colors of the text, and links.
 *   To add a heading, a list, a quote, an admonition (see <a class="reference-link" href="Text/Block%20quotes%20%26%20admonitions.md">Block quotes &amp; admonitions</a>), a code block, a table, a math equation (see <a class="reference-link" href="Text/Math%20Equations.md">Math Equations</a>) or a horizontal line, press the sequence of dots to the left of the paragraph being typed. While <a class="reference-link" href="Text/Slash%20Commands.md">Slash Commands</a> are turned on for text notes, typing <kbd>/</kbd> in a text box offers them as well.
 *   To finish typing, press <kbd>Esc</kbd> or press outside the box. A box left without text is removed.
-*   To edit a text box later, double-click it with the _Text_ tool or the <span class="tn-icon bx bx-pointer"></span> _Select_ tool.
-*   To move a text box, press it with one of those tools and drag the <span class="tn-icon bx bx-move"></span> bar above it. To make it wider or narrower, drag its right edge; its height follows the text.
-*   To delete a text box, press it and then the <span class="tn-icon bx bx-trash"></span> button of the bar above it.
+*   To edit a text box later, press it with the _Text_ tool, or press it twice with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool.
+*   To move, resize, copy or delete a text box, select it with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). To make a text box wider or narrower, select it alone and drag its right edge; its height follows the text.
+*   Adding, typing in, moving and deleting a text box are undone and redone like ink. The text typed while the box is open is undone in a single step once it is closed; while typing, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes within the text.
 *   With the other tools, the pen writes through the text boxes.
 
 ## Showing another note
@@ -138,8 +136,9 @@ Typed text goes in text boxes, which lie over the ink and the images.
 A handwriting note can show another note in a box on the paper, in the same way as a <a class="reference-link" href="Canvas.md">Canvas</a> shows an embedded note: a text note is shown with its formatting, and a collection or a web view can be used inside the box. A collection is shown read-only, without the buttons that switch its view and open its settings: to change it, open the note itself.
 
 *   To add a note, drag it from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> onto the paper. Several notes dragged together each get a box. Alternatively, press <span class="tn-icon bx bx-plus"></span> _Insert_ in the toolbar, select _Note..._ and look for the note, whose box appears in the middle of the view. Either way, the <span class="tn-icon bx bx-pointer"></span> _Select_ tool is picked, ready for the box to be moved into place.
-*   With the _Select_ tool, press a box to select it. Drag the <span class="tn-icon bx bx-move"></span> bar above it to move it, and its bottom right corner to resize it. The content of the box scrolls and takes clicks.
-*   To open the note in a new tab, press the <span class="tn-icon bx bx-link-external"></span> button of the bar. To remove the box, press the <span class="tn-icon bx bx-trash"></span> button; the note itself is not deleted.
+*   With the _Select_ tool, press a box to select it, or select it together with ink (see _Selecting_ above). Drag the <span class="tn-icon bx bx-move"></span> bar above the selection to move it. A box selected alone is resized by its bottom right corner, which changes its width and its height separately. The content of the box scrolls and takes clicks.
+*   To open the note in a new tab, select the box alone and press the <span class="tn-icon bx bx-link-external"></span> button of the bar. To remove the box, press the <span class="tn-icon bx bx-trash"></span> button; the note itself is not deleted.
+*   Adding, moving, resizing and removing a box are undone and redone like ink.
 *   With the other tools, the pen writes through the box, and the ink shows over the note, so that the note can be annotated. The ink keeps its place on the paper: it does not follow the content of the box when that scrolls or when the note changes.
 
 ## Writing on a PDF
@@ -293,8 +292,8 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   Images cannot be cropped, and always lie under the ink.
 *   The pages of a PDF are pictures: their text cannot be selected or searched, and their links do not work. Zoomed in beyond about 200%, or 100% on a high-density screen, they are less sharp than the ink.
 *   The pages of a PDF cannot be reordered, removed or rotated. A note printed or exported as a PDF holds them as pictures (see _Printing_ above).
-*   Adding, moving, editing and deleting a text box cannot be undone with the undo button, and the text boxes always lie over the ink.
-*   A box showing another note lies under all the ink, also the ink written before the box was added. Adding, moving, resizing and removing a box cannot be undone with the undo button, and the boxes are left out of the picture of the note (see _Previews_ above).
+*   Text boxes always lie over the ink, and they cannot be rotated.
+*   A box showing another note lies under all the ink, also the ink written before the box was added. It cannot be rotated, and it is left out of the picture of the note (see _Previews_ above).
 *   Other kinds of content, such as shapes that stay editable, cannot be added. For those, use a <a class="reference-link" href="Canvas.md">Canvas</a> note.
 
 ## Under the hood

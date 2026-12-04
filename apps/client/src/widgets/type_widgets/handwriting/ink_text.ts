@@ -1,6 +1,7 @@
 import { measureTextLines } from "../../../services/text_lines";
 import { isHtmlEmpty } from "../../../services/utils";
 import type { Bounds, InkTextBox } from "./ink_document";
+import type { TextBoxLayout } from "./ink_surface";
 
 /** A run of the text of a text box, as a canvas draws it: in one font, on one line. */
 export interface TextRun {
@@ -44,11 +45,7 @@ export default class TextBoxMeasurer {
      * laid out, as in a hidden tab, is left out.
      */
     measure(boxes: InkTextBox[]): MeasuredTextBox[] {
-        const elements = new Map<string, HTMLElement>();
-        for (const element of this.getLayer()?.children ?? []) {
-            const id = element instanceof HTMLElement ? element.dataset.boxId : undefined;
-            if (id !== undefined) elements.set(id, element as HTMLElement);
-        }
+        const elements = this.getElements();
 
         const measured: MeasuredTextBox[] = [];
         for (const box of boxes) {
@@ -71,6 +68,28 @@ export default class TextBoxMeasurer {
             if (!boxes.some((box) => box.id === id)) this.measurements.delete(id);
         }
         return measured;
+    }
+
+    /**
+     * Returns the height of `box` and the font size of its text, in world units, or `undefined`
+     * for a box without an element.
+     */
+    getLayout(box: InkTextBox): TextBoxLayout | undefined {
+        const element = this.getElements().get(box.id);
+        if (!element) return undefined;
+        const text = element.querySelector(".ck-content") ?? element;
+        const fontSize = parseFloat(getComputedStyle(text).fontSize);
+        return { height: element.offsetHeight, fontSize: Number.isFinite(fontSize) ? fontSize : undefined };
+    }
+
+    /** The element of each box of the layer, by the ID of the box. */
+    private getElements() {
+        const elements = new Map<string, HTMLElement>();
+        for (const element of this.getLayer()?.children ?? []) {
+            const id = element instanceof HTMLElement ? element.dataset.boxId : undefined;
+            if (id !== undefined) elements.set(id, element as HTMLElement);
+        }
+        return elements;
     }
 }
 

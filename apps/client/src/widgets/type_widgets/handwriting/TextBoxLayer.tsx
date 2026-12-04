@@ -8,8 +8,9 @@ import { t } from "../../../services/i18n";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import { RawHtmlBlock } from "../../react/RawHtml";
-import BoxBar from "./BoxBar";
-import { createObjectId, type InkTextBox } from "./ink_document";
+import { createObjectId, type InkTextBox, type InkView } from "./ink_document";
+import { getBoxTransformCss, type SelectionTransform } from "./ink_selection";
+import type InkSurface from "./ink_surface";
 
 const loadTextBoxEditor = () => import("./TextBoxEditor");
 const TextBoxEditor = lazy(loadTextBoxEditor);
@@ -18,49 +19,61 @@ const TextBoxEditor = lazy(loadTextBoxEditor);
 export const DEFAULT_TEXT_BOX_WIDTH = 320;
 /** How far a press can move, in CSS pixels, and still be a tap that adds a text box. */
 const TAP_SLOP = 6;
+/** How soon a second press on a box opens its editor, in ms, and how near the first, in CSS pixels. */
+const DOUBLE_PRESS_TIME = 500;
+const DOUBLE_PRESS_SLOP = 10;
+
+/** What the boxes over the paper ask of the surface, which holds them and their selection. */
+export type BoxSurface = Pick<
+    InkSurface, "beginTextBox" | "editTextBox" | "editNoteBox" | "commitBoxEdits" | "pressBox" | "clearSelection"
+    | "takeOrder" | "toWorld" | "getView"
+>;
+
+/** A drag of the selection that holds the boxes of `ids`, which follow it. */
+export interface BoxDrag {
+    ids: ReadonlySet<string>;
+    transform: SelectionTransform;
+}
 
 interface TextBoxLayerProps {
     /** The element that the view of the surface moves and scales, as `Handwriting` places it. */
     layerRef: RefObject<HTMLDivElement | null>;
     /** The element of the surface, where a tap adds a text box. */
     surfaceRef: RefObject<HTMLDivElement | null>;
-    /** The note that `boxes` belong to. The selection and the editors of another note do not carry over. */
+    surface: BoxSurface;
+    /** The note that `boxes` belong to. The editors of another note do not carry over. */
     noteId: string | undefined;
     boxes: InkTextBox[];
-    /** Whether a tap on the paper adds a text box, as with the text tool. Drags and pinches still move the view. */
+    /**
+     * Whether a tap on the paper adds a text box and a press on a box edits it, as with the text
+     * tool. Drags and pinches still move the view.
+     */
     isAdding: boolean;
-    /** Whether the boxes take presses: to select, move and edit them. Otherwise the pen writes through them. */
-    isInteractive: boolean;
-    /** Returns the point of the paper under a point of the window, in world units. */
-    toWorld(clientX: number, clientY: number): { x: number, y: number };
-    getZoom(): number;
-    /** Returns the place of a new box in the drawing order of the note. */
-    takeOrder(): number;
-    onChange(boxes: InkTextBox[]): void;
-    /** Called when a box is selected, for the surface to let go of the selected image. */
-    onSelect(): void;
+    /** Whether a press on a box selects it and moves the selection, as with the select tool. */
+    isSelecting: boolean;
+    /** The ID of the box that is the whole selection, which shows the handle that sets its width. */
+    selectedBoxId: string | undefined;
+    drag: BoxDrag | undefined;
 }
 
 /**
  * The text boxes of a handwriting note, over the paper and the ink. The note holds the text of
- * each box as HTML, which the box edits in place with a text editor.
- *
- * A prototype: the boxes have no undo, are not part of the thumbnail and lie over the ink.
+ * each box as HTML, which the box edits in place with a text editor. The surface holds the boxes
+ * and selects them with its other objects; a second press on a box opens its editor.
  */
 export default function TextBoxLayer({
-    layerRef, surfaceRef, noteId, boxes, isAdding, isInteractive, toWorld, getZoom, takeOrder, onChange, onSelect
+    layerRef, surfaceRef, surface, noteId, boxes, isAdding, isSelecting, selectedBoxId, drag
 }: TextBoxLayerProps) {
+    const isInteractive = isAdding || isSelecting;
+    // The surface reports a change of its view, and has shown its first one before the layer is there.
+    useLayoutEffect(() => showLayerView(layerRef.current, surface.getView()), []);
     // Keyed by the note as well, as two imported notes can hold boxes of the same ID.
-    const [ selectedKey, setSelectedKey ] = useState<string>();
     const [ editedKey, setEditedKey ] = useState<string>();
-    const boxesRef = useRef(boxes);
-    boxesRef.current = boxes;
     const noteIdRef = useRef(noteId);
     noteIdRef.current = noteId;
     const addBoxRef = useRef(addBox);
     addBoxRef.current = addBox;
     const getKey = (id: string) => `${noteId}:${id}`;
-    const setSelectedId = (id: string | undefined) => setSelectedKey(id && getKey(id));
     const setEditedId = (id: string | undefined) => setEditedKey(id && getKey(id));
 
     useEffect(() => {
@@ -69,7 +82,6 @@ export default function TextBoxLayer({
             void loadTextBoxEditor();
             return;
         }
-        setSelectedId(undefined);
         setEditedId(undefined);
     }, [ isInteractive ]);
 
@@ -102,37 +114,31 @@ export default function TextBoxLayer({
         };
     }, [ isAdding, surfaceRef ]);
 
-    // A press outside the boxes lets go of the selection and finishes the edit.
+    // A press outside the box finishes the edit.
     useEffect(() => {
-        if (!selectedKey && !editedKey) return;
+        if (!editedKey) return;
         const onPointerDown = (e: PointerEvent) => {
-            if (isInTextBox(e.target) || isEditorPopup(e.target)) return;
-            setSelectedId(undefined);
+            const box = e.target instanceof Element ? e.target.closest<HTMLElement>(".handwriting-text-box") : null;
+            if (box?.dataset.boxId && getKey(box.dataset.boxId) === editedKey) return;
+            if (isEditorPopup(e.target)) return;
             setEditedId(undefined);
         };
         document.addEventListener("pointerdown", onPointerDown, true);
         return () => document.removeEventListener("pointerdown", onPointerDown, true);
-    }, [ selectedKey, editedKey ]);
-
-    function setBoxes(next: InkTextBox[]) {
-        boxesRef.current = next;
-        onChange(next);
-    }
+    }, [ editedKey ]);
 
     function addBox(clientX: number, clientY: number) {
-        const { x, y } = toWorld(clientX, clientY);
+        const { x, y } = surface.toWorld(clientX, clientY);
         const id = createObjectId();
-        setBoxes([
-            ...boxesRef.current,
-            { id, at: Date.now(), order: takeOrder(), x, y, width: DEFAULT_TEXT_BOX_WIDTH, html: "" }
-        ]);
-        select(id);
-        setEditedId(id);
+        surface.beginTextBox({
+            id, at: Date.now(), order: surface.takeOrder(), x, y, width: DEFAULT_TEXT_BOX_WIDTH, html: ""
+        });
+        edit(id);
     }
 
-    function select(id: string) {
-        setSelectedId(id);
-        onSelect();
+    function edit(id: string) {
+        surface.clearSelection();
+        setEditedId(id);
     }
 
     // An editor that closes as another note opens changes nothing in the note now shown.
@@ -150,15 +156,20 @@ export default function TextBoxLayer({
                     key={getKey(box.id)}
                     box={box}
                     isInteractive={isInteractive}
-                    isSelected={selectedKey === getKey(box.id)}
+                    isSelected={selectedBoxId === box.id}
                     isEditing={editedKey === getKey(box.id)}
-                    getZoom={getZoom}
-                    onSelect={() => select(box.id)}
-                    onEdit={(isEditing) => setEditedId(isEditing ? box.id : undefined)}
-                    onChange={ifShown((changes: Partial<InkTextBox>) => setBoxes(boxesRef.current.map((other) => (
-                        other.id === box.id ? { ...other, ...changes } : other
-                    ))))}
-                    onDelete={ifShown(() => setBoxes(boxesRef.current.filter((other) => other.id !== box.id)))}
+                    dragTransform={drag?.ids.has(box.id) ? drag.transform : undefined}
+                    getZoom={() => surface.getView().zoom}
+                    onPress={(e) => {
+                        if (isAdding) edit(box.id);
+                        else if (isSelecting) surface.pressBox(e, box, true);
+                    }}
+                    onEdit={(isEditing) => (isEditing ? edit(box.id) : setEditedId(undefined))}
+                    onChange={ifShown((changes: Partial<InkTextBox>) => surface.editTextBox(box.id, changes))}
+                    onEditEnd={ifShown((isEmpty: boolean) => {
+                        if (isEmpty) surface.editTextBox(box.id, null);
+                        surface.commitBoxEdits();
+                    })}
                 />
             ))}
         </div>
@@ -170,6 +181,22 @@ export function isInTextBox(target: EventTarget | null) {
     return target instanceof Element && !!target.closest(".handwriting-text-box, .handwriting-note-box");
 }
 
+/** Whether `target` is inside a text box being edited or a note box, which handle their own focus. */
+export function isInEditedBox(target: EventTarget | null) {
+    return target instanceof Element
+        && !!target.closest(".handwriting-text-box.editing, .handwriting-text-editor-host, .handwriting-note-box");
+}
+
+/** Moves and scales `layer`, whose content is laid out in world units, to `view`. */
+export function showLayerView(layer: HTMLElement | null, { x, y, zoom }: InkView) {
+    if (layer) layer.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+}
+
+/** Returns the style that shows a box whose top left corner is at `x, y` changed by `transform`. */
+export function getDragStyle(transform: SelectionTransform | undefined, x: number, y: number) {
+    return transform ? { transform: getBoxTransformCss(transform, x, y) } : {};
+}
+
 /** Whether `target` is in a toolbar or a panel of the text editor, which float outside the box. */
 function isEditorPopup(target: EventTarget | null) {
     return target instanceof Element && !!target.closest(".ck-body-wrapper, .ck-balloon-panel, .dropdown-menu");
@@ -178,33 +205,42 @@ function isEditorPopup(target: EventTarget | null) {
 interface TextBoxProps {
     box: InkTextBox;
     isInteractive: boolean;
+    /** Whether the box is the whole selection, which shows the handle that sets its width. */
     isSelected: boolean;
     isEditing: boolean;
+    /** The drag of the selection that the box follows. */
+    dragTransform: SelectionTransform | undefined;
     getZoom(): number;
-    onSelect(): void;
+    /** Called for a press that does not open the editor. */
+    onPress(e: TargetedPointerEvent<HTMLElement>): void;
     onEdit(isEditing: boolean): void;
     onChange(changes: Partial<InkTextBox>): void;
-    onDelete(): void;
+    /** Called once the editor closes, with whether the box was left without text. */
+    onEditEnd(isEmpty: boolean): void;
 }
 
 function TextBox({
-    box, isInteractive, isSelected, isEditing, getZoom, onSelect, onEdit, onChange, onDelete
+    box, isInteractive, isSelected, isEditing, dragTransform, getZoom, onPress, onEdit, onChange, onEditEnd
 }: TextBoxProps) {
     /** Whether the editor shows the text, and so stands in place of the rendered text. */
     const [ isEditorReady, setEditorReady ] = useState(false);
-    const startMove = useDrag(getZoom, (dx, dy, start) => onChange({ x: start.x + dx, y: start.y + dy }));
-    const startResize = useDrag(getZoom, (dx, _dy, start) => onChange({ width: Math.max(MIN_TEXT_BOX_WIDTH, start.width + dx) }));
+    const startResize = useDrag(
+        getZoom,
+        (dx, _dy, start) => onChange({ width: Math.max(MIN_TEXT_BOX_WIDTH, start.width + dx) }),
+        () => onEditEnd(false)
+    );
     const htmlRef = useRef(box.html);
     htmlRef.current = box.html;
-    const onDeleteRef = useRef(onDelete);
-    onDeleteRef.current = onDelete;
+    const onEditEndRef = useRef(onEditEnd);
+    onEditEndRef.current = onEditEnd;
+    const lastPressRef = useRef<{ at: number, x: number, y: number } | undefined>(undefined);
 
     // A box left without text goes away, so that pressing around with the text tool leaves none.
     useEffect(() => {
         if (!isEditing) return;
         return () => {
             setEditorReady(false);
-            if (isHtmlEmpty(htmlRef.current)) onDeleteRef.current();
+            onEditEndRef.current(isHtmlEmpty(htmlRef.current));
         };
     }, [ isEditing ]);
 
@@ -219,13 +255,17 @@ function TextBox({
             data-box-id={box.id}
             style={{
                 left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`,
-                ...(box.fontSize !== undefined && { fontSize: `${box.fontSize}px` })
+                ...(box.fontSize !== undefined && { fontSize: `${box.fontSize}px` }),
+                ...getDragStyle(dragTransform, box.x, box.y)
             }}
-            onPointerDown={() => {
-                if (!isSelected) onSelect();
-            }}
-            onDblClick={() => {
-                if (!isEditing) onEdit(true);
+            onPointerDown={(e) => {
+                if (isEditing || !isInteractive) return;
+                const last = lastPressRef.current;
+                const isDoublePress = !!last && e.timeStamp - last.at < DOUBLE_PRESS_TIME
+                    && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= DOUBLE_PRESS_SLOP;
+                lastPressRef.current = isDoublePress ? undefined : { at: e.timeStamp, x: e.clientX, y: e.clientY };
+                if (isDoublePress) onEdit(true);
+                else onPress(e);
             }}
             onKeyDown={(e) => {
                 if (e.key === "Escape" && !e.defaultPrevented && isEditing) {
@@ -234,12 +274,6 @@ function TextBox({
                 }
             }}
         >
-            {isSelected && (
-                <BoxBar
-                    onMoveStart={(e) => startMove(e, box)}
-                    actions={[ { icon: "bx-trash", title: t("handwriting.delete_text_box"), run: onDelete } ]}
-                />
-            )}
             {isEditing && (
                 <div className={clsx("handwriting-text-editor-host", !isEditorReady && "pending")}>
                     <Suspense fallback={null}>
@@ -252,7 +286,7 @@ function TextBox({
                 </div>
             )}
             {!(isEditing && isEditorReady) && <TextPreview html={box.html} isOpening={isEditing} />}
-            {isSelected && (
+            {isSelected && !isEditing && (
                 <div className="handwriting-text-box-resize" onPointerDown={(e) => startResize(e, box)} />
             )}
         </div>
@@ -300,11 +334,16 @@ function TextPreview({ html, isOpening }: { html: string, isOpening: boolean }) 
 
 /**
  * Returns the `pointerdown` handler of a handle that drags a box. `onDrag` gets how far the
- * pointer went since the press, in world units, and the box as it was at the press.
+ * pointer went since the press, in world units, and the box as it was at the press, and `onEnd`
+ * is called once the pointer is lifted.
  */
-export function useDrag<T = InkTextBox>(getZoom: () => number, onDrag: (dx: number, dy: number, start: T) => void) {
+export function useDrag<T = InkTextBox>(
+    getZoom: () => number, onDrag: (dx: number, dy: number, start: T) => void, onEnd: () => void
+) {
     const onDragRef = useRef(onDrag);
     onDragRef.current = onDrag;
+    const onEndRef = useRef(onEnd);
+    onEndRef.current = onEnd;
 
     return (e: TargetedPointerEvent<HTMLElement>, start: T) => {
         const handle = e.currentTarget;
@@ -322,6 +361,7 @@ export function useDrag<T = InkTextBox>(getZoom: () => number, onDrag: (dx: numb
             handle.removeEventListener("pointermove", onMove);
             handle.removeEventListener("pointerup", onEnd);
             handle.removeEventListener("pointercancel", onEnd);
+            onEndRef.current();
         };
         handle.addEventListener("pointermove", onMove);
         handle.addEventListener("pointerup", onEnd);
