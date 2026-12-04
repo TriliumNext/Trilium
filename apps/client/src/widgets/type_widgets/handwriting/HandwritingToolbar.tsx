@@ -1,15 +1,20 @@
 import "./HandwritingToolbar.css";
 
+import clsx from "clsx";
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem } from "../../react/FormList";
+import { handleRightToLeftPlacement } from "../../../services/utils";
+import {
+    FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListItem, FormListToggleableItem
+} from "../../react/FormList";
 import FormTextBox from "../../react/FormTextBox";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
-import { DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, PAPER_STYLES } from "./ink_document";
+import { DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, PAPER_STYLES, type PaperStyle } from "./ink_document";
+import { createPaperLines } from "./ink_paper";
 import type InkSurface from "./ink_surface";
 import type { InkSurfaceState, SurfaceTool } from "./ink_surface";
 
@@ -120,16 +125,13 @@ export default function HandwritingToolbar({
                         ))}
                     </FormDropdownSubmenu>
                     <FormDropdownSubmenu icon="bx bx-grid" title={t("handwriting.paper")}>
-                        {PAPER_STYLES.map((paper) => (
-                            <FormListItem
-                                key={paper}
-                                checkable
-                                checked={state.paper === paper}
-                                onClick={() => surfaceRef.current?.setPaper(paper)}
-                            >
-                                {t(`handwriting.paper_${paper}`)}
-                            </FormListItem>
-                        ))}
+                        <FormListCustomItem>
+                            <PaperPicker
+                                paper={state.paper}
+                                lightPaper={state.lightPaper}
+                                onChange={(paper) => surfaceRef.current?.setPaper(paper)}
+                            />
+                        </FormListCustomItem>
                         <FormDropdownDivider />
                         <FormListToggleableItem
                             icon="bx bx-sun"
@@ -231,6 +233,92 @@ function usePdfNames(note: FNote | null | undefined, urls: string[]) {
 interface CustomPressureItemProps {
     value: number;
     onChange(value: number): void;
+}
+
+/** The part of the paper a tile of `PaperPicker` shows, in world units, at half its size. */
+const PAPER_PREVIEW_AREA = { minX: 0, minY: 0, maxX: 128, maxY: 96 };
+/** The width of the outline around each dot of a preview, in CSS pixels, and the opacity of the dots. */
+const PAPER_PREVIEW_DOT_OUTLINE = 1.5;
+const PAPER_PREVIEW_DOT_ALPHA = 0.5;
+
+interface PaperPickerProps {
+    paper: PaperStyle;
+    lightPaper: boolean;
+    onChange(paper: PaperStyle): void;
+}
+
+/**
+ * The papers as a row of tiles that show each one, for the paper submenu. The arrows, Home and End
+ * move between the tiles, and Enter, Space or a click picks one.
+ */
+export function PaperPicker({ paper, lightPaper, onChange }: PaperPickerProps) {
+    return (
+        <div
+            className={clsx("handwriting-paper-picker", lightPaper && "light-paper")}
+            role="listbox"
+            aria-label={t("handwriting.paper")}
+            aria-orientation="horizontal"
+            onKeyDown={onPaperPickerKeyDown}
+        >
+            {PAPER_STYLES.map((style) => (
+                <div
+                    key={style}
+                    className="handwriting-paper-option"
+                    role="option"
+                    aria-selected={style === paper}
+                    tabIndex={style === paper ? 0 : -1}
+                    onClick={() => onChange(style)}
+                >
+                    <PaperPreview paper={style} />
+                    <span>{t(`handwriting.paper_${style}`)}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function PaperPreview({ paper }: { paper: PaperStyle }) {
+    const svgRef = useRef<SVGSVGElement>(null);
+    useEffect(() => {
+        const lines = createPaperLines(paper, PAPER_PREVIEW_AREA);
+        if (!lines) return;
+        // Dots shrink with the tile, so their outline adds the size they lose.
+        for (const dots of lines.querySelectorAll("path:not([fill='none'])")) {
+            dots.setAttribute("stroke", dots.getAttribute("fill") ?? "");
+            dots.setAttribute("stroke-width", String(PAPER_PREVIEW_DOT_OUTLINE));
+            dots.setAttribute("opacity", String(PAPER_PREVIEW_DOT_ALPHA));
+        }
+        svgRef.current?.append(lines);
+        return () => lines.remove();
+    }, [ paper ]);
+
+    const { maxX, maxY } = PAPER_PREVIEW_AREA;
+    return <svg ref={svgRef} viewBox={`0 0 ${maxX} ${maxY}`} aria-hidden="true" />;
+}
+
+/** Moves the focus between the tiles of `PaperPicker` without picking, as `ColorPicker` does. */
+function onPaperPickerKeyDown(e: KeyboardEvent) {
+    const options = [ ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[role='option']") ];
+    const index = options.indexOf(e.target as HTMLElement);
+    if (index < 0) return;
+
+    const forward = handleRightToLeftPlacement("right") === "right" ? "ArrowRight" : "ArrowLeft";
+    const backward = forward === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
+    let target: number;
+    switch (e.key) {
+        case forward: target = Math.min(index + 1, options.length - 1); break;
+        case backward: target = Math.max(index - 1, 0); break;
+        case "Home": target = 0; break;
+        case "End": target = options.length - 1; break;
+        case "Enter":
+        case " ":
+            e.preventDefault();
+            options[index]?.click();
+            return;
+        default: return;
+    }
+    e.preventDefault();
+    options[target]?.focus();
 }
 
 /**

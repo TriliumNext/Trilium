@@ -2,7 +2,8 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CustomPressureItem, InsertMenu, LeftHandedToggle } from "./HandwritingToolbar";
+import { CustomPressureItem, InsertMenu, LeftHandedToggle, PaperPicker } from "./HandwritingToolbar";
+import { PAPER_STYLES } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // Renders a submenu as its row followed by its rows, as the menu draws them once it is open.
@@ -29,6 +30,37 @@ describe("CustomPressureItem", () => {
 
         row.click();
         expect(document.activeElement).toBe(input);
+    });
+});
+
+describe("PaperPicker", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => act(() => render(null, host)));
+
+    it("shows each paper as a preview, picks on click and moves with the arrows", () => {
+        const onChange = vi.fn();
+        act(() => render(<PaperPicker paper="grid" lightPaper={false} onChange={onChange} />, host));
+        const options = [ ...host.querySelectorAll<HTMLElement>("[role='option']") ];
+        expect(options).toHaveLength(PAPER_STYLES.length);
+        expect(options.map((option) => option.textContent)).toEqual(PAPER_STYLES.map((paper) => `handwriting.paper_${paper}`));
+
+        // Only the current paper is selected, and it is where the keys enter the picker.
+        const grid = options[PAPER_STYLES.indexOf("grid")];
+        expect(options.filter((option) => option.getAttribute("aria-selected") === "true")).toEqual([ grid ]);
+        expect(options.filter((option) => option.tabIndex === 0)).toEqual([ grid ]);
+
+        // Every paper but the blank one draws its lines or dots.
+        const previews = options.map((option) => option.querySelector("svg .handwriting-paper path"));
+        expect(previews.map((path) => path !== null)).toEqual(PAPER_STYLES.map((paper) => paper !== "blank"));
+
+        grid.focus();
+        grid.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        expect(document.activeElement).toBe(options[PAPER_STYLES.indexOf("grid") + 1]);
+        expect(onChange).not.toHaveBeenCalled();
+
+        options[PAPER_STYLES.indexOf("dots")].click();
+        expect(onChange).toHaveBeenCalledWith("dots");
     });
 });
 
