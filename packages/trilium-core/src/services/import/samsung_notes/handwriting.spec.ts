@@ -165,6 +165,36 @@ describe("Samsung Notes handwriting import", () => {
         expect(document.objects[0].p?.slice(0, 2)).toEqual([ 3970, Math.round((794 + 24 + 500 * 0.794) * 10) ]);
     });
 
+    it("starts a run of paragraphs again on the next sheet, and places a point above the first sheet on it", () => {
+        // A page 360 wide: a text unit is a page unit. The first PDF page starts 10 down, too little
+        // for a sheet above it; the second leaves 200 uncovered above it and has no attachment.
+        const unit = 360 / 794;
+        const note = { title: "", body: { text: "a\nb\nc\nd\ne", spans: [], paragraphs: [] }, createdUsec: 0n, modifiedUsec: 0n };
+        const page = {
+            width: 360, height: 1000, textBoxes: [], memos: [], skipped: {},
+            pdfPages: [
+                { mediaId: 0, pageIndex: 0, left: 0, top: 10, right: 360, bottom: 100 },
+                { mediaId: 1, pageIndex: 0, left: 0, top: 300, right: 360, bottom: 1000 }
+            ],
+            strokes: [ { points: [ { x: 0, y: 5, pressure: 0.5 } ] } ]
+        };
+
+        const document = JSON.parse(convertHandwriting(note, [ page ], new Map([ [ 0, "api/attachments/a/open" ] ])).content) as {
+            sheets: number[][]; objects: SavedObject[];
+        };
+        expect(document.sheets.map((sheet) => sheet.length)).toEqual([ 4, 2, 2 ]);
+        // Lines 17 × 1.35 apart below the top margin of 10: "e" (101.8) is past the first sheet's end at 100.
+        const texts = document.objects.filter((object) => object.o === "text");
+        expect(texts.map(({ html }) => html)).toEqual([ "<p>a</p><p>b</p><p>c</p><p>d</p>", "<p>e</p>" ]);
+        expect(texts[1].y).toBeCloseTo(90 / unit + 24 + (10 + 4 * 22.95 - 100) / unit - 4, 0);
+        // The point 5 down is above the first sheet, which starts 10 down.
+        expect(document.objects.find((object) => !object.o)?.p?.[1]).toBe(Math.round(-5 / unit * 10));
+
+        // Without a page width or pages, a canvas 360 wide.
+        const canvas = JSON.parse(convertHandwriting(note, []).content) as { objects: SavedObject[] };
+        expect(canvas.objects.map(({ html }) => html)).toEqual([ "<p>a</p><p>b</p><p>c</p><p>d</p><p>e</p>" ]);
+    });
+
     it("makes a handwriting note of a page with a drawing or a PDF, written on or not", () => {
         const page = { width: 1000, height: 2000, textBoxes: [], memos: [], strokes: [], skipped: {}, pdfPages: [] };
         const pdfPage = { mediaId: 0, pageIndex: 0, left: 0, top: 0, right: 1000, bottom: 1000 };

@@ -145,6 +145,8 @@ interface Placement {
     textUnit: number;
     /** A point in page units, `y` counted down the stacked pages, in world units. */
     toWorld(x: number, y: number): { x: number; y: number };
+    /** The index of the sheet that `y` (page units down the stacked pages) falls on, 0 without sheets. */
+    sheetAt(y: number): number;
     /** The sheets of a note laid out in pages, absent for a canvas without bounds. */
     sheets?: ImportedSheet[];
 }
@@ -166,7 +168,7 @@ interface SheetArea {
 function placePages(pages: SamsungPage[], pageWidth: number, pdfUrls: Map<number, string>): Placement {
     if (!pages.some((page) => page.pdfPages.length)) {
         const unit = pageWidth / REFERENCE_WIDTH;
-        return { unit, textUnit: 1, toWorld: (x, y) => ({ x: x / unit, y: y / unit }) };
+        return { unit, textUnit: 1, toWorld: (x, y) => ({ x: x / unit, y: y / unit }), sheetAt: () => 0 };
     }
 
     const unit = pageWidth / PAGE_WIDTH;
@@ -198,13 +200,15 @@ function placePages(pages: SamsungPage[], pageWidth: number, pdfUrls: Map<number
         pageTop += page.height;
     }
 
+    // The sheet the point falls on, or the last one above it; the first for a point above them all.
+    const sheetAt = (y: number) => Math.max(0, areas.findLastIndex((candidate) => candidate.top <= y));
     return {
         unit,
         textUnit: PAGE_WIDTH / REFERENCE_WIDTH,
         sheets,
+        sheetAt,
         toWorld: (x, y) => {
-            // The sheet the point falls on, or the last one above it.
-            const area = areas.findLast((candidate) => candidate.top <= y) ?? areas[0];
+            const area = areas[sheetAt(y)];
             return { x: area.worldLeft + (x - area.left) / unit, y: area.worldTop + (y - area.top) / unit };
         }
     };
@@ -215,7 +219,8 @@ const MIN_BLANK_SHEET = 0.05;
 
 /**
  * Places each run of consecutive non-empty paragraphs of the body as a text box at the top of its
- * first paragraph, so that a list stays one list. The box spans the width of the body.
+ * first paragraph, so that a list stays one list. A run that crosses from one sheet to the next is
+ * split there, since the sheets are apart. The box spans the width of the body.
  */
 function convertBody(body: RichText, pageWidth: number, placement: Placement, objectHtml: ConvertOptions["objectHtml"]): SerializedTextBox[] {
     const margins = body.margins ?? DEFAULT_MARGINS;
@@ -231,13 +236,15 @@ function convertBody(body: RichText, pageWidth: number, placement: Placement, ob
             start++;
             continue;
         }
+        const top = (index: number) => margins.top * textScale + tops[index];
+        const sheet = placement.sheetAt(top(start));
         let end = start;
-        while (end < lines.length && lines[end].trim()) {
+        while (end < lines.length && lines[end].trim() && placement.sheetAt(top(end)) === sheet) {
             end++;
         }
         const html = sanitizeHtml(convertRichText(sliceParagraphs(body, start, end), { objectHtml }));
         if (html) {
-            const { x, y } = placement.toWorld(margins.left * textScale, margins.top * textScale + tops[start]);
+            const { x, y } = placement.toWorld(margins.left * textScale, top(start));
             boxes.push({
                 id: "",
                 x: x - TEXT_BOX_PADDING.x,
