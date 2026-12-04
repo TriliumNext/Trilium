@@ -168,7 +168,7 @@ The handwriting note keeps a copy of the PDF as its own attachment, so the ink s
 
 ## Configuration
 
-The layout and the paper are set from the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and are saved with the note.
+The layout and the paper are set under <span class="tn-icon bx bx-grid"></span> _Paper_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar, which shows a preview of each, and are saved with the note.
 
 ### Layout
 

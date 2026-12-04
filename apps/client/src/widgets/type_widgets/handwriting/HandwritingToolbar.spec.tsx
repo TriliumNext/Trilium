@@ -2,8 +2,8 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CustomPressureItem, InsertMenu, LeftHandedToggle, PaperPicker } from "./HandwritingToolbar";
-import { PAPER_STYLES } from "./ink_document";
+import { CustomPressureItem, InsertMenu, LayoutPicker, LeftHandedToggle, PaperPicker } from "./HandwritingToolbar";
+import { INK_LAYOUTS, type InkLayout, PAPER_STYLES } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // Renders a submenu as its row followed by its rows, as the menu draws them once it is open.
@@ -54,6 +54,31 @@ describe("PaperPicker", () => {
 
         options[PAPER_STYLES.indexOf("dots")].click();
         expect(onChange).toHaveBeenCalledWith("dots");
+    });
+});
+
+describe("LayoutPicker", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => act(() => render(null, host)));
+
+    it("shows the layouts on the current paper, with the current one selected, and picks on click", () => {
+        const onChange = vi.fn();
+        act(() => render(<LayoutPicker layout="infinite" paper="grid" lightPaper={false} onChange={onChange} />, host));
+        const options = [ ...host.querySelectorAll<HTMLElement>("[role='option']") ];
+        expect(options.map((option) => option.textContent)).toEqual(INK_LAYOUTS.map((layout) => `handwriting.layout_${layout}`));
+        expect(options.filter((option) => option.getAttribute("aria-selected") === "true"))
+            .toEqual([ options[INK_LAYOUTS.indexOf("infinite")] ]);
+
+        // Pages show two sheets with the paper on each, the infinite canvas the paper alone.
+        const [ pages, infinite ] = [ "pages", "infinite" ].map((layout) => options[INK_LAYOUTS.indexOf(layout as InkLayout)]);
+        expect(pages.querySelectorAll("rect.handwriting-sheet")).toHaveLength(2);
+        expect(pages.querySelectorAll(".handwriting-paper")).toHaveLength(2);
+        expect(infinite.querySelectorAll("rect.handwriting-sheet")).toHaveLength(0);
+        expect(infinite.querySelectorAll(".handwriting-paper")).toHaveLength(1);
+
+        pages.click();
+        expect(onChange).toHaveBeenCalledWith("pages");
     });
 });
 

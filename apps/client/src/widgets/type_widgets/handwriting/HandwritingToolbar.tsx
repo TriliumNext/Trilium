@@ -7,13 +7,16 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import {
-    FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListItem, FormListToggleableItem
+    FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem,
+    FormListToggleableItem
 } from "../../react/FormList";
 import FormTextBox from "../../react/FormTextBox";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
 import TilePicker from "../../react/TilePicker";
-import { DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, PAPER_STYLES, type PaperStyle } from "./ink_document";
+import {
+    type Bounds, DEFAULT_PRESSURE_SENSITIVITY, INK_LAYOUTS, type InkLayout, PAPER_STYLES, type PaperStyle
+} from "./ink_document";
 import { createPaperLines } from "./ink_paper";
 import type InkSurface from "./ink_surface";
 import type { InkSurfaceState, SurfaceTool } from "./ink_surface";
@@ -112,19 +115,17 @@ export default function HandwritingToolbar({
                     onInsertNote={onInsertNote}
                 />
                 <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
-                    <FormDropdownSubmenu icon="bx bx-file-blank" title={t("handwriting.layout")}>
-                        {INK_LAYOUTS.map((layout) => (
-                            <FormListItem
-                                key={layout}
-                                checkable
-                                checked={state.layout === layout}
-                                onClick={() => surfaceRef.current?.setLayout(layout)}
-                            >
-                                {t(`handwriting.layout_${layout}`)}
-                            </FormListItem>
-                        ))}
-                    </FormDropdownSubmenu>
                     <FormDropdownSubmenu icon="bx bx-grid" title={t("handwriting.paper")}>
+                        <FormListHeader text={t("handwriting.layout")} />
+                        <FormListCustomItem>
+                            <LayoutPicker
+                                layout={state.layout}
+                                paper={state.paper}
+                                lightPaper={state.lightPaper}
+                                onChange={(layout) => surfaceRef.current?.setLayout(layout)}
+                            />
+                        </FormListCustomItem>
+                        <FormListHeader text={t("handwriting.paper")} />
                         <FormListCustomItem>
                             <PaperPicker
                                 paper={state.paper}
@@ -237,6 +238,12 @@ interface CustomPressureItemProps {
 
 /** The part of the paper a tile of `PaperPicker` shows, in world units, at half its size. */
 const PAPER_PREVIEW_AREA = { minX: 0, minY: 0, maxX: 128, maxY: 96 };
+/** The part of the note a tile of `LayoutPicker` shows, and for pages, the end of one sheet and the start of the next. */
+const LAYOUT_PREVIEW_AREA = { minX: 0, minY: 0, maxX: 208, maxY: 96 };
+const LAYOUT_PREVIEW_SHEETS = [
+    { minX: 48, minY: 0, maxX: 160, maxY: 36 },
+    { minX: 48, minY: 52, maxX: 160, maxY: 96 }
+];
 /** The width of the outline around each dot of a preview, in CSS pixels, and the opacity of the dots. */
 const PAPER_PREVIEW_DOT_OUTLINE = 1.5;
 const PAPER_PREVIEW_DOT_ALPHA = 0.5;
@@ -264,23 +271,69 @@ export function PaperPicker({ paper, lightPaper, onChange }: PaperPickerProps) {
     );
 }
 
-function PaperPreview({ paper }: { paper: PaperStyle }) {
+interface LayoutPickerProps {
+    layout: InkLayout;
+    paper: PaperStyle;
+    lightPaper: boolean;
+    onChange(layout: InkLayout): void;
+}
+
+/** The layouts as tiles that show each one on the current paper, for the paper submenu. */
+export function LayoutPicker({ layout, paper, lightPaper, onChange }: LayoutPickerProps) {
+    return (
+        <TilePicker
+            className={clsx("handwriting-paper-picker", "handwriting-layout-picker", lightPaper && "light-paper")}
+            label={t("handwriting.layout")}
+            columns={2}
+            tiles={INK_LAYOUTS.map((style) => ({
+                value: style,
+                label: t(`handwriting.layout_${style}`),
+                preview: <PaperPreview
+                    paper={paper}
+                    area={LAYOUT_PREVIEW_AREA}
+                    sheets={style === "pages" ? LAYOUT_PREVIEW_SHEETS : undefined}
+                />
+            }))}
+            value={layout}
+            onChange={onChange}
+        />
+    );
+}
+
+/**
+ * Draws `paper` over `area`, or with `sheets`, on each sheet only, over the desk. The area is shown
+ * at half its size.
+ */
+function PaperPreview({ paper, area = PAPER_PREVIEW_AREA, sheets }: {
+    paper: PaperStyle;
+    area?: Bounds;
+    sheets?: Bounds[];
+}) {
     const svgRef = useRef<SVGSVGElement>(null);
     useEffect(() => {
-        const lines = createPaperLines(paper, PAPER_PREVIEW_AREA);
-        if (!lines) return;
-        // Dots shrink with the tile, so their outline adds the size they lose.
-        for (const dots of lines.querySelectorAll("path:not([fill='none'])")) {
-            dots.setAttribute("stroke", dots.getAttribute("fill") ?? "");
-            dots.setAttribute("stroke-width", String(PAPER_PREVIEW_DOT_OUTLINE));
-            dots.setAttribute("opacity", String(PAPER_PREVIEW_DOT_ALPHA));
+        const groups = (sheets ?? [ area ]).map((bounds) => createPaperLines(paper, bounds));
+        for (const lines of groups) {
+            if (!lines) continue;
+            // Dots shrink with the tile, so their outline adds the size they lose.
+            for (const dots of lines.querySelectorAll("path:not([fill='none'])")) {
+                dots.setAttribute("stroke", dots.getAttribute("fill") ?? "");
+                dots.setAttribute("stroke-width", String(PAPER_PREVIEW_DOT_OUTLINE));
+                dots.setAttribute("opacity", String(PAPER_PREVIEW_DOT_ALPHA));
+            }
+            svgRef.current?.append(lines);
         }
-        svgRef.current?.append(lines);
-        return () => lines.remove();
-    }, [ paper ]);
+        return () => {
+            for (const lines of groups) lines?.remove();
+        };
+    }, [ paper, area, sheets ]);
 
-    const { maxX, maxY } = PAPER_PREVIEW_AREA;
-    return <svg ref={svgRef} viewBox={`0 0 ${maxX} ${maxY}`} aria-hidden="true" />;
+    return (
+        <svg ref={svgRef} className={clsx(sheets && "on-desk")} viewBox={`0 0 ${area.maxX} ${area.maxY}`} aria-hidden="true">
+            {sheets?.map(({ minX, minY, maxX, maxY }) => (
+                <rect key={minY} className="handwriting-sheet" x={minX} y={minY} width={maxX - minX} height={maxY - minY} />
+            ))}
+        </svg>
+    );
 }
 
 /**

@@ -55,4 +55,32 @@
     path {
         vector-effect: non-scaling-stroke;
     }
+
+    &.handwriting-layout-picker {
+        --tile-picker-tile-width: 112px;
+
+        svg {
+            width: 104px;
+        }
+    }
+
+    /* The desk of a note laid out in pages, as `ink_surface.ts` draws it from `DESK_ALPHA`. */
+    svg.on-desk {
+        --desk-color: var(--note-list-view-content-background,
+            color-mix(in srgb, var(--main-text-color) 6%, var(--main-background-color)));
+
+        background: linear-gradient(var(--desk-color), var(--desk-color)) var(--main-background-color);
+
+        .handwriting-sheet {
+            fill: var(--main-background-color);
+        }
+    }
+
+    &.light-paper svg.on-desk {
+        background: #ececec;
+
+        .handwriting-sheet {
+            fill: white;
+        }
+    }
 }
