@@ -8,8 +8,12 @@ Samsung Notes saves each note as a file of its own, a _Samsung Notes file_ (`.sd
 The first step is to export the notes from Samsung Notes:
 
 1.  Open the note in Samsung Notes.
-2.  In the note's menu, select _Save as file_ and choose _Samsung Notes file_.
+2.  Open the menu at the top right of the note, then either:
+    *   select _Save as_ and choose _Samsung Notes file_, or
+    *   select the share icon and choose _Samsung Notes file_ to send the file to another app or device.
 3.  Copy the resulting `.sdocx` files to the device running Trilium.
+
+A note locked in Samsung Notes has to be unlocked before it can be saved or shared.
 
 Then in Trilium:
 
