@@ -121,7 +121,10 @@ export class NotificationStore implements NotificationApi {
     /** The transient notifications that this client created, by their IDs. */
     private readonly ownTransients = new Map<string, ClientTransientHandle>();
 
-    /** Subscribes to the messages of the backend and loads the view. */
+    /**
+     * Subscribes to the messages of the backend and loads the view. After that load and after the
+     * load of each reconnect, asks for the summary of the reminders that wait.
+     */
     start() {
         if (this.isStarted) {
             return;
@@ -130,7 +133,9 @@ export class NotificationStore implements NotificationApi {
         this.isStarted = true;
         subscribeToMessages((message) => {
             if (message.type === "notification-alert") {
-                this.onAlert(message.notificationId);
+                this.showInAlerts(({ showAlert }) => showAlert(message.notificationId));
+            } else if (message.type === "reminder-summary") {
+                this.showInAlerts(({ showSummary }) => showSummary(message.id, message.count));
             } else if (message.type === "notification-forward") {
                 runForwardedDelivery(message);
             } else if (message.type === "transient-notifications") {
@@ -149,9 +154,9 @@ export class NotificationStore implements NotificationApi {
             this.heldTransientMessages.length = 0;
             this.isFetchingTransients = false;
             this.transientGeneration++;
-            void this.reload();
+            void this.reload().then(() => this.requestReminderSummary());
         });
-        void this.reload();
+        void this.reload().then(() => this.requestReminderSummary());
     }
 
     /** Applies the changes of the four tables of notifications that a `frontend-update` brought. */
@@ -649,10 +654,25 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    private onAlert(notificationId: string) {
+    /** Runs `show` with the alerts module, which loads at the first alert or summary. */
+    private showInAlerts(
+        show: (alerts: typeof import("./notification_alerts.js")) => Promise<void>
+    ) {
         import("./notification_alerts.js")
-            .then(({ showAlert }) => showAlert(notificationId))
+            .then(show)
             .catch((e: unknown) => reportFailure("alert", e));
+    }
+
+    /**
+     * Asks the backend for the summary of the reminders that wait unannounced, which it sends to
+     * every window as a `reminder-summary` message.
+     */
+    private async requestReminderSummary() {
+        try {
+            await server.postWithSilentErrors("reminders/summary");
+        } catch (e) {
+            reportFailure("summary", e);
+        }
     }
 
     private publish() {

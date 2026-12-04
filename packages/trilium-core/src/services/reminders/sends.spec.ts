@@ -33,12 +33,14 @@ import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
 import { randomString } from "../utils/index.js";
-import { dismissCard } from "./answers.js";
+import { dismissCard, snoozeCard } from "./answers.js";
 import reminderHooks, { type ReminderHolds, type StoredAttributeRow } from "./hooks.js";
 import { isReminderCategoryOff, setReminderService } from "./index.js";
 import {
     clearPullHolds,
+    readAnnounced,
     readHeldSince,
+    writeAnnounced,
     writeHeldSince,
     writePushHolds,
     writeServerHolds
@@ -144,20 +146,26 @@ afterEach(() => {
 });
 
 describe("a card that its service vouches for", () => {
-    it("is sent once its grace time ends", async () => {
-        const entry = createEntry();
-        await startWithChannel();
-        await moveTo(DUE);
-        const card = cardOf(entry);
-        expect(isHeld(card)).toBe(false);
+    it("is sent once its grace time ends, and not again at a later tick or after a restart",
+        async () => {
+            const entry = createEntry();
+            await startWithChannel();
+            await moveTo(DUE);
+            const card = cardOf(entry);
+            expect(isHeld(card)).toBe(false);
 
-        await moveTo(DUE + GRACE - SECOND);
-        expect(sends).toEqual([]);
-        await moveTo(DUE + GRACE + STEP);
-        expect(sentKeys()).toEqual([ keyOf(card) ]);
-    });
+            await moveTo(DUE + GRACE - SECOND);
+            expect(sends).toEqual([]);
+            await moveTo(DUE + GRACE + STEP);
+            expect(sentKeys()).toEqual([ keyOf(card) ]);
 
-    // Fails: the forwarder arms its timer while the card is held, so it goes out an hour late.
+            await moveTo(DUE + HOUR);
+            expect(sentKeys()).toEqual([ keyOf(card) ]);
+            await restartServices();
+            await moveTo(DUE + 2 * HOUR);
+            expect(sentKeys()).toEqual([ keyOf(card) ]);
+        });
+
     it("is sent once its grace time ends without another wake of the forwarder", async () => {
         const entry = createEntry();
         await startWithChannel();
@@ -166,6 +174,38 @@ describe("a card that its service vouches for", () => {
 
         await vi.advanceTimersByTimeAsync(GRACE + STEP);
         expect(sentKeys()).toEqual([ keyOf(card) ]);
+    });
+
+    it("is sent again once a snooze ends, since its return is a new generation", async () => {
+        const entry = createEntry();
+        await startWithChannel();
+        await moveTo(DUE + GRACE + STEP);
+        const card = cardOf(entry);
+        expect(sentKeys()).toEqual([ keyOf(card) ]);
+
+        const untilMs = Date.now() + 10 * MINUTE;
+        cls.init(() => snoozeCard({ id: card.id, raisedAt: card.raisedAt, duration: "10m" },
+            { notifications: notificationService }));
+        await moveTo(untilMs + GRACE + STEP);
+        const back = cardOf(entry);
+        expect(back.raisedAt).toBe(formatUtcDateTime(untilMs));
+        expect(parseReminderTag(back.tag ?? "")?.form).toBe("return");
+        expect(sentKeys()).toEqual([ keyOf(card), keyOf(back) ]);
+    });
+
+    it("is not sent when it is raised more than 23 hours late, after a time without any "
+        + "running instance", async () => {
+        hasSyncServer = false;
+        const late = createEntry();
+        const recent = createEntry("10:00");
+        vi.setSystemTime(DUE + 23 * HOUR + MINUTE);
+        await startWithChannel();
+        await moveTo(Date.now() + GRACE + STEP);
+
+        const lateCard = cardOf(late);
+        expect(lateCard.raisedAt).toBe(formatUtcDateTime(DUE));
+        expect(deliveryOf(lateCard)).toBeNull();
+        expect(sentKeys()).toEqual([ keyOf(cardOf(recent)) ]);
     });
 });
 
@@ -427,6 +467,66 @@ describe("a card that the user acts on within the grace time", () => {
         expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "erased" });
         expect(parseReminderTag(cardOf(entry).tag ?? "")?.form).toBe("dismissed");
     });
+
+    it("is not sent once seen, as a closed toast marks it", async () => {
+        const entry = createEntry();
+        await startWithChannel();
+        await moveTo(DUE);
+        const card = cardOf(entry);
+
+        await moveTo(DUE + MINUTE);
+        cls.init(() => notificationService.setState(
+            [ { id: card.id, raisedAt: card.raisedAt } ], "seen"));
+        await moveTo(DUE + GRACE + MINUTE);
+        expect(sends).toEqual([]);
+        expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "marked" });
+    });
+
+    it("is not sent once a change made here withdraws it, since the withdrawn entry erases it",
+        async () => {
+            const entry = createEntry();
+            await startWithChannel();
+            await moveTo(DUE);
+            const card = cardOf(entry);
+
+            await moveTo(DUE + MINUTE);
+            cls.init(() => becca.getNoteOrThrow(entry).getOwnedLabel("reminder")?.markAsDeleted());
+            await moveTo(DUE + GRACE + MINUTE);
+            expect(sends).toEqual([]);
+            expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "erased" });
+            expect(parseReminderTag(cardOf(entry).tag ?? "")?.form).toBe("withdrawn");
+        });
+});
+
+describe("a card that comes back after a withdrawal", () => {
+    it("is sent again when nobody saw the card before it", async () => {
+        const entry = createEntry();
+        await startWithChannel();
+        await moveTo(DUE + GRACE + STEP);
+        const card = cardOf(entry);
+        expect(sentKeys()).toEqual([ keyOf(card) ]);
+
+        await withdrawAndBringBack();
+        const back = cardOf(entry);
+        expect(parseReminderTag(back.tag ?? "")?.form).toBe("back");
+        expect(sentKeys()).toEqual([ keyOf(card), keyOf(back) ]);
+    });
+
+    it("is not sent when the card before it was seen, whose mark it carries", async () => {
+        const entry = createEntry();
+        await startWithChannel();
+        await moveTo(DUE + GRACE + STEP);
+        const card = cardOf(entry);
+        expect(sentKeys()).toEqual([ keyOf(card) ]);
+        cls.init(() => notificationService.setState(
+            [ { id: card.id, raisedAt: card.raisedAt } ], "seen"));
+
+        await withdrawAndBringBack();
+        const back = cardOf(entry);
+        expect(parseReminderTag(back.tag ?? "")?.form).toBe("back");
+        expect(sentKeys()).toEqual([ keyOf(card) ]);
+        expect(deliveryOf(back)).toMatchObject({ status: "skipped", reason: "marked" });
+    });
 });
 
 describe("a protected reminder", () => {
@@ -452,6 +552,23 @@ describe("a protected reminder", () => {
                 note.isProtected = false;
             }
         });
+
+    it("is not sent through a channel that sends nothing about protected notes", async () => {
+        const entry = createEntry();
+        const note = becca.getNoteOrThrow(entry);
+        note.isProtected = true;
+        try {
+            await startWithChannel();
+            await moveTo(DUE);
+            const card = cardOf(entry);
+            await moveTo(DUE + GRACE + MINUTE);
+
+            expect(sends).toEqual([]);
+            expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "protected" });
+        } finally {
+            note.isProtected = false;
+        }
+    });
 });
 
 /** Builds the services of this database, starts them and enables the channel. */
@@ -492,7 +609,11 @@ async function startServices() {
         hasSyncServer: () => hasSyncServer,
         isCategoryOff: () => isReminderCategoryOff(),
         readHeldSince,
-        writeHeldSince
+        writeHeldSince,
+        readAnnounced,
+        writeAnnounced,
+        sendToClients: () => undefined,
+        getClientCount: () => 1
     });
     notifications.registerProducerGate(REMINDER_PRODUCER_NAME, reminders.getGate());
     notificationService = notifications;
@@ -547,11 +668,11 @@ async function moveTo(timeMs: number) {
     }
 }
 
-/** A calendar entry at 09:00 on 14 December that reminds by its own empty `#reminder`. */
-function createEntry() {
+/** A calendar entry on 14 December, at 09:00 by default, that reminds by its own `#reminder`. */
+function createEntry(startTime = "09:00") {
     return createNote("Dentist", (note) => {
         note.setLabel("startDate", "2026-12-14");
-        note.setLabel("startTime", "09:00");
+        note.setLabel("startTime", startTime);
         note.setLabel("reminder:description", "Call the dentist");
         note.setLabel("reminder", "");
     });
@@ -657,6 +778,17 @@ function converge() {
     cls.init(() => events.emit(events.SYNC_CONVERGED));
 }
 
+/**
+ * Sets another zone, which withdraws the cards of the zone's IDs, then sets the zone back, which
+ * brings back the cards that nobody answered, each one millisecond after its withdrawn entry.
+ */
+async function withdrawAndBringBack() {
+    cls.init(() => optionService.setOption("reminderTimeZone", "Europe/Berlin"));
+    await moveTo(Date.now() + STEP);
+    cls.init(() => optionService.setOption("reminderTimeZone", ZONE));
+    await moveTo(Date.now() + STEP);
+}
+
 /** The newest generation of the producer about a note. */
 function cardOf(noteId: string): BNotification {
     const cards = Object.values(becca.notifications)
@@ -685,9 +817,9 @@ function sentKeys() {
     return sends.map(({ payload }) => payload.key);
 }
 
-/** The row of the ledger of a card's delivery to the channel. */
+/** The row of the ledger of a card's delivery to the channel, `null` without one. */
 function deliveryOf(card: BNotification) {
-    return getSql().getRow<{ status: string; reason: string | null; attempts: number }>(
+    return getSql().getRowOrNull<{ status: string; reason: string | null; attempts: number }>(
         "SELECT status, reason, attempts FROM notification_deliveries WHERE deliveryKey = ?",
         [ keyOf(card) ]);
 }

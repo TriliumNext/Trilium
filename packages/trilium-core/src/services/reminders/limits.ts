@@ -115,8 +115,13 @@ export class ReminderLimits {
         this.paceTimes = [];
     }
 
+    /**
+     * Keeps the raises of the last minute. A raise counted ahead of now came before the clock was
+     * set back, and counts no longer.
+     */
     private prunePace(nowMs: number) {
-        this.paceTimes = this.paceTimes.filter((timeMs) => nowMs - timeMs < MINUTE);
+        this.paceTimes = this.paceTimes.filter((timeMs) =>
+            timeMs <= nowMs && nowMs - timeMs < MINUTE);
     }
 
 }

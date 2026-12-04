@@ -333,7 +333,11 @@ function startService(wait: FakeWait) {
         readHeldSince: () => new Map(heldSince),
         writeHeldSince: (entries) => {
             heldSince = new Map(entries);
-        }
+        },
+        readAnnounced: () => new Set(),
+        writeAnnounced: () => undefined,
+        sendToClients: () => undefined,
+        getClientCount: () => 0
     });
     notifications.registerProducerGate(REMINDER_PRODUCER_NAME, reminders.getGate());
     service = reminders;

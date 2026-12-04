@@ -1,9 +1,9 @@
 /**
  * @module
  *
- * The routes of reminders (design 6.4). The body of a refusal is its code alone, as for the
- * notification routes. Every route refuses on a database that has not opened, and on one set
- * read-only, where an answer would look done and be lost at the next start.
+ * The routes of reminders (design 6.4, 7.5). The body of a refusal is its code alone, as for the
+ * notification routes. Every route that answers a card refuses on a database that has not opened,
+ * and on one set read-only, where an answer would look done and be lost at the next start.
  */
 import type {
     ReminderErrorBody,
@@ -19,6 +19,7 @@ import {
     rescheduleReminder,
     snoozeCard
 } from "../../services/reminders/answers.js";
+import { getReminderService } from "../../services/reminders/index.js";
 import sqlInit from "../../services/sql_init.js";
 import { logRouteFailure } from "./notifications.js";
 
@@ -56,6 +57,15 @@ function reschedule(req: Request) {
 }
 
 /**
+ * Sends the summary of the reminders that wait unannounced to every window, which a window asks
+ * for once its list has loaded and after a reconnect. Answers nothing, also where no service runs.
+ */
+function summary() {
+    getReminderService()?.requestSummary();
+    return undefined;
+}
+
+/**
  * Runs a route on an opened database that can be written. Another error than a refusal is logged
  * by its stack frames and thrown again without its message, so that the transaction of the route
  * rolls back.
@@ -87,5 +97,6 @@ export default {
     getPrompt,
     snooze,
     dismiss,
-    reschedule
+    reschedule,
+    summary
 };

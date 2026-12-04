@@ -5706,7 +5706,9 @@
     "dismiss": "Dismiss",
     "action-generic": "Action {{number}}",
     "handler-failed": "The action of the notification failed. The browser console has the details.",
-    "category-tooltip": "Notification category"
+    "category-tooltip": "Notification category",
+    "reminder-summary_one": "{{count}} reminder is waiting",
+    "reminder-summary_other": "{{count}} reminders are waiting"
   },
   "notification_settings": {
     "alerts_title": "Alerts",

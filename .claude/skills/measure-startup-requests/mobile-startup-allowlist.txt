@@ -41,6 +41,7 @@
 /api/notifications
 /api/plugins
 /api/recent-notes
+/api/reminders/summary
 /api/script/startup?mobile=true
 /api/script/widgets
 /api/tree

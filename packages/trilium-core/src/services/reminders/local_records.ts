@@ -11,6 +11,7 @@
  * reminderPullHolds    "*" | ,"<noteId>","<noteId>"...      appended per batch
  * reminderServerHolds  {"server": "<instanceId>", "version": "...", "notes": {"<noteId>": <endMs>}}
  * reminderPushHolds    one JSON hold per line                appended per batch
+ * reminderAnnounced    ["<notificationId>", ...]
  * ```
  */
 
@@ -21,6 +22,7 @@ export const HELD_SINCE_RECORD = "reminderHeldSince";
 export const PULL_HOLDS_RECORD = "reminderPullHolds";
 export const SERVER_HOLDS_RECORD = "reminderServerHolds";
 export const PUSH_HOLDS_RECORD = "reminderPushHolds";
+export const ANNOUNCED_RECORD = "reminderAnnounced";
 
 /** The value of the pull set that makes every note wait. */
 const EVERY_NOTE = "*";
@@ -136,6 +138,18 @@ export function appendPushHold(hold: PushHold) {
 
 export function writePushHolds(holds: PushHold[]) {
     writeRecord(PUSH_HOLDS_RECORD, holds.map((hold) => JSON.stringify(hold)).join("\n"));
+}
+
+/** The generations that this instance announced by an alert or a summary (plan 3.10). */
+export function readAnnounced(): Set<string> {
+    const parsed = parseJson(readRecord(ANNOUNCED_RECORD));
+    return new Set(Array.isArray(parsed)
+        ? parsed.filter((notificationId) => typeof notificationId === "string")
+        : []);
+}
+
+export function writeAnnounced(notificationIds: Iterable<string>) {
+    writeRecord(ANNOUNCED_RECORD, JSON.stringify([ ...notificationIds ]));
 }
 
 function readRecord(name: string): string | null {

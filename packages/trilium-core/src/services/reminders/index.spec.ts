@@ -98,6 +98,23 @@ describe("the service of the database", () => {
         expect(service.isHeld).toHaveBeenCalledWith(card);
     });
 
+    it("asks the service whether a card was announced, and tells it of each alert", () => {
+        const register = vi.spyOn(getNotificationService(), "registerProducerGate");
+        initReminders();
+        const gate = register.mock.lastCall?.[1];
+        const card = { notificationId: "abcdefghijkl000000001", tag: CARD_TAG } as BNotification;
+        expect(register.mock.lastCall?.[0]).toBe(REMINDER_PRODUCER_NAME);
+        expect(gate?.isAnnounced?.(card)).toBe(false);
+        gate?.onAlerted?.(card);
+
+        const service = fakeService();
+        setReminderService(service as unknown as ReminderService);
+        expect(gate?.isAnnounced?.(card)).toBe(true);
+        expect(service.isAnnounced).toHaveBeenCalledWith(card);
+        gate?.onAlerted?.(card);
+        expect(service.onAlerted).toHaveBeenCalledWith(card);
+    });
+
     it("hands the service the local writes, the entity events and a converged sync", () => {
         const service = fakeService();
         setReminderService(service as unknown as ReminderService);
@@ -145,6 +162,8 @@ function label(name: string, value: string): StoredAttributeRow {
 function fakeService() {
     return {
         isHeld: vi.fn(() => false),
+        isAnnounced: vi.fn(() => true),
+        onAlerted: vi.fn(),
         stop: vi.fn(),
         onLocalAttributeWrite: vi.fn(),
         onLocalEntityChange: vi.fn(),

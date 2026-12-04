@@ -200,8 +200,9 @@ describe("initStartupOptions", () => {
         expect(legacy.created.get("codeBlockTheme")).toBe("default:stackoverflow-light");
 
         expect(runWith({ syncServerTimeout: "60", experimentalFeatures: "[]" }).created.get("aiEnabled")).toBe("false");
-        expect([ "reminderHeldSince", "reminderServerHolds", "reminderPushHolds" ]
-            .map((name) => fresh.created.get(name))).toEqual([ "{}", "", "" ]);
+        expect([ "reminderHeldSince", "reminderServerHolds", "reminderPushHolds",
+            "reminderAnnounced" ].map((name) => fresh.created.get(name)))
+            .toEqual([ "{}", "", "", "[]" ]);
         for (const [ theme, expected ] of [
             [ "next-light", "default:vs-code-light" ],
             [ "dark", "default:vs-code-dark" ],
@@ -351,7 +352,8 @@ describe("the start step", () => {
         const planted: [ OptionNames, string ][] = [
             [ "reminderHeldSince", "{\"trilium:reminders:a\":1}" ],
             [ "reminderPullHolds", "peerNote" ], [ "reminderServerHolds", "{\"server\":\"a\"}" ],
-            [ "reminderPushHolds", "{\"instanceId\":\"a\"}" ]
+            [ "reminderPushHolds", "{\"instanceId\":\"a\"}" ],
+            [ "reminderAnnounced", "[\"trilium:reminders:a\"]" ]
         ];
         for (const [ name, value ] of planted) {
             plant(name, value, "row");
@@ -359,7 +361,7 @@ describe("the start step", () => {
 
         runStartStep();
 
-        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "" ]
+        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "", "[]" ]
             .map((value) => ({ value, isSynced: 0, isChangeSynced: 0 })));
     });
 

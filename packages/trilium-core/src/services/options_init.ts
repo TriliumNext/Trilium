@@ -430,6 +430,7 @@ const defaultOptions: DefaultOption[] = [
     },
     { name: "reminderServerHolds", value: "", isSynced: false },
     { name: "reminderPushHolds", value: "", isSynced: false },
+    { name: "reminderAnnounced", value: "[]", isSynced: false },
 
     // AI / LLM
     // Was previously the "llm" experimental feature; inherit the value from there for existing users.
@@ -478,7 +479,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "layoutOrientation", "noteTitleStyle", "backgroundEffects", "mcpEnabled",
     "notificationsSilent", "handwritingFingerDrawing", "handwritingPressureSensitivity",
     "handwritingEraserMode", "handwritingInkSettings", "reminderHeldSince", "reminderPullHolds",
-    "reminderServerHolds", "reminderPushHolds"
+    "reminderServerHolds", "reminderPushHolds", "reminderAnnounced"
 ] as const satisfies readonly OptionNames[];
 
 /**

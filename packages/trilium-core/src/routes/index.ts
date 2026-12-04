@@ -155,6 +155,7 @@ export function buildSharedApiRoutes({
     apiRoute(PST, "/api/reminders/snooze", remindersApiRoute.snooze);
     apiRoute(PST, "/api/reminders/dismiss", remindersApiRoute.dismiss);
     apiRoute(PST, "/api/reminders/reschedule", remindersApiRoute.reschedule);
+    apiRoute(PST, "/api/reminders/summary", remindersApiRoute.summary);
 
     apiRoute(GET, "/api/notification-channels", notificationChannelsApiRoute.listChannels);
     apiRoute(PST, "/api/notification-channels", notificationChannelsApiRoute.createChannel);

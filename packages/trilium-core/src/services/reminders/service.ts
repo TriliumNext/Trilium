@@ -9,7 +9,8 @@
 
 import {
     NOTIFICATION_LIVE_LIMIT,
-    REMINDER_PRODUCER_NAME
+    REMINDER_PRODUCER_NAME,
+    type WebSocketMessage
 } from "@triliumnext/commons";
 
 import becca from "../../becca/becca.js";
@@ -45,6 +46,7 @@ import {
     getFaultNoticeId,
     REMINDER_PRODUCER
 } from "./payload.js";
+import ReminderAnnouncements from "./summary.js";
 import { isReminderReadRow, type SyncWait, type SyncWaitEvent } from "./sync_wait.js";
 import { parseReminderTag } from "./tags.js";
 import { getReminderZone } from "./zone.js";
@@ -59,6 +61,8 @@ export const SLICE_MS = 15;
 export const FIRST_SYNC_WAIT_MS = 60_000;
 /** The full check of the candidates and the cards (design 7.2). */
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** A tick that finds the clock moved further than this counts as a wake (design 7.3). */
+export const CLOCK_JUMP_MS = 2 * 60 * 1000;
 /** A commit makes two raises at most: the demotion of a card and the next occurrence. */
 const RAISES_PER_COMMIT = 2;
 /** A commit that failed is tried again after this long (design 7.8). */
@@ -69,6 +73,10 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** What took a reminder away: a change made here, a change of an option, a sync. */
 type MarkKind = "local" | "option" | "sync";
+/** Why a note is read again: a kind of change, or a change of its cards, which defines nothing. */
+type MarkReason = MarkKind | "cards";
+/** Of the reasons that mark a note before it is read, the highest counts. */
+const MARK_RANK: Record<MarkReason, number> = { cards: 0, local: 1, option: 2, sync: 3 };
 /** What a reminder waits for before it is raised, apart from the pace and the parked capacities. */
 type Deferral = "sync" | "first-sync" | "category" | "retry";
 
@@ -79,6 +87,12 @@ export interface ReminderServiceDependencies {
     isCategoryOff(): boolean;
     readHeldSince(): Map<string, number>;
     writeHeldSince(entries: Map<string, number>): void;
+    readAnnounced(): Set<string>;
+    writeAnnounced(notificationIds: Iterable<string>): void;
+    /** Sends a message to every client of this backend. */
+    sendToClients(message: WebSocketMessage): void;
+    /** The clients connected to this backend. */
+    getClientCount(): number;
 }
 
 /** The newest generation of an ID of the producer whose tag is a card's. */
@@ -116,7 +130,7 @@ export default class ReminderService {
     private readonly cardsByNote = new Map<string, Map<string, CardEntry>>();
     /** Of each note, the IDs that the last read found with their keys, for cards and states. */
     private readonly found = new Map<string, Map<string, string>>();
-    private readonly marked = new Map<string, MarkKind>();
+    private readonly marked = new Map<string, MarkReason>();
     private lastMarkMs = -Infinity;
     /** Notes to read at the next slice. */
     private readonly pending = new Set<string>();
@@ -139,24 +153,56 @@ export default class ReminderService {
     private isStarted = false;
     private startedAtMs = 0;
     private isFirstSyncPending = false;
+    /** Whether the read after a start or a wake sends the summary once it ends (design 7.5). */
+    private isSummaryOwed = false;
     private nextCheckMs = 0;
     private build: BuildStats | null = null;
     private timer: ReturnType<typeof setTimeout> | null = null;
+    /** When the timer was armed, and the time that it was armed for. */
+    private timerArmedMs = 0;
+    private timerAtMs = 0;
     private unsubscribers: (() => void)[] = [];
+    private readonly announcements: ReminderAnnouncements;
 
     constructor(dependencies: ReminderServiceDependencies) {
         this.deps = dependencies;
+        this.announcements = new ReminderAnnouncements(dependencies);
     }
 
     /** The check that the notification service asks before an alert and a channel send. */
     getGate(): ProducerGate {
-        return { isHeld: (notification) => this.isHeld(notification) };
+        return {
+            isHeld: (notification) => this.isHeld(notification),
+            isAnnounced: (notification) => this.isAnnounced(notification),
+            onAlerted: (notification) => this.onAlerted(notification)
+        };
     }
 
     /** Whether a generation is a card that the service does not vouch for. */
     isHeld(notification: Pick<BNotification, "notificationId" | "tag">) {
         return !!parseReminderTag(notification.tag ?? "")
             && !this.vouched.has(notification.notificationId);
+    }
+
+    /** Whether this instance announced a generation, by its alert or by a summary. */
+    isAnnounced(notification: Pick<BNotification, "notificationId">) {
+        return this.announcements.has(notification.notificationId);
+    }
+
+    /** Records the alert of a generation, so that no summary announces it again. */
+    onAlerted(notification: Pick<BNotification, "notificationId">) {
+        this.announcements.add([ notification.notificationId ]);
+    }
+
+    /**
+     * Sends the summary of the reminders that wait unannounced to every client, as a client asks
+     * once its list has loaded and after a reconnect. While the read after a start or a wake runs,
+     * the end of that read sends it instead.
+     */
+    requestSummary(nowMs = Date.now()) {
+        if (this.isStarted && !this.isSummaryOwed) {
+            this.announceSummary(nowMs);
+        }
     }
 
     getCandidateCount() {
@@ -173,8 +219,8 @@ export default class ReminderService {
             return;
         }
         this.isStarted = true;
-        this.nextCheckMs = nowMs + CHECK_INTERVAL_MS;
         this.heldSince = this.deps.readHeldSince();
+        this.announcements.load();
         this.unsubscribers.push(
             this.deps.getSyncWait().subscribe((event) => this.onSyncWait(event)),
             this.deps.notifications.subscribeToChanges(() => this.onNotificationsChanged()));
@@ -196,6 +242,7 @@ export default class ReminderService {
     /** Stops the timer and the listeners, and forgets what the service kept in memory. */
     stop() {
         this.isStarted = false;
+        this.isSummaryOwed = false;
         if (this.timer !== null) {
             clearTimeout(this.timer);
             this.timer = null;
@@ -334,7 +381,7 @@ export default class ReminderService {
             this.wakeParkedAtStore();
             this.arm(0);
         }
-        this.markNotes([ ...changed ], "sync");
+        this.markNotes([ ...changed ], "cards");
     }
 
     private markRows(entityName: string, rows: (object | null)[], kind: MarkKind) {
@@ -346,14 +393,14 @@ export default class ReminderService {
     }
 
     /** Marks notes for reading, and takes the vouching from their cards at once (design 6.6). */
-    private markNotes(noteIds: string[], kind: MarkKind) {
+    private markNotes(noteIds: string[], reason: MarkReason) {
         if (!this.isStarted || noteIds.length === 0) {
             return;
         }
         for (const noteId of noteIds) {
             const known = this.marked.get(noteId);
-            this.marked.set(noteId, known === "sync" || kind === "sync" ? "sync"
-                : known === "option" ? "option" : kind);
+            this.marked.set(noteId,
+                known !== undefined && MARK_RANK[known] > MARK_RANK[reason] ? known : reason);
             for (const card of this.cardsByNote.get(noteId)?.values() ?? []) {
                 this.vouched.delete(card.notificationId);
             }
@@ -362,9 +409,12 @@ export default class ReminderService {
         this.arm();
     }
 
+    /** A read of every note, which also stands for the full check of six hours. */
     private readAfterStart(nowMs: number, reason: string) {
         this.isFirstSyncPending = this.deps.hasSyncServer();
+        this.isSummaryOwed = true;
         this.startedAtMs = nowMs;
+        this.nextCheckMs = nowMs + CHECK_INTERVAL_MS;
         this.readAll(reason);
     }
 
@@ -398,8 +448,10 @@ export default class ReminderService {
         if (this.timer !== null) {
             clearTimeout(this.timer);
         }
-        this.timer = setTimeout(() => this.onTimer(),
-            Math.max(0, Math.min(atMs, nowMs + TICK_MAX_MS) - nowMs));
+        const timerDelayMs = Math.max(0, Math.min(atMs, nowMs + TICK_MAX_MS) - nowMs);
+        this.timerArmedMs = nowMs;
+        this.timerAtMs = nowMs + timerDelayMs;
+        this.timer = setTimeout(() => this.onTimer(), timerDelayMs);
     }
 
     private getNextWorkMs(nowMs: number) {
@@ -441,9 +493,23 @@ export default class ReminderService {
     private onTimer() {
         this.timer = null;
         cls.init(() => {
-            const hasMore = this.runSlice(Date.now(), SLICE_MS);
+            const nowMs = Date.now();
+            if (this.isClockJump(nowMs)) {
+                getLog().info("Reminders: a tick found the clock moved by more than two minutes: "
+                    + "wake.");
+                this.wake(nowMs);
+            }
+            const hasMore = this.runSlice(nowMs, SLICE_MS);
             this.arm(hasMore ? 0 : undefined);
         });
+    }
+
+    /**
+     * Whether the clock is past the time that the timer was armed for, or before the time at which
+     * it was armed, by more than two minutes: the computer slept, or the clock was set.
+     */
+    private isClockJump(nowMs: number) {
+        return nowMs > this.timerAtMs + CLOCK_JUMP_MS || nowMs < this.timerArmedMs - CLOCK_JUMP_MS;
     }
 
     /**
@@ -470,7 +536,32 @@ export default class ReminderService {
             }
         }
         this.finishSlice(nowMs, elapsedMs);
+        this.payOwedSummary(nowMs);
         return this.pending.size > 0;
+    }
+
+    /**
+     * Sends the summary that a start or a wake owes once overdue reminders no longer wait for the
+     * first sync and no note waits to be read, if a client is connected. Without one, the first
+     * client asks for it.
+     */
+    private payOwedSummary(nowMs: number) {
+        if (!this.isSummaryOwed || this.isFirstSyncPending || this.pending.size > 0
+            || this.marked.size > 0) {
+            return;
+        }
+        this.isSummaryOwed = false;
+        if (this.deps.getClientCount() > 0) {
+            this.announceSummary(nowMs);
+        }
+    }
+
+    private announceSummary(nowMs: number) {
+        try {
+            this.announcements.announce(nowMs);
+        } catch {
+            getLog().error("Reminders: the summary could not be sent: internal.");
+        }
     }
 
     private gatherDue(nowMs: number) {
@@ -509,7 +600,9 @@ export default class ReminderService {
 
     /** Reads a note, and runs the commit for each of its notification IDs. */
     private readNote(noteId: string, nowMs: number, settings: SliceSettings, pass: LabelWalkPass) {
-        const removedBy = this.marked.get(noteId) ?? null;
+        const reason = this.marked.get(noteId) ?? null;
+        // Cards alone show no change of a definition, so the read holds what it finds missing.
+        const removedBy = reason === "cards" ? "sync" : reason;
         this.marked.delete(noteId);
         const canEndUnresolved = !this.deps.hasSyncServer() || this.converged.has(noteId);
         for (const notes of Object.values(this.deferred)) {

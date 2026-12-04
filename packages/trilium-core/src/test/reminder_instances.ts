@@ -18,7 +18,9 @@ import NotificationService from "../services/notifications/service.js";
 import * as store from "../services/notifications/store.js";
 import reminderHooks, { type ReminderHolds } from "../services/reminders/hooks.js";
 import { isReminderCategoryOff, setReminderService } from "../services/reminders/index.js";
-import { readHeldSince, writeHeldSince } from "../services/reminders/local_records.js";
+import {
+    readAnnounced, readHeldSince, writeAnnounced, writeHeldSince
+} from "../services/reminders/local_records.js";
 import ReminderService, { MARK_QUIET_MS } from "../services/reminders/service.js";
 import { getSyncWait, setSyncWait, SyncWait } from "../services/reminders/sync_wait.js";
 import { getSql } from "../services/sql/index.js";
@@ -88,7 +90,11 @@ export default class ReminderInstances extends SyncInstances {
             hasSyncServer: () => instance !== this.server,
             isCategoryOff: () => isReminderCategoryOff(),
             readHeldSince,
-            writeHeldSince
+            writeHeldSince,
+            readAnnounced,
+            writeAnnounced,
+            sendToClients: (message) => sent.push(message),
+            getClientCount: () => 1
         });
         notifications.registerProducerGate(REMINDER_PRODUCER_NAME, reminders.getGate());
         const services = { notifications, reminders, sent };
@@ -123,6 +129,19 @@ export default class ReminderInstances extends SyncInstances {
             notifications.notifyChanged();
             reminders.runDue();
             this.getTimers(instance).runDue();
+        });
+    }
+
+    /**
+     * A tick of an instance that slept since its last tick: its timers run first and find the
+     * clock moved on, as after a suspend, and then the reminder service runs what is due.
+     */
+    wakeUp(instance: SyncInstance) {
+        const { notifications, reminders } = this.getServices(instance);
+        this.run(instance, () => {
+            this.getTimers(instance).runDue();
+            notifications.notifyChanged();
+            reminders.runDue();
         });
     }
 

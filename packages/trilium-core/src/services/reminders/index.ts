@@ -11,14 +11,17 @@ import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import events from "../events.js";
-import { getNotificationService } from "../notifications/index.js";
+import { countClients, getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
 import syncOptions from "../sync_options.js";
+import ws from "../ws.js";
 import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
 } from "./activation.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
-import { readHeldSince, writeHeldSince } from "./local_records.js";
+import {
+    readAnnounced, readHeldSince, writeAnnounced, writeHeldSince
+} from "./local_records.js";
 import ReminderService from "./service.js";
 import { compareStates, parseReminderState, STATE_LABEL } from "./state.js";
 import { getSyncWait, SYNC_WAIT_RULES, subscribeSyncWait } from "./sync_wait.js";
@@ -40,7 +43,9 @@ export function initReminders() {
     subscribeSyncWait();
     subscribeService();
     getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
-        isHeld: (notification) => isCardHeld(notification)
+        isHeld: (notification) => isCardHeld(notification),
+        isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
+        onAlerted: (notification) => service?.onAlerted(notification)
     });
 }
 
@@ -55,7 +60,11 @@ export function startReminders() {
         hasSyncServer: () => syncOptions.isSyncSetup(),
         isCategoryOff: () => isReminderCategoryOff(),
         readHeldSince,
-        writeHeldSince
+        writeHeldSince,
+        readAnnounced,
+        writeAnnounced,
+        sendToClients: ws.sendMessageToAllClients,
+        getClientCount: countClients
     });
     service.start();
 }

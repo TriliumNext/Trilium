@@ -15,6 +15,8 @@ import notes from "../../services/notes";
 import optionService from "../../services/options";
 import { commitReminder } from "../../services/reminders/commit";
 import { readNoteReminders } from "../../services/reminders/definitions";
+import { setReminderService } from "../../services/reminders/index";
+import type ReminderService from "../../services/reminders/service";
 import { readState } from "../../services/reminders/state";
 import { parseReminderTag } from "../../services/reminders/tags";
 import { getReminderZone } from "../../services/reminders/zone";
@@ -135,6 +137,19 @@ describe("the reminder routes", () => {
             }
             expect(parseReminderTag(becca.notifications[card.notificationId]?.tag ?? "")?.form)
                 .toBe("due");
+        });
+
+    it("ask the service that runs for the summary, and answer nothing, also without one",
+        async () => {
+            expect((await api.post("/api/reminders/summary")).status).toBe(204);
+            const service = { requestSummary: vi.fn() };
+            setReminderService(service as unknown as ReminderService);
+            try {
+                expect((await api.post("/api/reminders/summary")).status).toBe(204);
+                expect(service.requestSummary).toHaveBeenCalledTimes(1);
+            } finally {
+                setReminderService(null);
+            }
         });
 
     it("answer an error that is no refusal without its message, also in the log", async () => {

@@ -39,16 +39,18 @@ export function getNotificationService() {
         store,
         transport: {
             send: (message) => ws.sendMessageToAllClients(message),
-            // Without a messaging provider, no client is connected.
-            getClientCount: () => (isMessagingInitialized()
-                ? getMessagingProvider().getClientCount?.() ?? 1
-                : 0)
+            getClientCount: countClients
         },
         settings: { isCategoryOff: (category) => getDisabledCategories().includes(category) },
         getLastSyncedBatchTime: () => getLastSyncedBatchTime(),
         onReleased: () => getNotificationForwarder().onReleased()
     });
     return service;
+}
+
+/** The clients connected to this backend. Without a messaging provider, none is. */
+export function countClients() {
+    return isMessagingInitialized() ? getMessagingProvider().getClientCount?.() ?? 1 : 0;
 }
 
 /** Sets where the delivery record is kept. A host calls it before `startNotifications()`. */

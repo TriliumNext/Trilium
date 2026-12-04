@@ -13,7 +13,10 @@ const ws = vi.hoisted(() => ({
     waitForMaxKnownEntityChangeId: vi.fn(async () => {}),
     logError: vi.fn()
 }));
-const alerts = vi.hoisted(() => ({ showAlert: vi.fn(async (_notificationId: string) => {}) }));
+const alerts = vi.hoisted(() => ({
+    showAlert: vi.fn(async (_notificationId: string) => {}),
+    showSummary: vi.fn(async (_id: string, _count: number) => {})
+}));
 const channels = vi.hoisted(() => ({
     runForwardedDelivery: vi.fn(async (_message: unknown) => {})
 }));
@@ -156,6 +159,7 @@ beforeEach(() => {
     ws.reconnectListeners.length = 0;
     ws.logError.mockClear();
     alerts.showAlert.mockClear();
+    alerts.showSummary.mockClear();
     server.postWithSilentErrors = vi.fn(async () => ({})) as typeof server.postWithSilentErrors;
 });
 
@@ -823,6 +827,58 @@ describe("NotificationStore", () => {
         expect(ws.logError).toHaveBeenCalledWith("A notification request failed: alert, internal.");
         expect(ws.logError).toHaveBeenCalledWith(
             "A notification request failed: forward, not-found.");
+    });
+
+    it("asks for the summary of reminders after its first load and after each reconnect",
+        async () => {
+            const pages = servePages([], 1, true);
+            const post = vi.mocked(server.postWithSilentErrors);
+            const store = new NotificationStore();
+            store.start();
+            await vi.waitFor(() => expect(pages.waiting).toBe(1));
+            await settle();
+            expect(post).not.toHaveBeenCalled();
+            pages.release();
+            await store.whenLoaded();
+            await vi.waitFor(() => expect(post).toHaveBeenCalledOnce());
+            expect(post).toHaveBeenCalledWith("reminders/summary");
+
+            // A load for another reason asks for no summary.
+            servePages([], 2);
+            ws.messageHandlers[0]({ type: "notifications-due" });
+            ws.messageHandlers[0]({ type: "protectedSessionLogin" });
+            await store.whenLoaded();
+            await settle();
+            expect(post).toHaveBeenCalledOnce();
+
+            ws.reconnectListeners[0]();
+            await store.whenLoaded();
+            await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+            expect(post).toHaveBeenLastCalledWith("reminders/summary");
+        });
+
+    it("hands a summary to the alerts module, and logs a failed request or summary", async () => {
+        servePages([], 1);
+        server.postWithSilentErrors = vi.fn(async () => {
+            throw new Error("The backend stopped.");
+        }) as typeof server.postWithSilentErrors;
+        const store = new NotificationStore();
+        store.start();
+        await store.whenLoaded();
+        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledOnce());
+        expect(ws.logError).toHaveBeenCalledWith(
+            "A notification request failed: summary, internal.");
+
+        ws.messageHandlers[0]({ type: "reminder-summary", id: "summary1", count: 3 });
+        await vi.waitFor(() => expect(alerts.showSummary).toHaveBeenCalledOnce());
+        expect(alerts.showSummary).toHaveBeenCalledWith("summary1", 3);
+
+        alerts.showSummary.mockRejectedValueOnce(new Error("The toast failed."));
+        ws.messageHandlers[0]({ type: "reminder-summary", id: "summary2", count: 1 });
+        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledTimes(2));
+        expect(ws.logError).toHaveBeenLastCalledWith(
+            "A notification request failed: alert, internal.");
+        expect(alerts.showAlert).not.toHaveBeenCalled();
     });
 
     it("ignores the messages of other features, and the tokens of no notification it shows",

@@ -45,6 +45,7 @@
 /api/notes/*/metadata
 /api/notifications
 /api/plugins
+/api/reminders/summary
 /api/script/startup
 /api/script/widgets
 /api/tree

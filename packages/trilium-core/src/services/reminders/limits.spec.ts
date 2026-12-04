@@ -66,4 +66,12 @@ describe("the pace", () => {
         expect(limits.getPaceLeft(NOW)).toBe(PACE_PER_MINUTE);
         expect(limits.getSlotCount()).toBe(0);
     });
+
+    it("forgets the raises counted before the clock was set back", () => {
+        const limits = new ReminderLimits();
+        limits.drawPace(NOW, PACE_PER_MINUTE);
+        const setBackMs = NOW - 60 * 60_000;
+        expect(limits.getPaceLeft(setBackMs)).toBe(PACE_PER_MINUTE);
+        expect(limits.getNextPaceMs(setBackMs)).toBe(setBackMs);
+    });
 });

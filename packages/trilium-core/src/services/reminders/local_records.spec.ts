@@ -4,28 +4,34 @@ import becca from "../../becca/becca.js";
 import * as cls from "../context.js";
 import { getSql } from "../sql/index.js";
 import {
+    ANNOUNCED_RECORD,
     appendPullHolds,
     appendPushHold,
     clearPullHolds,
     HELD_SINCE_RECORD,
     PULL_HOLDS_RECORD,
     PUSH_HOLDS_RECORD,
+    readAnnounced,
     readHeldSince,
     readPullHolds,
     readPushHolds,
     readServerHolds,
     SERVER_HOLDS_RECORD,
+    writeAnnounced,
     writeHeldSince,
     writePushHolds,
     writeServerHolds
 } from "./local_records.js";
 
-const RECORDS = [ HELD_SINCE_RECORD, PULL_HOLDS_RECORD, SERVER_HOLDS_RECORD, PUSH_HOLDS_RECORD ];
+const RECORDS = [
+    HELD_SINCE_RECORD, PULL_HOLDS_RECORD, SERVER_HOLDS_RECORD, PUSH_HOLDS_RECORD, ANNOUNCED_RECORD
+];
 const EMPTY: Record<string, string> = {
     [HELD_SINCE_RECORD]: "{}",
     [PULL_HOLDS_RECORD]: "",
     [SERVER_HOLDS_RECORD]: "",
-    [PUSH_HOLDS_RECORD]: ""
+    [PUSH_HOLDS_RECORD]: "",
+    [ANNOUNCED_RECORD]: "[]"
 };
 
 afterEach(() => {
@@ -136,6 +142,23 @@ describe("the local records of reminders", () => {
             { ...second, noteIds: [ 1 ] }), JSON.stringify({ ...second, position: "7" }) ]
             .join("\n"));
         expect(readPushHolds()).toEqual([ first ]);
+    });
+
+    it("keep the generations that were announced, without an entity change", () => {
+        const changeBefore = changeOf(ANNOUNCED_RECORD);
+        const announced = new Set([ "trilium:reminders:a:0mxmxahs0", "trilium:reminders:b:1" ]);
+        cls.init(() => writeAnnounced(announced));
+
+        expect(readAnnounced()).toEqual(announced);
+        expect(becca.getOption(ANNOUNCED_RECORD)?.value).toBe(stored(ANNOUNCED_RECORD).value);
+        expect(changeOf(ANNOUNCED_RECORD)).toEqual(changeBefore);
+
+        setStored(ANNOUNCED_RECORD, "[\"a\",1,null,\"b\"]");
+        expect(readAnnounced()).toEqual(new Set([ "a", "b" ]));
+        for (const value of [ "not json", "{\"a\":1}", "null", "" ]) {
+            setStored(ANNOUNCED_RECORD, value);
+            expect(readAnnounced(), value).toEqual(new Set());
+        }
     });
 
     it("refuse to write a record whose row is missing", () => {

@@ -266,6 +266,14 @@ export type WebSocketMessage = AllTaskDefinitions | {
     type: "notifications-due";
 } | {
     /**
+     * Reminders that wait and that this backend announced neither by an alert nor by an earlier
+     * summary. `id` names this summary, so that one tab of a browser profile plays its sound.
+     */
+    type: "reminder-summary";
+    id: string;
+    count: number;
+} | {
+    /**
      * The transient notifications that changed or ended since the last such message. `seq` counts
      * the messages, so a client that misses one loads the list.
      */
