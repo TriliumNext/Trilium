@@ -91,7 +91,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
         zoom: 1, paper: "ruled", lightPaper: false, layout: "pages", canUndo: false, canRedo: false, penErasing: false,
-        page: 0, pageCount: 1, hasSelection: false, selectedBoxId: undefined, selectionStyle: undefined, pdfs: []
+        page: 0, pageCount: 1, hasSelection: false, selectionStyle: undefined, pdfs: []
     });
     /** Whether a later build saved the note, which this one shows and does not save. */
     const [ isNewer, setNewer ] = useState(false);
@@ -505,7 +505,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     noteId={textBoxesNoteId}
                     boxes={noteBoxes}
                     isInteractive={!isReadOnly && activeTool === "select"}
-                    selectedBoxId={state.selectedBoxId}
                     drag={boxDrag}
                 />
             ), shownSurface.boxHost)}
@@ -519,7 +518,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     boxes={textBoxes}
                     isAdding={!isReadOnly && activeTool === "text"}
                     isSelecting={!isReadOnly && activeTool === "select"}
-                    selectedBoxId={state.selectedBoxId}
                     drag={boxDrag}
                 />
             )}

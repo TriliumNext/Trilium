@@ -1,11 +1,11 @@
-import { MAX_STROKE_SIZE } from "@triliumnext/commons/src/lib/handwriting.js";
+import { MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 import { h, render } from "preact";
 
 import { t } from "../../../services/i18n";
 import BoxBar, { type BoxBarAction } from "./BoxBar";
 import {
     type Bounds, boundsIntersect, clampFontSize, createImage, createStroke, getPiecePoints, getTurnedBounds,
-    type InkImage, type InkNoteBox, type InkTextBox, normalizeRotation, type Stroke, turnBoxPoint, turnImagePoint
+    type InkImage, type InkNoteBox, type InkTextBox, normalizeRotation, type Stroke, turnPoint
 } from "./ink_document";
 import { getContext } from "./ink_live_stroke";
 
@@ -20,6 +20,15 @@ export type SelectionHandle = "nw" | "ne" | "sw" | "se";
 const HANDLES: SelectionHandle[] = [ "nw", "ne", "sw", "se" ];
 /** The handle below the selection that rotates it. */
 const ROTATE_HANDLE = "rotate";
+/**
+ * The handle of a box selected alone that resizes it, placed on the box as it is turned: on the
+ * middle of the right side of a text box, which sets its width, and on the bottom right corner of
+ * a note box, which sets its width and its height.
+ */
+const BOX_HANDLE = "box";
+/** The smallest note box that its handle leaves, in world units. */
+export const MIN_NOTE_BOX_WIDTH = 120;
+export const MIN_NOTE_BOX_HEIGHT = 80;
 /** The step that a rotation with Shift snaps to, in radians. */
 const ROTATION_STEP = Math.PI / 12;
 
@@ -69,8 +78,14 @@ export interface SelectionLayerHost {
     redrawBounds(bounds: Bounds): void;
     /** Draws `strokes` and `images` on `ctx`, which is set to draw in world units. */
     paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], images: InkImage[]): void;
-    /** The bounds of `box` as it is laid out, in world units. */
-    getBoxBounds(box: InkBox): Bounds;
+    /** The height of `box` as it is laid out, in world units. */
+    getBoxHeight(box: InkBox): number;
+    /**
+     * Called as the handle of a box selected alone is dragged, with the new size of the box, which
+     * changes it at once, and `onBoxResizeEnd()` once the drag ends.
+     */
+    onBoxResize(box: InkBox, size: BoxSize): void;
+    onBoxResizeEnd(): void;
     /**
      * Called with the transform of a drag of the selection at each frame, and with `undefined`
      * once the drag ends, for the boxes, which are elements, to follow it.
@@ -84,9 +99,18 @@ export interface SelectionLayerHost {
     onOpenNote(box: InkNoteBox): void;
 }
 
+/** The size of a box that its handle sets: the width, and for a note box, the height. */
+export interface BoxSize {
+    width: number;
+    height?: number;
+}
+
 interface Drag {
-    /** The corner that resizes the selection, the handle that rotates it, or `undefined` for a move. */
-    handle: SelectionHandle | typeof ROTATE_HANDLE | undefined;
+    /**
+     * The corner that resizes the selection, the handle that rotates it, the handle of a box, or
+     * `undefined` for a move.
+     */
+    handle: SelectionHandle | typeof ROTATE_HANDLE | typeof BOX_HANDLE | undefined;
     /** Where the drag began, in world units. */
     startX: number;
     startY: number;
@@ -95,6 +119,8 @@ interface Drag {
     transform: SelectionTransform | undefined;
     /** The picture of the selection that the drag moves, made once the selection first moves. */
     canvas: HTMLCanvasElement | undefined;
+    /** The box that the handle of a box resizes, as it was when the drag began. */
+    box: InkBox | undefined;
 }
 
 /**
@@ -102,8 +128,8 @@ interface Drag {
  * bar above it, a handle at each corner and one below it, and the lasso that picks them. A drag
  * inside the box or of the bar moves the selection, a drag of a corner resizes it, keeping its
  * proportions, a drag of the handle below rotates it around its middle, and the buttons of the bar
- * duplicate and delete it. A single note box has no corners, as it is resized by a handle of its
- * own.
+ * duplicate and delete it. A text box or a note box selected alone also has the handle that
+ * resizes it on its own (`BOX_HANDLE`), and a note box then has no corners.
  *
  * While a drag moves the selection, the tiles leave its strokes and images out and a picture of
  * them follows the pointer, and `onDragTransform()` moves the boxes. `endDrag()` returns the
@@ -117,6 +143,9 @@ export default class SelectionLayer {
     readonly notes = new Set<InkNoteBox>();
     private bounds: Bounds | undefined;
     private box: HTMLElement;
+    private boxHandle: HTMLElement;
+    /** The text box or note box that is the whole selection, if one is. */
+    private soleBox: InkBox | undefined;
     private barHost = document.createElement("div");
     private lassoElement: SVGSVGElement;
     private lassoPath: SVGPathElement;
@@ -145,7 +174,11 @@ export default class SelectionLayer {
         rotateHandle.className = "handwriting-selection-handle";
         rotateHandle.dataset.handle = ROTATE_HANDLE;
         rotateHandle.title = t("handwriting.rotate_selection");
-        this.box.append(rotateHandle);
+        this.boxHandle = document.createElement("div");
+        this.boxHandle.className = "handwriting-selection-handle";
+        this.boxHandle.dataset.handle = BOX_HANDLE;
+        this.boxHandle.hidden = true;
+        this.box.append(rotateHandle, this.boxHandle);
 
         this.lassoElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         this.lassoElement.classList.add("handwriting-lasso");
@@ -204,7 +237,7 @@ export default class SelectionLayer {
 
     /** Places the box again around the selection, whose boxes can have changed their height. */
     refresh() {
-        if (this.isEmpty || this.drag) return;
+        if (this.isEmpty || this.drag?.transform) return;
         this.bounds = this.getSelectionBounds();
         this.updateBox();
     }
@@ -226,7 +259,7 @@ export default class SelectionLayer {
         };
     }
 
-    /** The selected text boxes and note boxes. */
+    /** The selected text boxes and note boxes, each as tall as it is laid out. */
     getBoxes(): InkBox[] {
         return [ ...this.texts, ...this.notes ];
     }
@@ -291,8 +324,9 @@ export default class SelectionLayer {
 
     /**
      * Starts a drag for the pointer of `e` at `x, y` in world units: a resize on a corner, a
-     * rotation on the handle below, and a move on the bar or inside the box, or anywhere with
-     * `force`. Returns `false`, starting nothing, for a pointer elsewhere or an empty selection.
+     * rotation on the handle below, a resize of a box on its handle, and a move on the bar or
+     * inside the box, or anywhere with `force`. Returns `false`, starting nothing, for a pointer
+     * elsewhere or an empty selection.
      */
     beginDrag(e: PointerEvent, x: number, y: number, force = false) {
         const { bounds } = this;
@@ -300,15 +334,17 @@ export default class SelectionLayer {
         const target = e.target instanceof HTMLElement && this.box.contains(e.target)
             ? e.target
             : undefined;
-        const handle = target?.dataset.handle === ROTATE_HANDLE
-            ? ROTATE_HANDLE
-            : HANDLES.find((name) => name === target?.dataset.handle);
+        const name = target?.dataset.handle;
+        const handle = name === ROTATE_HANDLE || (name === BOX_HANDLE && this.soleBox)
+            ? name
+            : HANDLES.find((corner) => corner === name);
         const isOnBar = !!target?.closest(`.${BAR_CLASS}`);
         const isInside = x >= bounds.minX && x <= bounds.maxX
             && y >= bounds.minY && y <= bounds.maxY;
         if (!force && !handle && !isOnBar && !isInside) return false;
         this.drag = {
-            handle, startX: x, startY: y, bounds, transform: undefined, canvas: undefined
+            handle, startX: x, startY: y, bounds, transform: undefined, canvas: undefined,
+            box: handle === BOX_HANDLE ? this.soleBox : undefined
         };
         return true;
     }
@@ -335,7 +371,8 @@ export default class SelectionLayer {
         const { transform, canvas, bounds } = drag;
         this.drag = undefined;
         canvas?.remove();
-        this.host.onDragTransform(undefined);
+        if (drag.box) this.host.onBoxResizeEnd();
+        else this.host.onDragTransform(undefined);
         this.updateBox();
         if (transform && !isIdentity(transform)) return transform;
         if (canvas) this.host.redrawBounds(bounds);
@@ -349,7 +386,8 @@ export default class SelectionLayer {
         this.clearDragFrame();
         this.pendingPoint = undefined;
         this.drag = undefined;
-        this.host.onDragTransform(undefined);
+        if (drag.box) this.host.onBoxResizeEnd();
+        else this.host.onDragTransform(undefined);
         if (drag.canvas) {
             drag.canvas.remove();
             this.host.redrawBounds(drag.bounds);
@@ -363,6 +401,10 @@ export default class SelectionLayer {
         this.pendingPoint = undefined;
         if (!drag || !point) return;
         const { handle, bounds, startX, startY } = drag;
+        if (handle === BOX_HANDLE) {
+            if (drag.box) this.host.onBoxResize(drag.box, getBoxSize(drag.box, point.x - startX, point.y - startY));
+            return;
+        }
         if (handle === ROTATE_HANDLE) {
             drag.transform = getRotateTransform(bounds, startX, startY, point.x, point.y, point.snap);
         } else if (handle) {
@@ -428,17 +470,32 @@ export default class SelectionLayer {
             element.style.top = `${bounds.minY * zoom + y}px`;
             element.style.width = `${(bounds.maxX - bounds.minX) * zoom}px`;
             element.style.height = `${(bounds.maxY - bounds.minY) * zoom}px`;
-            element.style.transform = rotation ? `rotate(${round(rotation * 180 / Math.PI)}deg)` : "";
+            element.style.transform = getRotateCss(rotation);
         }
+        this.placeBoxHandle(bounds, zoom);
+    }
+
+    /** Places the handle of the box that is the whole selection on that box, as it is turned. */
+    private placeBoxHandle(bounds: Bounds, zoom: number) {
+        const box = this.soleBox;
+        this.boxHandle.hidden = !box || !!this.drag?.transform;
+        if (!box) return;
+        const height = this.host.getBoxHeight(box);
+        const [ handleX, handleY ] = turnPoint(
+            box.x, box.y, box.rotation, box.x + box.width, box.y + (isTextBox(box) ? height / 2 : height)
+        );
+        this.boxHandle.classList.toggle("width", isTextBox(box));
+        this.boxHandle.style.left = `${(handleX - bounds.minX) * zoom}px`;
+        this.boxHandle.style.top = `${(handleY - bounds.minY) * zoom}px`;
     }
 
     private changed() {
         this.bounds = this.getSelectionBounds();
-        const [ soleNote ] = this.notes;
-        const isSoleNote = !!soleNote && this.notes.size === 1 && !this.strokes.size && !this.images.size
-            && !this.texts.size;
-        this.box.classList.toggle("sole-note-box", isSoleNote);
-        this.renderBar(isSoleNote ? soleNote : undefined);
+        const boxes = this.getBoxes();
+        this.soleBox = boxes.length === 1 && !this.strokes.size && !this.images.size ? boxes[0] : undefined;
+        const soleNote = this.soleBox && isNoteBox(this.soleBox) ? this.soleBox : undefined;
+        this.box.classList.toggle("sole-note-box", !!soleNote);
+        this.renderBar(soleNote);
         this.updateBox();
         this.host.onSelectionChange();
     }
@@ -446,7 +503,7 @@ export default class SelectionLayer {
     private getSelectionBounds() {
         return getBounds([
             ...this.strokes, ...this.images,
-            ...this.getBoxes().map((box) => ({ bounds: this.host.getBoxBounds(box) }))
+            ...this.getBoxes().map((box) => ({ bounds: getTurnedBounds(box, this.host.getBoxHeight(box)) }))
         ]);
     }
 
@@ -551,7 +608,8 @@ export function isStrokeInLasso(stroke: Stroke, lasso: Lasso) {
  */
 export function isImageInLasso(image: InkImage, lasso: Lasso) {
     if (!boundsIntersect(image.bounds, lasso.bounds)) return false;
-    return isRectangleInLasso(image, lasso, (x, y) => turnImagePoint(image, x, y, 1));
+    const { x, y, width, height, rotation } = image;
+    return isRectangleInLasso(image, lasso, (pointX, pointY) => turnPoint(x + width / 2, y + height / 2, rotation, pointX, pointY));
 }
 
 /**
@@ -560,7 +618,7 @@ export function isImageInLasso(image: InkImage, lasso: Lasso) {
  */
 export function isBoxInLasso(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number, lasso: Lasso) {
     if (!boundsIntersect(getTurnedBounds(box, height), lasso.bounds)) return false;
-    return isRectangleInLasso({ ...box, height }, lasso, (x, y) => turnBoxPoint(box, x, y, 1));
+    return isRectangleInLasso({ ...box, height }, lasso, (x, y) => turnPoint(box.x, box.y, box.rotation, x, y));
 }
 
 /**
@@ -682,27 +740,41 @@ export function transformImage(image: InkImage, transform: SelectionTransform): 
 export function transformTextBox(
     box: InkTextBox, transform: SelectionTransform, fontSize: number | undefined
 ): InkTextBox {
-    const [ x, y ] = transformPoint(transform, box.x, box.y);
-    const { rotation: _, ...upright } = box;
-    const rotation = normalizeRotation((box.rotation ?? 0) + transform.rotation);
-    const turned = { ...upright, x, y, ...(rotation !== undefined && { rotation }) };
+    const placed = placeBox(box, transform);
     const { scale } = transform;
-    if (scale === 1) return turned;
+    if (scale === 1) return placed;
     const shownSize = box.fontSize ?? fontSize;
     return {
-        ...turned, width: box.width * scale,
+        ...placed, width: box.width * scale,
         ...(shownSize !== undefined && { fontSize: clampFontSize(Math.round(shownSize * scale * 100) / 100) })
     };
 }
 
 /** Returns `box` moved, scaled and rotated by `transform` as a text box is, with the same `id`. */
 export function transformNoteBox(box: InkNoteBox, transform: SelectionTransform): InkNoteBox {
+    return { ...placeBox(box, transform), width: box.width * transform.scale, height: box.height * transform.scale };
+}
+
+/** Returns `box` with its top left corner moved by `transform`, turned by it as well. */
+function placeBox<B extends InkBox>(box: B, transform: SelectionTransform) {
     const [ x, y ] = transformPoint(transform, box.x, box.y);
     const { rotation: _, ...upright } = box;
     const rotation = normalizeRotation((box.rotation ?? 0) + transform.rotation);
+    return { ...upright, x, y, ...(rotation !== undefined && { rotation }) };
+}
+
+/**
+ * Returns the size of `box` once its handle (`BOX_HANDLE`) is dragged by `dx, dy`, in world
+ * units: along the sides of the box as it is turned. A text box takes only the width.
+ */
+export function getBoxSize(box: InkBox, dx: number, dy: number): BoxSize {
+    const cos = Math.cos(box.rotation ?? 0);
+    const sin = Math.sin(box.rotation ?? 0);
+    const along = dx * cos + dy * sin;
+    if (isTextBox(box)) return { width: Math.max(MIN_TEXT_BOX_WIDTH, box.width + along) };
     return {
-        ...upright, x, y, width: box.width * transform.scale, height: box.height * transform.scale,
-        ...(rotation !== undefined && { rotation })
+        width: Math.max(MIN_NOTE_BOX_WIDTH, box.width + along),
+        height: Math.max(MIN_NOTE_BOX_HEIGHT, box.height - dx * sin + dy * cos)
     };
 }
 
@@ -713,11 +785,17 @@ export function transformNoteBox(box: InkNoteBox, transform: SelectionTransform)
 export function getBoxTransformCss(
     transform: SelectionTransform | undefined, x: number, y: number, rotation: number | undefined
 ) {
-    const turn = rotation ? `rotate(${rotation * 180 / Math.PI}deg)` : "";
-    if (!transform) return turn;
+    if (!transform) return getRotateCss(rotation);
     const [ movedX, movedY ] = transformPoint(transform, x, y);
-    const degrees = transform.rotation * 180 / Math.PI;
-    return `translate(${movedX - x}px, ${movedY - y}px) rotate(${degrees}deg) scale(${transform.scale}) ${turn}`.trim();
+    return [
+        `translate(${movedX - x}px, ${movedY - y}px)`, getRotateCss(transform.rotation),
+        transform.scale === 1 ? "" : `scale(${transform.scale})`, getRotateCss(rotation)
+    ].filter(Boolean).join(" ");
+}
+
+/** The CSS `rotate()` of `rotation` radians, to a tenth of a degree, or nothing for none. */
+function getRotateCss(rotation: number | undefined) {
+    return rotation ? `rotate(${round(rotation * 180 / Math.PI)}deg)` : "";
 }
 
 /** Returns the bounds of `bounds` changed by `transform`, around all four of its corners. */

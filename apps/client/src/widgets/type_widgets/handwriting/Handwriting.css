@@ -65,7 +65,7 @@
                 pointer-events: auto;
             }
 
-            &.sole-note-box > .handwriting-selection-handle:not([data-handle="rotate"]) {
+            &.sole-note-box > .handwriting-selection-handle:not([data-handle="rotate"], [data-handle="box"]) {
                 display: none;
             }
         }
@@ -135,6 +135,14 @@
                 right: 0;
                 bottom: 0;
                 cursor: nwse-resize;
+            }
+
+            &[data-handle="box"] {
+                cursor: nwse-resize;
+
+                &.width {
+                    cursor: ew-resize;
+                }
             }
 
             &[data-handle="rotate"] {
@@ -306,15 +314,6 @@
             visibility: hidden;
         }
 
-        .handwriting-text-box-resize {
-            position: absolute;
-            top: 0;
-            right: -6px;
-            bottom: 0;
-            width: 12px;
-            cursor: ew-resize;
-            touch-action: none;
-        }
     }
 
     .handwriting-box-bar {

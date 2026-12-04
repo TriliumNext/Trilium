@@ -286,19 +286,11 @@ export function createImage(
     const { rotation: givenRotation, ...rest } = props;
     const rotation = normalizeRotation(givenRotation);
     const { x, y, width, height } = props;
-    const shape = { x, y, width, height, rotation };
-    const corners = [ [ x, y ], [ x + width, y ], [ x, y + height ], [ x + width, y + height ] ]
-        .map(([ cornerX, cornerY ]) => turnImagePoint(shape, cornerX, cornerY, 1));
     return {
         ...rest,
         ...(rotation !== undefined && { rotation }),
         id: props.id ?? createObjectId(),
-        bounds: {
-            minX: Math.min(...corners.map(([ cornerX ]) => cornerX)),
-            minY: Math.min(...corners.map(([ , cornerY ]) => cornerY)),
-            maxX: Math.max(...corners.map(([ cornerX ]) => cornerX)),
-            maxY: Math.max(...corners.map(([ , cornerY ]) => cornerY))
-        }
+        bounds: getTurnedRectangleBounds(props, rotation, x + width / 2, y + height / 2)
     };
 }
 
@@ -308,27 +300,34 @@ export function normalizeRotation(rotation: number | undefined) {
     return Math.abs(turn) < 1e-9 ? undefined : turn;
 }
 
-/**
- * Returns the point `x, y` of a text box or a note box turned around its top left corner by its
- * rotation, or with `direction` -1, turned back.
- */
-export function turnBoxPoint(
-    { x, y, rotation }: Pick<InkTextBox, "x" | "y" | "rotation">,
-    pointX: number, pointY: number, direction: 1 | -1
-): [ number, number ] {
-    if (!rotation) return [ pointX, pointY ];
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation) * direction;
-    const offsetX = pointX - x;
-    const offsetY = pointY - y;
-    return [ x + offsetX * cos - offsetY * sin, y + offsetX * sin + offsetY * cos ];
+/** Returns `rotation`, in radians, in degrees to two decimals, or 0 for none. */
+export function toDegrees(rotation: number | undefined) {
+    return rotation ? round(rotation * 180 / Math.PI, 100) : 0;
 }
 
-/** The bounds of a text box or a note box of `height`, around its corners as it is turned. */
-export function getTurnedBounds(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number): Bounds {
-    const { x, y, width } = box;
+/**
+ * Returns the point `x, y` turned by `rotation` radians, clockwise on the screen, around
+ * `pivotX, pivotY`. An image turns around its middle, and a text box or a note box around its top
+ * left corner.
+ */
+export function turnPoint(
+    pivotX: number, pivotY: number, rotation: number | undefined, x: number, y: number
+): [ number, number ] {
+    if (!rotation) return [ x, y ];
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const offsetX = x - pivotX;
+    const offsetY = y - pivotY;
+    return [ pivotX + offsetX * cos - offsetY * sin, pivotY + offsetX * sin + offsetY * cos ];
+}
+
+/** The bounds of a rectangle turned by `rotation` around `pivotX, pivotY`, around its four corners. */
+export function getTurnedRectangleBounds(
+    { x, y, width, height }: { x: number, y: number, width: number, height: number },
+    rotation: number | undefined, pivotX: number, pivotY: number
+): Bounds {
     const corners = [ [ x, y ], [ x + width, y ], [ x, y + height ], [ x + width, y + height ] ]
-        .map(([ cornerX, cornerY ]) => turnBoxPoint(box, cornerX, cornerY, 1));
+        .map(([ cornerX, cornerY ]) => turnPoint(pivotX, pivotY, rotation, cornerX, cornerY));
     return {
         minX: Math.min(...corners.map(([ cornerX ]) => cornerX)),
         minY: Math.min(...corners.map(([ , cornerY ]) => cornerY)),
@@ -337,29 +336,18 @@ export function getTurnedBounds(box: Pick<InkTextBox, "x" | "y" | "width" | "rot
     };
 }
 
-/** Whether the point `x, y`, in world units, lies on `image` as rotated. */
-export function isPointInImage(image: InkImage, x: number, y: number) {
-    const [ localX, localY ] = turnImagePoint(image, x, y, -1);
-    return localX >= image.x && localX <= image.x + image.width
-        && localY >= image.y && localY <= image.y + image.height;
+/** The bounds of a text box or a note box of `height`, turned around its top left corner. */
+export function getTurnedBounds(box: Pick<InkTextBox, "x" | "y" | "width" | "rotation">, height: number): Bounds {
+    return getTurnedRectangleBounds({ ...box, height }, box.rotation, box.x, box.y);
 }
 
-/**
- * Returns the point `x, y` turned around the middle of `image` by its rotation, or with
- * `direction` -1, turned back: from the image as rotated to the image upright.
- */
-export function turnImagePoint(
-    { x, y, width, height, rotation }: Pick<InkImage, "x" | "y" | "width" | "height" | "rotation">,
-    pointX: number, pointY: number, direction: 1 | -1
-): [ number, number ] {
-    if (!rotation) return [ pointX, pointY ];
-    const middleX = x + width / 2;
-    const middleY = y + height / 2;
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation) * direction;
-    const offsetX = pointX - middleX;
-    const offsetY = pointY - middleY;
-    return [ middleX + offsetX * cos - offsetY * sin, middleY + offsetX * sin + offsetY * cos ];
+/** Whether the point `x, y`, in world units, lies on `image` as rotated. */
+export function isPointInImage(image: InkImage, x: number, y: number) {
+    const [ localX, localY ] = turnPoint(
+        image.x + image.width / 2, image.y + image.height / 2, -(image.rotation ?? 0), x, y
+    );
+    return localX >= image.x && localX <= image.x + image.width
+        && localY >= image.y && localY <= image.y + image.height;
 }
 
 /** Calls `draw`, which draws `image` upright on `ctx`, with `ctx` turned by the rotation of the image. */
@@ -484,11 +472,6 @@ function serializeTextBox({ id, at, x, y, width, fontSize, rotation, html, extra
         ...(degrees && { r: degrees }), html,
         ...extra
     });
-}
-
-/** A saved rotation: `rotation` in degrees, to two decimals, or 0 for none. */
-function toDegrees(rotation: number | undefined) {
-    return rotation ? round(rotation * 180 / Math.PI, 100) : 0;
 }
 
 function serializeNoteBox({ id, at, noteId, x, y, width, height, rotation, extra }: InkNoteBox) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createImage, createStroke, serializeStroke } from "./ink_document";
 import {
-    createLasso, getBounds, getResizeTransform, getRotateTransform, isImageInLasso, isPointInLasso,
+    createLasso, getBounds, getBoxSize, getResizeTransform, getRotateTransform, isImageInLasso, isPointInLasso,
     isStrokeInLasso, MIN_SELECTION_SIZE, recreateStroke, transformBounds, transformImage, transformStroke
 } from "./ink_selection";
 
@@ -105,6 +105,19 @@ describe("ink selection", () => {
         });
         expect(getBounds([ stroke, image ])).toEqual({ minX: 0, minY: 0, maxX: 110, maxY: 70 });
         expect(getBounds([])).toBeUndefined();
+    });
+
+    it("sizes a box from its handle along its turned sides, down to the smallest box", () => {
+        const text = { id: "t", order: 0, x: 0, y: 0, width: 200, html: "" };
+        expect(getBoxSize(text, 30, 50)).toEqual({ width: 230 });
+        expect(getBoxSize(text, -500, 0)).toEqual({ width: 80 });
+        // Turned a quarter, the width of a box runs down the screen and its height to the left.
+        expect(getBoxSize({ ...text, rotation: Math.PI / 2 }, 30, 50).width).toBeCloseTo(250);
+        const note = { id: "n", order: 0, noteId: "a", x: 0, y: 0, width: 200, height: 100, rotation: Math.PI / 2 };
+        const turned = getBoxSize(note, -20, 30);
+        expect(turned.width).toBeCloseTo(230);
+        expect(turned.height).toBeCloseTo(120);
+        expect(getBoxSize({ ...note, rotation: undefined }, -1000, -1000)).toEqual({ width: 120, height: 80 });
     });
 
     it("rotates around the middle of the selection, by steps of 15 degrees when snapping", () => {

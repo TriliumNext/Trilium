@@ -1086,7 +1086,7 @@ describe("ink surface input", () => {
             surface.load({ version: 2, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
             surface.tool = "select";
             const boxes = () => objects().map(({ id, at, ...box }) => box);
-            const selectedBoxId = () => onStateChange.mock.lastCall?.[0].selectedBoxId;
+            const boxHandle = () => container.querySelector<HTMLElement>('[data-handle="box"]');
 
             // A text box is as tall as it is laid out, and a selection with a box has no rotate handle.
             pointer("pointerdown", "mouse", 1, 90, 90);
@@ -1095,7 +1095,7 @@ describe("ink surface input", () => {
             }
             pointer("pointerup", "mouse", 1, 160, 90);
             expect(hasSelection()).toBe(true);
-            expect(selectedBoxId()).toBeUndefined();
+            expect(boxHandle()?.hidden).toBe(true);
             expect(box()?.style).toMatchObject({ left: "100px", top: "100px", width: "180px", height: "40px" });
             expect(container.querySelector<HTMLElement>('[data-handle="rotate"]')?.hidden).toBe(false);
 
@@ -1139,7 +1139,7 @@ describe("ink surface input", () => {
                 pointerId: 5, pointerType: "mouse", clientX, clientY, button: 0, buttons: 1, shiftKey, bubbles: true
             });
             surface.pressBox(press(250, 120), note, false);
-            expect(selectedBoxId()).toBe("n");
+            expect(boxHandle()?.hidden).toBe(false);
             expect(box()?.classList.contains("sole-note-box")).toBe(true);
             const open = box()?.querySelector<HTMLElement>("button.bx-link-external");
             expect(open).not.toBeNull();
@@ -1148,7 +1148,7 @@ describe("ink surface input", () => {
 
             // Shift adds a box, and a press on a text box drags the selection.
             surface.pressBox(press(150, 120, true), text, true);
-            expect(selectedBoxId()).toBeUndefined();
+            expect(boxHandle()?.hidden).toBe(true);
             expect(box()?.classList.contains("sole-note-box")).toBe(false);
             surface.pressBox(press(150, 120), text, true);
             pointer("pointermove", "mouse", 5, 130, 160);
@@ -1198,6 +1198,49 @@ describe("ink surface input", () => {
                 { o: "note", id: "n", noteId: "other", x: 210, y: 150, w: 60, h: 40, r: 90 }
             ]);
             expect(box()?.style).toMatchObject({ left: "170px", top: "30px", width: "40px", height: "180px" });
+        });
+
+        it("resizes a box selected alone by its own handle, along its sides, in one step to undo", () => {
+            surface.destroy();
+            surface = new InkSurface(container, {
+                onChange, onGesture, onStateChange, loadImage, getTextBoxLayout: () => ({ height: 40, fontSize: 16 })
+            });
+            const text = { id: "t", order: 0, x: 100, y: 100, width: 100, html: "<p>a</p>" };
+            const note = { id: "n", order: 1, noteId: "other", x: 220, y: 200, width: 160, height: 100, rotation: Math.PI / 2 };
+            surface.load({ version: 3, paper: "blank", layout: "infinite", strokes: [], texts: [ text ], notes: [ note ] });
+            surface.tool = "select";
+            const handle = () => container.querySelector<HTMLElement>('[data-handle="box"]');
+            const press = (pointerId: number, clientX: number, clientY: number) => new PointerEvent("pointerdown", {
+                pointerId, pointerType: "mouse", clientX, clientY, button: 0, buttons: 1, bubbles: true
+            });
+            const saved = () => JSON.parse(surface.serialize()).objects.map(({ id, at, ...object }: Record<string, unknown>) => object);
+
+            // A text box has its handle in the middle of its right side, which sets its width.
+            surface.pressBox(press(1, 150, 120), text, false);
+            expect(handle()?.hidden).toBe(false);
+            expect(handle()?.classList.contains("width")).toBe(true);
+            expect(handle()?.style).toMatchObject({ left: "100px", top: "20px" });
+            handle()?.dispatchEvent(press(2, 200, 120));
+            pointer("pointermove", "mouse", 2, 140, 230);
+            pointer("pointerup", "mouse", 2, 140, 230);
+            expect(saved()[0]).toMatchObject({ o: "text", x: 100, y: 100, w: 130 });
+            // Lifting the pointer makes the resize a step to undo.
+            expect(onStateChange.mock.lastCall?.[0].canUndo).toBe(true);
+            expect(handle()?.style).toMatchObject({ left: "130px", top: "20px" });
+
+            // A note box has it on its bottom right corner, here turned a quarter to 120, 360.
+            surface.pressBox(press(3, 170, 280), note, false);
+            expect(handle()?.classList.contains("width")).toBe(false);
+            expect(handle()?.style).toMatchObject({ left: "0px", top: "160px" });
+            handle()?.dispatchEvent(press(4, 120, 360));
+            pointer("pointermove", "mouse", 4, 390, 100);
+            pointer("pointerup", "mouse", 4, 390, 100);
+            expect(saved()[1]).toMatchObject({ o: "note", x: 220, y: 200, w: 190, h: 120, r: 90 });
+
+            surface.undo();
+            expect(saved()[1]).toMatchObject({ w: 160, h: 100 });
+            surface.undo();
+            expect(saved()[0]).toMatchObject({ w: 100 });
         });
 
         it("makes the edits of a text box one step to undo, and leaves none for a box left empty", () => {

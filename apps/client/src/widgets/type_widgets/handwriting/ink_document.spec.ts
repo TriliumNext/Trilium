@@ -172,6 +172,10 @@ describe("ink document", () => {
         expect(isPointInImage(turned, 120, 28)).toBe(true);
         expect(isPointInImage(turned, 135, 10)).toBe(false);
         expect(isPointInImage(upright, 35, 10)).toBe(true);
+        // A point along a long image turned by 30° clockwise lies on it, and its mirror does not.
+        const slanted = createImage({ id: "s", order: 2, url, x: 0, y: 0, width: 100, height: 20, rotation: Math.PI / 6 });
+        expect(isPointInImage(slanted, 84.6, 30)).toBe(true);
+        expect(isPointInImage(slanted, 84.6, -10)).toBe(false);
 
         // Builds before rotated images would draw one upright, so only a note with one is version 3.
         expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ upright ] })).version).toBe(2);

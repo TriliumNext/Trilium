@@ -8,14 +8,11 @@ import NoteEmbeddable from "../canvas/NoteEmbeddable";
 import { createObjectId, type InkNoteBox } from "./ink_document";
 import type { SelectionTransform } from "./ink_selection";
 import type InkSurface from "./ink_surface";
-import { type BoxDrag, type BoxSurface, getDragStyle, showLayerView, useDrag } from "./TextBoxLayer";
+import { type BoxDrag, type BoxSurface, getDragStyle, showLayerView } from "./TextBoxLayer";
 
 /** The size of a new note box, in world units. */
 const DEFAULT_WIDTH = 480;
 const DEFAULT_HEIGHT = 320;
-/** The smallest note box, in world units. */
-const MIN_WIDTH = 120;
-const MIN_HEIGHT = 80;
 /** How far apart the boxes of notes dropped together are, in world units. */
 const STACK_OFFSET = 24;
 
@@ -31,8 +28,6 @@ interface NoteBoxLayerProps {
      * Otherwise the pen writes through them.
      */
     isInteractive: boolean;
-    /** The ID of the box that is the whole selection, which shows the handle that resizes it. */
-    selectedBoxId: string | undefined;
     drag: BoxDrag | undefined;
 }
 
@@ -48,7 +43,7 @@ type InkOverlays = Pick<InkSurface, "setInkOverlay" | "removeInkOverlay">;
  * A draft: the boxes are not part of the thumbnail.
  */
 export default function NoteBoxLayer({
-    layerRef, surface, noteId, boxes, isInteractive, selectedBoxId, drag
+    layerRef, surface, noteId, boxes, isInteractive, drag
 }: NoteBoxLayerProps) {
     // The surface reports a change of its view, and has shown its first one before the layer is there.
     useLayoutEffect(() => showLayerView(layerRef.current, surface.getView()), []);
@@ -62,7 +57,6 @@ export default function NoteBoxLayer({
                     box={box}
                     surface={surface}
                     isInteractive={isInteractive}
-                    isSelected={selectedBoxId === box.id}
                     dragTransform={drag?.ids.has(box.id) ? drag.transform : undefined}
                 />
             ))}
@@ -93,13 +87,11 @@ interface NoteBoxProps {
     box: InkNoteBox;
     surface: BoxSurface & InkOverlays;
     isInteractive: boolean;
-    /** Whether the box is the whole selection, which shows the handle that resizes it. */
-    isSelected: boolean;
     /** The drag of the selection that the box follows. */
     dragTransform: SelectionTransform | undefined;
 }
 
-function NoteBox({ box, surface, isInteractive, isSelected, dragTransform }: NoteBoxProps) {
+function NoteBox({ box, surface, isInteractive, dragTransform }: NoteBoxProps) {
     const inkRef = useRef<HTMLCanvasElement>(null);
     const { x, y, width, height, rotation } = box;
     useLayoutEffect(() => {
@@ -108,20 +100,6 @@ function NoteBox({ box, surface, isInteractive, isSelected, dragTransform }: Not
         surface.setInkOverlay(canvas, { x, y, width, height, rotation });
         return () => surface.removeInkOverlay(canvas);
     }, [ surface, x, y, width, height, rotation ]);
-
-    const startResize = useDrag<InkNoteBox>(
-        () => surface.getView().zoom,
-        (dx, dy, start) => {
-            // The size grows along the sides of the box as it is turned.
-            const cos = Math.cos(start.rotation ?? 0);
-            const sin = Math.sin(start.rotation ?? 0);
-            surface.editNoteBox(box.id, {
-                width: Math.max(MIN_WIDTH, start.width + dx * cos + dy * sin),
-                height: Math.max(MIN_HEIGHT, start.height - dx * sin + dy * cos)
-            });
-        },
-        () => surface.commitBoxEdits()
-    );
 
     return (
         <div
@@ -137,9 +115,6 @@ function NoteBox({ box, surface, isInteractive, isSelected, dragTransform }: Not
         >
             <NoteEmbeddable noteId={box.noteId} isReadOnly />
             <canvas ref={inkRef} className="handwriting-note-box-ink" />
-            {isSelected && (
-                <div className="handwriting-note-box-resize" onPointerDown={(e) => startResize(e, box)} />
-            )}
         </div>
     );
 }

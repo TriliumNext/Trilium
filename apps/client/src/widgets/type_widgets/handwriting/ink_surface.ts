@@ -42,8 +42,6 @@ export interface InkSurfaceState {
     pageCount: number;
     /** Whether the select tool has picked objects. */
     hasSelection: boolean;
-    /** The ID of the text box or note box that is the whole selection, which shows the handle that resizes it. */
-    selectedBoxId: string | undefined;
     /** The look of the selected strokes, if any, for the rail that changes it. */
     selectionStyle: SelectionStyle | undefined;
     /** Whether the note has a PDF as its paper. */
@@ -342,7 +340,12 @@ export default class InkSurface {
                     this.fillStroke(ctx, stroke);
                 }
             },
-            getBoxBounds: (box) => this.getBoxBounds(box),
+            getBoxHeight: (box) => this.getBoxHeight(box),
+            onBoxResize: (box, { width, height }) => {
+                if (isTextBox(box)) this.editTextBox(box.id, { width });
+                else this.editNoteBox(box.id, { width, height: height ?? box.height });
+            },
+            onBoxResizeEnd: () => this.commitBoxEdits(),
             onDragTransform: (transform) => {
                 const boxes = this.selection.getBoxes();
                 if (boxes.length) this.options.onBoxDrag?.(boxes, transform);
@@ -1591,17 +1594,9 @@ export default class InkSurface {
             page: this.reportedPage,
             pageCount: this.pageCount,
             hasSelection: !this.selection.isEmpty,
-            selectedBoxId: this.getSelectedBoxId(),
             selectionStyle: this.getSelectionStyle(),
             pdfs: this.getPdfs()
         });
-    }
-
-    /** The ID of the text box or note box that is the whole selection, if one is. */
-    private getSelectedBoxId() {
-        const boxes = this.selection.getBoxes();
-        const isOnlyBox = boxes.length === 1 && !this.selection.strokes.size && !this.selection.images.size;
-        return isOnlyBox ? boxes[0].id : undefined;
     }
 
     private getVisiblePage() {

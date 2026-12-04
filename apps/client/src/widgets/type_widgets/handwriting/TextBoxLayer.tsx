@@ -1,4 +1,3 @@
-import { MIN_TEXT_BOX_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 import clsx from "clsx";
 import type { RefObject, TargetedPointerEvent } from "preact";
 import { lazy, Suspense } from "preact/compat";
@@ -25,7 +24,7 @@ const DOUBLE_PRESS_SLOP = 10;
 
 /** What the boxes over the paper ask of the surface, which holds them and their selection. */
 export type BoxSurface = Pick<
-    InkSurface, "beginTextBox" | "editTextBox" | "editNoteBox" | "commitBoxEdits" | "pressBox" | "clearSelection"
+    InkSurface, "beginTextBox" | "editTextBox" | "commitBoxEdits" | "pressBox" | "clearSelection"
     | "takeOrder" | "toWorld" | "getView"
 >;
 
@@ -51,8 +50,6 @@ interface TextBoxLayerProps {
     isAdding: boolean;
     /** Whether a press on a box selects it and moves the selection, as with the select tool. */
     isSelecting: boolean;
-    /** The ID of the box that is the whole selection, which shows the handle that sets its width. */
-    selectedBoxId: string | undefined;
     drag: BoxDrag | undefined;
 }
 
@@ -62,7 +59,7 @@ interface TextBoxLayerProps {
  * and selects them with its other objects; a second press on a box opens its editor.
  */
 export default function TextBoxLayer({
-    layerRef, surfaceRef, surface, noteId, boxes, isAdding, isSelecting, selectedBoxId, drag
+    layerRef, surfaceRef, surface, noteId, boxes, isAdding, isSelecting, drag
 }: TextBoxLayerProps) {
     const isInteractive = isAdding || isSelecting;
     // The surface reports a change of its view, and has shown its first one before the layer is there.
@@ -161,17 +158,14 @@ export default function TextBoxLayer({
                     key={getKey(box.id)}
                     box={box}
                     isInteractive={isInteractive}
-                    isSelected={selectedBoxId === box.id}
                     isEditing={editedKey === getKey(box.id)}
                     isCovered={editedKey === getKey(box.id) && isEditorReady}
                     dragTransform={drag?.ids.has(box.id) ? drag.transform : undefined}
-                    getZoom={() => surface.getView().zoom}
                     onPress={(e) => {
                         if (isAdding) edit(box.id);
                         else if (isSelecting) surface.pressBox(e, box, true);
                     }}
                     onEdit={() => edit(box.id)}
-                    onChange={ifShown((changes: Partial<InkTextBox>) => surface.editTextBox(box.id, changes))}
                     onEditEnd={ifShown((isEmpty: boolean) => {
                         if (isEmpty) surface.editTextBox(box.id, null);
                         surface.commitBoxEdits();
@@ -247,34 +241,22 @@ function isEditorPopup(target: EventTarget | null) {
 interface TextBoxProps {
     box: InkTextBox;
     isInteractive: boolean;
-    /** Whether the box is the whole selection, which shows the handle that sets its width. */
-    isSelected: boolean;
     isEditing: boolean;
     /** Whether the editor of the layer lies over the box, which shows its text instead. */
     isCovered: boolean;
     /** The drag of the selection that the box follows. */
     dragTransform: SelectionTransform | undefined;
-    getZoom(): number;
     /** Called for a press that does not open the editor. */
     onPress(e: TargetedPointerEvent<HTMLElement>): void;
     /** Called for a second press, which opens the editor. */
     onEdit(): void;
-    onChange(changes: Partial<InkTextBox>): void;
     /** Called once the editor closes, with whether the box was left without text. */
     onEditEnd(isEmpty: boolean): void;
 }
 
 function TextBox({
-    box, isInteractive, isSelected, isEditing, isCovered, dragTransform, getZoom, onPress, onEdit, onChange, onEditEnd
+    box, isInteractive, isEditing, isCovered, dragTransform, onPress, onEdit, onEditEnd
 }: TextBoxProps) {
-    const startResize = useDrag(
-        getZoom,
-        // The width grows along the box as it is turned.
-        (dx, dy, start) => onChange({
-            width: Math.max(MIN_TEXT_BOX_WIDTH, start.width + dx * Math.cos(start.rotation ?? 0) + dy * Math.sin(start.rotation ?? 0))
-        }),
-        () => onEditEnd(false)
-    );
     const htmlRef = useRef(box.html);
     htmlRef.current = box.html;
     const onEditEndRef = useRef(onEditEnd);
@@ -291,7 +273,7 @@ function TextBox({
         <div
             className={clsx(
                 "handwriting-text-box",
-                isInteractive && "interactive", isSelected && "selected", isCovered && "covered",
+                isInteractive && "interactive", isCovered && "covered",
                 box.fontSize !== undefined && "sized"
             )}
             data-box-id={box.id}
@@ -311,9 +293,6 @@ function TextBox({
             }}
         >
             <TextPreview html={box.html} />
-            {isSelected && !isEditing && (
-                <div className="handwriting-text-box-resize" onPointerDown={(e) => startResize(e, box)} />
-            )}
         </div>
     );
 }
@@ -355,41 +334,4 @@ function TextPreview({ html }: { html: string }) {
             <RawHtmlBlock className="ck-content" html={sanitizeNoteContentHtml(html)} />
         </div>
     );
-}
-
-/**
- * Returns the `pointerdown` handler of a handle that drags a box. `onDrag` gets how far the
- * pointer went since the press, in world units, and the box as it was at the press, and `onEnd`
- * is called once the pointer is lifted.
- */
-export function useDrag<T = InkTextBox>(
-    getZoom: () => number, onDrag: (dx: number, dy: number, start: T) => void, onEnd: () => void
-) {
-    const onDragRef = useRef(onDrag);
-    onDragRef.current = onDrag;
-    const onEndRef = useRef(onEnd);
-    onEndRef.current = onEnd;
-
-    return (e: TargetedPointerEvent<HTMLElement>, start: T) => {
-        const handle = e.currentTarget;
-        const { clientX, clientY, pointerId } = e;
-        e.preventDefault();
-        e.stopPropagation();
-        handle.setPointerCapture(pointerId);
-        const onMove = (move: PointerEvent) => {
-            if (move.pointerId !== pointerId) return;
-            const zoom = getZoom();
-            onDragRef.current((move.clientX - clientX) / zoom, (move.clientY - clientY) / zoom, start);
-        };
-        const onEnd = (end: PointerEvent) => {
-            if (end.pointerId !== pointerId) return;
-            handle.removeEventListener("pointermove", onMove);
-            handle.removeEventListener("pointerup", onEnd);
-            handle.removeEventListener("pointercancel", onEnd);
-            onEndRef.current();
-        };
-        handle.addEventListener("pointermove", onMove);
-        handle.addEventListener("pointerup", onEnd);
-        handle.addEventListener("pointercancel", onEnd);
-    };
 }

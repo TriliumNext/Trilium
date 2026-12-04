@@ -6,7 +6,7 @@ import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import {
     AUTO_COLOR, type Bounds, getStrokeSvgPath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
-    type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource
+    type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource, toDegrees
 } from "./ink_document";
 import type { Picture } from "./ink_images";
 import { createPaperLines, createSvgElement } from "./ink_paper";
@@ -207,7 +207,7 @@ function addImages(svg: SVGSVGElement, images: InkImage[]) {
     const loading: Promise<void>[] = [];
     for (const image of images) {
         const { x, y, width, height, rotation } = image;
-        const degrees = rotation ? Math.round(rotation * 180 / Math.PI * 100) / 100 : 0;
+        const degrees = toDegrees(rotation);
         const element = createSvgElement("image", {
             x, y, width, height, preserveAspectRatio: "none",
             ...(degrees && { transform: `rotate(${degrees} ${x + width / 2} ${y + height / 2})` })
@@ -269,7 +269,7 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
     await import("@triliumnext/ckeditor5/src/theme/ck-content.css");
 
     const placed = shown.map((box) => {
-        const degrees = box.rotation ? Math.round(box.rotation * 180 / Math.PI * 100) / 100 : 0;
+        const degrees = toDegrees(box.rotation);
         const object = createSvgElement("foreignObject", {
             x: box.x, y: box.y, width: box.width, height: UNMEASURED_HEIGHT,
             ...(degrees && { transform: `rotate(${degrees} ${box.x} ${box.y})` })

@@ -43,7 +43,7 @@ describe("TextBoxLayer", () => {
     });
 
     function renderLayer(props: {
-        noteId: string, boxes: InkTextBox[], isAdding?: boolean, selectedBoxId?: string, drag?: BoxDrag
+        noteId: string, boxes: InkTextBox[], isAdding?: boolean, drag?: BoxDrag
     }) {
         const surfaceRef = { current: surface };
         act(() => render(
@@ -55,7 +55,6 @@ describe("TextBoxLayer", () => {
                 boxes={props.boxes}
                 isAdding={props.isAdding ?? false}
                 isSelecting={!props.isAdding}
-                selectedBoxId={props.selectedBoxId}
                 drag={props.drag}
             />, host));
     }
@@ -173,41 +172,18 @@ describe("TextBoxLayer", () => {
         expect(editorMounts.count).toBe(1);
     });
 
-    it("sets the width of a box that is the whole selection, and shows a box following a drag", () => {
+    it("shows a box turned by its rotation, and following a drag of the selection", () => {
         const box = { id: "b", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 };
-        renderLayer({ noteId: "a", boxes: [ box ] });
-        expect(host.querySelector(".handwriting-text-box-resize")).toBeNull();
-
-        renderLayer({ noteId: "a", boxes: [ box ], selectedBoxId: "b" });
-        const handle = host.querySelector<HTMLElement>(".handwriting-text-box-resize");
-        if (handle) handle.setPointerCapture = () => {};
-        // A drag is measured on the paper, so half as far as on the screen at a zoom of 2.
-        dispatch(handle, "pointerdown", { clientX: 0 });
-        dispatch(handle, "pointermove", { clientX: 60 });
-        expect(inkSurface.editTextBox).toHaveBeenLastCalledWith("b", { width: 130 });
-        dispatch(handle, "pointermove", { clientX: -200 });
-        expect(inkSurface.editTextBox).toHaveBeenLastCalledWith("b", { width: 80 });
-        expect(inkSurface.commitBoxEdits).not.toHaveBeenCalled();
-        dispatch(handle, "pointerup", { clientX: -200 });
-        expect(inkSurface.commitBoxEdits).toHaveBeenCalledOnce();
-
         const transform = { originX: 0, originY: 0, scale: 2, rotation: 0, dx: 5, dy: 0 };
         renderLayer({ noteId: "a", boxes: [ box ], drag: { ids: new Set([ "b" ]), transform } });
         expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform)
-            .toBe("translate(15px, 20px) rotate(0deg) scale(2)");
+            .toBe("translate(15px, 20px) scale(2)");
 
-        // A turned box is shown turned, also while dragged, and its width follows a drag along it.
         const turned = { ...box, rotation: Math.PI / 2 };
-        renderLayer({ noteId: "a", boxes: [ turned ], selectedBoxId: "b" });
+        renderLayer({ noteId: "a", boxes: [ turned ] });
         expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform).toBe("rotate(90deg)");
-        const turnedHandle = host.querySelector<HTMLElement>(".handwriting-text-box-resize");
-        if (turnedHandle) turnedHandle.setPointerCapture = () => {};
-        dispatch(turnedHandle, "pointerdown", { clientX: 0, clientY: 0 });
-        dispatch(turnedHandle, "pointermove", { clientX: 200, clientY: 60 });
-        expect(inkSurface.editTextBox).toHaveBeenLastCalledWith("b", { width: 130 });
-        dispatch(turnedHandle, "pointerup");
         renderLayer({ noteId: "a", boxes: [ turned ], drag: { ids: new Set([ "b" ]), transform } });
         expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform)
-            .toBe("translate(15px, 20px) rotate(0deg) scale(2) rotate(90deg)");
+            .toBe("translate(15px, 20px) scale(2) rotate(90deg)");
     });
 });
