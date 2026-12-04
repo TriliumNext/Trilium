@@ -40,6 +40,12 @@ function jpeg(width: number, height: number, orientation: number, { tag = 0x0112
     ];
 }
 
+/** An EXIF segment of a JPEG holding the TIFF data `tiff`. */
+function exifSegment(tiff: number[]) {
+    const exif = [ ...strToU8("Exif"), 0, 0, ...tiff ];
+    return [ 0xff, 0xe1, ...uint16(exif.length + 2), ...exif ];
+}
+
 function uint16(value: number) {
     return [ value >> 8, value & 0xff ];
 }
@@ -202,6 +208,15 @@ describe("convertXournal", () => {
             // EXIF without an orientation leaves the picture as stored; a JPEG without its frame has no size.
             + `<image ${turn}>${base64(jpeg(4, 2, 6, { tag: 0x0110 }))}</image>`
             + `<image ${turn}>${base64(jpeg(4, 2, 1, { hasFrame: false }))}</image>`
+            // A frame header cut short, and EXIF data cut short at each of its parts, give no size.
+            + [ [ 0xff, 0xc0, 0, 8, 8, 0, 2 ], exifSegment([ ...strToU8("MM"), 0, 42 ]),
+                exifSegment([ ...strToU8("MM"), 0, 42, ...uint32(100) ]),
+                exifSegment([ ...strToU8("MM"), 0, 42, ...uint32(8), 0, 1, 0x01, 0x12 ]) ]
+                .map((segment) => `<image ${turn}>${base64([ 0xff, 0xd8, ...segment ])}</image>`).join("")
+            // A matrix that squashes a picture to no width or no height, or text to no size.
+            + `<image matrix="0 0 0 0 150 75">${base64(png(4, 2))}</image>`
+            + `<image matrix="15 0 0 0 150 75">${base64(png(4, 2))}</image>`
+            + `<text font="Sans" size="12" matrix="0 0 0 0 100 50">Gone</text>`
             + `</layer></page>`));
 
         // The picture of 4 by 2 pixels covers 60 by 30 points around (135, 105): 80 by 40 units
@@ -217,7 +232,7 @@ describe("convertXournal", () => {
         expect(text.x).toBeCloseTo(100 * 4 / 3 - 3 + 4, 1);
         expect(text.y).toBeCloseTo(50 * 4 / 3 - 8, 1);
         // A matrix that cannot be read, or a picture whose size cannot be read, is left out.
-        expect(converted.skipped).toEqual({ image: 3 });
+        expect(converted.skipped).toEqual({ image: 9, text: 1 });
         expect(converted.document.version).toBe(3);
     });
 
