@@ -729,5 +729,18 @@
     "native-approve-message": "Approve this code to use its secrets on this device?",
     "native-reset-message": "Reset the keyring of this device?",
     "native-detail": "The window behind this dialog shows what this change does (ticket {{ticketId}}).\n\nIf you didn't ask for it, press Cancel."
+  },
+  "reminders": {
+    "snooze": "Snooze",
+    "dismiss": "Dismiss",
+    "default-text": "Reminder set to {{- start}}",
+    "default-text-with-end": "Reminder set to {{- start}} until {{- end}}",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "Snoozed until {{- until}}",
+    "dismissed": "Dismissed",
+    "withdrawn": "This reminder changed",
+    "fault-unreadable": "A reminder of this note could not be read",
+    "fault-unsupported": "The recurrence of a reminder of this note is not supported yet",
+    "more-due": "More reminders are due"
   }
 }

@@ -11,6 +11,7 @@ import {
     isBuiltInNotificationProducer,
     NOTIFICATION_DELIVERY_DEADLINE_MS,
     NOTIFICATION_FRONTEND_MAX_PROFILES,
+    REMINDER_PRODUCER_NAME,
     type EntityChangeRecord,
     type NotificationCategory,
     type NotificationChannelPayload,
@@ -138,8 +139,11 @@ const DUE_TIMER_MAX_MS = HOUR;
 /** Why a delivery ends before its attempt. `sent` is an end that the record already holds. */
 type DeliveryEnd = ChannelEnd | { status: "sent"; isPublic: boolean } | { status: "expired" };
 
-/** The outcome of the checks of a delivery: go on, end it, or wait for its address. */
-type DeliveryCheck = CheckedAttempt | { end: DeliveryEnd } | { wait: true };
+/**
+ * The outcome of the checks of a delivery: go on, end it, wait for its address, or wait while the
+ * gate of its producer holds it.
+ */
+type DeliveryCheck = CheckedAttempt | { end: DeliveryEnd } | { wait: true } | { hold: true };
 
 /** The code of the answer of a test send. */
 type TestCode = NotificationChannelTestResponse["code"];
@@ -189,6 +193,8 @@ export interface ForwarderDependencies {
     notices: NoticePort;
     /** When this instance last applied a batch of sync, in milliseconds. */
     getLastSyncedBatchTime(): number;
+    /** Whether the gate of a generation's producer holds its sends. Nothing is held without it. */
+    isHeld?(notification: BNotification): boolean;
 }
 
 /** What the last attempt of a channel did, for its status. */
@@ -242,6 +248,7 @@ export default class NotificationForwarder {
     private readonly transport: ForwarderTransport;
     private readonly notices: NoticePort;
     private readonly getLastSyncedBatchTime: () => number;
+    private readonly isHeld: (notification: BNotification) => boolean;
     /** The causes of a pause from the moment this instance took them. */
     private readonly pauseCauses = new Set<NotificationPauseCause>();
     /** The channels whose attempt has not ended, with the delivery that it runs and its run. */
@@ -256,8 +263,6 @@ export default class NotificationForwarder {
     private readonly sends = new Map<string, { atMs: number; producer: string }[]>();
     /** The producers in the order in which they last had a place of the common share. */
     private readonly lastShareAt = new Map<string, number>();
-    /** The channels whose budget has no free place, until the oldest send of the hour leaves it. */
-    private readonly budgetHeldUntil = new Map<string, number>();
     /** Sent deliveries whose end the record does not hold yet: this process sends none again. */
     private readonly unrecordedEnds = new Map<string, Delivery>();
     /** The grants of claims that failed on this side, released before the next announcement. */
@@ -266,7 +271,6 @@ export default class NotificationForwarder {
     private switchings: Promise<unknown> = Promise.resolve();
     private readonly runs = new Map<string, ChannelRun>();
     private readonly rates = new Map<string, number[]>();
-    private readonly waitingForBudget = new Map<string, number>();
     private readonly raisedNotices = new Set<string>();
     /** The current start: `stop()` ends it, and an attempt of an ended one writes nothing. */
     private lifetime = 0;
@@ -297,6 +301,7 @@ export default class NotificationForwarder {
         this.transport = dependencies.transport;
         this.notices = dependencies.notices;
         this.getLastSyncedBatchTime = dependencies.getLastSyncedBatchTime;
+        this.isHeld = dependencies.isHeld ?? (() => false);
     }
 
     /**
@@ -345,12 +350,10 @@ export default class NotificationForwarder {
         this.heldUntil.clear();
         this.sends.clear();
         this.lastShareAt.clear();
-        this.budgetHeldUntil.clear();
         this.unrecordedEnds.clear();
         this.failedClaims.clear();
         this.runs.clear();
         this.rates.clear();
-        this.waitingForBudget.clear();
         this.raisedNotices.clear();
         this.highestCursor = 0;
         this.settleWaitSinceMs = null;
@@ -376,9 +379,13 @@ export default class NotificationForwarder {
         return this.pauseCauses.size > 0 || !!this.record.getState()?.pause;
     }
 
-    /** Waiting deliveries of a channel that wait for a free place of its budget. */
+    /** The first attempts of a channel that are due and wait for a free send of their budget. */
     getWaitingForBudget(channelId: string) {
-        return this.waitingForBudget.get(channelId) ?? 0;
+        const nowMs = Date.now();
+        return ledger.getOpenDeliveries().filter((delivery) => delivery.channelId === channelId
+            && delivery.status === "waiting" && delivery.attempts === 0
+            && this.getDueAt(delivery) <= nowMs && this.getFreeSendAt(delivery) > nowMs
+            && !this.isHeldByGate(delivery)).length;
     }
 
     /** Since when the send of a channel has run without settling. */
@@ -418,6 +425,11 @@ export default class NotificationForwarder {
         const notifications = store.getStoredNotifications().filter((notification) =>
             notification.attentionLevel === "high" && isShownRow(notification, context));
         this.writeDeliveries(notifications, nowMs);
+        this.armDueTimer();
+    }
+
+    /** Goes on with the waiting deliveries of generations that their gate released. */
+    onReleased() {
         this.armDueTimer();
     }
 
@@ -1073,12 +1085,12 @@ export default class NotificationForwarder {
         for (const delivery of open) {
             const deadlineMs = getTimeOfNotificationId(delivery.notificationId)
                 + NOTIFICATION_DELIVERY_DEADLINE_MS;
-            const isHeld = this.running.has(delivery.channelId)
-                || this.unrecordedEnds.has(delivery.deliveryKey);
             const isRecordedEnd = this.record.getState()?.entries
                 .get(delivery.deliveryKey)?.endedAtMs !== undefined;
-            // An end in the record is due at once.
-            const dueMs = isRecordedEnd ? nowMs : isHeld ? null : this.getNextTime(delivery);
+            // An end in the record is due at once. A waiting delivery counts by its deadline alone.
+            const dueMs = isRecordedEnd
+                ? nowMs
+                : this.isWaiting(delivery) ? null : this.getNextTime(delivery);
             nextMs = Math.min(nextMs, deadlineMs, dueMs ?? deadlineMs);
         }
         const aheadMs = this.runTimed("due", () => store.getEarliestTimeAhead(nowMs));
@@ -1094,16 +1106,55 @@ export default class NotificationForwarder {
     }
 
     /**
-     * When a delivery next needs the forwarder: its due time, after a free place of its channel's
-     * budget for a first attempt, or for one announced to the tabs the time of a new announcement,
-     * `null` without one.
+     * When a delivery next needs the forwarder: its due time, for a first attempt once each limit
+     * that binds it has a free send, or for one announced to the tabs the time of a new
+     * announcement, `null` without one.
      */
     private getNextTime(delivery: Delivery) {
         if (delivery.status === "announced") {
             return delivery.nextAttemptAtMs;
         }
-        const budgetMs = delivery.attempts === 0 ? this.budgetHeldUntil.get(delivery.channelId) : 0;
-        return Math.max(this.getDueAt(delivery), budgetMs ?? 0);
+        const dueMs = this.getDueAt(delivery);
+        return delivery.attempts === 0 ? Math.max(dueMs, this.getFreeSendAt(delivery)) : dueMs;
+    }
+
+    /**
+     * When the channel of a delivery has a free send under each limit that binds its first
+     * attempt: the 30 of the channel, the 20 of the common share for a producer that draws from
+     * it, and the 10 of a producer that is not built in. `0` when it has one now.
+     */
+    private getFreeSendAt(delivery: Delivery) {
+        const nowMs = Date.now();
+        const sends = (this.sends.get(delivery.channelId) ?? [])
+            .filter(({ atMs }) => nowMs - atMs < HOUR);
+        const producer = getProducerOf(delivery);
+        let freeAtMs = getFreeAt(sends, CHANNEL_BUDGET);
+        if (drawsFromCommonShare(producer)) {
+            const common = sends.filter((send) => drawsFromCommonShare(send.producer));
+            freeAtMs = Math.max(freeAtMs, getFreeAt(common, COMMON_SHARE));
+        }
+        if (!isBuiltInNotificationProducer(producer)) {
+            const own = sends.filter((send) => send.producer === producer);
+            freeAtMs = Math.max(freeAtMs, getFreeAt(own, PRODUCER_SHARE));
+        }
+        return freeAtMs;
+    }
+
+    /** Whether the channel of a delivery runs an attempt, or the record lacks its sent end. */
+    private isBusy(delivery: Delivery) {
+        return this.running.has(delivery.channelId)
+            || this.unrecordedEnds.has(delivery.deliveryKey);
+    }
+
+    /** Whether the gate of the producer of a delivery's generation holds it. */
+    private isHeldByGate(delivery: Delivery) {
+        const notification = store.getNotification(delivery.notificationId);
+        return !!notification && this.isHeld(notification);
+    }
+
+    /** Whether a delivery waits whatever its time: busy, or held by the gate of its producer. */
+    private isWaiting(delivery: Delivery) {
+        return this.isBusy(delivery) || this.isHeldByGate(delivery);
     }
 
     /**
@@ -1144,22 +1195,20 @@ export default class NotificationForwarder {
             ledger.purgeFinished(nowMs);
             const due = new Map<string, Delivery[]>();
             for (const delivery of ledger.getOpenDeliveries()) {
-                const isHeld = this.running.has(delivery.channelId)
-                    || this.unrecordedEnds.has(delivery.deliveryKey);
                 const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
                 if (entry?.endedAtMs !== undefined) {
                     this.endIfDecided(delivery, { end: getRecordedEnd(entry) });
-                } else if (!isHeld && delivery.status === "waiting"
+                } else if (!this.isBusy(delivery) && delivery.status === "waiting"
                     && delivery.attempts >= MAX_ATTEMPTS) {
                     // Only a last attempt that the process lost leaves a delivery waiting so.
                     this.endIfDecided(delivery, { end: { status: "failed", reason: "timeout" } });
                 } else if (!isWithinDeadline(delivery.notificationId, nowMs)) {
                     ledger.finishDelivery(delivery.deliveryKey, "expired", null, nowMs);
-                } else if ((this.getNextTime(delivery) ?? Infinity) <= nowMs && !isHeld) {
+                } else if (!this.isWaiting(delivery)
+                    && (this.getNextTime(delivery) ?? Infinity) <= nowMs) {
                     due.set(delivery.channelId, [ ...due.get(delivery.channelId) ?? [], delivery ]);
                 }
             }
-            this.waitingForBudget.clear();
             for (const [ channelId, deliveries ] of due) {
                 this.startNext(channelId, deliveries, nowMs);
             }
@@ -1179,10 +1228,7 @@ export default class NotificationForwarder {
         if (waiting.length === 0) {
             return;
         }
-        const picked = this.pickWithinBudget(channelId, waiting, nowMs);
-        if (!picked) {
-            return;
-        }
+        const picked = this.pickNext(channelId, waiting, nowMs);
 
         if (getChannel(channelId)?.runsOn === "frontend") {
             this.announce(picked, nowMs);
@@ -1194,57 +1240,24 @@ export default class NotificationForwarder {
     }
 
     /**
-     * The delivery that a channel starts next: a built-in producer's first, then of the producers
-     * that are not built in the one whose turn of the common share comes first, each with its
-     * oldest delivery. A retry draws nothing from the budget.
+     * The delivery that a channel starts next, of those due, which its limits allow: a retry,
+     * which draws nothing from the budget, then a notice of Trilium, then of the producers that
+     * draw from the common share the one whose turn comes first, each with its oldest delivery.
      */
-    private pickWithinBudget(channelId: string, deliveries: Delivery[], nowMs: number) {
-        const sends = (this.sends.get(channelId) ?? []).filter(({ atMs }) => nowMs - atMs < HOUR);
-        this.sends.set(channelId, sends);
+    private pickNext(channelId: string, deliveries: Delivery[], nowMs: number) {
         const retry = deliveries.find(({ attempts }) => attempts > 0);
         if (retry) {
             return retry;
         }
 
-        const producerOf = (delivery: Delivery) =>
-            store.getNotification(delivery.notificationId)?.producer ?? "client";
-        const isOver = (producer: string) => {
-            if (sends.length >= CHANNEL_BUDGET) {
-                return true;
-            }
-            if (isBuiltInNotificationProducer(producer)) {
-                return false;
-            }
-            const others = sends.filter((send) => !isBuiltInNotificationProducer(send.producer));
-            return others.length >= COMMON_SHARE
-                || others.filter((send) => send.producer === producer).length >= PRODUCER_SHARE;
-        };
-
         const candidates = deliveries.map((delivery) =>
-            ({ delivery, producer: producerOf(delivery) }));
-        const builtIn = candidates.find(({ producer }) =>
-            isBuiltInNotificationProducer(producer) && !isOver(producer));
-        let picked = builtIn ?? null;
-        if (!picked) {
-            const firstByProducer = new Map<string, (typeof candidates)[number]>();
-            for (const candidate of candidates) {
-                if (!firstByProducer.has(candidate.producer) && !isOver(candidate.producer)) {
-                    firstByProducer.set(candidate.producer, candidate);
-                }
-            }
-            const turnOf = (producer: string) => this.lastShareAt.get(producer) ?? 0;
-            picked = [ ...firstByProducer.values() ]
-                .sort((a, b) => turnOf(a.producer) - turnOf(b.producer))[0] ?? null;
-        }
-
-        this.waitingForBudget.set(channelId, deliveries.length - (picked ? 1 : 0));
-        if (!picked) {
-            const oldestMs = Math.min(...sends.map(({ atMs }) => atMs));
-            this.budgetHeldUntil.set(channelId, oldestMs + HOUR);
-            return null;
-        }
-        this.budgetHeldUntil.delete(channelId);
+            ({ delivery, producer: getProducerOf(delivery) }));
+        const turnOf = (producer: string) => this.lastShareAt.get(producer) ?? 0;
+        const picked = candidates.find(({ producer }) => !drawsFromCommonShare(producer))
+            ?? candidates.sort((a, b) => turnOf(a.producer) - turnOf(b.producer))[0];
+        const sends = (this.sends.get(channelId) ?? []).filter(({ atMs }) => nowMs - atMs < HOUR);
         sends.push({ atMs: nowMs, producer: picked.producer });
+        this.sends.set(channelId, sends);
         this.lastShareAt.set(picked.producer, nowMs);
         return picked.delivery;
     }
@@ -1255,6 +1268,11 @@ export default class NotificationForwarder {
      */
     private announce(delivery: Delivery, nowMs: number) {
         const checked = this.checkDelivery(delivery, nowMs);
+        if ("hold" in checked) {
+            // An announced delivery is announced again once its gate releases it.
+            ledger.setNextAnnouncement(delivery.deliveryKey, nowMs);
+            return;
+        }
         if (!isChecked(checked)) {
             this.endIfDecided(delivery, checked);
             return;
@@ -1635,7 +1653,8 @@ export default class NotificationForwarder {
      * revision, address and template or the record does not hold that activation as live, when
      * the policy of the runtime does not let the channel run, when a mark came before its first
      * attempt, and when it is sensitive and the channel sends nothing about protected notes. It
-     * waits while the address of its channel is unknown.
+     * waits while the address of its channel is unknown, and while the gate of its producer holds
+     * it.
      */
     private checkDelivery(delivery: Delivery, nowMs: number): DeliveryCheck {
         const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
@@ -1648,6 +1667,9 @@ export default class NotificationForwarder {
         }
         if (!isWithinDeadline(delivery.notificationId, nowMs)) {
             return { end: { status: "expired" } };
+        }
+        if (this.isHeld(notification)) {
+            return { hold: true };
         }
 
         const channel = getChannel(delivery.channelId);
@@ -1783,10 +1805,10 @@ export default class NotificationForwarder {
 
     /**
      * Ends a delivery whose checks decided its end, or holds its channel while its address is
-     * unknown, until a read of the address.
+     * unknown, until a read of the address. A delivery that its gate holds waits alone.
      */
     private endIfDecided(delivery: Delivery, checked: DeliveryCheck | undefined) {
-        if (!checked || isChecked(checked)) {
+        if (!checked || isChecked(checked) || "hold" in checked) {
             return;
         }
         if ("wait" in checked) {
@@ -2430,6 +2452,24 @@ function isWithinDeadline(notificationId: string, nowMs: number) {
     return nowMs - getTimeOfNotificationId(notificationId) < NOTIFICATION_DELIVERY_DEADLINE_MS;
 }
 
+/** The producer of a delivery's generation, `client` for one that is no longer stored. */
+function getProducerOf(delivery: Delivery) {
+    return store.getNotification(delivery.notificationId)?.producer ?? "client";
+}
+
+/**
+ * Whether a producer draws from the common share of a channel: one that is not built in, and
+ * reminders, whose cards come from labels that a writer without the grant can date.
+ */
+function drawsFromCommonShare(producer: string) {
+    return !isBuiltInNotificationProducer(producer) || producer === REMINDER_PRODUCER_NAME;
+}
+
+/** When a limit has a free send again, from the sends of the hour in their order. */
+function getFreeAt(sends: { atMs: number }[], limit: number) {
+    return sends.length < limit ? 0 : sends[sends.length - limit].atMs + HOUR;
+}
+
 function isNotificationSensitive(notification: BNotification, nowMs: number) {
     return buildPayload(notification, "", store.getViewContext(nowMs), false).isSensitive;
 }
@@ -2461,7 +2501,7 @@ function toErrorCode(
 
 /** Whether the checks of a delivery let it go on. */
 function isChecked(check: DeliveryCheck): check is CheckedAttempt {
-    return !("end" in check) && !("wait" in check);
+    return !("end" in check) && !("wait" in check) && !("hold" in check);
 }
 
 /** The end that the record holds of a delivery: sent, or skipped when forwarding resumed. */

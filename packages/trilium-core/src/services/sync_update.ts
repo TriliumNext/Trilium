@@ -23,7 +23,11 @@ import {
     getDefaultOptionSyncedFlag,
     isDeviceOption as isDeviceOptionName
 } from "./options_init.js";
-import reminderHooks, { type StoredAttributeRow } from "./reminders/hooks.js";
+import reminderHooks, {
+    type StoredAttributeRow,
+    type StoredBranchRow,
+    type TouchedChange
+} from "./reminders/hooks.js";
 import { getSql } from "./sql/index.js";
 import ws from "./ws.js";
 import { default as eventService } from "./events.js";
@@ -41,6 +45,8 @@ interface UpdateContext {
 
 /** When this instance last applied a batch of sync, pushed to it or pulled by it. */
 let lastSyncedBatchTime = 0;
+/** The changes of attributes and branches that the batch in progress applied, while collected. */
+let appliedChanges: TouchedChange[] | null = null;
 
 export function getLastSyncedBatchTime() {
     return lastSyncedBatchTime;
@@ -197,6 +203,10 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
         ? getSql().getRowOrNull<StoredAttributeRow>(
             "SELECT * FROM attributes WHERE attributeId = ?", [ remoteEC.entityId ])
         : null;
+    const localBranch = remoteEC.entityName === "branches" && appliedChanges
+        ? getSql().getRowOrNull<StoredBranchRow>(
+            "SELECT * FROM branches WHERE branchId = ?", [ remoteEC.entityId ])
+        : null;
     const merge = localEC && localAttribute && remoteEntityRow && !remoteEC.isErased
         ? mergeServiceLabels(localEC, incomingEC, localAttribute,
             remoteEntityRow as StoredAttributeRow, now)
@@ -219,6 +229,7 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 updateContext.erased++;
             }
             recordSyncedRemoval(localAttribute, null, incomingEC.utcDateChanged);
+            noteAppliedChange(remoteEC.entityName, localAttribute, localBranch, null);
         } else {
             if (!remoteEntityRow) {
                 throw new Error(`Empty entity row for: ${JSON.stringify(remoteEC)}`);
@@ -246,6 +257,7 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
             }
 
             getSql().replace(remoteEC.entityName, remoteEntityRow);
+            noteAppliedChange(remoteEC.entityName, localAttribute, localBranch, remoteEntityRow);
 
             updateContext.updated[remoteEC.entityName] = updateContext.updated[remoteEC.entityName] || [];
             updateContext.updated[remoteEC.entityName].push(remoteEC.entityId);
@@ -275,6 +287,27 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
     }
 
     return false;
+}
+
+/** Keeps a change of an attribute or a branch that the batch applied, while they are collected. */
+function noteAppliedChange(
+    entityName: string,
+    localAttribute: StoredAttributeRow | null,
+    localBranch: StoredBranchRow | null,
+    row: EntityRow | null
+) {
+    if (!appliedChanges) {
+        return;
+    }
+    if (entityName === "attributes") {
+        appliedChanges.push({
+            entityName, before: localAttribute, after: row as StoredAttributeRow | null
+        });
+    } else if (entityName === "branches") {
+        appliedChanges.push({
+            entityName, before: localBranch, after: row as StoredBranchRow | null
+        });
+    }
 }
 
 /**
@@ -589,6 +622,51 @@ function logUpdateContext(updateContext: Omit<UpdateContext, "now">) {
     getLog().info(message.substr(1, message.length - 2));
 }
 
-export default {
-    updateEntities
+/**
+ * Applies a pulled batch, and saves the notes that it changed for the wait of reminders (plan
+ * 3.8), in the transaction of the caller.
+ */
+function applyPullBatch(
+    entityChanges: EntityChangeRecord[], instanceId: string, nowMs = Date.now()
+) {
+    const changes = collectChanges(() =>
+        syncUpdate.updateEntities(entityChanges, instanceId, nowMs));
+    reminderHooks.takePullBatch(changes);
+}
+
+/**
+ * Applies a pushed batch, and holds the notes that it changed until the pusher completes its
+ * push up to the highest change ID of the batch (plan 3.8), in the transaction of the caller.
+ */
+function applyPushBatch(
+    entityChanges: EntityChangeRecord[], instanceId: string, nowMs = Date.now()
+) {
+    const changes = collectChanges(() =>
+        syncUpdate.updateEntities(entityChanges, instanceId, nowMs));
+    let position = 0;
+    for (const { entityChange } of entityChanges) {
+        position = Math.max(position, entityChange?.id ?? 0);
+    }
+    reminderHooks.takePushBatch(instanceId, position, changes);
+}
+
+/** The changes of attributes and branches that `apply` makes. */
+function collectChanges(apply: () => void): TouchedChange[] {
+    const outer = appliedChanges;
+    const changes: TouchedChange[] = [];
+    appliedChanges = changes;
+    try {
+        apply();
+    } finally {
+        appliedChanges = outer;
+    }
+    return changes;
+}
+
+const syncUpdate = {
+    updateEntities,
+    applyPullBatch,
+    applyPushBatch
 };
+
+export default syncUpdate;

@@ -1,0 +1,414 @@
+import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import becca from "../../becca/becca.js";
+import type BNote from "../../becca/entities/bnote.js";
+import BNotification from "../../becca/entities/bnotification.js";
+import { getContext } from "../context.js";
+import { getLog } from "../log.js";
+import {
+    formatUtcDateTime,
+    getNotificationId,
+    NotificationError
+} from "../notifications/model.js";
+import NotificationService from "../notifications/service.js";
+import * as store from "../notifications/store.js";
+import notes from "../notes.js";
+import { getSql } from "../sql/index.js";
+import { commitReminder, type CommitEnvironment, type CommitTarget } from "./commit.js";
+import { readNoteReminders } from "./definitions.js";
+import { getStateAttributeId } from "./identity.js";
+import { readMarks, writeMark } from "./marks.js";
+import { REMINDER_PRODUCER } from "./payload.js";
+import { readState, writeState } from "./state.js";
+import { formatReminderTag, parseReminderTag } from "./tags.js";
+import { getReminderZone } from "./zone.js";
+
+const ZONE = "Europe/Bucharest";
+const WRITTEN = Date.UTC(2026, 11, 14, 4, 0, 0);
+/** 09:00 on 14 December in the zone. */
+const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
+const NOW = DUE + 20 * 60_000;
+const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
+
+let notificationService: NotificationService;
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: WRITTEN, toFake: [ "Date" ] });
+    getContext().init(() => getSql().transactional(() => {
+        for (const label of becca.findAttributes("label", "reminder")) {
+            becca.notes[label.noteId]?.deleteNote();
+        }
+        for (const table of TABLES) {
+            getSql().execute(`DELETE FROM ${table}`);
+            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
+        }
+    }));
+    becca.notifications = {};
+    becca.notificationMarks = {};
+    becca.notificationPrivateTexts = {};
+    notificationService = new NotificationService({
+        store,
+        transport: { send: () => {}, getClientCount: () => 1 },
+        settings: { isCategoryOff: () => false },
+        getLastSyncedBatchTime: () => 0
+    });
+});
+
+afterEach(() => {
+    notificationService.stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+describe("a raise", () => {
+    it("writes the live card with the mark of a label, and leaves a later one alone", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        const result = commit(target, { nowMs: NOW });
+        const [ card ] = cardsOf(note);
+        expect(result).toMatchObject({ raises: 1, refusal: null,
+            live: { notificationId: card.notificationId, isVouched: true },
+            dueMs: DUE, nextWakeMs: null });
+
+        // A withdrawn entry with a mark label comes back with the stronger mark.
+        const tag = parseReminderTag(card.tag ?? "");
+        raiseEntry(note, card.id, DUE + 1, { form: "withdrawn", key: target.key,
+            occurrence: tag?.occurrence ?? "", atMs: null, lineMs: DUE, mark: "seen" });
+        getContext().init(() => writeMark(note.noteId, { key: target.key,
+            occurrence: tag?.occurrence ?? "", lineMs: DUE, mark: "read" }));
+        commit(target, { nowMs: NOW });
+        const back = cardsOf(note).at(-1);
+        expect(back?.raisedAt).toBe(formatUtcDateTime(DUE + 2));
+        expect(store.hasMark(back?.notificationId ?? "", "read")).toBe(true);
+    });
+
+    it("leaves an occurrence that the store refuses as erased or as late", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        vi.spyOn(notificationService, "create").mockReturnValueOnce(
+            { outcome: "erased", notification: null }).mockReturnValueOnce(
+            { outcome: "late", notification: null });
+
+        expect(commit(target, { nowMs: NOW })).toMatchObject({ raises: 0, erasedUpToMs: DUE,
+            live: null });
+        expect(commit(target, { nowMs: NOW, erasedUpToMs: DUE - 1 })).toMatchObject({
+            raises: 0, erasedUpToMs: DUE - 1, live: null });
+    });
+
+    it("undoes the commit on a refusal that the capacity did not foresee", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        const error = vi.spyOn(getLog(), "error");
+        const create = vi.spyOn(notificationService, "create");
+        create.mockReturnValueOnce({ outcome: "categoryOff", notification: null });
+        expect(commit(target, { nowMs: NOW }).refusal).toBe("categoryOff");
+        create.mockReturnValueOnce({ outcome: "overBudget", notification: null });
+        expect(commit(target, { nowMs: NOW }).refusal).toBe("overBudget");
+        create.mockImplementationOnce(() => {
+            throw new NotificationError("full");
+        });
+        expect(commit(target, { nowMs: NOW }).refusal).toBe("full");
+        create.mockImplementationOnce(() => {
+            throw new Error("boom");
+        });
+        expect(commit(target, { nowMs: NOW }).refusal).toBe("failed");
+        create.mockImplementationOnce(() => {
+            throw new NotificationError("invalid-input");
+        });
+        expect(commit(target, { nowMs: NOW }).refusal).toBe("failed");
+        expect(error).toHaveBeenCalledTimes(0);
+        expect(cardsOf(note)).toEqual([]);
+
+        // A write that fails on its own way is logged, and keeps the stored card held.
+        create.mockRestore();
+        commit(target, { nowMs: NOW });
+        const [ card ] = cardsOf(note);
+        vi.spyOn(notificationService, "setState").mockImplementation(() => {
+            throw new Error("boom");
+        });
+        getContext().init(() => writeMark(note.noteId, { key: target.key,
+            occurrence: parseReminderTag(card.tag ?? "")?.occurrence ?? "", lineMs: DUE,
+            mark: "read" }));
+        expect(commit(target, { nowMs: NOW })).toMatchObject({ refusal: "failed",
+            live: { notificationId: card.notificationId, isVouched: false } });
+        expect(error).toHaveBeenCalledTimes(1);
+    });
+
+    it("erases the card that it replaces first, at the store's limit", () => {
+        const note = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        const next = DUE + 24 * 3600_000;
+        const dismiss = vi.spyOn(notificationService, "dismiss");
+        commit(target, { nowMs: next, isStoreFull: true });
+        expect(dismiss).toHaveBeenCalledWith([ { id: target.id,
+            raisedAt: formatUtcDateTime(DUE) } ], "handler");
+        expect(cardsOf(note).map(({ raisedAt }) => raisedAt)).toEqual([
+            formatUtcDateTime(next) ]);
+    });
+});
+
+describe("the entries that take a card's place", () => {
+    it("demote a card that the state covers, marked read", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        dismiss(note, target.key, NOW);
+
+        expect(commit(target, { nowMs: NOW + 1000 })).toMatchObject({ raises: 1, live: null });
+        const [ entry ] = cardsOf(note);
+        expect(parseReminderTag(entry.tag ?? "")).toMatchObject({ form: "dismissed",
+            atMs: NOW });
+        expect(entry).toMatchObject({ raisedAt: formatUtcDateTime(DUE + 1), type: "standard",
+            attentionLevel: "low" });
+        expect(store.hasMark(entry.notificationId, "read")).toBe(true);
+    });
+
+    it("demote at the store's limit after erasing the card, and erase it when refused", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        snooze(note, target.key, NOW);
+        const erase = vi.spyOn(notificationService, "dismiss");
+        commit(target, { nowMs: NOW + 1000, isStoreFull: true });
+        expect(erase).toHaveBeenCalledWith([ { id: target.id,
+            raisedAt: formatUtcDateTime(DUE) } ], "handler");
+        expect(parseReminderTag(cardsOf(note)[0].tag ?? "")?.form).toBe("snoozed");
+        erase.mockRestore();
+
+        const other = createNote("2026-12-14 09:00 | Other");
+        const otherTarget = targetOf(other);
+        commit(otherTarget, { nowMs: NOW });
+        dismiss(other, otherTarget.key, NOW);
+        vi.spyOn(notificationService, "create").mockImplementation(() => {
+            throw new NotificationError("full");
+        });
+        commit(otherTarget, { nowMs: NOW + 1000 });
+        expect(cardsOf(other)).toEqual([]);
+    });
+
+    it("withdraw a card with its mark, and erase it with the label when the entry is refused",
+        () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        const [ card ] = cardsOf(note);
+        getContext().init(() => notificationService.setState(
+            [ { id: card.id, raisedAt: card.raisedAt } ], "read"));
+
+        const gone = { ...target, definition: null, wasFound: true, removedBy: "option" as const };
+        commit(gone, { nowMs: NOW });
+        const [ entry ] = cardsOf(note);
+        expect(parseReminderTag(entry.tag ?? "")).toMatchObject({ form: "withdrawn",
+            lineMs: DUE, mark: "read" });
+        expect(readMarks(note.noteId, target.key)).toHaveLength(1);
+
+        const other = createNote("2026-12-14 09:00 | Other");
+        const otherTarget = targetOf(other);
+        commit(otherTarget, { nowMs: NOW });
+        vi.spyOn(notificationService, "create").mockReturnValue(
+            { outcome: "overBudget", notification: null });
+        commit({ ...otherTarget, definition: null, wasFound: true, removedBy: "local" },
+            { nowMs: NOW });
+        expect(cardsOf(other)).toEqual([]);
+    });
+
+    it("erase a held card past its hour at the limit, and remove a state", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        dismiss(note, target.key, NOW);
+        const held = { ...target, definition: null };
+        commit(held, { nowMs: NOW, heldSinceMs: NOW - 3600_000, canEndUnresolved: true,
+            isStoreFull: true });
+        expect(cardsOf(note)).toEqual([]);
+
+        commit({ ...held, wasFound: true, removedBy: "local" }, { nowMs: NOW });
+        expect(readState(note.noteId, target.key)).toBeNull();
+        expect(becca.attributes[getStateAttributeId(note.noteId, target.key)]).toBeUndefined();
+    });
+});
+
+describe("the facts that a commit reads", () => {
+    it("take the newest stored generation of the ID that is a card of its key", () => {
+        const note = createNote("2026-12-14 09:00 -> 10:30");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        const [ card ] = cardsOf(note);
+        expect(card.content).toContain("10:30");
+
+        // An older generation that sync brought, and one without a tag, change nothing.
+        getContext().init(() => getSql().transactional(() => {
+            const older: [ number, string | null ][] = [
+                [ DUE - 1000, card.tag ], [ DUE - 2000, null ]
+            ];
+            for (const [ raisedAtMs, tag ] of older) {
+                const raisedAt = formatUtcDateTime(raisedAtMs);
+                new BNotification({
+                    notificationId: getNotificationId(card.id, raisedAtMs), id: card.id,
+                    raisedAt, tag, noteId: note.noteId, category: "reminder",
+                    type: "persistent", attentionLevel: "high", isSensitive: false,
+                    producer: REMINDER_PRODUCER_NAME, content: JSON.stringify({ v: 1 }),
+                    utcDateCreated: raisedAt, utcDateModified: raisedAt
+                }).save();
+            }
+        }));
+        expect(cardsOf(note)).toHaveLength(3);
+        expect(commit(target, { nowMs: NOW + 1000 })).toMatchObject({ raises: 0,
+            live: { notificationId: card.notificationId, isVouched: true } });
+    });
+
+    it("leave a withdrawn entry of an earlier occurrence to the date of the reminder", () => {
+        const note = createNote("2026-12-13 09:00 RRULE:FREQ=DAILY");
+        const target = targetOf(note);
+        const yesterday = DUE - 24 * 3600_000;
+        raiseEntry(note, target.id, yesterday + 1, { form: "withdrawn", key: target.key,
+            occurrence: "2026-12-13T09:00", atMs: null, lineMs: yesterday, mark: null });
+
+        commit(target, { nowMs: NOW });
+        expect(cardsOf(note).map(({ raisedAt }) => raisedAt)).toEqual([
+            formatUtcDateTime(DUE) ]);
+    });
+});
+
+describe("a withdrawal", () => {
+    it("keeps the at of a snooze return and of a card that came back from one", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        const untilMs = DUE + 3 * 3600_000;
+        const gone = { ...target, definition: null, wasFound: true, removedBy: "local" as const };
+        vi.setSystemTime(untilMs + 60_000);
+        for (const [ index, tag ] of [
+            { form: "return" as const, key: target.key, occurrence: "2026-12-14T09:00",
+                atMs: NOW },
+            { form: "back" as const, key: target.key, occurrence: "2026-12-14T09:00",
+                atMs: NOW, lineMs: untilMs }
+        ].entries()) {
+            const raisedAtMs = untilMs + 2 * index;
+            getContext().init(() => notificationService.create({
+                id: target.id, raisedAt: formatUtcDateTime(raisedAtMs),
+                tag: formatReminderTag(tag), noteId: note.noteId, description: "Back",
+                category: "reminder", type: "persistent", attentionLevel: "high"
+            }, REMINDER_PRODUCER));
+            commit(gone, { nowMs: untilMs + 60_000 });
+            expect(parseReminderTag(cardsOf(note).at(-1)?.tag ?? "")).toMatchObject({
+                form: "withdrawn", atMs: NOW, lineMs: untilMs });
+        }
+    });
+
+    it("keeps the card when the entry is late or erased, and fails on another error", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        const gone = { ...target, definition: null, wasFound: true, removedBy: "local" as const };
+        const create = vi.spyOn(notificationService, "create");
+        for (const outcome of [ "late", "erased" ] as const) {
+            create.mockReturnValueOnce({ outcome, notification: null });
+            commit(gone, { nowMs: NOW });
+            expect(cardsOf(note)).toHaveLength(1);
+        }
+        create.mockImplementationOnce(() => {
+            throw new NotificationError("internal");
+        });
+        expect(commit(gone, { nowMs: NOW }).refusal).toBe("failed");
+        expect(cardsOf(note)).toHaveLength(1);
+    });
+});
+
+describe("the answer", () => {
+    it("is the later of the state and the answer that a demoted card repeats", () => {
+        const note = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        const [ card ] = cardsOf(note);
+        const tag = parseReminderTag(card.tag ?? "");
+        // A demoted card of a later answer than the state keeps the occurrence answered.
+        snooze(note, target.key, NOW - 60_000);
+        raiseEntry(note, card.id, DUE + 1, { form: "dismissed", key: target.key,
+            occurrence: tag?.occurrence ?? "", atMs: NOW });
+
+        expect(commit(target, { nowMs: NOW + 3 * 3600_000 })).toMatchObject({
+            raises: 0, live: null });
+        // A state about an occurrence that is no date counts for nothing.
+        expect(commit({ ...target, key: target.key }, { nowMs: NOW + 3 * 3600_000 })
+            .decision.writes).toEqual([]);
+    });
+});
+
+/** A note with a `#reminder` written before the due time. The clock goes back after. */
+function createNote(reminder: string): BNote {
+    const nowMs = Date.now();
+    vi.setSystemTime(WRITTEN);
+    const note = getContext().init(() => {
+        const { note: created } = notes.createNewNote({
+            parentNoteId: "root", title: "Commit", content: "", type: "text"
+        });
+        created.setLabel("reminder", reminder);
+        return created;
+    });
+    vi.setSystemTime(nowMs);
+    return note;
+}
+
+function targetOf(note: BNote): CommitTarget {
+    const [ definition ] = readNoteReminders(note.noteId,
+        { zone: ZONE, allDayTime: "09:00" }).reminders;
+    return {
+        noteId: note.noteId, id: definition.notificationId, key: definition.key, definition,
+        wasFound: true, removedBy: null
+    };
+}
+
+interface EnvOverrides {
+    nowMs: number;
+    isStoreFull?: boolean;
+    heldSinceMs?: number | null;
+    canEndUnresolved?: boolean;
+    erasedUpToMs?: number | null;
+}
+
+function commit(target: CommitTarget, overrides: EnvOverrides) {
+    vi.setSystemTime(overrides.nowMs);
+    const env: CommitEnvironment = {
+        nowMs: overrides.nowMs,
+        notifications: notificationService,
+        settings: { zone: getReminderZone(ZONE), allDayTime: 540,
+            text: { locale: "en", zone: ZONE } },
+        capacity: { isCategoryOff: false, hasFreeSlot: true,
+            isStoreFull: overrides.isStoreFull ?? false, isParkedAtStore: false, paceLeft: 20 },
+        isNoteWaiting: false,
+        isFirstSyncPending: false,
+        heldSinceMs: overrides.heldSinceMs ?? null,
+        canEndUnresolved: overrides.canEndUnresolved ?? false,
+        erasedUpToMs: overrides.erasedUpToMs ?? null
+    };
+    return getContext().init(() => commitReminder(target, env));
+}
+
+function dismiss(note: BNote, key: string, atMs: number) {
+    getContext().init(() => writeState(note.noteId, { key, occurrence: "2026-12-14T09:00",
+        kind: "dismissed", answeredMs: DUE, untilMs: null, atMs }));
+}
+
+function snooze(note: BNote, key: string, atMs: number) {
+    getContext().init(() => writeState(note.noteId, { key, occurrence: "2026-12-14T09:00",
+        kind: "snoozed", answeredMs: DUE, untilMs: DUE + 3 * 3600_000, atMs }));
+}
+
+function raiseEntry(
+    note: BNote, id: string, raisedAtMs: number, tag: Parameters<typeof formatReminderTag>[0]
+) {
+    getContext().init(() => notificationService.create({
+        id, raisedAt: formatUtcDateTime(raisedAtMs), tag: formatReminderTag(tag),
+        noteId: note.noteId, description: "Entry", category: "reminder", type: "standard",
+        attentionLevel: "low"
+    }, REMINDER_PRODUCER));
+}
+
+function cardsOf(note: BNote) {
+    return Object.values(becca.notifications)
+        .filter(({ noteId, producer }) => noteId === note.noteId
+            && producer === REMINDER_PRODUCER_NAME)
+        .sort((a, b) => a.notificationId.localeCompare(b.notificationId));
+}

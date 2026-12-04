@@ -148,7 +148,7 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | retries | after 1, 5 and 30 minutes | `RETRY_DELAYS_MS` |
 | `Retry-After` honoured | up to 1 hour | `RETRY_AFTER_MAX_MS` |
 | first attempts of a channel | 30 an hour | `CHANNEL_BUDGET` |
-| of one producer that is not built in, of all of them | 10, 20 an hour | `PRODUCER_SHARE`, `COMMON_SHARE` |
+| of one producer that is not built in, of all of them with reminders | 10, 20 an hour | `PRODUCER_SHARE`, `COMMON_SHARE` |
 | grace time | 0 to 12 hours, 5 minutes by default | `NOTIFICATION_GRACE_TIME_MAX_SECONDS` |
 | browser profiles per frontend delivery | 16 | `NOTIFICATION_FRONTEND_MAX_PROFILES` |
 | labels a settings widget writes | 20, each up to 1 KiB, names `[A-Za-z0-9_]{1,64}` | `NOTIFICATION_CHANNEL_MAX_LABELS` |

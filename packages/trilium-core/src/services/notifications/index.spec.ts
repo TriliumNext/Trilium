@@ -25,6 +25,7 @@ const NOW = Date.UTC(2026, 10, 27, 12, 0, 0, 0);
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const BUILT_IN: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
+const GATED: NotificationProducer = { kind: "built-in", name: "trilium:spec-gated" };
 const RECORD_NOTICE = "trilium:forwarding:record";
 const TABLES = [
     "notifications", "notification_marks", "notification_private_texts",
@@ -174,6 +175,41 @@ describe("the forwarder of this database", () => {
     });
 });
 
+describe("the gate of a producer on this database", () => {
+    it("holds the alert and the deliveries of a generation, which a release lets go on",
+        async () => {
+            const held = new Set([ "trilium:spec-gated:held" ]);
+            const told: string[] = [];
+            getNotificationService().registerProducerGate(GATED.name, {
+                isHeld: ({ id }) => held.has(id),
+                onAlerted: ({ id }) => told.push(id)
+            });
+            await getNotificationForwarder().start();
+            const channelId = createFrontendChannel();
+            await enableScript(channelId);
+            const notification = raise("trilium:spec-gated:held", GATED);
+            await vi.advanceTimersByTimeAsync(2 * MINUTE + SECOND);
+            expect(alerts()).toEqual([]);
+            expect(announcements()).toEqual([]);
+
+            held.clear();
+            getNotificationService().releaseHeld([ notification.notificationId ]);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(alerts()).toEqual([ notification.notificationId ]);
+            expect(announcements())
+                .toEqual([ getDeliveryKey(notification.id, notification.raisedAt, channelId) ]);
+
+            // The gate hears of an alert that reached a client, as the provider counts them.
+            clientCount = 0;
+            raise("trilium:spec-gated:unseen", GATED);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            initMessaging(makeProvider());
+            raise("trilium:spec-gated:counted", GATED);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(told).toEqual([ "trilium:spec-gated:held", "trilium:spec-gated:counted" ]);
+        });
+});
+
 /** A port whose reads can be made to fail. */
 class SpecPort extends MemoryRecordPort {
 
@@ -201,9 +237,9 @@ function noticeOf(id: string) {
     return cls.init(() => getNotificationService().getById(id));
 }
 
-function raise(id: string) {
+function raise(id: string, producer = BUILT_IN) {
     const { notification } = cls.init(() => getNotificationService().create(
-        { id, title: "Pager", attentionLevel: "high" }, BUILT_IN));
+        { id, title: "Pager", attentionLevel: "high" }, producer));
     if (!notification) {
         throw new Error("Nothing was stored.");
     }

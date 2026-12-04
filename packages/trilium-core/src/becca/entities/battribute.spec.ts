@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getContext } from "../../services/context.js";
 import noteService from "../../services/notes.js";
+import reminderHooks from "../../services/reminders/hooks.js";
 import { getSql } from "../../services/sql/index.js";
 import { randomString } from "../../services/utils/index.js";
 import becca from "../becca.js";
@@ -486,6 +487,43 @@ describe("BAttribute", () => {
             expect(getSql().getValue(/*sql*/`SELECT utcDateChanged FROM entity_changes
                 WHERE entityName = 'attributes' AND entityId = ?`, [ label.attributeId ]))
                 .toBe(date);
+        });
+    });
+
+    describe("a local write", () => {
+        it("hands the reminder service the stored row and the new one", () => {
+            const note = createNote();
+            const take = vi.spyOn(reminderHooks, "takeAttributeWrite");
+            try {
+                const label = getContext().init(() => new BAttribute({
+                    noteId: note.noteId, type: "label", name: "startDate", value: "2026-12-14"
+                }).save());
+                expect(take).toHaveBeenLastCalledWith(null,
+                    expect.objectContaining({ name: "startDate", value: "2026-12-14" }));
+
+                getContext().init(() => {
+                    label.name = "dueDate";
+                    label.save();
+                });
+                expect(take).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ name: "startDate" }),
+                    expect.objectContaining({ name: "dueDate" }));
+
+                getContext().init(() => label.markAsDeleted());
+                expect(take).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ name: "dueDate" }), null);
+
+                // The labels of a note that is being deleted go with the note.
+                const calls = take.mock.calls.length;
+                getContext().init(() => {
+                    new BAttribute({ noteId: note.noteId, type: "label", name: "startDate",
+                        value: "2026-12-15" }).save();
+                    note.deleteNote();
+                });
+                expect(take).toHaveBeenCalledTimes(calls + 1);
+            } finally {
+                take.mockRestore();
+            }
         });
     });
 });

@@ -1,0 +1,965 @@
+import {
+    REMINDER_PRODUCER_NAME,
+    type WebSocketMessage
+} from "@triliumnext/commons";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import becca from "../../becca/becca.js";
+import type BNote from "../../becca/entities/bnote.js";
+import BNotification from "../../becca/entities/bnotification.js";
+import { getContext } from "../context.js";
+import { getLog } from "../log.js";
+import {
+    formatUtcDateTime,
+    getNotificationId,
+    NotificationError
+} from "../notifications/model.js";
+import NotificationService from "../notifications/service.js";
+import * as store from "../notifications/store.js";
+import notes from "../notes.js";
+import optionService from "../options.js";
+import { getSql } from "../sql/index.js";
+import { readNoteReminders } from "./definitions.js";
+import reminderHooks from "./hooks.js";
+import { setReminderService } from "./index.js";
+import { readMarks, writeMark } from "./marks.js";
+import { CAP_NOTICE_ID, getFaultNoticeId, REMINDER_PRODUCER } from "./payload.js";
+import ReminderService, {
+    CHECK_INTERVAL_MS,
+    FIRST_SYNC_WAIT_MS,
+    MARK_QUIET_MS
+} from "./service.js";
+import { readState, writeState } from "./state.js";
+import type { SyncWait, SyncWaitEvent, TouchedChange } from "./sync_wait.js";
+import { formatReminderTag, parseReminderTag } from "./tags.js";
+
+const ZONE = "Europe/Bucharest";
+/** 06:00 in UTC, 08:00 in the zone. */
+const NOW = Date.UTC(2026, 11, 14, 6, 0, 0);
+const MINUTE = 60_000;
+/** When the reminders of a spec are written, unless it says otherwise. */
+const WRITTEN = NOW - 2 * 60 * MINUTE;
+/** The due time of a reminder at 09:00 on 14 December in the zone. */
+const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
+const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
+
+let notificationService: NotificationService;
+let service: ReminderService;
+let sent: WebSocketMessage[];
+let wait: FakeWait;
+let heldSince: Map<string, number>;
+let hasSyncServer: boolean;
+let isCategoryOff: boolean;
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+    getContext().init(() => getSql().transactional(() => {
+        // The reminders of the tests before.
+        for (const label of becca.findAttributes("label", "reminder")) {
+            becca.notes[label.noteId]?.deleteNote();
+        }
+        for (const table of TABLES) {
+            getSql().execute(`DELETE FROM ${table}`);
+            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
+        }
+        optionService.setOption("reminderTimeZone", ZONE);
+        optionService.setOption("reminderAllDayTime", "09:00");
+        optionService.setOption("notificationDisabledCategories", "[]");
+    }));
+    becca.notifications = {};
+    becca.notificationMarks = {};
+    becca.notificationPrivateTexts = {};
+    sent = [];
+    wait = new FakeWait();
+    heldSince = new Map();
+    hasSyncServer = false;
+    isCategoryOff = false;
+    notificationService = new NotificationService({
+        store,
+        transport: { send: (message) => sent.push(message), getClientCount: () => 1 },
+        settings: { isCategoryOff: (category) => isCategoryOff && category === "reminder" },
+        getLastSyncedBatchTime: () => 0
+    });
+    service = new ReminderService({
+        notifications: notificationService,
+        getSyncWait: () => wait as unknown as SyncWait,
+        hasSyncServer: () => hasSyncServer,
+        isCategoryOff: () => isCategoryOff,
+        readHeldSince: () => new Map(heldSince),
+        writeHeldSince: (entries) => {
+            heldSince = new Map(entries);
+        }
+    });
+    notificationService.registerProducerGate(REMINDER_PRODUCER_NAME, service.getGate());
+    setReminderService(service);
+});
+
+afterEach(() => {
+    setReminderService(null);
+    service.stop();
+    notificationService.stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+describe("a reminder that comes due", () => {
+    it("is raised at its due time as a live card, vouched for, and alerts", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        expect(cardsOf(note)).toEqual([]);
+        expect(service.getCandidateCount()).toBe(1);
+
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        expect(card).toMatchObject({ raisedAt: formatUtcDateTime(DUE), type: "persistent",
+            attentionLevel: "high", category: "reminder", noteId: note.noteId });
+        expect(parseReminderTag(card.tag ?? "")?.form).toBe("due");
+        expect(service.isHeld(card)).toBe(false);
+        vi.advanceTimersByTime(0);
+        expect(alerts()).toEqual([ card.notificationId ]);
+        expect(service.getSlotCount()).toBe(1);
+    });
+
+    it("waits for its zone, and is raised once the zone is set", () => {
+        setOption("reminderTimeZone", "");
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE + MINUTE);
+        expect(cardsOf(note)).toEqual([]);
+
+        setOption("reminderTimeZone", "Not/AZone");
+        settle();
+        expect(cardsOf(note)).toEqual([]);
+        setOption("reminderTimeZone", ZONE);
+        settle();
+        expect(cardsOf(note).map(({ raisedAt }) => raisedAt)).toEqual([ formatUtcDateTime(DUE) ]);
+    });
+
+    it("lets an overdue reminder wait for the first sync, a minute at most", () => {
+        hasSyncServer = true;
+        const overdue = createNote("Overdue", "2026-12-14 07:00");
+        const dueNow = createNote("Now", "2026-12-14 08:00");
+        start();
+        expect(cardsOf(overdue)).toEqual([]);
+        expect(cardsOf(dueNow)).toHaveLength(1);
+
+        moveTo(NOW + FIRST_SYNC_WAIT_MS);
+        expect(cardsOf(overdue)).toHaveLength(1);
+    });
+
+    it("raises at once when a sync converges before the minute", () => {
+        hasSyncServer = true;
+        const overdue = createNote("Overdue", "2026-12-14 07:00");
+        start();
+        getContext().init(() => service.onSyncConverged());
+        settle();
+        expect(cardsOf(overdue)).toHaveLength(1);
+    });
+});
+
+describe("the vouching", () => {
+    it("holds a card of the producer until the service has read it", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        moveTo(DUE);
+        start();
+        const [ card ] = cardsOf(note);
+        service.stop();
+        const restarted = makeService();
+        expect(restarted.isHeld(card)).toBe(true);
+        restarted.start();
+        restarted.runDue();
+        expect(restarted.isHeld(card)).toBe(false);
+        restarted.stop();
+    });
+
+    it("is taken from a note's cards by the event that marks it, before the read", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        expect(service.isHeld(card)).toBe(false);
+
+        getContext().init(() => note.setLabel("reminder:description", "Bring the card"));
+        expect(service.isHeld(card)).toBe(true);
+        vi.advanceTimersByTime(MARK_QUIET_MS);
+        expect(service.isHeld(card)).toBe(false);
+        expect(cardsOf(note)).toEqual([ card ]);
+    });
+
+    it("holds the cards of a note that a sync changes, and of one that comes to wait", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+
+        wait.waiting.add(note.noteId);
+        wait.emit({ kind: "grew" });
+        expect(service.isHeld(card)).toBe(true);
+        settle();
+        expect(service.isHeld(card)).toBe(true);
+
+        wait.waiting.clear();
+        wait.emit({ kind: "released" });
+        settle();
+        expect(service.isHeld(card)).toBe(false);
+    });
+});
+
+describe("a change that takes a reminder away", () => {
+    it("withdraws the card where it was made, with its mark, and brings it back after", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        getContext().init(() =>
+            notificationService.setState([ { id: card.id, raisedAt: card.raisedAt } ], "seen"));
+        const label = ownedLabel(note, "reminder");
+
+        getContext().init(() => {
+            label.value = "2026-12-15 09:00";
+            label.save();
+        });
+        settle();
+        const [ withdrawn ] = cardsOf(note).filter(({ id }) => id === card.id);
+        expect(withdrawn.raisedAt).toBe(formatUtcDateTime(DUE + 1));
+        expect(parseReminderTag(withdrawn.tag ?? "")).toMatchObject({ form: "withdrawn",
+            lineMs: DUE, mark: "seen" });
+        expect(readMarks(note.noteId, parseReminderTag(card.tag ?? "")?.key ?? ""))
+            .toEqual([ expect.objectContaining({ lineMs: DUE, mark: "seen" }) ]);
+
+        getContext().init(() => {
+            label.value = "2026-12-14 09:00";
+            label.save();
+        });
+        settle();
+        const [ back ] = cardsOf(note).filter(({ id }) => id === card.id);
+        expect(back.raisedAt).toBe(formatUtcDateTime(DUE + 2));
+        expect(parseReminderTag(back.tag ?? "")).toMatchObject({ form: "back", lineMs: DUE });
+        expect(store.hasMark(back.notificationId, "seen")).toBe(true);
+        expect(service.isHeld(back)).toBe(false);
+    });
+
+    it("withdraws on a local rename of #startDate in place", () => {
+        const note = createNote("Entry", "");
+        getContext().init(() => {
+            note.setLabel("startDate", "2026-12-14");
+            note.setLabel("startTime", "09:00");
+        });
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+
+        const startDate = ownedLabel(note, "startDate");
+        getContext().init(() => {
+            startDate.name = "dueDate";
+            startDate.save();
+        });
+        settle();
+        expect(parseReminderTag(cardsOf(note).find(({ id }) => id === card.id)?.tag ?? "")?.form)
+            .toBe("withdrawn");
+    });
+
+    it("removes the state of a reminder whose card is gone", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        const [ { key } ] = readNoteReminders(note.noteId, { zone: ZONE, allDayTime: "09:00" })
+            .reminders;
+        start();
+        getContext().init(() => {
+            writeState(note.noteId, { key, occurrence: "2026-12-14T09:00", kind: "dismissed",
+                answeredMs: NOW, untilMs: null, atMs: NOW });
+            note.setLabel("reminder:description", "Bring the card");
+        });
+        settle();
+        expect(readState(note.noteId, key)).not.toBeNull();
+
+        getContext().init(() => {
+            const label = ownedLabel(note, "reminder");
+            label.value = "2026-12-15 09:00";
+            label.save();
+        });
+        settle();
+        expect(readState(note.noteId, key)).toBeNull();
+        expect(cardsOf(note)).toEqual([]);
+    });
+
+    it("holds the card and writes nothing when sync brought the change", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        const label = ownedLabel(note, "reminder");
+        const before = label.getPojo();
+
+        // Sync applies the row as it does: through SQL, then the wait hands both rows over.
+        getContext().init(() => {
+            label.value = "2026-12-15 09:00";
+            getSql().execute("UPDATE attributes SET value = ? WHERE attributeId = ?",
+                [ label.value, label.attributeId ]);
+            wait.emit({ kind: "applied", changes: [ {
+                entityName: "attributes", before, after: label.getPojo()
+            } as TouchedChange ] });
+        });
+        settle();
+        expect(cardsOf(note).find(({ id }) => id === card.id)).toEqual(card);
+        expect(service.isHeld(card)).toBe(true);
+        expect(heldSince.get(card.id)).toBe(Date.now());
+    });
+});
+
+describe("faults of the labels", () => {
+    it("raises a notice for a label written in the last ten minutes, and erases it after", () => {
+        const fresh = createNote("Fresh", "tomorrow at nine", NOW);
+        start();
+        const noticeId = getFaultNoticeId(fresh.noteId);
+        expect(store.getGenerations(noticeId)).toHaveLength(1);
+
+        const label = ownedLabel(fresh, "reminder");
+        getContext().init(() => label.markAsDeleted());
+        settle();
+        expect(store.getGenerations(noticeId)).toHaveLength(0);
+    });
+
+    it("raises none for an older label", () => {
+        const old = createNote("Old", "tomorrow at nine", NOW);
+        vi.setSystemTime(NOW + 11 * MINUTE);
+        start();
+        expect(store.getGenerations(getFaultNoticeId(old.noteId))).toHaveLength(0);
+    });
+});
+
+describe("the check of six hours", () => {
+    it("finds a definition saved without its event, and logs one difference", () => {
+        const note = createNote("Plain", "");
+        start();
+        const info = vi.spyOn(getLog(), "info");
+        const takeWrite = vi.spyOn(reminderHooks, "takeAttributeWrite")
+            .mockImplementation(() => {});
+        getContext().init(() => note.setLabel("reminder", "2026-12-15 09:00"));
+        takeWrite.mockRestore();
+        settle();
+        expect(service.getCandidateCount()).toBe(0);
+
+        moveTo(NOW + CHECK_INTERVAL_MS);
+        expect(service.getCandidateCount()).toBe(1);
+        expect(info).toHaveBeenCalledWith(expect.stringMatching(/1 differences: checked\.$/u));
+    });
+});
+
+describe("the limits", () => {
+    it("raises 20 a minute up to 100 slots, parks the rest with a notice, and wakes it", () => {
+        const due = Array.from({ length: 101 }, (_, index) =>
+            createNote(`Due ${index}`, "2026-12-14 09:00"));
+        start();
+        moveTo(DUE);
+        expect(countLive()).toBe(20);
+        // Within the minute the pace has no raise left.
+        settle();
+        expect(countLive()).toBe(20);
+        for (let minute = 1; minute <= 5; minute++) {
+            const readsBefore = wait.reads;
+            moveTo(DUE + minute * MINUTE);
+            // The pace wakes only the reminders that it can raise.
+            expect(wait.reads - readsBefore).toBeLessThanOrEqual(20);
+        }
+        expect(countLive()).toBe(100);
+        expect(service.getSlotCount()).toBe(100);
+        expect(store.getGenerations(CAP_NOTICE_ID)).toHaveLength(1);
+
+        // A dismissal frees a slot: the parked reminder is raised, and the notice goes.
+        const answered = due.find((note) => cardsOf(note).length === 1) ?? due[0];
+        const [ card ] = cardsOf(answered);
+        getContext().init(() => writeState(answered.noteId, {
+            key: parseReminderTag(card.tag ?? "")?.key ?? "", occurrence: "2026-12-14T09:00",
+            kind: "dismissed", answeredMs: DUE, untilMs: null, atMs: Date.now()
+        }));
+        moveTo(Date.now() + MINUTE);
+        expect(countLive()).toBe(100);
+        expect(due.every((note) => cardsOf(note).length === 1)).toBe(true);
+        expect(store.getGenerations(CAP_NOTICE_ID)).toHaveLength(0);
+    });
+
+    it("raises what waited longest first, reads nothing at a full cap, and wakes one per slot", () => {
+        const first = Array.from({ length: 90 }, (_, index) =>
+            createNote(`First ${index}`, "2026-12-14 09:00"));
+        const later = Array.from({ length: 40 }, (_, index) =>
+            createNote(`Later ${index}`, "2026-12-14 09:02"));
+        start();
+        moveTo(DUE);
+        // The 70 that wait for the pace fit into the free slots.
+        expect(countLive()).toBe(20);
+        expect(store.getGenerations(CAP_NOTICE_ID)).toEqual([]);
+
+        for (let minute = 1; minute <= 5; minute++) {
+            moveTo(DUE + minute * MINUTE);
+        }
+        expect(countLive()).toBe(100);
+        expect(first.every((note) => cardsOf(note).length === 1)).toBe(true);
+        expect(store.getGenerations(CAP_NOTICE_ID)).toHaveLength(1);
+        const readsAtCap = wait.reads;
+        moveTo(DUE + 6 * MINUTE);
+        moveTo(DUE + 7 * MINUTE);
+        expect(wait.reads).toBe(readsAtCap);
+
+        getContext().init(() => {
+            for (const note of first.slice(0, 2)) {
+                const [ card ] = cardsOf(note);
+                writeState(note.noteId, { key: parseReminderTag(card.tag ?? "")?.key ?? "",
+                    occurrence: "2026-12-14T09:00", kind: "dismissed", answeredMs: DUE,
+                    untilMs: null, atMs: Date.now() });
+            }
+        });
+        const readsBefore = wait.reads;
+        moveTo(DUE + 8 * MINUTE);
+        // The two answered notes, and one waiting reminder for each slot that they freed.
+        expect(wait.reads - readsBefore).toBe(4);
+        expect(countLive()).toBe(100);
+        expect(later.filter((note) => cardsOf(note).length === 1)).toHaveLength(12);
+        expect(store.getGenerations(CAP_NOTICE_ID)).toHaveLength(1);
+    });
+
+    it("waits while the category is off, and raises once it is on again", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        isCategoryOff = true;
+        start();
+        moveTo(DUE);
+        expect(cardsOf(note)).toEqual([]);
+
+        isCategoryOff = false;
+        getContext().init(() => optionService.setOption("notificationDisabledCategories", "[]"));
+        settle();
+        expect(cardsOf(note)).toHaveLength(1);
+    });
+
+    it("erases a card held past its hour at the store's limit, and raises what was parked", () => {
+        // The due reminder is read first, and parks at the limit.
+        const due = createNote("Due", "2026-12-14 09:00");
+        const plain = createNote("Plain", "");
+        vi.setSystemTime(DUE);
+        const card = raiseCard(plain, NOW);
+        heldSince.set(card.id, NOW - 2 * 60 * MINUTE);
+        fillStore(999);
+        start();
+        expect(cardsOf(plain)).toEqual([]);
+        expect(cardsOf(due)).toHaveLength(1);
+        expect(heldSince.has(card.id)).toBe(false);
+    });
+});
+
+describe("a card held without its reminder", () => {
+    it("is withdrawn once held an hour, where no sync server is set", () => {
+        const plain = createNote("Plain", "");
+        start();
+        const card = raiseCard(plain, NOW);
+        settle();
+        expect(service.isHeld(card)).toBe(true);
+        expect(heldSince.get(card.id)).toBeDefined();
+
+        moveTo(NOW + 59 * MINUTE);
+        expect(cardsOf(plain)).toEqual([ card ]);
+        moveTo(NOW + 61 * MINUTE);
+        expect(parseReminderTag(cardsOf(plain)[0].tag ?? "")?.form).toBe("withdrawn");
+        expect(heldSince.has(card.id)).toBe(false);
+    });
+
+    it("is withdrawn at a converged sync after the hour, and not before", () => {
+        hasSyncServer = true;
+        const plain = createNote("Plain", "");
+        start();
+        const card = raiseCard(plain, NOW);
+        settle();
+        getContext().init(() => service.onSyncConverged());
+        settle();
+        expect(cardsOf(plain)).toEqual([ card ]);
+
+        moveTo(NOW + 61 * MINUTE);
+        // A read for another reason, without a converged sync, withdraws nothing.
+        getContext().init(() => plain.setLabel("reminder:description", "Read again"));
+        settle();
+        expect(cardsOf(plain)).toEqual([ card ]);
+        getContext().init(() => service.onSyncConverged());
+        settle();
+        expect(parseReminderTag(cardsOf(plain)[0].tag ?? "")?.form).toBe("withdrawn");
+    });
+
+    it("keeps the converged sync for a withdrawal that waits for the pace", () => {
+        hasSyncServer = true;
+        const plain = createNote("Plain", "");
+        for (let index = 0; index < 20; index++) {
+            createNote(`Due ${index}`, "2026-12-14 09:00");
+        }
+        start();
+        const card = raiseCard(plain, NOW);
+        settle();
+        moveTo(DUE);
+
+        vi.setSystemTime(DUE + 30_000);
+        getContext().init(() => service.onSyncConverged());
+        settle();
+        expect(cardsOf(plain)).toEqual([ card ]);
+        moveTo(DUE + 2 * MINUTE);
+        expect(parseReminderTag(cardsOf(plain).at(-1)?.tag ?? "")?.form).toBe("withdrawn");
+    });
+
+    it("is released and vouched for once sync brings its reminder", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        // Another instance raised the same card: the index takes it, and the read vouches.
+        getContext().init(() => service.onSyncedEntityChange("notes", { noteId: note.noteId }));
+        expect(service.isHeld(card)).toBe(true);
+        const release = vi.spyOn(notificationService, "releaseHeld");
+        settle();
+        expect(cardsOf(note)).toEqual([ card ]);
+        expect(release).toHaveBeenCalledWith([ card.notificationId ]);
+    });
+});
+
+describe("a reminder that waits", () => {
+    it("is not raised when it is removed before its wait ends", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        wait.waiting.add(note.noteId);
+        start();
+        moveTo(DUE);
+        expect(cardsOf(note)).toEqual([]);
+
+        getContext().init(() => ownedLabel(note, "reminder").markAsDeleted());
+        settle();
+        wait.waiting.clear();
+        wait.emit({ kind: "released" });
+        settle();
+        expect(cardsOf(note)).toEqual([]);
+    });
+
+    it("holds after a local and a synced change of one note, and withdraws nothing", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        const label = ownedLabel(note, "reminder");
+        getContext().init(() => {
+            label.value = "2026-12-15 09:00";
+            label.save();
+            service.onSyncedEntityChange("notes", { noteId: note.noteId });
+        });
+        settle();
+        expect(cardsOf(note).find(({ id }) => id === card.id)).toEqual(card);
+    });
+});
+
+describe("the check of six hours, for the cards", () => {
+    it("gives a live card the mark of a label that came without its event", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        const takeWrite = vi.spyOn(reminderHooks, "takeAttributeWrite")
+            .mockImplementation(() => {});
+        getContext().init(() => writeMark(note.noteId, { key: parseReminderTag(card.tag ?? "")
+            ?.key ?? "", occurrence: "2026-12-14T09:00", lineMs: DUE, mark: "read" }));
+        takeWrite.mockRestore();
+        settle();
+        expect(store.hasMark(card.notificationId, "read")).toBe(false);
+
+        moveTo(NOW + CHECK_INTERVAL_MS);
+        expect(store.hasMark(card.notificationId, "read")).toBe(true);
+    });
+
+    it("leaves a card whose description changed without its event, until the next one", () => {
+        const note = createNote("Daily", "2026-12-14 09:00 RRULE:FREQ=DAILY | Old text");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        const label = ownedLabel(note, "reminder");
+        const takeWrite = vi.spyOn(reminderHooks, "takeAttributeWrite")
+            .mockImplementation(() => {});
+        getContext().init(() => {
+            label.value = "2026-12-14 09:00 RRULE:FREQ=DAILY | New text";
+            label.save();
+        });
+        takeWrite.mockRestore();
+        moveTo(NOW + CHECK_INTERVAL_MS);
+        expect(cardsOf(note)).toEqual([ card ]);
+
+        moveTo(DUE + 24 * 60 * MINUTE);
+        expect(cardsOf(note)[0].content).toContain("New text");
+    });
+});
+
+describe("the timer", () => {
+    it("raises a series at each due time, and runs the build in slices", () => {
+        const note = createNote("Daily", "2026-12-14 09:00 RRULE:FREQ=DAILY;COUNT=3");
+        getContext().init(() => service.start());
+        vi.advanceTimersByTime(0);
+        expect(service.getCandidateCount()).toBe(1);
+
+        const raised: string[] = [];
+        for (let day = 0; day < 4; day++) {
+            vi.advanceTimersByTime(Math.max(0, DUE + day * 24 * 60 * MINUTE - Date.now()));
+            raised.push(...cardsOf(note).map(({ raisedAt }) => raisedAt));
+        }
+        expect([ ...new Set(raised) ]).toEqual([ 0, 1, 2 ].map((day) =>
+            formatUtcDateTime(DUE + day * 24 * 60 * MINUTE)));
+        expect(service.getCandidateCount()).toBe(0);
+    });
+
+    it("reads every note again at a wake, and logs a group of templates past its limits", () => {
+        const info = vi.spyOn(getLog(), "info");
+        const ring = Array.from({ length: 51 }, (_, index) => createNote(`Ring ${index}`, ""));
+        getContext().init(() => {
+            for (const [ index, note ] of ring.entries()) {
+                note.setRelation("template", ring[(index + 1) % ring.length].noteId);
+            }
+        });
+        start();
+        expect(info).toHaveBeenCalledWith(expect.stringContaining("groupTooLarge"));
+
+        hasSyncServer = true;
+        const overdue = createNote("Overdue", "2026-12-14 07:00");
+        getContext().init(() => service.wake());
+        settle();
+        expect(cardsOf(overdue)).toEqual([]);
+        expect(info).toHaveBeenCalledWith(expect.stringMatching(/ at wake in /u));
+    });
+});
+
+describe("the options", () => {
+    it("withdraw the cards of an old all-day time, and raise at the new one", () => {
+        const note = createNote("Birthday", "2026-12-14");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+
+        setOption("reminderAllDayTime", "10:00");
+        settle();
+        expect(parseReminderTag(cardsOf(note).find(({ id }) => id === card.id)?.tag ?? "")?.form)
+            .toBe("withdrawn");
+        moveTo(DUE + 60 * MINUTE);
+        expect(cardsOf(note).filter(({ id }) => id !== card.id)).toHaveLength(1);
+    });
+});
+
+describe("the edges of the service", () => {
+    it("answers for a row without a tag, starts once, and hears nothing before it starts", () => {
+        expect(service.isHeld({ notificationId: "abcdefghijkl000000001", tag: null }))
+            .toBe(false);
+        getContext().init(() => {
+            service.onSyncConverged();
+            service.onLocalEntityChange("notes", {});
+            service.onSyncedEntityChange("branches", {});
+            service.onSyncedEntityChange("notes", {});
+        });
+        heldSince.set(`${REMINDER_PRODUCER_NAME}:goneCard000000000001`, NOW);
+        start();
+        getContext().init(() => {
+            service.start();
+            service.onSyncedEntityChange("options", { name: "reminderTimeZone" });
+        });
+        expect(service.getCandidateCount()).toBe(0);
+        expect(heldSince.size).toBe(0);
+    });
+
+    it("forgets a card that someone erased, and wakes what waited for a row", () => {
+        const plain = createNote("Plain", "");
+        start();
+        const card = raiseCard(plain, NOW);
+        settle();
+        expect(heldSince.has(card.id)).toBe(true);
+
+        getContext().init(() => notificationService.dismiss(
+            [ { id: card.id, raisedAt: card.raisedAt } ], "handler"));
+        settle();
+        expect(heldSince.has(card.id)).toBe(false);
+        // A converged sync after it finds no card for a time that it had kept.
+        heldSince.set(card.id, NOW);
+        getContext().init(() => service.onSyncConverged());
+        settle();
+    });
+
+    it("keeps an option change over a later local one, and reads nothing for other options", () => {
+        const note = createNote("Birthday", "2026-12-14");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        getContext().init(() => {
+            optionService.setOption("locale", "en");
+            optionService.setOption("reminderAllDayTime", "10:00");
+            note.setLabel("reminder:description", "Cake");
+        });
+        settle();
+        expect(parseReminderTag(cardsOf(note).find(({ id }) => id === card.id)?.tag ?? "")
+            ?.form).toBe("withdrawn");
+    });
+
+    it("reads a waiting note again when the hold of its server ends", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        wait.waiting.add(note.noteId);
+        wait.nextEndMs = DUE + 30 * MINUTE;
+        start();
+        moveTo(DUE);
+        expect(cardsOf(note)).toEqual([]);
+
+        wait.waiting.clear();
+        moveTo(DUE + 31 * MINUTE);
+        expect(cardsOf(note)).toHaveLength(1);
+        // A card of a note that does not wait keeps its vouching when another note waits.
+        wait.waiting.add("anotherNote1");
+        wait.emit({ kind: "grew" });
+        expect(service.isHeld(cardsOf(note)[0])).toBe(false);
+    });
+
+    it("leaves an occurrence that someone erased, without asking the store again", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        const create = vi.spyOn(notificationService, "create");
+        getContext().init(() => notificationService.dismiss(
+            [ { id: card.id, raisedAt: card.raisedAt } ], "handler"));
+        // The read after the erasure asks once, and the store answers `erased`.
+        settle();
+        getContext().init(() => note.setLabel("reminder:description", "Again"));
+        settle();
+        getContext().init(() => note.setLabel("reminder:description", "And again"));
+        settle();
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(cardsOf(note)).toEqual([]);
+    });
+
+    it("parks, waits for the category or retries after a refusal that it did not foresee", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        const create = vi.spyOn(notificationService, "create");
+        create.mockReturnValueOnce({ outcome: "overBudget", notification: null });
+        moveTo(DUE);
+        expect(cardsOf(note)).toEqual([]);
+        moveTo(DUE + 30_000);
+        expect(cardsOf(note)).toEqual([]);
+        moveTo(DUE + 61_000);
+        expect(cardsOf(note)).toHaveLength(1);
+
+        const other = createNote("Other", "2026-12-14 09:00 | Other");
+        create.mockReturnValueOnce({ outcome: "categoryOff", notification: null });
+        settle();
+        expect(cardsOf(other)).toEqual([]);
+        getContext().init(() => optionService.setOption("notificationDisabledCategories", "[]"));
+        settle();
+        expect(cardsOf(other)).toHaveLength(1);
+
+        // The store refuses a row after all: the reminder waits until the store loses one.
+        const third = createNote("Third", "2026-12-14 09:00 | Third");
+        create.mockImplementationOnce(() => {
+            throw new NotificationError("full");
+        });
+        settle();
+        expect(cardsOf(third)).toEqual([]);
+        const [ card ] = cardsOf(other);
+        getContext().init(() => notificationService.dismiss(
+            [ { id: card.id, raisedAt: card.raisedAt } ], "handler"));
+        settle();
+        expect(cardsOf(third)).toHaveLength(1);
+    });
+
+    it("logs a notice that it cannot raise", () => {
+        const error = vi.spyOn(getLog(), "error");
+        vi.spyOn(notificationService, "create").mockImplementation(() => {
+            throw new Error("boom");
+        });
+        createNote("Fresh", "tomorrow at nine", NOW);
+        start();
+        expect(error).toHaveBeenCalledWith("Reminders: a notice could not be raised: internal.");
+    });
+
+    it("runs a long build in slices, and indexes the newest of two stored generations", () => {
+        const notesDue = Array.from({ length: 4 }, (_, index) =>
+            createNote(`Due ${index}`, "2026-12-14 09:00"));
+        vi.setSystemTime(DUE);
+        let clockMs = 0;
+        vi.spyOn(performance, "now").mockImplementation(() => {
+            clockMs += 10;
+            return clockMs;
+        });
+        const info = vi.spyOn(getLog(), "info");
+        getContext().init(() => {
+            service.start();
+            // A mark during the build keeps the build going.
+            notesDue[3].setLabel("reminder:description", "Marked");
+        });
+        // A timer that a timer arms for now runs a millisecond later on the fake clock.
+        for (let tick = 0; tick < 20; tick++) {
+            vi.advanceTimersByTime(1);
+        }
+        const built = info.mock.calls.map(([ line ]) => String(line))
+            .find((line) => line.includes(" at start in "));
+        expect(Number(/, (\d+) slices,/u.exec(built ?? "")?.[1])).toBeGreaterThan(1);
+        expect(notesDue.every((note) => cardsOf(note).length === 1)).toBe(true);
+
+        const [ card ] = cardsOf(notesDue[0]);
+        const olderMs = DUE - 1000;
+        getContext().init(() => getSql().transactional(() => {
+            new BNotification({
+                notificationId: getNotificationId(card.id, olderMs), id: card.id,
+                raisedAt: formatUtcDateTime(olderMs), tag: card.tag, noteId: card.noteId,
+                category: "reminder", type: "persistent", attentionLevel: "high",
+                isSensitive: false, producer: REMINDER_PRODUCER_NAME, content: card.content,
+                utcDateCreated: formatUtcDateTime(olderMs),
+                utcDateModified: formatUtcDateTime(olderMs)
+            }).save();
+        }));
+        settle();
+        expect(service.isHeld(card)).toBe(false);
+    });
+
+    it("formats in the language of the instance when no formatting locale is set", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        const formatting = becca.options["formattingLocale"];
+        delete becca.options["formattingLocale"];
+        try {
+            start();
+            moveTo(DUE);
+        } finally {
+            becca.options["formattingLocale"] = formatting;
+        }
+        expect(cardsOf(note)[0].content).toContain("2026");
+    });
+});
+
+class FakeWait {
+    readonly waiting = new Set<string>();
+    nextEndMs: number | null = null;
+    /** The service asks once for each note that it reads. */
+    reads = 0;
+    private readonly listeners = new Set<(event: SyncWaitEvent) => void>();
+
+    isNoteWaiting(noteId: string) {
+        this.reads++;
+        return this.waiting.has(noteId);
+    }
+
+    getNextEndMs(nowMs: number) {
+        return this.nextEndMs !== null && this.nextEndMs > nowMs ? this.nextEndMs : null;
+    }
+
+    subscribe(listener: (event: SyncWaitEvent) => void) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    emit(event: SyncWaitEvent) {
+        for (const listener of this.listeners) {
+            listener(event);
+        }
+    }
+}
+
+function makeService() {
+    return new ReminderService({
+        notifications: notificationService,
+        getSyncWait: () => wait as unknown as SyncWait,
+        hasSyncServer: () => hasSyncServer,
+        isCategoryOff: () => isCategoryOff,
+        readHeldSince: () => new Map(heldSince),
+        writeHeldSince: (entries) => {
+            heldSince = new Map(entries);
+        }
+    });
+}
+
+function start() {
+    getContext().init(() => {
+        service.start();
+        service.runDue();
+    });
+}
+
+/** Moves the clock and runs what came due, as the timer does. */
+function moveTo(timeMs: number) {
+    vi.setSystemTime(timeMs);
+    settle();
+}
+
+/** Runs the marks after their quiet second and everything that they bring. */
+function settle() {
+    getContext().init(() => {
+        notificationService.notifyChanged();
+        vi.advanceTimersByTime(MARK_QUIET_MS);
+        service.runDue();
+    });
+}
+
+/** A note with a `#reminder` written at `writtenAtMs`. The clock goes back to where it was. */
+function createNote(title: string, reminder: string, writtenAtMs = WRITTEN): BNote {
+    const nowMs = Date.now();
+    vi.setSystemTime(writtenAtMs);
+    const note = getContext().init(() => {
+        const { note: created } = notes.createNewNote({
+            parentNoteId: "root", title, content: "", type: "text"
+        });
+        created.setLabel("reminder", reminder);
+        return created;
+    });
+    vi.setSystemTime(nowMs);
+    return note;
+}
+
+/** A label that the note owns, which the spec wrote. */
+function ownedLabel(note: BNote, name: string) {
+    const label = note.getOwnedLabel(name);
+    if (!label) {
+        throw new Error(`The note has no label ${name}.`);
+    }
+    return label;
+}
+
+function setOption(name: "reminderTimeZone" | "reminderAllDayTime", value: string) {
+    getContext().init(() => optionService.setOption(name, value));
+}
+
+function cardsOf(note: BNote) {
+    return Object.values(becca.notifications)
+        .filter(({ noteId, producer }) => noteId === note.noteId
+            && producer === REMINDER_PRODUCER_NAME)
+        .sort((a, b) => a.notificationId.localeCompare(b.notificationId));
+}
+
+/** The live cards of the producer. */
+function countLive() {
+    return Object.values(becca.notifications).filter(({ producer, tag }) =>
+        producer === REMINDER_PRODUCER_NAME
+        && [ "due", "return", "back" ].includes(parseReminderTag(tag ?? "")?.form ?? "")).length;
+}
+
+/** A card for a key that no reminder of the note gives, as an offline device raised it. */
+function raiseCard(note: BNote, raisedAtMs: number) {
+    const id = `${REMINDER_PRODUCER_NAME}:heldCard000000000001`;
+    getContext().init(() => notificationService.create({
+        id, raisedAt: formatUtcDateTime(raisedAtMs), noteId: note.noteId,
+        tag: formatReminderTag({ form: "due", key: "zzzzzzzzzzzz",
+            occurrence: "2026-12-14T08:00" }),
+        category: "reminder", type: "persistent", attentionLevel: "high"
+    }, REMINDER_PRODUCER));
+    return becca.notifications[getNotificationId(id, raisedAtMs)];
+}
+
+/** Persistent notifications of a script, which the history never trims. */
+function fillStore(count: number) {
+    getContext().init(() => getSql().transactional(() => {
+        for (let index = 0; index < count; index++) {
+            const timeMs = NOW - 60 * MINUTE - index;
+            const raisedAt = formatUtcDateTime(timeMs);
+            new BNotification({
+                notificationId: getNotificationId(`filler${index}`, timeMs), id: `filler${index}`,
+                raisedAt, tag: null, noteId: null, category: "general", type: "persistent",
+                attentionLevel: "low", isSensitive: false, producer: "script:filler",
+                content: JSON.stringify({ v: 1, title: "Filler" }), utcDateCreated: raisedAt,
+                utcDateModified: raisedAt
+            }).save();
+        }
+    }));
+}
+
+function alerts() {
+    return sent.flatMap((message) =>
+        message.type === "notification-alert" ? [ message.notificationId ] : []);
+}
+

@@ -1,20 +1,78 @@
 /**
  * @module
  *
- * The reminder code. The rules that attributes and sync call work from `initializeCore()` on,
- * whether the reminder service runs or not.
+ * The reminder code. The rules that attributes and sync call, and the gate that holds the cards of
+ * reminders from alerts and channel sends, work from `initializeCore()` on, whether the reminder
+ * service runs or not.
  */
 
+import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+
+import type BNotification from "../../becca/entities/bnotification.js";
+import config from "../config.js";
+import events from "../events.js";
+import { getNotificationService } from "../notifications/index.js";
+import optionService from "../options.js";
+import syncOptions from "../sync_options.js";
 import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
 } from "./activation.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
+import { readHeldSince, writeHeldSince } from "./local_records.js";
+import ReminderService from "./service.js";
 import { compareStates, parseReminderState, STATE_LABEL } from "./state.js";
+import { getSyncWait, SYNC_WAIT_RULES, subscribeSyncWait } from "./sync_wait.js";
+import { parseReminderTag } from "./tags.js";
 
-/** Fills the rules that attributes and sync call. `initializeCore()` calls it. */
+let service: ReminderService | null = null;
+let isSubscribed = false;
+
+/**
+ * Fills the rules that attributes and sync call, and registers the gate of the cards before the
+ * notifications start. `initializeCore()` calls it.
+ */
 export function initReminders() {
     reminderHooks.recordRemoval = recordRemoval;
     reminderHooks.mergeServiceLabel = mergeServiceLabel;
+    reminderHooks.takeAttributeWrite = (before, after) =>
+        service?.onLocalAttributeWrite(before, after);
+    Object.assign(reminderHooks, SYNC_WAIT_RULES);
+    subscribeSyncWait();
+    subscribeService();
+    getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
+        isHeld: (notification) => isCardHeld(notification)
+    });
+}
+
+/** Starts the reminder service of this database, unless it runs or the database is read-only. */
+export function startReminders() {
+    if (service || config.General.readOnly) {
+        return;
+    }
+    service = new ReminderService({
+        notifications: getNotificationService(),
+        getSyncWait,
+        hasSyncServer: () => syncOptions.isSyncSetup(),
+        isCategoryOff: () => isReminderCategoryOff(),
+        readHeldSince,
+        writeHeldSince
+    });
+    service.start();
+}
+
+/** The reminder service that runs, or `null`. */
+export function getReminderService() {
+    return service;
+}
+
+/** Puts another service in place, as a spec does for each instance that it runs in one process. */
+export function setReminderService(replacement: ReminderService | null) {
+    service = replacement;
+}
+
+/** Whether the gate holds a generation: a card that the running service does not vouch for. */
+export function isCardHeld(notification: Pick<BNotification, "notificationId" | "tag">) {
+    return service ? service.isHeld(notification) : !!parseReminderTag(notification.tag ?? "");
 }
 
 /**
@@ -37,6 +95,43 @@ export function mergeServiceLabel(
         order = compareValues(local.value, incoming.value, parseActivationRecord, compareRecords);
     }
     return order > 0 ? "local" : order < 0 ? "incoming" : null;
+}
+
+/** Forwards the entity events and a converged sync to the service that runs. Subscribes once. */
+function subscribeService() {
+    if (isSubscribed) {
+        return;
+    }
+    isSubscribed = true;
+    events.subscribe([ events.ENTITY_CREATED, events.ENTITY_CHANGED, events.ENTITY_DELETED ],
+        ({ entityName, entity }) => {
+            // An attribute reaches the service with its stored row, through the rules above.
+            if (entityName !== "attributes") {
+                service?.onLocalEntityChange(entityName, entity);
+            }
+        });
+    events.subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
+        if (entityName === "options") {
+            service?.onSyncedEntityChange(entityName, entityRow);
+        }
+    });
+    events.subscribe(events.ENTITY_DELETE_SYNCED, ({ entityName, entityId }) => {
+        if (entityName === "notes") {
+            service?.onSyncedEntityChange(entityName, { noteId: entityId });
+        }
+    });
+    events.subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
+}
+
+/** Whether the user turned the category of reminders off. A value that does not parse: no. */
+export function isReminderCategoryOff() {
+    try {
+        const value: unknown = JSON.parse(
+            optionService.getOptionOrNull("notificationDisabledCategories") || "[]");
+        return Array.isArray(value) && value.includes("reminder");
+    } catch {
+        return false;
+    }
 }
 
 function compareValues<T>(

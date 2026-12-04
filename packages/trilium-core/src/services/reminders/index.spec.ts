@@ -1,12 +1,35 @@
-import { describe, expect, it } from "vitest";
+import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { StoredAttributeRow } from "./hooks.js";
-import { mergeServiceLabel } from "./index.js";
+import type BNotification from "../../becca/entities/bnotification.js";
+import config from "../config.js";
+import { getContext } from "../context.js";
+import events from "../events.js";
+import { getNotificationService } from "../notifications/index.js";
+import optionService from "../options.js";
+import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
+import {
+    getReminderService,
+    initReminders,
+    isCardHeld,
+    isReminderCategoryOff,
+    mergeServiceLabel,
+    setReminderService,
+    startReminders
+} from "./index.js";
+import type ReminderService from "./service.js";
 
 const SNOOZED = "k3Jd82LmQp0x 2026-12-14T09:00 snoozed 2026-12-13T07:00:00.000Z "
     + "2026-12-13T09:20:00Z 2026-12-13T07:20:04.512Z";
 const DISMISSED = "k3Jd82LmQp0x 2026-12-14T09:00 dismissed 2026-12-13T07:00:00.000Z "
     + "2026-12-13T07:20:04.513Z";
+const CARD_TAG = "trilium:reminders:k3Jd82LmQp0x:20261214T0900";
+
+afterEach(() => {
+    getReminderService()?.stop();
+    setReminderService(null);
+    vi.restoreAllMocks();
+});
 
 describe("mergeServiceLabel", () => {
     it("lets a state win by the order of answers, and a record by its time", () => {
@@ -42,6 +65,88 @@ describe("mergeServiceLabel", () => {
     });
 });
 
+describe("the service of the database", () => {
+    it("starts once, and not on a database set read-only", () => {
+        const readOnly = config.General.readOnly;
+        config.General.readOnly = true;
+        startReminders();
+        expect(getReminderService()).toBeNull();
+        config.General.readOnly = readOnly;
+
+        getContext().init(() => startReminders());
+        const service = getReminderService();
+        expect(service).not.toBeNull();
+        getContext().init(() => {
+            startReminders();
+            service?.runDue();
+        });
+        expect(getReminderService()).toBe(service);
+        // A second initialization keeps one subscription.
+        initReminders();
+    });
+
+    it("holds every card through the gate until a service vouches for it", () => {
+        const card = { notificationId: "abcdefghijkl000000001", tag: CARD_TAG };
+        expect(isCardHeld(card)).toBe(true);
+        expect(getNotificationService().isHeld(
+            { ...card, producer: REMINDER_PRODUCER_NAME } as BNotification)).toBe(true);
+        expect(isCardHeld({ ...card, tag: null })).toBe(false);
+
+        const service = fakeService();
+        setReminderService(service as unknown as ReminderService);
+        expect(isCardHeld(card)).toBe(false);
+        expect(service.isHeld).toHaveBeenCalledWith(card);
+    });
+
+    it("hands the service the local writes, the entity events and a converged sync", () => {
+        const service = fakeService();
+        setReminderService(service as unknown as ReminderService);
+        const before = label("startDate", "2026-12-14");
+        reminderHooks.takeAttributeWrite(before, null);
+        expect(service.onLocalAttributeWrite).toHaveBeenCalledWith(before, null);
+
+        events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+        events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n1" } });
+        expect(service.onLocalEntityChange).toHaveBeenCalledTimes(1);
+        expect(service.onLocalEntityChange).toHaveBeenCalledWith("branches", { noteId: "n1" });
+
+        events.emit(events.ENTITY_CHANGE_SYNCED, { entityName: "options",
+            entityRow: { name: "reminderTimeZone" } });
+        events.emit(events.ENTITY_CHANGE_SYNCED, { entityName: "notes", entityRow: {} });
+        events.emit(events.ENTITY_DELETE_SYNCED, { entityName: "notes", entityId: "n2" });
+        events.emit(events.ENTITY_DELETE_SYNCED, { entityName: "branches", entityId: "b1" });
+        expect(service.onSyncedEntityChange.mock.calls).toEqual([
+            [ "options", { name: "reminderTimeZone" } ],
+            [ "notes", { noteId: "n2" } ]
+        ]);
+
+        events.emit(events.SYNC_CONVERGED);
+        expect(service.onSyncConverged).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads whether the category of reminders is off", () => {
+        for (const [ value, isOff ] of [ [ "[\"reminder\"]", true ], [ "[\"general\"]", false ],
+            [ "{\"reminder\": 1}", false ], [ "not json", false ], [ "", false ] ] as const) {
+            getContext().init(() => optionService.setOption("notificationDisabledCategories",
+                value));
+            expect(isReminderCategoryOff(), value).toBe(isOff);
+        }
+        getContext().init(() => optionService.setOption("notificationDisabledCategories", "[]"));
+    });
+});
+
 function label(name: string, value: string): StoredAttributeRow {
     return { attributeId: "stateRow0001", noteId: "root", type: "label", name, value };
+}
+
+/** The methods of a service, which record their calls; it vouches for every card. */
+function fakeService() {
+    return {
+        isHeld: vi.fn(() => false),
+        stop: vi.fn(),
+        onLocalAttributeWrite: vi.fn(),
+        onLocalEntityChange: vi.fn(),
+        onSyncedEntityChange: vi.fn(),
+        onSyncConverged: vi.fn()
+    };
 }

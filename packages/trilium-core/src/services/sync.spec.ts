@@ -7,11 +7,14 @@ import consistencyChecks from "./consistency_checks.js";
 import contentHashService from "./content_hash.js";
 import * as cls from "./context.js";
 import entityChangesService from "./entity_changes.js";
+import events from "./events.js";
 import getInstanceId from "./instance_id.js";
+import { getLog } from "./log.js";
 import notes from "./notes.js";
 import options from "./options.js";
 import { getPlatform, initPlatform, type PlatformProvider } from "./platform.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
+import reminderHooks, { type ReminderHolds } from "./reminders/hooks.js";
 import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, RequestStatusError } from "./request.js";
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
@@ -27,6 +30,7 @@ interface ChangesResponse {
     entityChanges: unknown[];
     lastEntityChangeId: number;
     outstandingPullCount: number;
+    reminderHolds?: ReminderHolds;
 }
 interface CheckResponse {
     maxEntityChangeId: number;
@@ -48,6 +52,8 @@ interface FakeConfig {
     blobs?: Record<string, Uint8Array | Error | string>;
     /** The answer of `/api/sync/blob-sizes`, or what it fails with. */
     blobSizes?: Record<string, number> | null | Error | string;
+    /** What `/api/sync/converged` fails with; without it, the call is answered at once. */
+    converged?: Error;
 }
 
 let config: FakeConfig = {};
@@ -92,6 +98,9 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
             }
             opts.onSent?.();
             return reply(answer);
+        }
+        if (url.includes("/api/sync/converged")) {
+            return config.converged ? Promise.reject(config.converged) : reply({});
         }
         if (url.includes("/api/sync/check-entity-changes")) return reply({});
         if (url.includes("/api/sync/queue-sector")) return reply({});
@@ -1265,6 +1274,94 @@ describe("sync service", () => {
             config.loginThrows = undefined;
             await expect(runSync()).resolves.toEqual({ success: true });
             expect(syncService.getLastSyncError()).toBeNull();
+        });
+    });
+
+    describe("the wait of reminders", () => {
+        const installed = { ...reminderHooks };
+        const holds: ReminderHolds = { version: "v2", notes: [ [ "heldNote01", 60 * 1000 ] ] };
+
+        afterEach(() => {
+            Object.assign(reminderHooks, installed);
+        });
+
+        it("hands the wait the list of an answer without changes before it stops", async () => {
+            const takeHeldList = vi.fn();
+            Object.assign(reminderHooks, { takeHeldList, getHeldListVersion: () => "v1" });
+            cls.init(() => options.setOption("lastSyncedPull", "4"));
+            config.changed = [
+                { entityChanges: [], lastEntityChangeId: 4, outstandingPullCount: 0,
+                    reminderHolds: holds } as ChangesResponse
+            ];
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            expect(takeHeldList).toHaveBeenCalledWith("REMOTE_INSTANCE", holds);
+            expect(requestLog.filter(({ url }) => url.includes("/api/sync/changed"))
+                .every(({ url }) => url.includes("&reminderHoldsVersion=v1"))).toBe(true);
+        });
+
+        it("names no version without a list of this server, nor needs one", async () => {
+            const takeHeldList = vi.fn();
+            Object.assign(reminderHooks, { takeHeldList, getHeldListVersion: () => null });
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            expect(takeHeldList).not.toHaveBeenCalled();
+            const urls = requestLog.map(({ url }) => url)
+                .filter((url) => url.includes("/api/sync/changed"));
+            expect(urls.length).toBeGreaterThan(0);
+            expect(urls.some((url) => url.includes("reminderHoldsVersion"))).toBe(false);
+        });
+
+        it("applies a pulled batch through the rule that saves the notes it changed", async () => {
+            const takePullBatch = vi.fn();
+            reminderHooks.takePullBatch = takePullBatch;
+            config.changed = [
+                { entityChanges: [ pulledOptionChange() ], lastEntityChangeId: 9,
+                    outstandingPullCount: 0 },
+                { entityChanges: [], lastEntityChangeId: 9, outstandingPullCount: 0 }
+            ];
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            expect(takePullBatch).toHaveBeenCalledWith([]);
+        });
+
+        it("ends a converged run with the event and the completion of its pushes", async () => {
+            const emit = vi.spyOn(events, "emit");
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            expect(emit.mock.calls.filter(([ type ]) => type === events.SYNC_CONVERGED))
+                .toHaveLength(1);
+            const completions = requestLog.filter(({ url }) => url.endsWith("/api/sync/converged"));
+            expect(completions).toHaveLength(1);
+            expect(JSON.parse(String(completions[0].body)))
+                .toEqual({
+                    instanceId: getInstanceId(),
+                    lastSyncedPush: Number(options.getOption("lastSyncedPush"))
+                });
+        });
+
+        it("logs once and still succeeds when the server refuses the completion", async () => {
+            config.converged = new Error("Request to POST /api/sync/converged failed, error: 404");
+            const info = vi.spyOn(getLog(), "info");
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            expect(info.mock.calls.filter(([ message ]) =>
+                String(message).includes("completion"))).toHaveLength(1);
+        });
+
+        it("neither ends a run that does not converge nor sends its completion", async () => {
+            const emit = vi.spyOn(events, "emit");
+            config.loginThrows = new Error("kaboom");
+
+            await expect(runSync()).resolves.toMatchObject({ success: false });
+
+            expect(emit.mock.calls.some(([ type ]) => type === events.SYNC_CONVERGED)).toBe(false);
+            expect(requestLog.some(({ url }) => url.includes("/api/sync/converged"))).toBe(false);
         });
     });
 

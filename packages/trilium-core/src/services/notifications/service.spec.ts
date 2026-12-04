@@ -59,12 +59,18 @@ const TABLES = [
 let service: NotificationService;
 let sent: WebSocketMessage[];
 let disabledCategories: string[];
+/** The clients that the transport counts. */
+let clients: number;
+/** How often the service told the forwarder of a release. */
+let releases: number;
 
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     clearNotifications();
     sent = [];
     disabledCategories = [];
+    clients = 1;
+    releases = 0;
     service = makeService();
 });
 
@@ -72,9 +78,12 @@ beforeEach(() => {
 function makeService(overrides: Partial<NotificationStore> = {}) {
     return new NotificationService({
         store: { ...store, ...overrides },
-        transport: { send: (message) => sent.push(message) },
+        transport: { send: (message) => sent.push(message), getClientCount: () => clients },
         settings: { isCategoryOff: (category) => disabledCategories.includes(category) },
-        getLastSyncedBatchTime
+        getLastSyncedBatchTime,
+        onReleased: () => {
+            releases++;
+        }
     });
 }
 
@@ -210,6 +219,15 @@ function storedRow(notificationId: string) {
     return getSql().getRowOrNull<{ isSensitive: number; content: string }>(
         "SELECT isSensitive, content FROM notifications WHERE notificationId = ?",
         [ notificationId ]);
+}
+
+/** The stored entity of a generation. */
+function entityOf({ notificationId }: { notificationId: string }) {
+    const notification = store.getNotification(notificationId);
+    if (!notification) {
+        throw new Error("Nothing is stored.");
+    }
+    return notification;
 }
 
 describe("create", () => {
@@ -716,6 +734,28 @@ describe("budgets", () => {
         expect(first && second && first.raisedAt <= second.raisedAt).toBe(true);
     });
 
+    it("refuses a built-in raise over its budget without queuing it, when asked to", () => {
+        const refuse: CreateOptions = { whenOverBudget: "refuse" };
+        for (let index = 0; index < 30; index++) {
+            create({ id: `trilium:spec:${index}` }, BUILT_IN);
+        }
+        expect(cls.init(() => service.create(
+            { id: "trilium:spec:refused", title: "Title" }, BUILT_IN, refuse)))
+            .toEqual({ outcome: "overBudget", notification: null });
+        expect(create({ id: "trilium:spec:queued" }, BUILT_IN).outcome).toBe("queued");
+
+        // A producer that is not built in is refused as before.
+        for (let index = 0; index < 30; index++) {
+            create({ id: `spec:script:${index}` }, SCRIPT);
+        }
+        expect(codeOf(() => cls.init(() => service.create(
+            { id: "spec:script:over", title: "Title" }, SCRIPT, refuse)))).toBe("budget");
+
+        vi.advanceTimersByTime(MINUTE);
+        expect(getById("trilium:spec:refused")).toBeNull();
+        expect(getById("trilium:spec:queued")).not.toBeNull();
+    });
+
     it("writes the queued raises in their order, each once its producer's budget allows", () => {
         const other: NotificationProducer = { kind: "built-in", name: "trilium:other" };
         for (let index = 0; index < 30; index++) {
@@ -789,6 +829,111 @@ describe("alerts", () => {
         expect(alerts()).toEqual([]);
         vi.advanceTimersByTime(6 * SECOND);
         expect(alerts()).toEqual([ row.notificationId ]);
+    });
+});
+
+describe("the gate of a producer", () => {
+    it("holds the alerts of its generations until a release within ten minutes", () => {
+        const held = new Set([ "trilium:spec:held", "trilium:spec:late" ]);
+        const told: string[] = [];
+        service.registerProducerGate("trilium:spec", {
+            isHeld: ({ id }) => held.has(id),
+            onAlerted: ({ notificationId }) => told.push(notificationId)
+        });
+        const first = createStored({ id: "trilium:spec:held", attentionLevel: "high" }, BUILT_IN);
+        const late = createStored({ id: "trilium:spec:late", attentionLevel: "high" }, BUILT_IN);
+        const free = createStored({ id: "trilium:spec:free", attentionLevel: "high" }, BUILT_IN);
+        const other = createStored({ id: "spec:other", attentionLevel: "high" });
+        vi.advanceTimersByTime(0);
+        expect(alerts()).toEqual([ free.notificationId, other.notificationId ]);
+        expect([ first, free, other ].map((view) => service.isHeld(entityOf(view))))
+            .toEqual([ true, false, false ]);
+
+        held.clear();
+        vi.advanceTimersByTime(9 * MINUTE);
+        service.releaseHeld([ first.notificationId ]);
+        expect(releases).toBe(1);
+        vi.advanceTimersByTime(0);
+        // An alerted generation is not alerted again, and one past ten minutes not at all.
+        service.releaseHeld([ first.notificationId ]);
+        vi.advanceTimersByTime(2 * MINUTE);
+        service.releaseHeld([ late.notificationId ]);
+        vi.advanceTimersByTime(0);
+        expect(alerts())
+            .toEqual([ free.notificationId, other.notificationId, first.notificationId ]);
+        expect(told).toEqual([ free.notificationId, first.notificationId ]);
+    });
+
+    it("alerts nothing that its producer announced, and tells it of alerts that clients got",
+        () => {
+            const told: string[] = [];
+            service.registerProducerGate("trilium:spec", {
+                isHeld: () => false,
+                isAnnounced: ({ id }) => id === "trilium:spec:announced",
+                onAlerted: ({ notificationId }) => told.push(notificationId)
+            });
+            createStored({ id: "trilium:spec:announced", attentionLevel: "high" }, BUILT_IN);
+            clients = 0;
+            const unseen = createStored(
+                { id: "trilium:spec:unseen", attentionLevel: "high" }, BUILT_IN);
+            vi.advanceTimersByTime(0);
+            clients = 1;
+            const seen = createStored(
+                { id: "trilium:spec:seen", attentionLevel: "high" }, BUILT_IN);
+            vi.advanceTimersByTime(0);
+
+            expect(alerts()).toEqual([ unseen.notificationId, seen.notificationId ]);
+            expect(told).toEqual([ seen.notificationId ]);
+        });
+
+    it("keeps its gate across a stop, and needs neither isAnnounced nor onAlerted", () => {
+        service.registerProducerGate("trilium:spec", { isHeld: ({ id }) => id.endsWith(":held") });
+        service.start();
+        service.stop();
+        const held = createStored({ id: "trilium:spec:held", attentionLevel: "high" }, BUILT_IN);
+        const free = createStored({ id: "trilium:spec:free", attentionLevel: "high" }, BUILT_IN);
+        vi.advanceTimersByTime(0);
+
+        expect(alerts()).toEqual([ free.notificationId ]);
+        expect(service.isHeld(entityOf(held))).toBe(true);
+    });
+
+    it("queues the alert of a release also without a forwarder to wake", () => {
+        const bare = new NotificationService({
+            store,
+            transport: { send: (message) => sent.push(message) },
+            settings: { isCategoryOff: () => false },
+            getLastSyncedBatchTime
+        });
+        let isHolding = true;
+        bare.registerProducerGate("trilium:spec", { isHeld: () => isHolding });
+        const { notification } = cls.init(() => bare.create(
+            { id: "trilium:spec:bare", title: "Title", attentionLevel: "high" }, BUILT_IN));
+        vi.advanceTimersByTime(0);
+        expect(alerts()).toEqual([]);
+
+        isHolding = false;
+        bare.releaseHeld([ notification?.notificationId ?? "" ]);
+        vi.advanceTimersByTime(0);
+        expect(alerts()).toEqual([ notification?.notificationId ]);
+        bare.stop();
+    });
+
+    it("logs a gate that fails as it is told of an alert, by its code", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        service.registerProducerGate("trilium:spec", {
+            isHeld: () => false,
+            onAlerted: () => {
+                throw new TypeError("Recognizable failure");
+            }
+        });
+        const notification = createStored(
+            { id: "trilium:spec:failing", attentionLevel: "high" }, BUILT_IN);
+        vi.advanceTimersByTime(0);
+
+        expect(alerts()).toEqual([ notification.notificationId ]);
+        expect(logError).toHaveBeenCalledWith("Notification task alert failed: internal.");
+        expect(JSON.stringify(logError.mock.calls)).not.toContain("Recognizable");
     });
 });
 

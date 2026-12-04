@@ -198,6 +198,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
     /**
      * Saves the row, and in the same transaction records a removal that switches reminders on.
+     * The reminder service gets the stored row and the new one.
      *
      * @throws for a label of the reminder service, unless `opts.writer` is {@link REMINDER_WRITE}.
      */
@@ -212,14 +213,19 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
         getSql().transactional(() => {
             super.save(opts);
+            const after = this.getPojo();
             reminderHooks.recordRemoval({
-                before, after: this.getPojo(), removedAt: this.getUtcDateChanged(), deleteId: null
+                before, after, removedAt: this.getUtcDateChanged(), deleteId: null
             });
+            reminderHooks.takeAttributeWrite(before, after);
         });
         return this;
     }
 
-    /** Deletes the row, and in its transaction records a removal that switches reminders on. */
+    /**
+     * Deletes the row, and in its transaction records a removal that switches reminders on. The
+     * reminder service gets the stored row.
+     */
     override markAsDeleted(deleteId: string | null = null) {
         // A record on a note that is being deleted would outlive the note.
         if (this.becca.notes[this.noteId]?.isBeingDeleted) {
@@ -233,6 +239,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
             reminderHooks.recordRemoval({
                 before, after: null, removedAt: this.getUtcDateChanged(), deleteId
             });
+            reminderHooks.takeAttributeWrite(before, null);
         });
     }
 

@@ -174,7 +174,7 @@ function getCarriedKind(attribute: ViewAttribute): ActivationKind | null {
             return "all";
         case null:
             if (attribute.type === "label" && attribute.name === RECORD_LABEL) {
-                const record = readRecord(attribute);
+                const record = readActivationRecord(attribute);
                 return record && record.kind !== "self" ? record.kind : null;
             }
             return null;
@@ -184,7 +184,12 @@ function getCarriedKind(attribute: ViewAttribute): ActivationKind | null {
 }
 
 /** A record counts only on the note that owns it, under the attribute ID computed for it. */
-function readRecord(attribute: ViewAttribute) {
+export function readActivationRecord(attribute: {
+    attributeId: string;
+    noteId: string;
+    value: string;
+    isInheritable: boolean;
+}): ActivationRecord | null {
     const record = parseActivationRecord(attribute.value);
     const attributeId = record
         && getActivationAttributeId(attribute.noteId, record.kind, attribute.isInheritable);

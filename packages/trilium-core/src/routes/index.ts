@@ -336,6 +336,8 @@ export function buildSharedApiRoutes({
         [checkSyncAuth], syncApiRoute.getBlobSizes, apiResultHandler);
     asyncRoute(PUT, "/api/sync/update", [checkSyncAuth], syncApiRoute.update, apiResultHandler);
     route(PST, "/api/sync/finished", [checkSyncAuth], syncApiRoute.syncFinished, apiResultHandler);
+    route(PST, "/api/sync/converged", [checkSyncAuth], syncApiRoute.syncConverged,
+        apiResultHandler);
     route(PST, "/api/sync/check-entity-changes",
         [checkSyncAuth], syncApiRoute.checkEntityChanges, apiResultHandler);
     route(PST, "/api/sync/queue-sector/:entityName/:sector",

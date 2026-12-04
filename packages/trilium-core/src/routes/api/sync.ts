@@ -8,6 +8,8 @@ import entityChangesService from "../../services/entity_changes.js";
 import { getLog } from "../../services/log.js";
 import { getNotificationForwarder } from "../../services/notifications/index.js";
 import optionService from "../../services/options.js";
+import reminderHooks from "../../services/reminders/hooks.js";
+import { getSyncWait } from "../../services/reminders/sync_wait.js";
 import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
 import syncService, { estimateEntityChangeRecordSize, MAX_PULL_RESPONSE_BYTES } from "../../services/sync.js";
@@ -210,10 +212,16 @@ function getChanged(req: Request) {
             + `${outstandingPullCount} outstanding) in ${Date.now() - startTime}ms`);
     }
 
+    const holdsVersion = req.query.reminderHoldsVersion;
+    const reminderHolds = reminderHooks.getHeldList(
+        typeof clientInstanceId === "string" ? clientInstanceId : undefined,
+        typeof holdsVersion === "string" ? holdsVersion : undefined);
+
     return {
         entityChanges: entityChangeRecords,
         lastEntityChangeId,
-        outstandingPullCount
+        outstandingPullCount,
+        ...(reminderHolds ? { reminderHolds } : {})
     };
 }
 
@@ -407,7 +415,7 @@ async function update(req: Request) {
     // The delivery record of the channels takes the batch before it is applied.
     const nowMs = Date.now();
     await getNotificationForwarder().takeSyncBatch(entities, nowMs, () => getSql().transactional(
-        () => syncUpdateService.updateEntities(entities, instanceId, nowMs)));
+        () => syncUpdateService.applyPushBatch(entities, instanceId, nowMs)));
 
     for (const uploadId of usedUploadIds) {
         delete uploadedBlobs[uploadId];
@@ -439,7 +447,8 @@ setInterval(cleanUpPartialRequests, 60 * 1000);
 
 /**
  * Confirms that a device without a sync server no longer syncs, so that the consistency checks fix
- * problems instead of waiting for a sync to finish.
+ * problems instead of waiting for a sync to finish, and the notes of a stopped pull no longer wait
+ * for a run that converges.
  */
 function confirmAlone() {
     if (syncOptions.isSyncSetup()) {
@@ -447,12 +456,27 @@ function confirmAlone() {
     }
 
     optionService.setOption("syncIncomplete", "false");
+    getSyncWait().releasePulls();
 }
 
 function syncFinished() {
     // after the first sync finishes, the application is ready to be used
     // this is meaningless but at the same time harmless (idempotent) for further syncs
     sqlInit.setDbAsInitialized();
+}
+
+/**
+ * Takes the completion that a client sends after the content check of a converged run: its pushes
+ * up to `lastSyncedPush` are complete, so the notes held for them stop waiting (plan 3.8).
+ */
+function syncConverged(req: Request) {
+    const { instanceId, lastSyncedPush } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof instanceId !== "string" || !instanceId
+        || !Number.isSafeInteger(lastSyncedPush) || (lastSyncedPush as number) < 0) {
+        throw new ValidationError("A completion must name the instance and its push position.");
+    }
+
+    getSql().transactional(() => reminderHooks.releasePush(instanceId, lastSyncedPush as number));
 }
 
 function queueSector(req: Request<{ entityName: string; sector: string }>) {
@@ -481,6 +505,7 @@ export default {
     getStats,
     confirmAlone,
     syncFinished,
+    syncConverged,
     queueSector,
     checkEntityChanges
 };

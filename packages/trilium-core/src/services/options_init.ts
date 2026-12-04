@@ -420,6 +420,16 @@ const defaultOptions: DefaultOption[] = [
     { name: "reminderTimeZone", value: "", isSynced: true },
     { name: "reminderAllDayTime", value: "09:00", isSynced: true },
     { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
+    { name: "reminderHeldSince", value: "{}", isSynced: false },
+    // Nothing tells which notes a sync left incomplete before this version, so every note waits.
+    {
+        name: "reminderPullHolds",
+        value: (options) =>
+            options.syncIncomplete === "true" && syncOptions.isSyncSetup() ? "*" : "",
+        isSynced: false
+    },
+    { name: "reminderServerHolds", value: "", isSynced: false },
+    { name: "reminderPushHolds", value: "", isSynced: false },
 
     // AI / LLM
     // Was previously the "llm" experimental feature; inherit the value from there for existing users.
@@ -467,7 +477,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "textNoteStickyTableHeadersEnabled", "textNoteVimModeEnabled", "textNoteVimModeNoticeShown",
     "layoutOrientation", "noteTitleStyle", "backgroundEffects", "mcpEnabled",
     "notificationsSilent", "handwritingFingerDrawing", "handwritingPressureSensitivity",
-    "handwritingEraserMode", "handwritingInkSettings"
+    "handwritingEraserMode", "handwritingInkSettings", "reminderHeldSince", "reminderPullHolds",
+    "reminderServerHolds", "reminderPushHolds"
 ] as const satisfies readonly OptionNames[];
 
 /**

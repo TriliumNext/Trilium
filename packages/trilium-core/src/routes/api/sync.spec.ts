@@ -1,10 +1,12 @@
-import type { EntityChange, EntityChangeRecord } from "@triliumnext/commons";
+import type { EntityChange, EntityChangeRecord, EntityRow } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import consistencyChecksService from "../../services/consistency_checks";
 import entityChangesService from "../../services/entity_changes";
 import { getLog } from "../../services/log";
 import optionService from "../../services/options";
+import reminderHooks, { type ReminderHolds } from "../../services/reminders/hooks";
+import { getSyncWait } from "../../services/reminders/sync_wait";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
 import syncService from "../../services/sync";
@@ -12,6 +14,7 @@ import syncOptions from "../../services/sync_options";
 import syncUpdateService from "../../services/sync_update";
 import { encodeBase64 } from "../../services/utils/binary";
 import ws from "../../services/ws";
+import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
 import { cleanUpPartialRequests } from "./sync";
 
@@ -781,15 +784,111 @@ describe("Sync API (core)", () => {
         });
     });
 
+    describe("the wait of reminders", () => {
+        const HOUR = 60 * 60 * 1000;
+
+        it("holds a pushed note for the other clients until its pusher completes", async () => {
+            const { noteId } = await createTextNote(api, { title: "held by a push" });
+            const after = getSql().getValue<number>(
+                "SELECT COALESCE(MAX(id), 0) FROM entity_changes");
+
+            const push = await api.put("/api/sync/update", {
+                headers: { pageCount: "1", pageIndex: "0" },
+                body: { entities: [ labelRecord(noteId, 42) ], instanceId: "pushingInst" }
+            });
+            expect(push.status).toBe(204);
+
+            const forOther = await changedFor("otherInst", after);
+            expect(forOther.notes).toEqual([ [ noteId, expect.any(Number) ] ]);
+            const [ [ , leftMs ] ] = forOther.notes ?? [ [ "", 0 ] ];
+            expect(leftMs).toBeGreaterThan(HOUR - 60 * 1000);
+            expect(leftMs).toBeLessThanOrEqual(HOUR);
+            expect((await changedFor("pushingInst", after)).notes).toEqual([]);
+            expect(heldNotes(await changedFor(undefined, after))).toEqual([ noteId ]);
+            expect(await changedFor("otherInst", after, forOther.version))
+                .toEqual({ version: forOther.version });
+
+            // Case 27: the request inside the loop of a run releases nothing.
+            expect((await api.post("/api/sync/finished")).status).toBe(204);
+            expect(heldNotes(await changedFor("otherInst", after))).toEqual([ noteId ]);
+
+            expect((await api.post("/api/sync/converged",
+                { body: { instanceId: "pushingInst", lastSyncedPush: 41 } })).status).toBe(204);
+            expect(heldNotes(await changedFor("otherInst", after))).toEqual([ noteId ]);
+            expect((await api.post("/api/sync/converged",
+                { body: { instanceId: "pushingInst", lastSyncedPush: 42 } })).status).toBe(204);
+            const released = await changedFor("otherInst", after, forOther.version);
+            expect(released.notes).toEqual([]);
+            expect(released.version).not.toBe(forOther.version);
+        });
+
+        it("answers no list from an instance without the reminder code", async () => {
+            vi.spyOn(reminderHooks, "getHeldList").mockReturnValue(undefined);
+
+            const res = await api.get<{ reminderHolds?: unknown }>("/api/sync/changed",
+                { query: { instanceId: "otherInst", lastEntityChangeId: "0" } });
+            expect(res.status).toBe(200);
+            expect(res.body).not.toHaveProperty("reminderHolds");
+        });
+
+        it("refuses a completion that names no instance or no position", async () => {
+            const releasePush = vi.spyOn(reminderHooks, "releasePush");
+            for (const body of [ {}, { instanceId: "", lastSyncedPush: 1 },
+                { instanceId: "a", lastSyncedPush: "1" }, { instanceId: "a", lastSyncedPush: 1.5 },
+                { instanceId: "a", lastSyncedPush: -1 } ]) {
+                expect((await api.post("/api/sync/converged", { body })).status,
+                    JSON.stringify(body)).toBe(400);
+            }
+            expect((await api.post("/api/sync/converged")).status).toBe(400);
+            expect(releasePush).not.toHaveBeenCalled();
+        });
+
+        async function changedFor(instanceId: string | undefined, after: number, version?: string) {
+            const res = await api.get<{ reminderHolds: ReminderHolds }>("/api/sync/changed", {
+                query: {
+                    lastEntityChangeId: String(after),
+                    ...(instanceId ? { instanceId } : {}),
+                    ...(version ? { reminderHoldsVersion: version } : {})
+                }
+            });
+            expect(res.status).toBe(200);
+            return res.body.reminderHolds;
+        }
+
+        function heldNotes(holds: ReminderHolds) {
+            return holds.notes?.map(([ noteId ]) => noteId);
+        }
+
+        function labelRecord(noteId: string, id: number): EntityChangeRecord {
+            const utcDate = "2099-01-01 00:00:00.000Z";
+            return {
+                entityChange: {
+                    id, entityName: "attributes", entityId: "routeHeldLb1", hash: "pushed",
+                    isErased: false, isSynced: true, utcDateChanged: utcDate,
+                    changeId: "routeHeldCh1", instanceId: "pushingInst", componentId: "spec"
+                },
+                entity: {
+                    attributeId: "routeHeldLb1", noteId, type: "label", name: "startDate",
+                    value: "2026-12-16", position: 0, isInheritable: 0, isDeleted: 0,
+                    utcDateModified: utcDate
+                } as unknown as EntityRow
+            };
+        }
+    });
+
     it("marks a device with no sync server as not syncing, refusing if one is set", async () => {
         const setOption = vi.spyOn(optionService, "setOption").mockImplementation(() => {});
+        const release = vi.spyOn(getSyncWait(), "releasePulls").mockImplementation(() => {});
         vi.spyOn(syncOptions, "isSyncSetup").mockReturnValueOnce(true).mockReturnValueOnce(false);
 
         expect((await api.post("/api/sync/confirm-alone")).status).toBe(400);
         expect(setOption).not.toHaveBeenCalled();
+        expect(release).not.toHaveBeenCalled();
 
         expect((await api.post("/api/sync/confirm-alone")).status).toBe(204);
         expect(setOption).toHaveBeenCalledWith("syncIncomplete", "false");
+        // Without a sync server no run converges, so the notes of a stopped pull wait no more.
+        expect(release).toHaveBeenCalledTimes(1);
     });
 
     it("syncFinished marks the database as initialized", async () => {

@@ -23,6 +23,7 @@ import { formatUtcDateTime, getMarkId, getNotificationId } from "./notifications
 import * as notificationStore from "./notifications/store.js";
 import optionService from "./options.js";
 import { getDefaultOptionSyncedFlag, isDeviceOption } from "./options_init.js";
+import reminderHooks from "./reminders/hooks.js";
 import { getStateAttributeId } from "./reminders/identity.js";
 import { parseReminderState, writeState } from "./reminders/state.js";
 import { getSql } from "./sql/index.js";
@@ -933,6 +934,90 @@ describe("sync_update of the labels of reminders", () => {
 
     function utcDate(ms: number) {
         return new Date(ms).toISOString().replace("T", " ");
+    }
+});
+
+describe("sync_update of the changes that make notes wait", () => {
+    const installed = { ...reminderHooks };
+
+    afterEach(() => {
+        Object.assign(reminderHooks, installed);
+        vi.restoreAllMocks();
+    });
+
+    it("hands a pull's hook both rows of each change of an attribute or a branch", () => {
+        const takePullBatch = vi.fn();
+        reminderHooks.takePullBatch = takePullBatch;
+        const noteId = createNote("rows");
+        const { label, erased } = cls.init(() => ({
+            label: becca.getNoteOrThrow(noteId).addLabel("reminder:description", "old"),
+            erased: becca.getNoteOrThrow(noteId).addLabel("startDate", "2026-12-16")
+        }));
+        const before = attributeRow(label.attributeId);
+        const erasedBefore = attributeRow(erased.attributeId);
+        const branch = { branchId: "suWaitBranch1", noteId, parentNoteId: "root",
+            notePosition: 5, prefix: null, isExpanded: 0, isDeleted: 0,
+            utcDateModified: FUTURE } as unknown as EntityRow;
+
+        cls.init(() => getSql().transactional(() => syncUpdateService.applyPullBatch([
+            attributeRecord({ ...before, name: "renamedInPlace" }),
+            { entityChange: buildEC({ entityName: "attributes", entityId: erased.attributeId,
+                isErased: true, changeId: "erasedRow1" }) },
+            { entityChange: buildEC({ entityName: "branches", entityId: "suWaitBranch1",
+                changeId: "branchRow1" }), entity: branch },
+            attributeRecord({ ...before, value: "refused" }, PAST),
+            { entityChange: buildEC({ entityId: noteId, hash: "note" }),
+                entity: rowWith(noteId, { title: "not counted" }) }
+        ], "remoteInst")));
+
+        expect(takePullBatch).toHaveBeenCalledOnce();
+        expect(takePullBatch.mock.calls[0][0]).toEqual([
+            { entityName: "attributes", before, after: { ...before, name: "renamedInPlace" } },
+            { entityName: "attributes", before: erasedBefore, after: null },
+            { entityName: "branches", before: null, after: branch }
+        ]);
+    });
+
+    it("hands a push's hook the pusher and the highest change ID of its records", () => {
+        const takePushBatch = vi.fn();
+        reminderHooks.takePushBatch = takePushBatch;
+        const noteId = createNote("push");
+
+        cls.init(() => getSql().transactional(() => syncUpdateService.applyPushBatch([
+            { entityChange: { ...buildEC({ entityId: noteId, hash: "a" }), id: 17 },
+                entity: rowWith(noteId, { title: "pushed" }) },
+            { entityChange: { ...buildEC({ entityId: noteId, hash: "b" }), id: 9 },
+                entity: rowWith(noteId, { title: "pushed again" }) }
+        ], "pusherInst")));
+
+        expect(takePushBatch).toHaveBeenCalledWith("pusherInst", 17, []);
+    });
+
+    it("fails the batch and keeps none of its rows when the hold cannot be written", () => {
+        reminderHooks.takePushBatch = () => {
+            throw new Error("The hold cannot be written.");
+        };
+        const noteId = createNote("unheld");
+
+        expect(() => cls.init(() => getSql().transactional(() => syncUpdateService.applyPushBatch(
+            [ { entityChange: buildEC({ entityId: noteId, hash: "held" }),
+                entity: rowWith(noteId, { title: "never stored" }) } ], "pusherInst"))))
+            .toThrow("The hold cannot be written.");
+        expect(getSql().getValue("SELECT title FROM notes WHERE noteId = ?", [ noteId ]))
+            .not.toBe("never stored");
+    });
+
+    function attributeRow(attributeId: string) {
+        return getSql().getRow<Record<string, unknown>>(
+            "SELECT * FROM attributes WHERE attributeId = ?", [ attributeId ]);
+    }
+
+    function attributeRecord(row: Record<string, unknown>, utcDateChanged = FUTURE) {
+        return {
+            entityChange: buildEC({ entityName: "attributes", entityId: String(row.attributeId),
+                utcDateChanged, changeId: `${String(row.attributeId)}${utcDateChanged}` }),
+            entity: row as unknown as EntityRow
+        };
     }
 });
 
