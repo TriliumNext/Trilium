@@ -29,6 +29,18 @@ describe("Samsung Notes page format", () => {
         expect(page.strokes).toHaveLength(1);
         expect(page.skipped).toEqual({ strokes: 4 });
     });
+
+    it("finds the layers after the page properties when the header points at a trailer instead", () => {
+        // The background color (bit 5), the template type (9), a canvas cache of one record (10) and bit 11.
+        const properties = new Writer().u32(0xff6491af).u32(7)
+            .u32(1).u16(49).bytes(new Array(49).fill(1)).u32(0).done();
+        const objects: [number, Uint8Array][] = [ [ 1, rawStroke(8, [ [ 1, 2, 0.5 ], [ 3, 4, 0.5 ] ]) ] ];
+
+        for (const trailer of [ false, true ]) {
+            const page = parsePageFile(buildPage(objects, { mask: [ 0x20, 0x0e ], data: properties }, trailer));
+            expect([ page.backgroundColor, page.templateType, page.strokes.length ]).toEqual([ 0xff6491af, 7, 1 ]);
+        }
+    });
 });
 
 /**
@@ -69,16 +81,27 @@ function frame(kind: number, properties: number[], fields: number[], fixed: Uint
         .bytes(fixed).bytes(flexible).done();
 }
 
-/** A page 1000 × 1000 with one layer holding `objects`, each a type and its payload. */
-function buildPage(objects: [number, Uint8Array][]): Uint8Array {
-    const header = new Writer().u32(0).u32(0).u8(0).u8(0).u32(0).u32(1000).u32(1000).u32(0).u32(0).u16(0);
+/**
+ * A page 1000 × 1000 with one layer holding `objects`, each a type and its payload, after the page
+ * `properties` if given. With `trailer` set, a 60-byte trailer ends the page and the header's first
+ * field points at it instead of at the layers.
+ */
+function buildPage(objects: [number, Uint8Array][], properties?: { mask: number[]; data: Uint8Array }, trailer = false): Uint8Array {
+    const mask = properties?.mask ?? [];
+    const header = new Writer().u32(0).u32(0).u8(0).u8(mask.length).bytes(mask)
+        .u32(0).u32(1000).u32(1000).u32(0).u32(0).u16(0).done();
+    const propertyData = properties?.data ?? new Uint8Array();
     const layers = new Writer().u16(1).u16(0).u32(4).u32(objects.length);
     for (const [ type, payload ] of objects) {
         layers.u8(type).u16(0).u32(payload.length + 32).bytes(payload).bytes(new Array(32).fill(0));
     }
     layers.bytes(new Array(32).fill(0));
-    const page = new Uint8Array([ ...header.done(), ...layers.done() ]);
-    new DataView(page.buffer).setUint32(0, header.done().length, true);
+    const layerData = layers.done();
+    const page = new Uint8Array([ ...header, ...propertyData, ...layerData, ...(trailer ? new Array(60).fill(0xff) : []) ]);
+    const layerOffset = header.length + propertyData.length;
+    const view = new DataView(page.buffer);
+    view.setUint32(0, trailer ? layerOffset + layerData.length : layerOffset, true);
+    view.setUint32(4, properties ? header.length : 0, true);
     return page;
 }
 

@@ -275,14 +275,29 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
     header.skip(header.u16() * 2); // page ID
     // The modification time and the format version follow in files that have them.
     const formatVersion = header.position + 12 <= headerEnd ? (header.skip(8), header.u32()) : undefined;
-    const { backgroundColor, templateType, pdfPages, memos } = propertyOffset
-        ? readPageProperties(new Reader(data.subarray(propertyOffset, layerOffset)), properties, formatVersion)
-        : { backgroundColor: undefined, templateType: undefined, pdfPages: [], memos: [] };
+    const { backgroundColor, templateType, pdfPages, memos, end } = propertyOffset
+        ? readPageProperties(new Reader(data.subarray(propertyOffset)), properties, formatVersion)
+        : { backgroundColor: undefined, templateType: undefined, pdfPages: [], memos: [], end: undefined };
 
-    const reader = new Reader(data, layerOffset);
+    const page: SamsungPage = { width, height, backgroundColor, templateType, pdfPages, memos, textBoxes: [], strokes: [], skipped: {} };
+    // Some pages end with a 60-byte trailer that the header points at instead of the layers, which
+    // then follow the page properties.
+    const propertiesEnd = end === undefined ? undefined : propertyOffset + end;
+    try {
+        readLayers(new Reader(data, layerOffset), page);
+    } catch (error) {
+        if (propertiesEnd === undefined || propertiesEnd === layerOffset) {
+            throw error;
+        }
+        Object.assign(page, { textBoxes: [], strokes: [], skipped: {} });
+        readLayers(new Reader(data, propertiesEnd), page);
+    }
+    return page;
+}
+
+function readLayers(reader: Reader, page: SamsungPage) {
     const layerCount = reader.u16();
     reader.u16(); // current layer
-    const page: SamsungPage = { width, height, backgroundColor, templateType, pdfPages, memos, textBoxes: [], strokes: [], skipped: {} };
     for (let layer = 0; layer < layerCount; layer++) {
         reader.skip(reader.u32() - 4); // layer header, whose size counts its own size field
         const objectCount = reader.u32();
@@ -291,25 +306,22 @@ export function parsePageFile(data: Uint8Array): SamsungPage {
         }
         reader.skip(INTEGRITY_HASH_SIZE);
     }
-    return page;
 }
 
 /**
  * Reads the page properties, which follow the header in the order of the bits set in its field
  * mask: the content bounds (bit 0), tags (1), a template URI (2), a background image and its mode
  * (3, 4), the background color (5), the background's width and rotation (6, 7), the pages of PDF
- * files drawn on the page (8), then the template type (9). Each PDF page is its media ID, its page
- * index and its rectangle, whose edges are integers since format version 2034 and the bits of floats
- * before.
+ * files drawn on the page (8), the template type (9), the cached pictures of the page (10), two
+ * fields of 4 bytes (11, 12), then the custom objects such as sticky memos (18). Each PDF page is its
+ * media ID, its page index and its rectangle, whose edges are integers since format version 2034
+ * and the bits of floats before. `end` is where the properties end, unless a field of unknown size
+ * (bits 13 to 17, or from 19) is set.
  */
 function readPageProperties(reader: Reader, fields: Mask, formatVersion: number | undefined) {
-    const properties: { backgroundColor?: number; templateType?: number; pdfPages: PdfPage[]; memos: StickyMemo[] } = {
-        pdfPages: [],
-        memos: []
-    };
-    if (!fields.has(5) && !fields.has(8) && !fields.has(9) && !fields.has(18)) {
-        return properties;
-    }
+    const properties: {
+        backgroundColor?: number; templateType?: number; pdfPages: PdfPage[]; memos: StickyMemo[]; end?: number;
+    } = { pdfPages: [], memos: [] };
     if (fields.has(0)) {
         reader.skip(4 * 8);
     }
@@ -353,10 +365,21 @@ function readPageProperties(reader: Reader, fields: Mask, formatVersion: number 
     if (fields.has(9)) {
         properties.templateType = reader.u32();
     }
-    // The memos follow bits 10 to 17, whose sizes are not known; a page that has one of them keeps
-    // its memos unread.
-    const knownBefore = [ 10, 11, 12, 13, 14, 15, 16, 17 ].every((bit) => !fields.has(bit));
-    if (fields.has(18) && knownBefore) {
+    if (fields.has(10)) {
+        const count = reader.u32();
+        reader.skip(count * reader.u16());
+    }
+    if (fields.has(11)) {
+        reader.u32();
+    }
+    if (fields.has(12)) {
+        reader.u32();
+    }
+    // A page that has one of bits 13 to 17, whose sizes are not known, keeps its memos unread.
+    if ([ 13, 14, 15, 16, 17 ].some((bit) => fields.has(bit))) {
+        return properties;
+    }
+    if (fields.has(18)) {
         const count = reader.u32();
         for (let i = 0; i < count; i++) {
             reader.u32();
@@ -365,6 +388,9 @@ function readPageProperties(reader: Reader, fields: Mask, formatVersion: number 
                 properties.memos.push(memo);
             }
         }
+    }
+    if (!fields.hasAbove(18)) {
+        properties.end = reader.position;
     }
     return properties;
 }
@@ -858,6 +884,14 @@ class Mask {
 
     isEmpty(): boolean {
         return this.data.every((byte) => byte === 0);
+    }
+
+    /** Whether a bit above `bit` is set. */
+    hasAbove(bit: number): boolean {
+        for (let other = bit + 1; other < this.data.length * 8; other++) {
+            if (this.has(other)) return true;
+        }
+        return false;
     }
 }
 
