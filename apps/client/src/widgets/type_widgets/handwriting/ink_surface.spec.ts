@@ -540,6 +540,15 @@ describe("ink surface input", () => {
         pointer("pointerup", "touch", 7, 300);
         pointer("pointerup", "touch", 8, 320);
         expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(2);
+
+        // With the gesture turned off, the same short tap undoes nothing.
+        surface.twoFingerUndo = false;
+        wait(500);
+        pointer("pointerdown", "touch", 10, 300);
+        pointer("pointerdown", "touch", 11, 320);
+        pointer("pointerup", "touch", 10, 300);
+        pointer("pointerup", "touch", 11, 320);
+        expect(parseInkDocument(surface.serialize()).strokes).toHaveLength(2);
     });
 
     it("straightens a line when the pen rests at its end, and moves its end with the pen", () => {

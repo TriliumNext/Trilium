@@ -101,6 +101,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
+    const [ twoFingerUndo, setTwoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
@@ -240,8 +241,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         surface.sensitivity = sensitivity;
         surface.eraserMode = eraserMode;
         surface.fingerDrawing = fingerDrawing;
+        surface.twoFingerUndo = twoFingerUndo;
         surface.spacePanning = spaceHeld;
-    }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, spaceHeld ]);
+    }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, twoFingerUndo, spaceHeld ]);
 
     // The selection is as tall as its text boxes, which are laid out once rendered.
     useLayoutEffect(() => surfaceRef.current?.refreshSelection(), [ textBoxes ]);
@@ -537,6 +539,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onSensitivityChange={setSensitivity}
                     fingerDrawing={fingerDrawing}
                     onFingerDrawingChange={setFingerDrawing}
+                    twoFingerUndo={twoFingerUndo}
+                    onTwoFingerUndoChange={setTwoFingerUndo}
                     hand={hand}
                     onHandChange={setHand}
                     showsTechnicalInfo={showsTechnicalInfo}

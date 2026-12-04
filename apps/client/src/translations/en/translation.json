@@ -4410,6 +4410,7 @@
     "eraser_stroke": "Erase whole strokes",
     "eraser_partial": "Erase parts of strokes",
     "finger_drawing": "Finger drawing",
+    "two_finger_undo": "Two-finger tap to undo",
     "pressure_sensitivity": "Pressure sensitivity",
     "pressure_off": "Off",
     "pressure_low": "Low",

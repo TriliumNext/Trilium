@@ -66,6 +66,8 @@ interface HandwritingToolbarProps {
     onSensitivityChange(sensitivity: number): void;
     fingerDrawing: boolean;
     onFingerDrawingChange(fingerDrawing: boolean): void;
+    twoFingerUndo: boolean;
+    onTwoFingerUndoChange(twoFingerUndo: boolean): void;
     hand: WritingHand;
     onHandChange(hand: WritingHand): void;
     showsTechnicalInfo: boolean;
@@ -78,7 +80,7 @@ interface HandwritingToolbarProps {
 /** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, hand, onHandChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
+    onFingerDrawingChange, twoFingerUndo, onTwoFingerUndoChange, hand, onHandChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
     onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
@@ -163,12 +165,20 @@ export default function HandwritingToolbar({
                     </FormDropdownSubmenu>
                     <LeftHandedToggle hand={hand} onChange={onHandChange} />
                     {HAS_TOUCH && (
-                        <FormListToggleableItem
-                            icon="bx bxs-hand-up"
-                            title={t("handwriting.finger_drawing")}
-                            currentValue={fingerDrawing}
-                            onChange={onFingerDrawingChange}
-                        />
+                        <>
+                            <FormListToggleableItem
+                                icon="bx bxs-hand-up"
+                                title={t("handwriting.finger_drawing")}
+                                currentValue={fingerDrawing}
+                                onChange={onFingerDrawingChange}
+                            />
+                            <FormListToggleableItem
+                                icon="bx bx-undo"
+                                title={t("handwriting.two_finger_undo")}
+                                currentValue={twoFingerUndo}
+                                onChange={onTwoFingerUndoChange}
+                            />
+                        </>
                     )}
                     <FormDropdownDivider />
                     <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={onTechnicalInfoChange} />

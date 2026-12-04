@@ -145,6 +145,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "textNoteHtmlSupportEnabled",
     "textNoteVimModeEnabled",
     "handwritingFingerDrawing",
+    "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity",
     "handwritingEraserMode",
     "handwritingHand",

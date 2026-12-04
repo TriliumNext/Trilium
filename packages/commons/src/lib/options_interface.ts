@@ -346,6 +346,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     textNoteVimModeEnabled: boolean;
     /** Whether one finger draws in handwriting notes, on this device. Otherwise fingers pan and zoom. */
     handwritingFingerDrawing: boolean;
+    /** Whether a short tap with two fingers undoes in handwriting notes, on this device. */
+    handwritingTwoFingerUndo: boolean;
     /**
      * How much the pressure of a pen changes the width of the strokes drawn in handwriting notes on
      * this device, from 0 (not at all) to 100.

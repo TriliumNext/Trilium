@@ -200,6 +200,8 @@ export default class InkSurface {
     eraserMode: EraserMode = "stroke";
     /** Whether one finger draws. Otherwise fingers only pan and zoom, and only a pen or a mouse draws. */
     fingerDrawing = false;
+    /** Whether a short tap with two fingers undoes. */
+    twoFingerUndo = true;
     /** Whether a pen or a mouse pans instead of drawing, as while the space bar is held. */
     spacePanning = false;
 
@@ -1251,7 +1253,7 @@ export default class InkSurface {
             const isTap = performance.now() - this.twoFingerTapStart < TWO_FINGER_TAP_TIME
                 && e.type !== "pointercancel";
             this.twoFingerTapStart = undefined;
-            if (isTap && !this.readOnly) this.undo();
+            if (isTap && this.twoFingerUndo && !this.readOnly) this.undo();
         }
 
         if (this.mode === "pinch") {

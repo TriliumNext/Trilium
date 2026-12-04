@@ -342,6 +342,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteHtmlSupportEnabled", value: "false", isSynced: true },
     { name: "textNoteVimModeEnabled", value: "false", isSynced: false },
     { name: "handwritingFingerDrawing", value: "false", isSynced: false },
+    { name: "handwritingTwoFingerUndo", value: "true", isSynced: false },
     { name: "handwritingPressureSensitivity", value: "60", isSynced: false },
     { name: "handwritingEraserMode", value: "stroke", isSynced: false },
     { name: "handwritingHand", value: "right", isSynced: true },
