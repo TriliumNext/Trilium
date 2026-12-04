@@ -771,6 +771,26 @@ describe("processNoteContent", () => {
         expect(file?.getOwnedLabelValue("originalFileName")).toBe("Off.rnote");
     });
 
+    it("imports the Samsung Notes files of a zip as notes in its folders, and keeps a broken one as a file", async () => {
+        const sdocx = (name: string) => fs.readFileSync(`${scriptDir}/samples/Samsung Notes ${name}.sdocx`);
+        const zipBuffer = await createZipBuffer({
+            "Formatting test_261203_230809.sdocx": sdocx("formatting"),
+            "Work/Drawings/Handwriting test_261203_230834.sdocx": sdocx("handwriting"),
+            "Work/Broken.sdocx": Buffer.from("not a Samsung Notes file")
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-sdocx", { shrinkImages: false });
+        const text = rootNote.getChildNotes().find((n) => n.title === "Formatting test");
+        expect(text).toMatchObject({ type: "text", utcDateCreated: "2026-12-03 21:08:09.669Z" });
+        expect(String(text?.getContent())).toContain("todo-list");
+        expect(rootNote.getChildNotes().filter((n) => n.title === "Work")).toHaveLength(1);
+        const work = rootNote.getChildNotes().find((n) => n.title === "Work");
+        const drawings = work?.getChildNotes().find((n) => n.title === "Drawings");
+        expect(drawings?.getChildNotes().find((n) => n.title === "Handwriting test"))
+            .toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(work?.getChildNotes().find((n) => n.title === "Broken.sdocx")).toMatchObject({ type: "file" });
+    });
+
     it("imports a Xournal++ entry as a handwriting note with its images", async () => {
         // One transparent pixel, shown 30 by 15 points at the top left of the page.
         const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=";

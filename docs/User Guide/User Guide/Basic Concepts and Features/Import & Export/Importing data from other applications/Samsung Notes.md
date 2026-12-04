@@ -23,6 +23,8 @@ Then in Trilium:
 
 A `.sdocx` file can also be imported like any other file, through _Files & other formats_ or by dragging it onto the <a class="reference-link" href="../../UI%20Elements/Note%20Tree.md">Note Tree</a>.
 
+Many `.sdocx` files can also come in a `.zip` (such as the one Google Drive downloads when several files are selected): import the `.zip` through _Files & other formats_ or drag it onto the note tree, with _Read contents of `.zip`, `.enex` and `.opml` archives_ turned on. Each `.sdocx` file becomes a note, and the folders of the `.zip` become notes containing them.
+
 ## Supported features
 
 *   Note titles. An untitled note is named after its file.
