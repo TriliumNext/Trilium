@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
     adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
-    getTextBoxWidth, HANDWRITING_BASE_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
-    polygonToPoints, reflectLightness, ROTATED_OBJECT_VERSION, serializeImportedHandwriting, TEXT_BOX_PADDING
+    getTextBoxCorner, getTextBoxWidth, HANDWRITING_BASE_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH,
+    pathToPoints, polygonToPoints, readImportedTransform, reflectLightness, ROTATED_OBJECT_VERSION,
+    serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
 describe("serializeImportedHandwriting", () => {
@@ -149,9 +150,33 @@ describe("text boxes", () => {
         expect(getTextBoxWidth(0)).toBe(MIN_TEXT_BOX_WIDTH);
     });
 
+    it("sets the corner of a turned text box the padding before its text, along its sides", () => {
+        expect(getTextBoxCorner(100, 50, 0)).toEqual({ x: 100 - TEXT_BOX_PADDING.x, y: 50 - TEXT_BOX_PADDING.y });
+        const turned = getTextBoxCorner(100, 50, 90);
+        expect(turned.x).toBeCloseTo(100 + TEXT_BOX_PADDING.y);
+        expect(turned.y).toBeCloseTo(50 - TEXT_BOX_PADDING.x);
+    });
+
     it("colors the HTML of a text box so that it adapts to the theme", () => {
         expect(colorSpan("#123456", "<b>a</b>"))
             .toBe(`<span style="color:#123456;--tn-color:#123456;"><b>a</b></span>`);
+    });
+});
+
+describe("readImportedTransform", () => {
+    it("reads the turn and the stretches of a matrix, the stretch across smaller under shear", () => {
+        const turned = readImportedTransform(0, 2, -2, 0);
+        expect(turned.rotation).toBeCloseTo(90);
+        expect(turned).toMatchObject({ scaleX: 2, scaleY: 2, scaleAcross: 2 });
+
+        // Sheared: the second column leans, so the height across the first axis is less than its length.
+        const sheared = readImportedTransform(1, 0, 1, 1);
+        expect(sheared).toMatchObject({ rotation: 0, scaleX: 1, scaleAcross: 1 });
+        expect(sheared.scaleY).toBeCloseTo(Math.SQRT2);
+
+        // A turn too small to show, and a first axis of no length, read as none.
+        expect(readImportedTransform(1, 0.00001, 0, 1).rotation).toBe(0);
+        expect(readImportedTransform(0, 0, 0, 1)).toMatchObject({ rotation: 0, scaleX: 0, scaleAcross: 0 });
     });
 });
 

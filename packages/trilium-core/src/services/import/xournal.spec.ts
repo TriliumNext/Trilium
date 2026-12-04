@@ -25,14 +25,18 @@ function png(width: number, height: number) {
     return [ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, ...strToU8("IHDR"), ...uint32(width), ...uint32(height), 8, 6, 0, 0, 0 ];
 }
 
-/** The start of a JPEG of `width` by `height` pixels, with an EXIF `orientation`, in big-endian TIFF. */
-function jpeg(width: number, height: number, orientation: number) {
-    const tiff = [ ...strToU8("MM"), 0, 42, ...uint32(8), 0, 1, 0x01, 0x12, 0, 3, ...uint32(1), 0, orientation, 0, 0, ...uint32(0) ];
+/**
+ * The start of a JPEG of `width` by `height` pixels, with an EXIF `orientation`, in big-endian
+ * TIFF: under the tag of the orientation, or of another `tag`, and without its frame header for
+ * `hasFrame` false.
+ */
+function jpeg(width: number, height: number, orientation: number, { tag = 0x0112, hasFrame = true } = {}) {
+    const tiff = [ ...strToU8("MM"), 0, 42, ...uint32(8), 0, 1, ...uint16(tag), 0, 3, ...uint32(1), 0, orientation, 0, 0, ...uint32(0) ];
     const exif = [ ...strToU8("Exif"), 0, 0, ...tiff ];
     const frame = [ 8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3 ];
     return [
         0xff, 0xd8, 0xff, 0xe1, ...uint16(exif.length + 2), ...exif,
-        0xff, 0xc0, ...uint16(frame.length + 2), ...frame
+        ...(hasFrame ? [ 0xff, 0xc0, ...uint16(frame.length + 2), ...frame ] : [])
     ];
 }
 
@@ -195,12 +199,17 @@ describe("convertXournal", () => {
             + `<text font="Sans" size="12" matrix="0 2 -2 0 100 50" color="#000000ff">Up</text>`
             + `<image matrix="0 15 -15">${base64(png(4, 2))}</image>`
             + `<image ${turn}>${PNG}</image>`
+            // EXIF without an orientation leaves the picture as stored; a JPEG without its frame has no size.
+            + `<image ${turn}>${base64(jpeg(4, 2, 6, { tag: 0x0110 }))}</image>`
+            + `<image ${turn}>${base64(jpeg(4, 2, 1, { hasFrame: false }))}</image>`
             + `</layer></page>`));
 
         // The picture of 4 by 2 pixels covers 60 by 30 points around (135, 105): 80 by 40 units
         // around (177, 140) on a sheet 3 units left of the page.
         const turned = { url: "api/attachments/a0/image/image.png", x: 137, y: 120, w: 80, h: 40, r: 90 };
-        expect(converted.placed).toEqual([ turned, { ...turned, url: "api/attachments/a1/image/image.png" } ]);
+        expect(converted.placed).toEqual([
+            turned, { ...turned, url: "api/attachments/a1/image/image.png" }, { ...turned, url: "api/attachments/a2/image/image.png" }
+        ]);
         // The text starts at (100, 50) points at twice its size, the corner of its box the padding
         // before it along its turned sides.
         const [ text ] = converted.texts;
@@ -208,7 +217,7 @@ describe("convertXournal", () => {
         expect(text.x).toBeCloseTo(100 * 4 / 3 - 3 + 4, 1);
         expect(text.y).toBeCloseTo(50 * 4 / 3 - 8, 1);
         // A matrix that cannot be read, or a picture whose size cannot be read, is left out.
-        expect(converted.skipped).toEqual({ image: 2 });
+        expect(converted.skipped).toEqual({ image: 3 });
         expect(converted.document.version).toBe(3);
     });
 

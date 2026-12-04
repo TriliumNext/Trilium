@@ -785,11 +785,12 @@ describe("importSelection resources, ink, links and failures (real DB)", () => {
         ]);
         const player = (link: string) => `<iframe width="480" height="270" data-original-src="${link}" src="https://www.youtube.com/embed/x" />`;
         graphMock.getPageContent.mockResolvedValue({
-            html: `<body><div style="position:absolute;left:48px;top:115px">${player("https://youtu.be/zGQjc5dXV4A?t=211")}${player("https://youtu.be/aaaaaaaaaaa")}</div></body>`,
+            html: `<body><div style="position:absolute;left:48px;top:115px">${player("https://youtu.be/zGQjc5dXV4A?t=211")}${player("https://youtu.be/aaaaaaaaaaa")}${player("https://youtu.be/ccccccccccc")}</div></body>`,
             inkml: ""
         });
-        resolveYouTubePreviewMock.mockImplementation(async (_noteId, url, videoId) => {
+        resolveYouTubePreviewMock.mockReset().mockImplementation(async (_noteId, url, videoId) => {
             if (videoId === "aaaaaaaaaaa") throw new Error("offline");
+            if (videoId === "ccccccccccc") throw "refused";
             return { url, embedType: "youtube", title: "Doar Noi", siteName: "YouTube", image: "api/attachments/thumb/image/thumb.jpg" };
         });
 
@@ -809,6 +810,22 @@ describe("importSelection resources, ink, links and failures (real DB)", () => {
         expect(offline?.attributes).toMatchObject({ "data-url": "https://youtu.be/aaaaaaaaaaa", "data-embed-type": "youtube" });
         expect(offline?.getAttribute("data-image")).toBeUndefined();
         expect(note?.utcDateModified).toBe("2021-01-02 03:04:05.000Z");
+    });
+
+    it("leaves a page alone when none of its videos has a preview to fetch", async () => {
+        graphMock.listPages.mockResolvedValue([ { id: "1-no-video", title: "No Preview Page", level: 0 } ]);
+        // The pasted link is not on YouTube, though the player is, and a video embed has no link.
+        graphMock.getPageContent.mockResolvedValue({
+            html: `<body><div style="position:absolute;left:48px;top:115px"><iframe data-original-src="https://example.com/v" src="https://www.youtube.com/embed/zGQjc5dXV4A" /><section class="link-embed" data-embed-type="youtube"></section></div></body>`,
+            inkml: ""
+        });
+        resolveYouTubePreviewMock.mockReset();
+
+        await runImport(createParent("no preview parent").noteId, [{ id: "sec-no-video", title: "No Preview Section", groupPath: [], notebookId: "nb-no-video", notebookTitle: "No Preview Notebook" }], "task-no-video");
+
+        const note = Object.values(becca.notes).find((candidate) => candidate.title === "No Preview Page");
+        expect(parse(note?.getContent().toString() ?? "").querySelector("section.link-embed")?.getAttribute("data-url")).toBe("https://example.com/v");
+        expect(resolveYouTubePreviewMock).not.toHaveBeenCalled();
     });
 
     it("turns non-Error fetch and processing failures into placeholders, unprotected without a protected session", async () => {

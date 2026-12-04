@@ -397,6 +397,8 @@ describe("convertPageHtml", () => {
             <br />
             <iframe width="480" height="270" data-original-src="https://youtu.be/zGQjc5dXV4A?t=211" src="https://www.youtube.com/embed/zGQjc5dXV4A?start=211&feature=oembed&autoplay=true" />
             <iframe width="480" height="270" src="https://example.com/player" />
+            <iframe data-original-src="https://youtu.be/bbbbbbbbbbb" />
+            <iframe />
         </div></body>`;
         const root = parse(converter.convertPageHtml(sample));
         const embed = root.querySelector("section.link-embed");
@@ -405,7 +407,12 @@ describe("convertPageHtml", () => {
             "data-embed-type": "youtube",
             "data-aspect-ratio": "480/270"
         });
-        expect(root.querySelectorAll("section")).toHaveLength(1);
+        // A player without a size plays in the default shape, and one without an address goes away.
+        const [ , unsized ] = root.querySelectorAll("section");
+        expect(unsized?.attributes).toMatchObject({ "data-url": "https://youtu.be/bbbbbbbbbbb", "data-embed-type": "youtube" });
+        expect(unsized?.getAttribute("data-aspect-ratio")).toBeUndefined();
+        expect(root.querySelectorAll("section")).toHaveLength(2);
+        expect(root.querySelectorAll("iframe")).toHaveLength(0);
         // Another player keeps its address as a link.
         expect(root.querySelector('a[href="https://example.com/player"]')).not.toBeNull();
     });
