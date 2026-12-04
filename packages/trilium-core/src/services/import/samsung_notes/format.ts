@@ -207,7 +207,10 @@ const SKIPPED_OBJECT_NAMES: Record<number, string> = {
     8: "lines",
     10: "voice recordings",
     22: "tables",
-    24: "attached files"
+    24: "attached files",
+    // `SpenObjectBase.TYPE_STROKE_DEV_VERSION` and `TYPE_STROKE_BRUSH`, whose layout is not known.
+    15: "strokes",
+    18: "strokes"
 };
 
 /** Object types that draw on the page, which make a note a handwriting note. */
@@ -409,8 +412,10 @@ function readPageObject(reader: Reader, page: SamsungPage) {
             page.textBoxes.push({ text, ...base.bounds });
         }
     } else if (type === ObjectType.stroke) {
-        const stroke = parseStroke(new Reader(payload));
-        if (stroke) {
+        const stroke = readStroke(payload);
+        if (stroke === null) {
+            page.skipped.strokes = (page.skipped.strokes ?? 0) + 1;
+        } else if (stroke) {
             page.strokes.push(stroke);
         }
     } else if (SKIPPED_OBJECT_NAMES[type]) {
@@ -435,16 +440,30 @@ function parseTextObject(reader: Reader): { text: RichText; base: ObjectBase } {
     return { text, base };
 }
 
-/** The object base's fixed data: format version, UUID, modification time, then the bounds. */
+/**
+ * Reads a stroke, or returns `null` for one that cannot be read, which the page reports as skipped
+ * instead of failing the note. The stroke's payload is bounded by its object's size, so the
+ * objects after it are read either way.
+ */
+function readStroke(payload: Uint8Array): Stroke | undefined | null {
+    try {
+        return parseStroke(new Reader(payload));
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Reads a stroke: the object base, then a frame of kind 1 whose fixed data holds the point count
  * and the points by channel (positions, pressures, timestamps, then tilt and orientation from a
- * stylus), and whose flexible data holds the style. Compressed channels (property bit 0) store the
- * first value in full and each next one as a 16-bit delta: bit 15 is the sign, the rest the
- * magnitude in 1/32 of a unit for positions and 1/4096 for the pressure. Returns `undefined` for a
- * hidden stroke and one without points.
+ * stylus when property bit 2 is set, and a 2-byte tail), and whose flexible data holds the style.
+ * Compressed channels (property bit 0) store the first value in full and each next one as a 16-bit
+ * delta: bit 15 is the sign, the rest the magnitude in 1/32 of a unit for positions and 1/4096 for
+ * the pressure. Other channels store every value in full, positions as 64-bit or 32-bit floats,
+ * which only the size of the point data tells apart. Returns `undefined` for a hidden stroke and
+ * one without points, and `null` for point data of neither size.
  */
-function parseStroke(reader: Reader): Stroke | undefined {
+function parseStroke(reader: Reader): Stroke | undefined | null {
     const base = parseObjectBase(readFrame(reader, 0));
     const frame = readFrame(reader, 1);
     const channels = new Reader(frame.fixed);
@@ -468,9 +487,14 @@ function parseStroke(reader: Reader): Stroke | undefined {
             ys.push(y);
         }
     } else {
+        const otherChannels = count * (frame.properties.has(2) ? 16 : 8) + 2;
+        const coordinateSize = (channels.remaining() - otherChannels) / (2 * count);
+        if (coordinateSize !== 4 && coordinateSize !== 8) {
+            return null;
+        }
         for (let i = 0; i < count; i++) {
-            xs.push(channels.f64());
-            ys.push(channels.f64());
+            xs.push(coordinateSize === 8 ? channels.f64() : channels.f32());
+            ys.push(coordinateSize === 8 ? channels.f64() : channels.f32());
         }
     }
     let pressure = channels.f32();
