@@ -41,11 +41,11 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
     const isDrawing = isHandwritingNote(pages);
     // The media and the sticky memos are read before the note is created, so that a file that
     // cannot be read leaves no note behind.
-    const objects = embeddedObjects(parsed.body).filter((object) => object.voice || object.image);
+    const objects = embeddedObjects(parsed.body);
     const pdfIds = isDrawing ? [ ...new Set(pages.flatMap((page) => page.pdfPages.map((pdf) => pdf.mediaId))) ] : [];
     const memoIds = pages.flatMap((page) => page.memos.map((memo) => memo.mediaId));
     const media = await readMedia(source, [
-        ...objects.flatMap((object) => (object.image ?? object.voice)?.mediaId ?? []), ...pdfIds, ...memoIds
+        ...objects.flatMap((object) => object.image?.mediaId ?? object.voice?.mediaId ?? []), ...pdfIds, ...memoIds
     ], entries);
     await addMemoTextBoxes(pages, media);
 
@@ -243,6 +243,7 @@ function saveObject(note: BNote, object: EmbeddedObject, media: Map<number, Medi
         return undefined;
     }
     const { attachmentId, title } = imageService.saveImageToAttachment(note.noteId, file.bytes, file.name, shrinkImages);
+    /* v8 ignore next -- a new image attachment always has an ID; the type allows none */
     return attachmentId
         ? `<figure class="image"><img src="api/attachments/${attachmentId}/image/${encodeURIComponent(title)}"></figure>`
         : undefined;
@@ -309,7 +310,7 @@ function readPageIds(entries: Map<string, Uint8Array>): string[] {
         try {
             return parsePageIds(pageIds);
         } catch (e) {
-            getLog().info(`Samsung Notes: pageIdInfo.dat cannot be read, so the pages are ordered by their IDs: ${e instanceof Error ? e.message : e}`);
+            getLog().info(`Samsung Notes: pageIdInfo.dat cannot be read, so the pages are ordered by their IDs: ${e}`);
         }
     }
     return orderPageIds([ ...entries.keys() ].filter((name) => name.endsWith(".page")).map((name) => name.slice(0, -".page".length)));
@@ -342,7 +343,7 @@ export function orderPageIds(ids: string[]): string[] {
  * The text boxes of the pages as asides, each at the height of its center: the body flows down the
  * pages, so a box on a later page is below the heights of the pages before it.
  */
-function convertTextBoxes(pages: SamsungPage[]): PlacedAside[] {
+export function convertTextBoxes(pages: SamsungPage[]): PlacedAside[] {
     const asides: PlacedAside[] = [];
     let pageTop = 0;
     for (const page of pages) {

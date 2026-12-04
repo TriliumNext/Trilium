@@ -791,6 +791,17 @@ describe("processNoteContent", () => {
         expect(work?.getChildNotes().find((n) => n.title === "Broken.sdocx")).toMatchObject({ type: "file" });
     });
 
+    it("imports a Samsung Notes file under a folder named like a note into the import root", async () => {
+        // "Doc.md" becomes the note of the path "Doc", which the folder "Doc.md" then resolves to.
+        const zipBuffer = await createZipBuffer({
+            "Doc.md": "body",
+            "Doc.md/Formatting test.sdocx": fs.readFileSync(`${scriptDir}/samples/Samsung Notes formatting.sdocx`)
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-sdocx-collision", { shrinkImages: false });
+        expect(rootNote.getChildNotes().find((n) => n.title === "Formatting test")).toMatchObject({ type: "text" });
+    });
+
     it("imports a Xournal++ entry as a handwriting note with its images", async () => {
         // One transparent pixel, shown 30 by 15 points at the top left of the page.
         const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=";

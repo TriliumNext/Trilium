@@ -16,7 +16,7 @@ import { getZipProvider } from "../../zip_provider.js";
 import importFile, { type ImportOptions } from "../dispatch.js";
 import { convertRichText, convertTextBox } from "./converter.js";
 import { ParagraphType, parseNoteFile, parsePageFile, type RichText, SpanType, type TableCell } from "./format.js";
-import { noteColor, orderPageIds, titleFromFileName } from "./importer.js";
+import { convertTextBoxes, noteColor, orderPageIds, titleFromFileName } from "./importer.js";
 import { estimateParagraphTops } from "./layout.js";
 
 const samplesDir = path.join(dirname(fileURLToPath(import.meta.url)), "..", "samples");
@@ -159,6 +159,85 @@ describe("Samsung Notes importer", () => {
         ];
         expect(orderPageIds([ ...stored ].sort())).toEqual(stored);
         expect(orderPageIds([ "b", "a" ])).toEqual([ "a", "b" ]);
+        // IDs of another shape after the UUIDs, and UUIDs of the same time by name.
+        const sameTime = "ff1b0eb2-a0ae-11f1-0000-000000000000";
+        expect(orderPageIds([ "b", stored[1], "a", stored[0], sameTime ])).toEqual([ sameTime, stored[0], stored[1], "a", "b" ]);
+        expect(orderPageIds([ "a", "b", "a" ])).toEqual([ "a", "a", "b" ]);
+    });
+
+    it("imports a note without the media files it names, or with a sticky memo that holds no note", async () => {
+        const entries = await readZipEntries(path.join(samplesDir, "Samsung Notes table.sdocx"));
+        const files = Object.fromEntries(entries);
+        const media = [ ...entries.keys() ].filter((name) => name.startsWith("media/") && name !== "media/mediaInfo.dat");
+
+        const withoutMedia = await importBytes("Cha-Ching.sdocx", await createZip({ ...files, ...Object.fromEntries(media.map((name) => [ name, undefined ])) }));
+        const content = decodeUtf8(withoutMedia.getContent());
+        expect(withoutMedia.getAttachments()).toEqual([]);
+        expect(content).toContain(`<figure class="table">`);
+        expect(content).not.toMatch(/<img|include-note|Sticky note/);
+
+        const memo = media.find((name) => name.includes("stickymemo")) ?? "";
+        const emptyMemo = await importBytes("Cha-Ching.sdocx", await createZip({ ...files, [memo]: await createZip({ "readme.txt": "no note" }) }));
+        expect(decodeUtf8(emptyMemo.getContent())).not.toContain("Sticky note");
+
+        // A note written on PDF files keeps its sheets, blank, without the files.
+        const pdf = Object.fromEntries(await readZipEntries(path.join(samplesDir, "Samsung Notes PDF.sdocx")));
+        const withoutPdfs = await importBytes("Trilium Demo.sdocx", await createZip(Object.fromEntries(Object.entries(pdf)
+            .map(([ name, bytes ]) => [ name, name.endsWith(".pdf") ? undefined : bytes ]))));
+        const document = JSON.parse(decodeUtf8(withoutPdfs.getContent())) as { sheets: number[][]; pdfs?: string[] };
+        expect([ withoutPdfs.getAttachments(), document.pdfs, document.sheets.map((sheet) => sheet.length) ]).toEqual([ [], undefined, [ 2, 2, 2, 2 ] ]);
+    });
+
+    it("keeps the recordings of a handwriting note as attachments, titled after their file without a name", async () => {
+        const table = await readZipEntries(path.join(samplesDir, "Samsung Notes table.sdocx"));
+        const handwriting = await readZipEntries(path.join(samplesDir, "Samsung Notes handwriting.sdocx"));
+        // The table note's text and media on the handwriting note's page.
+        const files = {
+            ...Object.fromEntries([ ...table ].filter(([ name ]) => name.startsWith("media/") || name === "note.note")),
+            ...Object.fromEntries([ ...handwriting ].filter(([ name ]) => name.endsWith(".page") || name === "pageIdInfo.dat"))
+        };
+        // The recording is the second "Cha-Ching" of the note, after the title.
+        const noteEntry = files["note.note"] ?? new Uint8Array();
+        const unnamed = replaceUtf16(noteEntry, "Cha-Ching", "         ", 1);
+
+        const note = await importBytes("Cha-Ching.sdocx", await createZip({ ...files, "note.note": unnamed }));
+        expect(note.mime).toBe(HANDWRITING_MIME);
+        const recording = note.getAttachments().find((attachment) => attachment.role === "file");
+        expect([ recording?.title, recording?.mime ]).toEqual([ "_261203_232046_603.ogg", "audio/ogg" ]);
+        expect(decodeUtf8(note.getContent())).not.toContain("include-note");
+
+        // A media file without an extension takes no MIME type from it.
+        const oggName = "media/1@_261203_232046_603.ogg";
+        const renamed = await importBytes("Cha-Ching.sdocx", await createZip({
+            ...files, [oggName]: undefined, [oggName.replace(".ogg", "_ogg")]: files[oggName],
+            "media/mediaInfo.dat": replaceUtf16(files["media/mediaInfo.dat"] ?? new Uint8Array(), ".ogg", "_ogg")
+        }));
+        const file = renamed.getAttachments().find((attachment) => attachment.role === "file");
+        expect([ file?.title, file?.mime ]).toEqual([ "Cha-Ching", "application/octet-stream" ]);
+    });
+
+    it("dates a note after the one timestamp it has, titles an untitled one after its file, and leaves invalid times alone", async () => {
+        const entries = Object.fromEntries(await readZipEntries(path.join(samplesDir, "Samsung Notes formatting.sdocx")));
+        const noteEntry = entries["note.note"] ?? new Uint8Array();
+        const { createdUsec, modifiedUsec } = parseNoteFile(noteEntry);
+        const withTimes = (created: bigint, modified: bigint) => {
+            const patched = new Uint8Array(noteEntry);
+            const view = new DataView(patched.buffer);
+            const offset = timestampOffset(patched);
+            view.setBigInt64(offset, created, true);
+            view.setBigInt64(offset + 8, modified, true);
+            return replaceUtf16(patched, "Formatting test", "               ");
+        };
+        const utc = (usec: bigint) => new Date(Number(usec / 1000n)).toISOString().replace("T", " ");
+
+        const onlyModified = await importBytes("Shopping_261203_230809.sdocx", await createZip({ ...entries, "note.note": withTimes(0n, modifiedUsec) }));
+        expect([ onlyModified.title, onlyModified.utcDateCreated, onlyModified.utcDateModified ])
+            .toEqual([ "Shopping", utc(modifiedUsec), utc(modifiedUsec) ]);
+        const onlyCreated = await importBytes("Shopping.sdocx", await createZip({ ...entries, "note.note": withTimes(createdUsec, 0n) }));
+        expect([ onlyCreated.utcDateCreated, onlyCreated.utcDateModified ]).toEqual([ utc(createdUsec), utc(createdUsec) ]);
+        // A time past the last date JavaScript knows is no date: the note keeps the time of the import.
+        const invalid = await importBytes("Shopping.sdocx", await createZip({ ...entries, "note.note": withTimes(0n, 0x7fffffffffffffffn) }));
+        expect(invalid.utcDateCreated > utc(createdUsec)).toBe(true);
     });
 
     it("keeps the place of the pages after a page that is missing or a page list that cannot be read", async () => {
@@ -190,6 +269,20 @@ describe("Samsung Notes importer", () => {
         expect(root.getChildNotes().length).toBe(before);
     });
 
+    it("imports a text note whose page width is not stored, with or without pages", async () => {
+        const entries = Object.fromEntries(await readZipEntries(path.join(samplesDir, "Samsung Notes formatting.sdocx")));
+        const noteEntry = new Uint8Array(entries["note.note"] ?? new Uint8Array());
+        new DataView(noteEntry.buffer).setUint32(pageWidthOffset(noteEntry), 0, true);
+        expect(parseNoteFile(noteEntry).pageWidth).toBeUndefined();
+
+        const withPage = await importBytes("Formatting test.sdocx", await createZip({ ...entries, "note.note": noteEntry }));
+        expect(decodeUtf8(withPage.getContent())).toContain(`<li>2</li><li>3</li></ol></li></ol><aside data-position="wrap-right"><p>Random text box</p></aside><p>`);
+        const pageless = Object.fromEntries(Object.entries(entries).map(([ name, bytes ]) =>
+            [ name, name.endsWith(".page") || name === "pageIdInfo.dat" ? undefined : bytes ]));
+        const withoutPages = await importBytes("Formatting test.sdocx", await createZip({ ...pageless, "note.note": noteEntry }));
+        expect(decodeUtf8(withoutPages.getContent())).not.toContain("<aside");
+    });
+
     it("colors a note after its first page with a background, but not after the default page", () => {
         expect(noteColor([ {}, { backgroundColor: 0xff6491af }, { backgroundColor: 0xff000000 } ])).toBe("#6491af");
         expect(noteColor([ { backgroundColor: 0xffffffff } ])).toBeUndefined();
@@ -217,6 +310,19 @@ describe("Samsung Notes body conversion", () => {
             span(SpanType.foregroundColor, 11, 16, u32(0x00ff0000))
         ]))).toBe(`<p><a href="mailto:Mail"><strong>Mail</strong></a><strong> </strong>me<strong> or visit </strong>`
             + `<a href="https://triliumnotes.org"><strong>Trilium</strong></a></p>`);
+    });
+
+    it("ignores the spans and paragraph records it cannot read, and maps small sizes and links it does not know", () => {
+        const text = "tiny small zero date none skip \ufffc";
+        expect(convertRichText(richText(text, [
+            span(SpanType.fontSize, 0, 4, f32(10)),
+            span(SpanType.fontSize, 5, 10, f32(13)),
+            span(SpanType.fontSize, 11, 15, f32(0)),
+            span(SpanType.hyperlink, 16, 20, u32(4, 0, 0)),
+            span(SpanType.hyperlink, 21, 25, new Uint8Array()),
+            span(999, 26, 30, u32(1))
+        ], [ paragraph(ParagraphType.alignment, 0, 1, new Uint8Array(2)) ]))).toBe(
+            `<p><span class="text-tiny">tiny</span> <span class="text-small">small</span> zero date none skip </p>`);
     });
 
     it("starts a new list when the marker changes at the same level and escapes the text", () => {
@@ -286,8 +392,47 @@ describe("Samsung Notes tables", () => {
             + `<thead><tr><th><p>Item</p></th><th><p>Price</p></th></tr></thead><tbody>`
             + `<tr><th rowspan="2"><p>Tea</p></th><td style="background-color:#ff3636;--tn-background:#ff3636;"><p>3</p></td></tr>`
             + `<tr><td><p>4</p></td></tr></tbody></table></figure><p>after</p>`);
+
+        const plain = richText("\ufffc", [], []);
+        plain.objects = [ { textIndex: 0, type: 22, table: { headingRow: false, headingColumn: false, rows: [ [ cell(0, "x", { columnSpan: 2 }), cell(2, "y") ] ] } } ];
+        expect(convertRichText(plain)).toBe(`<figure class="table"><table><tbody><tr><td colspan="2"><p>x</p></td><td><p>y</p></td></tr></tbody></table></figure>`);
     });
 });
+
+/** `data` with the `occurrence`-th UTF-16 `text` replaced by `replacement`, of the same length. */
+function replaceUtf16(data: Uint8Array, text: string, replacement: string, occurrence = 0): Uint8Array {
+    const encode = (value: string) => new Uint8Array(Array.from(value).flatMap((char) => [ char.charCodeAt(0) & 0xff, char.charCodeAt(0) >> 8 ]));
+    const needle = Buffer.from(encode(text));
+    let index = -1;
+    for (let found = 0; found <= occurrence; found++) {
+        index = Buffer.from(data).indexOf(needle, index + 1);
+    }
+    if (index < 0) {
+        throw new Error(`"${text}" is not in the data`);
+    }
+    const patched = new Uint8Array(data);
+    patched.set(encode(replacement), index);
+    return patched;
+}
+
+/** Where the creation time of a `note.note` is, after its fixed header, masks, version, ID and revision. */
+function timestampOffset(data: Uint8Array): number {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let offset = 4;
+    offset += 1 + data[offset];
+    offset += 1 + data[offset];
+    offset += 4;
+    const units = view.getUint16(offset, true);
+    return offset + 2 + (units === 0xffff ? 0 : units * 2) + 4;
+}
+
+/** Where the page width of a `note.note` is, after the times, the page geometry, the title and the body. */
+function pageWidthOffset(data: Uint8Array): number {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let offset = timestampOffset(data) + 16 + 20;
+    offset += 4 + view.getUint32(offset, true);
+    return offset + 4 + view.getUint32(offset, true);
+}
 
 /** A `pageIdInfo.dat` listing `ids`, with empty hashes. */
 function pageList(ids: string[]): Uint8Array {
@@ -348,6 +493,31 @@ describe("Samsung Notes text boxes", () => {
         // The long line (1700 units) wraps over the 656 units between the default margins of 16 into
         // three lines.
         expect(estimateParagraphTops(body, 720)).toEqual([ 0, 54, 142, 142 + 3 * 17 * 1.35 * 2 ]);
+    });
+
+    it("adds a line spacing in pixels to the size, and ignores spacings it cannot read", () => {
+        const body = richText("A\nB\nC\nD\nE", [], [
+            paragraph(ParagraphType.lineSpacing, 0, 1, new Uint8Array([ ...u32(0), ...f32(4) ])),
+            paragraph(ParagraphType.lineSpacing, 1, 2, u32(1)),
+            paragraph(ParagraphType.lineSpacing, 2, 3, new Uint8Array()),
+            paragraph(ParagraphType.spacingBefore, 2, 3, new Uint8Array()),
+            paragraph(ParagraphType.spacingAfter, 2, 3, new Uint8Array(2)),
+            paragraph(ParagraphType.lineSpacing, 3, 4, new Uint8Array([ ...u32(0), ...f32(0) ]))
+        ]);
+
+        // At a page width of 360 a text unit is a page unit. A: 17 + 4; the others 17 × 1.35.
+        expect(estimateParagraphTops(body, 360).map((top) => Math.round(top * 100) / 100)).toEqual([ 0, 21, 43.95, 66.9, 89.85 ]);
+    });
+
+    it("orders the text boxes of a page from top to bottom, then from left to right, below the pages before", () => {
+        const page = (boxes: [number, number, string][]) => ({
+            width: 2000, height: 1000, pdfPages: [], memos: [], strokes: [], skipped: {},
+            textBoxes: boxes.map(([ left, top, text ]) => ({ text: richText(text, []), left, top, right: left + 100, bottom: top + 100 }))
+        });
+        const aside = (text: string) => `<aside data-position="wrap-left"><p>${text}</p></aside>`;
+
+        expect(convertTextBoxes([ page([ [ 900, 500, "C" ], [ 100, 0, "B" ], [ 0, 0, "A" ] ]), page([ [ 0, 0, "D" ] ]) ]))
+            .toEqual([ { top: 50, html: aside("A") }, { top: 50, html: aside("B") }, { top: 550, html: aside("C") }, { top: 1050, html: aside("D") } ]);
     });
 
     it("wraps the body between its own margins", () => {

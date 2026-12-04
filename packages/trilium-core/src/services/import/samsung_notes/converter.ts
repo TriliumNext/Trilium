@@ -367,7 +367,7 @@ function renderBlocks(blocks: Block[], paragraphTops: number[], asides: PlacedAs
                 html += `</li></${current.kind.tag}>`;
                 openLists.pop();
             }
-            html += openList(block);
+            html += openList(block.list, block);
             openLists.push({ level: block.indent, kind: block.list });
         }
         html += `<li>${renderListItem(block)}`;
@@ -381,20 +381,19 @@ function sameListKind(a: ListKind, b: ListKind): boolean {
     return a.tag === b.tag && a.styleType === b.styleType && a.todo === b.todo;
 }
 
-function openList(block: Block): string {
-    const kind = block.list;
-    if (kind?.todo) {
+function openList(kind: ListKind, block: Block): string {
+    if (kind.todo) {
         return `<ul class="todo-list">`;
     }
-    const styleType = kind?.styleType ?? levelStyle(kind, block.indent);
+    const styleType = kind.styleType ?? levelStyle(kind, block.indent);
     const style = styleType ? ` style="list-style-type:${styleType};"` : "";
     const start = block.start !== undefined ? ` start="${block.start}"` : "";
-    return `<${kind?.tag ?? "ul"}${start}${style}>`;
+    return `<${kind.tag}${start}${style}>`;
 }
 
 /** The level's style; none at the top level, where the tag's default applies. */
-function levelStyle(kind: ListKind | undefined, level: number): string | undefined {
-    const styles = kind?.levelStyles;
+function levelStyle(kind: ListKind, level: number): string | undefined {
+    const styles = kind.levelStyles;
     return styles && level > 0 ? styles[level % styles.length] : undefined;
 }
 

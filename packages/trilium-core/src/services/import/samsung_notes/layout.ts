@@ -61,10 +61,7 @@ export function estimateParagraphTops(body: RichText, pageWidth: number): number
     for (const [index, line] of lines.entries()) {
         tops.push(top);
         // The paragraph's `\n` counts, so that an empty paragraph takes the size typed into it.
-        let fontSize = 0;
-        for (let position = offset; position <= offset + line.length; position++) {
-            fontSize = Math.max(fontSize, sizes[position] ?? 0);
-        }
+        const fontSize = sizes.slice(offset, offset + line.length + 1).reduce((max, size) => Math.max(max, size), 0);
         const { lineSpacing, before, after } = metrics[index];
         const lineHeight = lineSpacing.kind === LineSpacingKind.percent && lineSpacing.value > 0
             ? fontSize * lineSpacing.value

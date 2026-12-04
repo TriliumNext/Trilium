@@ -952,7 +952,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
             trackFirstNote(note);
             return note;
         } catch (e) {
-            getLog().info(`Importing '${filePath}' as a file, since it cannot be read as a Samsung Notes note: ${e instanceof Error ? e.message : e}`);
+            getLog().info(`Importing '${filePath}' as a file, since it cannot be read as a Samsung Notes note: ${e}`);
             return undefined;
         }
     }
