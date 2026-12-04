@@ -114,7 +114,7 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
-Images keep their own colors in a dark theme, as in a <a class="reference-link" href="Canvas.md">Canvas</a> note. Ink in the _Text color_, like any dark ink, is shown light in a dark theme, so it is harder to read over a white image (such as a scanned worksheet); a bright color such as red reads well in both themes, and _Always light_ under _Paper_ (see _Configuration_ below) shows the whole note in light colors.
+Images keep their own colors in a dark theme, as in a <a class="reference-link" href="Canvas.md">Canvas</a> note. Ink in the _Text color_, like any dark ink, is shown light in a dark theme, so it is harder to read over a white image (such as a scanned worksheet); a bright color such as red reads well in both themes, and _Always light_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar (see _Configuration_ below) shows the whole note in light colors.
 
 Each image is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note, and is compressed as the images of <a class="reference-link" href="Text.md">Text</a> notes are. The attachment of a deleted image is kept for a while, in case the deletion is undone, and then erased.
 
@@ -151,7 +151,7 @@ A PDF, such as the slides of a lecture, can be the paper of a handwriting note, 
 *   The note switches to the _Pages_ layout and shows a sheet for every page of the PDF. Once the last one has ink, A4 sheets follow.
 *   The pages of a new PDF are added after the last sheet in use: after the pages of the PDFs already in the note, and after any sheet that has ink or an image. Nothing above them moves, and the view goes to the first new page.
 *   To take a PDF away, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, the other PDFs stay on theirs, and the note keeps its layout.
-*   In a dark theme, the pages are shown with their colors inverted: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. To keep the pages as they are, select _Always light_ under _Paper_ (see _Configuration_ below).
+*   In a dark theme, the pages are shown with their colors inverted: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. To keep the pages as they are, select _Always light_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar (see _Configuration_ below).
 
 The PDF is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note and is not changed: the ink is kept in the note, not written into the file. To read the PDF with its text, links and outline, open the attachment, or keep the PDF as a <a class="reference-link" href="File.md">File</a> note as well.
 
@@ -168,7 +168,7 @@ The handwriting note keeps a copy of the PDF as its own attachment, so the ink s
 
 ## Configuration
 
-The layout and the paper are set under <span class="tn-icon bx bx-grid"></span> _Paper_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar, which shows a preview of each, and are saved with the note.
+The layout and the paper are picked from previews in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and are saved with the note.
 
 ### Layout
 

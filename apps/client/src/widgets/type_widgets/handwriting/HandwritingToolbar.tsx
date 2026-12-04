@@ -107,32 +107,29 @@ export default function HandwritingToolbar({
                     onInsertNote={onInsertNote}
                 />
                 <OverlayControlDropdown title={t("common.more_actions")} icon="bx-dots-vertical-rounded" menuIndicator>
-                    <FormDropdownSubmenu icon="bx bx-grid" title={t("handwriting.paper")}>
-                        <FormListHeader text={t("handwriting.layout")} />
-                        <FormListCustomItem>
-                            <LayoutPicker
-                                layout={state.layout}
-                                paper={state.paper}
-                                lightPaper={state.lightPaper}
-                                onChange={(layout) => surfaceRef.current?.setLayout(layout)}
-                            />
-                        </FormListCustomItem>
-                        <FormListHeader text={t("handwriting.paper")} />
-                        <FormListCustomItem>
-                            <PaperPicker
-                                paper={state.paper}
-                                lightPaper={state.lightPaper}
-                                onChange={(paper) => surfaceRef.current?.setPaper(paper)}
-                            />
-                        </FormListCustomItem>
-                        <FormDropdownDivider />
-                        <FormListToggleableItem
-                            icon="bx bx-sun"
-                            title={t("handwriting.paper_always_light")}
-                            currentValue={state.lightPaper}
-                            onChange={(lightPaper) => surfaceRef.current?.setLightPaper(lightPaper)}
+                    <FormListHeader text={t("handwriting.layout")} />
+                    <FormListCustomItem>
+                        <LayoutPicker
+                            layout={state.layout}
+                            paper={state.paper}
+                            lightPaper={state.lightPaper}
+                            onChange={(layout) => surfaceRef.current?.setLayout(layout)}
                         />
-                    </FormDropdownSubmenu>
+                    </FormListCustomItem>
+                    <FormListHeader text={t("handwriting.paper")} />
+                    <FormListCustomItem>
+                        <PaperPicker
+                            paper={state.paper}
+                            lightPaper={state.lightPaper}
+                            onChange={(paper) => surfaceRef.current?.setPaper(paper)}
+                        />
+                    </FormListCustomItem>
+                    <FormListToggleableItem
+                        icon="bx bx-sun"
+                        title={t("handwriting.paper_always_light")}
+                        currentValue={state.lightPaper}
+                        onChange={(lightPaper) => surfaceRef.current?.setLightPaper(lightPaper)}
+                    />
                     {state.pdfs.length > 0 && (
                         <FormDropdownSubmenu icon="bx bx-trash" title={t("handwriting.remove_pdf")}>
                             {state.pdfs.map((url, index) => (
@@ -143,11 +140,11 @@ export default function HandwritingToolbar({
                         </FormDropdownSubmenu>
                     )}
                     <FormDropdownDivider />
-                    <FormDropdownSubmenu icon="bx bx-tachometer" title={t("handwriting.pressure_sensitivity")}>
-                        <FormListCustomItem>
-                            <PressureSlider value={sensitivity} onChange={onSensitivityChange} />
-                        </FormListCustomItem>
-                    </FormDropdownSubmenu>
+                    <FormListHeader text={t("handwriting.pressure_sensitivity")} />
+                    <FormListCustomItem>
+                        <PressureSlider value={sensitivity} onChange={onSensitivityChange} />
+                    </FormListCustomItem>
+                    <FormDropdownDivider />
                     <LeftHandedToggle hand={hand} onChange={onHandChange} />
                     {HAS_TOUCH && (
                         <>
