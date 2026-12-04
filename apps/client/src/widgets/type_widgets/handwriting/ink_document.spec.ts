@@ -352,6 +352,19 @@ describe("ink document", () => {
         expect(preview[0].point).not.toEqual(finished[finished.length - 1].point);
     });
 
+    it("outlines a stroke of two points as wide as its pressure", () => {
+        const stroke = createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 12, simulatePressure: false, order: 0, sensitivity: 100,
+            points: [ 0, 0, 0.1, 4, 0, 0.2 ]
+        });
+        const outline = getStrokeOutline(stroke);
+        expect(outline.length).toBeGreaterThan(0);
+        const distanceToSegment = ([ x, y ]: number[]) => Math.hypot(x - Math.max(0, Math.min(4, x)), y);
+        const widest = Math.max(...outline.map(distanceToSegment));
+        expect(widest).toBeGreaterThan(12 * 0.1);
+        expect(widest).toBeLessThanOrEqual(12 * 0.2 + 0.01);
+    });
+
     it("writes the outline of a stroke as an SVG path, one closed subpath per piece", () => {
         const stroke = makeStroke(wavyPoints(40));
         const outline = getStrokeOutline(stroke);

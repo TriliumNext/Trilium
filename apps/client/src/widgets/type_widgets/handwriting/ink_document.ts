@@ -977,6 +977,16 @@ export function getShortStrokeOutline(stroke: OutlinedStroke): number[][] {
     for (let i = 0; i + 2 < stroke.points.length; i += 3) {
         input.push([ stroke.points[i], stroke.points[i + 1], stroke.points[i + 2] ]);
     }
+    if (input.length === 2) {
+        // perfect-freehand fills in the points between two points without their pressure, which
+        // outlines them at its default pressure of 0.5, so the points come filled in here.
+        const [ [ ax, ay, ap ], [ bx, by, bp ] ] = input;
+        input.splice(1, 1);
+        for (let i = 1; i <= 4; i++) {
+            const t = i / 4;
+            input.push([ ax + (bx - ax) * t, ay + (by - ay) * t, ap + (bp - ap) * t ]);
+        }
+    }
     return getStroke(input, {
         ...outlineOptions(stroke),
         streamline: STREAMLINE,
