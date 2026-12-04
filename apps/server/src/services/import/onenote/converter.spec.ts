@@ -391,6 +391,25 @@ describe("convertPageHtml", () => {
         expect(order).toEqual(["above", "image", "below"]);
     });
 
+    it("turns an embedded YouTube video into the link preview that plays it, keeping its link and shape", () => {
+        const sample = `<body><div style="position:absolute;left:48px;top:115px;width:576px">
+            <p><a href="https://youtu.be/zGQjc5dXV4A?t=211">Video</a></p>
+            <br />
+            <iframe width="480" height="270" data-original-src="https://youtu.be/zGQjc5dXV4A?t=211" src="https://www.youtube.com/embed/zGQjc5dXV4A?start=211&feature=oembed&autoplay=true" />
+            <iframe width="480" height="270" src="https://example.com/player" />
+        </div></body>`;
+        const root = parse(converter.convertPageHtml(sample));
+        const embed = root.querySelector("section.link-embed");
+        expect(embed?.attributes).toMatchObject({
+            "data-url": "https://youtu.be/zGQjc5dXV4A?t=211",
+            "data-embed-type": "youtube",
+            "data-aspect-ratio": "480/270"
+        });
+        expect(root.querySelectorAll("section")).toHaveLength(1);
+        // Another player keeps its address as a link.
+        expect(root.querySelector('a[href="https://example.com/player"]')).not.toBeNull();
+    });
+
     it("moves OneNote list marker types from <li> onto the list, mapping alpha to latin", () => {
         const out = converter.convertPageHtml(LISTS_SAMPLE);
         const root = parse(out);

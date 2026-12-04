@@ -25,6 +25,7 @@ The following features are preserved by Trilium during the import process:
     *   Cell widths are also preserved proportionally, with the only difference that tables in Trilium have a percentage-based width, not fixed pixel sizes.
 *   Images and <a class="reference-link" href="../../Notes/Attachments.md">Attachments</a>.
     *   Screen clippings are also properly supported since v0.104.1, displaying their timestamp as a figure caption.
+*   YouTube videos embedded in a page become <a class="reference-link" href="../../../Note%20Types/Text/Link%20Previews.md">Link Previews</a> that play the video, with its thumbnail. Other embedded players become links.
 *   To-do lists
 *   Handwriting and drawings. A page that contains ink is imported as a <a class="reference-link" href="../../../Note%20Types/Handwriting.md">Handwriting</a> note instead of a text note (see _Pages with handwriting or drawings_ below).
     *   The strokes keep their position, color and thickness, as well as the pressure of the pen where OneNote recorded it. Highlighter ink stays translucent.

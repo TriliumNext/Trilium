@@ -21,7 +21,7 @@
  * No fetch option recovers it; the only indentation Graph keeps is list nesting (ol/ul/li).
  */
 
-import { reflectLightness } from "@triliumnext/commons";
+import { extractYouTubeVideoId, reflectLightness } from "@triliumnext/commons";
 import { sanitize, utils } from "@triliumnext/core";
 import Color, { type ColorInstance } from "color";
 import { HTMLElement, NodeType, parse } from "node-html-parser";
@@ -213,7 +213,7 @@ export function convertPageLayout(rawHtml: string): PageLayout {
 /** Whether `html` shows something: text, or an element that needs none, such as an image. */
 function hasContent(html: string) {
     const root = parse(html);
-    return !!root.querySelector("img, hr, table, a") || root.text.trim().length > 0;
+    return !!root.querySelector("img, hr, table, a, section") || root.text.trim().length > 0;
 }
 
 /** Returns a CSS font size in pixels, from points or pixels. */
@@ -232,6 +232,7 @@ function parseFontSize(value: string | undefined) {
  */
 function convertContent(scope: HTMLElement, keepLayout = false) {
     convertResourceReferences(scope);
+    convertVideoPlayers(scope);
     wrapFloatingImages(scope);
     convertTags(scope);
     convertCodeBlocks(scope);
@@ -315,6 +316,28 @@ function convertResourceReferences(scope: HTMLElement) {
                 img.removeAttribute(attr);
             }
         }
+    }
+}
+
+/**
+ * Replaces each `<iframe>`, which the sanitizer drops, with what the text editor stores for it: the
+ * `section.link-embed` that plays a YouTube video, in the shape of the player, or a paragraph that
+ * links to any other player. `data-original-src` holds the link that was pasted into OneNote.
+ */
+function convertVideoPlayers(scope: HTMLElement) {
+    for (const iframe of scope.querySelectorAll("iframe")) {
+        const url = iframe.getAttribute("data-original-src") || iframe.getAttribute("src") || "";
+        const isYouTube = !!extractYouTubeVideoId(url) || !!extractYouTubeVideoId(iframe.getAttribute("src") ?? "");
+        const width = Math.round(parseFloat(iframe.getAttribute("width") ?? ""));
+        const height = Math.round(parseFloat(iframe.getAttribute("height") ?? ""));
+        const aspectRatio = width > 0 && height > 0 ? ` data-aspect-ratio="${width}/${height}"` : "";
+        const escapedUrl = utils.escapeHtml(url);
+        if (isYouTube) {
+            iframe.insertAdjacentHTML("beforebegin", `<section class="link-embed" data-url="${escapedUrl}" data-embed-type="youtube"${aspectRatio}></section>`);
+        } else if (url) {
+            iframe.insertAdjacentHTML("beforebegin", `<p><a href="${escapedUrl}">${escapedUrl}</a></p>`);
+        }
+        iframe.remove();
     }
 }
 
