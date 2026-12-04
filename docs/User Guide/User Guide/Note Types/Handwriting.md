@@ -110,6 +110,7 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   Text on the clipboard pastes into a text box in the middle of the view.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
 *   An image is moved, resized, rotated, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
+*   To crop an image, select it alone and press <span class="tn-icon bx bx-crop"></span> _Crop_ in the bar above it, or press the image twice in a row with the _Select_ tool. The whole picture shows faded around the part that is kept. Drag a handle on a side or a corner to move that side, and drag inside the crop to slide the picture under it. To keep the crop, press <span class="tn-icon bx bx-check"></span> _Done_, press <kbd>Enter</kbd> or press outside the image; <kbd>Esc</kbd> or undoing leaves the image as it was. Cropping is undone in one step. The cut-off part is only hidden: crop the image again and press <span class="tn-icon bx bx-reset"></span> _Show whole image_ to bring it back. A rotated image is cropped along its own sides.
 *   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
@@ -224,7 +225,8 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
 | <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom the note in or out, instead of the whole application. |
 | <kbd>Ctrl</kbd>+<kbd>0</kbd> | Zoom the note back to 100%. |
-| <kbd>Esc</kbd> | Let go of the selection, or leave fullscreen. |
+| <kbd>Enter</kbd> | Keep the crop of the image being cropped. |
+| <kbd>Esc</kbd> | Let go of the selection, leave the image being cropped as it was, or leave fullscreen. |
 
 ## Converting a canvas note
 

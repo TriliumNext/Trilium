@@ -8,13 +8,14 @@ import {
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
     serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
 } from "./ink_document";
+import CropLayer from "./ink_crop";
 import ImageLayer, { type Picture, placeImage } from "./ink_images";
 import PdfLayer, { type PdfPages } from "./ink_pdf";
 import LiveStroke, { getContext } from "./ink_live_stroke";
 import type { MeasuredTextBox } from "./ink_text";
 import { DESK_ALPHA, drawPaper, type PaperScene } from "./ink_paper";
 import SelectionLayer, {
-    getBounds, getMoveTransform, type InkBox, isBoxInLasso, isImageInLasso, isNoteBox, isStrokeInLasso,
+    getBounds, getMoveTransform, type InkBox, isBoxInLasso, isImage, isImageInLasso, isNoteBox, isStrokeInLasso,
     isTextBox, type Lasso, recreateStroke, type SelectableObject, type SelectionTransform, transformImage,
     transformNoteBox, transformStroke, transformTextBox
 } from "./ink_selection";
@@ -42,6 +43,8 @@ export interface InkSurfaceState {
     pageCount: number;
     /** Whether the select tool has picked objects. */
     hasSelection: boolean;
+    /** Whether the crop of an image is being edited. */
+    isCropping: boolean;
     /** The look of the selected strokes, if any, for the rail that changes it. */
     selectionStyle: SelectionStyle | undefined;
     /** Whether the note has a PDF as its paper. */
@@ -133,7 +136,7 @@ export interface InkStats {
     strokeDrawTime: number | undefined;
 }
 
-type Mode = "idle" | "draw" | "erase" | "lasso" | "transform" | "pan" | "pinch";
+type Mode = "idle" | "draw" | "erase" | "lasso" | "transform" | "crop" | "pan" | "pinch";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
@@ -152,6 +155,10 @@ const PEN_BARREL_BUTTON = 2;
 const PEN_MIDDLE_BUTTON = 4;
 /** How long two fingers can rest on the screen for a tap that undoes, in ms. */
 const TWO_FINGER_TAP_TIME = 300;
+/** How long after a tap of the select tool on an image a second one starts to edit its crop, in ms. */
+const DOUBLE_TAP_TIME = 400;
+/** How far a press moves, in CSS pixels, before it is no longer a tap. */
+const TAP_SLOP = 6;
 /**
  * How far a finger moves, in CSS pixels, before it pans, and before two fingers no longer count
  * as a tap.
@@ -304,6 +311,15 @@ export default class InkSurface {
     private erasePieces = new Set<Stroke>();
     /** Whether the lasso in progress adds to the selection, as Shift was held when it began. */
     private lassoAdds = false;
+    /** The image whose crop is being edited, which the tiles leave out, and the layer that shows it. */
+    private crop: { image: InkImage, layer: CropLayer } | undefined;
+    /**
+     * The image under the press of the select tool in progress, where the press began, in CSS
+     * pixels, and whether it has moved past `TAP_SLOP` since.
+     */
+    private imagePress: { image: InkImage, x: number, y: number, moved: boolean } | undefined;
+    /** The image that a tap of the select tool last picked, and when, which a second tap crops. */
+    private lastImageTap: { image: InkImage, at: number } | undefined;
     private lastX = 0;
     private lastY = 0;
     /** The last `pointermove`, which iPadOS Safari delivers twice while an Apple Pencil moves. */
@@ -365,7 +381,8 @@ export default class InkSurface {
             onDuplicate: () => this.duplicateSelection(),
             onDelete: () => this.deleteSelection(),
             onOpenNote: (box) => this.options.openNote?.(box.noteId),
-            onEditText: (box) => this.options.openTextBox?.(box.id)
+            onEditText: (box) => this.options.openTextBox?.(box.id),
+            onCrop: (image) => this.startCrop(image)
         });
         this.pdf = new PdfLayer({
             openPdf: async (url) => this.options.openPdf?.(url),
@@ -428,6 +445,7 @@ export default class InkSurface {
         this.tiles.destroy();
         this.boxHost.remove();
         this.eraserRing.remove();
+        this.crop?.layer.destroy();
         this.selection.destroy();
         this.pdf.destroy();
     }
@@ -436,10 +454,13 @@ export default class InkSurface {
         return this.currentTool;
     }
 
-    /** Picks the tool. Only the select tool keeps a selection. */
+    /** Picks the tool. Only the select tool keeps a selection, and another tool keeps a crop being edited. */
     set tool(tool: SurfaceTool) {
         this.currentTool = tool;
-        if (tool !== "select") this.selection.clear();
+        if (tool !== "select") {
+            this.finishCrop();
+            this.selection.clear();
+        }
     }
 
     get readOnly() {
@@ -448,11 +469,15 @@ export default class InkSurface {
 
     set readOnly(readOnly: boolean) {
         this.isReadOnly = readOnly;
-        if (readOnly) this.selection.clear();
+        if (readOnly) {
+            this.cancelCrop();
+            this.selection.clear();
+        }
     }
 
     load(doc: InkDocument) {
         this.cancelGesture();
+        this.cancelCrop();
         this.strokes = new Set(doc.strokes);
         this.index.clear();
         for (const stroke of doc.strokes) {
@@ -598,7 +623,7 @@ export default class InkSurface {
         this.pageCount = this.countPages();
         this.cancelZoomSettle();
         this.redrawAll();
-        this.selection.updateBox();
+        this.placeOverlays();
         this.reportState();
     }
 
@@ -640,8 +665,84 @@ export default class InkSurface {
         this.selection.clear();
     }
 
+    /** Whether the crop of an image is being edited. */
+    get isCropping() {
+        return !!this.crop;
+    }
+
+    /**
+     * Starts to edit the crop of `image`, in place of the selection, once its picture has loaded.
+     * Returns whether it started.
+     */
+    startCrop(image: InkImage) {
+        const picture = this.images.getPicture(image);
+        if (this.readOnly || this.crop || !picture || !this.images.getAll().includes(image)) return false;
+        this.cancelGesture();
+        this.selection.clear();
+        this.crop = {
+            image,
+            layer: new CropLayer(this.container, image, picture, {
+                getView: () => this.getView(),
+                onDone: () => this.finishCrop()
+            })
+        };
+        this.redrawBounds(image.bounds);
+        this.reportState();
+        return true;
+    }
+
+    /** Ends the crop being edited, keeping it as one step to undo, and selects the image. */
+    finishCrop() {
+        const { crop } = this;
+        if (!crop) return;
+        const cropped = crop.layer.isChanged() ? crop.layer.getImage() : undefined;
+        this.endCrop();
+        if (!cropped) {
+            this.selection.set([ crop.image ]);
+            return;
+        }
+        this.record({ added: [], removed: [], addedImages: [ cropped ], removedImages: [ crop.image ] });
+        this.selection.set([ cropped ]);
+        this.options.onChange();
+    }
+
+    /** Ends the crop being edited, leaving the image as it was. */
+    cancelCrop() {
+        const image = this.crop?.image;
+        if (!image) return;
+        this.endCrop();
+        if (!this.readOnly && this.images.getAll().includes(image)) this.selection.set([ image ]);
+    }
+
+    private endCrop() {
+        const { crop } = this;
+        if (!crop) return;
+        if (this.mode === "crop") this.endGesture();
+        crop.layer.destroy();
+        this.crop = undefined;
+        this.redrawBounds(crop.image.bounds);
+        this.reportState();
+    }
+
+    /** Takes a press of the select tool on `image` that did not move it; the second in a row crops it. */
+    private tapImage(image: InkImage) {
+        const now = performance.now();
+        const last = this.lastImageTap;
+        this.lastImageTap = { image, at: now };
+        if (last?.image === image && now - last.at < DOUBLE_TAP_TIME && this.startCrop(image)) {
+            this.lastImageTap = undefined;
+        }
+    }
+
+    /** Places the box of the selection and the crop being edited in the current view. */
+    private placeOverlays() {
+        this.selection.updateBox();
+        this.crop?.layer.place();
+    }
+
     /** Selects every object of the note. */
     selectAll() {
+        this.finishCrop();
         this.selection.set([ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ]);
     }
 
@@ -864,7 +965,7 @@ export default class InkSurface {
         this.cancelZoomSettle();
         this.redrawAll();
         this.liveStroke.redraw();
-        this.selection.updateBox();
+        this.placeOverlays();
         this.options.onViewChange?.();
         this.reportState();
     }
@@ -965,7 +1066,12 @@ export default class InkSurface {
         this.options.onChange();
     }
 
+    /** Undoes the last step, or while a crop is edited, leaves the image as it was before it. */
     undo() {
+        if (this.crop) {
+            this.cancelCrop();
+            return;
+        }
         this.commitBoxEdits();
         const entry = this.undoStack.pop();
         if (!entry) return;
@@ -976,6 +1082,7 @@ export default class InkSurface {
     }
 
     redo() {
+        this.cancelCrop();
         this.commitBoxEdits();
         const entry = this.redoStack.pop();
         if (!entry) return;
@@ -1103,12 +1210,22 @@ export default class InkSurface {
      * Starts the gesture of the select tool for the pointer of `e`. On the selection, its bar or
      * a handle, it drags the selection. On a stroke or an image, it selects it and drags it, and
      * with Shift, adds it to the selection or takes it out. Elsewhere it draws a lasso, which with
-     * Shift adds to the selection, except that a finger pans unless fingers draw.
+     * Shift adds to the selection, except that a finger pans unless fingers draw. A second tap on
+     * an image starts to edit its crop. While a crop is edited, a press drags its sides or its
+     * picture, and a press outside it keeps it.
      */
     private selectMode(e: PointerEvent): Mode | undefined {
         const { x, y } = this.toWorld(e.clientX, e.clientY);
-        if (!e.shiftKey && this.selection.beginDrag(e, x, y)) return "transform";
+        if (this.crop) {
+            if (this.crop.layer.beginDrag(e, x, y)) return "crop";
+            this.finishCrop();
+            return undefined;
+        }
         const hit = this.hitObject(x, y);
+        this.imagePress = hit && isImage(hit) && !e.shiftKey
+            ? { image: hit, x: e.clientX, y: e.clientY, moved: false }
+            : undefined;
+        if (!e.shiftKey && this.selection.beginDrag(e, x, y)) return "transform";
         if (hit && e.shiftKey && this.selection.has(hit)) {
             this.selection.remove(hit);
             return undefined;
@@ -1226,7 +1343,12 @@ export default class InkSurface {
         } else if (this.mode === "erase") {
             this.moveEraserRing(e);
             this.eraseAlong(this.lastX, this.lastY, e.clientX, e.clientY);
+        } else if (this.mode === "crop") {
+            const { x, y } = this.toWorld(e.clientX, e.clientY);
+            this.crop?.layer.moveDrag(x, y);
         } else if (this.mode === "lasso" || this.mode === "transform") {
+            const press = this.imagePress;
+            if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
             else this.selection.moveDrag(x, y, e.shiftKey);
@@ -1280,12 +1402,15 @@ export default class InkSurface {
         } else if (this.mode === "lasso") {
             const lasso = this.selection.endLasso();
             if (lasso && e.type !== "pointercancel") this.selectInLasso(lasso, this.lassoAdds);
+        } else if (this.mode === "crop") {
+            this.crop?.layer.endDrag();
         } else if (this.mode === "transform") {
             if (e.type === "pointercancel") {
                 this.selection.cancelDrag();
             } else {
                 const transform = this.selection.endDrag();
                 if (transform) this.transformSelection(transform);
+                else if (this.imagePress && !this.imagePress.moved) this.tapImage(this.imagePress.image);
             }
         }
         this.endGesture();
@@ -1525,7 +1650,7 @@ export default class InkSurface {
         this.zoom = zoom;
         this.showTiles();
         this.liveStroke.redraw();
-        this.selection.updateBox();
+        this.placeOverlays();
         this.options.onViewChange?.();
         this.zoomReportTimer ??= setTimeout(() => {
             this.zoomReportTimer = undefined;
@@ -1567,7 +1692,7 @@ export default class InkSurface {
         this.ty += wholeY;
         this.showTiles();
         this.liveStroke.redraw();
-        this.selection.updateBox();
+        this.placeOverlays();
         this.options.onViewChange?.();
         if (this.getVisiblePage() !== this.reportedPage) this.reportState();
     }
@@ -1596,7 +1721,7 @@ export default class InkSurface {
         }
         this.redrawAll();
         this.liveStroke.redraw();
-        this.selection.updateBox();
+        this.placeOverlays();
         this.options.onViewChange?.();
         if (this.getVisiblePage() !== this.reportedPage) this.reportState();
     }
@@ -1608,12 +1733,13 @@ export default class InkSurface {
             paper: this.paper,
             lightPaper: this.lightPaper,
             layout: this.layout,
-            canUndo: this.undoStack.length > 0,
+            canUndo: this.undoStack.length > 0 || !!this.crop,
             canRedo: this.redoStack.length > 0,
             penErasing: this.penErasing,
             page: this.reportedPage,
             pageCount: this.pageCount,
             hasSelection: !this.selection.isEmpty,
+            isCropping: !!this.crop,
             selectionStyle: this.getSelectionStyle(),
             pdfs: this.getPdfs()
         });
@@ -1866,7 +1992,7 @@ export default class InkSurface {
             maxY: (y + height - ty) / scale
         };
         this.pdf.draw(ctx, bounds, this.isDark);
-        const hides = (image: InkImage) => this.selection.hides(image);
+        const hides = (image: InkImage) => image === this.crop?.image || this.selection.hides(image);
         this.images.draw(ctx, bounds, this.autoColor, hides);
         for (const stroke of this.index.query(bounds)) {
             if (!this.selection.hides(stroke)) this.fillStroke(ctx, stroke);

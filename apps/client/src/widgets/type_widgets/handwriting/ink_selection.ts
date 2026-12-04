@@ -99,6 +99,8 @@ export interface SelectionLayerHost {
     onOpenNote(box: InkNoteBox): void;
     /** Called when the button of the bar asks for the selected text box to be edited. */
     onEditText(box: InkTextBox): void;
+    /** Called when the button of the bar asks for the selected image to be cropped. */
+    onCrop(image: InkImage): void;
 }
 
 /** The size of a box that its handle sets: the width, and for a note box, the height. */
@@ -496,7 +498,8 @@ export default class SelectionLayer {
         const boxes = this.getBoxes();
         this.soleBox = boxes.length === 1 && !this.strokes.size && !this.images.size ? boxes[0] : undefined;
         this.box.classList.toggle("sole-note-box", !!this.soleBox && isNoteBox(this.soleBox));
-        this.renderBar(this.soleBox);
+        const isSoleImage = this.images.size === 1 && !this.strokes.size && !boxes.length;
+        this.renderBar(this.soleBox, isSoleImage ? [ ...this.images ][0] : undefined);
         this.updateBox();
         this.host.onSelectionChange();
     }
@@ -510,9 +513,9 @@ export default class SelectionLayer {
 
     /**
      * Renders the bar, with a button that opens the note of `soleBox`, or edits its text, when
-     * that box is the selection.
+     * that box is the selection, and one that crops `soleImage` when that image is.
      */
-    private renderBar(soleBox?: InkBox) {
+    private renderBar(soleBox?: InkBox, soleImage?: InkImage) {
         const actions: BoxBarAction[] = [
             {
                 icon: "bx-duplicate",
@@ -536,6 +539,12 @@ export default class SelectionLayer {
                 icon: "bx-edit",
                 title: t("handwriting.edit_text_box"),
                 run: () => this.host.onEditText(soleBox)
+            });
+        } else if (soleImage) {
+            actions.unshift({
+                icon: "bx-crop",
+                title: t("handwriting.crop_image"),
+                run: () => this.host.onCrop(soleImage)
             });
         }
         render(h(BoxBar, { actions }), this.barHost);

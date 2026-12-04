@@ -1,8 +1,8 @@
 import { PAGE_GAP, PAGE_HEIGHT } from "@triliumnext/commons/src/lib/handwriting.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AUTO_COLOR, createStroke, MAX_SHEETS, parseInkDocument } from "./ink_document";
-import { darkenPicture } from "./ink_images";
+import { AUTO_COLOR, createImage, createStroke, MAX_SHEETS, parseInkDocument } from "./ink_document";
+import { darkenPicture, drawPicture } from "./ink_images";
 import LiveStroke from "./ink_live_stroke";
 import type { PdfPages } from "./ink_pdf";
 import InkSurface, { isDarkColor } from "./ink_surface";
@@ -1110,6 +1110,73 @@ describe("ink surface input", () => {
             expect(images()).toHaveLength(1);
         });
 
+        it("crops the selected image from its bar or on a double tap, in one step to undo", async () => {
+            surface.addImage(URL, 1000, 500);
+            await new Promise((resolve) => setTimeout(resolve));
+            surface.tool = "select";
+            onChange.mockClear();
+            const shown = () => container.querySelector<HTMLElement>(".handwriting-crop-shown");
+            const isCropping = () => onStateChange.mock.lastCall?.[0].isCropping;
+            const press = { pointerType: "mouse", clientX: 0, clientY: 0, button: 0, buttons: 1, bubbles: true };
+
+            // The bar of an image selected alone crops it, in place of the selection.
+            const cropButton = box()?.querySelector("button.bx-crop");
+            expect(cropButton).not.toBeNull();
+            cropButton?.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerId: 1 }));
+            cropButton?.dispatchEvent(new PointerEvent("pointerup", { ...press, pointerId: 1, buttons: 0 }));
+            expect(isCropping()).toBe(true);
+            expect(box()?.hidden).toBe(true);
+            expect(shown()?.style).toMatchObject({ left: "40px", top: "70px", width: "320px", height: "160px" });
+
+            // The left handle moves the left side, and a drag inside slides the picture to the right.
+            const left = container.querySelector(`[data-crop-handle="w"]`);
+            expect(left).not.toBeNull();
+            left?.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerId: 2, clientX: 40, clientY: 150 }));
+            pointer("pointermove", "mouse", 2, 150, 120);
+            pointer("pointerup", "mouse", 2, 150, 120);
+            expect(shown()?.style).toMatchObject({ left: "120px", width: "240px" });
+            pointer("pointerdown", "mouse", 3, 150, 200);
+            pointer("pointermove", "mouse", 3, 150, 220);
+            pointer("pointerup", "mouse", 3, 150, 220);
+            expect(images()).toEqual([ { url: URL, x: 40, y: 70, w: 320, h: 160 } ]);
+            expect(onChange).not.toHaveBeenCalled();
+
+            // Done keeps the crop as one step, and selects the image.
+            surface.finishCrop();
+            expect(shown()).toBeNull();
+            expect(images()).toEqual([ { url: URL, x: 120, y: 70, w: 240, h: 160, c: [ 0.1875, 0, 0.75, 1 ] } ]);
+            expect(onChange).toHaveBeenCalledOnce();
+            expect(hasSelection()).toBe(true);
+            surface.undo();
+            expect(images()).toEqual([ { url: URL, x: 40, y: 70, w: 320, h: 160 } ]);
+
+            // Two taps on the image start a crop, which an undo leaves without a step.
+            wait(500);
+            for (const pointerId of [ 4, 5 ]) {
+                pointer("pointerdown", "mouse", pointerId, 150, 200);
+                pointer("pointerup", "mouse", pointerId, 150, 200);
+            }
+            expect(isCropping()).toBe(true);
+            onChange.mockClear();
+            surface.undo();
+            expect(isCropping()).toBe(false);
+            expect(images()).toEqual([ { url: URL, x: 40, y: 70, w: 320, h: 160 } ]);
+            expect(onChange).not.toHaveBeenCalled();
+
+            // A press outside the crop ends it, and one that changed nothing adds no step.
+            wait(500);
+            for (const pointerId of [ 6, 7 ]) {
+                pointer("pointerdown", "mouse", pointerId, 150, 200);
+                pointer("pointerup", "mouse", pointerId, 150, 200);
+            }
+            expect(isCropping()).toBe(true);
+            pointer("pointerdown", "mouse", 8, 290, 390);
+            pointer("pointerup", "mouse", 8, 290, 390);
+            expect(isCropping()).toBe(false);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(hasSelection()).toBe(true);
+        });
+
         it("selects text boxes and note boxes with the lasso, and moves, resizes, copies and deletes them", () => {
             const onBoxDrag = vi.fn();
             const onBoxesChange = vi.fn();
@@ -1637,6 +1704,21 @@ describe("ink surface input", () => {
             expect([ dark.width, dark.height ]).toEqual([ 2048, 512 ]);
             expect([ ...pixels.data ]).toEqual([ 18, 18, 18, 255, 237, 237, 237, 128, 255, 144, 144, 255 ]);
             expect(putImageData).toHaveBeenCalledOnce();
+        });
+
+        it("draws only the part of a picture that a cropped image shows", () => {
+            const drawImage = vi.fn();
+            const ctx = { drawImage } as unknown as CanvasRenderingContext2D;
+            const picture = Object.assign(document.createElement("canvas"), { width: 400, height: 200 });
+            const url = "api/attachments/abc/image/a.png";
+            drawPicture(ctx, picture, createImage({ order: 0, url, x: 10, y: 20, width: 100, height: 50 }));
+            drawPicture(ctx, picture, createImage({
+                order: 1, url, x: 10, y: 20, width: 100, height: 50, crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.25 }
+            }));
+            expect(drawImage.mock.calls).toEqual([
+                [ picture, 10, 20, 100, 50 ],
+                [ picture, 100, 100, 200, 50, 10, 20, 100, 50 ]
+            ]);
         });
     });
 

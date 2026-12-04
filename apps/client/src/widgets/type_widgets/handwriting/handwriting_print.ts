@@ -206,14 +206,27 @@ function addImages(svg: SVGSVGElement, images: InkImage[]) {
     const placed: Placed[] = [];
     const loading: Promise<void>[] = [];
     for (const image of images) {
-        const { x, y, width, height, rotation } = image;
+        const { x, y, width, height, rotation, crop } = image;
         const degrees = toDegrees(rotation);
-        const element = createSvgElement("image", {
-            x, y, width, height, preserveAspectRatio: "none",
-            ...(degrees && { transform: `rotate(${degrees} ${x + width / 2} ${y + height / 2})` })
-        });
+        const turn: Record<string, string> = degrees ? { transform: `rotate(${degrees} ${x + width / 2} ${y + height / 2})` } : {};
+        let element: SVGElement;
+        let picture: SVGImageElement;
+        if (crop) {
+            // The frame shows the crop of a picture one unit wide and tall.
+            picture = createSvgElement("image", { x: 0, y: 0, width: 1, height: 1, preserveAspectRatio: "none" });
+            const frame = createSvgElement("svg", {
+                x, y, width, height, preserveAspectRatio: "none",
+                viewBox: `${crop.x} ${crop.y} ${crop.width} ${crop.height}`
+            });
+            frame.append(picture);
+            element = createSvgElement("g", turn);
+            element.append(frame);
+        } else {
+            picture = createSvgElement("image", { x, y, width, height, preserveAspectRatio: "none", ...turn });
+            element = picture;
+        }
         svg.append(element);
-        loading.push(whenLoaded(element, image.url));
+        loading.push(whenLoaded(picture, image.url));
         placed.push({ bounds: image.bounds, element });
     }
     return { placed, loaded: Promise.all(loading) };

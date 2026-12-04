@@ -93,7 +93,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
         zoom: 1, paper: "ruled", lightPaper: false, layout: "pages", canUndo: false, canRedo: false, penErasing: false,
-        page: 0, pageCount: 1, hasSelection: false, selectionStyle: undefined, pdfs: []
+        page: 0, pageCount: 1, hasSelection: false, isCropping: false, selectionStyle: undefined, pdfs: []
     });
     /** Whether a later build saved the note, which this one shows and does not save. */
     const [ isNewer, setNewer ] = useState(false);
@@ -398,7 +398,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         const key = e.key.toLowerCase();
         const modifier = e.ctrlKey || e.metaKey;
         let handled = true;
-        if (state.hasSelection && (e.key === "Delete" || e.key === "Backspace")) {
+        if (state.isCropping && e.key === "Enter") {
+            surfaceRef.current?.finishCrop();
+        } else if (state.isCropping && e.key === "Escape") {
+            surfaceRef.current?.cancelCrop();
+        } else if (state.hasSelection && (e.key === "Delete" || e.key === "Backspace")) {
             surfaceRef.current?.deleteSelection();
         } else if (state.hasSelection && e.key === "Escape") {
             surfaceRef.current?.clearSelection();

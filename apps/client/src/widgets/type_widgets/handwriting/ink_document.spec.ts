@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
     getStrokeSvgPath,
-    getTurnedBounds, hasObjects, type InkDocument, isPointInImage,
+    getTurnedBounds, getUncroppedRect, hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimLiftOff, trimPrediction
 } from "./ink_document";
@@ -198,6 +198,39 @@ describe("ink document", () => {
         expect(read("90")).not.toHaveProperty("rotation");
         expect(read("90")).not.toHaveProperty("extra");
         expect(read(0)?.rotation).toBeUndefined();
+    });
+
+    it("saves the crop of an image, and the later version only for a note that has one", () => {
+        const url = "api/attachments/abc/image/a.png";
+        const whole = createImage({ id: "w", order: 0, url, x: 0, y: 0, width: 40, height: 20, crop: { x: 0, y: 0, width: 1, height: 1 } });
+        const cropped = createImage({
+            id: "c", order: 1, url, x: 100, y: 0, width: 40, height: 20, rotation: Math.PI / 2,
+            crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.25 }
+        });
+        // A crop of the whole picture is no crop, and the bounds are those of the part shown.
+        expect(whole).not.toHaveProperty("crop");
+        expect(cropped.bounds).toEqual({ minX: 110, minY: -10, maxX: 130, maxY: 30 });
+        // The whole picture lies around the part shown, twice as wide and four times as tall.
+        expect(getUncroppedRect(cropped)).toEqual({ x: 80, y: -40, width: 80, height: 80 });
+        expect(getUncroppedRect(whole)).toEqual({ x: 0, y: 0, width: 40, height: 20 });
+
+        // Builds before cropped images would draw the whole picture, so only a note with one is version 4.
+        expect(JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ whole ] })).version).toBe(2);
+        const saved = JSON.parse(serializeInkDocument({ paper: "ruled", strokes: [], images: [ whole, cropped ] }));
+        expect(saved.version).toBe(4);
+        expect(saved.objects[1]).toEqual({
+            o: "image", id: "c", url, x: 100, y: 0, w: 40, h: 20, r: 90, c: [ 0.25, 0.5, 0.5, 0.25 ]
+        });
+        const [ first, second ] = parseInkDocument(JSON.stringify(saved)).images ?? [];
+        expect(first.crop).toBeUndefined();
+        expect(second.crop).toEqual({ x: 0.25, y: 0.5, width: 0.5, height: 0.25 });
+        expect(second.extra).toBeUndefined();
+        // A crop that cannot be read shows the whole picture.
+        const read = (c: unknown) => parseInkDocument(JSON.stringify({
+            version: 4, objects: [ { o: "image", url, x: 0, y: 0, w: 10, h: 10, c } ]
+        })).images?.[0];
+        expect(read([ 0, 0, 0.5 ])).not.toHaveProperty("crop");
+        expect(read([ 0, 0, 0.5 ])).not.toHaveProperty("extra");
     });
 
     it("saves the rotation of a text box or a note box around its top left corner, as version 3", () => {
