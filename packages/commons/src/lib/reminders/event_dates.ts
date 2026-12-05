@@ -165,7 +165,7 @@ export function planEventDateWrites(
             continue;
         }
 
-        const customName = labels.read(`calendar:${name}`) || null;
+        const customName = readCustomName(labels.read, name);
         if (value) {
             writes.push({ name: customName ?? name, value });
             continue;
@@ -177,6 +177,22 @@ export function planEventDateWrites(
     }
 
     return writes;
+}
+
+/**
+ * The names that `planEventDateWrites()` can write for a note: each date label under its stock
+ * name, and under the name that `#calendar:` gives it.
+ */
+export function listEventDateWriteNames(read: LabelReader): string[] {
+    const names = new Set<string>();
+    for (const name of EVENT_DATE_LABELS) {
+        names.add(name);
+        const customName = readCustomName(read, name);
+        if (customName) {
+            names.add(customName);
+        }
+    }
+    return [ ...names ];
 }
 
 /**
@@ -218,6 +234,11 @@ export function moveEventDates(
         : formatLocalDate(from.endDay + to.startDay - from.startDay);
     moved.endTime = to.startTime === null ? null : dates.endTime;
     return moved;
+}
+
+/** The name that `#calendar:<name>` gives a date label, or `null`. */
+function readCustomName(read: LabelReader, name: EventDateLabelName) {
+    return read(`calendar:${name}`) || null;
 }
 
 /** A label of an event: the label that `#calendar:<name>` names, or else the stock one. */

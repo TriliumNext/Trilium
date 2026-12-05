@@ -5,6 +5,7 @@ import {
     checkEventDates,
     type EventDates,
     type LabelReader,
+    listEventDateWriteNames,
     moveEventDates,
     normalizeEventDates,
     planEventDateWrites,
@@ -140,6 +141,33 @@ describe("planEventDateWrites", () => {
         expect(planEventDateWrites(labels, { startDate: "2026-06-05" })).toEqual([
             { name: "due", value: "2026-06-05" }
         ]);
+    });
+});
+
+describe("listEventDateWriteNames", () => {
+    it("lists each date name and the name that #calendar: gives it", () => {
+        expect(listEventDateWriteNames(reader({
+            "calendar:startDate": "due", "calendar:endDate": "", "calendar:endTime": "until"
+        }))).toEqual([ "startDate", "due", "endDate", "startTime", "endTime", "until" ]);
+    });
+
+    it("lists every name that a move of each fixture writes, a cleared end included", () => {
+        for (const fixture of EVENT_DATE_FIXTURES) {
+            const labels = readers(fixture.labels);
+            const names = listEventDateWriteNames(labels.read);
+            const { startDate, startTime, endDate, endTime } = readEventLabels(labels.read);
+            const from = dates({ startDate, startTime, endDate, endTime });
+            const drafts = [
+                moveEventDates(from, start("2027-01-10", "23:30")),
+                moveEventDates(from, start("2027-01-10")),
+                dates({ startDate: "2027-01-10" })
+            ];
+            for (const draft of drafts) {
+                for (const { name } of planEventDateWrites(labels, draft ?? {})) {
+                    expect(names, fixture.name).toContain(name);
+                }
+            }
+        }
     });
 });
 

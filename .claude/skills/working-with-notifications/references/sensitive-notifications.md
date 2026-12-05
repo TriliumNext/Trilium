@@ -120,7 +120,10 @@ restored database can bring back, is left out of it ([channel-scripts.md](channe
   its mark syncs, so the notification stays sensitive everywhere, even though the note is plain.
   Raise about a note on a device that holds it.
 - **No session at the raise.** The private text is gone, not delayed. Raise a reminder about a
-  protected note with a public `title` that says enough without the note's content.
+  protected note with a public `title` that says enough without the note's content, as the
+  built-in reminder cards do: their public title is the `#notificationGroup` alone (none without
+  a group) and their public description the date, and once a protected session opens their
+  service raises each card again with its private text.
 - **A title in an ID or a tag.** `id: "remind:" + note.title` stores the title in plain text on
   every device. Use `note.noteId`.
 - **A handler that reads `notification.title`** of a sensitive notification gets the public title,

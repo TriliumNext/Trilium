@@ -756,6 +756,18 @@ describe("budgets", () => {
         expect(getById("trilium:spec:queued")).not.toBeNull();
     });
 
+    it("says which budget a raise would exceed, without drawing from it", () => {
+        for (let index = 0; index < 29; index++) {
+            create({ id: `trilium:spec:${index}` }, BUILT_IN);
+        }
+        expect(service.checkBudget(BUILT_IN)).toBeNull();
+        expect(service.checkBudget(BUILT_IN, { nowMs: Date.now() })).toBeNull();
+        expect(create({ id: "trilium:spec:29" }, BUILT_IN).outcome).toBe("new");
+        expect(service.checkBudget(BUILT_IN)).toBe("budget");
+        expect(service.checkBudget(BUILT_IN, { nowMs: Date.now() + MINUTE })).toBeNull();
+        expect(service.checkBudget(SCRIPT)).toBeNull();
+    });
+
     it("writes the queued raises in their order, each once its producer's budget allows", () => {
         const other: NotificationProducer = { kind: "built-in", name: "trilium:other" };
         for (let index = 0; index < 30; index++) {

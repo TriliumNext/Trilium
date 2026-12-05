@@ -31,10 +31,14 @@ own, and the panel names it as an ETAPI client.
 
 ## Built-in features in core
 
+The reminder service raises the card of a reminder's occurrence with these fields, shortened from
+`buildLiveCard()` of `services/reminders/payload.ts`. Its commit (`commit.ts`) raises the card
+inside a transaction and undoes the transaction on a refusal; this sketch logs it instead:
+
 ```ts
+import { REMINDER_HANDLER } from "@triliumnext/commons";
 import { t } from "i18next";
 
-import type BNote from "../../becca/entities/bnote.js";
 import { getLog } from "../log.js";
 import { getNotificationService } from "../notifications/index.js";
 import { formatUtcDateTime, NotificationError } from "../notifications/model.js";
@@ -42,27 +46,44 @@ import type { NotificationProducer } from "../notifications/service.js";
 
 const REMINDERS: NotificationProducer = { kind: "built-in", name: "trilium:reminders" };
 
-/** Raises the reminder of a note once for its due time. */
-export function raiseReminder(note: BNote, dueMs: number) {
+/** Raises the card of one occurrence, once, at its due time. */
+export function raiseCard(card: { id: string; tag: string; noteId: string; dueMs: number }) {
     try {
         const { outcome } = getNotificationService().create({
-            id: `trilium:reminders:${note.noteId}`,
-            raisedAt: formatUtcDateTime(dueMs),
-            noteId: note.noteId,
+            id: card.id,
+            raisedAt: formatUtcDateTime(card.dueMs),
+            tag: card.tag,
+            noteId: card.noteId,
             category: "reminder",
             type: "persistent",
             attentionLevel: "high",
-            handler: "trilium:reminders",
-            actions: [ { id: "done", caption: t("reminders.done"), icon: "bx bx-check" } ]
-        }, REMINDERS);
+            handler: REMINDER_HANDLER,
+            actions: [
+                { id: "snooze", caption: t("reminders.snooze"), icon: "bx bx-alarm-snooze" },
+                { id: "dismiss", caption: t("reminders.dismiss"), icon: "bx bx-check" }
+            ]
+        }, REMINDERS, { whenOverBudget: "refuse" });
         return outcome;
     } catch (e) {
         const code = e instanceof NotificationError ? e.code : "internal";
-        getLog().error(`Could not raise a reminder: ${code}.`);
+        getLog().error(`Reminders: a card could not be raised: ${code}.`);
         return null;
     }
 }
 ```
+
+- **One event, one generation, on every device.** `card.id` is `trilium:reminders:` and a hash of
+  the note, the reminder, the reminder zone and, for a start without a time, the all-day time
+  (`getReminderNotificationId()`), and `raisedAt` is the due time, so every instance that raises
+  the occurrence writes the same generation, and a dismissed one is not raised again. `card.tag`
+  names the reminder and the occurrence (`formatReminderTag()`), which lets any instance read the
+  card without its definition.
+- **`whenOverBudget: "refuse"`** returns `overBudget` instead of queueing the raise. The queue
+  writes a raise later as it was, without asking whether it still applies, and outside the
+  caller's transaction; a feature that decides inside a transaction, or keeps its own retries,
+  passes it.
+- **The cards are held by a gate** until the reminder service vouches for them (below). To change
+  the reminder code, load the `developing-reminders` skill.
 
 - **Import `getNotificationService()` from `services/notifications/index.js` and call it inside a
   function.** The service is made at its first use, because the notification modules and
@@ -129,7 +150,38 @@ export function raiseReminder(note: BNote, dueMs: number) {
 - **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `security`,
   `high`, with a link to the sign-in settings) and `raiseChannelNotice()` (producer
   `trilium:notifications`, `medium`, `general` unless the `ChannelNotice` names a category) in
-  `services/notifications/index.ts`.
+  `services/notifications/index.ts`; the reminder cards in `services/reminders/payload.ts`.
+
+### Holding a producer's notifications: the gate
+
+A built-in producer can keep the alerts and the channel sends of its generations waiting, while
+they stay stored and shown in the panel. The reminders do this for every card until their service
+has read the card's reminder on this instance:
+
+```ts
+getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
+    isHeld: (notification) => isCardHeld(notification),
+    isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
+    onAlerted: (notification) => service?.onAlerted(notification)
+});
+
+// Later, for the generations that can go out now:
+getNotificationService().releaseHeld([ notificationId ]);
+```
+
+- **Register it where `initializeCore()` reaches**, before `startNotifications()`, so no generation
+  alerts or sends before the gate exists. One gate per producer name; a second registration
+  replaces the first.
+- **All three answer from memory**: the service asks them at every alert, and the forwarder asks
+  `isHeld()` at every check of a delivery.
+- **`isHeld()` true**: no alert, and the forwarder answers the delivery `{ hold: true }`, which
+  waits without holding its channel, until its deadline of 23 hours after `raisedAt`.
+- **`releaseHeld(notificationIds)`** queues the alerts of the generations again and wakes the
+  forwarder. Each alert is still decided as before: current, pending, not `low`, within 10 minutes
+  of its `raisedAt`, not alerted yet.
+- **`isAnnounced()`** is asked for the alert alone, after `isHeld()`: a generation that the producer
+  announced another way (the reminders' summary toast) gets no alert. Channel sends and marks keep
+  their rules. **`onAlerted()`** runs after an alert reached at least one client.
 
 ## Backend scripts
 
@@ -286,6 +338,9 @@ and its flag, names the token as the producer, calls the service and maps its an
 | `DELETE /etapi/notifications/:id` | write | `dismissById()` | 204, also for an ID without a notification |
 | `PATCH /etapi/notifications` | write | `markMatching()` | 200 with `{ marked }` |
 | `DELETE /etapi/notifications` | write | `dismissMatching()` | 200 with `{ dismissed, kept }` |
+| `GET /etapi/notifications/:id/reminder` | read | `readCard()` of `reminders/answers.ts` | 200 with the reminder of the card; 404 `REMINDER_NOT_FOUND` |
+| `POST /etapi/notifications/:id/snooze` | write, and read to reach a card | `snoozeCard()` with `source: "program"` | 200 with `{ answer, occurrence, until }` |
+| `POST /etapi/notifications/:id/dismiss` | write, and read to reach a card | `dismissCard()` with `source: "program"` | 200 with `{ answer, occurrence, start? }` |
 | `PUT /etapi/transient-notifications/:id` | write | `putTransient()` | 204 ([transient-notifications.md](transient-notifications.md)) |
 | `DELETE /etapi/transient-notifications/:id` | write | `dismissTransient()` | 204, also for one that ended |
 
@@ -313,7 +368,7 @@ every write, transient ones included, and still reads.
 
 **The flags.** A route declares its flag with the fifth argument of `eu.route()`, and a request
 without it gets 403 `PERMISSION_DENIED` before the handler runs. `notifications:read` guards the
-two `GET` routes, `notifications:write` the others. The flags come from `getPermissions(token)`
+three `GET` routes, `notifications:write` the others. The flags come from `getPermissions(token)`
 of `apps/server/src/services/etapi_tokens.ts`, which gives every token both: tokens cannot hold
 their own flags yet. For a token without the read flag, an answer that would carry a
 notification has the status and an empty body.
@@ -355,9 +410,25 @@ A `GET` reads every notification, Trilium's own too.
   (`getViewStamp()`). A token holds 10 waiting requests, the server 100; one more is 429
   `NOTIFICATION_WAIT_LIMIT` with `Retry-After`, and the waiting ones stay. A waiting request whose
   token was deleted or lost the read flag gets 401 or 403 at its next wake or deadline.
-- **A read-only server** (`[General] readOnly`) answers the five routes that write stored
+- **A read-only server** (`[General] readOnly`) answers the seven routes that write stored
   notifications with 409 `NOTIFICATION_READ_ONLY`. Reads, the long poll and the transient routes
   still work.
+- **The answers to a reminder's card** call the primitives of `reminders/answers.ts`, which the
+  client's routes call too, with `source: "program"`:
+  - An ID outside the pattern of a card (`isReminderCardId()`), and any ID for a token without
+    the read flag, is 404 `REMINDER_NOT_FOUND` before the body is read: a card is never a
+    token's own.
+  - `raisedAt` is required and names the generation. An answer to a generation that the view no
+    longer shows, to an entry, or to a card that a stored answer covers is 409
+    `REMINDER_NOT_WAITING`, so a repeat after a lost response gets 409, never 200.
+  - `duration` and `start` are checked with the grammar of commons (`parseReminderDuration()`,
+    `parseReminderStart()`). A new date is planned and checked before any write: 409
+    `REMINDER_NO_RESCHEDULE`, 400 `REMINDER_DATE_PASSED`, 400 `REMINDER_DATE_UNWRITABLE`.
+  - Programs together answer 10 cards a minute (`AnswerBudget`), and none while the budget of
+    `trilium:reminders` is used up (`checkBudget()`): 429 `REMINDER_BUDGET`, nothing written.
+  - A 200 counts on every device even where the list keeps no entry (the category off), so a
+    later 404 for the ID says nothing about it. A `PATCH` or a `DELETE` of a card stays 400
+    `NOTIFICATION_RESERVED_NAME`.
 - **A mark holds back a channel.** A notification that is marked or dismissed within the grace
   time of a channel is not forwarded, so a token that marks what it handled can hold back the
   `high` notifications of other producers.

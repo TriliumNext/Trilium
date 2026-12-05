@@ -33,7 +33,7 @@ import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
 import { randomString } from "../utils/index.js";
-import { dismissCard, snoozeCard } from "./answers.js";
+import { dismissCard, snoozeCard, toCardRef } from "./answers.js";
 import reminderHooks, { type ReminderHolds, type StoredAttributeRow } from "./hooks.js";
 import { isReminderCategoryOff, setReminderService } from "./index.js";
 import {
@@ -184,8 +184,8 @@ describe("a card that its service vouches for", () => {
         expect(sentKeys()).toEqual([ keyOf(card) ]);
 
         const untilMs = Date.now() + 10 * MINUTE;
-        cls.init(() => snoozeCard({ id: card.id, raisedAt: card.raisedAt, duration: "10m" },
-            { notifications: notificationService }));
+        cls.init(() => snoozeCard(toCardRef(card.id, card.raisedAt), { duration: "10m" },
+            { source: "user", notifications: notificationService }));
         await moveTo(untilMs + GRACE + STEP);
         const back = cardOf(entry);
         expect(back.raisedAt).toBe(formatUtcDateTime(untilMs));
@@ -460,8 +460,8 @@ describe("a card that the user acts on within the grace time", () => {
         const card = cardOf(entry);
 
         await moveTo(DUE + MINUTE);
-        cls.init(() => dismissCard({ id: card.id, raisedAt: card.raisedAt },
-            { notifications: notificationService }));
+        cls.init(() => dismissCard(toCardRef(card.id, card.raisedAt), {},
+            { source: "user", notifications: notificationService }));
         await moveTo(DUE + GRACE + HOUR);
         expect(sends).toEqual([]);
         expect(deliveryOf(card)).toMatchObject({ status: "skipped", reason: "erased" });

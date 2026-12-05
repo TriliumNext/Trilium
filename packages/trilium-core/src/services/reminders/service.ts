@@ -63,6 +63,10 @@ export const FIRST_SYNC_WAIT_MS = 60_000;
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** A tick that finds the clock moved further than this counts as a wake (design 7.3). */
 export const CLOCK_JUMP_MS = 2 * 60 * 1000;
+/** The most candidates kept, those that wake first (design 7.2). */
+export const CANDIDATE_LIMIT = 500;
+/** A read of every note refills the candidates this long before their horizon (design 7.2). */
+export const REFILL_LEAD_MS = 10 * 60 * 1000;
 /** A commit makes two raises at most: the demotion of a card and the next occurrence. */
 const RAISES_PER_COMMIT = 2;
 /** A commit that failed is tried again after this long (design 7.8). */
@@ -123,7 +127,7 @@ interface SliceSettings {
 export default class ReminderService {
 
     private readonly deps: ReminderServiceDependencies;
-    private readonly queue = new CandidateQueue();
+    private readonly queue: CandidateQueue;
     private readonly limits = new ReminderLimits();
     private readonly vouched = new Set<string>();
     private readonly cards = new Map<string, CardEntry>();
@@ -157,6 +161,8 @@ export default class ReminderService {
     private isSummaryOwed = false;
     private nextCheckMs = 0;
     private build: BuildStats | null = null;
+    /** When the last read of every note ended. */
+    private lastBuildEndMs = -Infinity;
     private timer: ReturnType<typeof setTimeout> | null = null;
     /** When the timer was armed, and the time that it was armed for. */
     private timerArmedMs = 0;
@@ -164,8 +170,10 @@ export default class ReminderService {
     private unsubscribers: (() => void)[] = [];
     private readonly announcements: ReminderAnnouncements;
 
-    constructor(dependencies: ReminderServiceDependencies) {
+    /** `candidateLimit` is the most candidates kept, which specs set lower. */
+    constructor(dependencies: ReminderServiceDependencies, candidateLimit = CANDIDATE_LIMIT) {
         this.deps = dependencies;
+        this.queue = new CandidateQueue(candidateLimit);
         this.announcements = new ReminderAnnouncements(dependencies);
     }
 
@@ -267,6 +275,7 @@ export default class ReminderService {
         this.faultNotices.clear();
         this.erasedUpTo.clear();
         this.build = null;
+        this.lastBuildEndMs = -Infinity;
     }
 
     /** A local write of an attribute, with the row before it and the row after it. */
@@ -420,6 +429,7 @@ export default class ReminderService {
 
     private readAll(reason: string) {
         this.build = { reason, totalMs: 0, slices: 0, longestMs: 0, notes: 0, differences: 0 };
+        this.queue.beginRead();
         for (const noteId of this.getAllNotes()) {
             this.pending.add(noteId);
         }
@@ -455,7 +465,7 @@ export default class ReminderService {
     }
 
     private getNextWorkMs(nowMs: number) {
-        const times = [ this.nextCheckMs ];
+        const times = [ this.nextCheckMs, this.getRefillMs() ];
         const head = this.queue.peek();
         if (head) {
             times.push(head.nextWakeMs);
@@ -486,6 +496,19 @@ export default class ReminderService {
             times.push(endMs);
         }
         return Math.min(...times);
+    }
+
+    /**
+     * When a read of every note refills the candidates: ten minutes before their horizon, ten
+     * minutes after the last such read at the earliest, and at the horizon at the latest.
+     */
+    private getRefillMs() {
+        if (this.build) {
+            return Infinity;
+        }
+        const horizonMs = this.queue.getHorizonMs();
+        return Math.min(horizonMs,
+            Math.max(horizonMs - REFILL_LEAD_MS, this.lastBuildEndMs + REFILL_LEAD_MS));
     }
 
     private onTimer() {
@@ -570,6 +593,10 @@ export default class ReminderService {
         if (nowMs >= this.nextCheckMs) {
             this.nextCheckMs = nowMs + CHECK_INTERVAL_MS;
             this.readAll("check");
+        } else if (nowMs >= this.getRefillMs()) {
+            // A refill reads every note, so it counts as the check of six hours.
+            this.nextCheckMs = nowMs + CHECK_INTERVAL_MS;
+            this.readAll("refill");
         }
         // What waited is read before what comes due now, so the pace goes to it first.
         this.wakePaced(nowMs);
@@ -618,17 +645,18 @@ export default class ReminderService {
         }
         const targets = this.getTargets(noteId, read.reminders, removedBy);
         const candidatesBefore = this.queue.getOfNote(noteId);
-        for (const id of candidatesBefore) {
-            this.queue.delete(id);
+        for (const { notificationId } of candidatesBefore) {
+            this.queue.delete(notificationId);
         }
 
         const found = new Map<string, string>();
         let isChanged = false;
         for (const target of targets) {
-            const { isWritten, hasState } = this.commit(target, nowMs, settings,
+            const { isWritten, hasState, isOver } = this.commit(target, nowMs, settings,
                 { canEndUnresolved, isNoteWaiting });
             isChanged = isWritten || isChanged;
-            if (target.definition && (this.cards.has(target.id) || hasState)) {
+            // A reminder that is over is kept only for its card: its state decides no raise.
+            if (target.definition && (this.cards.has(target.id) || (hasState && !isOver))) {
                 found.set(target.id, target.key);
             }
         }
@@ -645,8 +673,11 @@ export default class ReminderService {
 
         if (this.build) {
             this.build.notes++;
-            const candidatesAfter = this.queue.getOfNote(noteId);
-            const isDifferent = isChanged || candidatesAfter.length !== candidatesBefore.length;
+            // Only candidates before the horizon were kept, so a later one is no difference.
+            const horizonMs = this.queue.getHorizonMs();
+            const keptAfter = this.queue.getOfNote(noteId)
+                .filter(({ nextWakeMs }) => nextWakeMs < horizonMs);
+            const isDifferent = isChanged || keptAfter.length !== candidatesBefore.length;
             this.build.differences += Number(isDifferent);
         }
     }
@@ -739,7 +770,7 @@ export default class ReminderService {
             this.deferred[block].add(noteId);
             this.retryAtMs = block === "retry" ? nowMs + RETRY_MS : this.retryAtMs;
         }
-        return { isWritten, hasState: result.hasState };
+        return { isWritten, hasState: result.hasState, isOver: result.isOver };
     }
 
     /**
@@ -895,6 +926,8 @@ export default class ReminderService {
         build.totalMs += elapsedMs;
         build.longestMs = Math.max(build.longestMs, elapsedMs);
         if (this.pending.size === 0) {
+            this.queue.endRead();
+            this.lastBuildEndMs = nowMs;
             getLog().info(`Reminders: read ${build.notes} notes at ${build.reason} in `
                 + `${Math.round(build.totalMs)} ms of work, ${build.slices} slices, the longest `
                 + `${Math.round(build.longestMs)} ms; ${this.queue.size} candidates`

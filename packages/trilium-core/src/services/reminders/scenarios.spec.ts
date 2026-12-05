@@ -19,7 +19,13 @@ import * as store from "../notifications/store.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import { RECORD_LABEL } from "./activation.js";
-import { type AnswerContext, dismissCard, snoozeCard } from "./answers.js";
+import {
+    type AnswerContext,
+    type CardRef,
+    dismissCard,
+    snoozeCard,
+    toCardRef
+} from "./answers.js";
 import reminderHooks, { NO_REMINDER_RULES, type ReminderHooks } from "./hooks.js";
 import { MARK_LABEL, parseReminderMark } from "./marks.js";
 import { buildLiveCard, REMINDER_PRODUCER } from "./payload.js";
@@ -393,7 +399,7 @@ describe("an answer that sync brings in parts", () => {
             const desktop = instances.create("desktop");
             const noteId = startWith([ desktop ]);
             const card = answerAfterDue(desktop, noteId, (context, ref) =>
-                snoozeCard({ ...ref, duration: "10m" }, context));
+                snoozeCard(ref, { duration: "10m" }, context));
             const demoted = cardsOf(desktop, noteId);
             expect(demoted.map(({ form }) => form)).toEqual([ "snoozed" ]);
             expect(cardsOf(server, noteId)).toEqual([ card ]);
@@ -416,7 +422,7 @@ describe("an answer that sync brings in parts", () => {
         const desktop = instances.create("desktop");
         const noteId = startWith([ desktop ]);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "2h" }, context));
+            snoozeCard(ref, { duration: "2h" }, context));
         const untilMs = untilOf(desktop, noteId);
         const lastChangeId = getLastChangeId(server);
 
@@ -439,7 +445,7 @@ describe("an answer that sync brings in parts", () => {
         const desktop = instances.create("desktop");
         const noteId = startWith([ desktop ]);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "10m" }, context));
+            snoozeCard(ref, { duration: "10m" }, context));
         const lastChangeId = getLastChangeId(server);
 
         expect(instances.pushSelected(desktop, ({ entityChange }) =>
@@ -460,14 +466,14 @@ describe("an answer that sync brings in parts", () => {
         const desktop = instances.create("desktop");
         const noteId = startWith([ desktop ]);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "10m" }, context));
+            snoozeCard(ref, { duration: "10m" }, context));
         const firstUntil = untilOf(desktop, noteId);
         settle([ desktop ]);
         moveTo(firstUntil, [ desktop ]);
         const back = cardsOf(desktop, noteId).at(-1);
         expect(back?.form).toBe("return");
         moveTo(firstUntil + MINUTE, [ desktop ]);
-        answerOn(desktop, (context) => snoozeCard({ ...refOf(back), duration: "2h" }, context));
+        answerOn(desktop, (context) => snoozeCard(refOf(back), { duration: "2h" }, context));
         const untilMs = untilOf(desktop, noteId);
         settle([ desktop ]);
         const lastChangeId = getLastChangeId(server);
@@ -491,7 +497,7 @@ describe("a snooze that ends", () => {
         const desktop = instances.create("desktop");
         const noteId = startWith([ desktop ]);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "10m" }, context));
+            snoozeCard(ref, { duration: "10m" }, context));
         const untilMs = untilOf(desktop, noteId);
         instances.converge(desktop);
         settle([ server, desktop ]);
@@ -516,11 +522,11 @@ describe("a snooze that ends", () => {
         const desktop = instances.create("desktop");
         const noteId = startWith([ desktop ]);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "9m" }, context));
+            snoozeCard(ref, { duration: "9m" }, context));
         const laterUntil = untilOf(desktop, noteId);
         moveTo(DUE + 2 * MINUTE, [ server, desktop ]);
         const [ serverCard ] = cardsOf(server, noteId);
-        answerOn(server, (context) => snoozeCard({ ...refOf(serverCard), duration: "3m" },
+        answerOn(server, (context) => snoozeCard(refOf(serverCard), { duration: "3m" },
             context));
         const earlierUntil = untilOf(server, noteId);
         const winner = statesOf(server, noteId);
@@ -553,11 +559,11 @@ describe("two answers to one card before a sync", () => {
             const desktop = instances.create("desktop");
             const noteId = startWith([ desktop ]);
             answerAfterDue(desktop, noteId, (context, ref) =>
-                snoozeCard({ ...ref, duration: "10m" }, context));
+                snoozeCard(ref, { duration: "10m" }, context));
             const untilMs = untilOf(desktop, noteId);
             instances.advance(gapMs);
             const [ serverCard ] = cardsOf(server, noteId);
-            answerOn(server, (context) => dismissCard(refOf(serverCard), context));
+            answerOn(server, (context) => dismissCard(refOf(serverCard), {}, context));
             const changeIds = [ getLastChangeId(server), getLastChangeId(desktop) ];
 
             instances.converge(desktop);
@@ -583,9 +589,9 @@ describe("two answers to one card before a sync", () => {
         const desktop = instances.create("desktop");
         const noteId = startWith([ desktop ]);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "10m" }, context));
+            snoozeCard(ref, { duration: "10m" }, context));
         const [ serverCard ] = cardsOf(server, noteId);
-        answerOn(server, (context) => dismissCard(refOf(serverCard), context));
+        answerOn(server, (context) => dismissCard(refOf(serverCard), {}, context));
         const untilMs = untilOf(desktop, noteId);
         settle([ server, desktop ]);
         moveTo(untilMs, [ desktop ]);
@@ -625,7 +631,7 @@ describe("a client of an older version", () => {
         instances.startServices(server);
         instances.startServices(desktop);
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "10m" }, context));
+            snoozeCard(ref, { duration: "10m" }, context));
         const untilMs = untilOf(desktop, noteId);
         for (const client of [ desktop, older ]) {
             instances.converge(client);
@@ -639,7 +645,7 @@ describe("a client of an older version", () => {
         moveTo(untilMs + MINUTE, [ server, desktop ]);
         vi.spyOn(instances.getServices(desktop).notifications, "create")
             .mockReturnValueOnce({ outcome: "overBudget", notification: null });
-        answerOn(desktop, (context) => dismissCard(refOf(back), context));
+        answerOn(desktop, (context) => dismissCard(refOf(back), {}, context));
         vi.restoreAllMocks();
         expect(cardsOf(desktop, noteId)).toEqual([]);
         instances.advance(MINUTE);
@@ -702,7 +708,7 @@ describe("a client of an older version", () => {
         moveTo(DUE + MINUTE, [ server, desktop ]);
         for (const noteId of [ saved, deleted ]) {
             const [ card ] = cardsOf(desktop, noteId);
-            answerOn(desktop, (context) => snoozeCard({ ...refOf(card), duration: "10m" },
+            answerOn(desktop, (context) => snoozeCard(refOf(card), { duration: "10m" },
                 context));
         }
         const state = statesOf(desktop, saved);
@@ -749,7 +755,7 @@ describe("a definition that sync brings in parts", () => {
         instances.run(desktop, () => setReminder(noteId, "2026-12-14 09:00 | Call the clinic"));
         instances.tick(desktop);
         const [ serverCard ] = cardsOf(server, noteId);
-        answerOn(server, (context) => snoozeCard({ ...refOf(serverCard), duration: "10m" },
+        answerOn(server, (context) => snoozeCard(refOf(serverCard), { duration: "10m" },
             context));
         const untilMs = untilOf(server, noteId);
 
@@ -778,7 +784,7 @@ describe("a definition that sync brings in parts", () => {
         instances.startServices(desktop);
         const noteId = createNote(desktop, "Dentist", "2026-12-14 09:00 | Call");
         answerAfterDue(desktop, noteId, (context, ref) =>
-            snoozeCard({ ...ref, duration: "10m" }, context));
+            snoozeCard(ref, { duration: "10m" }, context));
         const untilMs = untilOf(desktop, noteId);
         settle([ desktop ]);
         moveTo(untilMs, [ server, desktop ]);
@@ -922,7 +928,7 @@ describe("a start or a zone set back", () => {
         instances.converge(desktop);
         instances.startServices(server);
         instances.startServices(desktop);
-        answerAfterDue(desktop, answered, (context, ref) => dismissCard(ref, context));
+        answerAfterDue(desktop, answered, (context, ref) => dismissCard(ref, {}, context));
         instances.converge(desktop);
         settle([ server, desktop ]);
 
@@ -939,7 +945,7 @@ describe("a start or a zone set back", () => {
             expect(cardsOf(instance, answered).at(-1)?.form, instance.name).toBe("dismissed");
         }
 
-        answerOn(desktop, (context) => dismissCard(refOf(back), context));
+        answerOn(desktop, (context) => dismissCard(refOf(back), {}, context));
         const demoted = cardsOf(desktop, pending).at(-1);
         expect(demoted).toMatchObject({ form: "dismissed",
             raisedAt: formatUtcDateTime(DUE + 3) });
@@ -986,7 +992,7 @@ describe("a laptop that sleeps", () => {
             const phone = instances.create("phone");
             const noteId = startWith([ laptop, phone ]);
             endFirstSyncWait([ server, laptop, phone ]);
-            answerAfterDue(phone, noteId, (context, ref) => dismissCard(ref, context));
+            answerAfterDue(phone, noteId, (context, ref) => dismissCard(ref, {}, context));
             instances.converge(phone);
             const lastChangeId = getLastChangeId(laptop);
 
@@ -1008,7 +1014,7 @@ describe("a laptop that sleeps", () => {
         const phone = instances.create("phone");
         const noteId = startWith([ laptop, phone ]);
         endFirstSyncWait([ server, laptop, phone ]);
-        const card = answerAfterDue(phone, noteId, (context, ref) => dismissCard(ref, context));
+        const card = answerAfterDue(phone, noteId, (context, ref) => dismissCard(ref, {}, context));
         instances.converge(phone);
 
         moveTo(DUE + HOUR, [ server ]);
@@ -1053,7 +1059,7 @@ describe("a series while a device is offline", () => {
             { id: first[0].id, raisedAt: formatUtcDateTime(DUE + DAY), form: "due" } ]);
         expect(cardsOf(desktop, noteId)).toEqual(second);
         moveTo(DUE + DAY + MINUTE, [ server, desktop ]);
-        answerOn(desktop, (context) => dismissCard(refOf(second[0]), context));
+        answerOn(desktop, (context) => dismissCard(refOf(second[0]), {}, context));
         const dismissed = cardsOf(desktop, noteId);
         instances.converge(desktop);
         settle([ server, desktop ]);
@@ -1084,10 +1090,10 @@ describe("a demoted card ahead of its label", () => {
         moveTo(DUE, [ server, desktop ]);
         const [ card ] = cardsOf(server, noteId);
         moveTo(DUE + MINUTE, [ server, desktop ]);
-        answerOn(server, (context) => snoozeCard({ ...refOf(card), duration: "30m" }, context));
+        answerOn(server, (context) => snoozeCard(refOf(card), { duration: "30m" }, context));
         const untilMs = untilOf(server, noteId);
         moveTo(DUE + 2 * MINUTE, [ server, desktop ]);
-        answerOn(desktop, (context) => dismissCard(refOf(card), context));
+        answerOn(desktop, (context) => dismissCard(refOf(card), {}, context));
         const dismissed = cardsOf(desktop, noteId);
         const lastChangeId = getLastChangeId(server);
 
@@ -1119,9 +1125,9 @@ describe("a card that came back from a newer Snooze", () => {
         moveTo(DUE, [ server, desktop ]);
         const [ card ] = cardsOf(server, noteId);
         moveTo(DUE + MINUTE, [ server, desktop ]);
-        answerOn(server, (context) => dismissCard(refOf(card), context));
+        answerOn(server, (context) => dismissCard(refOf(card), {}, context));
         moveTo(DUE + 2 * MINUTE, [ server, desktop ]);
-        answerOn(desktop, (context) => snoozeCard({ ...refOf(card), duration: "10m" }, context));
+        answerOn(desktop, (context) => snoozeCard(refOf(card), { duration: "10m" }, context));
         const untilMs = untilOf(desktop, noteId);
         const snoozeAtMs = parseState(statesOf(desktop, noteId)[0]).atMs;
         settle([ desktop ]);
@@ -1258,7 +1264,7 @@ describe("a card withdrawn on a device that is offline", () => {
         const back = cardsOfId(server, noteId, card.id).at(-1);
         expect(back).toMatchObject({ form: "back", raisedAt: formatUtcDateTime(DUE + 4) });
         if (isAnswered) {
-            answerOn(server, (context) => snoozeCard({ ...refOf(back), duration: "10m" },
+            answerOn(server, (context) => snoozeCard(refOf(back), { duration: "10m" },
                 context));
         }
         const newest = cardsOfId(server, noteId, card.id).at(-1);
@@ -1335,7 +1341,7 @@ describe("two zones set apart", () => {
         const [ aAnswered ] = cardsOf(a, answered);
         const [ aPending ] = cardsOf(a, pending);
         moveTo(DUE + MINUTE, [ a, b ]);
-        answerOn(a, (context) => dismissCard(refOf(aAnswered), context));
+        answerOn(a, (context) => dismissCard(refOf(aAnswered), {}, context));
         moveTo(DUE + 2 * HOUR, [ a, b ]);
         const [ bPending ] = cardsOf(b, pending);
         expect([ cardsOf(b, answered)[0], bPending ].map((card) => card.raisedAt))
@@ -1380,7 +1386,7 @@ describe("a zone that moves due times", () => {
             moveTo(DUE + DAY, [ server ]);
             const [ answeredCard ] = cardsOf(server, answered);
             const [ pendingCard ] = cardsOf(server, pending);
-            answerOn(server, (context) => dismissCard(refOf(answeredCard), context));
+            answerOn(server, (context) => dismissCard(refOf(answeredCard), {}, context));
 
             // The current occurrence under the new zone comes before the old generation.
             setZone(server, zone);
@@ -1440,7 +1446,7 @@ describe("a new device", () => {
         endFirstSyncWait([ desktop ]);
         moveTo(DUE, [ desktop ]);
         moveTo(DUE + MINUTE, [ desktop ]);
-        answerOn(desktop, (context) => dismissCard(refOf(cardsOf(desktop, answered)[0]),
+        answerOn(desktop, (context) => dismissCard(refOf(cardsOf(desktop, answered)[0]), {},
             context));
         instances.converge(desktop);
         // The desktop is closed before the later reminder comes due.
@@ -1498,7 +1504,7 @@ describe("time zone data that differ", () => {
             .toEqual([ formatUtcDateTime(DUE - HOUR), formatUtcDateTime(DUE - HOUR) ]);
         expect(cardsOf(server, pending)).toEqual([]);
         moveTo(DUE - HOUR + MINUTE, [ server, desktop ]);
-        answerOn(desktop, (context) => dismissCard(refOf(early[0]), context));
+        answerOn(desktop, (context) => dismissCard(refOf(early[0]), {}, context));
         moveTo(DUE, [ server, desktop ]);
         const late = [ cardsOf(server, answered)[0], cardsOf(server, pending)[0] ];
         expect(late.map(({ id, raisedAt }) => [ id, raisedAt ])).toEqual(early.map(({ id }) =>
@@ -1513,6 +1519,59 @@ describe("time zone data that differ", () => {
             expect(liveCardsOf(instance, answered), instance.name).toEqual([]);
             expect(cardsOf(instance, answered).at(-1), instance.name).toMatchObject({
                 raisedAt: formatUtcDateTime(DUE + 1), form: "dismissed" });
+        }
+    });
+});
+
+describe("the answer of a program", () => {
+    it("moves a reminder on one instance, and the other raises it once, at its new date", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ], "2026-12-14 09:00 askForReschedule");
+        const card = answerAfterDue(desktop, noteId, (context, ref) =>
+            dismissCard(ref, { start: "2026-12-14 15:00" }, { ...context, source: "program" }));
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+
+        expect(cardsOfId(server, noteId, card.id).map(({ form }) => form))
+            .toEqual([ "dismissed" ]);
+        expect(statesOf(server, noteId)).toEqual([]);
+        expect(instances.run(server, () => getSql().getColumn(/*sql*/`SELECT isDeleted
+            FROM attributes WHERE noteId = ? AND name = ?`, [ noteId, STATE_LABEL ])))
+            .toEqual([ 1 ]);
+
+        const movedMs = DUE + 6 * HOUR;
+        moveTo(movedMs, [ server, desktop ]);
+        moveTo(movedMs + DAY, [ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, noteId).filter(({ id }) => id !== card.id)
+                .map(({ raisedAt, form }) => [ raisedAt, form ]), instance.name)
+                .toEqual([ [ formatUtcDateTime(movedMs), "due" ] ]);
+            expect(cardsOfId(instance, noteId, card.id).map(({ form }) => form), instance.name)
+                .toEqual([ "dismissed" ]);
+        }
+    });
+
+    it("finds the card answered where the answer's state came before its entry", () => {
+        const desktop = instances.create("desktop");
+        const noteId = startWith([ desktop ]);
+        const card = answerAfterDue(desktop, noteId, (context, ref) =>
+            snoozeCard(ref, { duration: "10m" }, context));
+        const untilMs = untilOf(desktop, noteId);
+        expect(instances.pushSelected(desktop, isStateRecord)).toBe(1);
+        const lastChangeId = getLastChangeId(server);
+        expect(answerOn(server, (context) =>
+            dismissCard(refOf(card), {}, { ...context, source: "program" })))
+            .toEqual({ outcome: "not-waiting" });
+        expect(countOwnChanges(server, lastChangeId)).toBe(0);
+
+        instances.converge(desktop);
+        settle([ server, desktop ]);
+        expect(cardsOf(server, noteId)).toEqual(cardsOf(desktop, noteId));
+        expect(statesOf(server, noteId)).toEqual(statesOf(desktop, noteId));
+        moveTo(untilMs, [ server, desktop ]);
+        for (const instance of [ server, desktop ]) {
+            expect(cardsOf(instance, noteId).at(-1), instance.name)
+                .toMatchObject({ form: "return", raisedAt: formatUtcDateTime(untilMs) });
         }
     });
 });
@@ -1724,7 +1783,7 @@ function startWith(clients: SyncInstance[], reminder = "2026-12-14 09:00") {
  */
 function answerAfterDue(
     instance: SyncInstance, noteId: string,
-    answer: (context: AnswerContext, ref: { id: string; raisedAt: string }) => unknown
+    answer: (context: AnswerContext, ref: CardRef) => unknown
 ) {
     moveTo(DUE, [ server, instance ]);
     const [ card ] = cardsOf(instance, noteId);
@@ -1733,18 +1792,18 @@ function answerAfterDue(
     return card;
 }
 
-/** Runs an answer on an instance as its route does: in one transaction, on its own services. */
+/** Runs the user's answer on an instance as its route does: in one transaction, on its services. */
 function answerOn<T>(instance: SyncInstance, answer: (context: AnswerContext) => T): T {
     return instances.run(instance, () => getSql().transactional(() =>
-        answer({ notifications: instances.getServices(instance).notifications })));
+        answer({ source: "user", notifications: instances.getServices(instance).notifications })));
 }
 
-/** The generation that an answer names. */
+/** The generation of a card, in the form of an answer and of the notification service. */
 function refOf(card: Card | undefined) {
     if (!card) {
         throw new Error("There is no card to answer.");
     }
-    return { id: card.id, raisedAt: card.raisedAt };
+    return { ...toCardRef(card.id, card.raisedAt), raisedAt: card.raisedAt };
 }
 
 /** When the snooze of the newest card of a note ends: the card is the demoted one. */

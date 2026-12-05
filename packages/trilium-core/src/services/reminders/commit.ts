@@ -44,6 +44,7 @@ import {
 } from "./payload.js";
 import { getReminderSchedule, type ScheduleAnswer } from "./schedule.js";
 import {
+    type CardOfAnswer,
     compareAnswers,
     getAnswerOfTag,
     readState,
@@ -100,6 +101,8 @@ export interface CommitResult {
     nextWakeMs: number | null;
     /** Whether the state label of the reminder stays after the commit. */
     hasState: boolean;
+    /** Whether the reminder is over (design 6.1). */
+    isOver: boolean;
 }
 
 type RaiseWrite = Extract<CommitWrite, { kind: "raise" }>;
@@ -151,7 +154,8 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         dueMs: schedule?.current?.raisedAtMs ?? env.nowMs,
         nextWakeMs: schedule?.nextWakeMs ?? null,
         hasState: state !== null
-            && !decision.writes.some(({ kind }) => kind === "remove-state")
+            && !decision.writes.some(({ kind }) => kind === "remove-state"),
+        isOver: !!schedule?.isOver
     };
     const writer = new CommitWriter(target, env, { row: newest?.row ?? null, note }, result);
     try {
@@ -432,7 +436,7 @@ function getSchedule(
 }
 
 /** The answer that counts: the state label, or the answer that a demoted card repeats. */
-function getAnswer(state: ReminderAnswer | null, card: CardFacts | null) {
+export function getAnswer(state: ReminderAnswer | null, card: CardOfAnswer | null) {
     const isDemoted = card?.tag.form === "dismissed" || card?.tag.form === "snoozed";
     const tagAnswer = card && isDemoted ? getAnswerOfTag(card.tag, card.raisedAtMs) : null;
     if (!state || !tagAnswer) {

@@ -21,7 +21,7 @@ import optionService from "../options.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import { encodeUtf8 } from "../utils/binary.js";
-import { snoozeCard } from "./answers.js";
+import { snoozeCard, toCardRef } from "./answers.js";
 import { readNoteReminders } from "./definitions.js";
 import reminderHooks from "./hooks.js";
 import { setReminderService } from "./index.js";
@@ -31,6 +31,7 @@ import ReminderService, {
     CHECK_INTERVAL_MS,
     FIRST_SYNC_WAIT_MS,
     MARK_QUIET_MS,
+    REFILL_LEAD_MS,
     TICK_MAX_MS
 } from "./service.js";
 import { readState, writeState } from "./state.js";
@@ -41,6 +42,7 @@ const ZONE = "Europe/Bucharest";
 /** 06:00 in UTC, 08:00 in the zone. */
 const NOW = Date.UTC(2026, 11, 14, 6, 0, 0);
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 /** When the reminders of a spec are written, unless it says otherwise. */
 const WRITTEN = NOW - 2 * 60 * MINUTE;
 /** The due time of a reminder at 09:00 on 14 December in the zone. */
@@ -173,8 +175,8 @@ describe("an answer", () => {
             vi.spyOn(notificationService, "create")
                 .mockReturnValueOnce({ outcome: "overBudget", notification: null });
             getContext().init(() => getSql().transactional(() => snoozeCard(
-                { id: card.id, raisedAt: card.raisedAt, duration: "10m" },
-                { nowMs: NOW, notifications: notificationService })));
+                toCardRef(card.id, card.raisedAt), { duration: "10m" },
+                { nowMs: NOW, source: "user", notifications: notificationService })));
             vi.restoreAllMocks();
             expect(cardsOf(note)).toEqual([]);
 
@@ -315,6 +317,25 @@ describe("a change that takes a reminder away", () => {
         expect(cardsOf(note)).toEqual([]);
     });
 
+    it("keeps the state of a reminder that is over", () => {
+        const note = createNote("Last week", "2026-12-07 09:00", Date.UTC(2026, 11, 1));
+        const [ { key } ] = readNoteReminders(note.noteId, { zone: ZONE, allDayTime: "09:00" })
+            .reminders;
+        const answeredMs = Date.UTC(2026, 11, 7, 7, 0, 0);
+        getContext().init(() => writeState(note.noteId, { key, occurrence: "2026-12-07T09:00",
+            kind: "dismissed", answeredMs, untilMs: null, atMs: answeredMs + MINUTE }));
+        start();
+        expect(cardsOf(note)).toEqual([]);
+
+        getContext().init(() => {
+            const label = ownedLabel(note, "reminder");
+            label.value = "2026-12-21 09:00";
+            label.save();
+        });
+        settle();
+        expect(readState(note.noteId, key)).not.toBeNull();
+    });
+
     it("holds the card and writes nothing when sync brought the change", () => {
         const note = createNote("Dentist", "2026-12-14 09:00");
         start();
@@ -375,6 +396,64 @@ describe("the check of six hours", () => {
         moveTo(NOW + CHECK_INTERVAL_MS);
         expect(service.getCandidateCount()).toBe(1);
         expect(info).toHaveBeenCalledWith(expect.stringMatching(/1 differences: checked\.$/u));
+    });
+});
+
+describe("the limit of the candidates", () => {
+    it("keeps the earliest wakes, and reads every note again before the horizon", () => {
+        const info = vi.spyOn(getLog(), "info");
+        const entries = [ 0, 1, 2, 3 ].map((hour) => createNote(`Entry ${hour}`,
+            `2026-12-14 ${String(9 + hour).padStart(2, "0")}:00`));
+        restart(2);
+        expect(service.getCandidateCount()).toBe(1);
+
+        // Four at 09:00, 10:00, 11:00 and 12:00 keep the first; the horizon is 10:00.
+        moveTo(DUE + HOUR - REFILL_LEAD_MS - 2000);
+        expect(buildReasons(info)).toEqual([ "start" ]);
+        moveTo(DUE + HOUR - REFILL_LEAD_MS);
+        moveTo(DUE + 2 * HOUR - REFILL_LEAD_MS);
+        moveTo(DUE + 3 * HOUR);
+        expect(buildReasons(info)).toEqual([ "start", "refill", "refill" ]);
+        expect(entries.map((note) => cardsOf(note).map(({ raisedAt }) => raisedAt)))
+            .toEqual([ 0, 1, 2, 3 ].map((hour) => [ formatUtcDateTime(DUE + hour * HOUR) ]));
+
+        // A refill is a check of six hours, so the next check comes six hours after the last one.
+        moveTo(NOW + CHECK_INTERVAL_MS);
+        expect(buildReasons(info)).toHaveLength(3);
+        moveTo(DUE + 2 * HOUR - REFILL_LEAD_MS + CHECK_INTERVAL_MS);
+        expect(buildReasons(info).at(-1)).toBe("check");
+    });
+
+    it("refills ten minutes after the last read at the earliest, and at the horizon itself", () => {
+        const info = vi.spyOn(getLog(), "info");
+        const entries = [ 0, 5, 10, 20 ].map((minutes) => createNote(`Entry ${minutes}`,
+            `2026-12-14 09:${String(minutes).padStart(2, "0")}`));
+        const startMs = DUE - 13 * MINUTE;
+        vi.setSystemTime(startMs);
+        restart(2);
+
+        // The horizon is 09:05: its refill would come at 08:55, ten minutes before it.
+        moveTo(startMs + REFILL_LEAD_MS - 2000);
+        expect(buildReasons(info)).toEqual([ "start" ]);
+        moveTo(startMs + REFILL_LEAD_MS);
+        expect(buildReasons(info)).toEqual([ "start", "refill" ]);
+        moveTo(DUE + 5 * MINUTE - 2000);
+        expect(buildReasons(info)).toHaveLength(2);
+        moveTo(DUE + 5 * MINUTE);
+        expect(buildReasons(info)).toEqual([ "start", "refill", "refill" ]);
+        expect(cardsOf(entries[1]).map(({ raisedAt }) => raisedAt))
+            .toEqual([ formatUtcDateTime(DUE + 5 * MINUTE) ]);
+    });
+
+    it("finds no difference at the check where the candidates passed their limit", () => {
+        for (const day of [ 15, 16, 17, 18 ]) {
+            createNote(`Day ${day}`, `2026-12-${day} 09:00`);
+        }
+        restart(2);
+        const info = vi.spyOn(getLog(), "info");
+        moveTo(NOW + CHECK_INTERVAL_MS);
+        expect(info).toHaveBeenCalledWith(expect.stringMatching(/; 0 differences: checked\.$/u));
+        expect(service.getCandidateCount()).toBe(1);
     });
 });
 
@@ -903,8 +982,8 @@ describe("a change made here", () => {
         const second = cardAt(note, DUE).id;
 
         getContext().init(() => getSql().transactional(() => snoozeCard(
-            { id: first, raisedAt: formatUtcDateTime(DUE - 30 * MINUTE), duration: "10m" },
-            { nowMs: Date.now(), notifications: notificationService })));
+            { id: first, raisedAtMs: DUE - 30 * MINUTE }, { duration: "10m" },
+            { nowMs: Date.now(), source: "user", notifications: notificationService })));
         getContext().init(() => notificationService.notifyChanged());
         getContext().init(() => {
             for (const label of note.getOwnedLabels("reminder")) {
@@ -1164,7 +1243,7 @@ class FakeWait {
     }
 }
 
-function makeService() {
+function makeService(candidateLimit?: number) {
     return new ReminderService({
         notifications: notificationService,
         getSyncWait: () => wait as unknown as SyncWait,
@@ -1186,7 +1265,7 @@ function makeService() {
         },
         sendToClients: (message) => sent.push(message),
         getClientCount: () => clients
-    });
+    }, candidateLimit);
 }
 
 function start() {
@@ -1196,10 +1275,13 @@ function start() {
     });
 }
 
-/** Starts a new service with an empty memory and the records of the old one, as a restart does. */
-function restart() {
+/**
+ * Starts a new service with an empty memory and the records of the old one, as a restart does,
+ * which keeps at most `candidateLimit` candidates.
+ */
+function restart(candidateLimit?: number) {
     service.stop();
-    service = makeService();
+    service = makeService(candidateLimit);
     notificationService.registerProducerGate(REMINDER_PRODUCER_NAME, service.getGate());
     setReminderService(service);
     start();
@@ -1311,6 +1393,12 @@ function fillStore(count: number) {
             }).save();
         }
     }));
+}
+
+/** The reasons of the reads of every note that the log reports, in their order. */
+function buildReasons(info: { mock: { calls: unknown[][] } }) {
+    return info.mock.calls.flatMap(([ message ]) =>
+        /^Reminders: read \d+ notes at (\w+) in /u.exec(String(message))?.[1] ?? []);
 }
 
 function alerts() {

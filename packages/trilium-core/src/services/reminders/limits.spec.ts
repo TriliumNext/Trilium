@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { PACE_PER_MINUTE, ReminderLimits, SLOT_CAP } from "./limits.js";
+import {
+    AnswerBudget,
+    PACE_PER_MINUTE,
+    PROGRAM_ANSWERS_PER_MINUTE,
+    ReminderLimits,
+    SLOT_CAP
+} from "./limits.js";
 
 const NOW = Date.UTC(2026, 11, 14, 7, 0, 0);
 
@@ -74,4 +80,33 @@ describe("the pace", () => {
         expect(limits.getPaceLeft(setBackMs)).toBe(PACE_PER_MINUTE);
         expect(limits.getNextPaceMs(setBackMs)).toBe(setBackMs);
     });
+});
+
+describe("the answers of programs", () => {
+    it("allow 10 in a sliding minute, and forget those counted before the clock was set back",
+        () => {
+            const budget = new AnswerBudget();
+            expect(PROGRAM_ANSWERS_PER_MINUTE).toBe(10);
+            for (let index = 0; index < 9; index++) {
+                expect(budget.hasRoom(NOW)).toBe(true);
+                budget.draw(NOW);
+            }
+            budget.draw(NOW + 30_000);
+            expect(budget.hasRoom(NOW + 30_000)).toBe(false);
+            expect(budget.hasRoom(NOW + 59_999)).toBe(false);
+            // The nine of `NOW` have aged out, the one of 30 seconds later has not.
+            expect(budget.hasRoom(NOW + 60_000)).toBe(true);
+            budget.draw(NOW + 60_000);
+            expect(budget.hasRoom(NOW + 60_000)).toBe(true);
+
+            expect(budget.hasRoom(NOW - 60 * 60_000)).toBe(true);
+            budget.draw(NOW);
+            budget.clear();
+            for (let index = 0; index < 10; index++) {
+                budget.draw(NOW);
+            }
+            expect(budget.hasRoom(NOW)).toBe(false);
+            budget.clear();
+            expect(budget.hasRoom(NOW)).toBe(true);
+        });
 });

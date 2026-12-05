@@ -69,6 +69,18 @@ module adds codes of its own:
 | `NOTIFICATION_READ_ONLY` | 409 | a write of stored notifications on a server with `[General] readOnly` |
 | `PERMISSION_DENIED` | 403 | a token without the flag of the route, or a write of a token whose ID cannot name a producer |
 
+The answers to a reminder's card add six codes, mapped from the outcomes and from
+`ReminderAnswerError` (`REMINDER_REFUSALS`):
+
+| Code | Status | Cause |
+| --- | --- | --- |
+| `REMINDER_NOT_FOUND` | 404 | no card of a reminder that the view shows has the ID, the ID is outside the pattern of a card, or the token lacks the read flag. After a 200 whose entry the list could not keep, it says nothing about that answer |
+| `REMINDER_NOT_WAITING` | 409 | the named generation is no longer the one that the view shows, it is an entry, or a stored answer covers the card |
+| `REMINDER_NO_RESCHEDULE` | 409 | `start` for a reminder that takes no new date: no `askForReschedule`, a repeat, a calendar entry whose dates other notes read, or no definition on this instance |
+| `REMINDER_DATE_PASSED` | 400 | the new start is not after now |
+| `REMINDER_DATE_UNWRITABLE` | 400 | the planned move fails a check: a date into a label of reminders, labels that do not give the moved dates back, or reminders that would read otherwise |
+| `REMINDER_BUDGET` | 429 | programs gave 10 answers in the last minute, or `trilium:reminders` used its 30 raises of the minute |
+
 A refusal that wrote nothing ends its transaction without a rollback, and the log gets one line,
 `<METHOD> <route path> refused with <status> <code>`, without its message.
 
@@ -162,6 +174,7 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | `wait` of the ETAPI long poll | 1 to 60 seconds, and only with `version` | `checkWait()` in `apps/server/src/etapi/notifications.ts` |
 | waiting requests of a token, of the server | 10, 100; one more is 429 `NOTIFICATION_WAIT_LIMIT` | `TOKEN_WAIT_LIMIT`, `SERVER_WAIT_LIMIT` in `apps/server/src/etapi/notification_waits.ts` |
 | comparison of the waiting requests after a change | 100 ms after the first change of a burst | `WAKE_DELAY_MS` |
+| answers of programs to reminder cards | 10 a minute for all programs together, none while `trilium:reminders` is over its budget | `PROGRAM_ANSWERS_PER_MINUTE` in `services/reminders/limits.ts`, `checkBudget()` of `service.ts` |
 
 The email type adds limits of its own, per channel and per instance, in
 `apps/server/src/services/notifications/email/email_limits.ts`:

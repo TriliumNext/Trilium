@@ -3,6 +3,7 @@ import { getContext } from "../context.js";
 
 const LOCAL_DATETIME_FORMAT = "YYYY-MM-DD HH:mm:ss.SSSZZ";
 const UTC_DATETIME_FORMAT = "YYYY-MM-DD HH:mm:ssZ";
+const DAYS_IN_MONTH = [ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 ];
 
 function utcNowDateTime() {
     return utcDateTimeStr(new Date());
@@ -50,6 +51,46 @@ function parseDateTime(str: string) {
         throw new Error(`Can't parse date from '${str}'`);
     }
     return new Date(time);
+}
+
+/**
+ * The milliseconds of a UTC date time in the fixed form that Becca writes,
+ * `YYYY-MM-DD HH:mm:ss.sssZ`, with `separator` between the date and the time. `null` for any
+ * other text and for a year before 1000, which the caller reads with `Date.parse()` instead.
+ */
+function parseFixedUtcDateTime(text: string, separator: " " | "T"): number | null {
+    if (text.length !== 24 || text[4] !== "-" || text[7] !== "-" || text[10] !== separator
+        || text[13] !== ":" || text[16] !== ":" || text[19] !== "." || text[23] !== "Z") {
+        return null;
+    }
+    const year = readDigits(text, 0, 4);
+    const month = readDigits(text, 5, 2);
+    const day = readDigits(text, 8, 2);
+    const hour = readDigits(text, 11, 2);
+    const minute = readDigits(text, 14, 2);
+    const second = readDigits(text, 17, 2);
+    const ms = readDigits(text, 20, 3);
+    const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = month === 2 && isLeapYear ? 29 : DAYS_IN_MONTH[month - 1];
+    if (year < 1000 || month < 1 || month > 12 || day < 1 || day > daysInMonth
+        || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59
+        || ms < 0) {
+        return null;
+    }
+    return Date.UTC(year, month - 1, day, hour, minute, second, ms);
+}
+
+/** The number that `count` digits at `from` give, or -1 when one of them is not a digit. */
+function readDigits(text: string, from: number, count: number) {
+    let value = 0;
+    for (let index = from; index < from + count; index++) {
+        const digit = text.charCodeAt(index) - 48;
+        if (digit < 0 || digit > 9) {
+            return -1;
+        }
+        value = value * 10 + digit;
+    }
+    return value;
 }
 
 function parseLocalDate(str: string) {
@@ -105,6 +146,7 @@ export default {
     utcDateStr,
     utcDateTimeStr,
     parseDateTime,
+    parseFixedUtcDateTime,
     parseLocalDate,
     getDateTimeForFile,
     validateLocalDateTime,

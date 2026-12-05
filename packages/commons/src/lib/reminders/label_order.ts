@@ -350,6 +350,18 @@ function createGroupNote<A extends WalkAttribute>(facts: NoteFacts<A>): GroupNot
  * `inherit` relations: Tarjan's algorithm, with a stack of frames in place of recursion.
  */
 function findGroups<A extends WalkAttribute>(start: WalkNote<A>, pass: WalkPass<A>) {
+    if (pass.groups.has(start.noteId)) {
+        return;
+    }
+    // A note whose parents and templates are all placed lies on no cycle.
+    const { parents, templates } = getFacts(start, pass);
+    const isPlaced = (note: WalkNote<A>) =>
+        note.noteId !== start.noteId && pass.groups.has(note.noteId);
+    if (parents.every(isPlaced) && templates.every(isPlaced)) {
+        pass.groups.set(start.noteId, null);
+        return;
+    }
+
     interface Visit {
         facts: NoteFacts<A>;
         index: number;
@@ -377,9 +389,6 @@ function findGroups<A extends WalkAttribute>(start: WalkNote<A>, pass: WalkPass<
         frames.push(visit);
     };
 
-    if (pass.groups.has(start.noteId)) {
-        return;
-    }
     push(start);
 
     while (frames.length > 0) {

@@ -13,6 +13,8 @@
  * 4. Its `raisedAt` is its due time.
  * 5. The next wake is the earliest due time ahead that can change the current occurrence.
  * 6. A reminder with nothing current and nothing ahead is finished.
+ * 7. A finished reminder whose last occurrence has ended is over. A row that gives it again is
+ *    dated after that end, so rule 1 removes every occurrence, with the answer or without it.
  */
 
 import type { ReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
@@ -60,6 +62,7 @@ export interface ReminderSchedule {
     current: { occurrence: number; raisedAtMs: number; isSnoozeReturn: boolean } | null;
     nextWakeMs: number | null;
     isFinished: boolean;
+    isOver: boolean;
 }
 
 export function getReminderSchedule(
@@ -89,8 +92,9 @@ export function getReminderSchedule(
         wakes.push(answer.untilMs);
     }
     const nextWakeMs = wakes.length > 0 ? Math.min(...wakes) : null;
+    const isFinished = current === null && nextWakeMs === null;
 
-    return { current, nextWakeMs, isFinished: current === null && nextWakeMs === null };
+    return { current, nextWakeMs, isFinished, isOver: isFinished && series.getLastEnd() <= nowMs };
 }
 
 /** The occurrences of a definition, with their due times and their ends. */
@@ -121,6 +125,14 @@ class Series {
         const { start, end } = this.definition;
         const localEnd = end === null ? occurrence + this.timeOfDay : occurrence + end - start;
         return this.zone.toInstant(localEnd);
+    }
+
+    /**
+     * The end of the last occurrence as an instant: `Infinity` for a series without an end, and
+     * `-Infinity` for a rule whose `UNTIL` comes before its first occurrence.
+     */
+    getLastEnd(): number {
+        return Number.isFinite(this.last) ? this.getEnd(this.last) : this.last;
     }
 
     /** The latest occurrence whose due time has come by `nowMs`, or `null`. */

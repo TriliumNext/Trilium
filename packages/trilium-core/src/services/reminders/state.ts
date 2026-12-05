@@ -21,6 +21,7 @@ import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local
 
 import becca from "../../becca/becca.js";
 import BAttribute, { REMINDER_WRITE } from "../../becca/entities/battribute.js";
+import dateUtils from "../utils/date.js";
 import { getStateAttributeId } from "./identity.js";
 import type { ReminderTag } from "./tags.js";
 
@@ -162,6 +163,10 @@ export function isCardCovered(answer: ReminderAnswer, card: CardOfAnswer): boole
 
 /** The state of a reminder: the label of the note under its computed ID, if it counts. */
 export function readState(noteId: string, key: string): ReminderState | null {
+    // A note that owns no state label needs no hash of the label's ID.
+    if (!becca.getNote(noteId)?.ownedAttributes.some(isStateLabel)) {
+        return null;
+    }
     const label = becca.attributes[getStateAttributeId(noteId, key)];
     if (!label || label.noteId !== noteId || label.type !== "label" || label.name !== STATE_LABEL) {
         return null;
@@ -225,6 +230,10 @@ function compareOrderKeys(a: ReminderAnswer, b: ReminderAnswer) {
         || compareText(a.kind, b.kind);
 }
 
+function isStateLabel(attribute: BAttribute) {
+    return attribute.type === "label" && attribute.name === STATE_LABEL;
+}
+
 /** A snooze within the bounds of a state, or `null`. */
 function checkSnooze(answer: ReminderAnswer) {
     return isWithinBounds(answer) ? answer : null;
@@ -242,7 +251,11 @@ function isWithinBounds({ answeredMs, untilMs, atMs }: ReminderAnswer) {
 }
 
 function parseExactTime(text: string | undefined) {
-    return text !== undefined && EXACT_TIME.test(text) ? parseIsoTime(text, text) : null;
+    if (text === undefined) {
+        return null;
+    }
+    return dateUtils.parseFixedUtcDateTime(text, "T")
+        ?? (EXACT_TIME.test(text) ? parseIsoTime(text, text) : null);
 }
 
 function parseWholeSecond(text: string | undefined) {

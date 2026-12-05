@@ -66,6 +66,7 @@ class BNotification extends AbstractBeccaEntity<BNotification> {
 
     override init() {
         this.becca.notifications[this.notificationId] = this;
+        this.becca.indexNotification(this);
     }
 
     getPojo(): NotificationRow {

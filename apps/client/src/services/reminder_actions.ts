@@ -15,7 +15,6 @@ import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/short
 
 import dialog from "./dialog.js";
 import { t } from "./i18n.js";
-import { openNotification } from "./notification_display.js";
 import server from "./server.js";
 import toast from "./toast.js";
 
@@ -28,6 +27,9 @@ const REFUSAL_MESSAGES: Record<ReminderErrorCode, string> = {
     "read-only": "reminders.read_only",
     stale: "reminders.changed_elsewhere",
     "date-passed": "reminders.date_passed",
+    "date-unwritable": "reminders.date_unwritable",
+    "no-reschedule": "reminders.answer_failed",
+    budget: "reminders.answer_failed",
     internal: "reminders.answer_failed"
 };
 
@@ -42,15 +44,11 @@ class ReminderRequestError extends Error {
 }
 
 /**
- * Runs a press on a reminder card. A click on the card opens its note and marks it read, and
- * answers nothing (R22).
+ * Runs a press on an action of a reminder card. `runNotificationAction()` opens the note of a
+ * click on the card itself, which answers nothing (R22).
  */
 export async function handleReminderAction({ action, notification }: NotificationActionContext) {
-    if (action === null) {
-        await openNotification(notification);
-        return;
-    }
-    if (notification.type === "transient") {
+    if (action === null || notification.type === "transient") {
         return;
     }
 
@@ -124,16 +122,20 @@ async function dismiss(card: ReminderCardRef) {
     }
 }
 
-/** Sends a new start. Returns `false` for a start that has passed, after saying so. */
+/**
+ * Sends a new start. Returns `false` for a start that has passed or that the reminder cannot take,
+ * after saying so.
+ */
 async function sendStart(reference: ReminderReference, start: string) {
     try {
         await post("reminders/reschedule", { reference, start });
         return true;
     } catch (e) {
-        if (!(e instanceof ReminderRequestError && e.code === "date-passed")) {
+        if (!(e instanceof ReminderRequestError
+            && (e.code === "date-passed" || e.code === "date-unwritable"))) {
             throw e;
         }
-        toast.showError(t("reminders.date_passed"));
+        toast.showError(t(REFUSAL_MESSAGES[e.code]));
         return false;
     }
 }

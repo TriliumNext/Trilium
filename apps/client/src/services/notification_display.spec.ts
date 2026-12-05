@@ -1,6 +1,9 @@
 import type {
     NotificationActionResult, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
+import {
+    REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+} from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ isAvailable: false }));
@@ -345,6 +348,29 @@ describe("runNotificationAction", () => {
             await runNotificationAction({ ...foreign, producer: "trilium:spec" }, action);
             expect(builtIn).toHaveBeenCalledOnce();
             expect(markRead).toHaveBeenCalledTimes(2);
+        });
+
+    it("opens the note of a reminder card itself, and gives its handler only the actions",
+        async () => {
+            vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
+            const handler = vi.fn();
+            notificationStore.registerActionHandler(REMINDER_HANDLER, handler);
+            const tabs = stubTabs(null);
+            const snooze = { id: "snooze", caption: "Snooze" };
+            const reminder = makeNotification(`${REMINDER_PRODUCER_NAME}:a1`, {
+                category: "reminder", producer: REMINDER_PRODUCER_NAME, handler: REMINDER_HANDLER,
+                noteId: "noteAbc1", actions: [ snooze ]
+            });
+
+            expect(await runNotificationAction(reminder, null)).toBe(true);
+            expect(tabs.tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
+            expect(handler).not.toHaveBeenCalled();
+
+            expect(await runNotificationAction(reminder, snooze)).toBe(false);
+            expect(handler).toHaveBeenCalledExactlyOnceWith({
+                action: snooze, notification: reminder
+            });
+            expect(tabs.tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
         });
 
     it("changes a transient notification only through the handle of its own client", async () => {

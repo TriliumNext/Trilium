@@ -76,7 +76,7 @@ describe("the reminder routes", () => {
             { body: refOf(card) });
         expect(dismissed.status).toBe(200);
         const reference = dismissed.body.reschedule?.reference;
-        expect(reference).toMatchObject(refOf(card));
+        expect(reference).toMatchObject({ ...refOf(card), noteId: note.noteId });
         expect((await api.post("/api/reminders/reschedule",
             { body: { reference, start: "2026-12-20 10:00" } })).status).toBe(204);
         expect(note.getOwnedLabelValue("reminder"))
@@ -87,6 +87,10 @@ describe("the reminder routes", () => {
         expect((await api.post("/api/reminders/snooze",
             { body: { ...refOf(otherCard), duration: "15m" } })).status).toBe(204);
         expect(readState(other.noteId, keyOf(otherCard))?.untilMs).toBe(NOW + 15 * 60_000);
+
+        const plain = raise(createNote("2026-12-14 09:00 | Plain"));
+        expect(await api.post("/api/reminders/dismiss", { body: refOf(plain) }))
+            .toMatchObject({ status: 200, body: {} });
     });
 
     it("refuse a body of another form, a start that passed and a stale reference", async () => {
@@ -95,6 +99,12 @@ describe("the reminder routes", () => {
         for (const response of [
             await api.get("/api/reminders/notification/x"),
             await api.post("/api/reminders/snooze", { body: { ...refOf(card), duration: "0m" } }),
+            await api.post("/api/reminders/snooze", { body: refOf(card) }),
+            await api.post("/api/reminders/snooze", { body: { ...refOf(card), duration: 5 } }),
+            await api.post("/api/reminders/snooze",
+                { body: { ...refOf(card), raisedAt: "yesterday", duration: "5m" } }),
+            await api.post("/api/reminders/snooze",
+                { body: { ...refOf(card), id: "trilium:reminders:short", duration: "5m" } }),
             await api.post("/api/reminders/dismiss", { body: { id: card.id } })
         ]) {
             expect(response).toMatchObject({ status: 400, body: { code: "invalid-input" } });
@@ -109,7 +119,32 @@ describe("the reminder routes", () => {
         expect(await api.post("/api/reminders/reschedule",
             { body: { reference: { ...reference, revision: "other" }, start: "2026-12-20" } }))
             .toMatchObject({ status: 409, body: { code: "stale" } });
+        for (const body of [ undefined, { reference: null, start: "2027-01-01" },
+            { reference: { ...reference, revision: 5 }, start: "2027-01-01" },
+            { reference: { ...reference, noteId: undefined }, start: "2027-01-01" },
+            { reference, start: 5 }, { reference, start: "tomorrow" } ]) {
+            expect(await api.post("/api/reminders/reschedule", { body }), JSON.stringify(body))
+                .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+        }
     });
+
+    it("answer the defaults for an ID without a card, and refuse a date that cannot be written",
+        async () => {
+            expect(await api.get(`/api/reminders/notification/${REMINDER_PRODUCER_NAME
+            }:unknownReminder00001`)).toMatchObject({ status: 200,
+                body: { snooze: "10m", asksForReschedule: false, isEntryDate: false } });
+
+            const note = createNote("2026-12-14 09:00 -> 2026-12-15 10:00 askForReschedule");
+            const card = raise(note);
+            const dismissed = await api.post<ReminderDismissResponse>("/api/reminders/dismiss",
+                { body: refOf(card) });
+            const reference = dismissed.body.reschedule?.reference;
+            expect(await api.post("/api/reminders/reschedule",
+                { body: { reference, start: "9999-12-31 09:00" } }))
+                .toMatchObject({ status: 400, body: { code: "date-unwritable" } });
+            expect(note.getOwnedLabelValue("reminder"))
+                .toBe("2026-12-14 09:00 -> 2026-12-15 10:00 askForReschedule");
+        });
 
     it("refuse every route on a database that has not opened, and on one set read-only",
         async () => {

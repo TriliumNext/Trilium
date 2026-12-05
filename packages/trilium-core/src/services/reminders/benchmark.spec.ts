@@ -1,14 +1,16 @@
 /**
  * Benchmarks of the reminder service (requirements 22 and 47, design 7.7), skipped by default.
- * To run them, take the `skip` away and run the spec under the server and the standalone runner,
- * with `NODE_OPTIONS=--expose-gc` for exact heap figures. Each workload prints one line that
- * starts with "Reminder benchmark".
+ * Two references of 100,000 notes: entries of one calendar that all come due on 15 December, and
+ * reminders over ten years of use, nearly all answered. To run them, take the `skip` away and run
+ * the spec under the server and the standalone runner, with `NODE_OPTIONS=--expose-gc` for exact
+ * heap figures. Each workload prints one line that starts with "Reminder benchmark".
  */
 import {
     type EntityChangeRecord,
     type EntityRow,
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
+import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -21,8 +23,10 @@ import * as store from "../notifications/store.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
+import { dismissCard } from "./answers.js";
 import { type CommitTarget, commitReminder } from "./commit.js";
-import { readAllDayTime, readNoteReminders } from "./definitions.js";
+import { readAllDayTime, readNoteReminders, type ReminderDefinition } from "./definitions.js";
+import { getStateAttributeId } from "./identity.js";
 import { SLOT_CAP } from "./limits.js";
 import {
     clearPullHolds,
@@ -33,11 +37,24 @@ import {
     writeServerHolds
 } from "./local_records.js";
 import { CAP_NOTICE_ID } from "./payload.js";
-import ReminderService from "./service.js";
+import { getReminderSchedule } from "./schedule.js";
+import ReminderService, { CANDIDATE_LIMIT } from "./service.js";
+import { formatReminderState } from "./state.js";
 import { getSyncWait, setSyncWait, SyncWait, type SyncWaitEvent } from "./sync_wait.js";
 import { getReminderZone } from "./zone.js";
 
 type OptionName = "reminderTimeZone" | "reminderAllDayTime" | "notificationDisabledCategories";
+type YearsKind = "recurring" | "late" | "templated" | "longhand" | "shorthand";
+
+/** A reminder of the ten-year fixture whose occurrence came due before now. */
+interface YearsDue {
+    index: number;
+    noteId: string;
+    kind: YearsKind;
+    definition: ReminderDefinition;
+    dueMs: number;
+    occurrence: string;
+}
 
 interface MinuteStats {
     reads: number;
@@ -69,21 +86,32 @@ const OPTIONS: [ OptionName, string ][] = [
 ];
 const BUILD_LINE = new RegExp("read (\\d+) notes at \\w+ in (\\d+) ms of work, (\\d+) slices, "
     + "the longest (\\d+) ms; (\\d+) candidates", "u");
+const YEARS_PREFIX = "rmyears";
+const FIRST_DAY = Date.UTC(2017, 0, 1) / DAY;
+const LAST_DAY = Date.UTC(2027, 0, 31) / DAY;
+const CALENDARS = 10;
+const FOLDERS = 100;
+/** The latest answers that go through the real raise and Dismiss. */
+const ANSWERED_BY_CODE = 200;
+const LIVE_CARDS = 100;
+/** The rules that the calendar's editor writes. */
+const RULES = [
+    "RRULE:FREQ=WEEKLY;BYDAY=MO", "RRULE:FREQ=MONTHLY", "RRULE:FREQ=YEARLY", "RRULE:FREQ=DAILY",
+    "RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20240101", "RRULE:FREQ=DAILY;COUNT=30",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2"
+];
 
 let notificationService: NotificationService | null = null;
 let service: ReminderService | null = null;
 let savedOptions: [ OptionName, string | null ][] = [];
+const yearsStats: Record<string, number> = {};
 
 describe.skip("Reminder benchmarks", () => {
     beforeAll(() => {
         const startedMs = performance.now();
         getContext().init(() => {
-            savedOptions = OPTIONS.map(([ name ]): [ OptionName, string | null ] =>
-                [ name, optionService.getOptionOrNull(name) ]);
+            saveOptions();
             insertNotes();
-            for (const [ name, value ] of OPTIONS) {
-                optionService.setOption(name, value);
-            }
         });
         const insertedMs = performance.now();
         getContext().init(() => becca_loader.load());
@@ -103,33 +131,7 @@ describe.skip("Reminder benchmarks", () => {
         getContext().init(() => clearNotifications());
     });
 
-    afterAll(() => {
-        getContext().init(() => {
-            const sql = getSql();
-            sql.transactional(() => {
-                sql.execute(`DELETE FROM entity_changes WHERE instanceId LIKE '${PREFIX}%'
-                    OR (entityName = 'notes' AND entityId LIKE '${PREFIX}%')
-                    OR (entityName = 'branches' AND entityId IN
-                        (SELECT branchId FROM branches WHERE noteId LIKE '${PREFIX}%'))
-                    OR (entityName = 'attributes' AND entityId IN
-                        (SELECT attributeId FROM attributes WHERE noteId LIKE '${PREFIX}%'))`);
-                for (const table of [ "notes", "branches", "attributes" ]) {
-                    sql.execute(`DELETE FROM ${table} WHERE noteId LIKE '${PREFIX}%'`);
-                }
-                clearPullHolds();
-                writePushHolds([]);
-                writeServerHolds(null);
-                writeHeldSince(new Map());
-                for (const [ name, value ] of savedOptions) {
-                    if (value !== null) {
-                        optionService.setOption(name, value);
-                    }
-                }
-            });
-            becca_loader.load();
-        });
-        setSyncWait(new SyncWait());
-    }, 600_000);
+    afterAll(() => cleanUp(PREFIX), 600_000);
 
     it("1 and 2: builds at start, then reads one note that a sync changed", () => {
         fakeClock(BEFORE);
@@ -140,7 +142,7 @@ describe.skip("Reminder benchmarks", () => {
         console.log(`Reminder benchmark 1, build at start: ${describeBuild(readBuild(info))}; `
             + `start() ${ms(startMs)} ms before the first slice; ${run.steps} timer callbacks, `
             + `${ms(run.totalMs)} ms in all, the longest ${ms(run.longestMs)} ms`);
-        expect(reminders.getCandidateCount()).toBe(NOTE_COUNT);
+        expect(reminders.getCandidateCount()).toBeLessThanOrEqual(CANDIDATE_LIMIT);
 
         // A sync changed one label of a note: the service marks the note and reads it later.
         const readsAfterBuild = wait.reads;
@@ -231,30 +233,16 @@ describe.skip("Reminder benchmarks", () => {
         expect([ baseline.raises, raise.raises ]).toEqual([ 1, 1 ]);
     }, 600_000);
 
-    it("5: the heap that the service adds over 100,000 candidates", () => {
+    it("5: the heap that the service holds after the build", () => {
         fakeClock(BEFORE);
-        const freed: number[] = [];
-        const grown: number[] = [];
+        const held: number[] = [];
         for (let run = 0; run < 5; run++) {
-            const info = vi.spyOn(getLog(), "info");
-            collectGarbage();
-            const beforeBytes = process.memoryUsage().heapUsed;
-            const { reminders } = startService(new FakeWait());
-            drive(() => readBuild(info) !== null);
-            const candidates = reminders.getCandidateCount();
-            collectGarbage();
-            const builtBytes = process.memoryUsage().heapUsed;
-            reminders.stop();
-            collectGarbage();
-            freed.push((builtBytes - process.memoryUsage().heapUsed) / candidates);
-            grown.push((builtBytes - beforeBytes) / candidates);
-            info.mockRestore();
+            held.push(buildAndMeasure().heldMb);
             notificationService?.stop();
         }
-        console.log(`Reminder benchmark 5, heap over ${NOTE_COUNT} candidates: `
-            + `${Math.round(median(freed))} bytes a candidate freed by stop() (median of 5: `
-            + `${freed.map(Math.round).join(", ")}), ${Math.round(median(grown))} bytes a `
-            + `candidate grown over the build (${grown.map(Math.round).join(", ")}); `
+        console.log(`Reminder benchmark 5, the heap that the service holds after the build of `
+            + `${NOTE_COUNT} notes: ${median(held).toFixed(2)} MB freed by stop() (median of 5: `
+            + `${held.map((mb) => mb.toFixed(2)).join(", ")}); `
             + `${hasGc() ? "gc before each reading" : "no gc, so garbage counts"}`);
     }, 600_000);
 
@@ -277,6 +265,43 @@ describe.skip("Reminder benchmarks", () => {
         expect(getSyncWait().isNoteWaiting(noteIdOf(NOTE_COUNT - 1), DUE)).toBe(true);
         expect(readRecordLength(PULL_HOLDS_RECORD)).toBeGreaterThan(NOTE_COUNT);
     }, 900_000);
+});
+
+describe.skip("Reminder benchmarks over ten years of use", () => {
+    beforeAll(() => {
+        const startedMs = performance.now();
+        getContext().init(() => {
+            saveOptions();
+            const planned = insertYears();
+            becca_loader.load();
+            answerYears(planned);
+            becca_loader.load();
+        });
+        console.log(`Reminder benchmark setup over ten years: ${NOTE_COUNT} notes in `
+            + `${ms(performance.now() - startedMs)} ms; ${JSON.stringify(yearsStats)}; `
+            + `${store.getStoredNotifications().length} stored notifications`);
+    }, 1_800_000);
+
+    afterEach(() => {
+        service?.stop();
+        service = null;
+        notificationService?.stop();
+        notificationService = null;
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    afterAll(() => cleanUp(YEARS_PREFIX), 600_000);
+
+    it("7: builds at start, and the heap that the service holds after it", () => {
+        fakeClock(BEFORE);
+        const { build, startMs, run, heldMb } = buildAndMeasure();
+        console.log(`Reminder benchmark 7, build at start over ten years: `
+            + `${describeBuild(build)}; start() ${ms(startMs)} ms; ${run.steps} timer callbacks, `
+            + `${ms(run.totalMs)} ms in all, the longest ${ms(run.longestMs)} ms; the service `
+            + `holds ${heldMb.toFixed(2)} MB`);
+        expect(build?.candidates).toBeLessThanOrEqual(CANDIDATE_LIMIT);
+    }, 1_800_000);
 });
 
 /** A wait in which no note waits. It counts the notes that the service reads. */
@@ -343,6 +368,21 @@ function startService(wait: FakeWait) {
     service = reminders;
     const startMs = timed(() => getContext().init(() => reminders.start()));
     return { reminders, startMs };
+}
+
+/** Builds a service from its start, and measures the heap that it holds afterwards. */
+function buildAndMeasure() {
+    const info = vi.spyOn(getLog(), "info");
+    collectGarbage();
+    const { reminders, startMs } = startService(new FakeWait());
+    const run = drive(() => readBuild(info) !== null);
+    const build = readBuild(info);
+    collectGarbage();
+    const builtBytes = process.memoryUsage().heapUsed;
+    reminders.stop();
+    collectGarbage();
+    info.mockRestore();
+    return { build, startMs, run, heldMb: (builtBytes - process.memoryUsage().heapUsed) / MB };
 }
 
 /**
@@ -495,26 +535,277 @@ function getLabels(index: number): [ string, string ][] {
     }
 }
 
-function insertNote(noteId: string, parentNoteId: string, position: number) {
+/**
+ * Reminders over ten years: 48% calendar entries, 47% shorthand labels, 2% rules of the calendar's
+ * editor, 1% through a template, 3% added after their event, with dates from 2017 to January 2027.
+ */
+function insertYears() {
+    const planned: { noteId: string; kind: YearsKind }[] = [];
+    const long = "2016-06-01 10:00:00.000Z";
+    getSql().transactional(() => {
+        for (let calendar = 0; calendar < CALENDARS; calendar++) {
+            const calendarId = `${YEARS_PREFIX}Cal${calendar}`;
+            insertNote(calendarId, "root", calendar, long);
+            insertAttribute(`${calendarId}F`, calendarId, "reminder", "", true, { written: long });
+            // Half of the calendars keep their entries in a note per year.
+            if (calendar >= CALENDARS / 2) {
+                for (let year = 2017; year <= 2027; year++) {
+                    insertNote(`${calendarId}Y${year}`, calendarId, year, long);
+                }
+            }
+        }
+        for (let folder = 0; folder < FOLDERS; folder++) {
+            insertNote(`${YEARS_PREFIX}Fold${folder}`, "root", 100 + folder, long);
+        }
+        const template = `${YEARS_PREFIX}Tpl`;
+        insertNote(template, "root", 1000, long);
+        insertAttribute(`${template}T`, template, "template", "", false, { written: long });
+        insertAttribute(`${template}R`, template, "reminder", "", false, { written: long });
+        insertAttribute(`${template}N`, template, "reminder:notifyInAdvance", "15m", false,
+            { written: long });
+        for (let index = 0; index < NOTE_COUNT; index++) {
+            planned.push(insertYearsNote(index));
+        }
+    });
+    return planned;
+}
+
+function insertYearsNote(index: number) {
+    const random = mulberry32(index * 7919 + 17);
+    const noteId = yearsNoteIdOf(index);
+    const slot = index % 100;
+    const kind: YearsKind = slot < 2 ? "recurring"
+        : slot < 5 ? "late"
+            : slot < 6 ? "templated"
+                : slot < 53 ? "longhand" : "shorthand";
+    const isEntry = kind === "longhand" || kind === "templated"
+        || ((kind === "recurring" || kind === "late") && index % 2 === 0);
+
+    let day = FIRST_DAY + Math.floor(random() * (LAST_DAY - FIRST_DAY));
+    if (kind === "recurring") {
+        // A series started before 2026.
+        day = FIRST_DAY + Math.floor(random() * (Date.UTC(2025, 11, 31) / DAY - FIRST_DAY));
+    }
+    const date = new Date(day * DAY).toISOString().substring(0, 10);
+    const hasTime = kind === "recurring" || random() < 0.6;
+    const minutes = 7 * 60 + 15 * Math.floor(random() * 52);
+    const time = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+    // An entry added after its event never reminds; the others were written two weeks before.
+    const writtenMs = kind === "late" ? (day + 30) * DAY : (day - 14) * DAY;
+    const written = new Date(writtenMs).toISOString().replace("T", " ");
+    const lead = random() < 0.1 ? [ "1d", "2h", "30m" ][index % 3] : null;
+    const rule = kind === "recurring" ? RULES[index % RULES.length] : null;
+
+    const calendar = index % CALENDARS;
+    const year = Math.min(2027, Math.max(2017, Number(date.substring(0, 4))));
+    const parentId = !isEntry || kind === "templated" ? `${YEARS_PREFIX}Fold${index % FOLDERS}`
+        : calendar >= CALENDARS / 2 ? `${YEARS_PREFIX}Cal${calendar}Y${year}`
+            : `${YEARS_PREFIX}Cal${calendar}`;
+    insertNote(noteId, parentId, index, written);
+
+    const label = (suffix: string, name: string, value: string) =>
+        insertAttribute(`${noteId}${suffix}`, noteId, name, value, false, { written });
+    if (!isEntry) {
+        const items = [ rule, lead ? `notifyInAdvance=${lead}` : null ].filter(Boolean);
+        label("m", "reminder", `${date}${hasTime ? ` ${time}` : ""}`
+            + `${items.length > 0 ? ` ${items.join(" ")}` : ""} | Entry ${index}`);
+        return { noteId, kind };
+    }
+    if (kind === "templated") {
+        insertAttribute(`${noteId}t`, noteId, "template", `${YEARS_PREFIX}Tpl`, false,
+            { type: "relation", written });
+    }
+    label("d", "startDate", date);
+    if (hasTime) {
+        label("s", "startTime", time);
+        if (random() < 0.3) {
+            label("e", "endTime", `${pad(Math.min(23, Math.floor(minutes / 60) + 1))}:00`);
+        }
+    }
+    if (rule) {
+        label("r", "recurrence", rule);
+    }
+    if (lead && kind !== "templated") {
+        label("n", "reminder:notifyInAdvance", lead);
+    }
+    return { noteId, kind };
+}
+
+/**
+ * Answers what came due before now, as ten years of use leave it: most reminders dismissed long
+ * ago, with their state labels and the erasures of their cards by SQL, the latest ones through the
+ * real raise and Dismiss, some live cards never answered, and a few cards erased without an answer.
+ */
+function answerYears(planned: { noteId: string; kind: YearsKind }[]) {
+    const zone = getReminderZone(ZONE);
+    if (!zone) {
+        throw new Error(`Unknown zone: ${ZONE}`);
+    }
+    const settings = { zone: ZONE, allDayTime: "09:00" };
+    const due: YearsDue[] = [];
+    for (const [ index, { noteId, kind } ] of planned.entries()) {
+        for (const definition of readNoteReminders(noteId, settings).reminders) {
+            const { current } = getReminderSchedule(definition.schedule, {
+                zone, allDayTime: readAllDayTime("09:00"), answer: null,
+                effectiveSinceMs: definition.effectiveSinceMs, nowMs: BEFORE
+            });
+            if (current) {
+                due.push({ index, noteId, kind, definition, dueMs: current.raisedAtMs,
+                    occurrence: formatLocalDateTime(current.occurrence,
+                        !definition.schedule.isAllDay) });
+            }
+        }
+    }
+    due.sort((a, b) => a.dueMs - b.dueMs);
+
+    // The cards of the last four days stay live; one in 200 cards was erased without an answer.
+    const live = new Set(due.filter(({ dueMs, kind }) => kind !== "recurring"
+        && dueMs > BEFORE - 4 * DAY).slice(-LIVE_CARDS));
+    const isErasedUnanswered = (index: number) => index % 200 === 11;
+    const byCode = new Set([ ...due.filter((entry) => !live.has(entry)
+        && !isErasedUnanswered(entry.index)).slice(-ANSWERED_BY_CODE), ...live ]);
+    getSql().transactional(() => {
+        for (const entry of due) {
+            if (byCode.has(entry)) {
+                continue;
+            }
+            const { noteId, definition, dueMs, occurrence } = entry;
+            insertErasure(getNotificationId(definition.notificationId, dueMs), dueMs);
+            if (isErasedUnanswered(entry.index)) {
+                countYears("erasedUnanswered");
+                continue;
+            }
+            const atMs = dueMs + 3 * MINUTE;
+            insertAttribute(getStateAttributeId(noteId, definition.key), noteId,
+                "reminder:state", formatReminderState({ key: definition.key, occurrence,
+                    kind: "dismissed", answeredMs: dueMs, untilMs: null, atMs }), false,
+                { written: new Date(atMs).toISOString().replace("T", " "), position: 0 });
+            insertErasure(getNotificationId(definition.notificationId, dueMs + 1), dueMs + 1);
+            countYears("dismissed");
+        }
+    });
+    becca_loader.load();
+
+    const notifications = makeNotificationService();
+    const commitSettings = {
+        zone, allDayTime: readAllDayTime("09:00"), text: { locale: "en", zone: ZONE }
+    };
+    for (const entry of [ ...byCode ].sort((a, b) => a.dueMs - b.dueMs)) {
+        const { noteId, definition, dueMs } = entry;
+        commitReminder({
+            noteId, id: definition.notificationId, key: definition.key, definition,
+            wasFound: false, removedBy: null
+        }, {
+            nowMs: dueMs, notifications, settings: commitSettings,
+            capacity: { isCategoryOff: false, hasFreeSlot: true, isStoreFull: false,
+                isParkedAtStore: false, paceLeft: 20 },
+            isNoteWaiting: false, isFirstSyncPending: false, heldSinceMs: null,
+            canEndUnresolved: false, erasedUpToMs: null
+        });
+        if (live.has(entry)) {
+            countYears("live");
+            continue;
+        }
+        dismissCard({ id: definition.notificationId, raisedAtMs: dueMs }, {},
+            { nowMs: dueMs + 3 * MINUTE, source: "user", notifications });
+        countYears("dismissedByCode");
+    }
+    notifications.stop();
+}
+
+function countYears(name: string) {
+    yearsStats[name] = (yearsStats[name] ?? 0) + 1;
+}
+
+/** The erasure of a generation, as sync keeps it in place of the row. */
+function insertErasure(notificationId: string, timeMs: number) {
+    getSql().execute(`INSERT INTO entity_changes (entityName, entityId, hash, isErased, changeId,
+        componentId, instanceId, isSynced, utcDateChanged)
+        VALUES ('notifications', ?, 'erased', 1, ?, ?, ?, 1, ?)`,
+    [ notificationId, `${YEARS_PREFIX}${notificationId}`, YEARS_PREFIX, YEARS_PREFIX,
+        new Date(timeMs).toISOString().replace("T", " ") ]);
+}
+
+/** Keeps the options that the benchmarks set, and sets them. */
+function saveOptions() {
+    savedOptions = OPTIONS.map(([ name ]): [ OptionName, string | null ] =>
+        [ name, optionService.getOptionOrNull(name) ]);
+    for (const [ name, value ] of OPTIONS) {
+        optionService.setOption(name, value);
+    }
+}
+
+/** Deletes the notes of a fixture and what the benchmarks wrote, and loads Becca again. */
+function cleanUp(prefix: string) {
+    getContext().init(() => {
+        const sql = getSql();
+        sql.transactional(() => {
+            sql.execute(`DELETE FROM entity_changes WHERE instanceId LIKE '${prefix}%'
+                OR (entityName = 'notes' AND entityId LIKE '${prefix}%')
+                OR (entityName = 'branches' AND entityId IN
+                    (SELECT branchId FROM branches WHERE noteId LIKE '${prefix}%'))
+                OR (entityName = 'attributes' AND entityId IN
+                    (SELECT attributeId FROM attributes WHERE noteId LIKE '${prefix}%'))`);
+            for (const table of [ "notes", "branches", "attributes" ]) {
+                sql.execute(`DELETE FROM ${table} WHERE noteId LIKE '${prefix}%'`);
+            }
+            clearPullHolds();
+            writePushHolds([]);
+            writeServerHolds(null);
+            writeHeldSince(new Map());
+            for (const [ name, value ] of savedOptions) {
+                if (value !== null) {
+                    optionService.setOption(name, value);
+                }
+            }
+        });
+        clearNotifications();
+        becca_loader.load();
+    });
+    setSyncWait(new SyncWait());
+}
+
+function insertNote(noteId: string, parentNoteId: string, position: number, written = WRITTEN) {
     getSql().execute(`INSERT INTO notes (noteId, title, isProtected, type, mime, isDeleted,
         dateCreated, dateModified, utcDateCreated, utcDateModified)
         VALUES (?, ?, 0, 'text', 'text/html', 0, ?, ?, ?, ?)`,
-    [ noteId, noteId, WRITTEN, WRITTEN, WRITTEN, WRITTEN ]);
+    [ noteId, noteId, written, written, written, written ]);
     getSql().execute(`INSERT INTO branches (branchId, noteId, parentNoteId, notePosition,
         prefix, isExpanded, isDeleted, utcDateModified) VALUES (?, ?, ?, ?, NULL, 0, 0, ?)`,
-    [ `${parentNoteId}_${noteId}`, noteId, parentNoteId, position, WRITTEN ]);
+    [ `${parentNoteId}_${noteId}`, noteId, parentNoteId, position, written ]);
 }
 
 function insertAttribute(
-    attributeId: string, noteId: string, name: string, value: string, isInheritable: boolean
+    attributeId: string, noteId: string, name: string, value: string, isInheritable: boolean,
+    { type = "label", written = WRITTEN, position = 10 } = {}
 ) {
     getSql().execute(`INSERT INTO attributes (attributeId, noteId, type, name, value, position,
-        utcDateModified, isDeleted, isInheritable) VALUES (?, ?, 'label', ?, ?, 10, ?, 0, ?)`,
-    [ attributeId, noteId, name, value, WRITTEN, Number(isInheritable) ]);
+        utcDateModified, isDeleted, isInheritable) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+    [ attributeId, noteId, type, name, value, position, written, Number(isInheritable) ]);
 }
 
 function noteIdOf(index: number) {
     return `${PREFIX}${index.toString(36).padStart(4, "0")}`;
+}
+
+function yearsNoteIdOf(index: number) {
+    return `${YEARS_PREFIX}${index.toString(36).padStart(4, "0")}`;
+}
+
+function pad(value: number) {
+    return String(value).padStart(2, "0");
+}
+
+/** A generator of random numbers from a seed, so that every run builds the same fixture. */
+function mulberry32(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+        state = (state + 0x6D2B79F5) >>> 0;
+        let value = state;
+        value = Math.imul(value ^ (value >>> 15), value | 1);
+        value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
 }
 
 function attributeIdOf(index: number, position: number) {

@@ -389,7 +389,7 @@ export function getErasedTimes(id: string) {
 
 /** The stored generations of an ID. */
 export function getGenerations(id: string) {
-    return Object.values(becca.notifications).filter((notification) => notification.id === id);
+    return becca.getNotificationGenerations(id);
 }
 
 /** The notifications that this instance shows, newest first: see `resolveView()`. */
