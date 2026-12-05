@@ -30,6 +30,8 @@ export const RULE_MAX_COUNT = 10_000;
 
 const UNTIL_MIN_YEAR = 1900;
 const UNTIL_MAX_YEAR = 9999;
+/** The first local time after the year 9999. */
+const SERIES_END_BOUND = getDayNumber(UNTIL_MAX_YEAR + 1, 1, 1) * MINUTES_PER_DAY;
 const UNTIL_SHAPE = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/;
 const DIGITS = /^\d+$/;
 
@@ -117,9 +119,9 @@ export function getOccurrenceAfter(rule: SimpleRule, start: number, time: number
 }
 
 /**
- * The last occurrence of a series: `Infinity` for a rule without an end, and `-Infinity` for one
- * that ends before its first occurrence. A rule with `COUNT` is stepped through, so a caller keeps
- * the answer for as long as the rule and the start stay the same.
+ * The last occurrence of a series: `Infinity` for a rule without an end or with an end after the
+ * year 9999, and `-Infinity` for one that ends before its first occurrence. A rule with `COUNT`
+ * is stepped through, so a caller keeps the answer while the rule and the start stay the same.
  */
 export function getLastOccurrence(rule: SimpleRule, start: number): number {
     if (rule.until !== null) {
@@ -129,11 +131,12 @@ export function getLastOccurrence(rule: SimpleRule, start: number): number {
         return Infinity;
     }
 
+    // Stop at the bound: past the year 275,760, `Date.UTC()` returns NaN.
     let occurrence = getOccurrenceAfter(rule, start, start - 1);
-    for (let index = 1; index < rule.count; index++) {
+    for (let index = 1; index < rule.count && occurrence < SERIES_END_BOUND; index++) {
         occurrence = getOccurrenceAfter(rule, start, occurrence);
     }
-    return occurrence;
+    return occurrence < SERIES_END_BOUND ? occurrence : Infinity;
 }
 
 /** What the questions about one series need, all in days. */

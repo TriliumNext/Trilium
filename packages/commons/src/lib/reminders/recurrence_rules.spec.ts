@@ -156,6 +156,15 @@ describe("occurrences", () => {
         const wholeDays = simpleRule("RRULE:FREQ=DAILY;UNTIL=20261216");
         expect(getLastOccurrence(wholeDays, localTime("2026-12-14"))).toBe(localTime("2026-12-16"));
     });
+
+    it("gives no end to a COUNT series that runs past the year 9999", () => {
+        const start = localTime("2027-01-01T00:00");
+        const last = (text: string) => getLastOccurrence(simpleRule(text), start);
+        expect(format(last("RRULE:FREQ=YEARLY;INTERVAL=1000;COUNT=8"))).toBe("9027-01-01T00:00");
+        expect(last("RRULE:FREQ=YEARLY;INTERVAL=1000;COUNT=9")).toBe(Infinity);
+        expect(last("RRULE:FREQ=YEARLY;INTERVAL=1000;COUNT=10000")).toBe(Infinity);
+        expect(last("RRULE:FREQ=MONTHLY;INTERVAL=1000;COUNT=10000")).toBe(Infinity);
+    });
 });
 
 function simpleRule(text: string): SimpleRule {

@@ -30,6 +30,7 @@ let held: Set<string>;
 /** The record as the database keeps it. */
 let record: Set<string>;
 let isRecordFailing: boolean;
+let isCategoryOff: boolean;
 
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout" ] });
@@ -46,6 +47,7 @@ beforeEach(() => {
     held = new Set();
     record = new Set();
     isRecordFailing = false;
+    isCategoryOff = false;
     startInstance();
 });
 
@@ -121,6 +123,17 @@ describe("the summary of reminders", () => {
         isRecordFailing = false;
         expect(announce()).toBe(1);
     });
+
+    it("announces nothing while the category is off, and the cards once it is on again", () => {
+        const card = raise("trilium:reminders:a", NOW - DAY);
+        isCategoryOff = true;
+        expect(announce()).toBe(0);
+        expect(announcements.has(card)).toBe(false);
+        expect(summaries()).toEqual([]);
+
+        isCategoryOff = false;
+        expect(announce()).toBe(1);
+    });
 });
 
 describe("an alert and a summary", () => {
@@ -184,6 +197,7 @@ function startInstance() {
     });
     announcements = new ReminderAnnouncements({
         notifications,
+        isCategoryOff: () => isCategoryOff,
         readAnnounced: () => new Set(record),
         writeAnnounced: (notificationIds) => {
             if (isRecordFailing) {

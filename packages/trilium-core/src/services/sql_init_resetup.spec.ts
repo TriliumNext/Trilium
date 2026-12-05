@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import * as cls from "./context.js";
 import {
+    appendPushHold,
+    readPushHolds,
+    readServerHolds,
+    writeServerHolds
+} from "./reminders/local_records.js";
+import {
     enterSetupMode,
     hasExistingData,
     isSetupRequested,
@@ -126,6 +132,19 @@ describe("createDatabaseForSync on a virgin database", () => {
             /*sql*/`SELECT entityName, entityId FROM entity_changes WHERE isSynced = 1`
         );
         expect(staged).toEqual([]);
+    });
+
+    it("takes the holds of reminders that sync writes before the first start", async () => {
+        wipeToVirginDatabase();
+        await cls.init(() => sqlInit.createDatabaseForSync([], "http://sync-server:8080"));
+
+        // A pushed batch on a new sync target, and the list of a pull on a new client.
+        cls.init(() => {
+            appendPushHold({ instanceId: "pusher", position: 1, endMs: 1, noteIds: [ "noteA" ] });
+            writeServerHolds({ serverInstanceId: "server", version: "v1", ends: new Map() });
+        });
+        expect(readPushHolds().map(({ noteIds }) => noteIds)).toEqual([ [ "noteA" ] ]);
+        expect(readServerHolds()?.version).toBe("v1");
     });
 });
 

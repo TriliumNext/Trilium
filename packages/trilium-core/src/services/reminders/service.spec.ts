@@ -55,6 +55,7 @@ let wait: FakeWait;
 let heldSince: Map<string, number>;
 let announced: Set<string>;
 let isRecordFailing: boolean;
+let isHeldSinceFailing: boolean;
 let clients: number;
 let hasSyncServer: boolean;
 let isCategoryOff: boolean;
@@ -82,6 +83,7 @@ beforeEach(() => {
     heldSince = new Map();
     announced = new Set();
     isRecordFailing = false;
+    isHeldSinceFailing = false;
     clients = 1;
     hasSyncServer = false;
     isCategoryOff = false;
@@ -493,6 +495,22 @@ describe("a card held without its reminder", () => {
         expect(heldSince.has(card.id)).toBe(false);
     });
 
+    it("logs a record of holds that cannot be written, and writes it at the next tick", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        const plain = createNote("Plain", "");
+        start();
+        isHeldSinceFailing = true;
+        const card = raiseCard(plain, NOW);
+        settle();
+        expect(logError)
+            .toHaveBeenCalledWith("Reminders: the record of holds could not be written: internal.");
+        expect(heldSince.has(card.id)).toBe(false);
+
+        isHeldSinceFailing = false;
+        vi.advanceTimersByTime(TICK_MAX_MS);
+        expect(heldSince.get(card.id)).toBeDefined();
+    });
+
     it("is withdrawn at a converged sync after the hour, and not before", () => {
         hasSyncServer = true;
         const plain = createNote("Plain", "");
@@ -743,6 +761,10 @@ describe("the summary alert", () => {
         createNote("Overdue", "2026-12-14 07:00");
         start();
         expect(summaries()).toEqual([]);
+        // A request that reaches the backend before the socket of its window announces nothing.
+        getContext().init(() => service.requestSummary());
+        expect(summaries()).toEqual([]);
+        expect(announced.size).toBe(0);
 
         clients = 1;
         getContext().init(() => service.requestSummary());
@@ -1117,6 +1139,9 @@ function makeService() {
         isCategoryOff: () => isCategoryOff,
         readHeldSince: () => new Map(heldSince),
         writeHeldSince: (entries) => {
+            if (isHeldSinceFailing) {
+                throw new Error("The disk is full.");
+            }
             heldSince = new Map(entries);
         },
         readAnnounced: () => new Set(announced),

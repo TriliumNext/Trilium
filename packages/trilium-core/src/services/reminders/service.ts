@@ -542,8 +542,7 @@ export default class ReminderService {
 
     /**
      * Sends the summary that a start or a wake owes once overdue reminders no longer wait for the
-     * first sync and no note waits to be read, if a client is connected. Without one, the first
-     * client asks for it.
+     * first sync and no note waits to be read.
      */
     private payOwedSummary(nowMs: number) {
         if (!this.isSummaryOwed || this.isFirstSyncPending || this.pending.size > 0
@@ -551,12 +550,14 @@ export default class ReminderService {
             return;
         }
         this.isSummaryOwed = false;
-        if (this.deps.getClientCount() > 0) {
-            this.announceSummary(nowMs);
-        }
+        this.announceSummary(nowMs);
     }
 
+    /** Sends the summary if a client is connected. Without one, the first client asks for it. */
     private announceSummary(nowMs: number) {
+        if (this.deps.getClientCount() === 0) {
+            return;
+        }
         try {
             this.announcements.announce(nowMs);
         } catch {
@@ -857,9 +858,14 @@ export default class ReminderService {
 
     /** Writes the record of holds, the notice at the cap, and the log line of a finished build. */
     private finishSlice(nowMs: number, elapsedMs: number) {
+        // A failed write keeps the flag, so the next slice writes the record again.
         if (this.isHeldSinceChanged) {
-            this.isHeldSinceChanged = false;
-            this.deps.writeHeldSince(this.heldSince);
+            try {
+                this.deps.writeHeldSince(this.heldSince);
+                this.isHeldSinceChanged = false;
+            } catch {
+                getLog().error("Reminders: the record of holds could not be written: internal.");
+            }
         }
         this.updateCapNotice(nowMs);
 

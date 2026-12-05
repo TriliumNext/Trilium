@@ -91,6 +91,13 @@ export async function initNotSyncedOptions(initialized: boolean, opts: NotSynced
     // Per-device blob size limit (bytes) for sync pulls; 0 = disabled. Set to a non-zero value only
     // on memory-constrained clients (mobile), so this is not synced across the cluster.
     createNotSyncedOption("syncMaxBlobContentSize", (opts.syncMaxBlobContentSize ?? 0).toString());
+
+    // The records of reminders, which sync writes before `initStartupOptions()` first runs.
+    createNotSyncedOption("reminderHeldSince", "{}");
+    createNotSyncedOption("reminderPullHolds", "");
+    createNotSyncedOption("reminderServerHolds", "");
+    createNotSyncedOption("reminderPushHolds", "");
+    createNotSyncedOption("reminderAnnounced", "[]");
 }
 
 /**

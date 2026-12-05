@@ -18,6 +18,8 @@ const SUMMARY_ID_LENGTH = 16;
 
 export interface SummaryDependencies {
     notifications: { isHeld(notification: BNotification): boolean };
+    /** Whether the user turned the category of reminders off. */
+    isCategoryOff(): boolean;
     readAnnounced(): Set<string>;
     writeAnnounced(notificationIds: Iterable<string>): void;
     /** Sends a message to every client of this backend. */
@@ -56,11 +58,15 @@ export default class ReminderAnnouncements {
     }
 
     /**
-     * Records the generations that wait unannounced and sends their count to every client.
+     * Records the generations that wait unannounced and sends their count to every client. While
+     * the category is off, it records and sends nothing.
      *
      * @returns the number of generations that the summary announced, 0 when it sent nothing.
      */
     announce(nowMs: number) {
+        if (this.deps.isCategoryOff()) {
+            return 0;
+        }
         const notificationIds = this.findUnannounced(nowMs);
         if (notificationIds.length === 0) {
             return 0;
