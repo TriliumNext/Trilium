@@ -607,9 +607,9 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             // this is done to automatically lazy load all expanded notes after tree load
             loadChildren: (event, data) => {
                 data.node.visit((subNode) => {
-                    // Load all lazy/unloaded child nodes
+                    // Load all lazy/unloaded child folder nodes
                     // (which will trigger `loadChildren` recursively)
-                    if (subNode.isUndefined() && subNode.isExpanded()) {
+                    if (subNode.isFolder() && subNode.isUndefined() && subNode.isExpanded()) {
                         subNode.load();
                     }
                 });
@@ -771,8 +771,9 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
         node.extraClasses = this.getExtraClasses(note);
         node.title = this.getTitleHtml(note, branch);
 
-        if (node.isExpanded() !== branch.isExpanded) {
-            await node.setExpanded(branch.isExpanded, { noEvents: true, noAnimation: true });
+        const shouldExpand = node.folder && branch.isExpanded;
+        if (node.isExpanded() !== shouldExpand) {
+            await node.setExpanded(shouldExpand, { noEvents: true, noAnimation: true });
         }
 
         node.renderTitle();
@@ -800,7 +801,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             refKey: note.noteId,
             lazy: true,
             folder: isFolder,
-            expanded: !!branch.isExpanded && note.type !== "search",
+            expanded: isFolder && !!branch.isExpanded && note.type !== "search",
             subtreeHidden: note.isLabelTruthy("subtreeHidden"),
             key: utils.randomString(12) // this should prevent some "duplicate key" errors
         };

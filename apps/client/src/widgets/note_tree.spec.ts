@@ -287,7 +287,7 @@ describe("NoteTreeWidget", () => {
                 ]
             });
             froca.branches.none_root = new FBranch(froca, {
-                branchId: "none_root", noteId: "root", parentNoteId: "none", notePosition: 0, fromSearchNote: false
+                branchId: "none_root", noteId: "root", parentNoteId: "none", notePosition: 0, isExpanded: true, fromSearchNote: false
             });
             const parentBranch = froca.getBranch("root_parent");
             if (parentBranch) parentBranch.isExpanded = true;
@@ -389,6 +389,48 @@ describe("NoteTreeWidget", () => {
             const otherNode = widget.getNodesByNoteId("other")[0];
             expect(otherNode.isExpanded()).toBe(true);
             expect(widget.getActiveNode()?.getParent()).toBe(otherNode);
+        });
+
+        it("does not lazy-load non-folder or subtreeHidden notes that are marked expanded on reload (#12711)", async () => {
+            vi.spyOn(options, "is").mockImplementation((name) => name === "treeScrollFollowNavigation");
+            vi.spyOn(server, "put").mockResolvedValue(undefined);
+            vi.spyOn(appContext, "tabManager", "get")
+                .mockReturnValue({ getActiveContext: () => null } as unknown as TabManager);
+            const loadSubTree = vi.spyOn(froca, "loadSubTree").mockImplementation(async (noteId) => froca.notes[noteId]);
+
+            buildNote({
+                id: "root",
+                title: "root",
+                children: [
+                    { id: "leafExpanded", title: "Leaf" },
+                    { id: "hiddenExpanded", title: "Hidden", "#subtreeHidden": "", children: [ { id: "hiddenChild", title: "Hidden Child" } ] }
+                ]
+            });
+            froca.branches.none_root = new FBranch(froca, {
+                branchId: "none_root", noteId: "root", parentNoteId: "none", notePosition: 0, isExpanded: true, fromSearchNote: false
+            });
+            const leafBranch = froca.getBranch("root_leafExpanded");
+            const hiddenBranch = froca.getBranch("root_hiddenExpanded");
+            if (leafBranch) leafBranch.isExpanded = true;
+            if (hiddenBranch) hiddenBranch.isExpanded = true;
+
+            const widget = await renderWidget();
+            vi.mocked(widget.initFancyTree).mockRestore();
+            vi.spyOn(widget, "activityDetected").mockImplementation(() => {});
+            (widget as { noteContext?: unknown }).noteContext = {
+                notePath: "root/leafExpanded", hoistedNoteId: "root"
+            };
+            widget.$widget.appendTo(document.body);
+            widget.initFancyTree();
+            const internals = widget as unknown as { tree: Fancytree.Fancytree; $tree: JQuery };
+            internals.tree = internals.$tree.fancytree("getTree");
+
+            const leafNode = await widget.getNodeFromPath("root/leafExpanded");
+            const hiddenNode = await widget.getNodeFromPath("root/hiddenExpanded");
+
+            expect(loadSubTree).not.toHaveBeenCalled();
+            expect(leafNode?.isExpanded()).toBe(false);
+            expect(hiddenNode?.isExpanded()).toBe(false);
         });
     });
 });
