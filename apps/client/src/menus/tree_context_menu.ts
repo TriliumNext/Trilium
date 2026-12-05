@@ -22,6 +22,7 @@ import utils from "../services/utils.js";
 import { showImageCompressionDialog } from "../widgets/dialogs/image_compression/image_compression_dialog.jsx";
 import type NoteTreeWidget from "../widgets/note_tree.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
+import { buildExportMenuItem } from "./export_menu_items.js";
 import NoteColorPicker from "./custom-items/NoteColorPicker.jsx";
 
 // TODO: Deduplicate once client/server is well split.
@@ -315,7 +316,7 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
         { title: t("tree-context-menu.import-into-note"), command: "importIntoNote", uiIcon: "bx bx-import", enabled: notSearch && noSelectedNotes && notOptionsOrHelp },
 
-        { title: t("tree-context-menu.export"), command: "exportNote", uiIcon: "bx bx-export", enabled: notSearch && noSelectedNotes && notOptions },
+        buildExportMenuItem<TreeCommandNames>(resolved.notePath, notSearch && noSelectedNotes && notOptions),
 
         { kind: "separator" },
 

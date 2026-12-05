@@ -4,6 +4,7 @@ import contextMenu, {
     type ContextMenuEvent,
     type MenuItem
 } from "../../../menus/context_menu";
+import { buildExportMenuItem } from "../../../menus/export_menu_items";
 import branches from "../../../services/branches";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
@@ -57,7 +58,7 @@ export async function openSpaceUsageContextMenu(
         return;
     }
 
-    // The root has no parent, so no path the export dialog can resolve into a branch. Note that
+    // The root has no parent, so no path an export can resolve into a branch. Note that
     // `getBranchId` answers the placeholder "none_root" for the root rather than nothing, so the
     // root is recognised by its ID and never by the absence of a branch.
     const isRoot = noteId === ROOT_NOTE_ID;
@@ -107,17 +108,7 @@ export async function openSpaceUsageContextMenu(
             enabled: note.isContentAvailable(),
             handler: () => downloadFileNote(note, null, null)
         } ] : []),
-        {
-            title: t("tree-context-menu.export"),
-            uiIcon: "bx bx-export",
-            enabled: !!parentNoteId,
-            handler: () => {
-                void appContext.triggerCommand("showExportDialog", {
-                    notePath: notePathString,
-                    defaultType: "subtree"
-                });
-            }
-        },
+        buildExportMenuItem<never>(notePathString, !!parentNoteId),
 
         // The root cannot be deleted at all, so it is left out rather than shown struck through —
         // and its separator goes with it, or the menu would end on a dangling divider.

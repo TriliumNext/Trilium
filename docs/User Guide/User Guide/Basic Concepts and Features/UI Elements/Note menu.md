@@ -38,10 +38,10 @@ The two submenus in this section:
 ## Importing, exporting and printing
 
 *   <span class="tn-icon bx bx-import"></span> _Import files_ opens the import dialog, which imports files as children of the current note. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>. It is unavailable on <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a> notes.
-*   <span class="tn-icon bx bx-export"></span> _Export note_ opens the export dialog with _Only this note_ selected; select _This note & all descendants_ there to export the whole subtree.
+*   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
 *   <span class="tn-icon bx bx-printer"></span>_Print/export to PDF…_ prints the note or saves it as a PDF file. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
 
-Some note types add their own export formats right below _Export note_:
+Some note types add their own export formats right below _Export_:
 
 *   <span class="tn-icon bx bxs-file-image"></span>_Export as image_, on <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a> and <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> notes, downloads the diagram as _PNG (raster)_ or _SVG (vector)_.
 *   <span class="tn-icon bx bxs-spreadsheet"></span>_Export to Excel (.xlsx)_ and _Export to CSV (.csv)_, on <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a>, download the spreadsheet in those formats.

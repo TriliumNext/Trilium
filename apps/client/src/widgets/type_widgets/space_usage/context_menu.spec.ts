@@ -36,6 +36,10 @@ vi.mock("../../../menus/context_menu", () => ({
     }
 }));
 
+vi.mock("../../../menus/export_menu_items", () => ({
+    buildExportMenuItem: (notePath: string, enabled: boolean) => ({ title: notePath, uiIcon: "bx bx-export", enabled })
+}));
+
 vi.mock("../../../services/froca", () => ({
     default: {
         getNote: async (noteId: string) => mocks.notes.get(noteId) ?? null,
@@ -172,11 +176,7 @@ describe("openSpaceUsageContextMenu", () => {
         invoke(COMPRESS_IMAGES);
         expect(mocks.showCompressionDialog).toHaveBeenCalledWith({ type: "note", noteId: "n1" });
 
-        invoke(EXPORT);
-        expect(mocks.triggerCommand).toHaveBeenLastCalledWith("showExportDialog", {
-            notePath: "root/p/n1",
-            defaultType: "subtree"
-        });
+        expect(itemByIcon(EXPORT)).toMatchObject({ title: "root/p/n1", enabled: true });
 
         // The canonical placement's branch, so a clone loses only the placement the sizes were
         // attributed to.

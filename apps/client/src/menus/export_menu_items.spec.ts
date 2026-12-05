@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { buildNote } from "../test/easy-froca";
+import type { MenuCommandItem, MenuItem } from "./context_menu";
+import { buildExportMenuItem } from "./export_menu_items";
+
+const mocks = vi.hoisted(() => ({
+    download: vi.fn(),
+    exportSubtreeToFile: vi.fn(async () => undefined),
+    isElectron: vi.fn(() => false)
+}));
+
+vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../services/open", () => ({
+    default: {
+        download: mocks.download,
+        getUrlForDownload: (url: string) => `/download/${url}`
+    }
+}));
+vi.mock("../services/utils", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../services/utils")>();
+    return {
+        ...original,
+        default: {
+            ...original.default,
+            isElectron: () => mocks.isElectron(),
+            randomString: () => "task"
+        }
+    };
+});
+
+beforeEach(() => {
+    buildNote({
+        id: "exportParent", title: "Parent", children: [ { id: "exportChild", title: "Child" } ]
+    });
+    window.electronApi = {
+        nativeExport: { exportSubtreeToFile: mocks.exportSubtreeToFile }
+    } as unknown as typeof window.electronApi;
+});
+
+afterEach(() => {
+    vi.clearAllMocks();
+    window.electronApi = undefined;
+});
+
+describe("buildExportMenuItem", () => {
+    it("lists the subtree formats, then the single-note formats, under their headings", () => {
+        const item = buildExportMenuItem<never>("exportParent/exportChild", false);
+        expect(item).toMatchObject({
+            title: "export.export", uiIcon: "bx bx-export", enabled: false
+        });
+        expect(item.items?.map(describeRow)).toStrictEqual([
+            "header:export.export_type_subtree",
+            "export.format_html_name",
+            "export.format_markdown_name",
+            "export.format_share_name",
+            "export.format_opml_name",
+            "separator",
+            "header:export.export_type_single",
+            "export.format_html_name",
+            "export.format_markdown_name"
+        ]);
+    });
+
+    it("downloads the chosen export of the note's branch", async () => {
+        const url = "/download/api/branches/exportParent_exportChild/export";
+        const rows = formatRows("exportParent/exportChild");
+
+        await pick(rows[0]);
+        expect(mocks.download).toHaveBeenLastCalledWith(`${url}/subtree/html/task`);
+        await pick(rows[2]);
+        expect(mocks.download).toHaveBeenLastCalledWith(`${url}/subtree/share/task`);
+        await pick(rows[5]);
+        expect(mocks.download).toHaveBeenLastCalledWith(`${url}/single/markdown/task`);
+        expect(mocks.exportSubtreeToFile).not.toHaveBeenCalled();
+    });
+
+    it("on desktop, streams a ZIP export to a file and downloads the rest", async () => {
+        mocks.isElectron.mockReturnValue(true);
+        const rows = formatRows("exportParent/exportChild");
+
+        await pick(rows[1]);
+        expect(mocks.exportSubtreeToFile).toHaveBeenCalledWith({
+            branchId: "exportParent_exportChild", format: "markdown", title: "Child", taskId: "task"
+        });
+        expect(mocks.download).not.toHaveBeenCalled();
+
+        await pick(rows[3]);
+        await pick(rows[4]);
+        expect(mocks.download.mock.calls.map(([ url ]) => url)).toStrictEqual([
+            "/download/api/branches/exportParent_exportChild/export/subtree/opml/task",
+            "/download/api/branches/exportParent_exportChild/export/single/html/task"
+        ]);
+    });
+});
+
+function describeRow(row: MenuItem<never>) {
+    if ("kind" in row) {
+        return row.kind === "header" ? `header:${row.title}` : row.kind;
+    }
+    return row.title;
+}
+
+/** The rows that export, in menu order: the four subtree formats, then the two single ones. */
+function formatRows(notePath: string) {
+    return (buildExportMenuItem<never>(notePath).items ?? [])
+        .filter((row): row is MenuCommandItem<never> => !("kind" in row));
+}
+
+/** Picks a row and waits for the export it starts. */
+async function pick(row: MenuCommandItem<never> | undefined) {
+    const exports = () =>
+        mocks.download.mock.calls.length + mocks.exportSubtreeToFile.mock.calls.length;
+    const before = exports();
+    expect(row?.handler).toBeTypeOf("function");
+    row?.handler?.(row, new MouseEvent("click") as never);
+    await vi.waitFor(() => expect(exports()).toBe(before + 1));
+}

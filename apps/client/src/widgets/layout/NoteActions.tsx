@@ -13,6 +13,7 @@ import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
+import { buildExportMenuItem } from "../../menus/export_menu_items";
 import branches from "../../services/branches";
 import { t } from "../../services/i18n";
 import { isPluginNoteTypePrintable } from "../../plugins/plugins";
@@ -203,12 +204,8 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 <CommandItem icon="bx bx-import" text={t("note_actions.import_files")}
                     disabled={isInOptionsOrHelp || note.type === "search"}
                     command={() => parentComponent?.triggerCommand("showImportDialog", { noteId: note.noteId })} />
-                <CommandItem icon="bx bx-export" text={t("note_actions.export_note")}
-                    disabled={note.noteId.startsWith("_options") || note.noteId === "_backendLog"}
-                    command={() => noteContext?.notePath && parentComponent?.triggerCommand("showExportDialog", {
-                        notePath: noteContext.notePath,
-                        defaultType: "single"
-                    })} />
+                <DropdownMenuItemRows items={[ buildExportMenuItem<CommandNames>(noteContext?.notePath ?? "",
+                    !!noteContext?.notePath && !note.noteId.startsWith("_options") && note.noteId !== "_backendLog") ]} />
                 {isExportableToImage && isNormalViewMode && isContentAvailable && <ExportAsImage ntxId={noteContext.ntxId} parentComponent={parentComponent} />}
                 {isExportableToXlsx && isNormalViewMode && isContentAvailable && (
                     <>

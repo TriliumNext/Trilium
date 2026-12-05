@@ -77,8 +77,8 @@ The rest of the menu lists its options one per row:
     *   Hovering the item or clicking its arrow opens a submenu with both actions, for instance to unprotect the protected notes below a note that is not protected itself.
 *   **Import into note…**
     *   Opens the [import](../../Import%20%26%20Export.md) dialog and places the imported notes as child notes of the selected one.
-*   **Export…**
-    *   Opens the [export](../../Import%20%26%20Export.md) dialog for the selected notes.
+*   **Export**
+    *   Lists the [export](../../Import%20%26%20Export.md) formats, for the note with all its descendants or for the note alone. Selecting one starts the export.
 *   **Search in subtree**
     *   Opens a full <a class="reference-link" href="../../Navigation/Search.md">Search</a> with it preconfigured to only look into this note and its descendants (the _Ancestor_ field).
 

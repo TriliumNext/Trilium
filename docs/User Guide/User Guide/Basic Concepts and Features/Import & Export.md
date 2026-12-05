@@ -8,7 +8,10 @@ To import a note:
     *   This feature allows for dedicated importers for others apps such as <a class="reference-link" href="Import%20%26%20Export/Importing%20data%20from%20other%20applications/Obsidian.md">Obsidian</a> or <a class="reference-link" href="Import%20%26%20Export/Importing%20data%20from%20other%20applications/Microsoft%20OneNote.md">Microsoft OneNote</a>.
     *   _Safe import_ as well as other options can be configured from the collapsed _Options_ section at the bottom.
 
-To export a note, right click the note in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_. Similarly, in <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a> there is a _Export note_ option.
+To export a note, right click the note in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or select _Export_ in the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a>. The submenu lists the formats under two headings, and the export starts as soon as you select one:
+
+*   _This note & all descendants_ exports the note and its whole subtree, as _HTML_, _Markdown_, _HTML for web_ or _OPML_. Each of these is a ZIP archive, except OPML, which is a single file.
+*   _Only this note_ exports the note alone, as a single _HTML_ or _Markdown_ file.
 
 ## Supported formats
 
@@ -78,7 +81,7 @@ You can easily move the notes onto the root using the tree's <a class="referenc
 
 ## Exporting the User Guide
 
-The in-app User Guide can be exported like any other note: right click one of its pages or chapters in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or use <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a> → _Export note_.
+The in-app User Guide can be exported like any other note: right click one of its pages or chapters in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or use <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a> → _Export_.
 
 *   Exporting a chapter with _This note & all descendants_ writes the pictures and files of each page as its attachments. Importing that archive creates an ordinary copy that you can edit, with its pictures and the links between its pages working.
 *   Exporting a single page with _Only this note_ embeds its pictures in the exported file.

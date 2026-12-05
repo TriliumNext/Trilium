@@ -111,8 +111,10 @@
 /src/layouts/layout_commons.tsx
 /src/layouts/render_layout.ts
 /src/menus/context_menu.ts
+/src/menus/export_menu_items.ts
 /src/menus/image_context_menu.ts
 /src/mobile.ts
+/src/plugins/plugins.ts
 /src/services/appearance.ts
 /src/services/attributes.ts
 /src/services/backend_scripting.ts
@@ -169,7 +171,6 @@
 /src/services/open.ts
 /src/services/options.ts
 /src/services/pending_renders.ts
-/src/plugins/plugins.ts
 /src/services/protected_session.ts
 /src/services/protected_session_holder.ts
 /src/services/resizer.ts
