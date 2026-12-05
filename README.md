@@ -33,7 +33,7 @@ Our documentation is available in multiple formats:
 - [Getting Started Guide](https://docs.triliumnotes.org/)
 - [Installation Instructions](https://docs.triliumnotes.org/user-guide/setup)
 - [Docker Setup](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Upgrading TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Basic Concepts and Features](https://docs.triliumnotes.org/user-guide/concepts/notes)
 - [Patterns of Personal Knowledge Base](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
@@ -65,20 +65,10 @@ Our documentation is available in multiple formats:
 * Customizable UI (sidebar buttons, user-defined widgets, ...)
 * [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics), along with a Grafana Dashboard.
 
-✨ Check out the following third-party resources/communities for more TriliumNext related goodies:
+✨ Check out the following third-party resources/communities for more Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) for 3rd party themes, scripts, plugins and more.
 - [TriliumRocks!](https://trilium.rocks/) for tutorials, guides, and much more.
-
-## ❓Why TriliumNext?
-
-The original Trilium developer ([Zadam](https://github.com/zadam)) has graciously given the Trilium repository to the community project which resides at https://github.com/TriliumNext
-
-### ⬆️Migrating from Zadam/Trilium?
-
-There are no special migration steps to migrate from a zadam/Trilium instance to a TriliumNext/Trilium instance. Simply [install TriliumNext/Trilium](#-installation) as usual and it will use your existing database.
-
-Versions up to and including [v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) are compatible with the latest zadam/trilium version of [v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Any later versions of TriliumNext/Trilium have their sync versions incremented which prevents direct migration.
 
 ## 💬 Discuss with us
 
@@ -91,9 +81,11 @@ Feel free to join our official conversations. We would love to hear what feature
 
 ## 🏗 Installation
 
-### Windows / MacOS
+### Windows / macOS
 
-Download the binary release for your platform from the [latest release page](https://github.com/TriliumNext/Trilium/releases/latest), unzip the package and run the `trilium` executable.
+Download the installer for your platform from the [latest release page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available for both.
+
+Trilium is also available through [winget](https://github.com/microsoft/winget-pkgs) (`winget install TriliumNext.Notes`) and [Homebrew](https://formulae.brew.sh/cask/trilium-notes) (`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -101,9 +93,9 @@ If your distribution is listed in the table below, use your distribution's packa
 
 [![Packaging status](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-You may also download the binary release for your platform from the [latest release page](https://github.com/TriliumNext/Trilium/releases/latest), unzip the package and run the `trilium` executable.
+Trilium is also on [Flathub](https://flathub.org/en/apps/org.triliumnotes.Trilium), for both x86_64 and ARM.
 
-TriliumNext is also provided as a Flatpak, but not yet published on FlatHub.
+The [latest release page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb` and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### Browser (any OS)
 
@@ -136,13 +128,19 @@ It runs a complete Trilium instance on your phone, supports full offline use, an
 
 #### Trinote
 
-If you want a native iOS app, you can use [Trinote](https://apps.apple.com/us/app/trinote/id6761228249), an open-source client for your self-hosted Trilium / TriliumNext server.
+If you want a native iOS app, you can use [Trinote](https://apps.apple.com/us/app/trinote/id6761228249), an open-source client for your self-hosted Trilium server.
 It lets you browse and organize your note tree, search for notes on the server, read and edit all note types (text, code, mindmap, spreadsheet, geomap, canvas, etc.), and keeps notes available and editable offline.
 Here's the [repo](https://github.com/StephenArg/Trinote) if you're interested in contributing and here's the [discord](https://discord.com/invite/ghjJG56EUS) server if you have any feedback or suggestions you want to discuss.
 
+### Coming from zadam/trilium?
+
+Install Trilium as usual: it opens your existing data and upgrades the database on its first start. Versions up to [v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still sync with the last zadam/trilium release, [v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions cannot, so upgrade the desktop application and the server together. See [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains how to copy existing notes into it.
+
 ### Server
 
-To install TriliumNext on your own server (including via Docker from [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
+To install Trilium on your own server (including via Docker from [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Contribute
@@ -231,7 +229,7 @@ Please view the [documentation guide](https://github.com/TriliumNext/Trilium/blo
 
 ## 👏 Shoutouts
 
-* [zadam](https://github.com/zadam) for the original concept and implementation of the application.
+* [zadam](https://github.com/zadam) for the original concept and implementation of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) for designing the application icon.
 * [nriver](https://github.com/nriver) for his work on internationalization.
 * [Thomas Frei](https://github.com/thfrei) for his original work on the Canvas.
@@ -268,6 +266,6 @@ Consider supporting the main developer ([eliandoran](https://github.com/eliandor
 
 ## 🔑 License
 
-Copyright 2017-2025 zadam, Elian Doran, and other contributors
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
