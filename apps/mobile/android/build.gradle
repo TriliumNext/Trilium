@@ -21,6 +21,12 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        if (rootProject.hasProperty("booxInk")) {
+            maven {
+                url "http://repo.boox.com/repository/maven-public/"
+                allowInsecureProtocol = true
+            }
+        }
     }
 }
 

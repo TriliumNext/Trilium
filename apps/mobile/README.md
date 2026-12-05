@@ -28,6 +28,24 @@ pnpm --filter @triliumnext/mobile run:android    # launch on emulator/device
 pnpm --filter @triliumnext/mobile open:android   # open Android Studio
 ```
 
+## Firmware ink on Boox tablets
+
+A Boox e-ink tablet draws a pen stroke with far less lag when its firmware renders it, which only the
+proprietary Onyx Pen SDK reaches. `BooxInkPlugin` (`app/src/boox/`) does that for handwriting notes,
+and is compiled only into a build made with the `booxInk` Gradle property, since the SDK comes from
+Onyx's Maven repository over plain HTTP:
+
+```bash
+cd apps/mobile/android
+./gradlew assembleDebug -PbooxInk=true      # app/build/outputs/apk/debug/app-boox-debug.apk
+./gradlew installDebug -PbooxInk=true       # onto the attached tablet
+adb logcat -s BooxInk                       # what the plugin configures and when the firmware draws
+```
+
+Every other build compiles the stubs in `app/src/boox_stub/` instead and registers no plugin. The
+pull-request workflow builds the Boox debug APK as well, next to the regular one, in the
+`trilium-mobile-apk` artifact.
+
 ## How web requests reach the local server (Android vs iOS)
 
 There is **no network backend** — the whole server runs in-process as WASM in a web worker. The app is a single WebView, so its one tab always wins the database lock, and a tab that owns the worker calls it directly: `window.standaloneApi.localFetch`, which the client's `ajax()` ([`apps/client/src/services/server.ts`](../client/src/services/server.ts)) prefers over issuing a request at all. Most of the client's API/sync calls (`/api`, `/sync`, `/bootstrap`, `/search`) therefore never leave the page, on either platform.

@@ -139,6 +139,13 @@ runs:
         TRILIUM_ANDROID_KEY_PASSWORD: ${{ inputs.key-password }}
       run: ./gradlew ${{ inputs.variant == 'debug' && 'assembleDebug' || 'assembleRelease' }} --no-daemon
 
+    - name: Assemble the Boox APK
+      if: ${{ inputs.variant == 'debug' }}
+      continue-on-error: true
+      shell: bash
+      working-directory: apps/mobile/android
+      run: ./gradlew assembleDebug -PbooxInk=true --no-daemon
+
     - name: Bundle for Google Play
       if: ${{ inputs.variant == 'stable' }}
       shell: bash
