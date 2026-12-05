@@ -11,6 +11,8 @@ interface ExportFormat {
     value: string;
     /** The key of the format's name, translated when the menu opens. */
     titleKey: string;
+    /** The key of what the name leaves out about the export, shown on hover. */
+    tooltipKey?: string;
     uiIcon: string;
     /** The extension of the file the export produces, shown at the end of the row. */
     extension: string;
@@ -66,8 +68,9 @@ export async function exportNote(notePath: string, type: ExportType, format: str
 function formatItems<T>(
     notePath: string, type: ExportType, formats: ExportFormat[]
 ): MenuItem<T>[] {
-    return formats.map(({ value, titleKey, uiIcon, extension }) => ({
+    return formats.map(({ value, titleKey, tooltipKey, uiIcon, extension }) => ({
         title: t(titleKey),
+        tooltip: tooltipKey && t(tooltipKey),
         trailingText: extension,
         uiIcon,
         handler: () => void exportNote(notePath, type, value)
@@ -77,6 +80,7 @@ function formatItems<T>(
 const SUBTREE_FORMATS: ExportFormat[] = [
     {
         value: "html", titleKey: "export.format_html_name",
+        tooltipKey: "export.subtree_html_tooltip",
         uiIcon: "bx bxl-html5", extension: ".zip"
     },
     {
@@ -84,11 +88,11 @@ const SUBTREE_FORMATS: ExportFormat[] = [
         uiIcon: "bx bxl-markdown", extension: ".zip"
     },
     {
-        value: "share", titleKey: "export.format_share_name",
+        value: "share", titleKey: "export.format_share_name", tooltipKey: "export.share_tooltip",
         uiIcon: "bx bx-globe", extension: ".zip"
     },
     {
-        value: "opml", titleKey: "export.format_opml_name",
+        value: "opml", titleKey: "export.format_opml_name", tooltipKey: "export.opml_tooltip",
         uiIcon: "bx bx-list-ul", extension: ".opml"
     }
 ];
@@ -96,6 +100,7 @@ const SUBTREE_FORMATS: ExportFormat[] = [
 const SINGLE_FORMATS: ExportFormat[] = [
     {
         value: "html", titleKey: "export.format_html_name",
+        tooltipKey: "export.single_html_tooltip",
         uiIcon: "bx bxl-html5", extension: ".html"
     },
     {

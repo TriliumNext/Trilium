@@ -51,13 +51,13 @@ describe("buildExportMenuItem", () => {
         });
         expect(item.items?.map(describeRow)).toStrictEqual([
             "header:export.export_type_subtree",
-            "export.format_html_name .zip",
+            "export.format_html_name .zip (export.subtree_html_tooltip)",
             "export.format_markdown_name .zip",
-            "export.format_share_name .zip",
-            "export.format_opml_name .opml",
+            "export.format_share_name .zip (export.share_tooltip)",
+            "export.format_opml_name .opml (export.opml_tooltip)",
             "separator",
             "header:export.export_type_single",
-            "export.format_html_name .html",
+            "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
         ]);
     });
@@ -98,7 +98,8 @@ function describeRow(row: MenuItem<never>) {
     if ("kind" in row) {
         return row.kind === "header" ? `header:${row.title}` : row.kind;
     }
-    return `${row.title} ${row.trailingText}`;
+    const name = `${row.title} ${row.trailingText}`;
+    return row.tooltip ? `${name} (${row.tooltip})` : name;
 }
 
 /** The rows that export, in menu order: the four subtree formats, then the two single ones. */
