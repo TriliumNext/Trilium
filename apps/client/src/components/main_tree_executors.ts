@@ -154,29 +154,35 @@ export default class MainTreeExecutors extends Component {
         this.triggerCommand("showImportDialog", { noteId: targetNoteId });
     }
 
-    protectSubtreeCommand({ node, noteId }: CommandListenerData<"protectSubtree">) {
-        const targetNoteId = noteId ?? node?.data.noteId;
-        if (!targetNoteId) return;
+    protectSubtreeCommand({ node, noteId, selectedOrActiveNoteIds }: CommandListenerData<"protectSubtree">) {
+        const noteIds = resolveTargetNoteIds(noteId, node, selectedOrActiveNoteIds);
+        if (noteIds.length === 0) return;
         // Protecting loses nothing, so a running session needs no confirmation.
         if (protectedSessionHolder.isProtectedSessionAvailable()) {
-            protectedSessionService.protectNote(targetNoteId, true, true);
+            for (const targetNoteId of noteIds) {
+                protectedSessionService.protectNote(targetNoteId, true, true);
+            }
             return;
         }
-        this.#showProtectSubtreeDialog(targetNoteId, true);
+        this.#showProtectSubtreeDialog(noteIds, true);
     }
 
-    unprotectSubtreeCommand({ node, noteId }: CommandListenerData<"unprotectSubtree">) {
-        const targetNoteId = noteId ?? node?.data.noteId;
-        if (!targetNoteId) return;
-        this.#showProtectSubtreeDialog(targetNoteId, false);
+    unprotectSubtreeCommand({ node, noteId, selectedOrActiveNoteIds }: CommandListenerData<"unprotectSubtree">) {
+        const noteIds = resolveTargetNoteIds(noteId, node, selectedOrActiveNoteIds);
+        if (noteIds.length === 0) return;
+        this.#showProtectSubtreeDialog(noteIds, false);
     }
 
-    #showProtectSubtreeDialog(noteId: string, protect: boolean) {
+    #showProtectSubtreeDialog(noteIds: string[], protect: boolean) {
         if (!options.is("isPasswordSet")) {
             this.triggerCommand("showPasswordNotSet");
             return;
         }
-        this.triggerCommand("showProtectSubtreeDialog", { noteId, protect });
+        if (noteIds.length === 1) {
+            this.triggerCommand("showProtectSubtreeDialog", { noteId: noteIds[0], protect });
+        } else {
+            this.triggerCommand("showProtectSubtreeDialog", { noteIds, protect });
+        }
     }
 
     async duplicateSubtreeCommand({ selectedOrActiveBranchIds }: CommandListenerData<"duplicateSubtree">) {
@@ -207,4 +213,14 @@ export default class MainTreeExecutors extends Component {
     async toggleArchivedNotesCommand(){
         await this.tree?.toggleArchivedNotes();
     }
+}
+
+function resolveTargetNoteIds(
+    noteId: string | undefined,
+    node: Fancytree.FancytreeNode | undefined,
+    selectedOrActiveNoteIds: string[] | undefined
+): string[] {
+    if (selectedOrActiveNoteIds?.length) return [ ...new Set(selectedOrActiveNoteIds) ];
+    const single = noteId ?? node?.data.noteId;
+    return single ? [ single ] : [];
 }
