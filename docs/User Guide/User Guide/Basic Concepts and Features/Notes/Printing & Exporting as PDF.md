@@ -53,7 +53,7 @@ On the server or PWA (mobile), the option is not available due to technical cons
 
 ## Reporting issues with the rendering
 
-Should you encounter any visual issues in the resulting PDF file (e.g. a table does not fit properly, there is cut off text, etc.) feel free to [report the issue](../../Troubleshooting/Reporting%20issues.md). In this case, it's best to offer a sample note (click on the <span class="tn-icon cke cke-three-vertical-dots"></span> button, select _Export_ → _This note and all subnotes_ → _HTML_). Make sure not to accidentally leak any personal information.
+Should you encounter any visual issues in the resulting PDF file (e.g. a table does not fit properly, there is cut off text, etc.) feel free to [report the issue](../../Troubleshooting/Reporting%20issues.md). In this case, it's best to offer a sample note (click on the <span class="tn-icon cke cke-three-vertical-dots"></span> button, select _Export_ → _This note & subnotes_ → _Text as HTML_). Make sure not to accidentally leak any personal information.
 
 Consider adjusting font sizes and using [page breaks](../../Note%20Types/Text/Insert%20buttons.md) to work around the layout.
 

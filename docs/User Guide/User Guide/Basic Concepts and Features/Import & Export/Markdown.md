@@ -24,11 +24,11 @@ You can also import Markdown files from files:
 
 ### Subtree export
 
-To export a note and all of its descendants, right click it in the note tree, or open the note menu, and select _Export_ → _This note and all subnotes_ → _Markdown_. The result is a ZIP archive whose folders follow the structure of the subtree.
+To export a note and all of its descendants, right click it in the note tree, or open the note menu, and select _Export_ → _This note & subnotes_ → _Text as Markdown_. The result is a ZIP archive whose folders follow the structure of the subtree.
 
 ### Single note export
 
-To export only one note, without its descendants, select _Export_ → _Only this note_ → _Markdown_ instead. The result is a single `.md` file, with the images of the note embedded in it, so it shows them anywhere.
+To export only one note, without its descendants, select _Export_ → _Only this note_ → _Text as Markdown_ instead. The result is a single `.md` file, with the images of the note embedded in it, so it shows them anywhere.
 
 ### Exporting protected notes
 

@@ -10,8 +10,8 @@ To import a note:
 
 To export a note, right click the note in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or select _Export_ in the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a>. The export starts as soon as you select a format. For a note with children, the submenu lists the formats under two headings:
 
-*   _This note and all subnotes_ exports the note and its whole subtree, as _HTML_, _Markdown_, _Static website_ or _OPML outline_. Each of these is a ZIP archive, except the OPML outline, which is a single file.
-*   _Only this note_ exports the note alone, as a single _HTML_ or _Markdown_ file, or as _Word_ for a text note.
+*   _This note & subnotes_ exports the note and its whole subtree, as _Text as HTML_, _Text as Markdown_, _Static website_ or _OPML outline_. Each of these is a ZIP archive, except the OPML outline, which is a single file.
+*   _Only this note_ exports the note alone, as a single file (_Text as HTML_ or _Text as Markdown_), or as _Word_ for a text note.
 
 For a note without children, the submenu lists only the formats of _Only this note_, without the headings.
 
@@ -87,5 +87,5 @@ You can easily move the notes onto the root using the tree's <a class="referenc
 
 The in-app User Guide can be exported like any other note: right click one of its pages or chapters in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or use <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a> → _Export_.
 
-*   Exporting a chapter with _This note and all subnotes_ writes the pictures and files of each page as its attachments. Importing that archive creates an ordinary copy that you can edit, with its pictures and the links between its pages working.
+*   Exporting a chapter with _This note & subnotes_ writes the pictures and files of each page as its attachments. Importing that archive creates an ordinary copy that you can edit, with its pictures and the links between its pages working.
 *   Exporting a single page with _Only this note_ embeds its pictures in the exported file.
