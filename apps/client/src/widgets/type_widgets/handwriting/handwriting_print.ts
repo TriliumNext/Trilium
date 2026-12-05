@@ -264,7 +264,7 @@ function addStrokes(svg: SVGSVGElement, doc: InkDocument): Placed[] {
     for (const stroke of doc.strokes) {
         const d = getStrokeSvgPath(stroke);
         if (!d) continue;
-        const paint = getStrokePaint(stroke.tool);
+        const paint = getStrokePaint(stroke.tool, false);
         const element = createSvgElement("path", {
             d,
             fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : adaptInkColor(stroke.color, false),

@@ -363,7 +363,8 @@ export default class InkSurface {
             getZoom: () => this.zoom,
             applyWorldTransform: (ctx) => this.applyWorldTransform(ctx),
             getWorldTransform: () => ({ scale: this.zoom * this.dpr, x: this.tx, y: this.ty }),
-            getInkColor: (color) => this.getInkColor(color)
+            getInkColor: (color) => this.getInkColor(color),
+            isDarkPaper: () => this.isDark
         });
         this.eraserRing = document.createElement("div");
         this.eraserRing.className = "handwriting-eraser-ring";
@@ -2062,7 +2063,7 @@ export default class InkSurface {
     }
 
     private fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
-        applyStrokePaint(ctx, getStrokePaint(stroke.tool));
+        applyStrokePaint(ctx, getStrokePaint(stroke.tool, this.isDark));
         ctx.fillStyle = this.getInkColor(stroke.color);
         ctx.fill(getStrokePath(stroke));
         applyStrokePaint(ctx, NORMAL_PAINT);

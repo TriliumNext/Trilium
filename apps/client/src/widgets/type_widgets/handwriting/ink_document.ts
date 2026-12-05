@@ -50,9 +50,6 @@ export type InkTool = "pen" | "highlighter";
 
 /** The color of a stroke that follows the theme's text color. */
 export const AUTO_COLOR = "auto";
-/** The opacity of the highlighter's ink. */
-export const HIGHLIGHTER_ALPHA = 0.35;
-
 /** How a stroke is laid over what lies under it. */
 export interface StrokePaint {
     /** From 0 to 1. */
@@ -67,9 +64,15 @@ export interface StrokePaint {
 /** How ink that neither fades nor blends is laid over what lies under it. */
 export const NORMAL_PAINT: StrokePaint = { opacity: 1, blend: "normal" };
 
-/** How a stroke of `tool` is laid over what lies under it, wherever it is drawn. */
-export function getStrokePaint(tool: InkTool): StrokePaint {
-    return tool === "highlighter" ? { opacity: HIGHLIGHTER_ALPHA, blend: "normal" } : NORMAL_PAINT;
+/**
+ * How a stroke of `tool` is laid over what lies under it, wherever it is drawn. A highlighter is
+ * opaque and keeps the darker of its color and the paper's, or the lighter on dark paper, as Boox's
+ * Notes app draws its marker: the ink under it stays as it was, and overlapping strokes stay one
+ * color.
+ */
+export function getStrokePaint(tool: InkTool, isDarkPaper: boolean): StrokePaint {
+    if (tool !== "highlighter") return NORMAL_PAINT;
+    return { opacity: 1, blend: isDarkPaper ? "lighten" : "darken" };
 }
 
 /** Sets `ctx` to lay what it fills next over the canvas with `paint`. */
