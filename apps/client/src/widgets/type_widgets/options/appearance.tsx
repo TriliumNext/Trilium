@@ -67,6 +67,8 @@ function resolveTheme(themeVal: string | null): { family: ThemeFamily | null; sc
 }
 
 export default function AppearanceSettings() {
+    const [ eInkMode ] = useTriliumOptionBool("eInkMode");
+
     return (
         <>
             <OptionsPageHeader />
@@ -74,7 +76,8 @@ export default function AppearanceSettings() {
             {!isMobile() && <LayoutOrientation />}
             <Fonts />
             {isElectron() && <ElectronIntegration /> }
-            <Performance />
+            <EInkDisplay />
+            {!eInkMode && <Performance />}
             <MaxContentWidth />
             <RelatedSettings items={[
                 {
@@ -269,6 +272,7 @@ function ElectronIntegration() {
     const [ zoomFactor ] = useTriliumOption("zoomFactor");
     const [ nativeTitleBarVisible, setNativeTitleBarVisible ] = useTriliumOptionBool("nativeTitleBarVisible");
     const [ backgroundEffects, setBackgroundEffects ] = useTriliumOptionBool("backgroundEffects");
+    const [ eInkMode ] = useTriliumOptionBool("eInkMode");
 
     const zoomPercentage = Math.round(parseFloat(zoomFactor || "1") * 100);
     // Background effects are only supported on Windows 11 and macOS; on Linux they have no
@@ -300,21 +304,39 @@ function ElectronIntegration() {
                     <FormToggle currentValue={nativeTitleBarVisible} onChange={setNativeTitleBarVisible} />
                 </OptionCardSection>
 
-                <OptionCardSection
-                    name="background-effects"
-                    label={<>{t("electron_integration.background-effects")} <PlatformIndicator windows="11" mac /></>}
-                    description={t("electron_integration.background-effects-description")}
-                >
-                    <FormToggle
-                        currentValue={backgroundEffects}
-                        onChange={setBackgroundEffects}
-                        disabled={nativeTitleBarVisible || !backgroundEffectsSupported}
-                    />
-                </OptionCardSection>
+                {!eInkMode && (
+                    <OptionCardSection
+                        name="background-effects"
+                        label={<>{t("electron_integration.background-effects")} <PlatformIndicator windows="11" mac /></>}
+                        description={t("electron_integration.background-effects-description")}
+                    >
+                        <FormToggle
+                            currentValue={backgroundEffects}
+                            onChange={setBackgroundEffects}
+                            disabled={nativeTitleBarVisible || !backgroundEffectsSupported}
+                        />
+                    </OptionCardSection>
+                )}
             </Card>
 
             <RestartAction text={t("electron_integration.restart-app-button")} icon="bx-refresh" />
         </>
+    );
+}
+
+function EInkDisplay() {
+    const [ eInkMode, setEInkMode ] = useTriliumOptionBool("eInkMode");
+
+    return (
+        <Card className="appearance-eink" heading={t("eink_mode.title")}>
+            <OptionCardSection
+                name="eink-mode"
+                label={t("eink_mode.label")}
+                description={t("eink_mode.description")}
+            >
+                <FormToggle currentValue={eInkMode} onChange={setEInkMode} />
+            </OptionCardSection>
+        </Card>
     );
 }
 
@@ -324,7 +346,7 @@ function Performance() {
     const [ backdropEffectsEnabled, setBackdropEffectsEnabled ] = useTriliumOptionBool("backdropEffectsEnabled");
 
     return (
-        <Card heading={t("ui-performance.title")}>
+        <Card className="appearance-performance" heading={t("ui-performance.title")}>
             <OptionCardSection name="motion-enabled" label={t("ui-performance.enable-motion")}>
                 <FormToggle currentValue={motionEnabled} onChange={setMotionEnabled} />
             </OptionCardSection>

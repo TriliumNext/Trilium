@@ -172,6 +172,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
 
     // Appearance
     splitEditorOrientation: "horziontal" | "vertical";
+    /**
+     * Per device. Whether the app is shown on an e-ink screen, which turns motion, shadows and
+     * background effects off whatever their own options say.
+     */
+    eInkMode: boolean;
     motionEnabled: boolean;
     shadowsEnabled: boolean;
     backdropEffectsEnabled: boolean;

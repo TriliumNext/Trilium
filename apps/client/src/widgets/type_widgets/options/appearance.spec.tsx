@@ -106,6 +106,27 @@ describe("the note title style", () => {
     });
 });
 
+describe("the e-ink mode", () => {
+    it("is offered on every build and stands in for the effects settings when on", () => {
+        open();
+        expect(host.querySelector("input.switch-toggle[id^='eink-mode-']")).not.toBeNull();
+        expect(host.querySelector(".appearance-performance")).not.toBeNull();
+        expect(host.querySelector("input.switch-toggle[id^='background-effects-']")).not.toBeNull();
+
+        mocks.stored.eInkMode = true;
+        open();
+        expect(host.querySelector("input.switch-toggle[id^='eink-mode-']")).not.toBeNull();
+        expect(host.querySelector(".appearance-performance")).toBeNull();
+        expect(host.querySelector("input.switch-toggle[id^='background-effects-']")).toBeNull();
+        expect(host.querySelector(".appearance-electron")).not.toBeNull();
+
+        mocks.electron = false;
+        mocks.mobile = true;
+        open();
+        expect(host.querySelector("input.switch-toggle[id^='eink-mode-']")).not.toBeNull();
+    });
+});
+
 describe("the desktop-only settings", () => {
     it("are offered with the way to apply them, and neither is on a server build", () => {
         open();
