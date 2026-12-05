@@ -35,6 +35,7 @@ describe("applyAppearance", () => {
             locale: "he",
             maxContentWidth: "200",
             centerContent: "false",
+            eInkMode: "false",
             motionEnabled: "true",
             shadowsEnabled: "false",
             backdropEffectsEnabled: "true",
@@ -75,6 +76,28 @@ describe("applyAppearance", () => {
         expect(body.dir).toBe("rtl");
         expect(body.classList.contains("experimental-feature-llm")).toBe(true);
         expect(mocks.applyCustomFontsFromOptions).toHaveBeenCalled();
+    });
+
+    it("turns motion, shadows and background effects off in e-ink mode", () => {
+        window.glob = { ...window.glob, hasBackgroundEffects: true } as typeof window.glob;
+        document.body.classList.add("background-effects");
+        options.set("eInkMode", "true");
+        applyAppearance();
+        const body = document.body;
+        expect(body.classList.contains("eink")).toBe(true);
+        expect(body.classList.contains("motion-disabled")).toBe(true);
+        expect(body.classList.contains("shadows-disabled")).toBe(true);
+        expect(body.classList.contains("backdrop-effects-disabled")).toBe(true);
+        expect(body.classList.contains("background-effects")).toBe(false);
+        expect(jQuery.fx.off).toBe(true);
+
+        options.set("eInkMode", "false");
+        applyReloadedAppearance(reloaded("eInkMode"));
+        expect(body.classList.contains("eink")).toBe(false);
+        expect(body.classList.contains("motion-disabled")).toBe(false);
+        expect(body.classList.contains("shadows-disabled")).toBe(true);
+        expect(body.classList.contains("backdrop-effects-disabled")).toBe(false);
+        expect(body.classList.contains("background-effects")).toBe(true);
     });
 
     it("falls back to the minimum content width and a left-to-right direction", () => {
