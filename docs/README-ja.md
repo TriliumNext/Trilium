@@ -112,20 +112,17 @@ Trilium Notes（"Trillium Notes"
   アプリ、およびスマートフォンやタブレット向けにタッチ操作に最適化された[モバイルフロントエンド](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
 * 組み込みの
   [ダークテーマ](https://docs.triliumnotes.org/user-guide/concepts/themes)、ユーザーテーマのサポート
-* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
-  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
-  import &
-  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
-  and [printing and export to
-  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
+* OneNote、Notion、Evernote、Google Keep、Obsidian などからの
+  [インポート](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)、[Markdownのインポートとエクスポート](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)、および[印刷と
+  PDF
+  へのエクスポート](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) で
   web コンテンツを簡単に保存
 * カスタマイズ可能な UI (サイドバー ボタン、ユーザー定義のウィジェットなど)
 * [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics) と
   Grafana ダッシュボード。
 
-✨ Check out the following third-party resources/communities for more
-Trilium-related goodies:
+✨ Trilium 関連の便利なリソースやコミュニティについては、以下のサードパーティ情報もぜひチェックしてみてください:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium)
   サードパーティのテーマ、スクリプト、プラグインなど。
@@ -147,10 +144,9 @@ Trilium-related goodies:
 
 ### Windows / macOS
 
-Download the installer for your platform from the [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
-Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
-for both.
+[最新リリースページ](https://github.com/TriliumNext/Trilium/releases/latest)
+からお使いのプラットフォーム向けのインストーラー（Windowsの場合は `.exe`、macOSの場合は `.dmg` ）をダウンロードしてください。どちらの
+OS でも、インストール不要で実行できる `.zip` 版が利用可能です。
 
 Trilium is also available through
 [winget](https://github.com/microsoft/winget-pkgs)
