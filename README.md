@@ -18,7 +18,7 @@ Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
 - [Latest release](https://github.com/TriliumNext/Trilium/releases/latest) – stable version, recommended for most users.
 - [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) – unstable development version, updated daily with the latest features and fixes.
 
-<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./docs/google-play-badge.png" alt="Get it on Google Play" width="200"></a>
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./docs/google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a> <a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./docs/flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 Documentation
 
@@ -93,7 +93,7 @@ If your distribution is listed in the table below, use your distribution's packa
 
 [![Packaging status](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-Trilium is also on [Flathub](https://flathub.org/en/apps/org.triliumnotes.Trilium), for both x86_64 and ARM.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./docs/flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
 The [latest release page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb` and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
