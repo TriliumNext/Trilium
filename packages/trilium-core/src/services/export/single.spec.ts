@@ -358,7 +358,7 @@ describe("exportSingleNote", () => {
     it("throws a ValidationError for note types and formats it cannot export", async () => {
         // A returned [status, body] tuple used to be dropped on the floor by the route, leaving the
         // request unanswered; throwing an HttpError is what actually reaches the client.
-        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap"] as const) {
+        for (const type of REFUSED_SINGLE_EXPORT_TYPES) {
             const note = buildNote({ type, title: "Raw" });
 
             await expect(exportNote(note, "html").result).rejects.toThrow(
@@ -399,3 +399,9 @@ describe("exportSingleNote", () => {
         expect(strFromU8(unzipSync(payload as Uint8Array)["word/document.xml"])).toContain("Hello");
     });
 });
+
+/** The note types the single-note export refuses, as the export menu downloads or draws them instead. */
+const REFUSED_SINGLE_EXPORT_TYPES = [
+    "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap", "noteMap",
+    "render", "book", "webView"
+] as const;

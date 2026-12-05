@@ -76,7 +76,7 @@ describe("Export API (core)", () => {
         // Regression: exportSingleNote used to *return* a [400, message] tuple, which this route
         // discards (it writes to `res` itself and has no result handler), so the request got no
         // response at all. It now throws, which the catch below turns into a real reply.
-        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap"] as const) {
+        for (const type of REFUSED_SINGLE_EXPORT_TYPES) {
             const created = await api.post<{ branch: { branchId: string } }>(
                 "/api/notes/root/children?target=into",
                 { body: { title: `Binary ${type}`, type, mime: "application/octet-stream", content: "" } }
@@ -92,12 +92,12 @@ describe("Export API (core)", () => {
     });
 
     it("exports an unhandled note type as a .dat file instead of a zero-byte .undefined download", async () => {
-        // Regression: note types mapByNoteType doesn't handle (book, webView, mindMap, …) used to fall
-        // through to res.send(undefined), producing a "<title>.undefined", zero-byte download. They now
-        // fall back to a raw dump with a generic `.dat` extension.
+        // Regression: note types mapByNoteType doesn't handle used to fall through to
+        // res.send(undefined), producing a "<title>.undefined", zero-byte download. They now fall back
+        // to a raw dump with a generic `.dat` extension.
         const created = await api.post<{ branch: { branchId: string } }>(
             "/api/notes/root/children?target=into",
-            { body: { title: "My book", type: "book", content: "" } }
+            { body: { title: "My doc", type: "doc", content: "" } }
         );
         expect(created.status).toBe(200);
 
@@ -106,3 +106,9 @@ describe("Export API (core)", () => {
         expect(res.headers["Content-Disposition"]).toContain(".dat");
     });
 });
+
+/** The note types the single-note export refuses, as the export menu downloads or draws them instead. */
+const REFUSED_SINGLE_EXPORT_TYPES = [
+    "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap", "noteMap",
+    "render", "book", "webView"
+] as const;

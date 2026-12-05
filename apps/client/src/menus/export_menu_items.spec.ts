@@ -84,7 +84,17 @@ beforeEach(() => {
                 },
                 { id: "exportSheet", title: "Budget", type: "spreadsheet", mime: "text/x-spreadsheet" },
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
+                { id: "exportDoc", title: "Doc", type: "doc" },
                 { id: "exportGallery", title: "Gallery", type: "book", "#viewType": "grid" },
+                { id: "exportSlides", title: "Slides", type: "book", "#viewType": "presentation" },
+                { id: "exportSite", title: "Site", type: "webView" },
+                { id: "exportGraph", title: "Graph", type: "noteMap" },
+                {
+                    id: "exportGraphs", title: "Graphs", type: "noteMap",
+                    children: [ { id: "exportGraphChild", title: "Child" } ]
+                },
+                { id: "exportScriptView", title: "View", type: "render", "~renderNote": "exportLeaf" },
+                { id: "exportEmptyView", title: "Empty view", type: "render" },
                 { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
                 {
                     id: "exportModule", title: "Module", type: "code", mime: "text/x-python",
@@ -140,10 +150,52 @@ describe("buildExportMenuItems", () => {
     });
 
     it("offers the Word document for a text note only", () => {
-        expect((menuFor("exportChild/exportGallery").items ?? []).map(describeRow)).toStrictEqual([
+        expect((menuFor("exportChild/exportDoc").items ?? []).map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
         ]);
+    });
+
+    it("offers a note map nothing of its own: no Export alone, only its subtree's formats with children", () => {
+        expect(itemsFor("exportChild/exportGraph")).toStrictEqual([]);
+        const [ exportItem, ...rest ] = itemsFor("exportChild/exportGraphs");
+        expect(rest).toStrictEqual([]);
+        expect(("items" in exportItem ? exportItem.items ?? [] : []).map(describeRow)).toStrictEqual([
+            "header:export.export_type_subtree",
+            "export.format_html_name .zip (export.subtree_html_tooltip)",
+            "export.format_markdown_name .zip",
+            "export.format_share_name .zip (export.share_tooltip)",
+            "export.format_opml_name .opml (export.opml_tooltip)"
+        ]);
+    });
+
+    it("offers a collection and a web view nothing of their own, but a collection that prints its PDF", () => {
+        for (const path of [ "exportChild/exportGallery", "exportChild/exportSlides", "exportChild/exportSite" ]) {
+            expect(itemsFor(path), path).toStrictEqual([]);
+        }
+
+        mocks.isElectron.mockReturnValue(true);
+        expect(itemsFor("exportChild/exportGallery")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportSite")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportSlides").map(describeRow)).toStrictEqual([
+            "export.export_as_pdf .pdf (export.pdf_tooltip)"
+        ]);
+    });
+
+    it("offers a render note only its PDF, on the desktop and with something to render", () => {
+        expect(itemsFor("exportChild/exportScriptView")).toStrictEqual([]);
+
+        mocks.isElectron.mockReturnValue(true);
+        expect(itemsFor("exportChild/exportEmptyView")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportScriptView").map(describeRow)).toStrictEqual([
+            "export.export_as_pdf .pdf (export.pdf_tooltip)"
+        ]);
+
+        const [ pdfItem ] = itemsFor("exportChild/exportScriptView");
+        if ("kind" in pdfItem) throw new Error("expected the PDF item");
+        mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportScriptView" } };
+        pdfItem.handler?.(pdfItem, new MouseEvent("click") as never);
+        expect(mocks.triggerCommand).toHaveBeenLastCalledWith("exportAsPdf", { ntxId: "tab1" });
     });
 
     it("offers a relation map as a download of its file alone, on the desktop too", () => {
@@ -335,7 +387,7 @@ describe("buildExportMenuItems", () => {
         it("adds PDF after a text note's formats, and none to a note that cannot be printed", () => {
             expect((menuFor("exportChild/exportLeaf").items ?? []).map(describeRow).at(-1))
                 .toBe("export.format_pdf_name .pdf (export.pdf_tooltip)");
-            expect((menuFor("exportChild/exportGallery").items ?? []).map(describeRow)).toStrictEqual([
+            expect((menuFor("exportChild/exportDoc").items ?? []).map(describeRow)).toStrictEqual([
                 "export.format_html_name .html (export.single_html_tooltip)",
                 "export.format_markdown_name .md"
             ]);

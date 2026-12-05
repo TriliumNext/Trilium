@@ -38,23 +38,31 @@ interface ExportFormat {
  * for PDF the print preview, as soon as it is picked.
  *
  * The note's own entries are its formats, or for a note saved as it is the file it is saved as,
- * plus PDF on the desktop for a note that can be printed. A note without children whose only entry
- * is its file offers it alone, as "Download". Otherwise the entries make the "Export" submenu, where
- * the file is named by its format; for a note with children they follow the subtree's formats,
- * under "Only this note".
+ * plus PDF on the desktop for a note that can be printed; a note map, a render note, a collection
+ * or a web view has no content of its own, so PDF is all it can have. A note without children whose only entry is its
+ * file offers it alone, as "Download", and one whose only entry is PDF as "Export as PDF…"; one
+ * without entries offers nothing. Otherwise the entries make the "Export" submenu, where the file
+ * is named by its format; for a note with children they follow the subtree's formats, under "Only
+ * this note".
  */
 export function buildExportMenuItems<T>(
     note: FNote, notePath: string, enabled = true
 ): MenuItem<T>[] {
-    const { items: ownItems, downloadItem } = getOwnItems<T>(note, notePath, enabled);
+    const { items: ownItems, downloadItem, pdfItem } = getOwnItems<T>(note, notePath, enabled);
     const hasChildren = note.hasChildren();
-    if (!hasChildren && ownItems.length === 1 && downloadItem) {
-        return [ downloadItem ];
+    if (!hasChildren && ownItems.length <= 1) {
+        if (pdfItem && ownItems.length === 1) pdfItem.title = t("export.export_as_pdf");
+        return ownItems;
     }
 
     if (downloadItem) {
         downloadItem.title = getOriginalFormatName(note);
     }
+    const ownSection: MenuItem<T>[] = ownItems.length ? [
+        { kind: "separator" },
+        { kind: "header", title: t("export.export_type_single") },
+        ...ownItems
+    ] : [];
     return [ {
         title: t("export.export"),
         uiIcon: "bx bx-export",
@@ -62,9 +70,7 @@ export function buildExportMenuItems<T>(
         items: hasChildren ? [
             { kind: "header", title: t("export.export_type_subtree") },
             ...formatItems<T>(notePath, "subtree", SUBTREE_FORMATS),
-            { kind: "separator" },
-            { kind: "header", title: t("export.export_type_single") },
-            ...ownItems
+            ...ownSection
         ] : ownItems
     } ];
 }
@@ -225,27 +231,36 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
     const isSavedAsIs = [ "code", "spreadsheet", "relationMap" ].includes(note.type)
         || PICTURE_NOTE_TYPES.includes(note.type);
     const downloadItem = isSavedAsIs ? buildDownloadItem<T>(note, enabled) : undefined;
-    const items: MenuCommandItem<T>[] = downloadItem
-        ? [
-            downloadItem,
-            ...buildImageItems<T>(note, enabled),
-            ...buildSpreadsheetItems<T>(note, enabled)
-        ]
-        : formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
-            !noteTypes || noteTypes.includes(note.type)));
+    const items: MenuCommandItem<T>[] = [];
+    if (downloadItem) {
+        items.push(
+            downloadItem, ...buildImageItems<T>(note, enabled), ...buildSpreadsheetItems<T>(note, enabled)
+        );
+    } else if (!CONTENTLESS_NOTE_TYPES.includes(note.type)) {
+        items.push(...formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
+            !noteTypes || noteTypes.includes(note.type))));
+    }
 
+    let pdfItem: MenuCommandItem<T> | undefined;
     if (utils.isElectron() && note.type !== "file" && isNotePrintable(note)) {
-        items.push({
+        pdfItem = {
             title: t("export.format_pdf_name"),
             tooltip: t("export.pdf_tooltip"),
             uiIcon: "bx bxs-file-pdf",
             trailingText: ".pdf",
             handler: () => exportNoteAsPdf(note, notePath)
-        });
+        };
+        items.push(pdfItem);
     }
 
-    return { items, downloadItem };
+    return { items, downloadItem, pdfItem };
 }
+
+/**
+ * The note types without content of their own to export: drawn from other notes, from a script, or
+ * from a web page.
+ */
+const CONTENTLESS_NOTE_TYPES: NoteType[] = [ "noteMap", "render", "book", "webView" ];
 
 /** The name of the format a note is saved in: a code note's language, or the note type. */
 function getOriginalFormatName(note: FNote) {

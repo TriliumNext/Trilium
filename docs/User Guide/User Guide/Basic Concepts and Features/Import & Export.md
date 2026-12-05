@@ -17,6 +17,8 @@ For a note without children, the submenu lists only the formats of _Only this no
 
 A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note is saved as it is rather than converted, so instead of the formats of _Only this note_ it has a _Download_ item, which shows the extension of the file it saves, such as `.py` for Python. A code note with children has the usual _Export_ submenu instead, with its file under _Only this note_, named by its language (such as _Python_). So does a code note on the desktop, where it can also be saved as PDF: its file and _PDF…_ are under _Export_.
 
+A collection (see <a class="reference-link" href="../Collections.md">Collections</a>), a <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a>, a <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> or a <a class="reference-link" href="../Note%20Types/Web%20View.md">Web View</a> shows other notes, the output of a script or a web page, and has no content of its own, so it has no formats under _Only this note_. Without children it has no _Export_ item at all, and with children _Export_ lists only the formats of _This note & subnotes_. On the desktop, a render note or a collection that can be printed (such as a presentation, a list or a table) has _Export as PDF…_ instead, or _PDF…_ under _Only this note_ when it has children.
+
 ## Supported formats
 
 Trilium natively supports the following formats for both import and export.

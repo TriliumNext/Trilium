@@ -24,8 +24,7 @@ async function exportSingleNote(taskContext: TaskContext<"export">, branch: BBra
     // result handler, so a returned [status, body] tuple was silently dropped and the request was
     // left unanswered. Throwing reaches the route's catch, which both answers the request and
     // reports the failure to the task context (i.e. to the client's export progress UI).
-    if ([ "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap" ]
-        .includes(note.type)) {
+    if (REFUSED_NOTE_TYPES.includes(note.type)) {
         throw new ValidationError(`Note type '${note.type}' cannot be exported as single file.`);
     }
 
@@ -109,6 +108,15 @@ export function mapByNoteType(note: BNote, content: string | Uint8Array, format:
 
     return { payload, extension, mime };
 }
+
+/**
+ * The note types the export menu downloads or draws instead (their file, pictures or formats), or
+ * which have no content of their own to export.
+ */
+const REFUSED_NOTE_TYPES: string[] = [
+    "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap", "noteMap",
+    "render", "book", "webView"
+];
 
 /** The Content-Type of the note types whose stored content is exported in a format of its own. */
 const RAW_EXPORT_MIMES: Partial<Record<string, string>> = {
