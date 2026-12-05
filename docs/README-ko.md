@@ -212,7 +212,7 @@ Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium)에
   있습니다([저장소](https://github.com/StephenArg/Trinote),
   [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-### Coming from zadam/trilium?
+### zadam/trilium에서 전환하시나요?
 
 Install Trilium as usual: it opens your existing data and upgrades the database
 on its first start. Versions up to
