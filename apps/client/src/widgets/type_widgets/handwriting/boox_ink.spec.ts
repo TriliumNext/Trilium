@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { buildBooxInkConfig, toHexColor } from "./boox_ink";
-import { HIGHLIGHTER_ALPHA } from "./ink_document";
 
 const paper = { x: 10.4, y: 20.6, width: 300.2, height: 400 };
 const style = { color: "#336699", width: 4.5, highlighter: false, pressure: true };
@@ -30,16 +29,18 @@ describe("buildBooxInkConfig", () => {
         expect(config.refreshMs).toBeGreaterThan(0);
     });
 
-    it("describes the pen and the highlighter", () => {
+    it("describes the pen and the highlighter in opaque colors", () => {
         const base = { active: true, mode: "idle" as const, paper, excluded: [], dpr: 1 };
         const pen = buildBooxInkConfig({ ...base, style });
-        expect(pen.style).toEqual({ width: 4.5, color: "#336699", alpha: 1, pressure: true });
+        expect(pen.style).toEqual({
+            width: 4.5, color: "#336699", highlighter: false, pressure: true
+        });
         const highlighter = buildBooxInkConfig({
             ...base,
             style: { color: "rgb(255, 200, 0)", width: 22.5, highlighter: true, pressure: false }
         });
         expect(highlighter.style).toEqual({
-            width: 22.5, color: "#ffc800", alpha: HIGHLIGHTER_ALPHA, pressure: false
+            width: 22.5, color: "#ffc800", highlighter: true, pressure: false
         });
     });
 });

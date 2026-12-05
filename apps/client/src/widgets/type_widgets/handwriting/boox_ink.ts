@@ -1,5 +1,4 @@
 import { isMobileApp } from "../../../services/utils";
-import { HIGHLIGHTER_ALPHA } from "./ink_document";
 import type InkSurface from "./ink_surface";
 import type { PenStyle, SurfaceMode } from "./ink_surface";
 
@@ -22,9 +21,12 @@ export interface BooxInkConfig {
     style: {
         /** The width of the stroke at the current zoom, in CSS pixels. */
         width: number;
-        /** The color as `#rrggbb`. */
+        /**
+         * The color as `#rrggbb`, opaque: the firmware draws a translucent one as nothing, and
+         * blends a highlighter's itself.
+         */
         color: string;
-        alpha: number;
+        highlighter: boolean;
         /** Whether the width follows the pressure. */
         pressure: boolean;
     };
@@ -161,7 +163,7 @@ export function buildBooxInkConfig(input: BooxInkInput): BooxInkConfig {
         style: {
             width: Math.round(style.width * 100) / 100,
             color: toHexColor(style.color) ?? "#000000",
-            alpha: style.highlighter ? HIGHLIGHTER_ALPHA : 1,
+            highlighter: style.highlighter,
             pressure: style.pressure
         },
         dpr: input.dpr,

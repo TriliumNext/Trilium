@@ -218,10 +218,11 @@ public class BooxInkPlugin extends Plugin {
         }
         if (excludes.isEmpty()) excludes.add(NO_EXCLUDE);
 
-        boolean highlighter = style.optDouble("alpha", 1) < 1;
-        int color = parseColor(style.optString("color", "#000000"), style.optDouble("alpha", 1));
+        // The firmware draws a translucent color as nothing: its marker style takes an opaque one
+        // and blends it over the ink under it, as Boox's Notes app does for its highlighter.
+        int color = parseColor(style.optString("color", "#000000"));
         float width = (float) style.optDouble("width", 3) * dpr;
-        int strokeStyle = highlighter ? TouchHelper.STROKE_STYLE_MARKER
+        int strokeStyle = style.optBoolean("highlighter", false) ? TouchHelper.STROKE_STYLE_MARKER
                 : style.optBoolean("pressure", true) ? TouchHelper.STROKE_STYLE_FOUNTAIN
                 : TouchHelper.STROKE_STYLE_PENCIL;
 
@@ -321,14 +322,11 @@ public class BooxInkPlugin extends Plugin {
         return new Rect(left, top, right, bottom);
     }
 
-    private static int parseColor(String hex, double alpha) {
-        int color;
+    private static int parseColor(String hex) {
         try {
-            color = Color.parseColor(hex);
+            return Color.parseColor(hex) | 0xFF000000;
         } catch (IllegalArgumentException e) {
-            color = Color.BLACK;
+            return Color.BLACK;
         }
-        int a = Math.max(0, Math.min(255, Math.round((float) alpha * 255)));
-        return (color & 0x00FFFFFF) | (a << 24);
     }
 }
