@@ -72,11 +72,11 @@ describe("Export API (core)", () => {
         expect(res.headers["Content-Type"]).toBe("text/plain");
     });
 
-    it("answers a single-note export of an image or file note instead of leaving it hanging", async () => {
+    it("refuses a single-note export of an image, file or code note, answering the request", async () => {
         // Regression: exportSingleNote used to *return* a [400, message] tuple, which this route
         // discards (it writes to `res` itself and has no result handler), so the request got no
         // response at all. It now throws, which the catch below turns into a real reply.
-        for (const type of ["image", "file"] as const) {
+        for (const type of ["image", "file", "code"] as const) {
             const created = await api.post<{ branch: { branchId: string } }>(
                 "/api/notes/root/children?target=into",
                 { body: { title: `Binary ${type}`, type, mime: "application/octet-stream", content: "" } }

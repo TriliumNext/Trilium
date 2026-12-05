@@ -3,7 +3,7 @@
  */
 
 import { isFontMimeType } from "./font_mimes.js";
-import { MIME_TYPES_DICT, type MimeTypeDefinition } from "./mime_type.js";
+import { getExtensionForMime, MIME_TYPES_DICT, type MimeTypeDefinition } from "./mime_type.js";
 import { isOfficeMimeType, XLSX_MIME } from "./office.js";
 import { NoteType } from "./rows.js";
 
@@ -364,6 +364,32 @@ export const HANDWRITING_MIME = "application/vnd.triliumnotes.handwriting+json";
 export function isHandwritingNote(type: string | null | undefined, mime: string | null | undefined) {
     return type === "code" && mime === HANDWRITING_MIME;
 }
+
+/**
+ * The extension, without the dot, of a file holding the stored content of a note of the given type,
+ * as a download names it; `undefined` for a code language without one of its own and for a type
+ * whose file is named by its MIME type alone, such as a file or an image note.
+ */
+export function getNoteFileExtension(type: string | null | undefined, mime: string) {
+    if (isHandwritingNote(type, mime)) return "json";
+
+    switch (type) {
+        case "text": return "html";
+        case "code": return getExtensionForMime(mime) ?? MARKDOWN_EXTENSIONS[mime];
+        case "canvas": return "excalidraw";
+        case "mermaid": return "mermaid";
+        case "spreadsheet": return "triliumsheet";
+        case "relationMap":
+        case "search":
+        case "mindMap": return "json";
+        default: return undefined;
+    }
+}
+
+/** The extension of the Markdown MIME types missing from `MIME_TYPES_DICT`. */
+const MARKDOWN_EXTENSIONS: Partial<Record<string, string>> = {
+    "text/markdown": "md"
+};
 
 /** Whether a `code` note of `mime` holds Markdown, which renders as text rather than as code. */
 export function isMarkdownMime(mime: string) {

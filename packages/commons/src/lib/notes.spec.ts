@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
     CALENDAR_EVENT_ICON, CANVAS_ATTACHMENT_MIME, GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE,
     getAttachedFileMime, getContentFormat, getContentRendererGroup, getDrawingPictureTitle,
-    getImageAttachmentTitle, getMimeIcon, getNoteContentType, getNoteIcon, HANDWRITING_MIME,
+    getImageAttachmentTitle, getMimeIcon, getNoteContentType, getNoteFileExtension, getNoteIcon,
+    HANDWRITING_MIME,
     isFullWidthNoteType, isHandwritingNote,
     MAP_POSITION_ATTRIBUTE, MAP_SHAPE_ATTRIBUTE, MEETING_RECORDING_ICON, MEETING_RECORDING_LABEL,
     MERMAID_ATTACHMENT_MIME, NOTE_TYPE_ICONS, NOTE_TYPE_IMAGE_ATTACHMENTS, parseMindMapNoteLink,
@@ -484,5 +485,28 @@ describe("getAttachedFileMime", () => {
             "application/octet-stream",
             "text/markdown"
         ]);
+    });
+});
+
+describe("getNoteFileExtension", () => {
+    it("names a note type's own format, and a code note by its language", () => {
+        expect([
+            getNoteFileExtension("text", "text/html"),
+            getNoteFileExtension("canvas", "application/json"),
+            getNoteFileExtension("mermaid", "text/vnd.mermaid"),
+            getNoteFileExtension("spreadsheet", "application/json"),
+            getNoteFileExtension("mindMap", "application/json"),
+            getNoteFileExtension("code", HANDWRITING_MIME),
+            getNoteFileExtension("code", "text/x-python"),
+            getNoteFileExtension("code", "text/x-sqlite;schema=trilium"),
+            getNoteFileExtension("code", "text/markdown")
+        ]).toStrictEqual([ "html", "excalidraw", "mermaid", "triliumsheet", "json", "json", "py", "sql", "md" ]);
+    });
+
+    it("names nothing for a language without an extension or a type named by its MIME type", () => {
+        expect(getNoteFileExtension("code", "text/x-django")).toBeUndefined();
+        expect(getNoteFileExtension("code", "text/x-unknown-language")).toBeUndefined();
+        expect(getNoteFileExtension("file", "application/pdf")).toBeUndefined();
+        expect(getNoteFileExtension("image", "image/png")).toBeUndefined();
     });
 });

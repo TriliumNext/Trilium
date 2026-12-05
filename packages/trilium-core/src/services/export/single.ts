@@ -1,13 +1,12 @@
 import { DOCX_MIME } from "@triliumnext/commons";
 import type { Response } from "../../http_interface";
-import mimeTypes from "mime-types";
 
 import becca from "../../becca/becca.js";
 import type BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { ValidationError } from "../../errors.js";
 import type TaskContext from "../task_context.js";
-import { escapeHtml,getContentDisposition } from "../utils/index.js";
+import { escapeHtml, getContentDisposition, getNoteFileExtension } from "../utils/index.js";
 import { renderTextNoteToDocx } from "./docx.js";
 import { formatHtml } from "./format_html.js";
 import mdService from "./markdown.js";
@@ -25,7 +24,7 @@ async function exportSingleNote(taskContext: TaskContext<"export">, branch: BBra
     // result handler, so a returned [status, body] tuple was silently dropped and the request was
     // left unanswered. Throwing reaches the route's catch, which both answers the request and
     // reports the failure to the task context (i.e. to the client's export progress UI).
-    if (note.type === "image" || note.type === "file") {
+    if (note.type === "image" || note.type === "file" || note.type === "code") {
         throw new ValidationError(`Note type '${note.type}' cannot be exported as single file.`);
     }
 
@@ -69,21 +68,6 @@ async function exportSingleNote(taskContext: TaskContext<"export">, branch: BBra
     taskContext.taskSucceeded(null);
 }
 
-/**
- * Extension fallback for MIME types the `mime-types` package doesn't recognize —
- * mostly Trilium's `text/x-` custom MIMEs.
- */
-export function mapCodeMimeToExtension(mime: string): string | null {
-    switch (mime) {
-        case "text/x-markdown":
-        case "text/markdown":
-        case "text/x-gfm":
-            return "md";
-        default:
-            return null;
-    }
-}
-
 export function mapByNoteType(note: BNote, content: string | Uint8Array, format: ExportFormat) {
     let payload, extension, mime;
 
@@ -95,8 +79,11 @@ export function mapByNoteType(note: BNote, content: string | Uint8Array, format:
         // Drop CKEditor's editor-only per-list-item bookkeeping from both HTML and Markdown output.
         content = stripListItemIds(content);
 
+        // A single-file export carries its pictures inside the file, whatever the format.
+        content = inlineImages(content);
+
         if (format === "html") {
-            content = inlineAttachments(content);
+            content = inlineAttachmentLinks(content);
 
             if (!content.toLowerCase().includes("<html")) {
                 content = `<html><head><meta charset="utf-8"></head><body>${content}</body></html>`;
@@ -111,58 +98,34 @@ export function mapByNoteType(note: BNote, content: string | Uint8Array, format:
             extension = "md";
             mime = "text/x-markdown";
         }
-    } else if (note.isHandwriting()) {
-        payload = content;
-        extension = "json";
-        mime = "application/json";
-    } else if (note.type === "code") {
-        payload = content;
-        // Our own map wins over the `mime-types` lookup so markdown MIMEs get
-        // the conventional `.md` rather than `.mkd` (what the lib returns for
-        // `text/x-markdown`) or `.code` (what the fallback produced when the
-        // lib didn't recognize `text/markdown` at all).
-        extension = mapCodeMimeToExtension(note.mime) || mimeTypes.extension(note.mime) || "code";
-        mime = note.mime;
-    } else if (note.type === "canvas") {
-        payload = content;
-        extension = "excalidraw";
-        mime = "application/json";
-    } else if (note.type === "mermaid") {
-        payload = content;
-        extension = "mermaid";
-        mime = "text/vnd.mermaid";
-    } else if (note.type === "spreadsheet") {
-        // Lossless raw dump of the stored Univer workbook JSON — no conversion (the editor's own
-        // CSV/XLSX buttons cover interchange). `.triliumsheet` round-trips back via single import.
-        payload = content;
-        extension = "triliumsheet";
-        mime = "application/json";
-    } else if (note.type === "relationMap" || note.type === "search" || note.type === "mindMap") {
-        payload = content;
-        extension = "json";
-        mime = "application/json";
     } else {
-        // Any other note type: dump the raw content with a generic extension, so single-note export
-        // produces a real (if opaque) file rather than a zero-byte `.undefined`. Mirrors the `dat`
-        // fallback the zip export uses for unrecognised MIME types.
+        // Any other note type is its stored content as it is. A spreadsheet's `.triliumsheet`
+        // round-trips through the single-note import; a type without a format of its own is a
+        // `.dat` file rather than a zero-byte `.undefined`.
         payload = content;
-        extension = "dat";
-        mime = note.mime || "application/octet-stream";
+        extension = getNoteFileExtension(note.type, note.mime) ?? "dat";
+        mime = RAW_EXPORT_MIMES[note.type] ?? (note.mime || "application/octet-stream");
     }
 
     return { payload, extension, mime };
 }
 
+/** The Content-Type of the note types whose stored content is exported in a format of its own. */
+const RAW_EXPORT_MIMES: Partial<Record<string, string>> = {
+    canvas: "application/json",
+    mermaid: "text/vnd.mermaid",
+    spreadsheet: "application/json",
+    relationMap: "application/json",
+    search: "application/json",
+    mindMap: "application/json"
+};
+
 /**
- * Carries every picture and file the content points at into the content itself, as base64 `data:`
- * URIs — the whole point of a single-file export being that the one file stands alone.
- *
- * Anything left un-inlined leaves behind a reference to `api/attachments/<id>` or `api/images/<id>`,
- * which is not merely unresolvable outside this instance but actively misleading: the ids are this
- * database's, so the file names an attachment that exists, somewhere else, belonging to someone
- * else's note. Hence no bail-out here is by choice — each one is a case that could not be encoded.
+ * Replaces the `api/images/<id>` and `api/attachments/<id>/image` references of the content with
+ * base64 `data:` URIs, so the exported file shows its pictures outside this instance. A reference
+ * that cannot be read as an image stays as it is.
  */
-function inlineAttachments(content: string) {
+function inlineImages(content: string) {
     content = content.replace(/src="[^"]*api\/images\/([a-zA-Z0-9_]+)\/?[^"]+"/g, (match, noteId) => {
         const note = becca.getNote(noteId);
         if (!note || !note.mime.startsWith("image/")) {
@@ -190,6 +153,14 @@ function inlineAttachments(content: string) {
         return `${attrName}="${srcValue}"`;
     });
 
+    return content;
+}
+
+/**
+ * Replaces the links to attachments in the content with downloadable base64 `data:` URIs, so the
+ * exported HTML file carries the files it links to. A missing attachment keeps its link.
+ */
+function inlineAttachmentLinks(content: string) {
     content = content.replace(/href="[^"]*#root[^"]*attachmentId=([a-zA-Z0-9_]+)\/?"/g, (match, attachmentId) => {
         const attachment = becca.getAttachment(attachmentId);
         if (!attachment) {
