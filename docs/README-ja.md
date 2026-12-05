@@ -148,11 +148,9 @@ Trilium Notes（"Trillium Notes"
 からお使いのプラットフォーム向けのインストーラー（Windowsの場合は `.exe`、macOSの場合は `.dmg` ）をダウンロードしてください。どちらの
 OS でも、インストール不要で実行できる `.zip` 版が利用可能です。
 
-Trilium is also available through
-[winget](https://github.com/microsoft/winget-pkgs)
-(`winget install TriliumNext.Notes`) and
-[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
-(`brew install --cask trilium-notes`).
+Trilium は
+[winget](https://github.com/microsoft/winget-pkgs)（`winget install TriliumNext.Notes`）や
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)（`brew install --cask trilium-notes`）からもインストールできます。
 
 ### Linux
 
@@ -163,9 +161,8 @@ status](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repol
 
 <a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-The [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
-and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
+[最新リリースページ](https://github.com/TriliumNext/Trilium/releases/latest) には、`.deb`
+および `.rpm` パッケージ、AppImage、そしてインストール不要で実行できる `.zip` 版も用意されています。
 
 ### ブラウザ（どのOSでも）
 
@@ -175,55 +172,51 @@ and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### モバイル
 
-On Android, install the official app from [Google
-Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
-It keeps a full copy of your notes on the device, works offline and syncs with a
-server of the same version (see below). The APK is also attached to each
-[release](https://github.com/TriliumNext/Trilium/releases/latest).
+Android では、[Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium)
+から公式アプリをインストールしてください。デバイス上にノートの完全なコピーを保存してオフラインで動作し、同じバージョンのサーバーと同期します（詳細は後述）。また、各
+[リリース](https://github.com/TriliumNext/Trilium/releases/latest) には APK
+ファイルも添付されています。
 
 <a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
+<sub>Google Play および Google Play ロゴは、Google LLC の商標です。</sub>
 
-On other devices, use a mobile web browser to access the [mobile
-interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
-server installation (see below).
+その他のデバイスでは、モバイル Web ブラウザを使用して、サーバー版 Trilium の
+[モバイルインターフェース](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+にアクセスしてください（下記参照）。
 
-The following third-party mobile clients are also available:
+以下のサードパーティ製モバイルクライアントも利用可能です:
 
 * [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-  – an independent native Android app
-  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
-  version must match the server's, so consider disabling automatic updates on
-  your server while you use it.
-* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
-  Trilium instance on an Android phone, works offline and syncs with your
-  server.
-* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
-  iOS client for a self-hosted Trilium server that reads and edits all note
-  types and keeps notes available offline
-  ([repository](https://github.com/StephenArg/Trinote),
-  [Discord](https://discord.com/invite/ghjJG56EUS)).
+  – 独立したネイティブ Android
+  アプリ（[リポジトリ](https://github.com/FliegendeWurst/TriliumDroid)）。同期バージョンをサーバー側と一致させる必要があるため、このアプリを使用している間はサーバーの自動アップデートを無効にすることをおすすめします。
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – Android
+  スマートフォン上で完全な Trilium インスタンスを動作させるアプリです。オフラインで動作し、お使いのサーバーと同期できます。
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – セルフホストした
+  Trilium サーバー向けのオープンソース iOS
+  クライアントです。すべてのノートタイプの閲覧・編集に対応しており、オフラインでもノートを利用できます（[リポジトリ](https://github.com/StephenArg/Trinote)、[Discord](https://discord.com/invite/ghjJG56EUS)）。
 
-### Coming from zadam/trilium?
+### zadam / trilium から移行してきましたか？
 
-Install Trilium as usual: it opens your existing data and upgrades the database
-on its first start. Versions up to
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
-sync with the last zadam/trilium release,
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
-cannot, so upgrade the desktop application and the server together. See
-[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+通常通りに Trilium
+をインストールしてください。初回起動時に既存のデータを読み込み、データベースが自動的にアップグレードされます。[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4)
+までのバージョンは、zadam/trilium の最終リリースである
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7)
+と引き続き同期できますが、それ以降のバージョンでは同期できなくなります。そのため、デスクトップアプリとサーバーは同時にアップグレードしてください。詳細は
+[Trilium のアップグレード](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+をご覧ください。
 
-The Flathub version keeps its data in its sandbox and starts empty; [Desktop
-Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
-how to copy existing notes into it.
+Flathub
+版はサンドボックス内にデータを保持するため、初期状態では空の状態で起動します。既存のノートをコピーする方法については、[デスクトップ版のインストール](https://docs.triliumnotes.org/user-guide/setup/desktop)
+を参照してください。
 
 ### サーバー
 
-To install Trilium on your own server (including via Docker from
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
-installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
+ご自身のサーバーに Trilium
+をインストールする場合（[Dockerhub](https://hub.docker.com/r/triliumnext/trilium) からの Docker
+経由を含む）は、[サーバーインストールガイド](https://docs.triliumnotes.org/user-guide/setup/server)
+に従ってください。
 
 
 ## 💻 貢献する
@@ -316,8 +309,8 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 
 ## 👏 シャウトアウト
 
-* [zadam](https://github.com/zadam) for the original concept and implementation
-  of the application, and for handing the project over to the community.
+* アプリケーションの原案・実装を手がけ、プロジェクトをコミュニティへと引き継いでくださった [zadam](https://github.com/zadam)
+  に感謝いたします。
 * [Sarah Hussein](https://github.com/Sarah-Hussein) アプリケーションアイコンをデザイン。
 * [nriver](https://github.com/nriver) 国際化への取り組み。
 * [Thomas Frei](https://github.com/thfrei) Canvasへのオリジナルな取り組み。
