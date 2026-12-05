@@ -4472,7 +4472,14 @@
     "technical_info_stroke": "Stroke drawing: {{time}} ms",
     "technical_info_strokes": "Strokes: {{count}}",
     "technical_info_tiles": "Tiles: {{count}}",
-    "left_handed": "Left-handed"
+    "left_handed": "Left-handed",
+    "settings": "Handwriting settings"
+  },
+  "handwriting_settings": {
+    "writing": "Writing",
+    "pressure_sensitivity_description": "How much pressing harder thickens the line of the pen on this device.\nThe sample shows a stroke from a light to a firm press.",
+    "left_handed_description": "Puts the rails that set the color, the thickness and the eraser on the right side of handwriting notes, away from a left hand.",
+    "finger_drawing_description": "On a touch screen, one finger draws and two fingers scroll and zoom. Applies to this device only."
   },
   "mind-map": {
     "addChild": "Add child",

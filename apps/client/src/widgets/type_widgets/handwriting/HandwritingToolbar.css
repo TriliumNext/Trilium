@@ -66,9 +66,3 @@
         }
     }
 }
-
-.handwriting-pressure-slider svg {
-    width: 100%;
-    height: 40px;
-    fill: var(--handwriting-ink-color, var(--main-text-color));
-}

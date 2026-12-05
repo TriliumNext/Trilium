@@ -1,0 +1,105 @@
+import { render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+    stored: {} as Record<string, string | boolean>,
+    saved: [] as [ string, unknown ][]
+}));
+
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+
+vi.mock("../../react/hooks/options", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/options")>()),
+    useTriliumOption: (name: string) => [
+        String(mocks.stored[name] ?? ""),
+        (value: unknown) => void mocks.saved.push([ name, value ])
+    ],
+    useTriliumOptionBool: (name: string) => [
+        mocks.stored[name] === true,
+        (value: boolean) => void mocks.saved.push([ name, value ])
+    ],
+    useTriliumOptionInt: (name: string) => [
+        parseInt(String(mocks.stored[name] ?? ""), 10),
+        (value: number) => void mocks.saved.push([ name, value ])
+    ]
+}));
+
+vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
+
+import HandwritingSettings from "./handwriting";
+
+let host: HTMLElement;
+
+beforeEach(() => {
+    mocks.stored = {};
+    mocks.saved = [];
+    host = document.body.appendChild(document.createElement("div"));
+});
+
+afterEach(() => {
+    render(null, host);
+    document.body.innerHTML = "";
+});
+
+function open() {
+    act(() => {
+        render(<HandwritingSettings />, host);
+    });
+}
+
+/** The switches, keyed by the setting each one carries; their ids are `<name>-<random>`. */
+function toggle(name: string) {
+    return host.querySelector<HTMLInputElement>(`input.switch-toggle[id^='${name}-']`);
+}
+
+function slider() {
+    const input = host.querySelector<HTMLInputElement>("input[type='range']");
+    if (!input) throw new Error("expected the pressure slider");
+    return input;
+}
+
+describe("the handwriting settings", () => {
+    it("shows the pressure sensitivity, the default one when none is saved, and saves a new one", () => {
+        open();
+        expect(slider().value).toBe("60");
+
+        mocks.stored = { handwritingPressureSensitivity: "35" };
+        open();
+        expect(slider().value).toBe("35");
+
+        slider().value = "80";
+        act(() => {
+            slider().dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingPressureSensitivity", 80 ]);
+    });
+
+    it("writes the hand as left or right from the left-handed switch", () => {
+        open();
+        expect(toggle("handwriting-left-handed")?.checked).toBe(false);
+        act(() => {
+            toggle("handwriting-left-handed")?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingHand", "left" ]);
+
+        mocks.stored = { handwritingHand: "left" };
+        mocks.saved = [];
+        open();
+        expect(toggle("handwriting-left-handed")?.checked).toBe(true);
+        act(() => {
+            toggle("handwriting-left-handed")?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingHand", "right" ]);
+    });
+
+    it("shows and saves finger drawing", () => {
+        mocks.stored = { handwritingFingerDrawing: true };
+        open();
+        expect(toggle("handwriting-finger-drawing")?.checked).toBe(true);
+        act(() => {
+            toggle("handwriting-finger-drawing")?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingFingerDrawing", false ]);
+    });
+});

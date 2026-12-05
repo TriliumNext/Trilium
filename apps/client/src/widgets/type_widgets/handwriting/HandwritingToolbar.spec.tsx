@@ -2,7 +2,7 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { InsertMenu, LayoutPicker, LeftHandedToggle, PaperPicker, PressureSlider } from "./HandwritingToolbar";
+import { InsertMenu, LayoutPicker, PaperPicker } from "./HandwritingToolbar";
 import { INK_LAYOUTS, type InkLayout, PAPER_STYLES } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -16,37 +16,6 @@ vi.mock("../../react/FormList", async (importOriginal) => ({
         </>
     )
 }));
-
-describe("PressureSlider", () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    afterEach(() => act(() => render(null, host)));
-
-    it("draws a sample stroke whose width follows the sensitivity, and saves the value once let go", () => {
-        const onChange = vi.fn();
-        act(() => render(<PressureSlider value={0} onChange={onChange} />, host));
-        const input = host.querySelector<HTMLInputElement>("input[type='range']");
-        if (!input) throw new Error("expected the slider");
-        expect(input.getAttribute("aria-label")).toBe("handwriting.pressure_sensitivity");
-        const sample = () => host.querySelector("svg path")?.getAttribute("d");
-        const even = sample();
-        expect(even).toBeTruthy();
-
-        input.value = "100";
-        act(() => {
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-        expect(sample()).toBeTruthy();
-        expect(sample()).not.toBe(even);
-        expect(onChange).not.toHaveBeenCalled();
-
-        act(() => {
-            input.dispatchEvent(new Event("change", { bubbles: true }));
-        });
-        expect(onChange).toHaveBeenCalledExactlyOnceWith(100);
-    });
-});
-
 describe("PaperPicker", () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -128,33 +97,5 @@ describe("InsertMenu", () => {
         expect(onNote).not.toHaveBeenCalled();
         await act(async () => items[2].click());
         expect(onNote).toHaveBeenCalledOnce();
-    });
-});
-
-describe("LeftHandedToggle", () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    afterEach(() => act(() => render(null, host)));
-
-    it("is a toggle that is on for the left hand and switches to the other hand", async () => {
-        const onChange = vi.fn();
-        const toggle = (hand: "left" | "right") => {
-            act(() => render(<LeftHandedToggle hand={hand} onChange={onChange} />, host));
-            const row = host.querySelector<HTMLElement>("li.tn-menu-toggle");
-            const input = row?.querySelector<HTMLInputElement>("input[type=checkbox]");
-            if (!row || !input) throw new Error("The toggle is missing.");
-            return { row, input };
-        };
-
-        const right = toggle("right");
-        expect(right.row.textContent?.trim()).toBe("handwriting.left_handed");
-        expect(right.input.checked).toBe(false);
-        await act(async () => right.row.click());
-        expect(onChange).toHaveBeenLastCalledWith("left");
-
-        const left = toggle("left");
-        expect(left.input.checked).toBe(true);
-        await act(async () => left.row.click());
-        expect(onChange).toHaveBeenLastCalledWith("right");
     });
 });

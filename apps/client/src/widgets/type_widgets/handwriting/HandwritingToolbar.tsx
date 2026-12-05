@@ -2,8 +2,9 @@ import "./HandwritingToolbar.css";
 
 import clsx from "clsx";
 import type { RefObject } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import appContext from "../../../components/app_context";
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import {
@@ -11,16 +12,13 @@ import {
     FormListToggleableItem
 } from "../../react/FormList";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
-import PreviewSlider from "../../react/PreviewSlider";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
 import TilePicker from "../../react/TilePicker";
-import {
-    AUTO_COLOR, type Bounds, createStroke, getStrokeSvgPath, INK_LAYOUTS, type InkLayout, PAPER_STYLES,
-    type PaperStyle
-} from "./ink_document";
+import { type Bounds, INK_LAYOUTS, type InkLayout, PAPER_STYLES, type PaperStyle } from "./ink_document";
 import { createPaperLines } from "./ink_paper";
 import type InkSurface from "./ink_surface";
 import type { InkSurfaceState, SurfaceTool } from "./ink_surface";
+import { PressureSlider } from "./PressureSlider";
 
 /** The tools of the toolbar, with the keys of drawing apps: H pans, and Shift+P is a second pen. */
 export const TOOLS: ToolbarTool[] = [
@@ -68,8 +66,6 @@ interface HandwritingToolbarProps {
     onFingerDrawingChange(fingerDrawing: boolean): void;
     twoFingerUndo: boolean;
     onTwoFingerUndoChange(twoFingerUndo: boolean): void;
-    hand: WritingHand;
-    onHandChange(hand: WritingHand): void;
     showsTechnicalInfo: boolean;
     onTechnicalInfoChange(shown: boolean): void;
     onInsertImage(): void;
@@ -80,7 +76,8 @@ interface HandwritingToolbarProps {
 /** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, twoFingerUndo, onTwoFingerUndoChange, hand, onHandChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf,
+    onFingerDrawingChange, twoFingerUndo, onTwoFingerUndoChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage,
+    onInsertPdf,
     onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
@@ -145,7 +142,6 @@ export default function HandwritingToolbar({
                         <PressureSlider value={sensitivity} onChange={onSensitivityChange} />
                     </FormListCustomItem>
                     <FormDropdownDivider />
-                    <LeftHandedToggle hand={hand} onChange={onHandChange} />
                     {HAS_TOUCH && (
                         <>
                             <FormListToggleableItem
@@ -160,30 +156,19 @@ export default function HandwritingToolbar({
                                 currentValue={twoFingerUndo}
                                 onChange={onTwoFingerUndoChange}
                             />
+                            <FormDropdownDivider />
                         </>
                     )}
-                    <FormDropdownDivider />
+                    <FormListItem
+                        icon="bx bx-cog"
+                        onClick={() => void appContext.triggerCommand("showOptions", { section: "_optionsHandwriting" })}
+                    >
+                        {t("handwriting.settings")}
+                    </FormListItem>
                     <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={onTechnicalInfoChange} />
                 </OverlayControlDropdown>
             </OverlayControlGroup>
         </div>
-    );
-}
-
-interface LeftHandedToggleProps {
-    hand: WritingHand;
-    onChange(hand: WritingHand): void;
-}
-
-/** The toggle that picks the hand that writes, which the rails keep away from. */
-export function LeftHandedToggle({ hand, onChange }: LeftHandedToggleProps) {
-    return (
-        <FormListToggleableItem
-            icon="bx bxs-hand-left"
-            title={t("handwriting.left_handed")}
-            currentValue={hand === "left"}
-            onChange={(isLeft) => onChange(isLeft ? "left" : "right")}
-        />
     );
 }
 
@@ -208,11 +193,6 @@ function usePdfNames(note: FNote | null | undefined, urls: string[]) {
         };
     }, [ note, pdfUrls ]);
     return pdfNames;
-}
-
-interface PressureSliderProps {
-    value: number;
-    onChange(value: number): void;
 }
 
 /** The part of the paper a tile of `PaperPicker` shows, in world units, at half its size. */
@@ -313,51 +293,6 @@ function PaperPreview({ paper, area = PAPER_PREVIEW_AREA, sheets }: {
             ))}
         </svg>
     );
-}
-
-/** The pressure sensitivity as a slider over a sample stroke drawn with it, for its submenu. */
-export function PressureSlider({ value, onChange }: PressureSliderProps) {
-    return (
-        <PreviewSlider
-            className="handwriting-pressure-slider"
-            label={t("handwriting.pressure_sensitivity")}
-            value={value}
-            step={5}
-            onChange={onChange}
-            renderPreview={(sensitivity) => <PressureSample sensitivity={sensitivity} />}
-        />
-    );
-}
-
-/** The sample stroke of `PressureSlider`: a wave pressed lightly at its ends and hardest in its middle. */
-const PRESSURE_SAMPLE_POINTS = buildPressureSample();
-const PRESSURE_SAMPLE_SIZE = 4;
-
-function PressureSample({ sensitivity }: { sensitivity: number }) {
-    const d = useMemo(() => getStrokeSvgPath(createStroke({
-        tool: "pen",
-        color: AUTO_COLOR,
-        size: PRESSURE_SAMPLE_SIZE,
-        simulatePressure: false,
-        points: PRESSURE_SAMPLE_POINTS,
-        sensitivity,
-        order: 0
-    })), [ sensitivity ]);
-    return <svg viewBox="0 0 200 40" aria-hidden="true"><path d={d} /></svg>;
-}
-
-function buildPressureSample() {
-    const points: number[] = [];
-    const count = 48;
-    for (let i = 0; i <= count; i++) {
-        const progress = i / count;
-        points.push(
-            10 + 180 * progress,
-            20 + 10 * Math.sin(progress * 2 * Math.PI),
-            0.1 + 0.9 * Math.sin(progress * Math.PI)
-        );
-    }
-    return points;
 }
 
 interface InsertMenuProps {

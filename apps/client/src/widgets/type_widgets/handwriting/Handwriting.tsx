@@ -106,7 +106,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
     const eraserMode: EraserMode = savedEraserMode === "partial" ? "partial" : "stroke";
-    const [ savedHand, setHand ] = useTriliumOption("handwritingHand");
+    const [ savedHand ] = useTriliumOption("handwritingHand");
     const hand: WritingHand = savedHand === "left" ? "left" : "right";
     /** Whether the space bar is held over the surface, which makes a pen or a mouse pan. */
     const [ spaceHeld, setSpaceHeld ] = useState(false);
@@ -545,8 +545,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onFingerDrawingChange={setFingerDrawing}
                     twoFingerUndo={twoFingerUndo}
                     onTwoFingerUndoChange={setTwoFingerUndo}
-                    hand={hand}
-                    onHandChange={setHand}
                     showsTechnicalInfo={showsTechnicalInfo}
                     onTechnicalInfoChange={setShowsTechnicalInfo}
                     onInsertImage={() => imageInputRef.current?.click()}
