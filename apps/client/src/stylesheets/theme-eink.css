@@ -127,6 +127,10 @@ body.eink {
         border: 1px solid black;
     }
 
+    &:not(.layout-horizontal) .tab-row-widget .note-tab[active] .note-tab-wrapper {
+        border: 1px solid black;
+    }
+
     .tn-overlay-toolbar :where(.tn-tool-button):hover,
     .tn-overlay-toolbar .tn-tool-button.active,
     .tn-overlay-toolbar .tn-tool-button.active:hover,
