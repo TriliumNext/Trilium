@@ -101,6 +101,15 @@
     --scrollbar-thumb-hover-color: black;
     --gutter-hover-color: black;
 
+    --link-color: black;
+    --link-hover-color: black;
+    --link-hover-background: transparent;
+
+    /* A disabled control is drawn in a solid mid gray at full opacity: a faded one dithers. */
+    --cmd-button-disabled-opacity: 1;
+    --menu-item-disabled-opacity: 1;
+    --button-disabled-text-color: #777;
+
     --opaque-icon-button-backdrop-filter: none;
     --opaque-icon-button-hover-background-color: black;
     --opaque-icon-button-hover-color: white;
@@ -112,6 +121,29 @@
 body.eink .tn-overlay-control-group,
 body.eink .tn-overlay-toolbar {
     border: 1px solid black;
+}
+
+body.eink :is(button, .btn, input, select, a, .icon-action, .dropdown-item, .switch-button)
+    :is(:disabled, .disabled, [disabled], .ck-disabled) {
+    opacity: 1;
+    color: #777;
+}
+
+body.eink .icon-action.disabled::before,
+body.eink .tn-menu-action:disabled > *,
+body.eink .switch-widget .switch-button.disabled,
+body.eink .note-icon-widget button.note-icon:disabled,
+body.eink .tn-overlay-control-group button:disabled {
+    opacity: 1;
+}
+
+body.eink .icon-action.disabled,
+body.eink .tn-overlay-control-group button:disabled {
+    color: #777;
+}
+
+body.eink button.btn:disabled {
+    border: 1px dashed #777;
 }
 
 body.eink .tn-overlay-toolbar :where(.tn-tool-button):hover,
