@@ -15,10 +15,11 @@ import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { buildNote } from "../../test/easy-froca";
 import NoteActions, { CommandItem, NoteContextMenu } from "./NoteActions";
 
-const ctrl = vi.hoisted(() => ({ mobile: false }));
+const ctrl = vi.hoisted(() => ({ mobile: false, electron: false }));
 vi.mock("../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../services/utils")>()),
-    isMobile: () => ctrl.mobile
+    isMobile: () => ctrl.mobile,
+    isElectron: () => ctrl.electron
 }));
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
@@ -306,6 +307,37 @@ describe("NoteContextMenu", () => {
         });
         expect(submenu?.querySelector("li.dropdown-item:has(.bx-save)")).toBeTruthy();
         expect(submenu?.querySelector("li.dropdown-item:has(.bx-purchase-tag)")).toBeTruthy();
+    });
+
+    it("names the print item for what it does: printing alone on the desktop, which exports PDF elsewhere", async () => {
+        onTestFinished(() => { ctrl.electron = false; });
+        const printLabel = async () => {
+            const note = buildNote({ title: "Printable", type: "text", content: "<p>Hi</p>" });
+            const noteContext = new NoteContext("ntx-print");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            const item = await vi.waitFor(() => {
+                const printItem = document.querySelector<HTMLElement>(".tn-popup li.dropdown-item:has(.bx-printer)");
+                expect(printItem).toBeTruthy();
+                return printItem;
+            });
+            const label = item?.textContent;
+            render(null, host);
+            return label;
+        };
+
+        expect(await printLabel()).toContain("note_actions.print_or_export_to_pdf");
+        ctrl.electron = true;
+        expect(await printLabel()).toContain("note_actions.print");
+        expect(await printLabel()).not.toContain("export_to_pdf");
     });
 
     it("offers to export a help page, but not an options page", async () => {

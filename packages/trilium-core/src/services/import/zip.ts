@@ -28,6 +28,7 @@ import treeService from "../tree.js";
 import { convertDrawing, type ConvertedDrawing, type DrawingPdf, findDrawingPdfPath } from "./drawing.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
+import samsungNotesImportService from "./samsung_notes/importer.js";
 import { addImportedAttribute, importedAttributeName } from "./utils.js";
 import { AttachmentMeta, AttributeMeta, NoteMeta } from "../../meta.js";
 import { getArchivedLinkSuffix, getLinkTargetParameters } from "../export/rewrite_links.js";
@@ -944,6 +945,23 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         return isPdf;
     }
 
+    /**
+     * Imports a Samsung Notes file of a plain archive as the note it holds, in the folder note of its
+     * path, or returns `undefined` when it cannot be read, so that it stays a file. A Trilium export
+     * keeps such a file as the file note it was.
+     */
+    async function importSamsungNote(filePath: string, content: Uint8Array): Promise<BNote | undefined> {
+        const parentNoteId = getSql().transactional(() => getParentNoteId(filePath)) ?? importRootNote.noteId;
+        try {
+            const note = await samsungNotesImportService.importSdocx(taskContext, content, becca.getNoteOrThrow(parentNoteId), basename(filePath));
+            trackFirstNote(note);
+            return note;
+        } catch (e) {
+            getLog().info(`Importing '${filePath}' as a file, since it cannot be read as a Samsung Notes note: ${e}`);
+            return undefined;
+        }
+    }
+
     async function prepareEntry(filePath: string, content: string | Uint8Array): Promise<BatchEntry> {
         const { noteMeta, attachmentMeta } = getMeta(filePath);
 
@@ -1095,6 +1113,14 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         } else if (filePath !== "!!!meta.json") {
             const readStart = Date.now();
             const content = await readContent();
+            if (!metaFile && filePath.toLowerCase().endsWith(".sdocx")) {
+                // The folder notes it goes into are made by the batch, so the entries before it are saved first.
+                flushBatch();
+                if (await importSamsungNote(filePath, content)) {
+                    // The Samsung Notes importer counts its note itself.
+                    return;
+                }
+            }
             const prepared = await prepareEntry(filePath, content);
             timing.read += Date.now() - readStart;
 

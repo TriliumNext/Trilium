@@ -21,7 +21,7 @@ describe("useClosingSlides", () => {
         const refresh = vi.fn();
         let closing: ReturnType<typeof useClosingSlides> | undefined;
         const Probe = () => {
-            closing = useClosingSlides(refresh);
+            closing = useClosingSlides(refresh, "dark");
             return null;
         };
         act(() => render(h(Probe, {}), document.createElement("div")));
@@ -44,7 +44,7 @@ describe("useClosingSlides", () => {
         const save = deferred();
 
         await act(async () => current().onEditorClose(note, "typed", save.promise));
-        expect(renderSlideContent).toHaveBeenCalledWith(note, "typed");
+        expect(renderSlideContent).toHaveBeenCalledWith(note, "typed", "dark");
         expect(current().contents).toStrictEqual({ [note.noteId]: { __html: "<p>typed</p>" } });
         // A model built while the save runs does not hold it yet.
         expect(current().getSaved()).toStrictEqual([]);

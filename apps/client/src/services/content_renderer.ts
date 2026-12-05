@@ -9,6 +9,7 @@ import {
 } from "@triliumnext/commons/src/lib/block_reference.js";
 import { hasCompactContent } from "@triliumnext/commons/src/lib/content_embeds.js";
 import { isAcceptedImageMime } from "@triliumnext/commons/src/lib/image_mimes.js";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.js";
 import {
     getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
@@ -131,6 +132,11 @@ export interface RenderOptions {
      * media session), which the renderer has no access to, so its hosts mount {@link MediaPreview} themselves.
      */
     mediaEnvironment?: "preview" | "embedded" | "native";
+    /**
+     * The theme that Mermaid diagrams are drawn in, here and in the embeds of the content, over the
+     * `--mermaid-theme` of the page. A presentation passes the one that suits its slide theme.
+     */
+    mermaidTheme?: MermaidTheme;
     /**
      * If enabled, PDFs render with the pdf.js toolbar (zoom, page navigation, print, download).
      * Off by default so that lightweight previews (attachment list, tooltips, embeds) stay bare;
@@ -848,7 +854,7 @@ async function renderSourceEmbed(
     if (!options.interactive) {
         const container = document.createElement("div");
         container.className = "source-embed";
-        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container);
+        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container, options);
         $renderedContent.append(container);
         return;
     }

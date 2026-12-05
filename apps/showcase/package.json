@@ -13,12 +13,14 @@
     "hero": "node src/main.ts hero",
     "website": "node src/main.ts website",
     "user-guide": "node src/main.ts user-guide",
+    "readme": "node src/main.ts readme",
     "play-upload": "node src/main.ts play-upload"
   },
   "devDependencies": {
     "@types/pngjs": "6.0.5",
     "pixelmatch": "8.0.0",
-    "playwright": "1.65.1",
-    "pngjs": "7.0.0"
+    "playwright": "1.65.2",
+    "pngjs": "7.0.0",
+    "vite": "8.4.0"
   }
 }

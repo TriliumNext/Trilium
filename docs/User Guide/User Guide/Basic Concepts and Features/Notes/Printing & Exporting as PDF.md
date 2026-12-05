@@ -14,7 +14,8 @@ Printing and exporting as PDF are not perfect. Due to technical limitations, and
 
 On the desktop application of Trilium it is possible to export a note as PDF. To print a note:
 
-*   Press the menu button in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a> and select _Print/export to PDF…_.
+*   Press the menu button in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a> and select _Print…_.
+*   To save the note as a PDF file instead, select _Export_ → _PDF…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a>. This opens the same print preview, with _Save as PDF_ selected instead of the default printer.
 *   Alternatively, printing can be triggered from a [keyboard shortcut](../Keyboard%20Shortcuts.md) (unassigned by default) or through the [command palette](../Navigation/Jump%20to%20%26%20command%20palette.md).
 
 This will trigger the print preview screen next.
@@ -52,7 +53,7 @@ On the server or PWA (mobile), the option is not available due to technical cons
 
 ## Reporting issues with the rendering
 
-Should you encounter any visual issues in the resulting PDF file (e.g. a table does not fit properly, there is cut off text, etc.) feel free to [report the issue](../../Troubleshooting/Reporting%20issues.md). In this case, it's best to offer a sample note (click on the <span class="tn-icon cke cke-three-vertical-dots"></span> button, select _Export note_ → _This note and all of its descendants_ → _HTML in ZIP archive_). Make sure not to accidentally leak any personal information.
+Should you encounter any visual issues in the resulting PDF file (e.g. a table does not fit properly, there is cut off text, etc.) feel free to [report the issue](../../Troubleshooting/Reporting%20issues.md). In this case, it's best to offer a sample note (click on the <span class="tn-icon cke cke-three-vertical-dots"></span> button, select _Export_ → _This note & subnotes_ → _Text as HTML_). Make sure not to accidentally leak any personal information.
 
 Consider adjusting font sizes and using [page breaks](../../Note%20Types/Text/Insert%20buttons.md) to work around the layout.
 
@@ -98,9 +99,11 @@ Not all <a class="reference-link" href="../../Note%20Types.md">Note Types</a> 
 *   For <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> notes, font, background and table colors are printed in the shades of light themes, whatever the current theme (see <a class="reference-link" href="../../Note%20Types/Text/General%20formatting.md">General formatting</a>).
 *   <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes are printed with syntax highlighting, in the _Light theme_ of <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Code Notes_ → _Appearance_, whatever the current theme. The lines are numbered unless _Code Notes_ → _Editor_ → _Line numbers_ is turned off.
 *   A <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a> is printed as it is displayed, without running its script again, once its `~renderNote` relation is set.
+*   A <a class="reference-link" href="../../Note%20Types/Handwriting.md">Handwriting</a> note is printed as it is shown, with sharp ink and selectable text: each of its pages on a page of the same size, or an infinite canvas on a single page the size of its content. The page orientation, scale and margins are not offered in the print preview; a printer fits the pages to the chosen paper size. See _Printing_ on that page.
 *   For <a class="reference-link" href="../../Collections.md">Collections</a>, the following are supported:
     *   <a class="reference-link" href="../../Collections/List%20View.md">List View</a>, allowing to print multiple notes at once while preserving hierarchy (similar to a book).
     *   <a class="reference-link" href="../../Collections/Presentation.md">Presentation</a>, where each slide/sub-note is displayed.
+        *   Each slide is printed on a page of its own and looks as it does in the presentation. _Save as PDF_ makes each page the size of the slide; a printer prints the slides in landscape on the chosen page size, scaled to fit. The page orientation, scale and margins are not offered in the print preview.
         *   Most note types are supported, especially the ones that have an image representation such as <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> and <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a>.
     *   <a class="reference-link" href="../../Collections/Table.md">Table</a>, where the table is rendered in a print-friendly way.
         *   Tables that are too complex (especially if they have multiple columns) might not fit properly, however tables with a large number of rows are supported thanks to pagination.

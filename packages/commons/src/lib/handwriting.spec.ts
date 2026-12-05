@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
-    getTextBoxWidth, HANDWRITING_FORMAT_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH, pathToPoints,
-    polygonToPoints, reflectLightness, serializeImportedHandwriting, TEXT_BOX_PADDING
+    adaptInkColor, buildImportedStroke, colorSpan, CROPPED_IMAGE_VERSION, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
+    getTextBoxCorner, getTextBoxWidth, HANDWRITING_BASE_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH,
+    parseImageCrop, pathToPoints, polygonToPoints, readImportedTransform, reflectLightness, ROTATED_OBJECT_VERSION,
+    serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
 describe("serializeImportedHandwriting", () => {
@@ -16,7 +17,7 @@ describe("serializeImportedHandwriting", () => {
             texts: [ { id: "box", x: 1.04, y: 2, w: 100, s: 12.04, html: "<p>a</p>" }, { id: "plain", x: 0, y: 0, w: 50, html: "" } ]
         });
         expect(JSON.parse(content)).toEqual({
-            version: HANDWRITING_FORMAT_VERSION, paper: "grid", layout: "infinite",
+            version: HANDWRITING_BASE_VERSION, paper: "grid", layout: "infinite",
             objects: [
                 { o: "image", id: "i1", url, x: 10, y: 20, w: 300.3, h: 150 },
                 { id: "s1", w: 3, p: [ 1, 2, 128 ] },
@@ -26,6 +27,51 @@ describe("serializeImportedHandwriting", () => {
             ]
         });
         expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", strokes: [] })).objects).toEqual([]);
+
+        // A rotated image or text box keeps its turn, and makes the note one that older builds open read-only.
+        const turned = JSON.parse(serializeImportedHandwriting({
+            paper: "blank", strokes: [],
+            images: [ { url, x: 0, y: 0, w: 10, h: 10, r: 45.004 } ],
+            texts: [ { id: "t", x: 0, y: 0, w: 100, r: -90, html: "<p>a</p>" } ]
+        }));
+        expect(turned.version).toBe(ROTATED_OBJECT_VERSION);
+        expect(turned.objects).toEqual([
+            { o: "image", id: "i1", url, x: 0, y: 0, w: 10, h: 10, r: 45 },
+            { o: "text", id: "t", x: 0, y: 0, w: 100, r: -90, html: "<p>a</p>" }
+        ]);
+
+        // A cropped image keeps the part it shows, and makes the note one that older builds open read-only.
+        const cropped = JSON.parse(serializeImportedHandwriting({
+            paper: "blank", strokes: [],
+            images: [
+                { url, x: 0, y: 0, w: 10, h: 10, c: [ 0.1234567, 0.25, 0.5, 0.5 ] },
+                { url, x: 0, y: 0, w: 10, h: 10, c: [ 0, 0, 1, 1 ] }
+            ]
+        }));
+        expect(cropped.version).toBe(CROPPED_IMAGE_VERSION);
+        expect(cropped.objects).toEqual([
+            { o: "image", id: "i1", url, x: 0, y: 0, w: 10, h: 10, c: [ 0.12346, 0.25, 0.5, 0.5 ] },
+            { o: "image", id: "i2", url, x: 0, y: 0, w: 10, h: 10 }
+        ]);
+    });
+
+    it("reads the crop of an image as shares of the picture", () => {
+        expect(parseImageCrop([ 0.1, 0.2, 0.5, 0.4 ])).toEqual({ x: 0.1, y: 0.2, width: 0.5, height: 0.4 });
+        // The whole picture, or one that cannot be read, is no crop.
+        expect(parseImageCrop([ 0, 0, 1, 1 ])).toBeUndefined();
+        expect(parseImageCrop([ 0, 0, 0.999999, 1 ])).toBeUndefined();
+        expect(parseImageCrop([ 0.1, 0.2, 0.5 ])).toBeUndefined();
+        expect(parseImageCrop([ 0.1, 0.2, 0, 0.5 ])).toBeUndefined();
+        expect(parseImageCrop([ "0", 0, 1, 1 ])).toBeUndefined();
+        expect(parseImageCrop(undefined)).toBeUndefined();
+        // A crop that reaches past the picture is cut at its edges.
+        expect(parseImageCrop([ -0.5, 0.5, 2, 2 ])).toEqual({ x: 0, y: 0.5, width: 1, height: 0.5 });
+    });
+
+    it("keeps a note light in a dark theme when asked, after its paper", () => {
+        const content = serializeImportedHandwriting({ paper: "blank", lightPaper: true, strokes: [] });
+        expect(content.startsWith(`{"version":${HANDWRITING_BASE_VERSION},"paper":"blank","lightPaper":true,"layout":"infinite",`)).toBe(true);
+        expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", lightPaper: false, strokes: [] }))).not.toHaveProperty("lightPaper");
     });
 
     it("lays the note out in pages of the sizes given", () => {
@@ -33,7 +79,7 @@ describe("serializeImportedHandwriting", () => {
             paper: "ruled", strokes: [], sheets: [ { width: 1122.51, height: 793.7 }, { width: 794, height: 1123 } ]
         });
         expect(JSON.parse(content)).toEqual({
-            version: HANDWRITING_FORMAT_VERSION, paper: "ruled", layout: "pages",
+            version: HANDWRITING_BASE_VERSION, paper: "ruled", layout: "pages",
             sheets: [ [ 1122.5, 793.7 ], [ 794, 1123 ] ], objects: []
         });
 
@@ -47,7 +93,7 @@ describe("serializeImportedHandwriting", () => {
             ]
         });
         expect(JSON.parse(annotated)).toEqual({
-            version: HANDWRITING_FORMAT_VERSION, paper: "blank", layout: "pages", pdfs: [ slides ],
+            version: HANDWRITING_BASE_VERSION, paper: "blank", layout: "pages", pdfs: [ slides ],
             sheets: [ [ 1056, 816, 0, 1 ], [ 794, 1123 ], [ 1056, 816, 0, 0 ] ], objects: []
         });
     });
@@ -131,9 +177,33 @@ describe("text boxes", () => {
         expect(getTextBoxWidth(0)).toBe(MIN_TEXT_BOX_WIDTH);
     });
 
+    it("sets the corner of a turned text box the padding before its text, along its sides", () => {
+        expect(getTextBoxCorner(100, 50, 0)).toEqual({ x: 100 - TEXT_BOX_PADDING.x, y: 50 - TEXT_BOX_PADDING.y });
+        const turned = getTextBoxCorner(100, 50, 90);
+        expect(turned.x).toBeCloseTo(100 + TEXT_BOX_PADDING.y);
+        expect(turned.y).toBeCloseTo(50 - TEXT_BOX_PADDING.x);
+    });
+
     it("colors the HTML of a text box so that it adapts to the theme", () => {
         expect(colorSpan("#123456", "<b>a</b>"))
             .toBe(`<span style="color:#123456;--tn-color:#123456;"><b>a</b></span>`);
+    });
+});
+
+describe("readImportedTransform", () => {
+    it("reads the turn and the stretches of a matrix, the stretch across smaller under shear", () => {
+        const turned = readImportedTransform(0, 2, -2, 0);
+        expect(turned.rotation).toBeCloseTo(90);
+        expect(turned).toMatchObject({ scaleX: 2, scaleY: 2, scaleAcross: 2 });
+
+        // Sheared: the second column leans, so the height across the first axis is less than its length.
+        const sheared = readImportedTransform(1, 0, 1, 1);
+        expect(sheared).toMatchObject({ rotation: 0, scaleX: 1, scaleAcross: 1 });
+        expect(sheared.scaleY).toBeCloseTo(Math.SQRT2);
+
+        // A turn too small to show, and a first axis of no length, read as none.
+        expect(readImportedTransform(1, 0.00001, 0, 1).rotation).toBe(0);
+        expect(readImportedTransform(0, 0, 0, 1)).toMatchObject({ rotation: 0, scaleX: 0, scaleAcross: 0 });
     });
 });
 

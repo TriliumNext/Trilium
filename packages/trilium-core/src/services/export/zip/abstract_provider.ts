@@ -5,7 +5,7 @@ import type BBranch from "../../../becca/entities/bbranch.js";
 import type BNote from "../../../becca/entities/bnote.js";
 import { ExportFormat, NoteMeta, NoteMetaFile } from "../../../meta.js";
 import type { ZipArchive } from "../../zip_provider.js";
-import { mapCodeMimeToExtension } from "../single.js";
+import { mapCodeMimeToExtension } from "../../utils/index.js";
 
 type RewriteLinksFn = (content: string, noteMeta: NoteMeta) => string;
 

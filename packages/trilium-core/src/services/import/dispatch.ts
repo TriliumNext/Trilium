@@ -10,6 +10,7 @@ import keepImportService from "./keep/importer.js";
 import notionImportService from "./notion/importer.js";
 import obsidianImportService from "./obsidian/importer.js";
 import opmlImportService from "./opml.js";
+import samsungNotesImportService from "./samsung_notes/importer.js";
 import singleImportService from "./single.js";
 import zipImportService from "./zip.js";
 
@@ -81,6 +82,9 @@ async function routeToImporter(taskContext: TaskContext<"importNotes">, file: Fi
         // An Obsidian vault is exported as a plain `.zip` of Markdown files, indistinguishable from a
         // Trilium export by extension alone; the Obsidian import dialog tags the upload to route it here.
         return await obsidianImportService.importObsidian(taskContext, zipSource, parentNote, file.originalname);
+    } else if (extension === ".sdocx" && options.explodeArchives && (file.path || typeof file.buffer !== "string")) {
+        // A Samsung Notes file is a zip of one note, recognized by its own extension.
+        return await samsungNotesImportService.importSdocx(taskContext, zipSource, parentNote, file.originalname);
     } else if (extension === ".zip" && options.explodeArchives && (file.path || typeof file.buffer !== "string")) {
         if (format === "auto") {
             // "auto" is what the note tree's drop handler sends, naming no importer. A `.zip` chosen in the

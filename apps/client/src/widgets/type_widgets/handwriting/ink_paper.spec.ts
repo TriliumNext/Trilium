@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PageLayout } from "./ink_document";
-import { drawPaper, type PaperScene } from "./ink_paper";
+import { createPaperLines, drawPaper, type PaperScene } from "./ink_paper";
 
 describe("ink paper", () => {
     it("lays the paper out on a page", () => {
@@ -131,6 +131,89 @@ describe("ink paper", () => {
             drawPaper(ctx, 0, 0, 400, 400, infinite(paper, 0.01));
             expect(ctx.globalAlpha, paper).toBe(1);
         }
+    });
+
+    it("draws the paper of a canvas without bounds as SVG lines and dots, as the surface draws it at 100%", () => {
+        // The world area of the picture, around the origin.
+        const area = { minX: -10, minY: -40, maxX: 70, maxY: 70 };
+        const paperPath = (paper: PaperScene["paper"]) => createPaperLines(paper, area)?.querySelector("path");
+        const segments = (paper: PaperScene["paper"]) => paperPath(paper)?.getAttribute("d")?.match(/M[^M]+/g);
+        const at = (columns: number) => Math.round(columns * 16 * Math.sqrt(3) * 100) / 100;
+
+        // Rules through every multiple of 32 across the whole picture, a world unit thick in pale blue.
+        const ruled = paperPath("ruled");
+        expect([ "fill", "stroke", "stroke-width", "opacity" ].map((name) => ruled?.getAttribute(name)))
+            .toEqual([ "none", "rgb(0, 130, 255)", "1", "0.2" ]);
+        expect(segments("ruled")).toEqual([ "M-10 -32H70", "M-10 0H70", "M-10 32H70", "M-10 64H70" ]);
+        expect(segments("grid")).toEqual([
+            "M-10 -32H70", "M-10 0H70", "M-10 32H70", "M-10 64H70", "M0 -40V70", "M32 -40V70", "M64 -40V70"
+        ]);
+
+        // Columns of the isometric grid a column apart, and diagonals at 30° each way through the
+        // multiples of 32 on the vertical through the origin, which the edges of the picture cut.
+        const isometric = segments("isometric_grid") ?? [];
+        expect(isometric.slice(0, 3)).toEqual([ "M0 -40V70", `M${at(1)} -40V70`, `M${at(2)} -40V70` ]);
+        expect(isometric).toContain("M-10 -5.77L70 40.41");
+        expect(isometric).toContain("M-10 5.77L70 -40.41");
+
+        // Dots 2 across where the lines of the grid cross, and on the corners of the triangles.
+        const dot = (x: number, y: number) => `M${x - 1} ${y}a1 1 0 1 0 2 0a1 1 0 1 0 -2 0`;
+        expect(paperPath("dots")?.getAttribute("opacity")).toBe("0.3");
+        expect(segments("dots")?.length).toBe(12);
+        expect(segments("dots")?.slice(0, 4)).toEqual([ dot(0, -32), dot(0, 0), dot(0, 32), dot(0, 64) ]);
+        expect(segments("isometric_dots")).toEqual(expect.arrayContaining([
+            dot(0, 0), dot(at(2), 32), dot(at(1), 16), dot(at(1), -16)
+        ]));
+
+        expect(createPaperLines("blank", area)).toBeUndefined();
+    });
+
+    it("leaves the dots off an area too large to hold them, and keeps the lines", () => {
+        // 32000 units square is about 1M dots, the most drawn.
+        const square = (side: number) => ({ minX: 0, minY: 0, maxX: side, maxY: side });
+        expect(createPaperLines("dots", square(31000))?.querySelector("path")).not.toBeNull();
+        expect(createPaperLines("isometric_dots", square(20000))?.querySelector("path")).not.toBeNull();
+
+        for (const paper of [ "dots", "isometric_dots" ] as const) {
+            expect(createPaperLines(paper, square(100000))).toBeUndefined();
+        }
+        // Lines are not capped.
+        expect(createPaperLines("grid", square(100000))?.querySelector("path")).not.toBeNull();
+    });
+
+    it("draws the paper of a sheet from its corner, off its edges, as drawPaper() draws a page", () => {
+        const sheet = { x: 100, y: 1000, width: 200, height: 300 };
+        const area = { minX: 100, minY: 1000, maxX: 300, maxY: 1300 };
+        const segments = (paper: PaperScene["paper"]) => createPaperLines(paper, area, sheet)
+            ?.querySelector("path")?.getAttribute("d")?.match(/M[^M]+/g) ?? [];
+
+        // Rules 32 apart below a header of 80 pt and above a footer of 60 pt, across the sheet.
+        expect(segments("ruled")).toEqual([
+            "M100 1106.67H300", "M100 1138.67H300", "M100 1170.67H300", "M100 1202.67H300"
+        ]);
+
+        // Squares of 32 from the corner of the sheet, without a line along its edges.
+        const grid = segments("grid");
+        expect(grid.filter((segment) => segment.includes("H"))).toEqual(
+            [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ].map((row) => `M100 ${1000 + row * 32}H300`));
+        expect(grid.filter((segment) => segment.includes("V"))).toEqual(
+            [ 1, 2, 3, 4, 5, 6 ].map((column) => `M${100 + column * 32} 1000V1300`));
+
+        // Dots where those lines cross, none on an edge.
+        const centers = (paper: PaperScene["paper"]) => segments(paper).map((segment) => {
+            const [ x, y ] = segment.slice(1).split(/[ a]/).map(Number);
+            return [ x + 1, y ];
+        });
+        const dots = centers("dots");
+        expect(dots).toHaveLength(54);
+        expect(dots[0]).toEqual([ 132, 1032 ]);
+        for (const [ x, y ] of [ ...dots, ...centers("isometric_dots") ]) {
+            expect(x > 100 && x < 300 && y > 1000 && y < 1300).toBe(true);
+        }
+        expect(centers("isometric_dots")).toContainEqual([ 127.71, 1016 ]);
+
+        // The diagonals of the isometric grid pass through the corner of the sheet.
+        expect(segments("isometric_grid")).toContain(`M100 1000L300 ${Math.round((1000 + 200 / Math.sqrt(3)) * 100) / 100}`);
     });
 });
 

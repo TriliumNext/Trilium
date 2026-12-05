@@ -1,6 +1,8 @@
 import { isFontMimeType } from "@triliumnext/commons/src/lib/font_mimes.js";
 import { blobIdFromDigest } from "@triliumnext/commons/src/lib/utils.js";
-import { CANVAS_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
+import {
+    CANVAS_ATTACHMENT_MIME, getNoteFileExtension as getKnownNoteFileExtension
+} from "@triliumnext/commons/src/lib/notes.js";
 
 import { getCrypto } from "../encryption/crypto";
 import { getPlatform } from "../platform";
@@ -242,8 +244,10 @@ export function formatDownloadTitle(fileName: string, type: string | null, mime:
     const fileNameBase = !fileName ? "untitled" : sanitizeFileName(fileName);
 
     const getExtension = () => {
-        if (type === "text") return ".html";
-        if (type === "relationMap" || type === "canvas" || type === "search") return ".json";
+        const ext = extname(fileName).toLowerCase().replace(".", "");
+
+        const noteTypeExtension = getNoteFileExtension(type, mime);
+        if (noteTypeExtension) return ext === noteTypeExtension ? "" : `.${noteTypeExtension}`;
         if (!mime) return "";
 
         const mimeLc = mime.toLowerCase();
@@ -253,7 +257,6 @@ export function formatDownloadTitle(fileName: string, type: string | null, mime:
         if (mimeLc === "application/octet-stream") return "";
 
         // if fileName has an extension matching the mime already - reuse it
-        const ext = extname(fileName).toLowerCase().replace(".", "");
         if (ext && extToMime[ext] === mimeLc) return "";
 
         // as last resort try to get extension from mimeType
@@ -262,6 +265,34 @@ export function formatDownloadTitle(fileName: string, type: string | null, mime:
     };
 
     return `${fileNameBase}${getExtension()}`;
+}
+
+/**
+ * The extension, without the dot, of a file holding the content of a note of the given type, as
+ * both the download and the single-note export name it: the one `@triliumnext/commons` knows,
+ * or for a code note the one `mime-types` gives its MIME type; `null` for a type whose file is
+ * named by its MIME type alone, such as a file or an image note.
+ */
+export function getNoteFileExtension(type: string | null, mime: string): string | null {
+    const known = getKnownNoteFileExtension(type, mime);
+    if (known) return known;
+
+    return type === "code" ? (mimeToExt[mime]?.[0] ?? null) : null;
+}
+
+/**
+ * Extension fallback for MIME types the `mime-types` package doesn't recognize —
+ * mostly Trilium's `text/x-` custom MIMEs.
+ */
+export function mapCodeMimeToExtension(mime: string): string | null {
+    switch (mime) {
+        case "text/x-markdown":
+        case "text/markdown":
+        case "text/x-gfm":
+            return "md";
+        default:
+            return null;
+    }
 }
 
 export function toMap<T extends Record<string, any>>(list: T[], key: keyof T) {
@@ -385,6 +416,10 @@ export function removeFileExtension(filePath: string, mime?: string) {
         case ".csv":
         case ".gpx":
         case ".triliumsheet":
+        case ".triliummind":
+        case ".triliumrelmap":
+        case ".triliumink":
+        case ".triliumchat":
             return filePath.substring(0, filePath.length - extension.length);
         default:
             return filePath;

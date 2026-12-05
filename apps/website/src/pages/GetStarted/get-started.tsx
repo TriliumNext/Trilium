@@ -54,7 +54,13 @@ export default function DownloadPage() {
                 </div>
             </Section>
 
-            <Section title={t("get-started.server_title")}>
+            <Section title={t("get-started.mobile_title")} className="download-mobile">
+                {Object.entries(downloadMatrix.mobile).map(entry => (
+                    <DownloadCard app="mobile" arch={currentArch} entry={entry} />
+                ))}
+            </Section>
+
+            <Section title={t("get-started.server_title")} className="download-server-section">
                 <div className="grid-2-cols download-server">
                     {Object.entries(downloadMatrix.server).map(entry => (
                         <DownloadCard app="server" arch={currentArch} entry={entry} />

@@ -32,8 +32,8 @@ describe("Mermaid source embed", () => {
         const container = document.createElement("div");
 
         mocks.renderMermaidSvg.mockResolvedValueOnce("<svg class=\"diagram\"></svg>");
-        await mermaid?.renderPreview("graph TD", container);
-        expect(mocks.renderMermaidSvg).toHaveBeenCalledWith("graph TD");
+        await mermaid?.renderPreview("graph TD", container, { mermaidTheme: "dark" });
+        expect(mocks.renderMermaidSvg).toHaveBeenCalledWith("graph TD", "dark");
         expect(container.querySelector("svg.diagram")).not.toBeNull();
 
         mocks.renderMermaidSvg.mockRejectedValueOnce(new Error("parse error"));

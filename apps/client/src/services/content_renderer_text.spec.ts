@@ -1097,6 +1097,41 @@ describe("applyInlineMermaid", () => {
         expect(visible.getAttribute("data-processed")).toBe("true");
     });
 
+    it("renders in the theme given to it, else in the --mermaid-theme of the container", async () => {
+        await applyInlineMermaid(makeContainer([ "graph GIVEN" ]), "dark");
+        expect(mermaidInitialize)
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
+
+        const container = makeContainer([ "graph INHERITED" ]);
+        container.style.setProperty("--mermaid-theme", "forest");
+        document.body.append(container);
+        await applyInlineMermaid(container);
+        container.remove();
+        expect(mermaidInitialize)
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "forest" }));
+    });
+
+    it("draws the diagrams of text, and of the notes it embeds, in the theme of the options", async () => {
+        buildNote({
+            id: "embeddedDiagram",
+            title: "Embedded",
+            content: `<pre><code class="language-mermaid">graph EMBEDDED</code></pre>`
+        });
+        const note = buildNote({
+            title: "Host",
+            content: `<pre><code class="language-mermaid">graph HOST</code></pre>`
+                + `<section class="include-note" data-note-id="embeddedDiagram"></section>`
+        });
+        mermaidInitialize.mockClear();
+
+        await content_renderer.getRenderedContent(note, { mermaidTheme: "dark" });
+
+        expect(mermaidInitialize).toHaveBeenCalledTimes(2);
+        for (const [ config ] of mermaidInitialize.mock.calls) {
+            expect(config).toMatchObject({ theme: "dark" });
+        }
+    });
+
     it("paints cached SVG without re-rendering mermaid on a second pass", async () => {
         const container = makeContainer(["graph CACHE"]);
         let renderCount = 0;

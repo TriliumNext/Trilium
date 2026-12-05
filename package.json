@@ -67,7 +67,7 @@
   "devDependencies": {
     "@fast-csv/parse": "5.0.8",
     "@stylistic/eslint-plugin": "6.0.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@triliumnext/server": "workspace:*",
     "@types/express": "5.0.6",
     "@types/node": "24.19.4",
@@ -78,7 +78,7 @@
     "cross-env": "10.1.0",
     "dpdm": "4.3.0",
     "esbuild": "0.28.2",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "eslint-config-preact": "2.0.0",
     "eslint-plugin-playwright": "2.12.2",
     "eslint-plugin-simple-import-sort": "14.0.0",
@@ -86,7 +86,7 @@
     "http-server": "14.1.1",
     "jiti": "2.7.0",
     "js-yaml": "5.5.0",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "tslib": "2.9.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
@@ -108,5 +108,5 @@
     "url": "https://github.com/TriliumNext/Trilium/issues"
   },
   "homepage": "https://triliumnotes.org",
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.26.0"
 }

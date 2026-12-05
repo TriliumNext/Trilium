@@ -4228,22 +4228,6 @@
                                             "dataFileName": "Markdown_markdown-file-import.gif"
                                         },
                                         {
-                                            "attachmentId": "lHeoBedkdNGi",
-                                            "title": "markdown-export-subtree.gif",
-                                            "role": "image",
-                                            "mime": "image/gif",
-                                            "position": 10,
-                                            "dataFileName": "Markdown_markdown-export-subtree.gif"
-                                        },
-                                        {
-                                            "attachmentId": "p8I5seD7NUiV",
-                                            "title": "markdown-export-note.gif",
-                                            "role": "image",
-                                            "mime": "image/gif",
-                                            "position": 10,
-                                            "dataFileName": "Markdown_markdown-export-note.gif"
-                                        },
-                                        {
                                             "attachmentId": "tWIrcy00loZK",
                                             "title": "markdown-inline-import.gif",
                                             "role": "image",
@@ -4621,6 +4605,42 @@
                                             ],
                                             "format": "markdown",
                                             "dataFileName": "Obsidian.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "jQp07WiqIC8E",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "gh7bpGYxajRS",
+                                                "mHbBMPDPkVV5",
+                                                "ckZ2uNWQmVeX",
+                                                "jQp07WiqIC8E"
+                                            ],
+                                            "title": "Samsung Notes",
+                                            "notePosition": 70,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "samsung-notes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "tn-brand tn-brand-samsung-notes",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Samsung Notes.md",
                                             "attachments": []
                                         }
                                     ]

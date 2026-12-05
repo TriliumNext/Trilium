@@ -272,7 +272,7 @@ describe("NoteTreeWidget", () => {
         });
 
         /** Renders a real fancytree over `root → Parent → Child` and `root → Other`, with Child active. */
-        async function renderTreeWithActiveChild() {
+        async function renderTreeWithActiveChild(expandedRootChildren: Parameters<typeof buildNote>[0][] = []) {
             vi.spyOn(options, "is").mockImplementation((name) => name === "treeScrollFollowNavigation");
             vi.spyOn(server, "put").mockResolvedValue(undefined);
             vi.spyOn(appContext, "tabManager", "get")
@@ -283,7 +283,8 @@ describe("NoteTreeWidget", () => {
                 title: "root",
                 children: [
                     { id: "parent", title: "Parent", children: [{ id: "child", title: "Child" }] },
-                    { id: "other", title: "Other" }
+                    { id: "other", title: "Other" },
+                    ...expandedRootChildren
                 ]
             });
             froca.branches.none_root = new FBranch(froca, {
@@ -291,6 +292,10 @@ describe("NoteTreeWidget", () => {
             });
             const parentBranch = froca.getBranch("root_parent");
             if (parentBranch) parentBranch.isExpanded = true;
+            for (const { id } of expandedRootChildren) {
+                const branch = froca.getBranch(`root_${id}`);
+                if (branch) branch.isExpanded = true;
+            }
 
             const widget = await renderWidget();
             vi.mocked(widget.initFancyTree).mockRestore();
@@ -389,6 +394,28 @@ describe("NoteTreeWidget", () => {
             const otherNode = widget.getNodesByNoteId("other")[0];
             expect(otherNode.isExpanded()).toBe(true);
             expect(widget.getActiveNode()?.getParent()).toBe(otherNode);
+        });
+
+        it("loads no subtree on startup for an expanded note that shows no children (#12711)", async () => {
+            const { widget } = await renderTreeWithActiveChild([
+                { id: "leafExpanded", title: "Leaf" },
+                {
+                    id: "hiddenExpanded",
+                    title: "Hidden",
+                    "#subtreeHidden": "",
+                    children: [ { id: "hiddenChild", title: "Hidden child" } ]
+                }
+            ]);
+            const loadSubTree = vi.mocked(froca.loadSubTree);
+
+            const loadedNoteIds = loadSubTree.mock.calls.map(([ noteId ]) => noteId);
+            expect(loadedNoteIds).not.toContain("leafExpanded");
+            expect(loadedNoteIds).not.toContain("hiddenExpanded");
+
+            // The spotlight still opens the hidden parent to show the active note inside it.
+            const hiddenChild = await widget.getNodeFromPath("root/hiddenExpanded/hiddenChild", true);
+            expect(hiddenChild?.data.noteId).toBe("hiddenChild");
+            expect(widget.getNodesByNoteId("hiddenExpanded")[0].isExpanded()).toBe(true);
         });
     });
 });

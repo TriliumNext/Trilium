@@ -15,6 +15,7 @@ import {
     getNestedEmbedOptions, getNoteEmbedHref, isEmbedShownAsLink, normalizeEmbedBox,
     resolveContentEmbed
 } from "@triliumnext/commons/src/lib/content_embeds.js";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import {
     getMimeTypeFromCKEditorLanguage, MIME_TYPE_AUTO
 } from "@triliumnext/commons/src/lib/mime_type.js";
@@ -31,7 +32,7 @@ import { t } from "./i18n.js";
 import { applyNoteImageVersions, resolveContentImageUrls } from "./image_urls.js";
 import link from "./link.js";
 import { applyLinkEmbeds } from "./link_embed.js";
-import { getMermaidConfig, postprocessMermaidSvg } from "./mermaid.js";
+import { getMermaidConfig, getMermaidTheme, postprocessMermaidSvg } from "./mermaid.js";
 import { PLAIN_TEXT_MIME } from "./mime_types.js";
 import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import { getSourceEmbedTypeByLanguage } from "./source_embeds.js";
@@ -108,7 +109,7 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
         emptyUnknownEmbeds(container);
         // Runs before the embeds render, as each embed draws its own diagrams.
         rewriteMermaidDiagramsInContainer(container);
-        await applyInlineMermaid(container);
+        await applyInlineMermaid(container, options.mermaidTheme);
 
         if (options.noContentEmbeds) {
             $renderedContent.find(".include-note").remove();
@@ -117,7 +118,7 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
                 seenNoteIds,
                 embedsAsReferenceLinks: options.embedsAsReferenceLinks,
                 expandNestedEmbeds: options.expandNestedEmbeds
-            });
+            }, options.mermaidTheme);
         }
     }
 
@@ -240,7 +241,9 @@ export async function loadReferenceLink(referenceLink: HTMLElement, hostNoteId?:
  * with a reference link, as `resolveContentEmbed()` decides. The reference-link pass of
  * `postProcessRichContent()` then fills in each link's title, icon and color.
  */
-async function renderContentEmbeds(contentEl: HTMLElement, context: ContentEmbedContext) {
+async function renderContentEmbeds(
+    contentEl: HTMLElement, context: ContentEmbedContext, mermaidTheme: MermaidTheme | undefined
+) {
     const embeds = [ ...contentEl.querySelectorAll(".include-note") ].map((embedEl) => {
         normalizeEmbedBox(embedEl);
         return {
@@ -263,7 +266,7 @@ async function renderContentEmbeds(contentEl: HTMLElement, context: ContentEmbed
                 replaceWithReferenceLink(embedEl, getAttachmentEmbedHref(ownerId, attachmentId));
             } else {
                 const { $renderedContent } = await content_renderer.getRenderedContent(
-                    attachment, getEmbedCodeView(embedEl)
+                    attachment, { ...getEmbedCodeView(embedEl), mermaidTheme }
                 );
                 replaceEmbedContent(embedEl, $renderedContent.toArray());
             }
@@ -287,7 +290,8 @@ async function renderContentEmbeds(contentEl: HTMLElement, context: ContentEmbed
 
         const { $renderedContent } = await content_renderer.getRenderedContent(note, {
             ...getNestedEmbedOptions(context, embed.block),
-            hasCodeLineNumbers: getEmbedCodeView(embedEl).hasCodeLineNumbers
+            hasCodeLineNumbers: getEmbedCodeView(embedEl).hasCodeLineNumbers,
+            mermaidTheme
         });
         replaceEmbedContent(embedEl, $renderedContent.toArray());
     }
@@ -427,7 +431,13 @@ const mermaidLastRenderedByPosition = new WeakMap<HTMLElement, string[]>();
 /** Monotonic id for mermaid.render(), which requires a unique element id per call. */
 let mermaidRenderId = 0;
 
-export async function applyInlineMermaid(container: HTMLElement) {
+/**
+ * Draws the Mermaid diagrams in `container`, in `theme` or else in the `--mermaid-theme` that
+ * applies at `container`.
+ */
+export async function applyInlineMermaid(
+    container: HTMLElement, theme = getMermaidTheme(container)
+) {
     const nodes = Array.from(container.querySelectorAll<HTMLElement>("div.rendered-mermaid-diagram"));
     if (!nodes.length) {
         mermaidLastRenderedByPosition.delete(container);
@@ -478,7 +488,7 @@ export async function applyInlineMermaid(container: HTMLElement) {
     }
 
     const mermaid = (await import("mermaid")).default;
-    mermaid.initialize({ ...getMermaidConfig(), startOnLoad: false });
+    mermaid.initialize({ ...getMermaidConfig(theme), startOnLoad: false });
 
     // Render each diagram to an SVG string via mermaid.render() — the same API the
     // editable note and standalone Mermaid widget use. mermaid.render() builds its

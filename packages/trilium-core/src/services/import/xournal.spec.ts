@@ -20,6 +20,44 @@ function stroke(points: string, attributes = `tool="pen" color="#000000ff" width
     return `<stroke ${attributes}>${points}</stroke>`;
 }
 
+/** The start of a PNG of `width` by `height` pixels: its signature and its header chunk. */
+function png(width: number, height: number) {
+    return [ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, ...strToU8("IHDR"), ...uint32(width), ...uint32(height), 8, 6, 0, 0, 0 ];
+}
+
+/**
+ * The start of a JPEG of `width` by `height` pixels, with an EXIF `orientation`, in big-endian
+ * TIFF: under the tag of the orientation, or of another `tag`, and without its frame header for
+ * `hasFrame` false.
+ */
+function jpeg(width: number, height: number, orientation: number, { tag = 0x0112, hasFrame = true } = {}) {
+    const tiff = [ ...strToU8("MM"), 0, 42, ...uint32(8), 0, 1, ...uint16(tag), 0, 3, ...uint32(1), 0, orientation, 0, 0, ...uint32(0) ];
+    const exif = [ ...strToU8("Exif"), 0, 0, ...tiff ];
+    const frame = [ 8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3 ];
+    return [
+        0xff, 0xd8, 0xff, 0xe1, ...uint16(exif.length + 2), ...exif,
+        ...(hasFrame ? [ 0xff, 0xc0, ...uint16(frame.length + 2), ...frame ] : [])
+    ];
+}
+
+/** An EXIF segment of a JPEG holding the TIFF data `tiff`. */
+function exifSegment(tiff: number[]) {
+    const exif = [ ...strToU8("Exif"), 0, 0, ...tiff ];
+    return [ 0xff, 0xe1, ...uint16(exif.length + 2), ...exif ];
+}
+
+function uint16(value: number) {
+    return [ value >> 8, value & 0xff ];
+}
+
+function uint32(value: number) {
+    return [ value >>> 24, (value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff ];
+}
+
+function base64(bytes: number[]) {
+    return btoa(String.fromCharCode(...bytes));
+}
+
 function convert(file: Uint8Array) {
     const converted = convertXournal(file);
     if (!converted) throw new Error("The file was not converted.");
@@ -155,6 +193,47 @@ describe("convertXournal", () => {
         // The pictures are kept as they are.
         const png = [ ...atob(PNG) ].map((character) => character.charCodeAt(0));
         expect(converted.conversion.images.map((image) => [ ...image.data ])).toEqual([ png, png ]);
+    });
+
+    it("keeps the rotation of the pictures and the text that later versions of Xournal++ place with a matrix", () => {
+        // A quarter turn clockwise, scaled by 15, around (150, 75) on the page: "xx yx xy yy x0 y0".
+        const turn = `matrix="0 15 -15 0 150 75"`;
+        const converted = convert(xopp(`${PAGE}<layer>`
+            + `<image ${turn}>${base64(png(4, 2))}</image>`
+            // Stored 2 by 4 pixels, and shown 4 by 2 as its EXIF orientation turns it.
+            + `<image ${turn}>${base64(jpeg(2, 4, 6))}</image>`
+            + `<text font="Sans" size="12" matrix="0 2 -2 0 100 50" color="#000000ff">Up</text>`
+            + `<image matrix="0 15 -15">${base64(png(4, 2))}</image>`
+            + `<image ${turn}>${PNG}</image>`
+            // EXIF without an orientation leaves the picture as stored; a JPEG without its frame has no size.
+            + `<image ${turn}>${base64(jpeg(4, 2, 6, { tag: 0x0110 }))}</image>`
+            + `<image ${turn}>${base64(jpeg(4, 2, 1, { hasFrame: false }))}</image>`
+            // A frame header cut short, and EXIF data cut short at each of its parts, give no size.
+            + [ [ 0xff, 0xc0, 0, 8, 8, 0, 2 ], exifSegment([ ...strToU8("MM"), 0, 42 ]),
+                exifSegment([ ...strToU8("MM"), 0, 42, ...uint32(100) ]),
+                exifSegment([ ...strToU8("MM"), 0, 42, ...uint32(8), 0, 1, 0x01, 0x12 ]) ]
+                .map((segment) => `<image ${turn}>${base64([ 0xff, 0xd8, ...segment ])}</image>`).join("")
+            // A matrix that squashes a picture to no width or no height, or text to no size.
+            + `<image matrix="0 0 0 0 150 75">${base64(png(4, 2))}</image>`
+            + `<image matrix="15 0 0 0 150 75">${base64(png(4, 2))}</image>`
+            + `<text font="Sans" size="12" matrix="0 0 0 0 100 50">Gone</text>`
+            + `</layer></page>`));
+
+        // The picture of 4 by 2 pixels covers 60 by 30 points around (135, 105): 80 by 40 units
+        // around (177, 140) on a sheet 3 units left of the page.
+        const turned = { url: "api/attachments/a0/image/image.png", x: 137, y: 120, w: 80, h: 40, r: 90 };
+        expect(converted.placed).toEqual([
+            turned, { ...turned, url: "api/attachments/a1/image/image.png" }, { ...turned, url: "api/attachments/a2/image/image.png" }
+        ]);
+        // The text starts at (100, 50) points at twice its size, the corner of its box the padding
+        // before it along its turned sides.
+        const [ text ] = converted.texts;
+        expect(text).toMatchObject({ s: 32, r: 90 });
+        expect(text.x).toBeCloseTo(100 * 4 / 3 - 3 + 4, 1);
+        expect(text.y).toBeCloseTo(50 * 4 / 3 - 8, 1);
+        // A matrix that cannot be read, or a picture whose size cannot be read, is left out.
+        expect(converted.skipped).toEqual({ image: 9, text: 1 });
+        expect(converted.document.version).toBe(3);
     });
 
     it("fills in what a document leaves out", () => {

@@ -1,7 +1,7 @@
 import { MERMAID_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import type { ComponentType } from "preact";
 
-import type { ContentEditor } from "./content_renderer";
+import type { ContentEditor, RenderOptions } from "./content_renderer";
 
 /** What the component of a {@link SourceEmbedType} receives, wherever its source is stored. */
 export interface SourceEmbedProps {
@@ -30,7 +30,9 @@ export interface SourceEmbedType {
     /** Loads the component that shows and edits the source. */
     load(): Promise<ComponentType<SourceEmbedProps>>;
     /** Renders `source` into `container` as a static picture, outside an embed. */
-    renderPreview(source: string, container: HTMLElement): Promise<void>;
+    renderPreview(
+        source: string, container: HTMLElement, options?: Pick<RenderOptions, "mermaidTheme">
+    ): Promise<void>;
 }
 
 export const SOURCE_EMBED_TYPES: readonly SourceEmbedType[] = [
@@ -39,10 +41,10 @@ export const SOURCE_EMBED_TYPES: readonly SourceEmbedType[] = [
         mime: MERMAID_ATTACHMENT_MIME,
         contentType: "mermaidDiagram",
         load: async () => (await import("../widgets/type_widgets/mermaid/MermaidDiagram")).default,
-        async renderPreview(source, container) {
+        async renderPreview(source, container, options) {
             const { renderMermaidSvg } = await import("./mermaid");
             try {
-                container.innerHTML = await renderMermaidSvg(source);
+                container.innerHTML = await renderMermaidSvg(source, options?.mermaidTheme);
             } catch (e) {
                 container.textContent = (e as Error)?.message ?? String(e);
             }

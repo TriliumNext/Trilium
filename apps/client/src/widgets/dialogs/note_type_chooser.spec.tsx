@@ -33,8 +33,12 @@ const noteTypeItems = vi.hoisted(() => {
     ];
     let resolveItems: (value: typeof items) => void = () => {};
     let promise = Promise.resolve(items);
+    let loads = 0;
 
     return {
+        get loads() {
+            return loads;
+        },
         resetDeferred() {
             promise = new Promise((resolve) => {
                 resolveItems = resolve;
@@ -45,6 +49,7 @@ const noteTypeItems = vi.hoisted(() => {
             return promise;
         },
         get() {
+            loads++;
             return promise;
         }
     };
@@ -163,6 +168,15 @@ describe("NoteTypeChooserDialog", () => {
 
         await vi.waitFor(() => expect(menu()).not.toBeNull());
         expect(document.activeElement).toBe(input);
+    });
+
+    it("loads the templates again each time it opens, so a new one is listed", async () => {
+        await openChooser();
+        const loadsAfterFirstOpen = noteTypeItems.loads;
+
+        await openChooser();
+
+        expect(noteTypeItems.loads).toBe(loadsAfterFirstOpen + 1);
     });
 
     it("lists the note types as the menus do, and filters them, nested ones included", async () => {

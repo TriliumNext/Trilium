@@ -607,9 +607,9 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             // this is done to automatically lazy load all expanded notes after tree load
             loadChildren: (event, data) => {
                 data.node.visit((subNode) => {
-                    // Load all lazy/unloaded child nodes
-                    // (which will trigger `loadChildren` recursively)
-                    if (subNode.isUndefined() && subNode.isExpanded()) {
+                    // Load all lazy/unloaded expanded folders (which triggers `loadChildren` recursively).
+                    // A branch can stay expanded on a note that no longer shows children.
+                    if (subNode.isFolder() && subNode.isUndefined() && subNode.isExpanded()) {
                         subNode.load();
                     }
                 });

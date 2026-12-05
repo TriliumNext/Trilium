@@ -626,7 +626,7 @@ describe("#formatDownloadTitle", () => {
         ],
         [
             [ "", "canvas", "" ],
-            "untitled.json"
+            "untitled.excalidraw"
         ],
         [
             [ "", null, "" ],
@@ -636,12 +636,66 @@ describe("#formatDownloadTitle", () => {
 
         // json extension from type tests
         [
+            [ "drawing", "code", "application/vnd.triliumnotes.handwriting+json" ],
+            "drawing.triliumink"
+        ],
+        [
+            [ "drawing.triliumink", "code", "application/vnd.triliumnotes.handwriting+json" ],
+            "drawing.triliumink"
+        ],
+        [
             [ "test_file", "canvas", "" ],
-            "test_file.json"
+            "test_file.excalidraw"
+        ],
+        [
+            [ "test_file", "mindMap", "application/json" ],
+            "test_file.triliummind"
+        ],
+
+
+        // the extension of the note type's own format, as the single-note export names it
+        [
+            [ "sheet", "spreadsheet", "application/json" ],
+            "sheet.triliumsheet"
+        ],
+        [
+            [ "diagram", "mermaid", "text/vnd.mermaid" ],
+            "diagram.mermaid"
+        ],
+        [
+            [ "page.html", "text", "text/html" ],
+            "page.html"
+        ],
+
+
+        // the extension of a code note's language
+        [
+            [ "script", "code", "text/x-python" ],
+            "script.py"
+        ],
+        [
+            [ "script.py", "code", "text/x-python" ],
+            "script.py"
+        ],
+        [
+            [ "notes", "code", "text/x-markdown" ],
+            "notes.md"
+        ],
+        [
+            [ "query", "code", "text/x-sqlite;schema=trilium" ],
+            "query.sql"
+        ],
+        [
+            [ "snippet", "code", "text/x-unknown-language" ],
+            "snippet"
         ],
         [
             [ "test_file", "relationMap", "" ],
-            "test_file.json"
+            "test_file.triliumrelmap"
+        ],
+        [
+            [ "Planning", "llmChat", "application/json" ],
+            "Planning.triliumchat"
         ],
         [
             [ "test_file", "search", "" ],
