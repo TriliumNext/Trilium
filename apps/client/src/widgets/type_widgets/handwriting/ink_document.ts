@@ -1,7 +1,7 @@
-import type { SerializedStroke } from "@triliumnext/commons";
+import type { ImageCrop, SerializedStroke } from "@triliumnext/commons";
 import {
-    decodePoints, encodePoints, HANDWRITING_BASE_VERSION, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE, PAGE_GAP,
-    PAGE_HEIGHT, PAGE_WIDTH, ROTATED_OBJECT_VERSION
+    decodePoints, encodePoints, getSavedVersion, HANDWRITING_BASE_VERSION, HANDWRITING_FORMAT_VERSION, MAX_STROKE_SIZE,
+    normalizeImageCrop, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH, parseImageCrop, serializeImageCrop
 } from "@triliumnext/commons/src/lib/handwriting.js";
 import { getStroke, getStrokeOutlinePoints, type StrokePoint } from "perfect-freehand";
 
@@ -133,6 +133,8 @@ export interface InkImage extends InkObject {
      * -π and π. Left out for an upright image.
      */
     rotation?: number;
+    /** The part of the picture that the image shows, left out for the whole picture. */
+    crop?: ImageCrop;
     /** The bounds of the image as rotated. */
     bounds: Bounds;
 }
@@ -248,7 +250,7 @@ const DOCUMENT_FIELDS = new Set<string>([
     "version", "paper", "lightPaper", "layout", "view", "pdfs", "sheets", "objects"
 ] satisfies (keyof SerializedDocument)[]);
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
-const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r" ]);
+const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r", "c" ]);
 const TEXT_FIELDS = new Set([ "o", "id", "at", "x", "y", "w", "s", "r", "html" ]);
 const NOTE_FIELDS = new Set([ "o", "id", "at", "noteId", "x", "y", "w", "h", "r" ]);
 
@@ -278,17 +280,20 @@ export function createStroke(
 
 /**
  * Returns an image with its bounds, and with a new `id` unless `props` has one. Its rotation is
- * brought between -π and π, and left out when it is none.
+ * brought between -π and π, and left out when it is none, and its crop is cut at the edges of the
+ * picture, and left out when it shows the whole picture.
  */
 export function createImage(
-    props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height"> & Pick<InkImage, "rotation">
+    props: NewObject<InkImage, "url" | "x" | "y" | "width" | "height"> & Pick<InkImage, "rotation" | "crop">
 ): InkImage {
-    const { rotation: givenRotation, ...rest } = props;
+    const { rotation: givenRotation, crop: givenCrop, ...rest } = props;
     const rotation = normalizeRotation(givenRotation);
+    const crop = givenCrop && normalizeImageCrop(givenCrop);
     const { x, y, width, height } = props;
     return {
         ...rest,
         ...(rotation !== undefined && { rotation }),
+        ...(crop && { crop }),
         id: props.id ?? createObjectId(),
         bounds: getTurnedRectangleBounds(props, rotation, x + width / 2, y + height / 2)
     };
@@ -350,6 +355,17 @@ export function isPointInImage(image: InkImage, x: number, y: number) {
         && localY >= image.y && localY <= image.y + image.height;
 }
 
+/**
+ * Returns the rectangle that the whole picture of `image` covers, upright, in world units: the
+ * image itself when it is not cropped. The image turns it around its own middle.
+ */
+export function getUncroppedRect({ x, y, width, height, crop }: InkImage) {
+    if (!crop) return { x, y, width, height };
+    const wholeWidth = width / crop.width;
+    const wholeHeight = height / crop.height;
+    return { x: x - crop.x * wholeWidth, y: y - crop.y * wholeHeight, width: wholeWidth, height: wholeHeight };
+}
+
 /** Calls `draw`, which draws `image` upright on `ctx`, with `ctx` turned by the rotation of the image. */
 export function drawTurned(ctx: CanvasRenderingContext2D, image: InkImage, draw: () => void) {
     const { x, y, width, height, rotation } = image;
@@ -395,9 +411,11 @@ export function serializeInkDocument({
         objects.push({ order: stroke.order, json: serializeStroke(stroke) });
     }
     let hasRotation = false;
+    let hasCrop = false;
     for (const image of images) {
         objects.push({ order: image.order, json: serializeImage(image) });
         if (image.rotation) hasRotation = true;
+        if (image.crop) hasCrop = true;
     }
     for (const text of texts) {
         objects.push({ order: text.order, json: serializeTextBox(text) });
@@ -411,7 +429,7 @@ export function serializeInkDocument({
 
     const pdfs = getPdfUrls(sheets);
     const fields: Record<string, unknown> = {
-        version: hasRotation ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION,
+        version: getSavedVersion(hasRotation, hasCrop),
         paper,
         ...(lightPaper && { lightPaper }),
         layout,
@@ -453,12 +471,14 @@ export function serializeStroke(stroke: Stroke): string {
     return stroke.json;
 }
 
-function serializeImage({ id, at, url, x, y, width, height, rotation, extra }: InkImage) {
+function serializeImage({ id, at, url, x, y, width, height, rotation, crop, extra }: InkImage) {
     const degrees = toDegrees(rotation);
+    const savedCrop = serializeImageCrop(crop);
     return JSON.stringify({
         o: "image", id, ...(at !== undefined && { at }), url,
         x: round(x, 10), y: round(y, 10), w: round(width, 10), h: round(height, 10),
         ...(degrees && { r: degrees }),
+        ...(savedCrop && { c: savedCrop }),
         ...extra
     });
 }
@@ -655,13 +675,15 @@ function parseNoteBox({ noteId, x, y, w, h, r }: Record<string, unknown>) {
     return { noteId, x, y, width: w, height: h, ...(rotation !== undefined && { rotation }) };
 }
 
-function parseImage({ url, x, y, w, h, r }: Record<string, unknown>) {
+function parseImage({ url, x, y, w, h, r, c }: Record<string, unknown>) {
     if (typeof url !== "string" || !IMAGE_URL_PATTERN.test(url)) return undefined;
     if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h)) return undefined;
     if (w <= 0 || h <= 0) return undefined;
+    const crop = parseImageCrop(c);
     return {
         url, x, y, width: w, height: h,
-        ...(isFiniteNumber(r) && r !== 0 && { rotation: r * Math.PI / 180 })
+        ...(isFiniteNumber(r) && r !== 0 && { rotation: r * Math.PI / 180 }),
+        ...(crop && { crop })
     };
 }
 

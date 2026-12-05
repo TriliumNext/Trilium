@@ -96,7 +96,7 @@ export default class ImageLayer {
         drawTurned(ctx, image, () => {
             if (picture) {
                 ctx.imageSmoothingQuality = "high";
-                ctx.drawImage(picture, image.x, image.y, image.width, image.height);
+                drawPicture(ctx, picture, image);
             } else {
                 ctx.globalAlpha = PLACEHOLDER_ALPHA;
                 ctx.fillStyle = placeholderColor;
@@ -127,6 +127,28 @@ export default class ImageLayer {
     }
 }
 
+/** Draws the part of `picture` that `image` shows over the rectangle of `image`, upright. */
+export function drawPicture(ctx: CanvasRenderingContext2D, picture: Picture, image: InkImage) {
+    const { x, y, width, height, crop } = image;
+    if (!crop) {
+        ctx.drawImage(picture, x, y, width, height);
+        return;
+    }
+    const [ pictureWidth, pictureHeight ] = getPictureSize(picture);
+    ctx.drawImage(
+        picture,
+        crop.x * pictureWidth, crop.y * pictureHeight, crop.width * pictureWidth, crop.height * pictureHeight,
+        x, y, width, height
+    );
+}
+
+/** The size of `picture` in pixels, as its source holds it. */
+export function getPictureSize(picture: Picture) {
+    return "naturalWidth" in picture
+        ? [ picture.naturalWidth, picture.naturalHeight ]
+        : [ picture.width, picture.height ];
+}
+
 /**
  * Returns a copy of `picture`, a page of a PDF, as a dark theme shows it: with the same
  * `invert(93%) hue-rotate(180deg)` that turns the ink of the thumbnail light (`DARK_FILTER` in
@@ -135,8 +157,7 @@ export default class ImageLayer {
  * `picture` itself when its pixels cannot be read.
  */
 export function darkenPicture(picture: Picture): Picture {
-    const naturalWidth = "naturalWidth" in picture ? picture.naturalWidth : picture.width;
-    const naturalHeight = "naturalHeight" in picture ? picture.naturalHeight : picture.height;
+    const [ naturalWidth, naturalHeight ] = getPictureSize(picture);
     const scale = Math.min(1, MAX_DARK_PICTURE_SIZE / Math.max(naturalWidth, naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(naturalWidth * scale));

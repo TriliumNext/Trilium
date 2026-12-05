@@ -11,6 +11,8 @@ export interface BoxBarAction {
 
 interface BoxBarProps {
     actions: BoxBarAction[];
+    /** Whether the bar starts with the grip that moves the selection. */
+    grip?: boolean;
 }
 
 /**
@@ -20,7 +22,7 @@ interface BoxBarProps {
  * A button acts when the pointer that pressed it is lifted, and on `click` only from the keyboard:
  * iOS sends no `click` after the surface cancels a `touchstart`, as it does under the selection.
  */
-export default function BoxBar({ actions }: BoxBarProps) {
+export default function BoxBar({ actions, grip = true }: BoxBarProps) {
     const pressedRef = useRef<{ pointerId: number, button: HTMLButtonElement } | undefined>(undefined);
 
     return (
@@ -47,7 +49,7 @@ export default function BoxBar({ actions }: BoxBarProps) {
             }}
         >
             <OverlayControlGroup titlePosition="top">
-                <span className="handwriting-box-grip bx bx-move" aria-hidden="true" />
+                {grip && <span className="handwriting-box-grip bx bx-move" aria-hidden="true" />}
                 {actions.map(({ icon, title, run }) => (
                     <OverlayControlButton
                         key={icon}

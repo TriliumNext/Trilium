@@ -24,26 +24,19 @@ export interface InkSettings {
 const HUE_NAMES = [
     "red", "orange", "yellow", "light_green", "green", "aquamarine", "cyan", "light_blue", "blue", "purple", "pink"
 ];
-const HUES = DEFAULT_COLOR_PALETTE.map((color, index) => ({ color, name: HUE_NAMES[index] }));
 
-/** The colors and the three thicknesses each tool offers, the middle thickness its default. */
-const INK_PRESETS: Record<InkTool, { colors: { color: string, name: string }[], sizes: number[] }> = {
-    pen: {
-        colors: [ { color: AUTO_COLOR, name: "text" }, ...HUES ],
-        sizes: [ 1.5, 3, 6 ]
-    },
-    highlighter: {
-        colors: HUES,
-        sizes: [ 2, 4, 8 ]
-    }
+/** The three thicknesses each tool offers, the middle one its default. */
+const INK_SIZES: Record<InkTool, number[]> = {
+    pen: [ 1.5, 3, 6 ],
+    highlighter: [ 2, 4, 8 ]
 };
 const SIZE_NAMES = [ "fine", "medium", "bold" ];
 /** The color of `AUTO_COLOR` ink, which Handwriting.css also gives the surface. */
 const AUTO_INK_CSS_COLOR = "var(--handwriting-ink-color, var(--main-text-color))";
 
 export const DEFAULT_INK_SETTINGS: Record<InkTool, InkSettings> = {
-    pen: { color: AUTO_COLOR, size: INK_PRESETS.pen.sizes[1] },
-    highlighter: { color: DEFAULT_COLOR_PALETTE[HUE_NAMES.indexOf("yellow")], size: INK_PRESETS.highlighter.sizes[1] }
+    pen: { color: AUTO_COLOR, size: INK_SIZES.pen[1] },
+    highlighter: { color: DEFAULT_COLOR_PALETTE[HUE_NAMES.indexOf("yellow")], size: INK_SIZES.highlighter[1] }
 };
 export const MIN_SIZE = 1;
 export const MAX_SIZE = 12;
@@ -55,6 +48,8 @@ interface InkRailProps {
     color: string | undefined;
     size: number;
     customColor: string | undefined;
+    /** The colors both tools offer, from `useInkPalette()`. */
+    palette: string[];
     /** The hand that writes, whose side of the note the rail keeps away from. */
     hand: WritingHand;
     onChange(changes: Partial<InkSettings>): void;
@@ -65,11 +60,11 @@ interface InkRailProps {
  * steps and the value of the thickness, its three presets, then the colors. The custom color
  * swatch applies `customColor`, and opens the color picker when that color is in use or unset.
  */
-export function InkRail({ tool, color, size, customColor, hand, onChange }: InkRailProps) {
+export function InkRail({ tool, color, size, customColor, palette, hand, onChange }: InkRailProps) {
     const customInputRef = useRef<HTMLInputElement>(null);
-    const presets = INK_PRESETS[tool];
-    const isCustomColor = color !== undefined
-        && !presets.colors.some((preset) => preset.color === color);
+    const sizes = INK_SIZES[tool];
+    const colors = useMemo(() => [ ...(tool === "pen" ? [ AUTO_COLOR ] : []), ...palette ], [ tool, palette ]);
+    const isCustomColor = color !== undefined && !colors.includes(color);
     const swatchColor = isCustomColor ? color : customColor;
     const setSize = (newSize: number) => onChange({ size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, newSize)) });
 
@@ -86,7 +81,7 @@ export function InkRail({ tool, color, size, customColor, hand, onChange }: InkR
                 <OverlayControlButton
                     title={t("handwriting.reset_thickness")}
                     text={Number.isInteger(size) ? String(size) : size.toFixed(1)}
-                    onClick={() => setSize(presets.sizes[1])}
+                    onClick={() => setSize(sizes[1])}
                 />
                 <OverlayControlButton
                     title={t("handwriting.thinner")}
@@ -98,7 +93,7 @@ export function InkRail({ tool, color, size, customColor, hand, onChange }: InkR
             </OverlayControlGroup>
 
             <OverlayControlGroup vertical titlePosition={titlePositionFor(hand)}>
-                {presets.sizes.map((presetSize, index) => (
+                {sizes.map((presetSize, index) => (
                     <OverlayControlButton
                         key={presetSize}
                         aria-label={t(`handwriting.size_${SIZE_NAMES[index]}`)}
@@ -110,13 +105,13 @@ export function InkRail({ tool, color, size, customColor, hand, onChange }: InkR
             </OverlayControlGroup>
 
             <OverlayControlGroup vertical titlePosition={titlePositionFor(hand)}>
-                {presets.colors.map((preset) => (
+                {colors.map((preset) => (
                     <OverlayControlButton
-                        key={preset.color}
-                        aria-label={t(`handwriting.color_${preset.name}`)}
-                        text={<span className="handwriting-swatch" style={swatchStyle(preset.color)} />}
-                        active={color === preset.color}
-                        onClick={() => onChange({ color: preset.color })}
+                        key={preset}
+                        aria-label={getColorName(preset)}
+                        text={<span className="handwriting-swatch" style={swatchStyle(preset)} />}
+                        active={color === preset}
+                        onClick={() => onChange({ color: preset })}
                     />
                 ))}
                 <OverlayControlButton
@@ -142,6 +137,13 @@ export function InkRail({ tool, color, size, customColor, hand, onChange }: InkR
             />
         </Rail>
     );
+}
+
+/** The name of a color of the rail: the text color and the colors of notes have one, any other shows its value. */
+function getColorName(color: string) {
+    if (color === AUTO_COLOR) return t("handwriting.color_text");
+    const hue = DEFAULT_COLOR_PALETTE.indexOf(color);
+    return hue >= 0 ? t(`handwriting.color_${HUE_NAMES[hue]}`) : color;
 }
 
 /** The tooltips of a rail open toward the middle of the note: a left hand puts the rail on the right edge. */

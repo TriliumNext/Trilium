@@ -15,23 +15,23 @@ Right click an existing note in the <a class="reference-link" href="../Basic%20
 *   To write, select the <span class="tn-icon bx bx-pen"></span> _Pen_ and draw on the page. A pen that senses pressure draws a thicker line the harder it is pressed. With a mouse or a finger, the thickness follows the speed of the stroke.
 *   To highlight, select the <span class="tn-icon bx bx-highlight"></span> _Highlighter_, which draws a wide, see-through line of even thickness.
 *   To erase, select the <span class="tn-icon bx bx-eraser"></span> _Eraser_ and drag across the ink. By default, the eraser removes every stroke it touches as a whole. While the eraser is selected, a rail on the side of the note offers the two ways to erase: to erase only the ink under the eraser, select <span class="tn-icon bx bx-cut"></span> _Erase parts of strokes_, and to go back, <span class="tn-icon bx bx-eraser"></span> _Erase whole strokes_. A stroke cut that way becomes separate strokes on either side, which keep the thickness they had. The setting applies to the device it is changed on. The eraser end of a pen (on pens that have one) erases whichever tool is selected, in the same way, and so does holding the button on the barrel of the pen.
-*   To undo or redo, press the <span class="tn-icon bx bx-undo"></span> and <span class="tn-icon bx bx-redo"></span> buttons in the bottom-left corner. On a touch screen, a short tap with two fingers also undoes. If a hand resting on the screen sets it off by accident, turn off _Two-finger tap to undo_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar. Like _Finger drawing_, the option only appears on devices with a touch screen and applies to that device alone.
+*   To undo or redo, press the <span class="tn-icon bx bx-undo"></span> and <span class="tn-icon bx bx-redo"></span> buttons in the bottom-left corner. On a touch screen, a short tap with two fingers also undoes. If a hand resting on the screen sets it off by accident, turn off _Two-finger tap to undo_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_. The setting applies to that device alone.
 
 ### Color and thickness
 
 While the pen or the highlighter is selected, a rail on the side of the note away from the writing hand (see _Writing with the left hand_ below) sets its color and thickness. Each of the two tools keeps its own, and the device remembers them for every handwriting note.
 
 *   To change the thickness, select one of the three presets (_Fine_, _Medium_ or _Bold_), or adjust it in small steps with the <span class="tn-icon bx bx-plus"></span> and <span class="tn-icon bx bx-minus"></span> buttons. The button between them shows the current thickness and resets it when pressed.
-*   To change the color, select one of the swatches, the same colors that a note can be given (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Note Icons &amp; Colors</a>), or the last one (_Custom color..._) to pick any other. The last swatch keeps the color picked there, so selecting it later uses that color again; to pick a different one, select the swatch while its color is in use. The highlighter starts out yellow.
+*   To change the color, select one of the swatches, by default the same colors that a note can be given (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Note Icons &amp; Colors</a>), or the last one (_Custom color..._) to pick any other. The last swatch keeps the color picked there, so selecting it later uses that color again; to pick a different one, select the swatch while its color is in use. The highlighter starts out yellow.
+*   To change the swatches, edit the colors under _Colors_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_: remove a color with the button on it, or pick one and press <span class="tn-icon bx bx-plus"></span> to add it at the end. The pen and the highlighter share these colors, and the pen keeps the _Text color_ first. _Reset to default colors_ brings back the colors of notes; with every color removed, the rail of the pen shows only the _Text color_ and the custom color, and that of the highlighter only the custom color. The colors apply to every device.
 *   The first color of the pen, _Text color_, follows the theme: such ink is dark on a light theme and light on a dark one, so it stays readable when the theme changes.
 *   Any other color that would be hard to see is shown lighter in a dark theme (a dark blue becomes a light blue, keeping its hue), and darker in a light theme if it is nearly white. The note keeps the color as it was chosen.
 
 ### Pressure sensitivity
 
-How much pressing harder thickens the pen's line is set in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar, under _Pressure sensitivity_. The sensitivity goes from 0, where every line keeps the same thickness however hard the pen is pressed, to 100, where a light touch draws a hairline and a firm one a line several times as thick. With a mouse or a finger, the setting changes how much the speed of the stroke changes the thickness instead.
+How much pressing harder thickens the pen's line is set in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar, under _Pressure sensitivity_, or in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_. The sensitivity goes from 0, where every line keeps the same thickness however hard the pen is pressed, to 100, where a light touch draws a hairline and a firm one a line several times as thick. With a mouse or a finger, the setting changes how much the speed of the stroke changes the thickness instead.
 
-*   To pick a sensitivity, select one of the presets: _Off_ (0), _Low_ (30), _Normal_ (60, the default), _High_ (80) or _Maximum_ (100).
-*   To use a value between them, type it into the box of the _Custom_ row and press <kbd>Enter</kbd>, or step it by 5 with <kbd>Up</kbd> and <kbd>Down</kbd>.
+*   To change it, drag the slider, which steps by 5; the sample stroke above it shows the thickness from a light to a firm press as it moves. With the keyboard, <kbd>Left</kbd> and <kbd>Right</kbd> step it. The default is 60.
 *   The setting applies to the device it is changed on, like _Finger drawing_, as how a pen responds depends on the pen.
 *   Each stroke keeps the sensitivity it was drawn with, so changing it only affects new strokes and never reshapes the ink already on the page.
 *   The highlighter is not affected: it always draws a line of even thickness.
@@ -54,11 +54,11 @@ A note opens at the place and zoom at which it was last left.
 
 ### Drawing with a finger
 
-To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_. One finger then draws, and two fingers scroll and zoom. The option only appears on devices with a touch screen and applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
+To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_, or turn it on in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_. One finger then draws, and two fingers scroll and zoom. In the menu, the option only appears on devices with a touch screen. It applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
 
 ### Writing with the left hand
 
-The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on <span class="tn-icon bx bxs-hand-left"></span> _Left-handed_: the rails then move to the right side, so the hand does not cover them, and their tooltips open toward the middle of the note. The setting applies to every device.
+The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, turn on _Left-handed_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_ (<span class="tn-icon bx bx-cog"></span> _Handwriting settings_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar opens that page): the rails then move to the right side, so the hand does not cover them, and their tooltips open toward the middle of the note. The setting applies to every device.
 
 ## Shapes
 
@@ -111,10 +111,11 @@ A picture, such as a photo of an exercise or a screenshot of a slide, can be pla
 *   Text on the clipboard pastes into a text box in the middle of the view.
 *   A new image appears in the middle of the view, at its own size or smaller: on pages it fits inside the page, and on an infinite canvas inside the view. It is selected, and the _Select_ tool is picked, ready for the image to be moved into place.
 *   An image is moved, resized, rotated, duplicated and deleted with the <span class="tn-icon bx bx-pointer"></span> _Select_ tool, alone or together with ink (see _Selecting_ above). Resizing keeps its proportions.
+*   To crop an image, select it alone and press <span class="tn-icon bx bx-crop"></span> _Crop_ in the bar above it, or press the image twice in a row with the _Select_ tool. The whole picture shows faded around the part that is kept. Drag a handle on a side or a corner to move that side, and drag inside the crop to slide the picture under it. To keep the crop, press <span class="tn-icon bx bx-check"></span> _Done_, press <kbd>Enter</kbd> or press outside the image; <kbd>Esc</kbd> or undoing leaves the image as it was. Cropping is undone in one step. The cut-off part is only hidden: crop the image again and press <span class="tn-icon bx bx-reset"></span> _Show whole image_ to bring it back. A rotated image is cropped along its own sides.
 *   Adding an image is undone and redone like ink.
 *   The pen, the highlighter and the eraser leave images as they are, so ink on an image can be erased without removing the image.
 
-Images keep their own colors in a dark theme, as in a <a class="reference-link" href="Canvas.md">Canvas</a> note. Ink in the _Text color_, like any dark ink, is shown light in a dark theme, so it is harder to read over a white image (such as a scanned worksheet); a bright color such as red reads well in both themes, and _Always light_ under _Paper_ (see _Configuration_ below) shows the whole note in light colors.
+Images keep their own colors in a dark theme, as in a <a class="reference-link" href="Canvas.md">Canvas</a> note. Ink in the _Text color_, like any dark ink, is shown light in a dark theme, so it is harder to read over a white image (such as a scanned worksheet); a bright color such as red reads well in both themes, and _Always light_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar (see _Configuration_ below) shows the whole note in light colors.
 
 Each image is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note, and is compressed as the images of <a class="reference-link" href="Text.md">Text</a> notes are. The attachment of a deleted image is kept for a while, in case the deletion is undone, and then erased.
 
@@ -151,7 +152,7 @@ A PDF, such as the slides of a lecture, can be the paper of a handwriting note, 
 *   The note switches to the _Pages_ layout and shows a sheet for every page of the PDF. Once the last one has ink, A4 sheets follow.
 *   The pages of a new PDF are added after the last sheet in use: after the pages of the PDFs already in the note, and after any sheet that has ink or an image. Nothing above them moves, and the view goes to the first new page.
 *   To take a PDF away, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and select it by its file name under _Remove PDF_. Its sheets stay, empty, at their sizes, with the ink and the images on them, the other PDFs stay on theirs, and the note keeps its layout.
-*   In a dark theme, the pages are shown with their colors inverted: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. To keep the pages as they are, select _Always light_ under _Paper_ (see _Configuration_ below).
+*   In a dark theme, the pages are shown with their colors inverted: a white sheet with dark print becomes a dark sheet with light print, so ink in the _Text color_ stays readable over it. To keep the pages as they are, select _Always light_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar (see _Configuration_ below).
 
 The PDF is saved as an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) of the note and is not changed: the ink is kept in the note, not written into the file. To read the PDF with its text, links and outline, open the attachment, or keep the PDF as a <a class="reference-link" href="File.md">File</a> note as well.
 
@@ -168,7 +169,7 @@ The handwriting note keeps a copy of the PDF as its own attachment, so the ink s
 
 ## Configuration
 
-The layout and the paper are set from the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and are saved with the note.
+The layout and the paper are picked from previews in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and are saved with the note.
 
 ### Layout
 
@@ -225,7 +226,8 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Page Up</kbd> and <kbd>Page Down</kbd> | Go to the previous or next page. |
 | <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom the note in or out, instead of the whole application. |
 | <kbd>Ctrl</kbd>+<kbd>0</kbd> | Zoom the note back to 100%. |
-| <kbd>Esc</kbd> | Let go of the selection, or leave fullscreen. |
+| <kbd>Enter</kbd> | Keep the crop of the image being cropped. |
+| <kbd>Esc</kbd> | Let go of the selection, leave the image being cropped as it was, or leave fullscreen. |
 
 ## Converting a canvas note
 
@@ -234,7 +236,7 @@ A <a class="reference-link" href="Canvas.md">Canvas</a> note can be turned into 
 *   The strokes of the _Draw_ tool, the text and the images are kept at their position, on an infinite canvas with blank paper (or grid paper if the canvas showed its grid).
 *   Strokes keep their color, their thickness and the pressure of the pen. Black ink takes the _Text color_, and translucent ink becomes highlighter ink.
 *   Text becomes text boxes, with its color, its font size, its line breaks and its alignment. The font is that of text notes, so lines can be a little longer or shorter than on the canvas. Rotated text is laid out upright.
-*   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image is shown whole, with the part the canvas showed in its place.
+*   Images stay attachments of the note and keep their position and size. A rotated image is laid out upright, and a cropped image keeps its crop.
 *   Rectangles, diamonds, ellipses, lines and arrows become images, one for each shape, drawn as on the canvas with their fill, their line style and their hand-drawn look. Like any image they can be selected, moved, resized and deleted, but not edited or erased in part.
 *   The shapes are taken from the preview that the canvas saves a few seconds after each change. Shapes are left out if the canvas has no preview yet, or was changed after its last one; in that case, restore the revision, wait a moment with the canvas open and convert again.
 *   Images, including the shapes, lie under the ink and text boxes over it, whatever their order on the canvas.

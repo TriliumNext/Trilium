@@ -33,6 +33,7 @@ import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
     type InkView, parseInkDocument
 } from "./ink_document";
+import { useInkPalette } from "./ink_palette";
 import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
@@ -93,7 +94,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
         zoom: 1, paper: "ruled", lightPaper: false, layout: "pages", canUndo: false, canRedo: false, penErasing: false,
-        page: 0, pageCount: 1, hasSelection: false, selectionStyle: undefined, pdfs: []
+        page: 0, pageCount: 1, hasSelection: false, isCropping: false, selectionStyle: undefined, pdfs: []
     });
     /** Whether a later build saved the note, which this one shows and does not save. */
     const [ isNewer, setNewer ] = useState(false);
@@ -101,12 +102,13 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
-    const [ twoFingerUndo, setTwoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
+    const [ twoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
     const eraserMode: EraserMode = savedEraserMode === "partial" ? "partial" : "stroke";
-    const [ savedHand, setHand ] = useTriliumOption("handwritingHand");
+    const [ savedHand ] = useTriliumOption("handwritingHand");
+    const palette = useInkPalette();
     const hand: WritingHand = savedHand === "left" ? "left" : "right";
     /** Whether the space bar is held over the surface, which makes a pen or a mouse pan. */
     const [ spaceHeld, setSpaceHeld ] = useState(false);
@@ -398,7 +400,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         const key = e.key.toLowerCase();
         const modifier = e.ctrlKey || e.metaKey;
         let handled = true;
-        if (state.hasSelection && (e.key === "Delete" || e.key === "Backspace")) {
+        if (state.isCropping && e.key === "Enter") {
+            surfaceRef.current?.finishCrop();
+        } else if (state.isCropping && e.key === "Escape") {
+            surfaceRef.current?.cancelCrop();
+        } else if (state.hasSelection && (e.key === "Delete" || e.key === "Backspace")) {
             surfaceRef.current?.deleteSelection();
         } else if (state.hasSelection && e.key === "Escape") {
             surfaceRef.current?.clearSelection();
@@ -539,10 +545,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onSensitivityChange={setSensitivity}
                     fingerDrawing={fingerDrawing}
                     onFingerDrawingChange={setFingerDrawing}
-                    twoFingerUndo={twoFingerUndo}
-                    onTwoFingerUndoChange={setTwoFingerUndo}
-                    hand={hand}
-                    onHandChange={setHand}
                     showsTechnicalInfo={showsTechnicalInfo}
                     onTechnicalInfoChange={setShowsTechnicalInfo}
                     onInsertImage={() => imageInputRef.current?.click()}
@@ -569,6 +571,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     color={color}
                     size={size}
                     customColor={inkSettings[inkTool].customColor}
+                    palette={palette}
                     hand={hand}
                     onChange={(changes) => updateInk(changes)}
                 />
@@ -580,6 +583,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     color={selectionStyle.color}
                     size={selectionStyle.size}
                     customColor={inkSettings[selectionStyle.tool].customColor}
+                    palette={palette}
                     hand={hand}
                     onChange={(changes) => restyleSelection(changes, selectionStyle.tool)}
                 />

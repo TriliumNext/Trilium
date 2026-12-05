@@ -1,0 +1,38 @@
+.tile-picker {
+    --tile-picker-tile-width: 72px;
+
+    display: grid;
+    grid-template-columns: repeat(var(--tile-picker-columns), var(--tile-picker-tile-width));
+    gap: 8px;
+    padding: 4px 10px;
+
+    .tile-picker-tile {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 8px;
+        font-size: 0.85em;
+        text-align: center;
+        cursor: pointer;
+
+        &:hover {
+            background-color: var(--hover-item-background-color);
+        }
+
+        &[aria-selected="true"] .tile-picker-preview {
+            outline: 2px solid var(--main-link-color, #4d99e6);
+            outline-offset: 1px;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--input-focus-outline-color);
+        }
+    }
+
+    .tile-picker-preview {
+        display: flex;
+        border-radius: 4px;
+    }
+}

@@ -62,8 +62,10 @@ Form controls:
 - `FormSelect` — dropdown/combobox taking an object array as data. `FormDropdownList` for a list of items with icons; `FormAutocomplete` / `NoteAutocomplete` for typeahead (the latter searches notes).
 - `FormCheckbox`, `FormToggle`, `FormRadioGroup` / `FormInlineRadioGroup` — boolean and exclusive choices. `SegmentedChoice` is a row of buttons acting as one exclusive choice (use where a dropdown would hide the alternatives).
 - `Slider` — range slider with label.
+- `PreviewSlider` — a `Slider` with a preview of its value above it and the value beside it (`renderPreview(value)`, `formatValue`). The preview follows a drag and `onChange` runs once on release, so an option is written once. Inside a menu, wrap it in `FormListCustomItem`; a click on it leaves the menu open.
 - `ColorPicker` — preset swatches plus the browser's native `<input type="color">`; value is a CSS color string, `onChange(null)` clears. It is a controlled, flat swatch row: wrap it in a `DropdownPanel` for a popover or use it inline; don't hand-roll a palette. `NoteColorPicker` is the note-bound variant that reads/writes the note's `color` label.
 - `IconPicker` — boxicons picker.
+- `TilePicker` — a grid of tiles, each a preview above a label, picking one value (`tiles`, `value`, `onChange`, `columns`). Use it for a choice the user recognizes by sight, such as the papers of a handwriting note; inside a menu, wrap it in `FormListCustomItem`, and it keeps Up and Down between its rows and hands them to the menu at its edges.
 - `FormGroup` — label + control + hint row for settings panes; `PropertySheet` for a whole sheet of them.
 - `FormFileUpload`, `FileDropZone` — file input and drag-and-drop target.
 
@@ -124,6 +126,13 @@ Both kinds of dropdown share a toggle and open in a `Popup` portaled onto `<body
 - **`DropdownPanel`** opens anything else: a picker, a form, a list of links, help text. Its fields keep their keys; Up and Down only move between `.dropdown-item`s. Its blur, like a menu's, is on its `::before`, so its own frame must never scroll: for content that can outgrow the screen, pass **`scrollable`**, which caps the panel to the room it has and scrolls the content inside it.
 
 A wrong pick fails quietly: a form in a `Dropdown` loses Up, Down, Tab and Escape to the menu, and a list of rows in a `DropdownPanel` gets none of the menu's keys. On a phone, pass `mobileBottomSheet` to open either as a sheet from the bottom of the screen over a dimmed page.
+
+**A menu can still hold a control**, in a `FormListCustomItem` row, so a picker that belongs among menu items does not need a panel of its own:
+
+- The menu's arrow keys enter the row at the element its content marks with `tabindex="0"`. While focus is inside, the menu keeps only Up, Down, Escape and Tab; Left, Right, Home and End reach the control, and the control takes any of the four back by listing it in `data-menu-keys` on itself or an ancestor.
+- A click on something that acts (a button, an input, an element with a `role` or a `tabindex`) closes the menu. A control that must stay open while it is used stops the click from bubbling.
+- Ready-made ones: `ColorPicker` (a row of swatches), **`TilePicker`** (a grid of previews with a label each, such as the layouts and papers of a handwriting note; Up and Down move between its rows and hand back to the menu at its first and last row, and a pick closes the menu), **`PreviewSlider`** (a slider under a live preview, saved on release; the menu stays open while it is dragged) and the `DatePicker` grid.
+- When such a control is all a submenu held, put it in the menu itself under a `FormListHeader` instead, as the ⋮ menu of handwriting notes does for Layout, Paper and Pressure sensitivity; the menu scrolls in `.tn-menu-scroll` when it outgrows the screen.
 
 Rules for both:
 

@@ -58,6 +58,25 @@ describe("renderHandwritingPrint", () => {
         expect(images.map((image) => image.getAttribute("transform"))).toEqual([ null, "rotate(90 275 50)" ]);
     });
 
+    it("shows only the part of a cropped image, turned around its middle", async () => {
+        const url = "api/attachments/abc/image/cat.png";
+        await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            images: [ createImage({
+                id: "cropped", order: 0, url, x: 200, y: 0, width: 150, height: 100, rotation: Math.PI / 2,
+                crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.25 }
+            }) ]
+        }));
+        // A frame of the size of the image shows the part of the whole picture that the crop names.
+        const frame = container.querySelector("svg.handwriting-print g > svg");
+        expect([ "x", "y", "width", "height", "viewBox", "preserveAspectRatio" ].map((name) => frame?.getAttribute(name)))
+            .toEqual([ "200", "0", "150", "100", "0.25 0.5 0.5 0.25", "none" ]);
+        expect(frame?.parentElement?.getAttribute("transform")).toBe("rotate(90 275 50)");
+        const image = frame?.querySelector("image");
+        expect([ "href", "x", "y", "width", "height", "preserveAspectRatio" ].map((name) => image?.getAttribute(name)))
+            .toEqual([ url, "0", "0", "1", "1", "none" ]);
+    });
+
     it("turns a rotated text box around its top left corner", async () => {
         await render(serializeInkDocument({
             paper: "blank", layout: "infinite", strokes: [],

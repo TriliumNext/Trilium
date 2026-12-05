@@ -5,11 +5,13 @@
  * objects they do not know, so a note is saved at the earliest version that shows it right:
  * `HANDWRITING_BASE_VERSION`, or a later one only for a note that older builds would show wrong.
  */
-export const HANDWRITING_FORMAT_VERSION = 3;
+export const HANDWRITING_FORMAT_VERSION = 4;
 /** The version of a note that holds nothing that a later version added. */
 export const HANDWRITING_BASE_VERSION = 2;
 /** The version of a note with a rotated image or box, which builds before it draw upright. */
 export const ROTATED_OBJECT_VERSION = 3;
+/** The version of a note with a cropped image, which builds before it draw whole. */
+export const CROPPED_IMAGE_VERSION = 4;
 
 /**
  * What every object in the `objects` of a saved handwriting note holds. The objects are in
@@ -59,6 +61,56 @@ export interface SerializedImage {
     h: number;
     /** The rotation around the middle of the image, in degrees clockwise, left out for none. */
     r?: number;
+    /**
+     * The part of the picture that the image shows, as `[x, y, width, height]` in shares of the
+     * width and the height of the picture, left out for the whole picture. `x, y, w, h` place
+     * that part.
+     */
+    c?: number[];
+}
+
+/** The part of a picture that an image shows, in shares of the width and the height of the picture. */
+export interface ImageCrop {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** The precision of a saved crop: a hundred-thousandth of the picture. */
+const CROP_SCALE = 100_000;
+
+/**
+ * Returns the crop saved as the `c` of an image, or `undefined` when it cannot be read or shows the
+ * whole picture.
+ */
+export function parseImageCrop(saved: unknown) {
+    if (!Array.isArray(saved) || saved.length !== 4 || !saved.every(isFiniteNumber)) return undefined;
+    const [ x, y, width, height ] = saved;
+    return normalizeImageCrop({ x, y, width, height });
+}
+
+/**
+ * Returns `crop` cut at the edges of the picture, or `undefined` when it shows nothing or, to the
+ * precision of a saved crop, the whole picture.
+ */
+export function normalizeImageCrop({ x, y, width, height }: ImageCrop): ImageCrop | undefined {
+    const left = Math.min(1, Math.max(0, x));
+    const top = Math.min(1, Math.max(0, y));
+    const shownWidth = Math.min(width - (left - x), 1 - left);
+    const shownHeight = Math.min(height - (top - y), 1 - top);
+    if (!(shownWidth > 0 && shownHeight > 0)) return undefined;
+    const edges = [ left, top, 1 - left - shownWidth, 1 - top - shownHeight ];
+    const isWhole = edges.every((edge) => edge * CROP_SCALE < 0.5);
+    return isWhole ? undefined : { x: left, y: top, width: shownWidth, height: shownHeight };
+}
+
+/** Returns the `c` of an image that shows `crop` of its picture, or `undefined` for the whole picture. */
+export function serializeImageCrop(crop: ImageCrop | undefined) {
+    const normalized = crop && normalizeImageCrop(crop);
+    if (!normalized) return undefined;
+    const { x, y, width, height } = normalized;
+    return [ x, y, width, height ].map((value) => Math.round(value * CROP_SCALE) / CROP_SCALE);
 }
 
 /** A text box of a handwriting note, which is saved as an object whose `o` is `"text"`. */
@@ -151,10 +203,12 @@ export function serializeImportedHandwriting({ paper, lightPaper, strokes, image
         const degrees = r ? Math.round(r * 100) / 100 : 0;
         return degrees ? { r: degrees } : {};
     };
+    const crops = images.map(({ c }) => serializeImageCrop(parseImageCrop(c)));
     const objects = [
-        ...images.map(({ url, x, y, w, h, r }, index) => JSON.stringify(
-            { o: "image", id: `i${index + 1}`, url, x: round(x), y: round(y), w: round(w), h: round(h), ...turn(r) }
-        )),
+        ...images.map(({ url, x, y, w, h, r }, index) => JSON.stringify({
+            o: "image", id: `i${index + 1}`, url, x: round(x), y: round(y), w: round(w), h: round(h), ...turn(r),
+            ...(crops[index] && { c: crops[index] })
+        })),
         ...strokes.map((stroke, index) => `{"id":"s${index + 1}",${stroke.slice(1)}`),
         ...texts.map(({ id, x, y, w, s, r, html }) => JSON.stringify({
             o: "text", id, x: round(x), y: round(y), w: round(w),
@@ -162,10 +216,16 @@ export function serializeImportedHandwriting({ paper, lightPaper, strokes, image
         }))
     ];
     const isTurned = [ ...images, ...texts ].some(({ r }) => "r" in turn(r));
-    const version = isTurned ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION;
+    const version = getSavedVersion(isTurned, crops.some(Boolean));
     const layout = sheets ? `"layout":"pages",${serializeSheets(sheets, round)}` : `"layout":"infinite"`;
     return `{"version":${version},"paper":${JSON.stringify(paper)},${lightPaper ? `"lightPaper":true,` : ""}${layout},`
         + `"objects":[${objects.join(",")}]}`;
+}
+
+/** Returns the version that a note is saved at, from whether it holds a rotated object or a cropped image. */
+export function getSavedVersion(hasRotation: boolean, hasCrop: boolean) {
+    if (hasCrop) return CROPPED_IMAGE_VERSION;
+    return hasRotation ? ROTATED_OBJECT_VERSION : HANDWRITING_BASE_VERSION;
 }
 
 /**

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    adaptInkColor, buildImportedStroke, colorSpan, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
+    adaptInkColor, buildImportedStroke, colorSpan, CROPPED_IMAGE_VERSION, decodePoints, dropRepeatedPoints, encodePoints, estimateTextWidth,
     getTextBoxCorner, getTextBoxWidth, HANDWRITING_BASE_VERSION, lineToPoints, MAX_STROKE_SIZE, MIN_TEXT_BOX_WIDTH,
-    pathToPoints, polygonToPoints, readImportedTransform, reflectLightness, ROTATED_OBJECT_VERSION,
+    parseImageCrop, pathToPoints, polygonToPoints, readImportedTransform, reflectLightness, ROTATED_OBJECT_VERSION,
     serializeImportedHandwriting, TEXT_BOX_PADDING
 } from "./handwriting.js";
 
@@ -39,6 +39,33 @@ describe("serializeImportedHandwriting", () => {
             { o: "image", id: "i1", url, x: 0, y: 0, w: 10, h: 10, r: 45 },
             { o: "text", id: "t", x: 0, y: 0, w: 100, r: -90, html: "<p>a</p>" }
         ]);
+
+        // A cropped image keeps the part it shows, and makes the note one that older builds open read-only.
+        const cropped = JSON.parse(serializeImportedHandwriting({
+            paper: "blank", strokes: [],
+            images: [
+                { url, x: 0, y: 0, w: 10, h: 10, c: [ 0.1234567, 0.25, 0.5, 0.5 ] },
+                { url, x: 0, y: 0, w: 10, h: 10, c: [ 0, 0, 1, 1 ] }
+            ]
+        }));
+        expect(cropped.version).toBe(CROPPED_IMAGE_VERSION);
+        expect(cropped.objects).toEqual([
+            { o: "image", id: "i1", url, x: 0, y: 0, w: 10, h: 10, c: [ 0.12346, 0.25, 0.5, 0.5 ] },
+            { o: "image", id: "i2", url, x: 0, y: 0, w: 10, h: 10 }
+        ]);
+    });
+
+    it("reads the crop of an image as shares of the picture", () => {
+        expect(parseImageCrop([ 0.1, 0.2, 0.5, 0.4 ])).toEqual({ x: 0.1, y: 0.2, width: 0.5, height: 0.4 });
+        // The whole picture, or one that cannot be read, is no crop.
+        expect(parseImageCrop([ 0, 0, 1, 1 ])).toBeUndefined();
+        expect(parseImageCrop([ 0, 0, 0.999999, 1 ])).toBeUndefined();
+        expect(parseImageCrop([ 0.1, 0.2, 0.5 ])).toBeUndefined();
+        expect(parseImageCrop([ 0.1, 0.2, 0, 0.5 ])).toBeUndefined();
+        expect(parseImageCrop([ "0", 0, 1, 1 ])).toBeUndefined();
+        expect(parseImageCrop(undefined)).toBeUndefined();
+        // A crop that reaches past the picture is cut at its edges.
+        expect(parseImageCrop([ -0.5, 0.5, 2, 2 ])).toEqual({ x: 0, y: 0.5, width: 1, height: 0.5 });
     });
 
     it("keeps a note light in a dark theme when asked, after its paper", () => {
