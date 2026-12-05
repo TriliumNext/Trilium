@@ -303,7 +303,7 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
     *   Anytype には [SVGicons.com](https://svgicons.com/icon/187676/anytype)。
     *   [Wikimedia
         Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
-        for Samsung Notes (public domain).
+        for Samsung Notes（パブリックドメイン）。
 *  LLM プロバイダーのアイコンは [Lobe Icons](https://lobehub.com/icons) を使用。
 
 Trilium は、その基盤となる技術なしには実現できませんでした:
