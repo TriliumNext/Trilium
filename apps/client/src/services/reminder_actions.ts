@@ -15,7 +15,6 @@ import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/short
 
 import dialog from "./dialog.js";
 import { t } from "./i18n.js";
-import { openNotification } from "./notification_display.js";
 import server from "./server.js";
 import toast from "./toast.js";
 
@@ -45,15 +44,11 @@ class ReminderRequestError extends Error {
 }
 
 /**
- * Runs a press on a reminder card. A click on the card opens its note and marks it read, and
- * answers nothing (R22).
+ * Runs a press on an action of a reminder card. `runNotificationAction()` opens the note of a
+ * click on the card itself, which answers nothing (R22).
  */
 export async function handleReminderAction({ action, notification }: NotificationActionContext) {
-    if (action === null) {
-        await openNotification(notification);
-        return;
-    }
-    if (notification.type === "transient") {
+    if (action === null || notification.type === "transient") {
         return;
     }
 

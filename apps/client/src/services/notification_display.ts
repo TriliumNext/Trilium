@@ -9,7 +9,7 @@ import type {
     NotificationPatch, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
 import {
-    BUILT_IN_NOTIFICATION_PREFIX, isBuiltInNotificationProducer
+    BUILT_IN_NOTIFICATION_PREFIX, isBuiltInNotificationProducer, REMINDER_HANDLER
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import appContext from "../components/app_context.js";
@@ -187,7 +187,7 @@ export function getActionCaption(action: NotificationAction, index: number) {
  * Runs a click on a notification, with `action` set to `null`, or on one of its actions. A handler
  * that runs on this client gets the notification, and its result applies to that generation; an
  * exception keeps the notification and shows a toast. Without a handler, a click on the
- * notification opens its link or its note.
+ * notification opens its link or its note, as does a click on a reminder card.
  *
  * @returns whether the click opened a place.
  */
@@ -196,7 +196,7 @@ export async function runNotificationAction(
     action: NotificationAction | null
 ): Promise<boolean> {
     const handler = getRunnableHandler(notification);
-    if (!handler) {
+    if (!handler || (action === null && notification.handler === REMINDER_HANDLER)) {
         return action === null ? await openNotification(notification) : false;
     }
 

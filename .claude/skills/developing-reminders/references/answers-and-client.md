@@ -149,9 +149,10 @@ occurrence.
   `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
   allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`. A
   new import into either from a module that loads at start shows in `pnpm dev:check-startup`.
-- **The handler takes the default click.** A registered handler gets the click on the card and on
-  the toast as `action: null`; for it `handleReminderAction()` calls `openNotification()`, which
-  opens the note and marks the generation read, and answers nothing.
+- **The handler never sees the default click.** `runNotificationAction()` opens a click on a
+  reminder card or toast through `openNotification()` itself, which marks the generation read and
+  answers nothing, and returns `true`, so the panel closes as for a card without a handler. Only
+  Snooze and Dismiss reach `handleReminderAction()`.
 - **Snooze**: `GET` the prompt info, then the prompt with the offered delay; an answer that
   `parseReminderDuration(answer, "snooze")` refuses shows a toast and opens the prompt again with
   the typed text; then `POST` snooze. The route checks again.

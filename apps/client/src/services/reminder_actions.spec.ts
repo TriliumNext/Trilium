@@ -9,14 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 const mocks = vi.hoisted(() => ({
     prompt: vi.fn(async (_options: { title?: string; message?: string; defaultValue?: string }) =>
         null as string | null),
-    showError: vi.fn(),
-    openNotification: vi.fn(async (_notification: unknown) => true)
+    showError: vi.fn()
 }));
 
 vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
 vi.mock("./dialog.js", () => ({ default: { prompt: mocks.prompt } }));
 vi.mock("./toast.js", () => ({ default: { showError: mocks.showError } }));
-vi.mock("./notification_display.js", () => ({ openNotification: mocks.openNotification }));
 
 import { handleReminderAction } from "./reminder_actions.js";
 import server from "./server.js";
@@ -44,22 +42,12 @@ afterEach(() => {
     vi.restoreAllMocks();
     mocks.prompt.mockReset();
     mocks.showError.mockReset();
-    mocks.openNotification.mockClear();
 });
 
-describe("a click on the card", () => {
-    it("opens the note and answers nothing", async () => {
-        const notification = card();
-        await handleReminderAction({ action: null, notification });
-
-        expect(mocks.openNotification).toHaveBeenCalledExactlyOnceWith(notification);
-        expect(get).not.toHaveBeenCalled();
-        expect(post).not.toHaveBeenCalled();
-        expect(mocks.prompt).not.toHaveBeenCalled();
-    });
-
-    it("does nothing for another action, or for a transient notification", async () => {
+describe("a press that is no answer", () => {
+    it("does nothing for a click, another action, or a transient notification", async () => {
         const later = { id: "later", caption: "Later" };
+        await handleReminderAction({ action: null, notification: card() });
         await handleReminderAction({ action: later, notification: card() });
         const transient = { id: CARD.id, type: "transient" } as TransientNotification;
         await handleReminderAction({ action: SNOOZE, notification: transient });
