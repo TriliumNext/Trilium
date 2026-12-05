@@ -45,6 +45,7 @@ flags:
   mobile:
     paths:
       - apps/mobile/android/app/src/main/java/
+      - apps/mobile/android/app/src/boox/java/
     carryforward: true
   commons:
     paths:
@@ -80,6 +81,9 @@ ignore:
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/MainActivity.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/TriliumRequestBridge.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/TriliumWebViewClient.java
+  - apps/mobile/android/app/src/boox/java/org/triliumnotes/trilium/BooxInk.java
+  - apps/mobile/android/app/src/boox/java/org/triliumnotes/trilium/TriliumApplication.java
+  - apps/mobile/android/app/src/boox/java/org/triliumnotes/trilium/boox/BooxInkPlugin.java
 
 comment:
   layout: "condensed_header, condensed_files, condensed_footer"
