@@ -109,6 +109,19 @@ describe("the handwriting settings", () => {
         act(() => reset?.click());
         expect(mocks.saved).toContainEqual([ "handwritingColors", "" ]);
 
+        // Removing the last color leaves the palette empty rather than bringing the default back.
+        mocks.stored = { handwritingColors: JSON.stringify([ "#123456" ]) };
+        mocks.saved = [];
+        open();
+        act(() => {
+            host.querySelector<HTMLElement>(".handwriting-palette .tn-chip-remove")?.click();
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingColors", "[]" ]);
+        mocks.stored = { handwritingColors: "[]" };
+        open();
+        expect(host.querySelectorAll(".handwriting-palette .tn-chip")).toHaveLength(0);
+        expect(host.querySelector<HTMLButtonElement>(".handwriting-palette-reset")?.disabled).toBe(false);
+
         // With the colors of notes, there is nothing to reset.
         mocks.stored = {};
         open();

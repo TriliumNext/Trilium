@@ -367,7 +367,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     handwritingInkSettings: string;
     /**
      * The colors that the pen and the highlighter of handwriting notes offer, as a JSON list of
-     * `#rrggbb` colors. Empty for the colors that a note can be given.
+     * `#rrggbb` colors, `[]` for none. Empty for the colors that a note can be given.
      */
     handwritingColors: string;
     /** Whether the notice that explains Vim mode was shown when it was first turned on. */

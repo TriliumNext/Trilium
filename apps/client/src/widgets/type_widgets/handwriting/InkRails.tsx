@@ -313,7 +313,8 @@ export function useInkPalette() {
 
 /**
  * Reads the `handwritingColors` option: a JSON list of `#rrggbb` colors, in lower case and without
- * repeats. An empty, unreadable or unset option gives the colors of notes, `DEFAULT_COLOR_PALETTE`.
+ * repeats. An empty list gives no colors. An unset or unreadable option, or a list without a single
+ * usable color, gives the colors of notes, `DEFAULT_COLOR_PALETTE`.
  */
 export function parseInkPalette(raw: string): string[] {
     let saved: unknown;
@@ -322,9 +323,10 @@ export function parseInkPalette(raw: string): string[] {
     } catch {
         saved = undefined;
     }
-    const colors = Array.isArray(saved)
-        ? saved.filter((color): color is string => typeof color === "string" && HEX_COLOR.test(color))
-        : [];
+    if (!Array.isArray(saved)) return DEFAULT_COLOR_PALETTE;
+    if (!saved.length) return [];
+    const colors = saved.filter((color): color is string =>
+        typeof color === "string" && HEX_COLOR.test(color));
     const palette = [ ...new Set(colors.map((color) => color.toLowerCase())) ];
     return palette.length ? palette : DEFAULT_COLOR_PALETTE;
 }
