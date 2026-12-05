@@ -36,22 +36,6 @@ export class CommandRegistry {
 
     private registerDefaultCommands() {
         this.register({
-            id: "export-note",
-            name: t("command_palette.export_note_title"),
-            description: t("command_palette.export_note_description"),
-            icon: "bx bx-export",
-            handler: () => {
-                const notePath = appContext.tabManager.getActiveContextNotePath();
-                if (notePath) {
-                    appContext.triggerCommand("showExportDialog", {
-                        notePath,
-                        defaultType: "single"
-                    });
-                }
-            }
-        });
-
-        this.register({
             id: "show-attachments",
             name: t("command_palette.show_attachments_title"),
             description: t("command_palette.show_attachments_description"),

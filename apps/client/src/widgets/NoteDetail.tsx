@@ -155,16 +155,19 @@ export default function NoteDetail() {
         resolve(component);
     });
 
-    useTriliumEvent("printActiveNote", ({ ntxId }) => {
+    function print(ntxId: string | null | undefined, destination?: "pdf") {
         if (!noteContext?.isCommandTarget(ntxId) || !note) return;
 
         // PDF printing is handled by the PDF viewer's own print mechanism.
         if (note.type === "file" && note.mime === "application/pdf") return;
 
         void import("./NoteDetailPrint").then(({ printNote }) => {
-            printNote(note, noteContext, containerRef.current, type);
+            printNote(note, noteContext, containerRef.current, type, destination);
         });
-    });
+    }
+
+    useTriliumEvent("printActiveNote", ({ ntxId }) => print(ntxId));
+    useTriliumEvent("exportAsPdf", ({ ntxId }) => print(ntxId, "pdf"));
 
     return (
         <div

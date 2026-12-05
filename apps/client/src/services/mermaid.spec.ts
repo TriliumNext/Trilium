@@ -7,7 +7,9 @@ const mermaidMock = vi.hoisted(() => ({
 }));
 vi.mock("mermaid", () => ({ default: mermaidMock }));
 
-import { getMermaidConfig, postprocessMermaidSvg, renderMermaidSvg } from "./mermaid.js";
+import {
+    getMermaidConfig, getMermaidTheme, postprocessMermaidSvg, renderMermaidSvg
+} from "./mermaid.js";
 
 describe("Mermaid", () => {
     it("converts <br> properly", () => {
@@ -67,6 +69,27 @@ describe("getMermaidConfig", () => {
 
         document.documentElement.style.removeProperty("--mermaid-theme");
     });
+
+    it("takes a theme given to it over the --mermaid-theme of the page", () => {
+        document.documentElement.style.setProperty("--mermaid-theme", "default");
+        expect(getMermaidConfig("dark").theme).toBe("dark");
+        document.documentElement.style.removeProperty("--mermaid-theme");
+    });
+});
+
+describe("getMermaidTheme", () => {
+    it("reads --mermaid-theme where an element is, and from the page for a detached one", () => {
+        document.documentElement.style.setProperty("--mermaid-theme", "dark");
+        const host = document.createElement("div");
+        host.style.setProperty("--mermaid-theme", "neutral");
+        document.body.append(host);
+
+        expect(getMermaidTheme(host)).toBe("neutral");
+        expect(getMermaidTheme(document.createElement("div"))).toBe("dark");
+
+        host.remove();
+        document.documentElement.style.removeProperty("--mermaid-theme");
+    });
 });
 
 describe("renderMermaidSvg", () => {
@@ -86,5 +109,14 @@ describe("renderMermaidSvg", () => {
         expect(firstSource).toBe("graph TD; A-->B");
         expect(firstId).toMatch(/^mermaid-graph-\d+$/);
         expect(secondId).not.toBe(firstId);
+    });
+
+    it("renders in the theme given to it", async () => {
+        document.documentElement.style.setProperty("--mermaid-theme", "default");
+        mermaidMock.initialize.mockClear();
+        await renderMermaidSvg("graph TD; A-->B", "dark");
+        document.documentElement.style.removeProperty("--mermaid-theme");
+        expect(mermaidMock.initialize)
+            .toHaveBeenCalledWith(expect.objectContaining({ theme: "dark" }));
     });
 });

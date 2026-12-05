@@ -300,7 +300,8 @@ export function main(
     if (stdout) {
         process.stdout.write(note);
     } else {
-        writeFileSync(outputPath, note);
+        // The docs export writes a note without a final newline.
+        writeFileSync(outputPath, note.trimEnd());
         console.error(`Wrote ${outputPath} from ${commits.length} commits `
             + `and ${entries.length} changelog entries since ${base}.`);
     }
@@ -992,9 +993,9 @@ export function renderSection(items: NoteItem[],
             "<details>",
             `    <summary>${escapeHtml(group.area ?? "")} (${group.items.length})</summary>`,
             `    <${tag}>`,
-            ...group.items.map((item) => {
+            ...group.items.flatMap((item) => {
                 const [ text, ...details ] = renderItem("", item.text, item, "");
-                return `        <li>${markdownToHtml(text, details)}</li>`;
+                return layOutHtml(`<li>${markdownToHtml(text, details)}</li>`, 2);
             }),
             `    </${tag}>`,
             "</details>"
@@ -1059,17 +1060,78 @@ function inlineToHtml(text: string) {
             keep(escapeHtml(character)))
         .replace(/&(?:[a-z]+|#\d+);/gi, (entity) => keep(entity));
     html = escapeHtml(html)
+        .replace(/ {2,}/g, " ")
         .replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, label: string, url: string) =>
-            `<a href="${url}">${label}</a>`)
+            `<a href="${url.replace(/"/g, "&quot;")}">${label}</a>`)
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>")
         .replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, "$1<em>$2</em>");
     return html.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => kept[Number(index)]);
 }
 
+/** Escapes text as a DOM serializes a text node, which leaves quotes alone. */
 function escapeHtml(text: string) {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** The tags `buildDetailsFilter()` in trilium-core's `export/markdown.ts` lays out over lines. */
+const DETAILS_CONTAINER_TAGS = new Set([ "details", "ul", "ol", "li", "blockquote" ]);
+
+interface HtmlNode {
+    tag?: string;
+    open: string;
+    children: HtmlNode[];
+    html: string;
+}
+
+/**
+ * Lays out an element as `serializeStructuralHtml()` does when Trilium exports a `<details>` block
+ * to Markdown: a container tag without text of its own gets each child element on a line of its
+ * own, one level deeper, and every other element stays on one line. Takes the well-formed HTML
+ * that `markdownToHtml()` writes.
+ */
+function layOutHtml(html: string, depth: number): string[] {
+    const [ node ] = parseHtml(html);
+    return node ? layOutNode(node, depth) : [];
+}
+
+function layOutNode(node: HtmlNode, depth: number): string[] {
+    const indent = "    ".repeat(depth);
+    const hasText = node.children.some((child) => !child.tag && child.html.trim());
+    if (!node.tag || !DETAILS_CONTAINER_TAGS.has(node.tag) || hasText) {
+        return [ indent + node.html ];
+    }
+    return [
+        indent + node.open,
+        ...node.children.filter((child) => child.tag)
+            .flatMap((child) => layOutNode(child, depth + 1)),
+        `${indent}</${node.tag}>`
+    ];
+}
+
+function parseHtml(html: string): HtmlNode[] {
+    const root: HtmlNode = { open: "", children: [], html: "" };
+    const stack = [ root ];
+    const starts: number[] = [];
+    for (const token of html.matchAll(/<(\/?)([a-z0-9]+)[^>]*>|[^<]+/gi)) {
+        const parent = stack[stack.length - 1];
+        const [ text, closing, tag ] = token;
+        if (!tag) {
+            parent.children.push({ open: "", children: [], html: text });
+        } else if (closing) {
+            const start = starts.pop() ?? 0;
+            parent.html = html.slice(start, (token.index ?? 0) + text.length);
+            stack.pop();
+        } else if (tag.toLowerCase() === "br") {
+            parent.children.push({ tag: "br", open: text, children: [], html: text });
+        } else {
+            const node: HtmlNode = { tag: tag.toLowerCase(), open: text, children: [], html: "" };
+            parent.children.push(node);
+            stack.push(node);
+            starts.push(token.index ?? 0);
+        }
+    }
+    return root.children;
 }
 
 /**

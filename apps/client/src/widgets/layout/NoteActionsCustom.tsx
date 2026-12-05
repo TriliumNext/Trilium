@@ -111,7 +111,7 @@ function FileActions(props: NoteActionsCustomInnerProps) {
         <>
             <UploadNewRevisionButton {...props} onChange={buildUploadNewFileRevisionListener(props.note)} />
             <OpenExternallyButton {...props} />
-            <DownloadFileButton {...props} />
+            {!cachedIsMobile && <DownloadFileButton {...props} />}
         </>
     );
 }
@@ -121,7 +121,7 @@ function ImageActions(props: NoteActionsCustomInnerProps) {
         <>
             <UploadNewRevisionButton {...props} onChange={buildUploadNewImageRevisionListener(props.note)} />
             <OpenExternallyButton {...props} />
-            <DownloadFileButton {...props} />
+            {!cachedIsMobile && <DownloadFileButton {...props} />}
             <CompressImageButton {...props} />
         </>
     );

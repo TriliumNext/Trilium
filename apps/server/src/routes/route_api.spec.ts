@@ -91,14 +91,29 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
         expect(res.body.tempPresent).toBe(true);
     });
 
-    it("buffers a non-zip upload and removes the temp file before the handler", async () => {
+    it("buffers a non-zip upload and removes the temp file and its path before the handler", async () => {
+        readBack.removed = [];
         const res = await request(buildApp())
             .post("/import")
             .attach("upload", Buffer.from("<en-export/>"), "notes.enex");
 
         expect(res.status).toBe(200);
         expect(res.body.content).toBe("<en-export/>");
-        expect(res.body.tempPresent).toBe(false);
+        // An importer that prefers `file.path` reads the buffer instead of a deleted file.
+        expect(res.body.hasPath).toBe(false);
+        expect(readBack.removed).toHaveLength(1);
+        expect(existsSync(readBack.removed[0])).toBe(false);
+    });
+
+    it("streams a Samsung Notes file from its temp path, like a .zip", async () => {
+        const res = await request(buildApp())
+            .post("/import")
+            .attach("upload", Buffer.from("PK-sdocx-bytes"), "Shopping_261203_230809.SDOCX");
+
+        expect(res.status).toBe(200);
+        expect(res.body.content).toBeUndefined();
+        expect(res.body.hasPath).toBe(true);
+        expect(res.body.tempPresent).toBe(true);
     });
 
     it("streams a .zip tagged with a provider format (e.g. notion) from its temp path too", async () => {
@@ -123,7 +138,7 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.content).toBe("opaque-zip");
-        expect(res.body.tempPresent).toBe(false);
+        expect(res.body.hasPath).toBe(false);
     });
 
     it("proceeds to the handler when no file is uploaded", async () => {

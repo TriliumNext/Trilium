@@ -10,6 +10,12 @@ import {
 } from "./InkRails";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+// The bootstrap tooltip needs real layout, so the spec reads the options it would have been given.
+const { staticTooltipSpy } = vi.hoisted(() => ({ staticTooltipSpy: vi.fn() }));
+vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/tooltip")>()),
+    useStaticTooltip: staticTooltipSpy
+}));
 
 /** The `handwritingInkSettings` option, shared by every note of the window as the options service is. */
 const option = vi.hoisted(() => {
@@ -48,7 +54,7 @@ describe("EraserRail", () => {
 
     it("offers the two ways to erase, marks the one in use and switches to the other", () => {
         const onChange = vi.fn();
-        act(() => render(<EraserRail mode="stroke" onChange={onChange} />, host));
+        act(() => render(<EraserRail mode="stroke" hand="right" onChange={onChange} />, host));
 
         const buttons = [ ...host.querySelectorAll<HTMLButtonElement>(".handwriting-rail button") ];
         expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([ "handwriting.eraser_stroke", "handwriting.eraser_partial" ]);
@@ -58,7 +64,7 @@ describe("EraserRail", () => {
         act(() => buttons[1].click());
         expect(onChange).toHaveBeenCalledExactlyOnceWith("partial");
 
-        act(() => render(<EraserRail mode="partial" onChange={onChange} />, host));
+        act(() => render(<EraserRail mode="partial" hand="right" onChange={onChange} />, host));
         expect([ ...host.querySelectorAll(".handwriting-rail button") ].map((button) => button.classList.contains("active"))).toEqual([ false, true ]);
     });
 });
@@ -98,7 +104,7 @@ describe("InkRail", () => {
 
     function renderRail(color: string, customColor: string | undefined) {
         const onChange = vi.fn();
-        act(() => render(<InkRail tool="pen" color={color} size={4} customColor={customColor} onChange={onChange} />, host));
+        act(() => render(<InkRail tool="pen" color={color} size={4} customColor={customColor} palette={DEFAULT_COLOR_PALETTE} hand="right" onChange={onChange} />, host));
         const swatch = host.querySelector(".handwriting-swatch-custom")?.closest("button");
         const picker = host.querySelector<HTMLInputElement>("input[type=color]");
         if (!swatch || !picker) throw new Error("The custom color swatch or its picker is missing.");
@@ -136,6 +142,25 @@ describe("InkRail", () => {
             expect(onChange).toHaveBeenLastCalledWith({ color: "#abcdef", customColor: "#abcdef" });
             vi.restoreAllMocks();
         }
+    });
+
+    it("offers the colors of the palette, after the text color for the pen, named or shown by their value", () => {
+        const palette = [ "#123456", DEFAULT_COLOR_PALETTE[0] ];
+        const labels = (tool: InkTool, colors = palette) => {
+            act(() => render(
+                <InkRail tool={tool} color={undefined} size={4} customColor={undefined} palette={colors} hand="right" onChange={vi.fn()} />,
+                host
+            ));
+            return [ ...host.querySelectorAll(".handwriting-swatch:not(.handwriting-swatch-custom)") ]
+                .map((swatch) => swatch.closest("button")?.getAttribute("aria-label"));
+        };
+        expect(labels("pen")).toEqual([ "handwriting.color_text", "#123456", "handwriting.color_red" ]);
+        expect(labels("highlighter")).toEqual([ "#123456", "handwriting.color_red" ]);
+
+        // With no colors, the pen keeps the text color and both keep the custom swatch.
+        expect(labels("pen", [])).toEqual([ "handwriting.color_text" ]);
+        expect(labels("highlighter", [])).toEqual([]);
+        expect(host.querySelector(".handwriting-swatch-custom")).not.toBeNull();
     });
 });
 
@@ -206,5 +231,89 @@ describe("useInkSettings", () => {
         expect(option.value).toBe(both);
         expect(first.settings).toEqual(JSON.parse(both));
         expect(second.settings).toEqual(JSON.parse(both));
+    });
+});
+
+describe("a palm on a rail", () => {
+    const host = document.createElement("div");
+    const surface = document.createElement("div");
+    document.body.append(surface, host);
+    afterEach(() => {
+        act(() => render(null, host));
+        vi.restoreAllMocks();
+    });
+
+    it("presses nothing while a pen is near, and a finger presses again once the pen has gone", () => {
+        let now = 1000;
+        vi.spyOn(performance, "now").mockImplementation(() => now);
+        const onChange = vi.fn();
+        act(() => render(<EraserRail mode="stroke" hand="right" onChange={onChange} />, host));
+        const button = host.querySelectorAll<HTMLButtonElement>(".handwriting-rail button")[1];
+        expect(button).toBeDefined();
+        const touch = (type: string, pointerId: number) =>
+            button.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId, bubbles: true }));
+        const hoverPen = () =>
+            surface.dispatchEvent(new PointerEvent("pointermove", { pointerType: "pen", pointerId: 9, bubbles: true }));
+
+        // The pen writes on the surface while the palm lands on the rail.
+        hoverPen();
+        now += 100;
+        touch("pointerdown", 1);
+        touch("pointerup", 1);
+        act(() => button.click());
+        expect(onChange).not.toHaveBeenCalled();
+
+        // The palm lands first and the pen comes near before it is lifted.
+        now += 1000;
+        touch("pointerdown", 2);
+        hoverPen();
+        touch("pointerup", 2);
+        act(() => button.click());
+        expect(onChange).not.toHaveBeenCalled();
+
+        // With the pen away, a finger presses the button.
+        now += 1000;
+        touch("pointerdown", 3);
+        touch("pointerup", 3);
+        act(() => button.click());
+        expect(onChange).toHaveBeenCalledExactlyOnceWith("partial");
+    });
+});
+
+describe("the side of a rail", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => {
+        act(() => render(null, host));
+        staticTooltipSpy.mockClear();
+    });
+
+    it("opens the tooltips of its buttons away from the edge it sits on", () => {
+        const placements = () => new Set(staticTooltipSpy.mock.calls.map(([ , options ]) => (options as { placement: string }).placement));
+        for (const [ hand, placement ] of [ [ "right", "right" ], [ "left", "left" ] ] as const) {
+            staticTooltipSpy.mockClear();
+            act(() => render(<>
+                <InkRail tool="pen" color={undefined} size={4} customColor={undefined} palette={DEFAULT_COLOR_PALETTE} hand={hand} onChange={vi.fn()} />
+                <EraserRail mode="stroke" hand={hand} onChange={vi.fn()} />
+            </>, host));
+            expect(staticTooltipSpy).toHaveBeenCalled();
+            expect(placements()).toEqual(new Set([ placement ]));
+        }
+    });
+
+    it("names the color and size presets without a tooltip, as each shows what it picks", () => {
+        act(() => render(<InkRail tool="pen" color={undefined} size={4} customColor={undefined} palette={DEFAULT_COLOR_PALETTE} hand="right" onChange={vi.fn()} />, host));
+        const titled = new Set(staticTooltipSpy.mock.calls
+            .filter(([ , options ]) => (options as { title?: string }).title)
+            .map(([ ref ]) => (ref as { current: HTMLElement | null }).current));
+        const swatches = [ ...host.querySelectorAll(".handwriting-swatch:not(.handwriting-swatch-custom), .handwriting-dot") ]
+            .map((face) => face.closest("button"));
+        expect(swatches).toHaveLength(DEFAULT_COLOR_PALETTE.length + 1 + 3);
+        for (const button of swatches) {
+            expect(button?.getAttribute("aria-label")).toMatch(/^handwriting\.(color|size)_/);
+            expect(titled.has(button)).toBe(false);
+        }
+        const custom = host.querySelector(".handwriting-swatch-custom")?.closest("button");
+        expect(titled.has(custom ?? null)).toBe(true);
     });
 });

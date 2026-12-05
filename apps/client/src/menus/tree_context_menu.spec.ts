@@ -170,7 +170,7 @@ describe("buildTreeContextMenuItems on system notes", () => {
             return item.enabled;
         };
         return {
-            exportNote: enabled("exportNote"),
+            exportNote: rows.find((row): row is MenuCommandItem<TreeCommandNames> => "uiIcon" in row && row.uiIcon === "bx bx-export")?.enabled,
             importIntoNote: enabled("importIntoNote"),
             branchCommands: (
                 [ "cutNotesToClipboard", "copyNotesToClipboard", "moveNotesTo", "cloneNotesTo" ] as const
@@ -313,7 +313,8 @@ describe("buildTreeContextMenuItems by note state", () => {
         const underText = await buildTreeContextMenuItems({ ...family({ type: "search" }), component: {} as Component });
         expect(rowWith(underText, byCommand("insertNoteAfter"))).toMatchObject({ items: [ { title: "insertNoteAfter-types" } ], enabled: true });
         expect(rowWith(underText, byCommand("insertChildNote"))).toMatchObject({ items: null, enabled: false });
-        for (const command of [ "toggleNoteHoisting", "importIntoNote", "exportNote", "searchInSubtree", "sortChildNotes" ] as const) {
+        expect(rowWith(underText, byIcon("bx bx-export")).enabled).toBe(false);
+        for (const command of [ "toggleNoteHoisting", "importIntoNote", "searchInSubtree", "sortChildNotes" ] as const) {
             expect(rowWith(underText, byCommand(command)).enabled, command).toBe(false);
         }
 

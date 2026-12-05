@@ -1,3 +1,4 @@
+import { isHandwritingNote } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -11,6 +12,7 @@ import { waitForPendingRenders } from "./services/pending_renders";
 import { isElectron } from "./services/utils";
 import { CustomNoteList, useNoteViewType } from "./widgets/collections/NoteList";
 import { ParentComponent } from "./widgets/react/react_utils";
+import type { HandwritingPrint } from "./widgets/type_widgets/handwriting/handwriting_print";
 
 interface RendererProps {
     note: FNote;
@@ -20,6 +22,12 @@ interface RendererProps {
 
 export type PrintReport = {
     type: "single-note";
+    /**
+     * The size in CSS pixels of the first page, for a note printed on pages of its own size. Each
+     * page names its size in an `@page` rule, which Electron then prints on in place of the chosen
+     * paper.
+     */
+    pageSize?: { width: number, height: number };
 } | {
     type: "collection";
     ignoredNoteIds: string[];
@@ -105,8 +113,12 @@ export function App({ note, noteId }: { note: FNote | null | undefined, noteId: 
 
 export function SingleNoteRenderer({ note, onReady }: RendererProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    // A drawing fills the page without the title.
+    const isHandwriting = isHandwritingNote(note.type, note.mime);
 
     useLayoutEffect(() => {
+        let handwriting: HandwritingPrint | undefined;
+
         async function load() {
             const container = containerRef.current;
             /* v8 ignore next -- @preserve: ref is always attached by the time this layout effect runs */
@@ -124,8 +136,10 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
                     await import("@triliumnext/ckeditor5/src/theme/multicolumn.css");
                     await import("@triliumnext/ckeditor5/src/theme/aside.css");
                 }
-                // A plugin can draw its note for paper itself. Otherwise the note prints as its preview.
-                if (!(note.type === "plugin" && await printPluginNote(note, container))) {
+                // A plugin or a handwriting note can be drawn for paper. Otherwise the note prints as its preview.
+                if (isHandwriting) handwriting = await printHandwritingNote(note, container);
+                const isDrawn = !!handwriting || (note.type === "plugin" && await printPluginNote(note, container));
+                if (!isDrawn) {
                     // Printing preserves full embed nesting (see expandNestedEmbeds). The print page has
                     // no component tree, so a JSX render note mounts under a bare root `Component`.
                     const { $renderedContent } = await content_renderer.getRenderedContent(note, {
@@ -169,7 +183,9 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
 
         let cancelled = false;
         load().then(() => requestAnimationFrame(() => {
-            if (!cancelled) onReady({ type: "single-note" });
+            if (cancelled) return;
+            const pageSize = handwriting?.pageSizes[0];
+            onReady({ type: "single-note", ...(pageSize && { pageSize }) });
         })).catch((error: unknown) => {
             if (cancelled) return;
             console.error("[print] Rendering the note failed:", error);
@@ -185,7 +201,7 @@ export function SingleNoteRenderer({ note, onReady }: RendererProps) {
     }, [ note ]);
 
     return <>
-        <h1>{note.title}</h1>
+        {!isHandwriting && <h1>{note.title}</h1>}
         <main ref={containerRef} />
     </>;
 }
@@ -205,6 +221,15 @@ async function printPluginNote(note: FNote, element: HTMLElement) {
 
     element.innerHTML = html;
     return true;
+}
+
+/**
+ * Fills `element` with the handwriting note drawn for paper, on pages of its own size. The code is
+ * imported on demand, as only a handwriting note needs it.
+ */
+async function printHandwritingNote(note: FNote, element: HTMLElement) {
+    const { renderHandwritingPrint } = await import("./widgets/type_widgets/handwriting/handwriting_print");
+    return renderHandwritingPrint((await note.getBlob())?.content ?? "", element);
 }
 
 export function CollectionRenderer({ note, onReady, onProgressChanged }: RendererProps) {
@@ -309,7 +334,11 @@ export async function loadCustomCss(note: FNote) {
 }
 
 /** index.ts holds the splash up until the note has rendered. */
-window.addEventListener("error", (e) => console.error("[print] Uncaught error in the print page:", e.error ?? e.message));
+window.addEventListener("error", (e) => {
+    // A resize that causes another in the same frame is delivered on the next frame; nothing is lost.
+    if (String(e.message).startsWith("ResizeObserver loop")) return;
+    console.error("[print] Uncaught error in the print page:", e.error ?? e.message);
+});
 window.addEventListener("unhandledrejection", (e) => console.error("[print] Unhandled rejection in the print page:", e.reason));
 
 export const ready = main().catch((error: unknown) => {

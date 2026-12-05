@@ -376,6 +376,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     textNoteVimModeEnabled: boolean;
     /** Whether one finger draws in handwriting notes, on this device. Otherwise fingers pan and zoom. */
     handwritingFingerDrawing: boolean;
+    /** Whether a short tap with two fingers undoes in handwriting notes, on this device. */
+    handwritingTwoFingerUndo: boolean;
     /**
      * How much the pressure of a pen changes the width of the strokes drawn in handwriting notes on
      * this device, from 0 (not at all) to 100.
@@ -386,11 +388,18 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * parts of strokes it covers, on this device.
      */
     handwritingEraserMode: "stroke" | "partial";
+    /** The hand that writes in handwriting notes, whose rails go on the other side of the note. */
+    handwritingHand: "right" | "left";
     /**
      * The color and the thickness of the pen and the highlighter of handwriting notes on this
      * device, as JSON keyed by tool. A tool missing from it uses its default.
      */
     handwritingInkSettings: string;
+    /**
+     * The colors that the pen and the highlighter of handwriting notes offer, as a JSON list of
+     * `#rrggbb` colors, `[]` for none. Empty for the colors that a note can be given.
+     */
+    handwritingColors: string;
     /** Whether the notice that explains Vim mode was shown when it was first turned on. */
     textNoteVimModeNoticeShown: boolean;
     /** Whether six more Ctrl keys of Insert mode, such as `Ctrl+V`, follow Vim. */

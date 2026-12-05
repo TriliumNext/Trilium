@@ -28,7 +28,10 @@ vi.mock("../../services/dialog", () => ({
 // Only what is reached while a dialog is raised: its own instance, and the tooltip class the
 // shared hooks patch as they load (see hooks.tsx).
 vi.mock("bootstrap", () => ({
-    Modal: { getOrCreateInstance: () => ({ hide: mocks.hide }) },
+    Modal: {
+        getOrCreateInstance: () => ({ hide: mocks.hide }),
+        getInstance: () => ({ hide: mocks.hide })
+    },
     Tooltip: class {
         static getInstance() { return null; }
         dispose() {}
@@ -189,6 +192,24 @@ describe("Modal", () => {
         expect(mocks.hide).not.toHaveBeenCalled();
 
         await act(async () => { render(null, container); });
+        expect(mocks.hide).toHaveBeenCalled();
+    });
+
+    it("takes itself off the page when Bootstrap shows it after it left the tree while opening", async () => {
+        await act(async () => {
+            render(<DialogWithTypedInto show onHidden={() => {}} />, container);
+        });
+        const dialog = container.querySelector<HTMLElement>(".test-dialog");
+        expect(dialog).not.toBeNull();
+
+        await act(async () => { render(null, container); });
+        mocks.hide.mockClear();
+        // Bootstrap's `_showElement()` appends a detached modal to the body, then reports it shown.
+        if (dialog) {
+            document.body.append(dialog);
+            dialog.dispatchEvent(new Event("shown.bs.modal"));
+        }
+        expect(dialog?.isConnected).toBe(false);
         expect(mocks.hide).toHaveBeenCalled();
     });
 
@@ -353,6 +374,45 @@ describe("Modal stacking", () => {
 
         expect(onInnerShown).toHaveBeenCalledOnce();
         expect(onOuterShown).not.toHaveBeenCalled();
+    });
+});
+
+describe("Modal focus", () => {
+    it("gives focus back on closing, unless another dialog has taken it meanwhile", () => {
+        const before = document.createElement("button");
+        document.body.appendChild(before);
+        before.focus();
+
+        // The chooser is up when its gear opens Options, which takes focus before the chooser's
+        // closing transition ends (#12976).
+        act(() => render(
+            <>
+                <Modal className="closing-modal" size="md" title="Closing" show onHidden={() => {}}>
+                    closing body
+                </Modal>
+                <Modal className="next-modal" size="md" title="Next" show={false} keepInDom onHidden={() => {}}>
+                    <input className="next-input" />
+                </Modal>
+            </>,
+            container
+        ));
+        const closing = container.querySelector<HTMLElement>(".closing-modal");
+        const nextInput = container.querySelector<HTMLInputElement>(".next-input");
+        if (!closing || !nextInput) {
+            throw new Error("both modals should be in the DOM");
+        }
+
+        nextInput.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(nextInput);
+
+        // Closing with focus still its own hands it back to where it came from.
+        closing.tabIndex = -1;
+        closing.focus();
+        fire(closing, "hidden.bs.modal");
+        expect(document.activeElement).toBe(before);
+
+        before.remove();
     });
 });
 

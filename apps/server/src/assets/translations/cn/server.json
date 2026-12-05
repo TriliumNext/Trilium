@@ -75,7 +75,7 @@
     "move-split-left": "将活动分屏与其左侧的分屏交换，这样音符会移动，焦点会跟随它",
     "move-split-right": "将活动分屏与右侧的分屏交换，这样笔记会移动，焦点也会跟随它",
     "note-panels": "笔记面板",
-    "show-note-map": "在右侧边栏中显示笔记图谱",
+    "show-note-map": "在弹窗中显示这篇笔记的笔记图谱",
     "focus-collection-properties": "将焦点移到集合的视图类型选择器",
     "focus-formatting-toolbar": "在固定格式工具栏与编辑器之间移动焦点",
     "peek-left-pane": "以浮在内容上方的临时面板速览笔记树",
@@ -148,7 +148,7 @@
   "hidden-subtree": {
     "root-title": "隐藏的笔记",
     "search-history-title": "搜索历史",
-    "note-map-title": "笔记地图",
+    "note-map-title": "全局笔记图谱",
     "sql-console-history-title": "SQL 控制台历史",
     "shared-notes-title": "共享笔记",
     "bulk-action-title": "批量操作",
@@ -222,7 +222,8 @@
     "space-usage-title": "空间占用",
     "record-meeting-title": "转录会议",
     "transcription-title": "转录",
-    "resources-title": "已下载的资源"
+    "resources-title": "已下载的资源",
+    "plugins-title": "插件"
   },
   "notes": {
     "new-note": "新建笔记",

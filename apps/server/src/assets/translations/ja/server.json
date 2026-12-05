@@ -323,7 +323,8 @@
     "space-usage-title": "スペース使用状況",
     "record-meeting-title": "ミーティングの文字起こし",
     "transcription-title": "文字起こし",
-    "resources-title": "ダウンロード済みリソース"
+    "resources-title": "ダウンロード済みリソース",
+    "plugins-title": "プラグイン"
   },
   "notes": {
     "new-note": "新しいノート",

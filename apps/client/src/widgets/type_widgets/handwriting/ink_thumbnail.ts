@@ -1,9 +1,9 @@
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import {
-    AUTO_COLOR, type Bounds, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, type Stroke
+    AUTO_COLOR, type Bounds, drawTurned, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, type Stroke
 } from "./ink_document";
-import type { Picture } from "./ink_images";
+import { drawPicture, type Picture } from "./ink_images";
 import { drawTextBox, type MeasuredTextBox } from "./ink_text";
 
 /** The largest size of a thumbnail, in pixels: a page fits it exactly. */
@@ -207,7 +207,9 @@ export default class InkThumbnail {
             const layer = this.addLayer(area, false);
             if (!layer) return;
             for (const { image, picture } of pictures) {
-                layer.ctx.drawImage(picture, image.x, image.y, image.width, image.height);
+                drawTurned(layer.ctx, image, () => {
+                    drawPicture(layer.ctx, picture, image);
+                });
             }
             layer.hasPictures = true;
         }
@@ -248,7 +250,7 @@ function fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
 }
 
 /** The bounds of all `items` with a margin around them, or `undefined` for no items. */
-function getContentArea(items: Iterable<{ bounds: Bounds }>): Bounds | undefined {
+export function getContentArea(items: Iterable<{ bounds: Bounds }>): Bounds | undefined {
     let area: Bounds | undefined;
     for (const { bounds } of items) {
         area = area

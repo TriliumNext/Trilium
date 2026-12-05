@@ -401,8 +401,12 @@ export const shareTargetMiddlewareWithErrorHandling = createShareTargetMiddlewar
  */
 function isStreamableZipUpload(req: express.Request, file: Express.Multer.File): boolean {
     const body = req.body as Record<string, string> | undefined;
-    const isZip = file.originalname.toLowerCase().endsWith(".zip");
-    if (!isZip) {
+    const name = file.originalname.toLowerCase();
+    // A Samsung Notes file is a zip of one note, which its importer reads in place.
+    if (name.endsWith(".sdocx")) {
+        return body?.explodeArchives !== "false";
+    }
+    if (!name.endsWith(".zip")) {
         return false;
     }
     // A tagged provider always reads its zip regardless of the explode toggle; only the generic importer
@@ -432,6 +436,8 @@ async function materializeUploadedImport(file: Express.Multer.File | undefined, 
         return;
     } finally {
         await rm(tempPath, { force: true }).catch(() => {});
+        // An importer that prefers `file.path` must read the buffer, not the deleted file.
+        file.path = "";
     }
     next();
 }

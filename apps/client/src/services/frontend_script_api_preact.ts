@@ -46,6 +46,7 @@ import { ScriptModal } from "../widgets/react/Modal";
 import NoteAutocomplete from "../widgets/react/NoteAutocomplete";
 import NoteLink from "../widgets/react/NoteLink";
 import RawHtml from "../widgets/react/RawHtml";
+import SegmentedChoice from "../widgets/react/SegmentedChoice";
 import Slider from "../widgets/react/Slider";
 import { SortableCard } from "../widgets/react/SortableCard";
 import RightPanelWidget from "../widgets/sidebar/RightPanelWidget";
@@ -117,6 +118,7 @@ export const preactAPI = Object.freeze({
     NoteColorPicker,
     NoteLink,
     RawHtml,
+    SegmentedChoice,
     Slider,
     SortableCard,
     Table,

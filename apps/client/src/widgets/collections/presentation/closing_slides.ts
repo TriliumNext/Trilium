@@ -1,3 +1,4 @@
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import { useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
@@ -14,8 +15,9 @@ interface ClosingSlide {
  * Keeps the content of each text slide as its editor held it when it closed, rendered, until a
  * model built after the last save of the editor holds what the save stored. After a failed save,
  * the content stays until the next model. `refresh` builds the model again once a save succeeds.
+ * The content shows its Mermaid diagrams in `mermaidTheme`.
  */
-export function useClosingSlides(refresh: () => void) {
+export function useClosingSlides(refresh: () => void, mermaidTheme?: MermaidTheme) {
     const [ contents, setContents ] = useState<Record<string, SlideContent>>({});
     const closingRef = useRef(new Map<string, ClosingSlide>());
 
@@ -23,7 +25,7 @@ export function useClosingSlides(refresh: () => void) {
         const { noteId } = slideNote;
         const closing: ClosingSlide = { isSaving: true };
         closingRef.current.set(noteId, closing);
-        void renderSlideContent(slideNote, content).then((rendered) => {
+        void renderSlideContent(slideNote, content, mermaidTheme).then((rendered) => {
             if (closingRef.current.get(noteId) === closing) {
                 setContents((current) => ({ ...current, [noteId]: rendered }));
             }

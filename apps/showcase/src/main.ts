@@ -18,11 +18,14 @@
  *   desktop layout, light and dark, as WebP in `out/website` and `apps/website/public`.
  * - The User Guide (`docs/`, target `user-guide`): heroes of note types, collections and the tree, light, at 1x, over
  *   their attachments in `docs/User Guide`.
+ * - The README (`readme/`): the website's hero, desktop and phone on a transparent background,
+ *   light and dark, as `docs/app.png` and `docs/app-dark.png`.
  *
  * Usage:
- *   pnpm --filter showcase play | appstore | flathub | hero | website | user-guide
+ *   pnpm --filter showcase play | appstore | flathub | hero | website | user-guide | readme
  *   pnpm --filter showcase start [icon] [screenshots] [feature] [preview] [appstore-screenshots]
- *       [appstore-preview] [flathub] [flathub-preview] [hero] [website] [user-guide] [play-upload]
+ *       [appstore-preview] [flathub] [flathub-preview] [hero] [website] [user-guide] [readme]
+ *       [play-upload]
  *       [--only tree,text] [--devices phone,tablet,iphone,ipad] [--url http://localhost:8080]
  *       [--port 37991]
  *
@@ -37,6 +40,8 @@
  *   CHROME_BIN  browser executable, for systems where Playwright's browsers cannot run (NixOS);
  *               a `chromium` on the PATH is found without it
  *   FONTTOOLS   the `fonttools` command, when the one on the PATH lacks Brotli
+ *   PNGQUANT    the `pngquant` command that compresses the README's pictures, when none is on
+ *               the PATH
  *   SEVEN_ZIP   the `7z` command that extracts Apple's product bezels, when none is on the PATH
  *   PLAY_SERVICE_ACCOUNT  the JSON key of the service account that `play-upload` signs in as
  *
@@ -52,13 +57,14 @@ import { FLATHUB_TARGETS } from "./flathub/build.ts";
 import { HERO_TARGETS } from "./hero/build.ts";
 import { checkPlayAssets, PLAY_TARGETS } from "./play/build.ts";
 import { PLAY_UPLOAD_TARGETS } from "./play/upload.ts";
+import { README_TARGETS } from "./readme/build.ts";
 import { launchBrowser } from "./shared/browser.ts";
 import { type BuildOptions, type Builder, outDir } from "./shared/build.ts";
 import { WEBSITE_TARGETS } from "./website/build.ts";
 
 const BUILDERS: Record<string, Builder> = {
     ...PLAY_TARGETS, ...APP_STORE_TARGETS, ...FLATHUB_TARGETS, ...HERO_TARGETS, ...WEBSITE_TARGETS,
-    ...DOCS_TARGETS, ...PLAY_UPLOAD_TARGETS
+    ...DOCS_TARGETS, ...README_TARGETS, ...PLAY_UPLOAD_TARGETS
 };
 
 /** Names that stand for several targets; `play` is built when none is named. */

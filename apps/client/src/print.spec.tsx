@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
     getRenderedContent: vi.fn(),
     printPluginNote: vi.fn(),
+    renderHandwritingPrint: vi.fn(),
     noteListProps: null as any,
     noteListParent: null as unknown
 }));
@@ -19,6 +20,9 @@ vi.mock("./services/content_renderer", () => ({
 }));
 
 vi.mock("./plugins/plugin_print", () => ({ printPluginNote: h.printPluginNote }));
+vi.mock("./widgets/type_widgets/handwriting/handwriting_print", () => ({
+    renderHandwritingPrint: h.renderHandwritingPrint
+}));
 
 vi.mock("./widgets/collections/NoteList", async () => {
     const { useContext } = await import("preact/hooks");
@@ -249,6 +253,41 @@ describe("SingleNoteRenderer", () => {
         await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
         // Printing preserves full embed nesting via expandNestedEmbeds.
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
+    });
+
+    it("draws a handwriting note without its title, and reports the size of its first page", async () => {
+        const note = buildNote({
+            id: "ink", title: "Sketch", type: "code", mime: "application/vnd.triliumnotes.handwriting+json", content: "{}"
+        });
+        const print = async (pageSizes: { width: number, height: number }[]) => {
+            h.renderHandwritingPrint.mockImplementationOnce(async (_content: string, element: HTMLElement) => {
+                element.innerHTML = "<svg></svg>";
+                return { pageSizes };
+            });
+            const onReady = vi.fn();
+            const container = renderInto(<SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+            await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+            return { container, report: onReady.mock.lastCall?.[0] };
+        };
+
+        // Electron prints on pages of the reported size; each page names its own in `@page`.
+        const drawn = await print([ { width: 400, height: 300 }, { width: 792, height: 1120 } ]);
+        expect(drawn.report).toEqual({ type: "single-note", pageSize: { width: 400, height: 300 } });
+        expect(h.renderHandwritingPrint).toHaveBeenLastCalledWith("{}", drawn.container.querySelector("main"));
+        expect(drawn.container.querySelector("main > svg")).not.toBeNull();
+        expect(drawn.container.querySelector("h1")).toBeNull();
+        expect(h.getRenderedContent).not.toHaveBeenCalled();
+
+        // An empty canvas prints on the chosen paper.
+        expect((await print([])).report).toEqual({ type: "single-note" });
+
+        // Other code notes keep their title.
+        const code = buildNote({ id: "js", title: "Script", type: "code", mime: "application/javascript" });
+        const onReady = vi.fn();
+        const container = renderInto(<SingleNoteRenderer note={code} onReady={onReady} onProgressChanged={() => {}} />);
+        await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+        expect(container.querySelector("h1")?.textContent).toBe("Script");
+        expect(h.renderHandwritingPrint).toHaveBeenCalledTimes(2);
     });
 
     it("lets a plugin draw its note, shows the preview of a note without a printer, and reports a failed drawing", async () => {
