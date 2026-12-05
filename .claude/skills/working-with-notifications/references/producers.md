@@ -31,10 +31,14 @@ own, and the panel names it as an ETAPI client.
 
 ## Built-in features in core
 
+The reminder service raises the card of a reminder's occurrence with these fields, shortened from
+`buildLiveCard()` of `services/reminders/payload.ts`. Its commit (`commit.ts`) raises the card
+inside a transaction and undoes the transaction on a refusal; this sketch logs it instead:
+
 ```ts
+import { REMINDER_HANDLER } from "@triliumnext/commons";
 import { t } from "i18next";
 
-import type BNote from "../../becca/entities/bnote.js";
 import { getLog } from "../log.js";
 import { getNotificationService } from "../notifications/index.js";
 import { formatUtcDateTime, NotificationError } from "../notifications/model.js";
@@ -42,27 +46,44 @@ import type { NotificationProducer } from "../notifications/service.js";
 
 const REMINDERS: NotificationProducer = { kind: "built-in", name: "trilium:reminders" };
 
-/** Raises the reminder of a note once for its due time. */
-export function raiseReminder(note: BNote, dueMs: number) {
+/** Raises the card of one occurrence, once, at its due time. */
+export function raiseCard(card: { id: string; tag: string; noteId: string; dueMs: number }) {
     try {
         const { outcome } = getNotificationService().create({
-            id: `trilium:reminders:${note.noteId}`,
-            raisedAt: formatUtcDateTime(dueMs),
-            noteId: note.noteId,
+            id: card.id,
+            raisedAt: formatUtcDateTime(card.dueMs),
+            tag: card.tag,
+            noteId: card.noteId,
             category: "reminder",
             type: "persistent",
             attentionLevel: "high",
-            handler: "trilium:reminders",
-            actions: [ { id: "done", caption: t("reminders.done"), icon: "bx bx-check" } ]
-        }, REMINDERS);
+            handler: REMINDER_HANDLER,
+            actions: [
+                { id: "snooze", caption: t("reminders.snooze"), icon: "bx bx-alarm-snooze" },
+                { id: "dismiss", caption: t("reminders.dismiss"), icon: "bx bx-check" }
+            ]
+        }, REMINDERS, { whenOverBudget: "refuse" });
         return outcome;
     } catch (e) {
         const code = e instanceof NotificationError ? e.code : "internal";
-        getLog().error(`Could not raise a reminder: ${code}.`);
+        getLog().error(`Reminders: a card could not be raised: ${code}.`);
         return null;
     }
 }
 ```
+
+- **One event, one generation, on every device.** `card.id` is `trilium:reminders:` and a hash of
+  the note, the reminder, the reminder zone and, for a start without a time, the all-day time
+  (`getReminderNotificationId()`), and `raisedAt` is the due time, so every instance that raises
+  the occurrence writes the same generation, and a dismissed one is not raised again. `card.tag`
+  names the reminder and the occurrence (`formatReminderTag()`), which lets any instance read the
+  card without its definition.
+- **`whenOverBudget: "refuse"`** returns `overBudget` instead of queueing the raise. The queue
+  writes a raise later as it was, without asking whether it still applies, and outside the
+  caller's transaction; a feature that decides inside a transaction, or keeps its own retries,
+  passes it.
+- **The cards are held by a gate** until the reminder service vouches for them (below). To change
+  the reminder code, load the `developing-reminders` skill.
 
 - **Import `getNotificationService()` from `services/notifications/index.js` and call it inside a
   function.** The service is made at its first use, because the notification modules and
@@ -129,7 +150,38 @@ export function raiseReminder(note: BNote, dueMs: number) {
 - **References in the code:** `raiseSecurityNotice()` (producer `trilium:security`, `security`,
   `high`, with a link to the sign-in settings) and `raiseChannelNotice()` (producer
   `trilium:notifications`, `medium`, `general` unless the `ChannelNotice` names a category) in
-  `services/notifications/index.ts`.
+  `services/notifications/index.ts`; the reminder cards in `services/reminders/payload.ts`.
+
+### Holding a producer's notifications: the gate
+
+A built-in producer can keep the alerts and the channel sends of its generations waiting, while
+they stay stored and shown in the panel. The reminders do this for every card until their service
+has read the card's reminder on this instance:
+
+```ts
+getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
+    isHeld: (notification) => isCardHeld(notification),
+    isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
+    onAlerted: (notification) => service?.onAlerted(notification)
+});
+
+// Later, for the generations that can go out now:
+getNotificationService().releaseHeld([ notificationId ]);
+```
+
+- **Register it where `initializeCore()` reaches**, before `startNotifications()`, so no generation
+  alerts or sends before the gate exists. One gate per producer name; a second registration
+  replaces the first.
+- **All three answer from memory**: the service asks them at every alert, and the forwarder asks
+  `isHeld()` at every check of a delivery.
+- **`isHeld()` true**: no alert, and the forwarder answers the delivery `{ hold: true }`, which
+  waits without holding its channel, until its deadline of 23 hours after `raisedAt`.
+- **`releaseHeld(notificationIds)`** queues the alerts of the generations again and wakes the
+  forwarder. Each alert is still decided as before: current, pending, not `low`, within 10 minutes
+  of its `raisedAt`, not alerted yet.
+- **`isAnnounced()`** is asked for the alert alone, after `isHeld()`: a generation that the producer
+  announced another way (the reminders' summary toast) gets no alert. Channel sends and marks keep
+  their rules. **`onAlerted()`** runs after an alert reached at least one client.
 
 ## Backend scripts
 

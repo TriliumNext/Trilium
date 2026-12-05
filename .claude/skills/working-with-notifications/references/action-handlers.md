@@ -87,12 +87,15 @@ marks the notification read.
 
 ## Built-in handlers
 
-A built-in feature registers its handler on the store, which does not check the prefix:
+A built-in feature registers its handler on the store, which does not check the prefix. The
+reminders do it in `registerReminderHandler()` of `apps/client/src/components/app_startup.ts`, in
+every window, before the store starts:
 
 ```ts
-import notificationStore from "../services/notifications";
-
-notificationStore.registerActionHandler("trilium:reminders", handleReminderAction);
+notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
+    const { handleReminderAction } = await import("../services/reminder_actions.js");
+    await handleReminderAction(context);
+});
 ```
 
 - A `trilium:` handler runs only for a notification whose `id` starts with `trilium:` **and**
@@ -100,7 +103,11 @@ notificationStore.registerActionHandler("trilium:reminders", handleReminderActio
   buttons and no console message, so a script cannot borrow a built-in handler.
 - Register it from a module that loads at startup anyway: a new eager import shows in
   `pnpm dev:check-startup` (measure-startup-requests skill). Keep the handler itself light, and load
-  heavy code inside it with `import()`.
+  heavy code inside it with `import()`, as above: `reminder_actions.ts` imports the dialogs, which
+  the desktop's start does not load.
+- **A registered handler also takes the default click**, with `action: null`, and the note is not
+  opened for it. The reminders' handler calls `openNotification()` of `notification_display.ts`
+  for it, which opens the note and marks the generation read.
 - The core side raises with `handler: "trilium:<area>"` and IDs `trilium:<area>:<key>`
   ([producers.md](producers.md)).
 

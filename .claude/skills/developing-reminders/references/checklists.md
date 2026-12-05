@@ -1,0 +1,120 @@
+# Checklists
+
+What each kind of change must touch. Every change that a user can notice also updates the User
+Guide (`Basic Concepts and Features/Notifications/Reminders.md` and the pages that link it) and
+gets a changelog entry (writing-documentation skill).
+
+## A value that two instances compute
+
+The key or the notification ID and their inputs, the tag grammar, the grammar or the order of a
+service label, the computed attribute IDs, the schedule's rules, the walk and its order, the end
+rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
+
+- [ ] It is a change of the sync protocol once released: bump `SYNC_VERSION` in `app_info.ts`, and
+      say in the commit body what an instance of the version before does with the new values.
+- [ ] Change the spec with fixed expected values on purpose, in the same commit, and say why the
+      old value is wrong.
+- [ ] Every hashed array starts with `"v1"`. A new formula writes another tag there, so its
+      values never collide with the old ones, which then match no reminder.
+- [ ] The calendar reads the same rules (`event_dates.ts`, `label_order.ts`,
+      `recurrence_rules.ts`): run its specs, `recurrence_reference.spec.ts` included.
+- [ ] A change of the schedule runs the schedule spec under both zones and the series stepped
+      from wake to wake.
+
+## A new parameter of a reminder
+
+A longhand label, a shorthand item, or both.
+
+- [ ] commons `builtin_attributes.ts`: an entry with `isDangerous`, `hasUserValue` when its value
+      is the user's text, and the name in `REMINDER_GRANT_LABELS`. The predicates, the guards,
+      the wait's list of read labels and the editor's hiding follow from the list.
+- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS`, `readKnownItem()`, a field of
+      `ShorthandReminder`, a fault code when its value can be wrong.
+- [ ] core `definitions.ts`: read it for the longhand (`readLonghand()`, its row in
+      `revisionRows`) and the shorthand; a field of `ReminderDefinition`.
+- [ ] If it decides when the reminder notifies, it belongs in the key: a protocol change (above).
+      If it only changes the card, the next generation shows it and the card already raised
+      stays as it is.
+- [ ] `payload.ts` when the card shows it; `server.json` for its text.
+- [ ] Client: an entry in `ATTR_HELP` (`attr_help.ts`, with `helpPage: REMINDERS_HELP_PAGE`), its
+      `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
+- [ ] The LLM tool `delete_attribute` names the reminder labels in its description
+      (`attribute_tools.ts`): keep it true.
+- [ ] Specs: the grammar with its faults, the definition, the guard cases, a scenario when sync or
+      an answer is involved.
+
+## A new service label
+
+- [ ] commons: its entry, the name in `REMINDER_SERVICE_LABELS`, an `ATTR_HELP` entry.
+- [ ] core `identity.ts`: a computed attribute ID from fixed values, so every writer writes one
+      row; `saveServiceLabel()` is the only save.
+- [ ] Sync: a label that every writer writes with one value under one ID needs no merge (like
+      `#reminder:mark`). One whose values differ needs an order, a case in `mergeServiceLabel()`,
+      and the steps of the merge ([contracts.md](contracts.md)).
+- [ ] Who removes it, and when: only a change made on this instance, never what sync brought.
+- [ ] `restoreNoteAndDescendants()` passes `REMINDER_WRITE` for every service label already.
+
+## A new device record
+
+- [ ] `OptionDefinitions` in commons `options_interface.ts`.
+- [ ] `defaultOptions` with `isSynced: false`, and the name in `DEVICE_OPTIONS`
+      (`options_init.ts`); `options_init.spec.ts` holds the two lists equal.
+- [ ] `createNotSyncedOption()` in `initNotSyncedOptions()`: a database made for sync writes its
+      records before `initStartupOptions()` first runs, and `requireRow()` throws without the row.
+- [ ] Read and write it in `local_records.ts`, by statement, never through `setOption()`. Append
+      instead of rewriting when it grows with each batch.
+- [ ] Decide what a value that does not parse means, on the safe side.
+
+## A new synced option
+
+- [ ] The recipe of CLAUDE.md, "Storing User Preferences": type, default, `ALLOWED_OPTIONS`, a
+      control in the _Reminders_ card, its strings.
+- [ ] A default that a start creates is dated at the epoch, so it does not replace another
+      device's value.
+- [ ] If it changes what the service computes, `onOptionChange()` marks the notes it reaches,
+      with the reason `option`. If it enters an ID, it is a protocol change, and every card is
+      withdrawn and raised again under the new ID when it changes.
+
+## A new writer of attributes
+
+See [guards.md](guards.md), "Adding a writer of attributes".
+
+## A new path that applies synced rows
+
+- [ ] Go through `applyPullBatch()` or `applyPushBatch()`, in the transaction that moves the
+      cursor, so the changes make their notes wait and mark them.
+- [ ] Read the local row before writing or erasing, so both rows of each change are known.
+
+## A new event that the service hears
+
+- [ ] Subscribe once, in `subscribeService()` of `index.ts`, and forward to the running service.
+- [ ] The handler only marks notes and arms the timer: it runs inside the writer's transaction.
+- [ ] Choose the reason: `local` withdraws a card whose reminder it took away, `sync` holds it.
+
+## A change of the commit
+
+- [ ] A new write is a `CommitWrite` kind, a rule of `decide()`, and a case of `CommitWriter`.
+- [ ] Nothing it does can throw inside the transaction: read its capacity before, through the
+      service, and decide by it. A refusal of the store throws `RefusedRaise`.
+- [ ] A write that the service starts counts against the pace (`result.raises`).
+- [ ] A row of `decide.spec.ts`, and a case where a missing input writes nothing: no row writes
+      because an input is missing that can still come (a state, a card, a converged sync).
+
+## A change of the gate or the forwarder
+
+- [ ] `isAlertDue()` asks `isHeld()` before `isAnnounced()`; the forwarder asks `isHeld()` before
+      a send and answers `{ hold: true }`, which waits without holding the channel.
+- [ ] A held delivery still ends at its deadline; after a release, the checks of a mark and of the
+      grace time run as before.
+- [ ] Reminders draw from the common share of a channel's sends, with scripts and tokens; Trilium's
+      own notices go first. Run `sends.spec.ts` with `service.spec.ts` and `forwarder.spec.ts`.
+
+## A change of the calendar's dates
+
+- [ ] `event_dates.ts`, `label_order.ts`, `recurrence_rules.ts` are shared: the service raises from
+      what the calendar draws. Keep `normalizeEventDates()` equal to what the calendar draws and
+      `checkEventDates()` for what only reminders need.
+- [ ] `recurrence.ts` loads at the client's start through `attr_help.ts`: it imports nothing. The
+      editor's model is `recurrence_model.ts`.
+- [ ] The calendar reads its date labels through the walk over Froca, one pass per build; other
+      labels stay on `getLabelValue()`.

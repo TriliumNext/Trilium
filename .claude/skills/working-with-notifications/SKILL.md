@@ -1,6 +1,6 @@
 ---
 name: working-with-notifications
-description: Use when code, a script or an ETAPI client raises, changes, reads or dismisses notifications, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), ETAPI clients (`/etapi/notifications` with its long poll, `/etapi/transient-notifications`, the two flags of a token), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
+description: Use when code, a script or an ETAPI client raises, changes, reads or dismisses notifications, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer, `whenOverBudget`, a producer gate with `registerProducerGate()` and `releaseHeld()`), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), ETAPI clients (`/etapi/notifications` with its long poll, `/etapi/transient-notifications`, the two flags of a token), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
 ---
 
 # Working with notifications
@@ -13,7 +13,9 @@ This skill is the consumer side: how a built-in feature, client code, a script o
 raises, changes, reads and dismisses notifications, gives them buttons, shows progress, and how to
 write a custom channel, as a script or as a built-in type. It does not cover changing the system
 itself (the sync rules, marks, the delivery record, channel switchings); for that, read
-`packages/trilium-core/src/services/notifications/` and its specs.
+`packages/trilium-core/src/services/notifications/` and its specs. Trilium's reminders
+(`#reminder`) are the built-in producer `trilium:reminders`; to change them, load the
+`developing-reminders` skill.
 
 What the user sees is in the User Guide: `Basic Concepts and Features/Notifications.md`,
 `Basic Concepts and Features/Notifications/Notification channels.md`,
@@ -42,6 +44,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | You are writing | Use | Read |
 | --- | --- | --- |
 | A built-in feature in core | `getNotificationService().create(input, { kind: "built-in", name: "trilium:<area>" })` | [producers](references/producers.md) |
+| Alerts and sends of a built-in producer that wait for the feature | `registerProducerGate()`, `releaseHeld()` | [producers](references/producers.md) |
 | A backend script | `api.notifications` | [producers](references/producers.md) |
 | A frontend script | `api.notifications`, with `registerActionHandler()` | [producers](references/producers.md), [action handlers](references/action-handlers.md) |
 | Client UI | `notificationStore` and the hooks of `widgets/react/hooks/notifications.ts` | [producers](references/producers.md) |
@@ -58,8 +61,8 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 
 - [references/producers.md](references/producers.md): the five ways to raise (core, backend
   script, frontend script, client code, ETAPI), what each returns and throws, CLS and
-  transactions, the REST routes, the ETAPI routes with the flags and what a token reaches, and the
-  WebSocket messages.
+  transactions, the gate of a built-in producer, the REST routes, the ETAPI routes with the flags
+  and what a token reaches, and the WebSocket messages.
 - [references/stored-notifications.md](references/stored-notifications.md): each field and its
   check, IDs and generations, the outcomes of a raise, updates, dismissals, reads, alerts, the
   history and the limits of an instance.

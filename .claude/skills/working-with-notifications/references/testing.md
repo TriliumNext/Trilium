@@ -72,19 +72,28 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-it("raises the reminder once and alerts", () => {
+it("raises the notice once and alerts", () => {
     const send = vi.spyOn(ws, "sendMessageToAllClients");
     const note = createNote();
-    expect(cls.init(() => raiseReminder(note, NOW))).toBe("new");
-    expect(cls.init(() => raiseReminder(note, NOW))).toBe("stored");
+    expect(cls.init(() => raiseNotice(note, NOW))).toBe("new");
+    expect(cls.init(() => raiseNotice(note, NOW))).toBe("stored");
 
     vi.advanceTimersByTime(0);
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "notification-alert" }));
 });
 ```
 
-`raiseReminder()` is the feature's function from [producers.md](producers.md); `createNote()` stands
-for a helper that calls `noteService.createNewNote()` inside `cls.init()`.
+`raiseNotice()` stands for the feature's function: a raise as in [producers.md](producers.md), with
+the feature's own `trilium:<area>` producer, an `id` of the note and `raisedAt` the time of its
+event. `createNote()` stands for a helper that calls `noteService.createNewNote()` inside
+`cls.init()`.
+
+- **Reminder cards are held in every core spec that raises through `getNotificationService()`.**
+  `initializeCore()`, which the setup of both runners calls, registers the gate of
+  `trilium:reminders` on that service. A generation of that producer whose tag is a card's gets no
+  alert and no channel send until a running `ReminderService` vouches for it. A service that a
+  spec builds itself has no gate unless the spec registers one. Spec the reminder code with its
+  own harness (developing-reminders skill).
 
 - **Clear the four tables, their entity changes and the four Becca maps** before each test, as
   above. An erasure is an entity change, so a table emptied without its entity changes still
