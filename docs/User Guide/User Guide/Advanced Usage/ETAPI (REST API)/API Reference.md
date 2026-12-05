@@ -729,7 +729,7 @@ Exports ZIP file export of a given note subtree. To export whole document, use "
 
 `POST /notes/{noteId}/import` · `importZip`
 
-Imports ZIP file into a given note.
+Imports ZIP file into a given note. For a token without `notifications:write`, the labels that define a reminder, which raises notifications, are saved disabled with the prefix `disabled:`: `reminder`, the `reminder:` labels and `notificationGroup`. The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium keeps for reminders, are never imported.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -1483,6 +1483,60 @@ create an attribute for a given note
     </div>
     </div>
 
+=== "400: a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); or the label is `reminder:state`, `reminder:activated` or `reminder:mark`, which Trilium keeps for reminders (`ATTRIBUTE_RESERVED_NAME`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
 === "409: an attribute with the given attributeId already exists (ATTRIBUTE\_ALREADY\_EXISTS)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
@@ -1637,6 +1691,60 @@ deletes an attribute based on the attributeId supplied.
 
     No content.
 
+=== "400: the label is `reminder:state`, `reminder:activated` or `reminder:mark`, which Trilium keeps for reminders (`ATTRIBUTE_RESERVED_NAME`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
 === "default: unexpected error"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
@@ -1746,6 +1854,60 @@ patch an attribute identified by the attributeId with changes in the body. For l
         "position": 0,
         "isInheritable": true,
         "utcDateModified": "2021-12-31 19:18:11.930Z"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`); or the label is `reminder:state`, `reminder:activated` or `reminder:mark`, which Trilium keeps for reminders (`ATTRIBUTE_RESERVED_NAME`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
     }
     ```
 

@@ -24,6 +24,11 @@ vi.mock("./components/OptionsPageHeader", () => ({
 vi.mock("./notification_channels/ChannelsCard", () => ({
     default: () => <div className="channels-card-stub" />
 }));
+vi.mock("../../react/HelpButton", () => ({
+    default: ({ helpPage }: { helpPage?: string }) => (
+        <button type="button" className="help-button-stub" data-help-page={helpPage} />
+    )
+}));
 
 import { NotificationRequestError } from "../../../services/notifications";
 import options from "../../../services/options";
@@ -268,12 +273,14 @@ describe("the channels card", () => {
 });
 
 describe("the page", () => {
-    it("has the reminders card after the alerts card", async () => {
+    it("has the reminders card after the alerts card, with its help page", async () => {
         const page = await open();
         const reminders = page.querySelector(".reminder-settings");
         const alerts = toggleOf(page, "notification-sound").closest(".tn-card");
         expect(reminders).not.toBeNull();
         expect(alerts?.nextElementSibling).toBe(reminders);
+        const help = reminders?.querySelector<HTMLButtonElement>(".help-button-stub");
+        expect(help?.dataset.helpPage).toBe("xhLVfLVOrFRw");
     });
 });
 

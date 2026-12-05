@@ -1,5 +1,5 @@
 # Notifications
-Notifications tell you about things that need your attention, such as a security notice from Trilium or a reminder from one of your scripts.
+Notifications tell you about things that need your attention, such as a security notice from Trilium or a reminder that you set on a note.
 
 Click the <span class="tn-icon bx bx-bell"></span> bell near the right end of the tab bar to see your notifications. On a phone, tap the bell in the <a class="reference-link" href="UI%20Elements/Launch%20Bar.md">Launch Bar</a>. On a tablet, the bell is in the tab bar, as on the desktop.
 
@@ -20,7 +20,7 @@ A notification from a script can do something else when you click it, as the scr
 
 ## Notifications that need an answer
 
-Some notifications stay until you answer them with one of their buttons, for example a reminder with a _Done_ button.
+Some notifications stay until you answer them with one of their buttons, for example a reminder, with its _Snooze_ and _Dismiss_ buttons (see <a class="reference-link" href="Notifications/Reminders.md">Reminders</a>).
 
 To remove one anyway, right-click it, select <span class="tn-icon bx bx-x-circle"></span> _Dismiss anyway_ and confirm with _Dismiss_. If the script behind its buttons doesn't run on this device, the notification shows a _Dismiss anyway_ button directly.
 
@@ -40,6 +40,8 @@ Clicking a toast works like clicking the notification in the list. The sound pla
 
 To pause toasts and sounds, turn on _Silent_ at the top of the list. Notifications still appear in the bell, which shows <span class="tn-icon bx bx-bell-off"></span> while _Silent_ is on and shakes in place of the sound. _Silent_ doesn't sync: browsers connected to the same server share it, and a desktop app has its own.
 
+Reminders that came due while Trilium was closed don't show a toast each. A single toast says how many are waiting.
+
 ## Configuration
 
 To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_. These settings apply to all your devices.
@@ -50,10 +52,14 @@ _Sound alerts_ plays a sound with each toast and shakes the bell. To hear the so
 
 ### Categories
 
-_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_, _Security_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back.
+_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_, _Security_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back. _Reminders_ is an exception: the reminders that came due while it was off are shown when you turn it on again.
 
 > [!WARNING]
 > _Security_ holds Trilium's security notices, such as a warning about wrong codes for the second factor or about a notification channel with a new destination. Turning it off drops these notices.
+
+### Reminders
+
+The _Reminders_ card sets the time zone of reminders, the time of the reminders without a time, and the duration that _Snooze_ suggests. See <a class="reference-link" href="Notifications/Reminders.md">Reminders</a>.
 
 ### Channels
 

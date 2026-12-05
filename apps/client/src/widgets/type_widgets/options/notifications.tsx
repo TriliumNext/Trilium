@@ -22,6 +22,7 @@ import { FormFileUploadButton } from "../../react/FormFileUpload";
 import FormSelect from "../../react/FormSelect";
 import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
+import HelpButton from "../../react/HelpButton";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
 import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
 import LazyComponent from "../../react/LazyComponent";
@@ -182,7 +183,10 @@ export function ReminderSettings() {
     const [ defaultSnooze, setDefaultSnooze ] = useTriliumOption("reminderDefaultSnooze");
 
     return (
-        <Card className="reminder-settings" heading={t("notification_settings.reminders_title")}>
+        <Card
+            className="reminder-settings" heading={t("notification_settings.reminders_title")}
+            actions={<HelpButton helpPage="xhLVfLVOrFRw" />}
+        >
             <OptionCardSection
                 name="reminder-time-zone"
                 label={t("notification_settings.reminder_time_zone")}
