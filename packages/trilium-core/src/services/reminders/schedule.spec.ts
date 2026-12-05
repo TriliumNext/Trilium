@@ -68,7 +68,7 @@ describe("getReminderSchedule", () => {
             const options = { now: at("2026-12-14T12:00"), effectiveSince: at("2026-12-14T10:00") };
             const over = schedule(definition("2026-12-14T09:00"), zone, options);
             expect(describeSchedule(over)).toEqual([ "none", "none" ]);
-            expect(over.isFinished).toBe(true);
+            expect([ over.isFinished, over.isOver ]).toEqual([ true, true ]);
 
             const withEnd = definition("2026-12-14T09:00", { end: "2026-12-14T11:00" });
             expect(describeSchedule(schedule(withEnd, zone, options)))
@@ -101,14 +101,36 @@ describe("getReminderSchedule", () => {
             const three = definition("2026-12-14T09:00", { rule: "RRULE:FREQ=DAILY;COUNT=3" });
             const waiting = schedule(three, zone, { now: at("2026-12-10T00:00") });
             expect(describeSchedule(waiting)).toEqual([ "none", at("2026-12-14T09:00") ]);
-            expect(waiting.isFinished).toBe(false);
+            expect([ waiting.isFinished, waiting.isOver ]).toEqual([ false, false ]);
 
             const answer: ScheduleAnswer = {
                 kind: "dismissed", occurrence: local("2026-12-16T09:00")
             };
             const ended = schedule(three, zone, { now: at("2026-12-20T09:00"), answer });
             expect(describeSchedule(ended)).toEqual([ "none", "none" ]);
-            expect(ended.isFinished).toBe(true);
+            expect([ ended.isFinished, ended.isOver ]).toEqual([ true, true ]);
+        });
+
+        it("is over once the last occurrence has ended, or when a rule has none", () => {
+            const meeting = definition("2026-12-14T09:00", { end: "2026-12-14T11:00" });
+            const answer: ScheduleAnswer = {
+                kind: "dismissed", occurrence: local("2026-12-14T09:00")
+            };
+            const during = schedule(meeting, zone, { now: at("2026-12-14T10:59"), answer });
+            expect([ during.isFinished, during.isOver ]).toEqual([ true, false ]);
+            const after = schedule(meeting, zone, { now: at("2026-12-14T11:00"), answer });
+            expect([ after.isFinished, after.isOver ]).toEqual([ true, true ]);
+
+            const day = definition("2026-12-14", { rule: "RRULE:FREQ=DAILY;COUNT=2" });
+            const lastDay: ScheduleAnswer = { kind: "dismissed", occurrence: local("2026-12-15") };
+            expect(schedule(day, zone, { now: at("2026-12-15T23:59"), answer: lastDay }).isOver)
+                .toBe(false);
+            expect(schedule(day, zone, { now: at("2026-12-16T00:00"), answer: lastDay }).isOver)
+                .toBe(true);
+
+            const none = definition("2026-12-14T09:00",
+                { rule: "RRULE:FREQ=DAILY;UNTIL=20261201" });
+            expect(schedule(none, zone, { now: at("2026-12-10T00:00") }).isOver).toBe(true);
         });
 
         it("raises a start without a time at the all-day time", () => {

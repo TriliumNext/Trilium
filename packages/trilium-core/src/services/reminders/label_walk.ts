@@ -19,6 +19,7 @@ import {
 import becca from "../../becca/becca.js";
 import type BAttribute from "../../becca/entities/battribute.js";
 import type BNote from "../../becca/entities/bnote.js";
+import dateUtils from "../utils/date.js";
 
 /** An attribute that reaches a note, and since when a way carries it there. */
 export interface ReachingAttribute {
@@ -85,7 +86,11 @@ export function walkNoteAttributes(
 
 /** The milliseconds of a date as Becca stores it, `Infinity` for one that cannot be read. */
 export function readDateMs(row: { utcDateModified?: string | null }): number {
-    const ms = row.utcDateModified ? Date.parse(row.utcDateModified.replace(" ", "T")) : NaN;
+    const text = row.utcDateModified;
+    if (!text) {
+        return Infinity;
+    }
+    const ms = dateUtils.parseFixedUtcDateTime(text, " ") ?? Date.parse(text.replace(" ", "T"));
     return Number.isNaN(ms) ? Infinity : ms;
 }
 

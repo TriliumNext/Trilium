@@ -100,6 +100,8 @@ export interface CommitResult {
     nextWakeMs: number | null;
     /** Whether the state label of the reminder stays after the commit. */
     hasState: boolean;
+    /** Whether the reminder is over (design 6.1). */
+    isOver: boolean;
 }
 
 type RaiseWrite = Extract<CommitWrite, { kind: "raise" }>;
@@ -151,7 +153,8 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         dueMs: schedule?.current?.raisedAtMs ?? env.nowMs,
         nextWakeMs: schedule?.nextWakeMs ?? null,
         hasState: state !== null
-            && !decision.writes.some(({ kind }) => kind === "remove-state")
+            && !decision.writes.some(({ kind }) => kind === "remove-state"),
+        isOver: !!schedule?.isOver
     };
     const writer = new CommitWriter(target, env, { row: newest?.row ?? null, note }, result);
     try {

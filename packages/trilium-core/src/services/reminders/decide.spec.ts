@@ -128,8 +128,8 @@ describe("a reminder that gives the ID", () => {
 
     it("demotes a live card that the answer covers, unless a later occurrence replaces it", () => {
         const live = card("due", DUE);
-        expect(decide(facts({ schedule: { current: null, nextWakeMs: UNTIL, isFinished: false },
-            card: live, answer: snooze(NOW) }))).toEqual({
+        expect(decide(facts({ schedule: { current: null, nextWakeMs: UNTIL, isFinished: false,
+            isOver: false }, card: live, answer: snooze(NOW) }))).toEqual({
             writes: [ { kind: "demote", card: live, answer: snooze(NOW) } ],
             blocked: null,
             stays: null,
@@ -151,8 +151,9 @@ describe("a reminder that gives the ID", () => {
             stays: { card: laterReturn, isVouched: true } });
 
         const returned = card("return", UNTIL, { atMs: NOW });
-        expect(decide(facts({ schedule: { current: null, nextWakeMs: null, isFinished: true },
-            card: returned, answer: dismissal(NOW), nowMs: UNTIL + 1000 }))).toMatchObject({
+        const finished = { current: null, nextWakeMs: null, isFinished: true, isOver: false };
+        expect(decide(facts({ schedule: finished, card: returned, answer: dismissal(NOW),
+            nowMs: UNTIL + 1000 }))).toMatchObject({
             writes: [], stays: { card: returned, isVouched: true } });
     });
 
@@ -301,7 +302,8 @@ function due(occurrence: string, raisedAtMs: number): ReminderSchedule {
         current: { occurrence: parseLocalDateTime(occurrence) ?? 0, raisedAtMs,
             isSnoozeReturn: false },
         nextWakeMs: null,
-        isFinished: false
+        isFinished: false,
+        isOver: false
     };
 }
 
@@ -310,7 +312,8 @@ function snoozeReturn(untilMs: number): ReminderSchedule {
         current: { occurrence: parseLocalDateTime(OCCURRENCE) ?? 0, raisedAtMs: untilMs,
             isSnoozeReturn: true },
         nextWakeMs: null,
-        isFinished: false
+        isFinished: false,
+        isOver: false
     };
 }
 

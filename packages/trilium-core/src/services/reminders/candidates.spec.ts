@@ -20,7 +20,7 @@ describe("the queue", () => {
         queue.set(candidate("d", "n3", NOW + 40));
         expect(queue.size).toBe(4);
         expect(queue.peek()?.notificationId).toBe("b");
-        expect(queue.getOfNote("n1").sort()).toEqual([ "a", "b" ]);
+        expect(idsOf(queue.getOfNote("n1"))).toEqual([ "a", "b" ]);
 
         queue.set(candidate("b", "n1", NOW + 50));
         queue.delete("c");
@@ -58,6 +58,57 @@ describe("the queue", () => {
         expect(due).toHaveLength(20);
         expect(due.map(({ nextWakeMs }) => nextWakeMs))
             .toEqual([ ...due.map(({ nextWakeMs }) => nextWakeMs) ].sort((a, b) => a - b));
+    });
+
+    it("keeps the earliest wakes up to its limit, and drops those at or after its horizon", () => {
+        const queue = new CandidateQueue(4);
+        for (const [ index, offset ] of [ 50, 10, 40, 20, 30 ].entries()) {
+            queue.set(candidate(`c${index}`, `n${index}`, NOW + offset));
+        }
+        // Past its limit it keeps three quarters, and the first wake that it drops is the horizon.
+        expect(idsOf(queue.getAll())).toEqual([ "c1", "c3", "c4" ]);
+        expect(queue.getHorizonMs()).toBe(NOW + 40);
+
+        queue.set(candidate("late", "n9", NOW + 40));
+        queue.set(candidate("c1", "n1", NOW + 45));
+        expect(idsOf(queue.getAll())).toEqual([ "c3", "c4" ]);
+        expect(queue.getOfNote("n1")).toEqual([]);
+        queue.set(candidate("early", "n8", NOW + 5));
+        expect(idsOf(queue.getAll())).toEqual([ "c3", "c4", "early" ]);
+
+        const tied = new CandidateQueue(4);
+        for (let index = 0; index < 5; index++) {
+            tied.set(candidate(`t${index}`, `n${index}`, NOW + 10));
+        }
+        expect(tied.size).toBe(0);
+        expect(tied.getHorizonMs()).toBe(NOW + 10);
+    });
+
+    it("takes the horizon that a read of every note sets at its end", () => {
+        const queue = new CandidateQueue(2);
+        queue.set(candidate("a", "n1", NOW + 10));
+        queue.set(candidate("b", "n2", NOW + 20));
+        queue.set(candidate("c", "n3", NOW + 30));
+        expect(idsOf(queue.getAll())).toEqual([ "a" ]);
+        expect(queue.getHorizonMs()).toBe(NOW + 20);
+
+        queue.beginRead();
+        queue.set(candidate("b", "n2", NOW + 25));
+        expect(queue.getHorizonMs()).toBe(NOW + 20);
+        queue.endRead();
+        queue.endRead();
+        expect(idsOf(queue.getAll())).toEqual([ "a", "b" ]);
+        expect(queue.getHorizonMs()).toBe(Infinity);
+
+        queue.beginRead();
+        queue.set(candidate("c", "n3", NOW + 30));
+        queue.set(candidate("d", "n4", NOW + 26));
+        expect(idsOf(queue.getAll())).toEqual([ "a" ]);
+        queue.endRead();
+        expect(queue.getHorizonMs()).toBe(NOW + 25);
+
+        queue.clear();
+        expect(queue.getHorizonMs()).toBe(Infinity);
     });
 });
 
@@ -109,6 +160,10 @@ describe("the notes that a change marks", () => {
 
 function candidate(notificationId: string, noteId: string, nextWakeMs: number): Candidate {
     return { notificationId, noteId, nextWakeMs };
+}
+
+function idsOf(candidates: Candidate[]) {
+    return candidates.map(({ notificationId }) => notificationId).sort();
 }
 
 function label(noteId: string, isInheritable: boolean): MarkedRow {

@@ -147,41 +147,98 @@ export class WakeQueue {
 
 }
 
-/** The candidates in a queue by next wake, and the IDs of each note's candidates. */
+/**
+ * The candidates in a queue by next wake, and the candidates of each note. The queue keeps at
+ * most `limit` candidates (design 7.2): every candidate whose next wake comes before the
+ * horizon, and none at or after it. The next read of every note offers those again.
+ */
 export class CandidateQueue extends WakeQueue {
 
-    private readonly byNote = new Map<string, Set<string>>();
+    private readonly byNote = new Map<string, Map<string, Candidate>>();
+    private horizonMs = Infinity;
+    /** The horizon that the read of every note sets at its end, `null` outside such a read. */
+    private readHorizonMs: number | null = null;
 
-    override set(candidate: Candidate) {
-        super.set(candidate);
-        let ids = this.byNote.get(candidate.noteId);
-        if (!ids) {
-            ids = new Set();
-            this.byNote.set(candidate.noteId, ids);
+    constructor(private readonly limit = Infinity) {
+        super();
+    }
+
+    /** The time from which candidates are dropped, `Infinity` while none were dropped. */
+    getHorizonMs() {
+        return this.horizonMs;
+    }
+
+    /** A read of every note starts: what it offers sets the horizon at its end. */
+    beginRead() {
+        this.readHorizonMs = Infinity;
+    }
+
+    /** A read of every note ended: every note offered its candidates under the new horizon. */
+    endRead() {
+        if (this.readHorizonMs !== null) {
+            this.horizonMs = this.readHorizonMs;
+            this.readHorizonMs = null;
         }
-        ids.add(candidate.notificationId);
+    }
+
+    /** Adds a candidate, or moves it; a candidate at or after the horizon is dropped. */
+    override set(candidate: Candidate) {
+        if (candidate.nextWakeMs >= (this.readHorizonMs ?? this.horizonMs)) {
+            this.delete(candidate.notificationId);
+            return;
+        }
+        super.set(candidate);
+        let ofNote = this.byNote.get(candidate.noteId);
+        if (!ofNote) {
+            ofNote = new Map();
+            this.byNote.set(candidate.noteId, ofNote);
+        }
+        ofNote.set(candidate.notificationId, candidate);
+        if (this.size > this.limit) {
+            this.trim();
+        }
+    }
+
+    /**
+     * Keeps the earliest three quarters of the limit and moves the horizons back to the first
+     * wake that it drops. Candidates that share that wake are all dropped.
+     */
+    private trim() {
+        const sorted = this.getAll().sort((a, b) => a.nextWakeMs - b.nextWakeMs);
+        const horizonMs = sorted[Math.max(1, Math.floor(this.limit * 3 / 4))].nextWakeMs;
+        for (const candidate of sorted) {
+            if (candidate.nextWakeMs >= horizonMs) {
+                this.delete(candidate.notificationId);
+            }
+        }
+        this.horizonMs = Math.min(this.horizonMs, horizonMs);
+        if (this.readHorizonMs !== null) {
+            this.readHorizonMs = Math.min(this.readHorizonMs, horizonMs);
+        }
     }
 
     override delete(notificationId: string) {
         const known = super.delete(notificationId);
         if (known) {
-            const ids = this.byNote.get(known.noteId);
-            ids?.delete(notificationId);
-            if (ids?.size === 0) {
+            const ofNote = this.byNote.get(known.noteId);
+            ofNote?.delete(notificationId);
+            if (ofNote?.size === 0) {
                 this.byNote.delete(known.noteId);
             }
         }
         return known;
     }
 
-    /** The notification IDs of a note's candidates. */
-    getOfNote(noteId: string): string[] {
-        return [ ...this.byNote.get(noteId) ?? [] ];
+    /** The candidates of a note. */
+    getOfNote(noteId: string): Candidate[] {
+        return [ ...this.byNote.get(noteId)?.values() ?? [] ];
     }
 
     override clear() {
         super.clear();
         this.byNote.clear();
+        this.horizonMs = Infinity;
+        this.readHorizonMs = null;
     }
 
 }

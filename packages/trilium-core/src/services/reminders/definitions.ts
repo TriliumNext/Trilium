@@ -355,8 +355,11 @@ function toDefinition(
         group: labels.first.get("notificationGroup")?.attribute.value || null,
         anchorId: reminder.anchorId,
         effectiveSinceMs: getEffectiveSince(labels, reminder),
-        revision: hashedBlobId(JSON.stringify(reminder.revisionRows.map((row) =>
-            [ row.attributeId, row.noteId, row.name, row.value, row.utcDateModified ])))
+        // Hashed when read, since only the answer routes read it.
+        get revision() {
+            return hashedBlobId(JSON.stringify(reminder.revisionRows.map((row) =>
+                [ row.attributeId, row.noteId, row.name, row.value, row.utcDateModified ])));
+        }
     };
 }
 
