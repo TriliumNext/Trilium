@@ -55,15 +55,15 @@ describe("protecting and unprotecting a subtree", () => {
         expect(triggerCommand).not.toHaveBeenCalledWith("showProtectSubtreeDialog", expect.anything());
     });
 
-    it("protects and unprotects multiple selected notes", () => {
-        executor.protectSubtreeCommand({ selectedOrActiveBranchIds: [], selectedOrActiveNoteIds: [ "a", "b" ] });
+    it("protects and unprotects multiple selected notes, deduplicating clones", () => {
+        executor.protectSubtreeCommand({ selectedOrActiveBranchIds: [], selectedOrActiveNoteIds: [ "a", "b", "a" ] });
         expect(triggerCommand).toHaveBeenCalledWith("showProtectSubtreeDialog", { noteIds: [ "a", "b" ], protect: true });
 
-        executor.unprotectSubtreeCommand({ selectedOrActiveBranchIds: [], selectedOrActiveNoteIds: [ "a", "b" ] });
+        executor.unprotectSubtreeCommand({ selectedOrActiveBranchIds: [], selectedOrActiveNoteIds: [ "a", "b", "a" ] });
         expect(triggerCommand).toHaveBeenCalledWith("showProtectSubtreeDialog", { noteIds: [ "a", "b" ], protect: false });
 
         sessionAvailable = true;
-        executor.protectSubtreeCommand({ selectedOrActiveBranchIds: [], selectedOrActiveNoteIds: [ "a", "b" ] });
+        executor.protectSubtreeCommand({ selectedOrActiveBranchIds: [], selectedOrActiveNoteIds: [ "a", "b", "a" ] });
         expect(protectNote).toHaveBeenCalledTimes(2);
         expect(protectNote).toHaveBeenNthCalledWith(1, "a", true, true);
         expect(protectNote).toHaveBeenNthCalledWith(2, "b", true, true);

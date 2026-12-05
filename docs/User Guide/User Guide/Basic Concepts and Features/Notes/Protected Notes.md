@@ -12,7 +12,7 @@ By default, notes are unprotected. To protect a note, simply click on the shield
 
 ![example animation of unlocking protected notes](Protected%20Notes_protecting-note.gif)
 
-To protect or unprotect a whole subtree at once, right-click its top note in the note tree and choose _Protect subtree_ or _Unprotect subtree_. If no protected session is running, a dialog explains what the action does and asks for your password, so you don't have to start a protected session beforehand.
+To protect or unprotect one or more subtrees at once, select their top notes in the note tree, right-click, and choose _Protect subtree_ or _Unprotect subtree_. If no protected session is running, a dialog explains what the action does and asks for your password, so you don't have to start a protected session beforehand.
 
 ### Removing protection
 

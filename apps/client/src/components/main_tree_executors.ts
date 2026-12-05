@@ -220,7 +220,7 @@ function resolveTargetNoteIds(
     node: Fancytree.FancytreeNode | undefined,
     selectedOrActiveNoteIds: string[] | undefined
 ): string[] {
-    if (selectedOrActiveNoteIds?.length) return selectedOrActiveNoteIds;
+    if (selectedOrActiveNoteIds?.length) return [ ...new Set(selectedOrActiveNoteIds) ];
     const single = noteId ?? node?.data.noteId;
     return single ? [ single ] : [];
 }
