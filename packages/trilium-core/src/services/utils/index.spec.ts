@@ -652,7 +652,11 @@ describe("#formatDownloadTitle", () => {
         // json extension from type tests
         [
             [ "drawing", "code", "application/vnd.triliumnotes.handwriting+json" ],
-            "drawing.json"
+            "drawing.triliumink"
+        ],
+        [
+            [ "drawing.triliumink", "code", "application/vnd.triliumnotes.handwriting+json" ],
+            "drawing.triliumink"
         ],
         [
             [ "test_file", "canvas", "" ],

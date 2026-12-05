@@ -90,6 +90,11 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
         return importCustomType(taskContext, file, parentNote, "relationMap", "application/json");
     }
 
+    // `.triliumink` is the handwriting note as Trilium stores it, which the download writes.
+    if (mime === HANDWRITING_MIME) {
+        return importCustomType(taskContext, file, parentNote, "code", HANDWRITING_MIME);
+    }
+
     if (taskContext?.data?.drawingImportedAsHandwriting) {
         const note = importDrawing(taskContext, file, parentNote);
         if (note) return note;

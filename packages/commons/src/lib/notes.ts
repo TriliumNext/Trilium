@@ -383,7 +383,7 @@ export function isHandwritingNote(type: string | null | undefined, mime: string 
  * whose file is named by its MIME type alone, such as a file or an image note.
  */
 export function getNoteFileExtension(type: string | null | undefined, mime: string) {
-    if (isHandwritingNote(type, mime)) return "json";
+    if (isHandwritingNote(type, mime)) return "triliumink";
 
     switch (type) {
         case "text": return "html";

@@ -200,7 +200,7 @@ To print a handwriting note or export it as a PDF, select _Print…_ (_Print/exp
 
 ## Exporting as a picture
 
-Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the note as _SVG_ (vector) or _PNG_ (raster), or as its own _Handwriting_ file (`.json`).
+Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the note as _SVG_ (vector) or _PNG_ (raster), or as its own _Handwriting_ file (`.triliumink`), which importing brings back as a handwriting note.
 
 *   The picture shows the note as it prints: a note laid out in pages has its pages one under another, and an infinite canvas the area of its content, on white paper.
 *   The picture is drawn from the note as it was last saved, so writing from the last moment before the export might be missing.

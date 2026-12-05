@@ -1,4 +1,4 @@
-import { CANVAS_ATTACHMENT_MIME } from "@triliumnext/commons";
+import { CANVAS_ATTACHMENT_MIME, HANDWRITING_MIME } from "@triliumnext/commons";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
 import { gzipSync, strToU8 } from "fflate";
@@ -220,6 +220,15 @@ describe("processNoteContent", () => {
 
         expect(importedNote).toMatchObject({ mime: "application/json", type: "relationMap", title: "Family" });
         expect(importedNote.getContent().toString()).toBe(mapJson);
+    });
+
+    it("imports a .triliumink file as a handwriting note, preserving content verbatim", async () => {
+        const inkJson = JSON.stringify({ version: 2, paper: "ruled", layout: "pages", objects: [] });
+
+        const { importedNote } = await testImport("Sketch.triliumink", "application/octet-stream", Buffer.from(inkJson));
+
+        expect(importedNote).toMatchObject({ mime: HANDWRITING_MIME, type: "code", title: "Sketch" });
+        expect(importedNote.getContent().toString()).toBe(inkJson);
     });
 
     it("imports .xlsx as a spreadsheet note", async () => {

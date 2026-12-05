@@ -426,6 +426,7 @@ export function removeFileExtension(filePath: string, mime?: string) {
         case ".triliumsheet":
         case ".triliummind":
         case ".triliumrelmap":
+        case ".triliumink":
             return filePath.substring(0, filePath.length - extension.length);
         default:
             return filePath;

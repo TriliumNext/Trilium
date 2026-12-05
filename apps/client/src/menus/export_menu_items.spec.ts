@@ -257,7 +257,7 @@ describe("buildExportMenuItems", () => {
         const rows = (menuFor("exportChild/exportInk").items ?? [])
             .filter((row): row is MenuCommandItem<never> => !("kind" in row));
         expect(rows.map(describeRow)).toStrictEqual([
-            "note_types.handwriting .json",
+            "note_types.handwriting .triliumink",
             "SVG .svg (export.svg_tooltip)",
             "PNG .png (export.png_tooltip)"
         ]);
