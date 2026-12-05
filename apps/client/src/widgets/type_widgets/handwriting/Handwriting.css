@@ -15,6 +15,7 @@
     &:has(> .handwriting-surface.light-paper) .handwriting-text-layer {
         --main-background-color: white;
         --main-text-color: black;
+        --handwriting-ink-color: black;
         --main-border-color: #dbdbdb;
         --note-list-view-content-background: #b1b1b133;
         color-scheme: light;
@@ -24,7 +25,7 @@
         position: absolute;
         inset: 0;
         overflow: hidden;
-        color: var(--main-text-color);
+        color: var(--handwriting-ink-color, var(--main-text-color));
         background-color: var(--main-background-color);
         cursor: crosshair;
         touch-action: none;
@@ -49,8 +50,10 @@
             cursor: text;
         }
 
+        /* Above the text boxes of `.handwriting-text-layer`, which the selection can hold. */
         .handwriting-selection-box {
             position: absolute;
+            z-index: 1;
             outline: 2px solid var(--main-link-color, #4d99e6);
             pointer-events: none;
 
@@ -62,11 +65,82 @@
                 left: 12px;
                 pointer-events: auto;
             }
+
+            &.sole-note-box > .handwriting-selection-handle:not([data-handle="rotate"], [data-handle="box"]) {
+                display: none;
+            }
         }
 
         .handwriting-selection-picture {
             position: absolute;
             pointer-events: none;
+        }
+
+        .handwriting-crop-whole,
+        .handwriting-crop-shown,
+        .handwriting-crop-handles,
+        .handwriting-crop-box {
+            position: absolute;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .handwriting-crop-whole {
+            opacity: 0.25;
+        }
+
+        .handwriting-crop-shown {
+            overflow: hidden;
+            outline: 2px solid var(--main-link-color, #4d99e6);
+
+            canvas {
+                position: absolute;
+            }
+        }
+
+        .handwriting-crop-handles .handwriting-selection-handle {
+            &[data-crop-handle^="n"] {
+                top: 0;
+            }
+
+            &[data-crop-handle^="s"] {
+                top: 100%;
+            }
+
+            &[data-crop-handle$="w"] {
+                left: 0;
+            }
+
+            &[data-crop-handle$="e"] {
+                left: 100%;
+            }
+
+            &[data-crop-handle="n"],
+            &[data-crop-handle="s"] {
+                left: 50%;
+                cursor: ns-resize;
+            }
+
+            &[data-crop-handle="e"],
+            &[data-crop-handle="w"] {
+                top: 50%;
+                cursor: ew-resize;
+            }
+
+            &[data-crop-handle="nw"],
+            &[data-crop-handle="se"] {
+                cursor: nwse-resize;
+            }
+
+            &[data-crop-handle="ne"],
+            &[data-crop-handle="sw"] {
+                cursor: nesw-resize;
+            }
+        }
+
+        .handwriting-crop-box .handwriting-box-bar {
+            cursor: default;
+            pointer-events: auto;
         }
 
         .handwriting-lasso {
@@ -129,6 +203,30 @@
                 right: 0;
                 bottom: 0;
                 cursor: nwse-resize;
+            }
+
+            &[data-handle="box"] {
+                cursor: nwse-resize;
+
+                &.width {
+                    cursor: ew-resize;
+                }
+            }
+
+            &[data-handle="rotate"] {
+                top: calc(100% + 24px);
+                left: 50%;
+                cursor: grab;
+
+                &::before {
+                    content: "";
+                    position: absolute;
+                    bottom: calc(100% + 2px);
+                    left: calc(50% - 1px);
+                    width: 2px;
+                    height: 17px;
+                    background-color: var(--main-link-color, #4d99e6);
+                }
             }
         }
 
@@ -198,18 +296,19 @@
     .handwriting-text-box {
         position: absolute;
         box-sizing: border-box;
+        transform-origin: 0 0;
         padding: 4px 8px;
-        color: var(--main-text-color);
+        color: var(--handwriting-ink-color, var(--main-text-color));
         pointer-events: none;
 
         &.interactive {
             outline: 1px dashed var(--main-border-color);
             cursor: default;
             pointer-events: auto;
-        }
 
-        &.selected {
-            outline: 2px solid var(--main-link-color, #4d99e6);
+            &:not(.editing) {
+                touch-action: none;
+            }
         }
 
         &.editing {
@@ -239,9 +338,6 @@
                 vertical-align: top;
             }
 
-            .handwriting-box-bar {
-                font-size: var(--bs-body-font-size, 1rem);
-            }
         }
 
         .handwriting-text-preview {
@@ -249,10 +345,6 @@
 
             span.math-tex:not(:has(.katex)) {
                 visibility: hidden;
-            }
-
-            &.empty {
-                opacity: 0.5;
             }
 
             > .ck-content > :first-child {
@@ -285,21 +377,11 @@
             margin-bottom: 0;
         }
 
-        .handwriting-text-editor-host.pending {
-            position: absolute;
-            inset: 4px 8px auto;
+        &.covered,
+        &.handwriting-text-editor-box.pending {
             visibility: hidden;
         }
 
-        .handwriting-text-box-resize {
-            position: absolute;
-            top: 0;
-            right: -6px;
-            bottom: 0;
-            width: 12px;
-            cursor: ew-resize;
-            touch-action: none;
-        }
     }
 
     .handwriting-box-bar {

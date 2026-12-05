@@ -47,6 +47,7 @@
         align-items: center;
         border: none;
         margin: 0;
+        padding: 1px 6px;
         /* Nothing to frost unless the theme asks for it, the surface below being opaque otherwise. */
         backdrop-filter: var(--overlay-button-backdrop-filter, none);
         background-color: var(--_overlay-surface);
@@ -80,6 +81,14 @@
         &.tn-overlay-menu-button {
             width: auto;
             padding-inline: 8px 4px;
+
+            &:active {
+                font-size: var(--overlay-button-icon-size, 16px);
+
+                > .bx:not(.tn-overlay-menu-arrow) {
+                    scale: .85;
+                }
+            }
 
             > .tn-overlay-menu-arrow {
                 font-size: calc(var(--overlay-button-icon-size, 16px) * .75);

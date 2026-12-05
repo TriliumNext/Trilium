@@ -317,6 +317,7 @@
     "shortcuts-title": "Shortcuts",
     "text-notes": "Text Notes",
     "code-notes-title": "Code Notes",
+    "handwriting-title": "Handwriting",
     "content-manager-title": "Content Manager",
     "images-title": "Media",
     "spellcheck-title": "Spellcheck",
@@ -417,6 +418,9 @@
   },
   "obsidian_import": {
     "root-title": "Obsidian import"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "This file is not a Samsung Notes note. Export the note from Samsung Notes as a \"Samsung Notes file\" (.sdocx) and import that instead."
   },
   "export": {
     "zip_filter": "ZIP archive (*.zip)"

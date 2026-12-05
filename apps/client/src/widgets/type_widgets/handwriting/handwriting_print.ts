@@ -1,12 +1,12 @@
 import "./handwriting_print.css";
 
-import { TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/handwriting.js";
+import { adaptInkColor, TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, getStrokeSvgPath, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
-    type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource
+    AUTO_COLOR, type Bounds, getStrokeSvgPath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
+    type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource, toDegrees
 } from "./ink_document";
 import type { Picture } from "./ink_images";
 import { createPaperLines, createSvgElement } from "./ink_paper";
@@ -206,11 +206,27 @@ function addImages(svg: SVGSVGElement, images: InkImage[]) {
     const placed: Placed[] = [];
     const loading: Promise<void>[] = [];
     for (const image of images) {
-        const element = createSvgElement("image", {
-            x: image.x, y: image.y, width: image.width, height: image.height, preserveAspectRatio: "none"
-        });
+        const { x, y, width, height, rotation, crop } = image;
+        const degrees = toDegrees(rotation);
+        const turn: Record<string, string> = degrees ? { transform: `rotate(${degrees} ${x + width / 2} ${y + height / 2})` } : {};
+        let element: SVGElement;
+        let picture: SVGImageElement;
+        if (crop) {
+            // The frame shows the crop of a picture one unit wide and tall.
+            picture = createSvgElement("image", { x: 0, y: 0, width: 1, height: 1, preserveAspectRatio: "none" });
+            const frame = createSvgElement("svg", {
+                x, y, width, height, preserveAspectRatio: "none",
+                viewBox: `${crop.x} ${crop.y} ${crop.width} ${crop.height}`
+            });
+            frame.append(picture);
+            element = createSvgElement("g", turn);
+            element.append(frame);
+        } else {
+            picture = createSvgElement("image", { x, y, width, height, preserveAspectRatio: "none", ...turn });
+            element = picture;
+        }
         svg.append(element);
-        loading.push(whenLoaded(element, image.url));
+        loading.push(whenLoaded(picture, image.url));
         placed.push({ bounds: image.bounds, element });
     }
     return { placed, loaded: Promise.all(loading) };
@@ -247,7 +263,7 @@ function addStrokes(svg: SVGSVGElement, doc: InkDocument): Placed[] {
         if (!d) continue;
         const element = createSvgElement("path", {
             d,
-            fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : stroke.color,
+            fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : adaptInkColor(stroke.color, false),
             ...(stroke.tool === "highlighter" && { "fill-opacity": HIGHLIGHTER_ALPHA })
         });
         svg.append(element);
@@ -266,8 +282,10 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
     await import("@triliumnext/ckeditor5/src/theme/ck-content.css");
 
     const placed = shown.map((box) => {
+        const degrees = toDegrees(box.rotation);
         const object = createSvgElement("foreignObject", {
-            x: box.x, y: box.y, width: box.width, height: UNMEASURED_HEIGHT
+            x: box.x, y: box.y, width: box.width, height: UNMEASURED_HEIGHT,
+            ...(degrees && { transform: `rotate(${degrees} ${box.x} ${box.y})` })
         });
         const element = document.createElement("div");
         element.className = box.fontSize !== undefined ? "handwriting-print-text-box sized" : "handwriting-print-text-box";
@@ -293,7 +311,7 @@ async function addTextBoxes(svg: SVGSVGElement, boxes: InkTextBox[]): Promise<Pl
     return placed.map(({ box, object, element }) => {
         const height = Math.max(element.offsetHeight, 2 * TEXT_BOX_PADDING.y);
         object.setAttribute("height", String(height));
-        return { bounds: { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + height }, element: object };
+        return { bounds: getTurnedBounds(box, height), element: object };
     });
 }
 

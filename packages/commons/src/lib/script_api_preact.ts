@@ -401,6 +401,34 @@ interface RawHtmlProps {
 }
 export declare const RawHtml: FunctionComponent<RawHtmlProps>;
 
+interface SegmentedChoiceOption<T extends string> {
+    value: T;
+    /** Can be omitted for an option shown as an icon alone, which then needs a `title`. */
+    label?: string;
+    /** An icon class without its `bx` prefix, such as `bx-square`. */
+    icon?: string;
+    /** The SVG markup of an icon drawn in place of `icon`. */
+    iconSvg?: string;
+    /** The name of an option shown as an icon alone, used as its tooltip. */
+    title?: string;
+    /** A drawing shown above the label. */
+    glyph?: ComponentChildren;
+    /** A number shown as a badge after the label. */
+    count?: number;
+}
+interface SegmentedChoiceProps<T extends string> {
+    options: SegmentedChoiceOption<T>[];
+    /** The `value` of the highlighted option; a value outside the options highlights none. */
+    currentValue: string;
+    onChange: (newValue: T) => void;
+    className?: string;
+    disabled?: boolean;
+    /** Shows the options as a dropdown instead on a mobile device. */
+    collapseOnMobile?: boolean;
+}
+/** A row of buttons acting as one exclusive choice, with the current option highlighted. */
+export declare const SegmentedChoice: <T extends string>(props: SegmentedChoiceProps<T>) => VNode;
+
 interface SliderProps {
     value: number;
     onChange(newValue: number): void;

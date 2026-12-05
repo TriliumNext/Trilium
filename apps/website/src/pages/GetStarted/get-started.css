@@ -112,6 +112,26 @@
     }
 }
 
+.download-mobile,
+.download-server-section,
+.download-nightly {
+    padding: 2.5em 0;
+}
+
+.download-server-section {
+    background: rgba(0, 0, 0, 0.035);
+
+    @media (prefers-color-scheme: dark) {
+        background: rgba(255, 255, 255, 0.035);
+    }
+}
+
+.download-mobile .download-card {
+    max-width: 30em;
+    margin-inline: auto;
+    --accent-color: var(--brand-2);
+}
+
 .download-server .download-card,
 .download-nightly .download-card {
     --accent-color: var(--foreground-color);

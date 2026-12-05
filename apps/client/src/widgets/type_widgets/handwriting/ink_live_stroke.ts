@@ -2,7 +2,7 @@ import { lineToPoints } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import {
     createStroke, getShortStrokeOutline, getStrokeOutline, HIGHLIGHTER_ALPHA, outlineStrokePoints,
-    outlineToPath, type Stroke, StrokeBuilder, trimPrediction
+    outlineToPath, type Stroke, StrokeBuilder, trimLiftOff, trimPrediction
 } from "./ink_document";
 import { recognizeLine, shapeToPoints } from "./ink_shapes";
 
@@ -161,6 +161,7 @@ export default class LiveStroke {
         const drawn = this.snapped?.drawn;
         this.cancel();
         if (!stroke || stroke.points.length < 3) return undefined;
+        if (!drawn && !stroke.simulatePressure) stroke.points = trimLiftOff(stroke.points);
         return { stroke, drawn };
     }
 

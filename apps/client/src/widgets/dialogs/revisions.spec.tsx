@@ -5,11 +5,13 @@
  * note does, and in the case of a link preview shows nothing at all (#10707).
  */
 import type { RevisionItem, RevisionPojo, RevisionSource } from "@triliumnext/commons";
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import type { ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
+import dialog from "../../services/dialog";
 import { diffHtml } from "../../services/html_diff";
 import server from "../../services/server";
 import utils from "../../services/utils";
@@ -134,6 +136,32 @@ describe("RevisionContentDiff", () => {
                 .toEqual([ "trilium-list-item-aligned-center", "" ]);
         });
     });
+
+    it("highlights the changed words of a code note", () => {
+        const container = renderInto(<RevisionContentDiff
+            noteContent="const a = 1;"
+            itemContent="const b = 1;"
+            itemType="code"
+        />);
+
+        expect(container.querySelector(".revision-diff-removed")?.textContent).toBe("a");
+        expect(container.querySelector(".revision-diff-added")?.textContent).toBe("b");
+    });
+
+    it("shows a code revision without highlights when it differs too much to diff", () => {
+        const numbers = (offset: number) => Array.from({ length: 5000 }, (_, i) => i + offset).join(" ");
+        const itemContent = numbers(100_000);
+        const container = renderInto(<RevisionContentDiff
+            noteContent={numbers(0)}
+            itemContent={itemContent}
+            itemType="code"
+        />);
+
+        expect(container.querySelector(".alert")?.textContent).toBe("revisions.diff_too_large");
+        const content = container.querySelector(".revision-diff-code");
+        expect(content?.textContent).toBe(itemContent);
+        expect(content?.querySelector(".revision-diff-added, .revision-diff-removed")).toBeNull();
+    });
 });
 
 describe("RevisionsDialog", () => {
@@ -178,16 +206,79 @@ describe("RevisionsDialog", () => {
         expect(footerRestore?.classList.contains("btn-primary")).toBe(true);
     });
 
-    /** Opens the revisions of a text note whose one revision has `source`, once it is shown. */
-    async function openDialog(source: RevisionSource) {
+    it("shows the next revision once the selected one is deleted", async () => {
+        const second: RevisionPojo = {
+            noteId: "revisedNote", revisionId: "rev2", type: "text", mime: "text/html",
+            title: "Revised note", source: "manual", dateCreated: "2026-01-02 10:00:00.000+0100",
+            content: "<p>second</p>"
+        };
+        const { container } = await openDialog("manual", [ second ]);
+        await vi.waitFor(() => expect(container.textContent).toContain("kept"));
+
+        vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        const deleteButton = container
+            .querySelector<HTMLButtonElement>(".revision-toolbar-actions button.bx-trash");
+        expect(deleteButton).toBeTruthy();
+        await act(async () => deleteButton?.click());
+
+        expect(server.remove).toHaveBeenCalledWith("revisions/rev1");
+        await vi.waitFor(() => expect(container.textContent).toContain("second"));
+        expect(container.textContent).not.toContain("kept");
+    });
+
+    it("does not delete a revision that has no id", async () => {
+        const { container } = await openDialog("manual", [], null);
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        const deleteButton = container
+            .querySelector<HTMLButtonElement>(".revision-toolbar-actions button.bx-trash");
+        expect(deleteButton).toBeTruthy();
+        await act(async () => deleteButton?.click());
+        await settle();
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+    });
+
+    it("shows the picture of a handwriting revision instead of diffing its ink", async () => {
+        const ink = JSON.stringify({ version: 1, strokes: [ { w: 3, p: [ 1, 2, 3 ] } ] });
+        const { container } = await openDialog("manual", [], "rev1", {
+            type: "code", mime: HANDWRITING_MIME, content: ink
+        });
+
+        await vi.waitFor(() => {
+            expect(container.querySelector(".revision-content img")?.getAttribute("src"))
+                .toMatch(/^api\/revisions\/rev1\/image\/Revised%20note\?/);
+        });
+        expect(container.textContent).not.toContain("revisions.highlight_changes");
+        expect(container.querySelector(".revision-diff-code, .revision-diff-content")).toBeNull();
+        expect(container.textContent).not.toContain("strokes");
+    });
+
+    /**
+     * Opens the revisions of a note, a text note unless `kind` says otherwise: a first revision whose
+     * `source` is given, followed by `others`. The server keeps them in a list that
+     * `server.remove()` takes a revision out of.
+     */
+    async function openDialog(
+        source: RevisionSource, others: RevisionPojo[] = [], revisionId: string | null = "rev1",
+        kind: Pick<RevisionPojo, "type" | "mime" | "content"> = {
+            type: "text", mime: "text/html", content: "<p>kept</p>"
+        }
+    ) {
         const note = buildNote({ title: "Revised note", content: "<p>now</p>" });
         const revision: RevisionItem = {
-            noteId: note.noteId, revisionId: "rev1", type: "text", mime: "text/html",
+            noteId: note.noteId, revisionId: revisionId ?? undefined, type: kind.type, mime: kind.mime,
             title: "Revised note", source, dateCreated: "2026-01-01 10:00:00.000+0100"
         };
-        const fullRevision: RevisionPojo = { ...revision, content: "<p>kept</p>" };
+        const fullRevision: RevisionPojo = { ...revision, content: kind.content };
+        let remaining = [ fullRevision, ...others ];
         vi.spyOn(server, "get").mockImplementation(async (url: string) =>
-            (url === `notes/${note.noteId}/revisions` ? [ revision ] : fullRevision));
+            (url === `notes/${note.noteId}/revisions`
+                ? remaining
+                : remaining.find((r) => url === `revisions/${r.revisionId}`) ?? fullRevision));
+        vi.spyOn(server, "remove").mockImplementation(async (url: string) => {
+            remaining = remaining.filter((r) => url !== `revisions/${r.revisionId}`);
+        });
         const component = new Component();
         const container = renderInto(
             <ParentComponent.Provider value={component}>

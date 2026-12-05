@@ -44,7 +44,7 @@
     "jquery.fancytree": "2.38.5",
     "katex": "0.19.1",
     "maplibre-gl": "6.20.0",
-    "marked": "18.3.0",
+    "marked": "18.4.0",
     "mermaid": "12.4.0",
     "mind-elixir": "6.0.3",
     "preact": "11.2.0",
@@ -53,7 +53,7 @@
     "react-zoom-pan-pinch": "4.4.0",
     "reveal.js": "6.0.2",
     "tabulator-tables": "6.7.1",
-    "temporal-polyfill": "1.0.8"
+    "temporal-polyfill": "1.0.9"
   },
   "devDependencies": {
     "@ckeditor/ckeditor5-inspector": "5.0.4",

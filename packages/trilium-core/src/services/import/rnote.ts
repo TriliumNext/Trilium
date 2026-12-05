@@ -1,7 +1,7 @@
 import {
-    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxWidth, lineToPoints, pathToPoints,
-    polygonToPoints, type SerializedImage, serializeImportedHandwriting, type SerializedStroke,
-    type SerializedTextBox, TEXT_BOX_PADDING
+    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxCorner, getTextBoxWidth, lineToPoints,
+    pathToPoints, polygonToPoints, readImportedTransform, type SerializedImage, serializeImportedHandwriting,
+    type SerializedStroke, type SerializedTextBox
 } from "@triliumnext/commons";
 import { gunzipSync, zlibSync } from "fflate";
 
@@ -23,7 +23,10 @@ export interface RnoteConversion {
     skipped: Record<string, number>;
 }
 
-/** A PNG or an SVG and the rectangle it covers, in world units. */
+/**
+ * A PNG or an SVG and the rectangle it covers, in world units, turned around its middle by
+ * `rotation` degrees clockwise.
+ */
 export interface RnoteImage {
     data: Uint8Array;
     extension: "png" | "svg";
@@ -31,6 +34,7 @@ export interface RnoteImage {
     y: number;
     width: number;
     height: number;
+    rotation?: number;
 }
 
 /** A text box with a font size, in world units. */
@@ -106,9 +110,9 @@ export function serializeRnote(
     { paper, strokes, images, texts }: RnoteConversion, imageUrls: (string | undefined)[] = []
 ) {
     const savedImages: SerializedImage[] = [];
-    for (const [ index, { x, y, width, height } ] of images.entries()) {
+    for (const [ index, { x, y, width, height, rotation } ] of images.entries()) {
         const url = imageUrls[index];
-        if (url) savedImages.push({ url, x, y, w: width, h: height });
+        if (url) savedImages.push({ url, x, y, w: width, h: height, ...(rotation && { r: rotation }) });
     }
     return serializeImportedHandwriting({ paper, strokes, images: savedImages, texts });
 }
@@ -423,16 +427,18 @@ function convertText(stroke: JsonRecord): Omit<RnoteTextBox, "id"> | undefined {
 
     // RNote can stretch a box more one way than the other, which a text box cannot. The font size
     // follows the smaller stretch, so the text takes no more lines and no taller ones than in RNote.
-    const scaleX = Math.hypot(affine[0], affine[1]);
-    const scaleY = Math.hypot(affine[3], affine[4]);
+    // A box stretched after it was turned is also sheared, so its height is measured across the
+    // baseline.
+    const { rotation, scaleX, scaleAcross } = readImportedTransform(affine[0], affine[1], affine[3], affine[4]);
     const fontSize = isFiniteNumber(style?.font_size) && style.font_size > 0 ? style.font_size : DEFAULT_FONT_SIZE;
     const maxWidth = style?.max_width;
     const width = isFiniteNumber(maxWidth) && maxWidth > 0 ? maxWidth : estimateTextWidth(text, fontSize);
+    // The text starts at the origin of the matrix.
     return {
-        x: affine[6] - TEXT_BOX_PADDING.x,
-        y: affine[7] - TEXT_BOX_PADDING.y,
+        ...getTextBoxCorner(affine[6], affine[7], rotation),
         w: getTextBoxWidth(width * scaleX),
-        s: fontSize * Math.min(scaleX, scaleY),
+        s: fontSize * Math.min(scaleX, scaleAcross),
+        ...(rotation && { r: rotation }),
         html: `<p>${html}</p>`
     };
 }
@@ -506,7 +512,7 @@ function convertBitmapImage(image: JsonRecord): RnoteImage | undefined {
 
 /**
  * Returns the rectangle that an image of RNote covers, which stretches the picture when it has
- * another shape. A rotated image keeps its size and lies upright.
+ * another shape, and its rotation around its middle.
  */
 function getImageRectangle(value: unknown) {
     const rectangle = asRecord(value);
@@ -516,10 +522,14 @@ function getImageRectangle(value: unknown) {
 
     // The 3x3 matrix is stored a column at a time.
     const [ a, b, , c, d, , tx, ty ] = affine;
-    const halfWidth = Math.abs(extents[0]) * Math.hypot(a, b);
-    const halfHeight = Math.abs(extents[1]) * Math.hypot(c, d);
+    const { rotation, scaleX, scaleY } = readImportedTransform(a, b, c, d);
+    const halfWidth = Math.abs(extents[0]) * scaleX;
+    const halfHeight = Math.abs(extents[1]) * scaleY;
     if (!(halfWidth > 0) || !(halfHeight > 0)) return undefined;
-    return { x: tx - halfWidth, y: ty - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight };
+    return {
+        x: tx - halfWidth, y: ty - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight,
+        ...(rotation && { rotation })
+    };
 }
 
 /** The start of an SVG document: its root element, after an optional XML declaration. */

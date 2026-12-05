@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getInkFigures, getKeyboardZoom, keepFocusOnSurface, ZOOM_STEP } from "./Handwriting";
+import { getInkFigures, getKeyboardZoom, keepFocusOnSurface, ZOOM_STEP, zoomOnCtrlWheel } from "./Handwriting";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
@@ -58,5 +58,30 @@ describe("keepFocusOnSurface", () => {
         expect(press(".handwriting-surface")).toBe(false);
         expect(press(".in-box")).toBe(false);
         container.remove();
+    });
+});
+
+describe("zoomOnCtrlWheel", () => {
+    it("zooms the canvas on a Ctrl or Cmd wheel the surface has not handled, and leaves other wheels alone", () => {
+        const surface = { wheel: vi.fn() };
+        const wheel = (modifier?: "ctrlKey" | "metaKey", handled = false) => {
+            const event = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
+            // happy-dom ignores the modifier keys in the init dictionary.
+            if (modifier) Object.defineProperty(event, modifier, { value: true });
+            if (handled) event.preventDefault();
+            zoomOnCtrlWheel(event, surface);
+            return event;
+        };
+
+        const ctrl = wheel("ctrlKey");
+        expect(surface.wheel).toHaveBeenLastCalledWith(ctrl);
+        const meta = wheel("metaKey");
+        expect(surface.wheel).toHaveBeenLastCalledWith(meta);
+        expect(surface.wheel).toHaveBeenCalledTimes(2);
+
+        // A plain wheel scrolls the box, and one the surface took is not zoomed twice.
+        wheel();
+        wheel("ctrlKey", true);
+        expect(surface.wheel).toHaveBeenCalledTimes(2);
     });
 });
