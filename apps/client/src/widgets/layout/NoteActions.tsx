@@ -13,10 +13,9 @@ import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
-import { buildExportMenuItems } from "../../menus/export_menu_items";
+import { buildExportMenuItems, isNotePrintable } from "../../menus/export_menu_items";
 import branches from "../../services/branches";
 import { t } from "../../services/i18n";
-import { isPluginNoteTypePrintable } from "../../plugins/plugins";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { isElectron as getIsElectron, isMobile as getIsMobile } from "../../services/utils";
@@ -24,7 +23,6 @@ import ws from "../../services/ws";
 import ClosePaneButton from "../buttons/close_pane_button";
 import CreatePaneButton from "../buttons/create_pane_button";
 import MovePaneButton from "../buttons/move_pane_button";
-import { resolveViewType } from "../collections/interface";
 import { isAlwaysFullWidthByType } from "../note_wrapper";
 import Dropdown, { type DropdownHandle, DropdownMenuItemRows } from "../react/Dropdown";
 import {
@@ -33,7 +31,7 @@ import {
 import { useTriliumEvent } from "../react/hooks/events";
 import { useSyncedRef } from "../react/hooks/dom";
 import {
-    useNoteLabel, useNoteLabelBoolean, useNoteLabelOptionalBool, useNoteProperty, useNoteRelation
+    useNoteLabel, useNoteLabelBoolean, useNoteLabelOptionalBool, useNoteProperty
 } from "../react/hooks/note";
 import { useTriliumOption } from "../react/hooks/options";
 import {
@@ -88,7 +86,6 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
     const parentComponent = useContext(ParentComponent);
     const noteType = useNoteProperty(note, "type") ?? "";
     const [viewType] = useNoteLabel(note, "viewType");
-    const [renderNote] = useNoteRelation(note, "renderNote");
     const canBeConvertedToAttachment = note?.isEligibleForConversionToAttachment();
     const isSourceView = noteContext?.viewScope?.viewMode === "source";
     const isSearchable = isSourceView
@@ -99,14 +96,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
     const isExportableToImage = ["mermaid", "mindMap"].includes(noteType);
     const isExportableToXlsx = noteType === "spreadsheet";
     const isContentAvailable = note.isContentAvailable();
-    const isPrintable = isContentAvailable && (
-        ["text", "code", "spreadsheet", "llmChat"].includes(noteType) ||
-        (noteType === "render" && !!renderNote) ||
-        (noteType === "plugin" && isPluginNoteTypePrintable(note.mime)) ||
-        (noteType === "book" && ["presentation", "list", "table"].includes(viewType ?? "")) ||
-        (noteType === "search" && ["list", "searchPreview"].includes(resolveViewType(note, viewType) ?? "")) ||
-        (noteType === "file" && note.mime === "application/pdf")
-    );
+    const isPrintable = isNotePrintable(note);
     const isElectron = getIsElectron();
     const isMobile = getIsMobile();
     const hasSource = ["text", "code", "relationMap", "mermaid", "canvas", "mindMap", "spreadsheet", "llmChat"].includes(noteType) || note.isSvg();
@@ -205,7 +195,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     disabled={isInOptionsOrHelp || note.type === "search"}
                     command={() => parentComponent?.triggerCommand("showImportDialog", { noteId: note.noteId })} />
                 <DropdownMenuItemRows items={buildExportMenuItems<CommandNames>(note, noteContext?.notePath ?? "",
-                    !!noteContext?.notePath && !note.noteId.startsWith("_options") && note.noteId !== "_backendLog")} />
+                    !note.noteId.startsWith("_options") && note.noteId !== "_backendLog")} />
                 {isExportableToImage && isNormalViewMode && isContentAvailable && <ExportAsImage ntxId={noteContext.ntxId} parentComponent={parentComponent} />}
                 {isExportableToXlsx && isNormalViewMode && isContentAvailable && (
                     <>
@@ -220,7 +210,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     </>
                 )}
                 <CommandItem command="printActiveNote" icon="bx bx-printer" disabled={!isPrintable}
-                    text={t("note_actions.print_or_export_to_pdf")}
+                    text={isElectron ? t("note_actions.print") : t("note_actions.print_or_export_to_pdf")}
                 />
 
                 <FormDropdownDivider />

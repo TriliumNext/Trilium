@@ -14,7 +14,8 @@ Printing and exporting as PDF are not perfect. Due to technical limitations, and
 
 On the desktop application of Trilium it is possible to export a note as PDF. To print a note:
 
-*   Press the menu button in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a> and select _Print/export to PDF…_.
+*   Press the menu button in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a> and select _Print…_.
+*   To save the note as a PDF file instead, select _Export_ → _PDF…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a>. This opens the same print preview, with _Save as PDF_ selected instead of the default printer.
 *   Alternatively, printing can be triggered from a [keyboard shortcut](../Keyboard%20Shortcuts.md) (unassigned by default) or through the [command palette](../Navigation/Jump%20to%20%26%20command%20palette.md).
 
 This will trigger the print preview screen next.

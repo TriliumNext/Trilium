@@ -39,7 +39,7 @@ The two submenus in this section:
 
 *   <span class="tn-icon bx bx-import"></span> _Import files_ opens the import dialog, which imports files as children of the current note. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>. It is unavailable on <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a> notes.
 *   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. On a code note, _Download_ saves the note as a file, and _Export_ is there only for a note with children. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
-*   <span class="tn-icon bx bx-printer"></span>_Print/export to PDF…_ prints the note or saves it as a PDF file. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
+*   <span class="tn-icon bx bx-printer"></span>_Print…_ on the desktop, or _Print/export to PDF…_ in the browser, prints the note or saves it as a PDF file. On the desktop, _Export_ → _PDF…_ opens the print preview with _Save as PDF_ selected. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
 
 Some note types add their own export formats right below _Export_:
 

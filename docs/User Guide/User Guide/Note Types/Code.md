@@ -123,7 +123,7 @@ A code note or a code file shown without its editor, such as in an <a class="re
 
 ## Downloading a code note
 
-To save a code note as a file, select _Download_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. The file holds the note's content as it is, and its name ends with the extension of the note's language, which the menu shows next to _Download_, such as `.py` for Python. If the title already ends with that extension, it is not added again.
+To save a code note as a file, select _Download_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. The file holds the note's content as it is, and its name ends with the extension of the note's language, which the menu shows next to _Download_, such as `.py` for Python. If the title already ends with that extension, it is not added again. On the desktop, the file is under _Export_ instead, named by its language (such as _Python_), next to _PDF…_.
 
 ## Programming ligatures
 

@@ -9,7 +9,16 @@ const mocks = vi.hoisted(() => ({
     download: vi.fn(),
     downloadFileNote: vi.fn(),
     exportSubtreeToFile: vi.fn(async () => undefined),
-    isElectron: vi.fn(() => false)
+    isElectron: vi.fn(() => false),
+    triggerCommand: vi.fn(),
+    activeContext: null as { ntxId: string; note: { noteId: string } } | null
+}));
+
+vi.mock("../components/app_context", () => ({
+    default: {
+        triggerCommand: mocks.triggerCommand,
+        tabManager: { getActiveContext: () => mocks.activeContext }
+    }
 }));
 
 vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
@@ -33,6 +42,8 @@ vi.mock("../services/utils", async (importOriginal) => {
 });
 
 beforeEach(() => {
+    mocks.isElectron.mockReturnValue(false);
+    mocks.activeContext = null;
     buildNote({
         id: "exportParent", title: "Parent", children: [ {
             id: "exportChild", title: "Child", children: [
@@ -120,6 +131,63 @@ describe("buildExportMenuItems", () => {
             "export.format_opml_name .opml (export.opml_tooltip)"
         ]);
         expect(describeRow(download)).toBe("file_properties.download .py");
+    });
+
+    describe("on the desktop", () => {
+        beforeEach(() => mocks.isElectron.mockReturnValue(true));
+
+        it("offers a code note as its own format and PDF, under Export", () => {
+            const [ item, ...rest ] = itemsFor("exportChild/exportScript");
+            expect(rest).toStrictEqual([]);
+            expect(item).toMatchObject({ title: "export.export" });
+            expect(("items" in item ? item.items ?? [] : []).map(describeRow)).toStrictEqual([
+                "Python .py",
+                "export.format_pdf_name .pdf (export.pdf_tooltip)"
+            ]);
+        });
+
+        it("lists the code note's own entries under their heading when it has children", () => {
+            expect((menuFor("exportChild/exportModule").items ?? []).map(describeRow).slice(-4)).toStrictEqual([
+                "separator",
+                "header:export.export_type_single",
+                "Python .py",
+                "export.format_pdf_name .pdf (export.pdf_tooltip)"
+            ]);
+        });
+
+        it("adds PDF after a text note's formats, and none to a note that cannot be printed", () => {
+            expect((menuFor("exportChild/exportLeaf").items ?? []).map(describeRow).at(-1))
+                .toBe("export.format_pdf_name .pdf (export.pdf_tooltip)");
+            expect((menuFor("exportChild/exportDiagram").items ?? []).map(describeRow)).toStrictEqual([
+                "export.format_html_name .html (export.single_html_tooltip)",
+                "export.format_markdown_name .md"
+            ]);
+        });
+
+        it("offers a download alone again for a note it cannot print", () => {
+            const script = froca.getNoteFromCache("exportScript");
+            if (!script) throw new Error("expected the script note");
+            vi.spyOn(script, "isContentAvailable").mockReturnValue(false);
+            expect(itemsFor("exportChild/exportScript").map(describeRow)).toStrictEqual([ "file_properties.download .py" ]);
+        });
+
+        it("prints the note the active tab shows, and opens any other in the preview, as a PDF", () => {
+            const pdfRow = () => {
+                const row = (menuFor("exportChild/exportLeaf").items ?? []).at(-1);
+                if (!row || "kind" in row) throw new Error("expected the PDF row");
+                return row;
+            };
+
+            mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportLeaf" } };
+            pdfRow().handler?.(pdfRow(), new MouseEvent("click") as never);
+            expect(mocks.triggerCommand).toHaveBeenLastCalledWith("exportAsPdf", { ntxId: "tab1" });
+
+            mocks.activeContext = { ntxId: "tab1", note: { noteId: "elsewhere" } };
+            pdfRow().handler?.(pdfRow(), new MouseEvent("click") as never);
+            expect(mocks.triggerCommand).toHaveBeenLastCalledWith("showPrintPreview", {
+                note: froca.getNoteFromCache("exportLeaf"), notePath: "exportChild/exportLeaf", destination: "pdf"
+            });
+        });
     });
 
     it("downloads the chosen export of the note's branch", async () => {
