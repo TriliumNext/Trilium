@@ -12,6 +12,14 @@ vi.mock("../../services/utils", async (importOriginal) => ({
     isMobile: () => true
 }));
 
+// A phone shows the panel in the note panel's master-detail modal; a tablet shows it in the right pane,
+// outside of one.
+const masterDetail = vi.hoisted(() => ({ isMasterDetail: true }));
+vi.mock("../react/master_detail", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../react/master_detail")>()),
+    useMasterDetail: () => ({ isMasterDetail: masterDetail.isMasterDetail, showPage: () => {} })
+}));
+
 const shownNote = vi.hoisted(() => ({ current: null as FNote | null }));
 vi.mock("../react/hooks/tree", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../react/hooks/tree")>()),
@@ -41,6 +49,7 @@ describe("AttributeList on a phone", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        masterDetail.isMasterDetail = true;
         options.set("rightPaneCollapsedItems", "[]");
         // What Trilium last copied outlives a render, so each test says for itself whether there is
         // anything to paste.
@@ -163,6 +172,26 @@ describe("AttributeList on a phone", () => {
         expect(iconsIn(toolbar())).toEqual([ "bx bx-copy", "bx bx-trash", "bx bx-plus" ]);
         expect(toolbar()?.compareDocumentPosition(section("attributes")))
             .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("draws the right pane's cards on a tablet, keeping the touch behaviors", () => {
+        masterDetail.isMasterDetail = false;
+        renderPanel(noteWithRuns());
+
+        expect(container.querySelector(".options-section")).toBeNull();
+        const cards = [ ...container.querySelectorAll<HTMLElement>(".card.widget") ];
+        expect(cards).toHaveLength(3);
+
+        const rowList = cards[0].querySelector(".attribute-rows");
+        expect(rowList).not.toBeNull();
+        expect(rowList?.className).not.toContain("dropdown-menu");
+        const row = cards[0].querySelector(".attribute-row");
+        expect(row).not.toBeNull();
+        expect(row?.className).not.toContain("dropdown-item");
+
+        // Still touch: no hover row to add from, the headers add instead.
+        expect(container.querySelector(".attribute-add-row")).toBeNull();
+        expect(iconsIn(cards[2].querySelector(".card-header-buttons"))).toContain("bx bx-plus");
     });
 
     function renderPanel(note: FNote) {
