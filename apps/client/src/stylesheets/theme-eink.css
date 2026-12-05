@@ -127,6 +127,12 @@ body.eink {
     /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
 
+    /* A Boox's fast firmware ink shows only over white, so the desk around pages is white too. */
+    .handwriting-container .handwriting-surface {
+        --note-list-view-content-background: white;
+        --handwriting-page-edge-color: black;
+    }
+
     /*
      * Bootstrap frames a dropdown with its own translucent border variable, and the Next theme
      * rounds the first and last rows of a mobile menu's groups with a radius of its own: both are
@@ -234,22 +240,28 @@ body.eink {
             border-inline: 1px solid black;
         }
 
-        .dropdown-item:first-of-type,
+        /* The menu's own edge closes the first and the last group; a line of their own there
+           would double it. */
         :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-item,
-        .dropdown-custom-item:first-of-type,
         :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-custom-item {
             border-top: 1px solid black;
         }
 
-        .dropdown-item:last-of-type,
         .dropdown-item:has(+ .dropdown-divider, + li > .dropdown-header),
-        .dropdown-custom-item:last-of-type,
         .dropdown-custom-item:has(+ .dropdown-divider, + li > .dropdown-header) {
             border-bottom: 1px solid black !important;
         }
     }
 
+    /* The rows of two half-width items at the head of a menu, such as the backlinks and the paths. */
+    &.mobile .form-list-col > .dropdown-item {
+        border: 1px solid black !important;
+        border-radius: 6px;
+    }
+
+    /* The cards keep their rounding: the group radius they share with the rows is zeroed above. */
     &.mobile .tn-menu-actions.tn-menu-actions-cards > .tn-menu-action {
         border: 1px solid black;
+        border-radius: 6px;
     }
 }
