@@ -1,8 +1,7 @@
 import "./TilePicker.css";
 
 import clsx from "clsx";
-import type { ComponentChildren } from "preact";
-import type { CSSProperties } from "preact/compat";
+import type { ComponentChildren, CSSProperties } from "preact";
 
 import { handleRightToLeftPlacement } from "../../services/utils";
 
