@@ -69,4 +69,11 @@
     --button-group-active-button-background-color: white;
     --text-note-table-header-background: white;
     --inline-code-background-color: white;
+
+    --modal-backdrop-color: transparent;
+}
+
+/* style.css sets the phone layout's backdrop on :root after this stylesheet. */
+body.eink {
+    --mobile-backdrop-color: transparent;
 }
