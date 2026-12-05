@@ -282,7 +282,7 @@
   "handwriting_settings": {
     "left_handed_description": "Moves the colour, thickness and eraser controls to the right side of the note, to avoid accidental presses.",
     "colors": "Colours",
-    "colors_description": "The colours that the pen and the highlighter offer in handwriting notes. The pen also has the text colour, and both have a custom colour.",
+    "colors_description": "The colours to pick from for the pen and the highlighter. The pen also has one colour that adapts to the light or dark theme.",
     "add_color": "Add colour",
     "remove_color": "Remove colour",
     "reset_colors": "Reset to default colours"

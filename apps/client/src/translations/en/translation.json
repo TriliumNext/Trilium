@@ -4481,7 +4481,7 @@
     "left_handed_description": "Moves the color, thickness and eraser controls to the right side of the note, to avoid accidental presses.",
     "finger_drawing_description": "On a touch screen, one finger draws, and two fingers scroll and zoom.",
     "colors": "Colors",
-    "colors_description": "The colors that the pen and the highlighter offer in handwriting notes. The pen also has the text color, and both have a custom color.",
+    "colors_description": "The colors to pick from for the pen and the highlighter. The pen also has one color that adapts to the light or dark theme.",
     "add_color": "Add color",
     "remove_color": "Remove color",
     "reset_colors": "Reset to default colors"
