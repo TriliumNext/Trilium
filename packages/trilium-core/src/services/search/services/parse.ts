@@ -16,7 +16,7 @@ import NoteContentFulltextExp from "../expressions/note_content_fulltext.js";
 import OrderByAndLimitExp from "../expressions/order_by_and_limit.js";
 import buildComparator from "./build_comparator.js";
 import ValueExtractor from "../value_extractor.js";
-import TrueExp from "../expressions/true.js";
+import FalseExp from "../expressions/false.js";
 import type SearchContext from "../search_context.js";
 import type { TokenData, TokenStructure } from "./types.js";
 import type Expression from "../expressions/expression.js";
@@ -395,6 +395,9 @@ function getExpression(tokens: TokenData[], searchContext: SearchContext, level 
     for (i = 0; i < tokens.length; i++) {
         if (Array.isArray(tokens[i])) {
             const expression = getExpression(tokens[i] as unknown as TokenData[], searchContext, level + 1);
+            if (expression === undefined) {
+                return;
+            }
             if (expression) {
                 expressions.push(expression);
             }
@@ -409,9 +412,10 @@ function getExpression(tokens: TokenData[], searchContext: SearchContext, level 
 
         if (token.startsWith("#") || token.startsWith("~")) {
             const attribute = parseAttribute(token);
-            if (attribute) {
-                expressions.push(attribute);
+            if (!attribute) {
+                return;
             }
+            expressions.push(attribute);
         } else if (["orderby", "limit"].includes(token)) {
             if (level !== 0) {
                 searchContext.addError("orderBy can appear only on the top expression level");
@@ -484,10 +488,13 @@ function parse({ fulltextTokens, expressionTokens, searchContext, leadingOperato
 
     try {
         expression = getExpression(expressionTokens as TokenData[], searchContext);
+        if (expression === undefined && searchContext.hasError()) {
+            expression = new FalseExp();
+        }
     } catch (e: any) {
         searchContext.addError(e.message);
 
-        expression = new TrueExp();
+        expression = new FalseExp();
     }
 
     let exp = AndExp.of([
