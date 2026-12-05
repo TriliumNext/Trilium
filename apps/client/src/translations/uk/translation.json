@@ -190,7 +190,6 @@
     "erase_notes_label": "Видалити назавжди"
   },
   "export": {
-    "export_note_title": "Експорт нотатки",
     "close": "Закрити",
     "export_type_subtree": "Ця нотатка та всі її нащадки",
     "export_type_single": "Тільки ця нотатка без її нащадків",
@@ -665,7 +664,6 @@
     "open_note_externally_title": "Файл буде відкрито в зовнішній програмі та відстежуватися на наявність змін. Після цього ви зможете завантажити змінену версію назад до Trilium.",
     "open_note_custom": "Відкрити нотатку як...",
     "import_files": "Імпорт файлів",
-    "export_note": "Експорт нотатки",
     "delete_note": "Видалити нотатку",
     "save_revision": "Зберегти версію",
     "convert_into_attachment_failed": "Не вдалося конвертувати нотатку '{{title}}'.",
@@ -675,9 +673,6 @@
     "open_note_on_server": "Відкрити нотатку на сервері",
     "view_revisions": "Ревізії нотатки...",
     "advanced": "Розширені",
-    "export_as_image": "Експортувати як зображення",
-    "export_as_image_png": "PNG (растровий)",
-    "export_as_image_svg": "SVG (векторний)",
     "note_map": "Карта нотатки"
   },
   "onclick_button": {
@@ -1552,7 +1547,6 @@
     "paste-into": "Вставити в",
     "paste-after": "Вставити після",
     "duplicate": "Дублікат",
-    "export": "Експорт",
     "import-into-note": "Імпортувати в нотатку",
     "apply-bulk-actions": "Застосувати масові дії",
     "converted-to-attachments_one": "({{count}}) нотатка перетворена на вкладення.",
@@ -1634,8 +1628,6 @@
   },
   "command_palette": {
     "tree-action-name": "Дерево: {{name}}",
-    "export_note_title": "Експорт Нотатки",
-    "export_note_description": "Експорт поточної нотатки",
     "show_attachments_title": "Показати вкладення",
     "show_attachments_description": "Перегляд вкладення до нотатки",
     "search_notes_title": "Пошук нотаток",

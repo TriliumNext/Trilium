@@ -102,7 +102,6 @@
     "cancel": "Otkaži"
   },
   "export": {
-    "export_note_title": "Izvezi belešku",
     "close": "Zatvori",
     "export_type_subtree": "Ova beleška i svi njeni potomci",
     "export_type_single": "Samo ovu belešku bez njenih potomaka",
