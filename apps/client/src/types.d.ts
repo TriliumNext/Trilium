@@ -58,6 +58,9 @@ declare global {
         Capacitor?: {
             isNativePlatform?: () => boolean;
             getPlatform?: () => string;
+            isPluginAvailable?: (name: string) => boolean;
+            registerPlugin?: (name: string) => unknown;
+            Plugins?: Record<string, unknown>;
         };
 
         /**

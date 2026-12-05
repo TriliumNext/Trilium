@@ -28,6 +28,7 @@ import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
 import { useNoteFullscreen } from "./handwriting_fullscreen";
+import { BooxInkBridge, getBooxInkPlugin } from "./boox_ink";
 import HandwritingToolbar, { type NoteTool, TOOLS, type WritingHand } from "./HandwritingToolbar";
 import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
@@ -199,6 +200,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             },
             onGesture: () => spacedUpdate.resetUpdateTimer(),
             onStateChange: setState,
+            onModeChange: (mode) => booxInkRef.current?.setMode(mode),
             loadImage: loadPicture,
             openPdf,
             measureTexts: (boxes) => textMeasurerRef.current.measure(boxes),
@@ -246,6 +248,26 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         surface.twoFingerUndo = twoFingerUndo;
         surface.spacePanning = spaceHeld;
     }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, twoFingerUndo, spaceHeld ]);
+
+    // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
+    const booxInkRef = useRef<BooxInkBridge | undefined>(undefined);
+    const inkActive = !isReadOnly && (activeTool === "pen" || activeTool === "highlighter");
+    useEffect(() => {
+        const plugin = getBooxInkPlugin();
+        if (!plugin || !shownSurface || !containerEl || !surfaceElRef.current) return;
+        const bridge = new BooxInkBridge(plugin, containerEl, surfaceElRef.current, shownSurface);
+        booxInkRef.current = bridge;
+        return () => {
+            bridge.destroy();
+            booxInkRef.current = undefined;
+        };
+    }, [ shownSurface, containerEl ]);
+    useEffect(() => {
+        booxInkRef.current?.update(inkActive);
+    }, [
+        inkActive, color, size, sensitivity, state.zoom, state.hasSelection, textBoxes, noteBoxes,
+        shownSurface, containerEl
+    ]);
 
     // The selection is as tall as its text boxes, which are laid out once rendered.
     useLayoutEffect(() => surfaceRef.current?.refreshSelection(), [ textBoxes ]);

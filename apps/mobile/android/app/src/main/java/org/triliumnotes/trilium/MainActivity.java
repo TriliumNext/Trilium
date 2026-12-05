@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        BooxInk.register(this);
         super.onCreate(savedInstanceState);
         // Local API requests answered by the page's SQLite worker (see TriliumRequestBridge),
         // and the streaming HTTP proxy for the sync worker (see TriliumWebViewClient).
