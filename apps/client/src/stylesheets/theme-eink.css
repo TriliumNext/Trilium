@@ -115,11 +115,40 @@
     --opaque-icon-button-hover-color: white;
     --overlay-button-shadow-color: black;
     --dropdown-backdrop-filter: none;
+    --dropdown-shadow-opacity: 0;
 }
 
 body.eink {
     /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
+
+    /* Square corners: a curve on an e-paper panel is a staircase. */
+    --dropdown-border-radius: 0;
+    --bs-border-radius: 0;
+    --overlay-button-border-radius: 0;
+    --grouped-card-radius: 0;
+    --tooltip-border-radius: 0;
+    --button-border-radius: 0;
+
+    /*
+     * Bootstrap frames a dropdown with its own translucent border variable, and the Next theme
+     * rounds a mobile menu's groups with a radius of its own: both are set on the menu itself.
+     */
+    .dropdown-menu {
+        --bs-dropdown-border-color: black;
+        --bs-dropdown-border-radius: 0;
+        --mobile-menu-group-radius: 0;
+        border-color: black;
+    }
+
+    .dropdown-item,
+    .tn-menu-action,
+    .tn-menu-filter-box,
+    .tn-card,
+    .tn-popup,
+    &.mobile .dropdown-menu .note-actions-custom + .dropdown-item {
+        border-radius: 0;
+    }
 
     /* A chip or a bar over content is framed on all four edges, not lifted by two. */
     .tn-overlay-control-group,
@@ -161,5 +190,35 @@ body.eink {
 
     button.btn:disabled {
         border: 1px dashed #777;
+    }
+
+    /*
+     * A mobile menu groups its rows on cards and leaves a gap between the groups; with the cards
+     * white, a frame around each group tells them apart. The selectors are those of the rounding
+     * in theme-next/menus.css, which say where a group starts and ends.
+     */
+    &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
+        .dropdown-item,
+        .dropdown-custom-item {
+            border-inline: 1px solid black;
+        }
+
+        .dropdown-item:first-of-type,
+        :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-item,
+        .dropdown-custom-item:first-of-type,
+        :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-custom-item {
+            border-top: 1px solid black;
+        }
+
+        .dropdown-item:last-of-type,
+        .dropdown-item:has(+ .dropdown-divider, + li > .dropdown-header),
+        .dropdown-custom-item:last-of-type,
+        .dropdown-custom-item:has(+ .dropdown-divider, + li > .dropdown-header) {
+            border-bottom: 1px solid black !important;
+        }
+    }
+
+    &.mobile .tn-menu-actions.tn-menu-actions-cards > .tn-menu-action {
+        border: 1px solid black;
     }
 }
