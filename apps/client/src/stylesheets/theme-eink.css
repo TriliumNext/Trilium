@@ -116,6 +116,11 @@
     --overlay-button-shadow-color: black;
     --dropdown-backdrop-filter: none;
     --dropdown-shadow-opacity: 0;
+
+    /* The strip that peeks a pane is drawn, not hinted at. */
+    --peek-button-arrow-color: black;
+    --peek-pane-backdrop-color: transparent;
+    --peek-pane-shadow-color: transparent;
 }
 
 body.eink {
@@ -135,6 +140,39 @@ body.eink {
 
     &.mobile .dropdown-menu .note-actions-custom + .dropdown-item {
         border-radius: 0;
+    }
+
+    /* The resizer between two panes shows a hairline down its middle, at rest and on hover. */
+    .gutter.gutter-horizontal,
+    .mobile-sidebar-gutter {
+        background: linear-gradient(to right,
+            transparent calc(50% - 0.5px), black calc(50% - 0.5px) calc(50% + 0.5px),
+            transparent calc(50% + 0.5px)) !important;
+    }
+
+    .gutter.gutter-vertical {
+        background: linear-gradient(to bottom,
+            transparent calc(50% - 0.5px), black calc(50% - 0.5px) calc(50% + 0.5px),
+            transparent calc(50% + 0.5px)) !important;
+    }
+
+    .peek-pane-button {
+        border-inline: 1px solid black;
+    }
+
+    /* A peeked pane is lifted off the content by a shadow; an edge does that here. */
+    .peek-pane-host.peek > .peek-pane,
+    #left-pane-host.peek > #left-pane,
+    #mobile-sidebar-wrapper.peek {
+        box-shadow: none;
+        border-inline-end: 1px solid black;
+    }
+
+    .peek-pane-host.peek.side-end > .peek-pane,
+    #right-pane.right-pane-mode-peek {
+        box-shadow: none;
+        border-inline-end: 0;
+        border-inline-start: 1px solid black;
     }
 
     /* A chip or a bar over content is framed on all four edges, not lifted by two. */
