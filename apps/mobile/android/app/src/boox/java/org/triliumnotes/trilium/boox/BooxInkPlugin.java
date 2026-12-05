@@ -62,6 +62,11 @@ public class BooxInkPlugin extends Plugin {
     /** Whether a pen is on the screen per the SDK; a new configuration waits for it to lift. */
     private boolean drawing;
     private Runnable pending;
+    /**
+     * Applies the page's last configuration again. The firmware keeps one pen for the whole device,
+     * so another app that writes replaces its color, width and style while Trilium is paused.
+     */
+    private Runnable lastApplied;
     private final Runnable resumeAfterHandoff = () -> {
         if (helper != null && enabled && !paused) helper.setRawDrawingEnabled(true);
     };
@@ -148,6 +153,7 @@ public class BooxInkPlugin extends Plugin {
                     Log.e(TAG, "bad configuration", e);
                 }
             };
+            lastApplied = apply;
             if (drawing) {
                 pending = apply;
             } else {
@@ -185,7 +191,12 @@ public class BooxInkPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         paused = false;
-        if (helper != null && enabled) helper.setRawDrawingEnabled(true);
+        if (helper == null) return;
+        if (lastApplied != null) {
+            lastApplied.run();
+        } else if (enabled) {
+            helper.setRawDrawingEnabled(true);
+        }
     }
 
     @Override
@@ -298,6 +309,7 @@ public class BooxInkPlugin extends Plugin {
         enabled = false;
         drawing = false;
         pending = null;
+        lastApplied = null;
         Log.d(TAG, "closed");
     }
 
