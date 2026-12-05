@@ -160,7 +160,8 @@
     "record-meeting-title": "회의 내용 전사",
     "transcription-title": "전사",
     "resources-title": "다운로드된 리소스",
-    "plugins-title": "플러그인"
+    "plugins-title": "플러그인",
+    "handwriting-title": "손글씨"
   },
   "keyboard_action_names": {
     "back-in-note-history": "노트 기록에서 뒤로 이동",
@@ -629,5 +630,8 @@
   },
   "handwriting": {
     "annotation_title": "{{- title}} (주석)"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "이 파일은 삼성 노트에서 만든 노트가 아닙니다. 삼성 노트에서 노트를 \"삼성 노트 파일\" (.sdocx)로 내보낸 뒤 해당 파일을 가져오세요."
   }
 }
