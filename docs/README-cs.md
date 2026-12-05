@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)
-![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -23,19 +27,23 @@ status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes je open-source, cross-platform aplikace pro hierarchiální psaní
-poznámek.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-Looking for "Trillium Notes"? The project's canonical spelling is "Trilium
-Notes", with one `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ Stáhnout
 - [Nejnovější verze](https://github.com/TriliumNext/Trilium/releases/latest) –
   stabilní verze, doporučena pro většinu uživatelů.
 - [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   nestabilní vývojová verze, denně aktualizovaná o nejnovější funkce a opravy.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 Dokumentace
 
@@ -55,25 +63,44 @@ Naše dokumenatce je dostupná ve vícero formátech:
 - [Pokyny pro instalaci](https://docs.triliumnotes.org/user-guide/setup)
 - [Nastavení
   Dockeru](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Aktualizování
-  TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Základní pojmy a
   funkce](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [Vzory osobní znalostní
-  báze](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 Funkce
 
-* Poznámky lze uspořádat do libovolně hlubokého stromu. Jedna poznámka může být
-  umístěna na více místech ve stromu (viz
-  [klonování](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Bohatý editor poznámek WYSIWYG zahrnující např. tabulky, obrázky a
-  [math](https://docs.triliumnotes.org/user-guide/note-types/text) s
-  automatickým formátováním
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
   [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* Podpora pro úpravy [poznámek se zdrojovým
-  kódem](https://docs.triliumnotes.org/user-guide/note-types/code), včetně
-  zvýraznění syntaxe
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Rychlá a snadná [navigace mezi
   poznámkami](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   vyhledávání v plném textu a [zvedání
@@ -84,8 +111,12 @@ Naše dokumenatce je dostupná ve vícero formátech:
   [atributy](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
   lze použít pro organizaci poznámek, dotazování a pokročilé
   [skriptování](https://docs.triliumnotes.org/user-guide/scripts)
-* Uživatelské rozhraní je k dispozici v angličtině, češtině, němčině,
-  španělštině, francouzštině, rumunštině a čínštině (zjednodušené a tradiční)
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * Přímá integrace [OpenID a
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) pro
   bezpečnější přihlášení
@@ -98,15 +129,6 @@ Naše dokumenatce je dostupná ve vícero formátech:
 * Silné [šifrování
   poznámek](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
   s granularitou na úrovni jednotlivých poznámek
-* Náčrt diagramů na základě [Excalidraw](https://excalidraw.com/) (poznámka typu
-  „plátno“)
-* [Mapy vazeb](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
-  a [Poznámka/mapa
-  odkazů](https://docs.triliumnotes.org/user-guide/note-types/note-map) pro
-  vizualizaci poznámek a jejich vazeb
-* Myšlenkové mapy založené na [Mind Elixir](https://docs.mind-elixir.com/)
-* [Geo mapy](https://docs.triliumnotes.org/user-guide/collections/geomap) s
-  lokalizačními značkami a trasami GPX
 * [Skriptování](https://docs.triliumnotes.org/user-guide/scripts) – viz
   [Pokročilé
   ukázky](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
@@ -114,15 +136,18 @@ Naše dokumenatce je dostupná ve vícero formátech:
   automatizaci
 * Dobře škálovatelný jak z hlediska použitelnosti, tak výkonu až do 100 000
   poznámek
-* Optimalizované pro dotykové ovládání [mobilní
-  rozhraní](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) pro
-  smartphony a tablety
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * Vestavěný [tmavý
   motiv](https://docs.triliumnotes.org/user-guide/concepts/themes), podpora
   uživatelských motivů
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  a [import & export
-  Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Webový výstřižek](https://docs.triliumnotes.org/user-guide/setup/web-clipper)
   pro snadné ukládání webového obsahu
 * Přizpůsobitelné UI (tlačítka bočního panelu, uživatelsky definované widgety,
@@ -130,32 +155,12 @@ Naše dokumenatce je dostupná ve vícero formátech:
 * [Metriky](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics)
   spolu s Grafana Dashboard.
 
-✨ Podívejte se na následující externí zdroje/komunity pro další vychytávky
-související s TriliumNext:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) pro externí
   motivy, skripty, pluginy a další.
 - [TriliumRocks!](https://trilium.rocks/) pro návody, průvodce a mnohem více.
-
-## ❓Proč TriliumNext?
-
-Původní vývojář Trilium ([Zadam](https://github.com/zadam)) štědře předal
-repozitář Trilium komunitnímu projektu, který sídlí na
-https://github.com/TriliumNext
-
-### ⬆️Migrujete ze Zadam/Trilium?
-
-Neexistují žádné speciální kroky pro migraci z instance zadam/Trilium na
-instanci TriliumNext/Trilium. Jednoduše si [ nainstalujte
-TriliumNext/Trilium](#-installation) jako obvykle a použije vaši stávající
-databázi.
-
-Verze až do
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) včetně
-jsou kompatibilní s nejnovější verzí zadam/trilium
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Jakékoli
-pozdější verze TriliumNext/Trilium mají zvýšené verze synchronizace, což brání
-přímé migraci.
 
 ## 💬 Diskutujte s námi
 
@@ -173,11 +178,18 @@ na funkce, návrhy nebo problémy!
 
 ## 🏗 Instalace
 
-### Windows / MacOS
+### Windows / macOS
 
-Stáhněte si binární verzi pro svou platformu z [stránky s nejnovější
-verzí](https://github.com/TriliumNext/Trilium/releases/latest), rozbalte balíček
-a spusťte spustitelný soubor `trilium`.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -187,12 +199,11 @@ vaši distribuci.
 [![Stav
 balení](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-Můžete si také stáhnout binární verzi pro svou platformu ze [stránky s
-nejnovější verzí](https://github.com/TriliumNext/Trilium/releases/latest),
-rozbalit balíček a spustit spustitelný soubor `trilium`.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext je k dispozici také jako Flatpak, ale ještě není zveřejněn na
-FlatHub.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### Prohlížeč (jakýkoli OS)
 
@@ -204,47 +215,55 @@ Firefox.
 
 ### Mobilní zařízení
 
-Chcete-li používat TriliumNext na mobilním zařízení, můžete použít mobilní
-webový prohlížeč k přístupu k mobilnímu rozhraní instalace serveru (viz níže).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-Více informací o podpoře mobilní aplikace naleznete v issue
-https://github.com/TriliumNext/Trilium/issues/4962.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-Pokud preferujete nativní aplikaci pro Android, můžete použít
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid).
-Chyby a chybějící funkce hlaste v [jejím
-repozitáři](https://github.com/FliegendeWurst/TriliumDroid). Poznámka: Při
-používání TriliumDroid je nejlepší zakázat automatické aktualizace na vaší
-instalaci serveru (viz níže), protože verze pro synchronizaci musí mezi Trilium
-a TriliumDroid souhlasit.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-If you want a full-featured native Android app, check out [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium). It runs a complete Trilium
-instance on your phone, supports full offline use, and allows you to sync with
-your server.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-If you want a native iOS app, you can use
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249), an open-source
-client for your self-hosted Trilium / TriliumNext server. It lets you browse and
-organize your note tree, search for notes on the server, read and edit all note
-types (text, code, mindmap, spreadsheet, geomap, canvas, etc.), and keeps notes
-available and editable offline. Here's the
-[repo](https://github.com/StephenArg/Trinote) if you're interested in
-contributing and here's the [discord](https://discord.com/invite/ghjJG56EUS)
-server if you have any feedback or suggestions you want to discuss.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### Server
 
-Chcete-li nainstalovat TriliumNext na svůj vlastní server (včetně pomocí Docker
-z [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)), postupujte podle
-[dokumentace k instalaci
-serveru](https://docs.triliumnotes.org/user-guide/setup/server).
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Přispějte
@@ -342,7 +361,8 @@ uvedených v sekci „Diskuse s námi“ výše.
 
 ## 👏 Poděkování
 
-* [zadam](https://github.com/zadam) za původní koncept a implementaci aplikace.
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) za návrh ikony aplikace.
 * [nriver](https://github.com/nriver) za jeho práci na internacionalizaci.
 * [Thomas Frei](https://github.com/thfrei) za jeho původní práci na Plátně.
@@ -396,7 +416,7 @@ aplikace prostřednictvím:
 
 ## 🔑 Licence
 
-Copyright 2017-2025 zadam, Elian Doran a ostatní přispěvatelé
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 Tento program je volný software: můžete jej redistribuovat a/nebo upravovat za
 podmínek GNU Affero General Public License, jak jej vydala Free Software

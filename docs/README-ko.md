@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![GitHub 스폰서](https://img.shields.io/github/sponsors/eliandoran) ![LiberaPay
-후원자](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker 풀 횟수](https://img.shields.io/docker/pulls/triliumnext/trilium) ![GitHub
-다운로드(모든 파일, 모든
-릴리스)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![번역
-상태](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -23,17 +27,23 @@
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes는 대규모 개인 지식 기반 구축에 중점을 둔 무료 오픈 소스 크로스 플랫폼 계층형 노트 작성 애플리케이션입니다.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-"Trillium Notes"를 찾고 계신가요? 이 프로젝트의 공식 표기는 `l`이 하나인 "Trilium Notes"입니다.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ 다운로드
 - [최신 릴리스](https://github.com/TriliumNext/Trilium/releases/latest) – 대부분의 사용자에게
   권장되는 안정 버전입니다.
 - [나이틀리 빌드](https://github.com/TriliumNext/Trilium/releases/tag/nightly) – 최신
   기능과 수정 사항이 매일 반영되는 불안정한 개발 버전입니다.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 문서
 
@@ -50,21 +60,43 @@ Trilium Notes는 대규모 개인 지식 기반 구축에 중점을 둔 무료 �
 - [설치 방법](https://docs.triliumnotes.org/user-guide/setup)
 - [Docker
   설정](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [TriliumNext 업그레이드](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [기본 개념 및 기능](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [개인 지식 기반 활용
-  패턴](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 주요 기능
 
-* 노트를 원하는 깊이의 트리로 구성할 수 있으며 하나의 노트를 트리의 여러 위치에 배치할 수
-  있음([복제](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning) 참고)
-* 표, 이미지, [수식](https://docs.triliumnotes.org/user-guide/note-types/text),
-  Markdown [자동
-  서식](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-  등을 지원하는 풍부한 WYSIWYG 노트 편집기
-* 구문 강조를 포함한 [소스 코드
-  노트](https://docs.triliumnotes.org/user-guide/note-types/code) 편집 지원
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [노트 간 빠르고 편리한
   탐색](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   전체 텍스트 검색 및 [노트 루트
@@ -73,7 +105,12 @@ Trilium Notes는 대규모 개인 지식 기반 구축에 중점을 둔 무료 �
   관리](https://docs.triliumnotes.org/user-guide/concepts/notes/note-revisions)
 * 노트 [속성](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)을
   활용한 노트 구성, 검색 및 고급 [스크립팅](https://docs.triliumnotes.org/user-guide/scripts)
-* 영어, 독일어, 스페인어, 프랑스어, 루마니아어, 중국어 간체 및 번체 UI 지원
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * 더 안전한 로그인을 위한 [OpenID 및 TOTP 직접
   연동](https://docs.triliumnotes.org/user-guide/setup/server/mfa)
 * 자체 호스팅 동기화 서버를 통한
@@ -85,52 +122,35 @@ Trilium Notes는 대규모 개인 지식 기반 구축에 중점을 둔 무료 �
   [공유](https://docs.triliumnotes.org/user-guide/advanced-usage/sharing)(게시)
 * 노트별로 적용할 수 있는 강력한 [노트
   암호화](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
-* [Excalidraw](https://excalidraw.com/) 기반 다이어그램 스케치(‘캔버스’ 노트 유형)
-* 노트와 관계를 시각화하는 [관계
-  맵](https://docs.triliumnotes.org/user-guide/note-types/relation-map) 및 [노트/링크
-  맵](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-* [Mind Elixir](https://docs.mind-elixir.com/) 기반 마인드맵
-* 위치 핀과 GPX 트랙을 지원하는 [지리
-  지도](https://docs.triliumnotes.org/user-guide/collections/geomap)
 * [스크립팅](https://docs.triliumnotes.org/user-guide/scripts) - [고급 활용
   사례](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
   참고
 * 자동화를 위한 [REST
   API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi)
 * 10만 개가 넘는 노트에서도 뛰어난 사용성과 성능 확장성
-* 스마트폰 및 태블릿용 터치 조작에 최적화된 [모바일
-  프런트엔드](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * 기본 제공 [다크 테마](https://docs.triliumnotes.org/user-guide/concepts/themes) 및 사용자
   테마 지원
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  및 [Markdown 가져오기 및
-  내보내기](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * 웹 콘텐츠를 간편하게 저장하는 [웹
   클리퍼](https://docs.triliumnotes.org/user-guide/setup/web-clipper)
 * 사용자 지정 가능한 UI(사이드바 버튼, 사용자 지정 위젯 등)
 * [메트릭](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics)과
   Grafana 대시보드를 함께 제공합니다.
 
-✨ TriliumNext와 관련된 더 많은 자료는 다음 서드 파티 리소스와 커뮤니티에서 확인하세요:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - 서드파티 테마, 스크립트, 플러그인 등은
   [awesome-trilium](https://github.com/Nriver/awesome-trilium)에서 확인할 수 있습니다.
 - 튜토리얼, 가이드 등은 [TriliumRocks!](https://trilium.rocks/)에서 확인할 수 있습니다.
-
-## ❓왜 TriliumNext인가요?
-
-Trilium의 최초 개발자([Zadam](https://github.com/zadam))가 Trilium 저장소를 커뮤니티 프로젝트에 기꺼이
-이전했습니다. 현재 저장소: https://github.com/TriliumNext
-
-### ⬆️ Zadam/Trilium에서 이전하시나요?
-
-zadam/Trilium 인스턴스에서 TriliumNext/Trilium 인스턴스로 마이그레이션하는 데 특별한 절차는 없습니다. 평소처럼
-[TriliumNext/Trilium](#-installation)을 설치하면 기존 데이터베이스를 사용하게 됩니다.
-
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) 이하 버전은
-zadam/trilium의 마지막 버전
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7)과 호환됩니다. 이후
-TriliumNext/Trilium 버전에서는 동기화 버전이 올라가므로 직접 이전할 수 없습니다.
 
 ## 💬 커뮤니티와 소통하기
 
@@ -147,8 +167,16 @@ TriliumNext/Trilium 버전에서는 동기화 버전이 올라가므로 직접 �
 
 ### Windows / macOS
 
-[최신 릴리스 페이지](https://github.com/TriliumNext/Trilium/releases/latest)에서 플랫폼에 해당하는
-바이너리 릴리스를 다운로드한 뒤, 패키지의 압축을 풀고 `trilium` 실행 파일을 실행하세요.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -157,10 +185,11 @@ TriliumNext/Trilium 버전에서는 동기화 버전이 올라가므로 직접 �
 [![패키징
 상태](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-[최신 릴리스 페이지](https://github.com/TriliumNext/Trilium/releases/latest)에서 플랫폼용 바이너리
-릴리스를 다운로드한 다음 패키지의 압축을 풀고 `trilium` 실행 파일을 실행할 수도 있습니다.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext는 Flatpak으로도 제공되지만, 아직 FlatHub에는 게시되지 않았습니다.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### 브라우저(모든 운영 체제)
 
@@ -170,40 +199,55 @@ TriliumNext는 Flatpak으로도 제공되지만, 아직 FlatHub에는 게시되�
 
 ### 모바일
 
-모바일 기기에서 TriliumNext를 사용하려면, 모바일 웹 브라우저를 사용하여 서버 설치의 모바일 인터페이스에 접속하면 됩니다(아래 참조).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-모바일 앱 지원에 대한 자세한 내용은 https://github.com/TriliumNext/Trilium/issues/4962 이슈를
-참조하세요.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-네이티브 Android 앱을 선호한다면
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)를
-사용할 수 있습니다. 버그와 누락된 기능은 [해당
-저장소](https://github.com/FliegendeWurst/TriliumDroid)에 신고해 주세요. 참고: Trilium과
-TriliumDroid의 동기화 버전이 일치해야 하므로 TriliumDroid를 사용할 때는 서버 설치의 자동 업데이트를 비활성화하는 것이
-좋습니다(아래 참조).
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-모든 기능을 갖춘 네이티브 Android 앱이 필요하다면 [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium)을 확인해 보세요. 휴대전화에서 완전한 Trilium
-인스턴스를 실행하고, 모든 기능을 오프라인으로 사용할 수 있으며, 서버와 동기화할 수도 있습니다.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-네이티브 iOS 앱이 필요하다면 자체 호스팅 Trilium / TriliumNext 서버용 오픈 소스 클라이언트인
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249)를 사용할 수 있습니다. 노트
-트리를 탐색하고 구성하며, 서버에서 노트를 검색하고, 모든 노트 유형(텍스트, 코드, 마인드맵, 스프레드시트, 지리 지도, 캔버스 등)을 읽고
-편집할 수 있습니다. 오프라인에서도 노트를 열고 편집할 수 있습니다. 기여하려면
-[저장소](https://github.com/StephenArg/Trinote)를 확인하고, 의견이나 제안을 논의하려면
-[Discord](https://discord.com/invite/ghjJG56EUS) 서버를 이용하세요.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### 서버
 
-[Docker Hub](https://hub.docker.com/r/triliumnext/trilium)의 Docker를 포함하여 자체 서버에
-TriliumNext를 설치하려면 [서버 설치
-문서](https://docs.triliumnotes.org/user-guide/setup/server)를 따르세요.
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 기여하기
@@ -298,7 +342,8 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 
 ## 👏 감사의 말
 
-* [zadam](https://github.com/zadam)은 애플리케이션의 최초 개념과 구현에 기여했습니다.
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein)은 애플리케이션 아이콘을 디자인했습니다.
 * [nriver](https://github.com/nriver)는 국제화 작업에 기여했습니다.
 * [Thomas Frei](https://github.com/thfrei)는 캔버스의 초기 구현에 기여했습니다.
@@ -345,7 +390,7 @@ Trilium은 [수백 시간에 걸친
 
 ## 🔑 라이선스
 
-Copyright 2017-2025 zadam, Elian Doran 및 기타 기여자
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 이 프로그램은 자유 소프트웨어입니다. Free Software Foundation에서 공표한 GNU Affero General Public
 License 버전 3 또는 (선택에 따라) 그 이후 버전의 조건에 따라 이 프로그램을 재배포하거나 수정할 수 있습니다.
