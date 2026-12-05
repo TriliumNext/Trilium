@@ -36,6 +36,11 @@ android {
         main {
             java.srcDirs += booxInk ? "src/boox/java" : "src/boox_stub/java"
         }
+        if (booxInk) {
+            test {
+                java.srcDirs += "src/testBoox/java"
+            }
+        }
     }
     if (booxInk) {
         // Three Onyx artifacts each ship the same libc++_shared.so.

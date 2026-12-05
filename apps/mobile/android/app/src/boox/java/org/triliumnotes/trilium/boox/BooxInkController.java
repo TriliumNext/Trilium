@@ -1,0 +1,123 @@
+package org.triliumnotes.trilium.boox;
+
+/**
+ * When the firmware draws the pen and in what look, from the page's configurations, the pen's
+ * contacts and the app's lifecycle. Every call comes on the main thread. It reaches the firmware
+ * only through {@link Firmware}, so it has no Android classes and is unit tested.
+ */
+final class BooxInkController {
+
+    /** How long raw drawing pauses after the pen rests, for the panel to show the WebView. */
+    static final int HANDOFF_MS = 300;
+    /** Room around a repainted region, in device pixels, for the antialiased edge of a stroke. */
+    static final int REPAINT_MARGIN = 4;
+
+    /** The firmware's raw drawing, and the main thread's timer. */
+    interface Firmware {
+        /** Sets the region and the look of the ink, while raw drawing is off; the first call opens raw drawing. */
+        void apply(BooxInkConfig config);
+
+        void setRawDrawingEnabled(boolean enabled);
+
+        /** Shows the WebView's content in {@code region}, in its pixels, over the firmware's ink. */
+        void repaint(Box region);
+
+        void schedule(Runnable task, int delayMs);
+
+        void cancel(Runnable task);
+
+        /** Closes raw drawing and drops what {@link #apply} set up. */
+        void close();
+    }
+
+    private final Firmware firmware;
+    /** Whether {@link Firmware#apply} has run since the last {@link #close()}. */
+    private boolean open;
+    /** Whether the page wants the firmware to draw. */
+    private boolean enabled;
+    /** Whether the activity is paused, which stops the firmware whatever the page wants. */
+    private boolean paused;
+    /** Whether a pen is on the screen; a new configuration waits for it to lift. */
+    private boolean drawing;
+    private BooxInkConfig pending;
+    /**
+     * The page's last configuration. The firmware keeps one pen for the whole device, so another
+     * app that writes replaces its color, width and style while Trilium is paused.
+     */
+    private BooxInkConfig last;
+    private final Runnable resumeAfterHandoff = this::resumeAfterHandoff;
+
+    BooxInkController(Firmware firmware) {
+        this.firmware = firmware;
+    }
+
+    void configure(BooxInkConfig config) {
+        last = config;
+        if (drawing) {
+            pending = config;
+        } else {
+            apply(config);
+        }
+    }
+
+    void penDown() {
+        drawing = true;
+    }
+
+    void penUp() {
+        drawing = false;
+        BooxInkConfig waiting = pending;
+        pending = null;
+        if (waiting != null) apply(waiting);
+    }
+
+    /**
+     * Replaces the firmware's ink in {@code region}, in pixels of the WebView, with the WebView's
+     * content, as a pan does: raw drawing pauses, the region repaints, and raw drawing resumes.
+     */
+    void handOff(Box region, int viewWidth, int viewHeight) {
+        if (!open) return;
+        firmware.cancel(resumeAfterHandoff);
+        firmware.setRawDrawingEnabled(false);
+        firmware.repaint(region.growWithin(REPAINT_MARGIN, viewWidth, viewHeight));
+        firmware.schedule(resumeAfterHandoff, HANDOFF_MS);
+    }
+
+    /** Repaints {@code region} of the WebView, in its pixels. */
+    void repaint(Box region, int viewWidth, int viewHeight) {
+        firmware.repaint(region.growWithin(REPAINT_MARGIN, viewWidth, viewHeight));
+    }
+
+    void pause() {
+        paused = true;
+        if (open) firmware.setRawDrawingEnabled(false);
+    }
+
+    void resume() {
+        paused = false;
+        if (last != null) apply(last);
+    }
+
+    void close() {
+        firmware.cancel(resumeAfterHandoff);
+        if (open) firmware.close();
+        open = false;
+        enabled = false;
+        drawing = false;
+        pending = null;
+        last = null;
+    }
+
+    private void resumeAfterHandoff() {
+        if (enabled && !paused) firmware.setRawDrawingEnabled(true);
+    }
+
+    private void apply(BooxInkConfig config) {
+        // The SDK takes a new region and look only while raw drawing is off.
+        if (open) firmware.setRawDrawingEnabled(false);
+        firmware.apply(config);
+        open = true;
+        enabled = config.enabled;
+        firmware.setRawDrawingEnabled(enabled && !paused);
+    }
+}
