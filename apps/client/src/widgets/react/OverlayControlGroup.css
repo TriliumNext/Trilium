@@ -47,6 +47,7 @@
         align-items: center;
         border: none;
         margin: 0;
+        padding: 1px 6px;
         /* Nothing to frost unless the theme asks for it, the surface below being opaque otherwise. */
         backdrop-filter: var(--overlay-button-backdrop-filter, none);
         background-color: var(--_overlay-surface);

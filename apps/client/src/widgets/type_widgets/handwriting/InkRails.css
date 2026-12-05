@@ -21,6 +21,7 @@
     .handwriting-swatch,
     .handwriting-dot {
         display: block;
+        flex-shrink: 0;
         margin: auto;
         border-radius: 50%;
     }
