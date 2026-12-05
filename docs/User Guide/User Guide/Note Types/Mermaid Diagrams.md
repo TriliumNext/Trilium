@@ -44,9 +44,11 @@ It's possible to switch between the two layouts at any time by pressing the <sp
 *   In the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20buttons.md">Note buttons</a>:
     *   The source/preview can be laid out left-right (via <span class="tn-icon bx bxs-dock-left"></span>) or bottom-top (via <span class="tn-icon bx bxs-dock-bottom"></span>).
     *   Press the <span class="tn-icon bx bx-copy"></span> (_Copy image reference to the clipboard_) to be able to insert the image representation of the diagram into a text note. See <a class="reference-link" href="Text/Images/Image%20references.md">Image references</a> for more information.
-*   To export the diagram as either SVG or PNG, go to the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20buttons.md">Note buttons</a> and select _Export as image_:
-    *   Select _SVG (vector)_ to download a scalable/vector rendering of the diagram. Can be used to present the diagram without degrading when zooming.
-    *   Select _PNG (raster)_ to download a normal image (at 1x scale, raster) of the diagram. Can be used to send the diagram in more traditional channels such as e-mail.
+*   To export the diagram, select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>:
+    *   Select _SVG_ to download a scalable/vector rendering of the diagram. Can be used to present the diagram without degrading when zooming.
+    *   Select _PNG_ to download a normal image (raster) of the diagram. Can be used to send the diagram in more traditional channels such as e-mail.
+    *   Select _Mermaid Diagram_ to download its source as a `.mermaid` file.
+    *   A diagram that is not open is drawn from its saved source, in the colors of the current theme.
 *   The note can be marked as [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md), case in which it switches by default to the preview (although it can be switched back using the source/preview buttons) and the source is no longer editable.
 
 ## Errors in the diagram

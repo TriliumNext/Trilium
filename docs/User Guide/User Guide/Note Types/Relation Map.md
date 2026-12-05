@@ -92,6 +92,10 @@ You can specify which relations should be displayed with comma delimited names o
 
 Alternatively, you can specify comma delimited list of relation names in `hideRelations` which will display all relations, except for the ones defined in the label.
 
+## Downloading a relation map
+
+To save a relation map as a file, select _Download_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. The file ends with `.triliumrelmap`, and importing it creates the relation map again. The file refers to the notes on the map by their IDs rather than holding them, so the imported map shows only the notes that exist where it is imported.
+
 ## See also
 
 *   <a class="reference-link" href="Note%20Map.md">Note Map</a> is a similar concept.

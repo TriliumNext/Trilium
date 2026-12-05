@@ -88,6 +88,8 @@ export interface PrintPreviewData {
     notePath: string;
     /** An element of the app window to print as it is on screen, instead of rendering the note again. */
     liveTarget?: HTMLElement;
+    /** Selects "Save as PDF" instead of the default printer. */
+    destination?: "pdf";
 }
 
 interface PreviewOpts {
@@ -133,6 +135,7 @@ export default function PrintPreviewDialog() {
     // any other value is the system printer name to use for silent printing.
     const [printers, setPrinters] = useState<PrinterInfo[]>([]);
     const [destination, setDestination] = useState<string>(DESTINATION_PDF);
+    const isPdfRequestedRef = useRef(false);
 
     useEffect(() => {
         const api = window.electronApi?.printing;
@@ -141,7 +144,7 @@ export default function PrintPreviewDialog() {
             const printerList = (list ?? []) as PrinterInfo[];
             setPrinters(printerList);
             const defaultPrinter = printerList.find((p) => p.isDefault);
-            if (defaultPrinter) setDestination(defaultPrinter.name);
+            if (defaultPrinter && !isPdfRequestedRef.current) setDestination(defaultPrinter.name);
         });
     }, [shown]);
 
@@ -164,6 +167,9 @@ export default function PrintPreviewDialog() {
 
         isLivePrintSentRef.current = false;
         liveJobIdRef.current = data.liveTarget ? await startLivePrint(data.note, data.liveTarget) : undefined;
+
+        isPdfRequestedRef.current = data.destination === "pdf";
+        if (isPdfRequestedRef.current) setDestination(DESTINATION_PDF);
 
         setNote(data.note);
         notePathRef.current = data.notePath;

@@ -139,10 +139,6 @@ export type CommandMappings = {
         section?: string;
     };
     showContentLanguagesDialog: CommandData;
-    showExportDialog: CommandData & {
-        notePath: string;
-        defaultType: "single" | "subtree";
-    };
     showDeleteNotesDialog: CommandData & {
         branchIdsToDelete: string[];
         callback: (value: ResolveOptions) => void;
@@ -226,7 +222,6 @@ export type CommandMappings = {
     cloneNotesTo: ContextMenuCommandData;
     deleteNotes: ContextMenuCommandData;
     importIntoNote: ContextMenuCommandData;
-    exportNote: ContextMenuCommandData;
     searchInSubtree: CommandData & { notePath: string; };
     moveNoteUp: ContextMenuCommandData;
     moveNoteDown: ContextMenuCommandData;

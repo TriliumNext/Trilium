@@ -1,0 +1,7 @@
+.handwriting-export {
+    position: fixed;
+    top: 0;
+    left: -100000px;
+    width: max-content;
+    pointer-events: none;
+}

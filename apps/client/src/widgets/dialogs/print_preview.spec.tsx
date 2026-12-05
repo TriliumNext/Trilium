@@ -183,6 +183,33 @@ describe("PrintPreviewDialog", () => {
         expect(document.querySelector(".print-preview-orientation")).toBeNull();
     });
 
+    it("selects the default printer, or Save as PDF when the export asked for a PDF", async () => {
+        const show = async (noteId: string, destination?: "pdf") => {
+            document.body.innerHTML = "";
+            printing.getPrinters.mockResolvedValueOnce([ { name: "Office", isDefault: true } ] as never);
+            const host = new Component();
+            renderInto(
+                <ParentComponent.Provider value={host}>
+                    <PrintPreviewDialog />
+                </ParentComponent.Provider>
+            );
+            const note = buildNote({ id: noteId, title: noteId });
+            await act(async () => {
+                await host.handleEvent("showPrintPreview", { note, notePath: `root/${noteId}`, destination });
+            });
+            await vi.waitFor(() => expect(printing.getPrinters).toHaveBeenCalled());
+            printing.getPrinters.mockClear();
+            await act(async () => { await Promise.resolve(); });
+        };
+        const primaryAction = () => document.querySelector(".print-preview-dialog .modal-footer .btn-primary")?.textContent;
+
+        await show("print-to-printer");
+        await vi.waitFor(() => expect(primaryAction()).toContain("print_preview.print"));
+
+        await show("print-to-pdf", "pdf");
+        expect(primaryAction()).toContain("print_preview.export_pdf");
+    });
+
     it("prints a handwriting note on pages of its own size, without the paper options", async () => {
         const show = async (noteId: string, mime: string, content: string) => {
             document.body.innerHTML = "";
