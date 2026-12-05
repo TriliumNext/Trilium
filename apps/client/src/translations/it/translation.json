@@ -5626,12 +5626,6 @@
     "eraser_partial": "Cancellare parti dei tratti",
     "finger_drawing": "Disegno con le dita",
     "pressure_sensitivity": "Sensibilità alla pressione",
-    "pressure_off": "Spento",
-    "pressure_low": "Basso",
-    "pressure_normal": "Normale",
-    "pressure_high": "Alto",
-    "pressure_maximum": "Massimo",
-    "pressure_custom": "Personalizzato",
     "undo": "Annulla",
     "redo": "Ripeti",
     "zoom_to_fit": "Adatta all'area visualizzata"
