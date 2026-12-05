@@ -702,7 +702,7 @@ describe("#formatDownloadTitle", () => {
         ],
         [
             [ "test_file", "relationMap", "" ],
-            "test_file.json"
+            "test_file.triliumrelmap"
         ],
         [
             [ "test_file", "search", "" ],

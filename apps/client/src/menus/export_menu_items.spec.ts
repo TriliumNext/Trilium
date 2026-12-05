@@ -84,6 +84,7 @@ beforeEach(() => {
                 },
                 { id: "exportSheet", title: "Budget", type: "spreadsheet", mime: "text/x-spreadsheet" },
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
+                { id: "exportGallery", title: "Gallery", type: "book", "#viewType": "grid" },
                 { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
                 {
                     id: "exportModule", title: "Module", type: "code", mime: "text/x-python",
@@ -139,9 +140,19 @@ describe("buildExportMenuItems", () => {
     });
 
     it("offers the Word document for a text note only", () => {
-        expect((menuFor("exportChild/exportRelations").items ?? []).map(describeRow)).toStrictEqual([
+        expect((menuFor("exportChild/exportGallery").items ?? []).map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
+        ]);
+    });
+
+    it("offers a relation map as a download of its file alone, on the desktop too", () => {
+        expect(itemsFor("exportChild/exportRelations").map(describeRow)).toStrictEqual([
+            "file_properties.download .triliumrelmap"
+        ]);
+        mocks.isElectron.mockReturnValue(true);
+        expect(itemsFor("exportChild/exportRelations").map(describeRow)).toStrictEqual([
+            "file_properties.download .triliumrelmap"
         ]);
     });
 
@@ -323,7 +334,7 @@ describe("buildExportMenuItems", () => {
         it("adds PDF after a text note's formats, and none to a note that cannot be printed", () => {
             expect((menuFor("exportChild/exportLeaf").items ?? []).map(describeRow).at(-1))
                 .toBe("export.format_pdf_name .pdf (export.pdf_tooltip)");
-            expect((menuFor("exportChild/exportRelations").items ?? []).map(describeRow)).toStrictEqual([
+            expect((menuFor("exportChild/exportGallery").items ?? []).map(describeRow)).toStrictEqual([
                 "export.format_html_name .html (export.single_html_tooltip)",
                 "export.format_markdown_name .md"
             ]);

@@ -1,7 +1,9 @@
 "use strict";
 
 import { types as extToMime } from "mime-types";
-import { MIND_MAP_FILE_MIME, type NoteType, type TaskData } from "@triliumnext/commons";
+import {
+    MIND_MAP_FILE_MIME, type NoteType, RELATION_MAP_FILE_MIME, type TaskData
+} from "@triliumnext/commons";
 import { extname } from "../utils/path";
 
 const CODE_MIME_TYPES = new Set([
@@ -80,7 +82,8 @@ const EXTENSION_TO_MIME = new Map<string, string>([
     [".mermaid", "text/vnd.mermaid"],
     [".mmd", "text/vnd.mermaid"],
     [".triliumsheet", "text/x-spreadsheet"],
-    [".triliummind", MIND_MAP_FILE_MIME]
+    [".triliummind", MIND_MAP_FILE_MIME],
+    [".triliumrelmap", RELATION_MAP_FILE_MIME]
 ]);
 
 /** @returns false if MIME is not detected */

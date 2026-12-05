@@ -121,7 +121,7 @@ describe("Note type mappings", () => {
     it("dumps canvas, relation map and search notes verbatim as JSON", () => {
         const cases = [
             { type: "canvas" as const, extension: "excalidraw" },
-            { type: "relationMap" as const, extension: "json" },
+            { type: "relationMap" as const, extension: "triliumrelmap" },
             { type: "search" as const, extension: "json" }
         ];
 
@@ -313,7 +313,7 @@ describe("exportSingleNote", () => {
     }
 
     it("writes the mapped payload and download headers for a supported note", async () => {
-        const note = buildNote({ type: "relationMap", title: "map" });
+        const note = buildNote({ type: "search", title: "map" });
         vi.spyOn(note, "getContent").mockReturnValue("{}");
 
         const { result, res } = exportNote(note, "html");
@@ -358,7 +358,7 @@ describe("exportSingleNote", () => {
     it("throws a ValidationError for note types and formats it cannot export", async () => {
         // A returned [status, body] tuple used to be dropped on the floor by the route, leaving the
         // request unanswered; throwing an HttpError is what actually reaches the client.
-        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet"] as const) {
+        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap"] as const) {
             const note = buildNote({ type, title: "Raw" });
 
             await expect(exportNote(note, "html").result).rejects.toThrow(
@@ -373,11 +373,11 @@ describe("exportSingleNote", () => {
         await expect(exportNote(buildNote({ type: "text", title: "Texty" }), "pdf").result).rejects.toThrow(
             expect.objectContaining({ name: "ValidationError", statusCode: 400, message: "Unrecognized format 'pdf'" })
         );
-        await expect(exportNote(buildNote({ type: "relationMap", title: "Map" }), "docx").result).rejects.toThrow(
+        await expect(exportNote(buildNote({ type: "search", title: "Search" }), "docx").result).rejects.toThrow(
             expect.objectContaining({
                 name: "ValidationError",
                 statusCode: 400,
-                message: "Note type 'relationMap' cannot be exported as a Word document."
+                message: "Note type 'search' cannot be exported as a Word document."
             })
         );
 

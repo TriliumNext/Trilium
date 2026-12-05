@@ -213,6 +213,15 @@ describe("processNoteContent", () => {
         expect(importedNote.getContent().toString()).toBe(mapJson);
     });
 
+    it("imports a .triliumrelmap file as a relation map note, preserving content verbatim", async () => {
+        const mapJson = JSON.stringify({ notes: [ { noteId: "abc", x: 10, y: 20 } ], transform: { x: 0, y: 0, scale: 1 } });
+
+        const { importedNote } = await testImport("Family.triliumrelmap", "application/octet-stream", Buffer.from(mapJson));
+
+        expect(importedNote).toMatchObject({ mime: "application/json", type: "relationMap", title: "Family" });
+        expect(importedNote.getContent().toString()).toBe(mapJson);
+    });
+
     it("imports .xlsx as a spreadsheet note", async () => {
         const wb = new ExcelJS.Workbook();
         const ws = wb.addWorksheet("Sheet1");

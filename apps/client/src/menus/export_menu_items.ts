@@ -225,7 +225,7 @@ function getActiveNtxIdShowing(note: FNote) {
  * its formats; PDF follows where the desktop can print the note.
  */
 function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCommandItem<T>[] {
-    const isSavedAsIs = note.type === "code" || note.type === "spreadsheet"
+    const isSavedAsIs = [ "code", "spreadsheet", "relationMap" ].includes(note.type)
         || PICTURE_NOTE_TYPES.includes(note.type);
     const items = isSavedAsIs
         ? [

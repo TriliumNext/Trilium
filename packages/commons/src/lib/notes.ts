@@ -366,6 +366,12 @@ export const HANDWRITING_MIME = "application/vnd.triliumnotes.handwriting+json";
  */
 export const MIND_MAP_FILE_MIME = "application/vnd.triliumnotes.mindmap+json";
 
+/**
+ * The MIME type of a `.triliumrelmap` file, a relation map as Trilium stores it. Only the
+ * import reads it: a relation map note's own MIME type is `application/json`.
+ */
+export const RELATION_MAP_FILE_MIME = "application/vnd.triliumnotes.relationmap+json";
+
 /** Whether a note of `type` and `mime` is a handwriting note. */
 export function isHandwritingNote(type: string | null | undefined, mime: string | null | undefined) {
     return type === "code" && mime === HANDWRITING_MIME;
@@ -386,7 +392,7 @@ export function getNoteFileExtension(type: string | null | undefined, mime: stri
         case "mermaid": return "mermaid";
         case "spreadsheet": return "triliumsheet";
         case "mindMap": return "triliummind";
-        case "relationMap":
+        case "relationMap": return "triliumrelmap";
         case "search": return "json";
         default: return undefined;
     }

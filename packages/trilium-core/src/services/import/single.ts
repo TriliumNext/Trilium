@@ -1,4 +1,6 @@
-import { getAttachedFileMime, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType } from "@triliumnext/commons";
+import {
+    getAttachedFileMime, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType, RELATION_MAP_FILE_MIME
+} from "@triliumnext/commons";
 
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../../services/image.js";
@@ -81,6 +83,11 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
     // `.triliummind` is the mind map as Trilium stores it, which the download writes.
     if (mime === MIND_MAP_FILE_MIME) {
         return importCustomType(taskContext, file, parentNote, "mindMap", "application/json");
+    }
+
+    // `.triliumrelmap` is the relation map as Trilium stores it, which the download writes.
+    if (mime === RELATION_MAP_FILE_MIME) {
+        return importCustomType(taskContext, file, parentNote, "relationMap", "application/json");
     }
 
     if (taskContext?.data?.drawingImportedAsHandwriting) {
