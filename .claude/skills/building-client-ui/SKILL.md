@@ -127,6 +127,13 @@ Both kinds of dropdown share a toggle and open in a `Popup` portaled onto `<body
 
 A wrong pick fails quietly: a form in a `Dropdown` loses Up, Down, Tab and Escape to the menu, and a list of rows in a `DropdownPanel` gets none of the menu's keys. On a phone, pass `mobileBottomSheet` to open either as a sheet from the bottom of the screen over a dimmed page.
 
+**A menu can still hold a control**, in a `FormListCustomItem` row, so a picker that belongs among menu items does not need a panel of its own:
+
+- The menu's arrow keys enter the row at the element its content marks with `tabindex="0"`. While focus is inside, the menu keeps only Up, Down, Escape and Tab; Left, Right, Home and End reach the control, and the control takes any of the four back by listing it in `data-menu-keys` on itself or an ancestor.
+- A click on something that acts (a button, an input, an element with a `role` or a `tabindex`) closes the menu. A control that must stay open while it is used stops the click from bubbling.
+- Ready-made ones: `ColorPicker` (a row of swatches), **`TilePicker`** (a grid of previews with a label each, such as the layouts and papers of a handwriting note; Up and Down move between its rows and hand back to the menu at its first and last row, and a pick closes the menu), **`PreviewSlider`** (a slider under a live preview, saved on release; the menu stays open while it is dragged) and the `DatePicker` grid.
+- When such a control is all a submenu held, put it in the menu itself under a `FormListHeader` instead, as the ⋮ menu of handwriting notes does for Layout, Paper and Pressure sensitivity; the menu scrolls in `.tn-menu-scroll` when it outgrows the screen.
+
 Rules for both:
 
 - **Placement and closing are props of their own**: `placement` takes Floating UI's names (`"top"`, `"bottom-end"`, …) and flips near the viewport's edge; `autoClose` is `true`, `"inside"`, `"outside"` or `false`. There is no Bootstrap or Popper config to pass.

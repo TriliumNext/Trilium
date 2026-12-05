@@ -37,7 +37,9 @@ Client, under `apps/client/src/widgets/type_widgets/handwriting/`:
 | `NoteBoxLayer.tsx` | Boxes that show another note (a draft: no undo, left out of the thumbnail and of print). |
 | `ink_thumbnail.ts` | `InkThumbnail`: the picture saved as the `handwriting-export.svg` attachment. |
 | `handwriting_print.ts`, `.css` | `renderHandwritingPrint()`: the note drawn for paper. |
-| `HandwritingToolbar.tsx`, `InkRails.tsx`, `BoxBar.tsx` | The toolbar, the pen and eraser rails, the bar over a selected box. |
+| `HandwritingToolbar.tsx`, `InkRails.tsx`, `BoxBar.tsx` | The toolbar, the pen and eraser rails (colors from the synced `handwritingColors` palette, `parseInkPalette()`), the bar over a selected box. The ⋮ menu holds its pickers directly, with no submenus: Layout and Paper as `TilePicker` grids of previews drawn by `createPaperLines()`, and `PressureSlider`. |
+| `PressureSlider.tsx` | The pressure sensitivity as a `PreviewSlider` over a sample stroke, shared by the ⋮ menu and the settings page. |
+| `options/handwriting.tsx` (in `type_widgets/`) | Settings → Handwriting (`_optionsHandwriting`): pressure sensitivity, left-handed, finger drawing, the color palette. See the **`adding-settings`** skill. |
 | `handwriting_files.ts`, `handwriting_fullscreen.ts` | Uploads (images, PDFs), `getThumbnailRow()`, fullscreen. |
 
 Elsewhere:
