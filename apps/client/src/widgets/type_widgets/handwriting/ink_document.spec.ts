@@ -648,11 +648,11 @@ describe("ink document", () => {
 });
 
 describe("getStrokePaint", () => {
-    it("lays a highlighter opaque, with darken on light paper and lighten on dark", () => {
+    it("lays a highlighter at half opacity, with darken on light paper and lighten on dark", () => {
         expect(getStrokePaint("pen", false)).toEqual({ opacity: 1, blend: "normal" });
         expect(getStrokePaint("pen", true)).toEqual({ opacity: 1, blend: "normal" });
-        expect(getStrokePaint("highlighter", false)).toEqual({ opacity: 1, blend: "darken" });
-        expect(getStrokePaint("highlighter", true)).toEqual({ opacity: 1, blend: "lighten" });
+        expect(getStrokePaint("highlighter", false)).toEqual({ opacity: 0.5, blend: "darken" });
+        expect(getStrokePaint("highlighter", true)).toEqual({ opacity: 0.5, blend: "lighten" });
     });
 });
 
