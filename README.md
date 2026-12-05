@@ -20,6 +20,8 @@ Looking for "Trillium Notes"? The project's canonical spelling is "Trilium Notes
 - [Latest release](https://github.com/TriliumNext/Trilium/releases/latest) – stable version, recommended for most users.
 - [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) – unstable development version, updated daily with the latest features and fixes.
 
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./docs/google-play-badge.png" alt="Get it on Google Play" width="200"></a>
+
 ## 📚 Documentation
 
 **Visit our comprehensive documentation at [docs.triliumnotes.org](https://docs.triliumnotes.org/)**
@@ -114,6 +116,10 @@ Currently only the latest versions of Chrome & Firefox are supported (and tested
 ### Mobile
 
 On Android, install the official app from [Google Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium). It keeps a full copy of your notes on the device, works offline and syncs with a server of the same version (see below). The APK is also attached to each [release](https://github.com/TriliumNext/Trilium/releases/latest).
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./docs/google-play-badge.png" alt="Get it on Google Play" width="200"></a>
+
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
 On other devices, use a mobile web browser to access the [mobile interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a server installation (see below).
 
