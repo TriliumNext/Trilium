@@ -1,24 +1,24 @@
 # Trilium Notes
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran) ![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)  
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)  
-[![Translation status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest) [![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases) [![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium) [![License](https://img.shields.io/github/license/TriliumNext/Trilium)](./LICENSE) [![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran) [![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
 [Arabic](./README-ar.md) | [Chinese (Simplified Han script)](./README-ZH_CN.md) | [Chinese (Traditional Han script)](./README-ZH_TW.md) | [Czech](./README-cs.md) | [English (United Kingdom)](./README-en_GB.md) | [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) | [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md) | [Italian](./README-it.md) | [Japanese](./README-ja.md) | [Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md) | [Russian](./README-ru.md) | [Spanish](./README-es.md) | [Turkish](./README-tr.md) | [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md) | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes is a free and open-source, cross-platform hierarchical note taking application with focus on building large personal knowledge bases.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source, cross-platform hierarchical note taking application with focus on building large personal knowledge bases.
 
-Looking for "Trillium Notes"? The project's canonical spelling is "Trilium Notes", with one `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ Download
 - [Latest release](https://github.com/TriliumNext/Trilium/releases/latest) – stable version, recommended for most users.
 - [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) – unstable development version, updated daily with the latest features and fixes.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
 ## 📚 Documentation
 
@@ -113,19 +113,25 @@ Currently only the latest versions of Chrome & Firefox are supported (and tested
 
 ### Mobile
 
-To use TriliumNext on a mobile device, you can use a mobile web browser to access the mobile interface of a server installation (see below).
+On Android, install the official app from [Google Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium). It keeps a full copy of your notes on the device, works offline and syncs with a server of the same version (see below). The APK is also attached to each [release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-See issue https://github.com/TriliumNext/Trilium/issues/4962 for more information on mobile app support.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
+
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
+
+On other devices, use a mobile web browser to access the [mobile interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a server installation (see below).
+
+The following third-party apps are also available.
 
 #### TriliumDroid
 
-If you prefer a native Android app, you can use [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid).
+[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid) is an independent native Android app.
 Report bugs and missing features at [their repository](https://github.com/FliegendeWurst/TriliumDroid).
 Note: It is best to disable automatic updates on your server installation (see below) when using TriliumDroid since the sync version must match between Trilium and TriliumDroid.
 
 #### Pocket Trilium
 
-If you want a full-featured native Android app, check out [Pocket Trilium](https://github.com/Nriver/pocket-trilium).
+[Pocket Trilium](https://github.com/Nriver/pocket-trilium) is another Android app.
 It runs a complete Trilium instance on your phone, supports full offline use, and allows you to sync with your server.
 
 #### Trinote
