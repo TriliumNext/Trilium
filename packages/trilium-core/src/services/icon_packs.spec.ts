@@ -420,6 +420,25 @@ describe("Listing icon packs", () => {
         }
     });
 
+    it("finds the user packs outside of the hoisted note", () => {
+        const wasLoaded = becca.loaded;
+        const userPack = buildNote({
+            title: "User pack",
+            type: "text",
+            content: JSON.stringify(manifest),
+            attachments: [ defaultAttachment ],
+            "#iconPack": "up"
+        });
+        const searchNotes = vi.spyOn(search, "searchNotes").mockReturnValue([ userPack ]);
+        becca.loaded = true;
+        try {
+            expect(getIconPacks().map(p => p.prefix)).toContain("up");
+            expect(searchNotes).toHaveBeenCalledWith("#iconPack", expect.objectContaining({ ignoreHoistedNote: true }));
+        } finally {
+            becca.loaded = wasLoaded;
+        }
+    });
+
     it("offers an internal pack for picking only in development", () => {
         const wasLoaded = becca.loaded;
         becca.loaded = false;

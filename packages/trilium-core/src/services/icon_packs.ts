@@ -108,7 +108,9 @@ export function getIconPacks() {
     }
 
     const usedPrefixes = new Set<string>(builtinIconPacks.map((iconPack) => iconPack.prefix));
-    const customIconPacks = search.searchNotes("#iconPack")
+    // Icon packs apply to the whole application, wherever they are in the tree: a hoisted note
+    // (e.g. a workspace) must not hide them, as for themes and custom fonts.
+    const customIconPacks = search.searchNotes("#iconPack", { ignoreHoistedNote: true })
         .filter(note => !note.isProtected)
         .map(iconPackNote => processIconPack(iconPackNote))
         .filter(iconPack => {
