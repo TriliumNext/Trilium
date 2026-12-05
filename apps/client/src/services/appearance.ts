@@ -43,7 +43,8 @@ export function applyAppearance() {
 
 /** Applies the appearance options among those in `loadResults`; see {@link applyAppearance}. */
 export function applyReloadedAppearance(loadResults: LoadResults) {
-    if (loadResults.isOptionReloaded("theme")) {
+    const eInkReloaded = loadResults.isOptionReloaded("eInkMode");
+    if (eInkReloaded || loadResults.isOptionReloaded("theme")) {
         void applyThemeFromOptions();
     }
 
@@ -55,7 +56,6 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
         void applyCustomFontsFromOptions();
     }
 
-    const eInkReloaded = loadResults.isOptionReloaded("eInkMode");
     if (eInkReloaded) {
         setEInkMode();
     }

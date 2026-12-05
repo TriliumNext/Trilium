@@ -1,0 +1,55 @@
+/*
+ * The E-ink mode's theme, loaded after theme-next-light.css. An e-paper panel shows gray as a
+ * dither and translucency as a smudge, so every surface is white.
+ */
+:root {
+    --allow-background-effects: false;
+
+    --root-background: white;
+    --main-background-color: white;
+    --accented-background-color: white;
+    --tool-dialog-background-color: white;
+    --grouped-background-color: white;
+    --grouped-card-background-color: white;
+    --modal-background-color: white;
+    --modal-footer-background: white;
+
+    --left-pane-background-color: white;
+    --left-pane-peek-background: white;
+    --left-pane-item-selected-background: white;
+    --launcher-pane-background-color: white;
+    --launcher-pane-vert-background-color: white;
+    --launcher-pane-horiz-background-color: white;
+    --classic-toolbar-vert-layout-background-color: white;
+    --classic-toolbar-horiz-layout-background-color: white;
+    --right-pane-background-color: white;
+    --right-pane-peek-background: white;
+    --bottom-panel-background-color: white;
+    --bottom-panel-title-bar-background-color: white;
+
+    --menu-background-color: white;
+    --menu-background-color-no-backdrop: white;
+    --menu-section-background-color: white;
+    --glass-background: white;
+    --note-tooltip-background-color: white;
+    --help-background-color: white;
+    --help-kbd-shortcut-background: white;
+
+    --active-tab-background-color: white;
+    --new-tab-button-background: white;
+    --new-tab-button-hover-background: white;
+    --floating-button-background-color: white;
+    --opaque-icon-button-background: white;
+    --card-background-color: white;
+    --help-card-background: white;
+    --promoted-attribute-card-background-color: white;
+    --quick-search-background: white;
+    --quick-search-focus-background: white;
+    --input-background-color: white;
+    --input-focus-background: white;
+    --select-focus-background: white;
+    --button-group-background-color: white;
+    --button-group-active-button-background-color: white;
+    --text-note-table-header-background: white;
+    --inline-code-background-color: white;
+}
