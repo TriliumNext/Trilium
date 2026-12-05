@@ -161,8 +161,8 @@ describe("buildExportMenuItems", () => {
         ]);
     });
 
-    it("offers a note map nothing of its own: no Export alone, only its subtree's formats with children", () => {
-        expect(itemsFor("exportChild/exportGraph")).toStrictEqual([]);
+    it("offers a note map nothing of its own: a disabled Export alone, its subtree's formats with children", () => {
+        expect(itemsFor("exportChild/exportGraph")).toStrictEqual(DISABLED_EXPORT);
         const [ exportItem, ...rest ] = itemsFor("exportChild/exportGraphs");
         expect(rest).toStrictEqual([]);
         expect(("items" in exportItem ? exportItem.items ?? [] : []).map(describeRow)).toStrictEqual([
@@ -174,30 +174,30 @@ describe("buildExportMenuItems", () => {
         ]);
     });
 
-    it("offers a saved search no export at all, with its results loaded or not, on the desktop too", () => {
-        expect(itemsFor("exportChild/exportSearch")).toStrictEqual([]);
+    it("offers a saved search only a disabled Export, with its results loaded or not, on the desktop too", () => {
+        expect(itemsFor("exportChild/exportSearch")).toStrictEqual(DISABLED_EXPORT);
         mocks.isElectron.mockReturnValue(true);
-        expect(itemsFor("exportChild/exportSearch")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportSearch")).toStrictEqual(DISABLED_EXPORT);
     });
 
     it("offers a collection and a web view nothing of their own, but a collection that prints its PDF", () => {
         for (const path of [ "exportChild/exportGallery", "exportChild/exportSlides", "exportChild/exportSite" ]) {
-            expect(itemsFor(path), path).toStrictEqual([]);
+            expect(itemsFor(path), path).toStrictEqual(DISABLED_EXPORT);
         }
 
         mocks.isElectron.mockReturnValue(true);
-        expect(itemsFor("exportChild/exportGallery")).toStrictEqual([]);
-        expect(itemsFor("exportChild/exportSite")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportGallery")).toStrictEqual(DISABLED_EXPORT);
+        expect(itemsFor("exportChild/exportSite")).toStrictEqual(DISABLED_EXPORT);
         expect(itemsFor("exportChild/exportSlides").map(describeRow)).toStrictEqual([
             "export.export_as_pdf .pdf (export.pdf_tooltip)"
         ]);
     });
 
     it("offers a render note only its PDF, on the desktop and with something to render", () => {
-        expect(itemsFor("exportChild/exportScriptView")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportScriptView")).toStrictEqual(DISABLED_EXPORT);
 
         mocks.isElectron.mockReturnValue(true);
-        expect(itemsFor("exportChild/exportEmptyView")).toStrictEqual([]);
+        expect(itemsFor("exportChild/exportEmptyView")).toStrictEqual(DISABLED_EXPORT);
         expect(itemsFor("exportChild/exportScriptView").map(describeRow)).toStrictEqual([
             "export.export_as_pdf .pdf (export.pdf_tooltip)"
         ]);
@@ -472,6 +472,9 @@ describe("buildExportMenuItems", () => {
         ]);
     });
 });
+
+/** What a note with nothing to export gets: "Export", disabled. */
+const DISABLED_EXPORT = [ { title: "export.export", uiIcon: "bx bx-export", enabled: false } ];
 
 /** The export items of the note at the end of `notePath`. */
 function itemsFor(notePath: string, enabled?: boolean) {

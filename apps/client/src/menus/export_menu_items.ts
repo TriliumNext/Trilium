@@ -38,25 +38,29 @@ interface ExportFormat {
  * for PDF the print preview, as soon as it is picked.
  *
  * The note's own entries are its formats, or for a note saved as it is the file it is saved as,
- * plus PDF on the desktop for a note that can be printed; a note map, a render note, a collection
- * or a web view has no content of its own, so PDF is all it can have. A note without children whose only entry is its
- * file offers it alone, as "Download", and one whose only entry is PDF as "Export as PDF…"; one
- * without entries offers nothing. Otherwise the entries make the "Export" submenu, where the file
- * is named by its format; for a note with children they follow the subtree's formats, under "Only
- * this note".
+ * plus PDF on the desktop for a note that can be printed; a note map, a render note, a
+ * collection or a web view has no content of its own, so PDF is all it can have. A note without
+ * children whose only entry is its file offers it alone, as "Download", and one whose only entry
+ * is PDF as "Export as PDF…"; one without entries gets "Export", disabled. Otherwise the entries
+ * make the "Export" submenu, where the file is named by its format; for a note with children they
+ * follow the subtree's formats, under "Only this note".
  *
- * A saved search offers no export: its content is empty, and the children the tree shows are its
- * results, which the server does not hold as children to export.
+ * A saved search gets "Export", disabled: its content is empty, and the children the tree shows
+ * are its results, which the server does not hold as children to export.
  */
 export function buildExportMenuItems<T>(
     note: FNote, notePath: string, enabled = true
 ): MenuItem<T>[] {
-    if (note.type === "search") return [];
+    const disabledExport: MenuCommandItem<T> = {
+        title: t("export.export"), uiIcon: "bx bx-export", enabled: false
+    };
+    if (note.type === "search") return [ disabledExport ];
 
     const { items: ownItems, downloadItem, pdfItem } = getOwnItems<T>(note, notePath, enabled);
     const hasChildren = note.hasChildren();
-    if (!hasChildren && ownItems.length <= 1) {
-        if (pdfItem && ownItems.length === 1) pdfItem.title = t("export.export_as_pdf");
+    if (!hasChildren && ownItems.length === 0) return [ disabledExport ];
+    if (!hasChildren && ownItems.length === 1) {
+        if (pdfItem) pdfItem.title = t("export.export_as_pdf");
         return ownItems;
     }
 
@@ -239,7 +243,9 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
     const items: MenuCommandItem<T>[] = [];
     if (downloadItem) {
         items.push(
-            downloadItem, ...buildImageItems<T>(note, enabled), ...buildSpreadsheetItems<T>(note, enabled)
+            downloadItem,
+            ...buildImageItems<T>(note, enabled),
+            ...buildSpreadsheetItems<T>(note, enabled)
         );
     } else if (!CONTENTLESS_NOTE_TYPES.includes(note.type)) {
         items.push(...formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>

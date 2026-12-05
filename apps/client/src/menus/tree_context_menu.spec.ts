@@ -313,7 +313,7 @@ describe("buildTreeContextMenuItems by note state", () => {
         const underText = await buildTreeContextMenuItems({ ...family({ type: "search" }), component: {} as Component });
         expect(rowWith(underText, byCommand("insertNoteAfter"))).toMatchObject({ items: [ { title: "insertNoteAfter-types" } ], enabled: true });
         expect(rowWith(underText, byCommand("insertChildNote"))).toMatchObject({ items: null, enabled: false });
-        expect(flatten(underText).filter(byIcon("bx bx-export"))).toStrictEqual([]);
+        expect(rowWith(underText, byIcon("bx bx-export")).enabled).toBe(false);
         for (const command of [ "toggleNoteHoisting", "importIntoNote", "searchInSubtree", "sortChildNotes" ] as const) {
             expect(rowWith(underText, byCommand(command)).enabled, command).toBe(false);
         }
