@@ -198,6 +198,16 @@ To print a handwriting note or export it as a PDF, select _Print…_ (_Print/exp
 *   The note is printed on white paper, whatever the theme, with its ink as a light theme shows it: ink in the _Text color_ in black, and nearly white ink darkened so it stays visible. The title of the note is not printed.
 *   Boxes showing another note are left out, and the pages of a PDF are printed as pictures, so their text cannot be selected in an exported PDF.
 
+## Exporting as a picture
+
+Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the note as _SVG_ (vector) or _PNG_ (raster), or as its own _Handwriting_ file (`.json`).
+
+*   The picture shows the note as it prints: a note laid out in pages has its pages one under another, and an infinite canvas the area of its content, on white paper.
+*   The picture is drawn from the note as it was last saved, so writing from the last moment before the export might be missing.
+*   A long note is exported as a PNG at a smaller size, which keeps it within what browsers can draw.
+*   The text of text boxes is kept as text in an SVG, which browsers show, but which drawing programs such as Inkscape leave out.
+*   If the export as a PNG fails, as it can in Safari (on the iPad and in the mobile app as well) for a note with text boxes, export it as an SVG instead.
+
 ## Read-only mode
 
 A [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) handwriting note hides the tools and can only be scrolled and zoomed. A pen or a mouse then moves the page instead of drawing. A handwriting note is read-only only when it is set to be, from _Editable_ in the note menu or with the `readOnly` label: unlike a large code note, it never becomes read-only automatically because of its size.

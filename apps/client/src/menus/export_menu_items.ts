@@ -12,7 +12,7 @@ import { t } from "../services/i18n";
 import open, { downloadFileNote } from "../services/open";
 import toast from "../services/toast";
 import tree from "../services/tree";
-import utils from "../services/utils";
+import utils, { getSizeFromSvg } from "../services/utils";
 import { resolveViewType } from "../widgets/collections/interface";
 import type { MenuCommandItem, MenuItem } from "./context_menu";
 
@@ -110,13 +110,14 @@ export function exportNoteAsPdf(note: FNote, notePath: string) {
 }
 
 /**
- * Downloads a Mermaid diagram, a mind map or a canvas as an SVG or PNG picture. The active tab
- * draws the note it shows, with the changes not saved yet. Any other note is drawn from what was
- * saved: a diagram from its source, a canvas from its scene, a mind map from the
- * `mindmap-export.svg` its last save wrote.
+ * Downloads a Mermaid diagram, a mind map, a canvas or a handwriting note as an SVG or PNG picture.
+ * The active tab draws the note it shows, with the changes not saved yet, except a handwriting
+ * note. Any other note is drawn from what was saved: a diagram from its source, a canvas from its
+ * scene, a handwriting note as it prints, a mind map from the `mindmap-export.svg` its last save
+ * wrote.
  */
 export async function exportNoteAsImage(note: FNote, format: PictureFormat) {
-    const ntxId = getActiveNtxIdShowing(note);
+    const ntxId = note.isHandwriting() ? undefined : getActiveNtxIdShowing(note);
     if (ntxId) {
         appContext.triggerEvent(format === "svg" ? "exportSvg" : "exportPng", { ntxId });
         return;
@@ -141,7 +142,7 @@ export async function downloadPicture(
         if (format === "svg") {
             utils.downloadSvg(title, svg);
         } else {
-            await utils.downloadSvgAsPng(title, svg);
+            await utils.downloadSvgAsPng(title, svg, getPngScale(svg));
         }
     } catch (e) {
         console.warn(e);
@@ -149,8 +150,29 @@ export async function downloadPicture(
     }
 }
 
+/**
+ * The scale a picture is rasterized at: twice its size, or less to keep each side of the PNG
+ * within {@link MAX_PNG_SIDE}.
+ */
+export function getPngScale(svg: string) {
+    const { width, height } = getSizeFromSvg(svg) ?? {};
+    if (!width || !height) return PNG_SCALE;
+    return Math.min(PNG_SCALE, MAX_PNG_SIDE / width, MAX_PNG_SIDE / height);
+}
+
+/** The scale of a PNG picture, which keeps it sharp on a high-density display. */
+const PNG_SCALE = 2;
+/** The longest side of a PNG picture in pixels, which the canvas of every browser can draw. */
+const MAX_PNG_SIDE = 16_384;
+
 /** The picture of a note that no tab shows, drawn from what its last save wrote. */
 async function getSavedPicture(note: FNote) {
+    if (note.isHandwriting()) {
+        const { renderHandwritingExport } = await import(
+            "../widgets/type_widgets/handwriting/handwriting_export");
+        return renderHandwritingExport(await note.getContent() ?? "");
+    }
+
     switch (note.type) {
         case "mermaid": {
             const { renderMermaidSvg } = await import("../services/mermaid");
@@ -238,6 +260,7 @@ function getOriginalFormatName(note: FNote) {
     if (note.type === "mermaid") return t("note_types.mermaid-diagram");
     if (note.type === "canvas") return t("note_types.canvas");
     if (note.type === "spreadsheet") return t("note_types.spreadsheet");
+    if (note.isHandwriting()) return t("note_types.handwriting");
     return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
         ?? t("export.format_original_name");
 }
@@ -245,9 +268,9 @@ function getOriginalFormatName(note: FNote) {
 /** The note types exported as pictures, beside their own file. */
 const PICTURE_NOTE_TYPES: NoteType[] = [ "mermaid", "mindMap", "canvas" ];
 
-/** The pictures a diagram, a mind map or a canvas is downloaded as. */
+/** The pictures a diagram, a mind map, a canvas or a handwriting note is downloaded as. */
 function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[] {
-    if (!PICTURE_NOTE_TYPES.includes(note.type)) return [];
+    if (!PICTURE_NOTE_TYPES.includes(note.type) && !note.isHandwriting()) return [];
 
     const formats: { format: PictureFormat; tooltipKey: string; uiIcon: string }[] = [
         { format: "svg", tooltipKey: "export.svg_tooltip", uiIcon: "bx bx-shape-polygon" },

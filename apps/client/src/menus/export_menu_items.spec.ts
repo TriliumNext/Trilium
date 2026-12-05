@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import froca from "../services/froca";
 import { buildNote } from "../test/easy-froca";
 import type { MenuCommandItem, MenuItem } from "./context_menu";
-import { buildExportMenuItems } from "./export_menu_items";
+import { buildExportMenuItems, getPngScale } from "./export_menu_items";
 
 const mocks = vi.hoisted(() => ({
     download: vi.fn(),
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     showError: vi.fn(),
     renderMermaidSvg: vi.fn(async (source: string) => `<svg>${source}</svg>`),
     renderSavedCanvasExport: vi.fn(async (): Promise<string | undefined> => "<svg>canvas</svg>"),
+    renderHandwritingExport: vi.fn(async (content: string) => `<svg>${content}</svg>`),
     downloadSpreadsheetAsXlsx: vi.fn(),
     downloadSpreadsheetAsCsv: vi.fn(async () => undefined),
     activeContext: null as { ntxId: string; note: { noteId: string } } | null
@@ -40,6 +41,9 @@ vi.mock("../widgets/type_widgets/spreadsheet/export", () => ({
 
 vi.mock("../widgets/type_widgets/canvas/persistence", () => ({
     renderSavedCanvasExport: mocks.renderSavedCanvasExport
+}));
+vi.mock("../widgets/type_widgets/handwriting/handwriting_export", () => ({
+    renderHandwritingExport: mocks.renderHandwritingExport
 }));
 
 vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
@@ -74,6 +78,10 @@ beforeEach(() => {
                 { id: "exportDiagram", title: "Diagram", type: "mermaid", mime: "text/vnd.mermaid" },
                 { id: "exportMindMap", title: "Ideas", type: "mindMap", mime: "application/json" },
                 { id: "exportCanvas", title: "Sketch", type: "canvas", mime: "application/json" },
+                {
+                    id: "exportInk", title: "Notes", type: "code",
+                    mime: "application/vnd.triliumnotes.handwriting+json"
+                },
                 { id: "exportSheet", title: "Budget", type: "spreadsheet", mime: "text/x-spreadsheet" },
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
                 { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
@@ -186,7 +194,7 @@ describe("buildExportMenuItems", () => {
         click(svgRow);
         await vi.waitFor(() => expect(mocks.downloadSvg).toHaveBeenCalledWith("Ideas", "<svg/>"));
         click(pngRow);
-        await vi.waitFor(() => expect(mocks.downloadSvgAsPng).toHaveBeenCalledWith("Ideas", "<svg/>"));
+        await vi.waitFor(() => expect(mocks.downloadSvgAsPng).toHaveBeenCalledWith("Ideas", "<svg/>", 2));
         expect(mocks.showError).not.toHaveBeenCalled();
 
         vi.spyOn(mindMap, "getAttachments").mockResolvedValue([]);
@@ -221,7 +229,7 @@ describe("buildExportMenuItems", () => {
 
         const [ , canvasPng ] = pictureRows("exportChild/exportCanvas");
         click(canvasPng);
-        await vi.waitFor(() => expect(mocks.downloadSvgAsPng).toHaveBeenCalledWith("Sketch", "<svg>canvas</svg>"));
+        await vi.waitFor(() => expect(mocks.downloadSvgAsPng).toHaveBeenCalledWith("Sketch", "<svg>canvas</svg>", 2));
         expect(mocks.renderSavedCanvasExport).toHaveBeenCalledWith(froca.getNoteFromCache("exportCanvas"));
         expect(mocks.showError).not.toHaveBeenCalled();
 
@@ -229,6 +237,31 @@ describe("buildExportMenuItems", () => {
         mocks.renderSavedCanvasExport.mockResolvedValueOnce(undefined);
         click(canvasPng);
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_png"));
+    });
+
+    it("offers a handwriting note as its file and as pictures drawn as it prints, open or not", async () => {
+        const ink = froca.getNoteFromCache("exportInk");
+        if (!ink) throw new Error("expected the handwriting note");
+        vi.spyOn(ink, "getContent").mockResolvedValue("ink");
+        const rows = (menuFor("exportChild/exportInk").items ?? [])
+            .filter((row): row is MenuCommandItem<never> => !("kind" in row));
+        expect(rows.map(describeRow)).toStrictEqual([
+            "note_types.handwriting .json",
+            "SVG .svg (export.svg_tooltip)",
+            "PNG .png (export.png_tooltip)"
+        ]);
+
+        // The editor has no picture of its own to export, so an open note is drawn too.
+        mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportInk" } };
+        rows[1].handler?.(rows[1], new MouseEvent("click") as never);
+        await vi.waitFor(() => expect(mocks.downloadSvg).toHaveBeenCalledWith("Notes", "<svg>ink</svg>"));
+        expect(mocks.triggerEvent).not.toHaveBeenCalled();
+    });
+
+    it("rasterizes a picture at twice its size, or less to keep the PNG within the canvas limit", () => {
+        expect(getPngScale(`<svg width="800" height="600"></svg>`)).toBe(2);
+        expect(getPngScale(`<svg width="794" height="16384"></svg>`)).toBe(1);
+        expect(getPngScale(`<svg width="100%" height="100%"></svg>`)).toBe(2);
     });
 
     it("offers a spreadsheet as its file, an Excel workbook and CSV", () => {
