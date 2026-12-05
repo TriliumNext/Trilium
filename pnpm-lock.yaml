@@ -205,7 +205,7 @@ importers:
         version: 1.8.0
       '@fullcalendar/rrule':
         specifier: 7.1.5
-        version: 7.1.5(rrule@2.8.1)(temporal-polyfill@1.0.8)
+        version: 7.1.5(rrule@2.8.1)(temporal-polyfill@1.0.9)
       '@popperjs/core':
         specifier: 2.11.8
         version: 2.11.8
@@ -289,7 +289,7 @@ importers:
         version: 1.52.1(preact-render-to-string@6.8.3)
       fullcalendar:
         specifier: 7.1.5
-        version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.8)
+        version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.9)
       gridstack:
         specifier: 14.1.1
         version: 14.1.1
@@ -345,8 +345,8 @@ importers:
         specifier: 6.7.1
         version: 6.7.1
       temporal-polyfill:
-        specifier: 1.0.8
-        version: 1.0.8
+        specifier: 1.0.9
+        version: 1.0.9
       terra-draw:
         specifier: 1.40.0
         version: 1.40.0
@@ -906,7 +906,7 @@ importers:
         version: 1.52.1(preact-render-to-string@6.8.3)
       fullcalendar:
         specifier: 7.1.5
-        version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.8)
+        version: 7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.9)
       i18next:
         specifier: 27.2.10
         version: 27.2.10(typescript@6.0.3)
@@ -953,8 +953,8 @@ importers:
         specifier: 6.7.1
         version: 6.7.1
       temporal-polyfill:
-        specifier: 1.0.8
-        version: 1.0.8
+        specifier: 1.0.9
+        version: 1.0.9
     devDependencies:
       '@ckeditor/ckeditor5-inspector':
         specifier: 5.0.4
@@ -10758,14 +10758,14 @@ packages:
     resolution: {integrity: sha512-yYrrsWnrXMcdsnu/7YMYAofM1ktpL5By7vZhf15CrXijWWrEYZks5AXBudalfSWJLlnen/QUJUB5aoB0kqZUGA==}
     engines: {node: '>=6.0.0'}
 
-  temporal-polyfill@1.0.8:
-    resolution: {integrity: sha512-RCCGa0GddT099XG49ijdD0tDf86L8vfuZun1+JyJiO4Y2NP9PACQsG0OnvNPXwVLisdvhr/zqL2nhKQmXXx08A==}
+  temporal-polyfill@1.0.9:
+    resolution: {integrity: sha512-DPZZyb4Q8fwVUtWCN0Ugj4ZEHC0BfNHJxqRkNKpCSC9A0m7KowVRBz6mq8SjVvafMG+f7y8uioOICCNmj+j84Q==}
 
   temporal-spec@1.0.1:
     resolution: {integrity: sha512-wxVoanmDeavXie1vu2JaQ3WIc3JZnWAOYFBsJyATaVsXsycKYUflGsyBmrRSnoCpZJpwPyr38VpgSUlQ8CbFxg==}
 
-  temporal-utils@1.0.4:
-    resolution: {integrity: sha512-4mAcgbWlaxe+gn23gk8g0iHxCVGVOhKzSCfF5HM3lfvH8BdT+/pBmH/R/E4CrIse+koUgs8ThkPzCLnui6Fi8w==}
+  temporal-utils@1.0.5:
+    resolution: {integrity: sha512-8gRTzLbYDO3e4riWZ+wbKQ70Q8A5j8EI7fpSPgni151f/dDg26mPwfin1d/xk0TssDGuPE3hNfUwWsZf9DZi3A==}
 
   terminal-size@4.0.1:
     resolution: {integrity: sha512-avMLDQpUI9I5XFrklECw1ZEUPJhqzcwSWsyyI8blhRLT+8N1jLJWLWWYQpB2q2xthq8xDvjZPISVh53T/+CLYQ==}
@@ -13891,21 +13891,21 @@ snapshots:
       '@fsegurai/codemirror-theme-core': 6.0.0(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)(@lezer/highlight@1.2.5)
       '@lezer/highlight': 1.2.5
 
-  '@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.8)':
+  '@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9)':
     dependencies:
-      temporal-polyfill: 1.0.8
+      temporal-polyfill: 1.0.9
 
-  '@fullcalendar/core@7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.8))(temporal-polyfill@1.0.8)':
+  '@fullcalendar/core@7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)':
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.8)
-      temporal-polyfill: 1.0.8
+      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
+      temporal-polyfill: 1.0.9
 
-  '@fullcalendar/rrule@7.1.5(rrule@2.8.1)(temporal-polyfill@1.0.8)':
+  '@fullcalendar/rrule@7.1.5(rrule@2.8.1)(temporal-polyfill@1.0.9)':
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.8)
-      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.8))(temporal-polyfill@1.0.8)
+      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
+      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
       rrule: 2.8.1
-      temporal-polyfill: 1.0.8
+      temporal-polyfill: 1.0.9
 
   '@gerrit0/mini-shiki@3.23.0':
     dependencies:
@@ -19707,12 +19707,12 @@ snapshots:
       mkdirp: 0.5.6
       rimraf: 2.7.1
 
-  fullcalendar@7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.8):
+  fullcalendar@7.1.5(preact-render-to-string@6.8.3)(temporal-polyfill@1.0.9):
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.8)
-      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.8))(temporal-polyfill@1.0.8)
+      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
+      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
       preact: 11.2.0(preact-render-to-string@6.8.3)
-      temporal-polyfill: 1.0.8
+      temporal-polyfill: 1.0.9
     transitivePeerDependencies:
       - preact-render-to-string
 
@@ -23351,14 +23351,14 @@ snapshots:
       rimraf: 2.6.3
     optional: true
 
-  temporal-polyfill@1.0.8:
+  temporal-polyfill@1.0.9:
     dependencies:
       temporal-spec: 1.0.1
-      temporal-utils: 1.0.4
+      temporal-utils: 1.0.5
 
   temporal-spec@1.0.1: {}
 
-  temporal-utils@1.0.4: {}
+  temporal-utils@1.0.5: {}
 
   terminal-size@4.0.1: {}
 
