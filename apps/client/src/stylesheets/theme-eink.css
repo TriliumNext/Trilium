@@ -160,6 +160,12 @@ body.eink {
         border-inline: 1px solid black;
     }
 
+    /* "Saved" is written at 40% opacity to stay out of the way; here it is written in gray. */
+    .note-badges .save-status-badge {
+        --default-opacity: 1;
+        color: #333;
+    }
+
     /* A peeked pane is lifted off the content by a shadow; an edge does that here. */
     .peek-pane-host.peek > .peek-pane,
     #left-pane-host.peek > #left-pane,
