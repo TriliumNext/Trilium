@@ -88,7 +88,7 @@
     /* Tighter at the trailing edge, where the remove button brings padding of its own. */
     padding-inline: 8px 3px;
     border-radius: var(--badge-radius, 12px);
-    background-color: var(--hover-item-background-color);
+    background-color: var(--badge-background-color, var(--hover-item-background-color));
 
     /* The chip carries the focus ring, anything typed into it having given up one of its own —
        otherwise a field's outline would be drawn inside a chip that already looks like a box. */
