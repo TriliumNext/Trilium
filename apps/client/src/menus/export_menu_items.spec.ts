@@ -31,7 +31,9 @@ vi.mock("../services/utils", async (importOriginal) => {
 
 beforeEach(() => {
     buildNote({
-        id: "exportParent", title: "Parent", children: [ { id: "exportChild", title: "Child" } ]
+        id: "exportParent", title: "Parent", children: [ {
+            id: "exportChild", title: "Child", children: [ { id: "exportLeaf", title: "Leaf" } ]
+        } ]
     });
     window.electronApi = {
         nativeExport: { exportSubtreeToFile: mocks.exportSubtreeToFile }
@@ -44,7 +46,7 @@ afterEach(() => {
 });
 
 describe("buildExportMenuItem", () => {
-    it("lists the subtree formats, then the single-note ones, each with its extension", () => {
+    it("for a note with children, lists the subtree formats, then the single-note ones", () => {
         const item = buildExportMenuItem<never>("exportParent/exportChild", false);
         expect(item).toMatchObject({
             title: "export.export", uiIcon: "bx bx-export", enabled: false
@@ -60,6 +62,18 @@ describe("buildExportMenuItem", () => {
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
         ]);
+    });
+
+    it("for a note without children, lists only the single-note formats, with no headings", async () => {
+        const rows = buildExportMenuItem<never>("exportChild/exportLeaf").items ?? [];
+        expect(rows.map(describeRow)).toStrictEqual([
+            "export.format_html_name .html (export.single_html_tooltip)",
+            "export.format_markdown_name .md"
+        ]);
+
+        await pick(rows[1] as MenuCommandItem<never>);
+        expect(mocks.download).toHaveBeenLastCalledWith(
+            "/download/api/branches/exportChild_exportLeaf/export/single/markdown/task");
     });
 
     it("downloads the chosen export of the note's branch", async () => {

@@ -19,21 +19,26 @@ interface ExportFormat {
 }
 
 /**
- * Returns the "Export" submenu of a note: the formats of its whole subtree, then those of the note
- * alone, each starting the download as soon as it is picked.
+ * Returns the "Export" submenu of a note, each row starting the download as soon as it is picked.
+ * A note with children lists the formats of its whole subtree, then those of the note alone, under
+ * their headings; a note without children lists only the latter, with no headings.
  */
 export function buildExportMenuItem<T>(notePath: string, enabled = true): MenuCommandItem<T> {
+    const singleItems = formatItems<T>(notePath, "single", SINGLE_FORMATS);
+    const { noteId } = tree.getNoteIdAndParentIdFromUrl(notePath);
+    const hasChildren = !!noteId && !!froca.getNoteFromCache(noteId)?.hasChildren();
+
     return {
         title: t("export.export"),
         uiIcon: "bx bx-export",
         enabled,
-        items: [
+        items: hasChildren ? [
             { kind: "header", title: t("export.export_type_subtree") },
             ...formatItems<T>(notePath, "subtree", SUBTREE_FORMATS),
             { kind: "separator" },
             { kind: "header", title: t("export.export_type_single") },
-            ...formatItems<T>(notePath, "single", SINGLE_FORMATS)
-        ]
+            ...singleItems
+        ] : singleItems
     };
 }
 

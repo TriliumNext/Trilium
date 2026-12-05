@@ -8,10 +8,12 @@ To import a note:
     *   This feature allows for dedicated importers for others apps such as <a class="reference-link" href="Import%20%26%20Export/Importing%20data%20from%20other%20applications/Obsidian.md">Obsidian</a> or <a class="reference-link" href="Import%20%26%20Export/Importing%20data%20from%20other%20applications/Microsoft%20OneNote.md">Microsoft OneNote</a>.
     *   _Safe import_ as well as other options can be configured from the collapsed _Options_ section at the bottom.
 
-To export a note, right click the note in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or select _Export_ in the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a>. The submenu lists the formats under two headings, and the export starts as soon as you select one:
+To export a note, right click the note in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or select _Export_ in the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a>. The export starts as soon as you select a format. For a note with children, the submenu lists the formats under two headings:
 
 *   _This note and all subnotes_ exports the note and its whole subtree, as _HTML_, _Markdown_, _Static website_ or _OPML outline_. Each of these is a ZIP archive, except the OPML outline, which is a single file.
 *   _Only this note_ exports the note alone, as a single _HTML_ or _Markdown_ file.
+
+For a note without children, the submenu lists only the formats of _Only this note_, without the headings.
 
 ## Supported formats
 
