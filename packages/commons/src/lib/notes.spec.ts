@@ -498,11 +498,12 @@ describe("getNoteFileExtension", () => {
             getNoteFileExtension("mindMap", "application/json"),
             getNoteFileExtension("relationMap", "application/json"),
             getNoteFileExtension("llmChat", "application/json"),
+            getNoteFileExtension("search", "application/json"),
             getNoteFileExtension("code", HANDWRITING_MIME),
             getNoteFileExtension("code", "text/x-python"),
             getNoteFileExtension("code", "text/x-sqlite;schema=trilium"),
             getNoteFileExtension("code", "text/markdown")
-        ]).toStrictEqual([ "html", "excalidraw", "mermaid", "triliumsheet", "triliummind", "triliumrelmap", "triliumchat", "triliumink", "py", "sql", "md" ]);
+        ]).toStrictEqual([ "html", "excalidraw", "mermaid", "triliumsheet", "triliummind", "triliumrelmap", "triliumchat", "json", "triliumink", "py", "sql", "md" ]);
     });
 
     it("names nothing for a language without an extension or a type named by its MIME type", () => {
