@@ -3,4 +3,4 @@ type: improvement
 area: Handwriting
 ---
 
-The highlighter draws in full color while leaving the writing under it as dark as it was, as Boox's own notes app does, so highlights stay visible on e-ink screens.
+Highlights are stronger and leave the writing under them in its own color, as in Boox's notes app, so they stay visible on e-ink screens.

@@ -828,11 +828,12 @@ describe("ink surface input", () => {
         };
 
         surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [] });
-        expect(await highlight(1, 100)).toEqual({ live: [ "", "darken" ], drawn: [ "1 darken" ] });
+        expect(await highlight(1, 100)).toEqual({ live: [ "0.5", "darken" ], drawn: [ "0.5 darken" ] });
 
         container.style.backgroundColor = "rgb(20, 20, 20)";
         surface.refreshTheme();
-        expect(await highlight(2, 150)).toEqual({ live: [ "", "lighten" ], drawn: [ "1 lighten" ] });
+        expect(await highlight(2, 150))
+            .toEqual({ live: [ "0.5", "lighten" ], drawn: [ "0.5 lighten" ] });
 
         surface.tool = "pen";
         pointer("pointerdown", "pen", 3, 200, 0);

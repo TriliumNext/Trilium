@@ -124,11 +124,11 @@ describe("renderHandwritingPrint", () => {
         expect([ "href", "x", "y", "width", "height" ].map((name) => image?.getAttribute(name)))
             .toEqual([ "api/attachments/abc/image/cat.png", "-200", "0", "150", "100" ]);
         const paths = [ ...svg?.querySelectorAll(":scope > path") ?? [] ];
-        // The highlighter's ink is opaque and keeps the darker of it and what is under it.
+        // The highlighter's ink is half opaque and keeps the darker of it and what is under it.
         const look = (path: Element) =>
             [ "fill", "fill-opacity", "style" ].map((name) => path.getAttribute(name));
         expect(paths.map(look))
-            .toEqual([ [ "#000", null, null ], [ "#ff0", null, "mix-blend-mode: darken" ] ]);
+            .toEqual([ [ "#000", null, null ], [ "#ff0", "0.5", "mix-blend-mode: darken" ] ]);
         for (const path of paths) expect(path.getAttribute("d")).toMatch(/^M[-\d.]+ [-\d.]+Q.*Z$/);
 
         const texts = [ ...svg?.querySelectorAll("foreignObject") ?? [] ];
