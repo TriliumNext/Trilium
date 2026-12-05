@@ -17,7 +17,7 @@
     border-radius: 6px;
     background: var(--input-background-color);
 
-    &:focus-within {
+    &:has(:focus-visible) {
         outline: 2px solid var(--input-focus-outline-color);
     }
 
