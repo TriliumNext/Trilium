@@ -115,6 +115,11 @@ is a tenth to a third of its size), and its fixed lengths then show:
   the round end cap is drawn alone around the last point: a stroke that curls as it ends got a
   ball beside its end. The constant is the one length that does not scale with `size`, hence
   `OUTLINE_SCALE`; it also made the cut depend on the zoom (24 CSS px at zoom 8).
+- **A single point gets a second one 1 unit along each axis**, the other fixed length.
+  `getShortStrokeOutline()` (one or two samples) therefore outlines at `OUTLINE_SCALE` too.
+  Without it, a tap of the fine pen became a half disc with a flat 45° edge, twice the pen's
+  width (#12971). A tap saves one or two samples whenever the pen moves less than `0.5 / zoom`
+  before it lifts, on an Apple Pencil as well as an Android pen.
 - **The first `size` units are skipped** and the first point joins the next one straight. With a
   first pressure lower than the next, its round start cap sat apart from a stroke that widened
   across the gap: a dot at the start.
