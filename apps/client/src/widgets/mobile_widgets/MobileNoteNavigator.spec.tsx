@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,10 +11,12 @@ import froca from "../../services/froca";
 import type LoadResults from "../../services/load_results";
 import note_create from "../../services/note_create";
 import search from "../../services/search";
+import utils from "../../services/utils";
 import { buildNote, buildNotes } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
-import { BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
+import MobileNoteNavigator, { BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
+import { forgetTabs } from "./tab_navigation";
 
 const treeContextMenu = vi.hoisted(() => ({ loaded: false }));
 vi.mock("../../menus/tree_context_menu", async (importOriginal) => {
@@ -44,8 +47,91 @@ function reloadingParent(extra: object = {}) {
 }
 
 describe("MobileNoteNavigator", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        forgetTabs([ "tab-root" ]);
+    });
+
     it("loads the tree's context menu only once a note is long pressed, not with the navigator", () => {
         expect(treeContextMenu.loaded).toBe(false);
+    });
+
+    it("renders bookmarks below the root note list on a phone", async () => {
+        buildNotes([
+            { id: "root", title: "root", children: [
+                { id: "rootChild", title: "Root Child" }
+            ] },
+            { id: "_lbBookmarks", title: "Bookmarks", children: [] }
+        ]);
+        const bookmarked = froca.getNoteFromCache("rootChild");
+        const bookmarksFolder = froca.getNoteFromCache("_lbBookmarks");
+        if (!bookmarked || !bookmarksFolder) throw new Error("Expected notes to be cached");
+        bookmarksFolder.children = [ "rootChild" ];
+        bookmarksFolder.childToBranch["rootChild"] = "bm_rootChild";
+        froca.branches["bm_rootChild"] = new FBranch(froca, {
+            branchId: "bm_rootChild",
+            noteId: "rootChild",
+            parentNoteId: "_lbBookmarks",
+            notePosition: 0,
+            fromSearchNote: false
+        });
+
+        vi.spyOn(search, "searchForNotes").mockResolvedValue([]);
+        vi.spyOn(utils, "isTreeStacked").mockReturnValue(true);
+        vi.spyOn(utils, "onTreeStackedChange").mockReturnValue(() => {});
+        vi.spyOn(froca, "loadSubTree").mockResolvedValue(undefined as any);
+        vi.spyOn(content_renderer, "getRenderedContent").mockResolvedValue({
+            $renderedContent: $("<div>preview</div>"),
+            type: "text"
+        });
+
+        const screenHandlers: ((data: { activeScreen: "tree" | "detail" }) => void)[] = [];
+        const noteContext: any = {
+            ntxId: "tab-root",
+            notePath: "root/rootChild",
+            hoistedNoteId: "root",
+            getMainContext: () => noteContext
+        };
+        const originalTabManager = appContext.tabManager;
+        appContext.tabManager = {
+            getActiveContext: () => noteContext,
+            getActiveContextNotePath: () => "root/rootChild"
+        } as unknown as typeof appContext.tabManager;
+        let container = document.body;
+
+        try {
+            const parent = {
+                componentId: "cid",
+                registerHandler: (name: string, callback: (data: any) => void) => {
+                    if (name === "activeScreenChanged") screenHandlers.push(callback);
+                },
+                removeHandler: () => {}
+            } as unknown as Component;
+
+            await act(async () => {
+                container = renderInto(
+                    <ParentComponent.Provider value={parent}>
+                        <MobileNoteNavigator />
+                    </ParentComponent.Provider>
+                );
+            });
+            act(() => {
+                for (const h of screenHandlers) h({ activeScreen: "tree" });
+            });
+
+            const bookmarksLabel = await vi.waitFor(() => {
+                const el = container.querySelector(".mobile-navigator-bookmarks-label");
+                if (!el) throw new Error("Expected bookmarks label to render");
+                return el;
+            });
+            const rootList = container.querySelector(".mobile-navigator-list");
+            if (!rootList) throw new Error("Expected root note list to render");
+
+            expect(rootList.compareDocumentPosition(bookmarksLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        } finally {
+            act(() => render(null, container));
+            appContext.tabManager = originalTabManager;
+        }
     });
 });
 
