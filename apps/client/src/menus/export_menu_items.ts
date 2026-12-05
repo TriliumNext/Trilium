@@ -191,7 +191,8 @@ async function getSavedPicture(note: FNote) {
             return renderMermaidSvg(await note.getContent() ?? "");
         }
         case "canvas": {
-            const { renderSavedCanvasExport } = await import("../widgets/type_widgets/canvas/persistence");
+            const { renderSavedCanvasExport } = await import(
+                "../widgets/type_widgets/canvas/persistence");
             return renderSavedCanvasExport(note);
         }
         default: {
@@ -237,7 +238,7 @@ function getActiveNtxIdShowing(note: FNote) {
  * its formats; PDF follows where the desktop can print the note.
  */
 function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
-    const isSavedAsIs = [ "code", "spreadsheet", "relationMap", "llmChat" ].includes(note.type)
+    const isSavedAsIs = SAVED_AS_IS_NOTE_TYPES.includes(note.type)
         || PICTURE_NOTE_TYPES.includes(note.type);
     const downloadItem = isSavedAsIs ? buildDownloadItem<T>(note, enabled) : undefined;
     const items: MenuCommandItem<T>[] = [];
@@ -281,6 +282,8 @@ function getOriginalFormatName(note: FNote) {
     if (note.type === "spreadsheet") return t("note_types.spreadsheet");
     if (note.isHandwriting()) return t("note_types.handwriting");
     if (note.type === "llmChat") return t("note_types.llm-chat");
+    if (note.type === "file") return t("note_types.file");
+    if (note.type === "image") return t("note_types.image");
     return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
         ?? t("export.format_original_name");
 }
@@ -336,7 +339,8 @@ function buildSpreadsheetItems<T>(note: FNote, enabled: boolean): MenuCommandIte
 
 /** The note saved as it is, through the download API. */
 function buildDownloadItem<T>(note: FNote, enabled: boolean): MenuCommandItem<T> {
-    const extension = getNoteFileExtension(note.type, note.mime);
+    const extension = getNoteFileExtension(note.type, note.mime)
+        ?? (KEEPS_TITLE_EXTENSION.includes(note.type) ? getTitleExtension(note.title) : undefined);
     return {
         title: t("file_properties.download"),
         uiIcon: "bx bx-download",
@@ -344,6 +348,19 @@ function buildDownloadItem<T>(note: FNote, enabled: boolean): MenuCommandItem<T>
         enabled: enabled && note.isContentAvailable(),
         handler: () => downloadFileNote(note, null, null)
     };
+}
+
+/** The note types downloaded as they are stored, beside the pictures of those drawn as pictures. */
+const SAVED_AS_IS_NOTE_TYPES: NoteType[] = [
+    "code", "spreadsheet", "relationMap", "llmChat", "file", "image"
+];
+
+/** The note types whose file keeps the name it was uploaded with, extension included. */
+const KEEPS_TITLE_EXTENSION: NoteType[] = [ "file", "image" ];
+
+/** The extension at the end of `title`, without the dot and in lowercase, if it has one. */
+function getTitleExtension(title: string) {
+    return /\.([a-z0-9]{1,8})$/i.exec(title)?.[1]?.toLowerCase();
 }
 
 /** Exports the note at `notePath`, together with its descendants for a `subtree` export. */

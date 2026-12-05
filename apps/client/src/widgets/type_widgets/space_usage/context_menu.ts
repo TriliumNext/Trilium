@@ -1,5 +1,4 @@
 import appContext from "../../../components/app_context";
-import type FNote from "../../../entities/fnote";
 import contextMenu, {
     type ContextMenuEvent,
     type MenuItem
@@ -9,7 +8,6 @@ import branches from "../../../services/branches";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
-import { downloadFileNote } from "../../../services/open";
 import options from "../../../services/options";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
@@ -102,12 +100,6 @@ export async function openSpaceUsageContextMenu(
 
         { kind: "separator" },
 
-        ...(isDownloadable(note) ? [ {
-            title: t("file_properties.download"),
-            uiIcon: "bx bx-download",
-            enabled: note.isContentAvailable(),
-            handler: () => downloadFileNote(note, null, null)
-        } ] : []),
         ...buildExportMenuItems<never>(note, notePathString, !!parentNoteId),
 
         // The root cannot be deleted at all, so it is left out rather than shown struck through —
@@ -252,11 +244,6 @@ export function openNoteInNewTab(noteId: string) {
         activate: true,
         hoistedNoteId: appContext.tabManager.getActiveContext()?.hoistedNoteId ?? null
     });
-}
-
-/** Note types whose content is a saveable file — the same ones the note actions offer Download for. */
-function isDownloadable(note: FNote) {
-    return note.type === "file" || note.type === "image";
 }
 
 /**

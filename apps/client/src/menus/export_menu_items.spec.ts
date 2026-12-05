@@ -85,6 +85,12 @@ beforeEach(() => {
                 { id: "exportSheet", title: "Budget", type: "spreadsheet", mime: "text/x-spreadsheet" },
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
                 { id: "exportChat", title: "Planning", type: "llmChat", mime: "application/json" },
+                { id: "exportPhoto", title: "Cat.png", type: "image", mime: "image/png" },
+                { id: "exportReport", title: "Report.pdf", type: "file", mime: "application/pdf" },
+                {
+                    id: "exportAlbum", title: "Album.jpg", type: "image", mime: "image/jpeg",
+                    children: [ { id: "exportAlbumChild", title: "Child" } ]
+                },
                 { id: "exportDoc", title: "Doc", type: "doc" },
                 {
                     id: "exportSearch", title: "Search", type: "search", "#searchString": "budget",
@@ -216,6 +222,26 @@ describe("buildExportMenuItems", () => {
         mocks.isElectron.mockReturnValue(true);
         expect(itemsFor("exportChild/exportRelations").map(describeRow)).toStrictEqual([
             "file_properties.download .triliumrelmap"
+        ]);
+    });
+
+    it("offers an image or a file as a download of itself, on the desktop too", () => {
+        for (const isDesktop of [ false, true ]) {
+            mocks.isElectron.mockReturnValue(isDesktop);
+            expect(itemsFor("exportChild/exportPhoto").map(describeRow)).toStrictEqual([ "file_properties.download .png" ]);
+            expect(itemsFor("exportChild/exportReport").map(describeRow)).toStrictEqual([ "file_properties.download .pdf" ]);
+        }
+
+        const [ download ] = itemsFor("exportChild/exportReport");
+        if ("kind" in download) throw new Error("expected the download item");
+        download.handler?.(download, new MouseEvent("click") as never);
+        expect(mocks.downloadFileNote).toHaveBeenCalledWith(froca.getNoteFromCache("exportReport"), null, null);
+    });
+
+    it("lists an image with children under its subtree's formats, named as an image", () => {
+        expect((menuFor("exportChild/exportAlbum").items ?? []).map(describeRow).slice(-2)).toStrictEqual([
+            "header:export.export_type_single",
+            "note_types.image .jpg"
         ]);
     });
 
