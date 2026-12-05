@@ -37,39 +37,36 @@ interface ExportFormat {
  * Returns the export items of `note`, reached through `notePath`, each starting its download, or
  * for PDF the print preview, as soon as it is picked.
  *
- * The note's own entries are its formats, or for a code note the file it is saved as, plus PDF on
- * the desktop for a note that can be printed. A single entry stands alone, as a code note's
- * "Download", beside an "Export" submenu of the subtree's formats when the note has children.
- * Several entries make the "Export" submenu, listed under "Only this note" after the subtree's
- * formats when the note has children.
+ * The note's own entries are its formats, or for a note saved as it is the file it is saved as,
+ * plus PDF on the desktop for a note that can be printed. A note without children whose only entry
+ * is its file offers it alone, as "Download". Otherwise the entries make the "Export" submenu, where
+ * the file is named by its format; for a note with children they follow the subtree's formats,
+ * under "Only this note".
  */
 export function buildExportMenuItems<T>(
     note: FNote, notePath: string, enabled = true
 ): MenuItem<T>[] {
-    const ownItems = getOwnItems<T>(note, notePath, enabled);
-    const exportSubmenu = (items: MenuItem<T>[]): MenuCommandItem<T> => ({
+    const { items: ownItems, downloadItem } = getOwnItems<T>(note, notePath, enabled);
+    const hasChildren = note.hasChildren();
+    if (!hasChildren && ownItems.length === 1 && downloadItem) {
+        return [ downloadItem ];
+    }
+
+    if (downloadItem) {
+        downloadItem.title = getOriginalFormatName(note);
+    }
+    return [ {
         title: t("export.export"),
         uiIcon: "bx bx-export",
         enabled,
-        items
-    });
-
-    if (!note.hasChildren()) {
-        return ownItems.length === 1 ? ownItems : [ exportSubmenu(ownItems) ];
-    }
-
-    const subtreeItems = formatItems<T>(notePath, "subtree", SUBTREE_FORMATS);
-    if (ownItems.length === 1) {
-        return [ exportSubmenu(subtreeItems), ...ownItems ];
-    }
-
-    return [ exportSubmenu([
-        { kind: "header", title: t("export.export_type_subtree") },
-        ...subtreeItems,
-        { kind: "separator" },
-        { kind: "header", title: t("export.export_type_single") },
-        ...ownItems
-    ]) ];
+        items: hasChildren ? [
+            { kind: "header", title: t("export.export_type_subtree") },
+            ...formatItems<T>(notePath, "subtree", SUBTREE_FORMATS),
+            { kind: "separator" },
+            { kind: "header", title: t("export.export_type_single") },
+            ...ownItems
+        ] : ownItems
+    } ];
 }
 
 /**
@@ -224,12 +221,13 @@ function getActiveNtxIdShowing(note: FNote) {
  * The entries of the note alone: a note saved as it is offers its file and its pictures, any other
  * its formats; PDF follows where the desktop can print the note.
  */
-function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCommandItem<T>[] {
+function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
     const isSavedAsIs = [ "code", "spreadsheet", "relationMap" ].includes(note.type)
         || PICTURE_NOTE_TYPES.includes(note.type);
-    const items = isSavedAsIs
+    const downloadItem = isSavedAsIs ? buildDownloadItem<T>(note, enabled) : undefined;
+    const items: MenuCommandItem<T>[] = downloadItem
         ? [
-            buildDownloadItem<T>(note, enabled),
+            downloadItem,
             ...buildImageItems<T>(note, enabled),
             ...buildSpreadsheetItems<T>(note, enabled)
         ]
@@ -246,12 +244,7 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCo
         });
     }
 
-    // Beside other formats, the file is named by its own format rather than by the action.
-    if (isSavedAsIs && items.length > 1) {
-        items[0].title = getOriginalFormatName(note);
-    }
-
-    return items;
+    return { items, downloadItem };
 }
 
 /** The name of the format a note is saved in: a code note's language, or the note type. */

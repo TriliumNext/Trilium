@@ -15,7 +15,7 @@ To export a note, right click the note in the <a class="reference-link" href="U
 
 For a note without children, the submenu lists only the formats of _Only this note_, without the headings.
 
-A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note is saved as it is rather than converted, so instead of the formats of _Only this note_ it has a _Download_ item, which shows the extension of the file it saves, such as `.py` for Python. A code note with children also keeps _Export_, which then lists only the formats of _This note and all subnotes_. On the desktop, where a note can also be saved as PDF, the note's own entries are _Export_ items instead: for a code note, its file, named by its language (such as _Python_), and _PDF…_.
+A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note is saved as it is rather than converted, so instead of the formats of _Only this note_ it has a _Download_ item, which shows the extension of the file it saves, such as `.py` for Python. A code note with children has the usual _Export_ submenu instead, with its file under _Only this note_, named by its language (such as _Python_). So does a code note on the desktop, where it can also be saved as PDF: its file and _PDF…_ are under _Export_.
 
 ## Supported formats
 

@@ -167,16 +167,17 @@ describe("buildExportMenuItems", () => {
         expect(mocks.download).not.toHaveBeenCalled();
     });
 
-    it("offers a code note with children its subtree's formats, and the note as a download", () => {
-        const [ exportItem, download ] = itemsFor("exportChild/exportModule");
-        expect(exportItem).toMatchObject({ title: "export.export", uiIcon: "bx bx-export" });
-        expect(("items" in exportItem ? exportItem.items ?? [] : []).map(describeRow)).toStrictEqual([
+    it("offers a code note with children its subtree's formats, then its file named by its language", () => {
+        expect((menuFor("exportChild/exportModule").items ?? []).map(describeRow)).toStrictEqual([
+            "header:export.export_type_subtree",
             "export.format_html_name .zip (export.subtree_html_tooltip)",
             "export.format_markdown_name .zip",
             "export.format_share_name .zip (export.share_tooltip)",
-            "export.format_opml_name .opml (export.opml_tooltip)"
+            "export.format_opml_name .opml (export.opml_tooltip)",
+            "separator",
+            "header:export.export_type_single",
+            "Python .py"
         ]);
-        expect(describeRow(download)).toBe("file_properties.download .py");
     });
 
     it("offers a mind map as its file and as SVG and PNG pictures", () => {
