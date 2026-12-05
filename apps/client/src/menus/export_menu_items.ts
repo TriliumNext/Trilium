@@ -228,7 +228,7 @@ function getActiveNtxIdShowing(note: FNote) {
  * its formats; PDF follows where the desktop can print the note.
  */
 function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
-    const isSavedAsIs = [ "code", "spreadsheet", "relationMap" ].includes(note.type)
+    const isSavedAsIs = [ "code", "spreadsheet", "relationMap", "llmChat" ].includes(note.type)
         || PICTURE_NOTE_TYPES.includes(note.type);
     const downloadItem = isSavedAsIs ? buildDownloadItem<T>(note, enabled) : undefined;
     const items: MenuCommandItem<T>[] = [];
@@ -269,6 +269,7 @@ function getOriginalFormatName(note: FNote) {
     if (note.type === "canvas") return t("note_types.canvas");
     if (note.type === "spreadsheet") return t("note_types.spreadsheet");
     if (note.isHandwriting()) return t("note_types.handwriting");
+    if (note.type === "llmChat") return t("note_types.llm-chat");
     return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
         ?? t("export.format_original_name");
 }

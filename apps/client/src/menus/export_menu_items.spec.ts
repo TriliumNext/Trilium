@@ -84,6 +84,7 @@ beforeEach(() => {
                 },
                 { id: "exportSheet", title: "Budget", type: "spreadsheet", mime: "text/x-spreadsheet" },
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
+                { id: "exportChat", title: "Planning", type: "llmChat", mime: "application/json" },
                 { id: "exportDoc", title: "Doc", type: "doc" },
                 { id: "exportGallery", title: "Gallery", type: "book", "#viewType": "grid" },
                 { id: "exportSlides", title: "Slides", type: "book", "#viewType": "presentation" },
@@ -205,6 +206,17 @@ describe("buildExportMenuItems", () => {
         mocks.isElectron.mockReturnValue(true);
         expect(itemsFor("exportChild/exportRelations").map(describeRow)).toStrictEqual([
             "file_properties.download .triliumrelmap"
+        ]);
+    });
+
+    it("offers an AI chat as a download of its file, and beside PDF on the desktop", () => {
+        expect(itemsFor("exportChild/exportChat").map(describeRow)).toStrictEqual([
+            "file_properties.download .triliumchat"
+        ]);
+        mocks.isElectron.mockReturnValue(true);
+        expect((menuFor("exportChild/exportChat").items ?? []).map(describeRow)).toStrictEqual([
+            "note_types.llm-chat .triliumchat",
+            "export.format_pdf_name .pdf (export.pdf_tooltip)"
         ]);
     });
 

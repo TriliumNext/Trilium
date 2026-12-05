@@ -2,7 +2,8 @@
 
 import { types as extToMime } from "mime-types";
 import {
-    HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType, RELATION_MAP_FILE_MIME, type TaskData
+    CHAT_FILE_MIME, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType, RELATION_MAP_FILE_MIME,
+    type TaskData
 } from "@triliumnext/commons";
 import { extname } from "../utils/path";
 
@@ -84,7 +85,8 @@ const EXTENSION_TO_MIME = new Map<string, string>([
     [".triliumsheet", "text/x-spreadsheet"],
     [".triliummind", MIND_MAP_FILE_MIME],
     [".triliumrelmap", RELATION_MAP_FILE_MIME],
-    [".triliumink", HANDWRITING_MIME]
+    [".triliumink", HANDWRITING_MIME],
+    [".triliumchat", CHAT_FILE_MIME]
 ]);
 
 /** @returns false if MIME is not detected */

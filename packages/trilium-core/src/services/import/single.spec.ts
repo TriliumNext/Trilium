@@ -222,6 +222,15 @@ describe("processNoteContent", () => {
         expect(importedNote.getContent().toString()).toBe(mapJson);
     });
 
+    it("imports a .triliumchat file as an AI chat note, preserving content verbatim", async () => {
+        const chatJson = JSON.stringify({ version: 1, messages: [ { role: "user", content: "Hello" } ] });
+
+        const { importedNote } = await testImport("Planning.triliumchat", "application/octet-stream", Buffer.from(chatJson));
+
+        expect(importedNote).toMatchObject({ mime: "application/json", type: "llmChat", title: "Planning" });
+        expect(importedNote.getContent().toString()).toBe(chatJson);
+    });
+
     it("imports a .triliumink file as a handwriting note, preserving content verbatim", async () => {
         const inkJson = JSON.stringify({ version: 2, paper: "ruled", layout: "pages", objects: [] });
 

@@ -709,6 +709,10 @@ describe("#formatDownloadTitle", () => {
             "test_file.triliumrelmap"
         ],
         [
+            [ "Planning", "llmChat", "application/json" ],
+            "Planning.triliumchat"
+        ],
+        [
             [ "test_file", "search", "" ],
             "test_file.json"
         ],

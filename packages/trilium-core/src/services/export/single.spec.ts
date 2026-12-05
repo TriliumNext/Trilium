@@ -403,5 +403,5 @@ describe("exportSingleNote", () => {
 /** The note types the single-note export refuses, as the export menu downloads or draws them instead. */
 const REFUSED_SINGLE_EXPORT_TYPES = [
     "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap", "noteMap",
-    "render", "book", "webView"
+    "render", "book", "webView", "llmChat"
 ] as const;
