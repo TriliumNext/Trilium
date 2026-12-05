@@ -15,6 +15,8 @@ To export a note, right click the note in the <a class="reference-link" href="U
 
 For a note without children, the submenu lists only the formats of _Only this note_, without the headings.
 
+A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note is saved as it is rather than converted, so instead of the formats of _Only this note_ it has a _Download_ item, which shows the extension of the file it saves, such as `.py` for Python. A code note with children also keeps _Export_, which then lists only the formats of _This note and all subnotes_.
+
 ## Supported formats
 
 Trilium natively supports the following formats for both import and export.

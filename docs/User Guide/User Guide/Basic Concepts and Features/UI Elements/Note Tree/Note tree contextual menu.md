@@ -78,7 +78,7 @@ The rest of the menu lists its options one per row:
 *   **Import into note…**
     *   Opens the [import](../../Import%20%26%20Export.md) dialog and places the imported notes as child notes of the selected one.
 *   **Export**
-    *   Lists the [export](../../Import%20%26%20Export.md) formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. Selecting one starts the export.
+    *   Lists the [export](../../Import%20%26%20Export.md) formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. Selecting one starts the export. On a code note, **Download** saves the note as a file, and **Export** is there only for a note with children.
 *   **Search in subtree**
     *   Opens a full <a class="reference-link" href="../../Navigation/Search.md">Search</a> with it preconfigured to only look into this note and its descendants (the _Ancestor_ field).
 

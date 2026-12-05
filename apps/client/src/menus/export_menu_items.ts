@@ -1,9 +1,10 @@
 import type { NoteType } from "@triliumnext/commons";
+import { getNoteFileExtension } from "@triliumnext/commons/src/lib/notes.js";
 
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
-import open from "../services/open";
+import open, { downloadFileNote } from "../services/open";
 import tree from "../services/tree";
 import utils from "../services/utils";
 import type { MenuCommandItem, MenuItem } from "./context_menu";
@@ -26,14 +27,41 @@ interface ExportFormat {
 }
 
 /**
- * Returns the "Export" submenu of `note`, reached through `notePath`, each row starting the
- * download as soon as it is picked.
- * A note with children lists the formats of its whole subtree, then those of the note alone, under
- * their headings; a note without children lists only the latter, with no headings.
+ * Returns the export items of `note`, reached through `notePath`, each starting its download as
+ * soon as it is picked.
+ *
+ * A code note is saved as it is, so the note alone is a "Download" item naming the file's extension,
+ * next to an "Export" submenu of its subtree's formats when it has children. Any other note gets an
+ * "Export" submenu: with children, the formats of its whole subtree, then those of the note alone,
+ * under their headings; without, only the latter, with no headings.
  */
-export function buildExportMenuItem<T>(
-    note: FNote, notePath: string, enabled = true
-): MenuCommandItem<T> {
+export function buildExportMenuItems<T>(note: FNote, notePath: string, enabled = true): MenuItem<T>[] {
+    if (note.type !== "code") {
+        return [ buildExportSubmenu<T>(note, notePath, enabled) ];
+    }
+
+    const extension = getNoteFileExtension(note.type, note.mime);
+    const downloadItem: MenuCommandItem<T> = {
+        title: t("file_properties.download"),
+        uiIcon: "bx bx-download",
+        trailingText: extension && `.${extension}`,
+        enabled: enabled && note.isContentAvailable(),
+        handler: () => downloadFileNote(note, null, null)
+    };
+
+    if (!note.hasChildren()) {
+        return [ downloadItem ];
+    }
+
+    return [ {
+        title: t("export.export"),
+        uiIcon: "bx bx-export",
+        enabled,
+        items: formatItems<T>(notePath, "subtree", SUBTREE_FORMATS)
+    }, downloadItem ];
+}
+
+function buildExportSubmenu<T>(note: FNote, notePath: string, enabled: boolean): MenuCommandItem<T> {
     const singleFormats = SINGLE_FORMATS.filter(({ noteTypes }) =>
         !noteTypes || noteTypes.includes(note.type));
     const singleItems = formatItems<T>(notePath, "single", singleFormats);

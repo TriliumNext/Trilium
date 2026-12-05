@@ -37,7 +37,8 @@ vi.mock("../../../menus/context_menu", () => ({
 }));
 
 vi.mock("../../../menus/export_menu_items", () => ({
-    buildExportMenuItem: (_note: unknown, notePath: string, enabled: boolean) => ({ title: notePath, uiIcon: "bx bx-export", enabled })
+    buildExportMenuItems: (_note: unknown, notePath: string, enabled: boolean) =>
+        [ { title: notePath, uiIcon: "bx bx-export", enabled } ]
 }));
 
 vi.mock("../../../services/froca", () => ({

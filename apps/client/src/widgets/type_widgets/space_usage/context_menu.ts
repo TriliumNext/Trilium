@@ -4,7 +4,7 @@ import contextMenu, {
     type ContextMenuEvent,
     type MenuItem
 } from "../../../menus/context_menu";
-import { buildExportMenuItem } from "../../../menus/export_menu_items";
+import { buildExportMenuItems } from "../../../menus/export_menu_items";
 import branches from "../../../services/branches";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
@@ -108,7 +108,7 @@ export async function openSpaceUsageContextMenu(
             enabled: note.isContentAvailable(),
             handler: () => downloadFileNote(note, null, null)
         } ] : []),
-        buildExportMenuItem<never>(note, notePathString, !!parentNoteId),
+        ...buildExportMenuItems<never>(note, notePathString, !!parentNoteId),
 
         // The root cannot be deleted at all, so it is left out rather than shown struck through —
         // and its separator goes with it, or the menu would end on a dangling divider.

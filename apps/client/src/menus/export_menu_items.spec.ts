@@ -3,16 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import froca from "../services/froca";
 import { buildNote } from "../test/easy-froca";
 import type { MenuCommandItem, MenuItem } from "./context_menu";
-import { buildExportMenuItem } from "./export_menu_items";
+import { buildExportMenuItems } from "./export_menu_items";
 
 const mocks = vi.hoisted(() => ({
     download: vi.fn(),
+    downloadFileNote: vi.fn(),
     exportSubtreeToFile: vi.fn(async () => undefined),
     isElectron: vi.fn(() => false)
 }));
 
 vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../services/open", () => ({
+    downloadFileNote: mocks.downloadFileNote,
     default: {
         download: mocks.download,
         getUrlForDownload: (url: string) => `/download/${url}`
@@ -35,7 +37,12 @@ beforeEach(() => {
         id: "exportParent", title: "Parent", children: [ {
             id: "exportChild", title: "Child", children: [
                 { id: "exportLeaf", title: "Leaf" },
-                { id: "exportCode", title: "Code", type: "code", mime: "text/javascript" }
+                { id: "exportDiagram", title: "Diagram", type: "mermaid", mime: "text/vnd.mermaid" },
+                { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
+                {
+                    id: "exportModule", title: "Module", type: "code", mime: "text/x-python",
+                    children: [ { id: "exportModuleChild", title: "Child" } ]
+                }
             ]
         } ]
     });
@@ -49,7 +56,7 @@ afterEach(() => {
     window.electronApi = undefined;
 });
 
-describe("buildExportMenuItem", () => {
+describe("buildExportMenuItems", () => {
     it("for a note with children, lists the subtree formats, then the single-note ones", () => {
         const item = menuFor("exportParent/exportChild", false);
         expect(item).toMatchObject({
@@ -86,10 +93,33 @@ describe("buildExportMenuItem", () => {
     });
 
     it("offers the Word document for a text note only", () => {
-        expect((menuFor("exportChild/exportCode").items ?? []).map(describeRow)).toStrictEqual([
+        expect((menuFor("exportChild/exportDiagram").items ?? []).map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
         ]);
+    });
+
+    it("offers a code note without children as a download of its file", () => {
+        const items = itemsFor("exportChild/exportScript");
+        expect(items.map(describeRow)).toStrictEqual([ "file_properties.download .py" ]);
+
+        const [ download ] = items;
+        if ("kind" in download) throw new Error("expected the download item");
+        download.handler?.(download, new MouseEvent("click") as never);
+        expect(mocks.downloadFileNote).toHaveBeenCalledWith(froca.getNoteFromCache("exportScript"), null, null);
+        expect(mocks.download).not.toHaveBeenCalled();
+    });
+
+    it("offers a code note with children its subtree's formats, and the note as a download", () => {
+        const [ exportItem, download ] = itemsFor("exportChild/exportModule");
+        expect(exportItem).toMatchObject({ title: "export.export", uiIcon: "bx bx-export" });
+        expect(("items" in exportItem ? exportItem.items ?? [] : []).map(describeRow)).toStrictEqual([
+            "export.format_html_name .zip (export.subtree_html_tooltip)",
+            "export.format_markdown_name .zip",
+            "export.format_share_name .zip (export.share_tooltip)",
+            "export.format_opml_name .opml (export.opml_tooltip)"
+        ]);
+        expect(describeRow(download)).toBe("file_properties.download .py");
     });
 
     it("downloads the chosen export of the note's branch", async () => {
@@ -124,12 +154,19 @@ describe("buildExportMenuItem", () => {
     });
 });
 
-/** The Export submenu of the note at the end of `notePath`. */
-function menuFor(notePath: string, enabled?: boolean) {
+/** The export items of the note at the end of `notePath`. */
+function itemsFor(notePath: string, enabled?: boolean) {
     const noteId = notePath.split("/").at(-1) ?? "";
     const note = froca.getNoteFromCache(noteId);
     if (!note) throw new Error(`expected note ${noteId}`);
-    return buildExportMenuItem<never>(note, notePath, enabled);
+    return buildExportMenuItems<never>(note, notePath, enabled);
+}
+
+/** The Export submenu of a note that is not a code note, its only export item. */
+function menuFor(notePath: string, enabled?: boolean) {
+    const [ item, ...rest ] = itemsFor(notePath, enabled);
+    if (!item || "kind" in item || rest.length) throw new Error("expected a single Export submenu");
+    return item;
 }
 
 function describeRow(row: MenuItem<never>) {
