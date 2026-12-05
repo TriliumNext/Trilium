@@ -337,7 +337,10 @@ function buildSpreadsheetItems<T>(note: FNote, enabled: boolean): MenuCommandIte
     }));
 }
 
-/** The note saved as it is, through the download API. */
+/**
+ * The note saved as it is, through the download API. When the active tab shows the note, its
+ * type widget gets the `customDownload` event, so an open PDF saves pending annotations first.
+ */
 function buildDownloadItem<T>(note: FNote, enabled: boolean): MenuCommandItem<T> {
     const extension = getNoteFileExtension(note.type, note.mime)
         ?? (KEEPS_TITLE_EXTENSION.includes(note.type) ? getTitleExtension(note.title) : undefined);
@@ -346,7 +349,10 @@ function buildDownloadItem<T>(note: FNote, enabled: boolean): MenuCommandItem<T>
         uiIcon: "bx bx-download",
         trailingText: extension && `.${extension}`,
         enabled: enabled && note.isContentAvailable(),
-        handler: () => downloadFileNote(note, null, null)
+        handler: () => {
+            const ntxId = getActiveNtxIdShowing(note) ?? null;
+            downloadFileNote(note, ntxId ? appContext : null, ntxId);
+        }
     };
 }
 

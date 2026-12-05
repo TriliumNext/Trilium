@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import appContext from "../components/app_context";
 import froca from "../services/froca";
 import { buildNote } from "../test/easy-froca";
 import type { MenuCommandItem, MenuItem } from "./context_menu";
@@ -236,6 +237,16 @@ describe("buildExportMenuItems", () => {
         if ("kind" in download) throw new Error("expected the download item");
         download.handler?.(download, new MouseEvent("click") as never);
         expect(mocks.downloadFileNote).toHaveBeenCalledWith(froca.getNoteFromCache("exportReport"), null, null);
+    });
+
+    it("downloads the PDF the active tab shows through its viewer, which saves pending edits first", () => {
+        mocks.activeContext = { ntxId: "ntx-pdf", note: { noteId: "exportReport" } };
+        const [ download ] = itemsFor("exportChild/exportReport");
+        if ("kind" in download) throw new Error("expected the download item");
+        download.handler?.(download, new MouseEvent("click") as never);
+        expect(mocks.downloadFileNote).toHaveBeenCalledWith(
+            froca.getNoteFromCache("exportReport"), appContext, "ntx-pdf"
+        );
     });
 
     it("lists an image with children under its subtree's formats, named as an image", () => {
