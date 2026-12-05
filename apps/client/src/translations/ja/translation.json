@@ -5526,7 +5526,15 @@
     "open_note_box": "新しいタブでノートを開く",
     "paper_isometric_grid": "等角グリッド",
     "paper_isometric_dots": "等角ドット",
-    "paper_always_light": "常にライト表示"
+    "paper_always_light": "常にライト表示",
+    "two_finger_undo": "2 本指タップで元に戻す",
+    "rotate_selection": "回転",
+    "crop_image": "切り抜き",
+    "finish_crop": "完了",
+    "reset_crop": "画像全体を表示",
+    "edit_text_box": "テキストを編集",
+    "left_handed": "左利き用",
+    "settings": "手書き設定"
   },
   "technical_info": {
     "title": "技術情報",
@@ -5545,5 +5553,24 @@
   "note-map": {
     "button-links": "リンク\n\n\"{{title}}\" と他のノート間の内部リンクおよびリレーション。三点メニューから含めるノートを設定できます。",
     "button-hierarchy": "階層\n\nノートツリー内の \"{{title}}\" 配下のノート。"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description": ".sdocx ファイルから",
+    "description_long": "Samsung Notes でノートを \"Samsung Notes ファイル\" として共有または保存し、その後ここで 1 つ以上の .sdocx ファイルを選択してください。各ファイルは個別のノートとしてインポートされます。",
+    "choose_file": "Samsung Notes ファイル (.sdocx)",
+    "import": "インポート"
+  },
+  "handwriting_settings": {
+    "writing": "手書き",
+    "pressure_sensitivity_description": "筆圧を強くしたときにペンの線がどの程度太くなるかを設定します。\nサンプルでは、弱い筆圧から強い筆圧へと変化する線を表示しています。",
+    "left_handed_description": "誤操作を防ぐため、色・太さ・消しゴムのツールバーをノートの右側に移動します。",
+    "finger_drawing_description": "タッチスクリーンでは、1 本指で描画し、2 本指でスクロールとズームを行います。",
+    "two_finger_undo_description": "タッチスクリーンでは、2 本指で軽くタップすると直前の操作を取り消します。",
+    "colors": "色",
+    "colors_description": "ペンや蛍光ペンで選択できる色です。ペンには、ライトテーマとダークテーマに自動で適応する色も 1 色用意されています。",
+    "add_color": "色を追加",
+    "remove_color": "色を削除",
+    "reset_colors": "デフォルトの色にリセット"
   }
 }
