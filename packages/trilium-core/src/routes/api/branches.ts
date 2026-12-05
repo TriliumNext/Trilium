@@ -186,6 +186,13 @@ function setExpandedForSubtree(req: Request<{ branchId: string, expanded: string
     const pending = startBranch ? [ startBranch ] : [];
 
     for (let branch = pending.pop(); branch; branch = pending.pop()) {
+        // Expanding opens only the notes the tree shows as folders, since the client loads the
+        // subtree of every expanded note at startup.
+        const isFolder = branch.childNote.hasChildren() && !branch.childNote.isLabelTruthy("subtreeHidden");
+        if (isExpanded && !isFolder) {
+            continue;
+        }
+
         if (branch.branchId !== "none_root" && branch.isExpanded !== isExpanded) {
             changedBranches.push(branch);
         }
