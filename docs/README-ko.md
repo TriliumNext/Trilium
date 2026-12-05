@@ -214,23 +214,21 @@ Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium)에
 
 ### zadam/trilium에서 전환하시나요?
 
-Install Trilium as usual: it opens your existing data and upgrades the database
-on its first start. Versions up to
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
-sync with the last zadam/trilium release,
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
-cannot, so upgrade the desktop application and the server together. See
-[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+평소처럼 Trilium을 설치하세요: 처음 실행할 때 기존 데이터를 열고 데이터베이스를 업그레이드합니다.
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4)까지는
+zadam/trilium의 마지막 릴리스인
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7)과 동기화할 수 있습니다;
+이후 버전에서는 동기화할 수 없으므로, 데스크톱 앱과 서버를 함께 업그레이드하세요. [Trilium
+업그레이드](https://docs.triliumnotes.org/user-guide/setup/upgrading)를 참조하세요.
 
-The Flathub version keeps its data in its sandbox and starts empty; [Desktop
-Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
-how to copy existing notes into it.
+Flathub 버전은 샌드박스에 데이터를 저장하므로 처음에는 노트가 비어 있습니다; 기존 노트를 복사하는 방법은 [데스크톱
+설치](https://docs.triliumnotes.org/user-guide/setup/desktop)에서 확인하세요.
 
 ### 서버
 
-To install Trilium on your own server (including via Docker from
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
-installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
+자체 서버에 Trilium을 설치하려면([Docker
+Hub](https://hub.docker.com/r/triliumnext/trilium)에서 Docker로 설치하는 경우 포함) [서버 설치
+문서](https://docs.triliumnotes.org/user-guide/setup/server)를 따르세요.
 
 
 ## 💻 기여하기
@@ -325,8 +323,7 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 
 ## 👏 감사의 말
 
-* [zadam](https://github.com/zadam) for the original concept and implementation
-  of the application, and for handing the project over to the community.
+* 앱의 원래 구상과 구현을 맡고, 프로젝트를 커뮤니티에 넘겨주신 [zadam](https://github.com/zadam)님께 감사드립니다.
 * [Sarah Hussein](https://github.com/Sarah-Hussein)은 애플리케이션 아이콘을 디자인했습니다.
 * [nriver](https://github.com/nriver)는 국제화 작업에 기여했습니다.
 * [Thomas Frei](https://github.com/thfrei)는 캔버스의 초기 구현에 기여했습니다.
@@ -373,7 +370,7 @@ Trilium은 [수백 시간에 걸친
 
 ## 🔑 라이선스
 
-Copyright 2017-2026 zadam, Elian Doran, and other contributors
+저작권 2017-2026 zadam, Elian Doran 및 기타 기여자
 
 이 프로그램은 자유 소프트웨어입니다. Free Software Foundation에서 공표한 GNU Affero General Public
 License 버전 3 또는 (선택에 따라) 그 이후 버전의 조건에 따라 이 프로그램을 재배포하거나 수정할 수 있습니다.
