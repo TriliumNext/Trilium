@@ -138,4 +138,14 @@ describe("the handwriting settings", () => {
         });
         expect(mocks.saved).toContainEqual([ "handwritingFingerDrawing", false ]);
     });
+
+    it("shows and saves two-finger tap to undo", () => {
+        mocks.stored = { handwritingTwoFingerUndo: true };
+        open();
+        expect(toggle("handwriting-two-finger-undo")?.checked).toBe(true);
+        act(() => {
+            toggle("handwriting-two-finger-undo")?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingTwoFingerUndo", false ]);
+    });
 });

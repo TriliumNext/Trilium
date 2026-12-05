@@ -64,8 +64,6 @@ interface HandwritingToolbarProps {
     onSensitivityChange(sensitivity: number): void;
     fingerDrawing: boolean;
     onFingerDrawingChange(fingerDrawing: boolean): void;
-    twoFingerUndo: boolean;
-    onTwoFingerUndoChange(twoFingerUndo: boolean): void;
     showsTechnicalInfo: boolean;
     onTechnicalInfoChange(shown: boolean): void;
     onInsertImage(): void;
@@ -76,9 +74,7 @@ interface HandwritingToolbarProps {
 /** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, twoFingerUndo, onTwoFingerUndoChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage,
-    onInsertPdf,
-    onInsertNote
+    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf, onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
 
@@ -149,12 +145,6 @@ export default function HandwritingToolbar({
                                 title={t("handwriting.finger_drawing")}
                                 currentValue={fingerDrawing}
                                 onChange={onFingerDrawingChange}
-                            />
-                            <FormListToggleableItem
-                                icon="bx bx-undo"
-                                title={t("handwriting.two_finger_undo")}
-                                currentValue={twoFingerUndo}
-                                onChange={onTwoFingerUndoChange}
                             />
                             <FormDropdownDivider />
                         </>

@@ -20,6 +20,7 @@ export default function HandwritingSettings() {
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ hand, setHand ] = useTriliumOption("handwritingHand");
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
+    const [ twoFingerUndo, setTwoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
 
     return (
         <>
@@ -49,6 +50,13 @@ export default function HandwritingSettings() {
                     description={t("handwriting_settings.finger_drawing_description")}
                 >
                     <FormToggle currentValue={fingerDrawing} onChange={setFingerDrawing} />
+                </OptionCardSection>
+                <OptionCardSection
+                    name="handwriting-two-finger-undo"
+                    label={t("handwriting.two_finger_undo")}
+                    description={t("handwriting_settings.two_finger_undo_description")}
+                >
+                    <FormToggle currentValue={twoFingerUndo} onChange={setTwoFingerUndo} />
                 </OptionCardSection>
             </Card>
             <PaletteCard />

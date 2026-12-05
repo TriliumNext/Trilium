@@ -101,7 +101,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
-    const [ twoFingerUndo, setTwoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
+    const [ twoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
@@ -544,8 +544,6 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onSensitivityChange={setSensitivity}
                     fingerDrawing={fingerDrawing}
                     onFingerDrawingChange={setFingerDrawing}
-                    twoFingerUndo={twoFingerUndo}
-                    onTwoFingerUndoChange={setTwoFingerUndo}
                     showsTechnicalInfo={showsTechnicalInfo}
                     onTechnicalInfoChange={setShowsTechnicalInfo}
                     onInsertImage={() => imageInputRef.current?.click()}
