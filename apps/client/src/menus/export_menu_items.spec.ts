@@ -33,7 +33,10 @@ vi.mock("../services/utils", async (importOriginal) => {
 beforeEach(() => {
     buildNote({
         id: "exportParent", title: "Parent", children: [ {
-            id: "exportChild", title: "Child", children: [ { id: "exportLeaf", title: "Leaf" } ]
+            id: "exportChild", title: "Child", children: [
+                { id: "exportLeaf", title: "Leaf" },
+                { id: "exportCode", title: "Code", type: "code", mime: "text/javascript" }
+            ]
         } ]
     });
     window.electronApi = {
@@ -61,7 +64,8 @@ describe("buildExportMenuItem", () => {
             "separator",
             "header:export.export_type_single",
             "export.format_html_name .html (export.single_html_tooltip)",
-            "export.format_markdown_name .md"
+            "export.format_markdown_name .md",
+            "export.format_docx_name .docx (export.docx_tooltip) [note_types.beta-feature]"
         ]);
     });
 
@@ -69,12 +73,23 @@ describe("buildExportMenuItem", () => {
         const rows = menuFor("exportChild/exportLeaf").items ?? [];
         expect(rows.map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
-            "export.format_markdown_name .md"
+            "export.format_markdown_name .md",
+            "export.format_docx_name .docx (export.docx_tooltip) [note_types.beta-feature]"
         ]);
 
         await pick(rows[1] as MenuCommandItem<never>);
         expect(mocks.download).toHaveBeenLastCalledWith(
             "/download/api/branches/exportChild_exportLeaf/export/single/markdown/task");
+        await pick(rows[2] as MenuCommandItem<never>);
+        expect(mocks.download).toHaveBeenLastCalledWith(
+            "/download/api/branches/exportChild_exportLeaf/export/single/docx/task");
+    });
+
+    it("offers the Word document for a text note only", () => {
+        expect((menuFor("exportChild/exportCode").items ?? []).map(describeRow)).toStrictEqual([
+            "export.format_html_name .html (export.single_html_tooltip)",
+            "export.format_markdown_name .md"
+        ]);
     });
 
     it("downloads the chosen export of the note's branch", async () => {
@@ -121,8 +136,9 @@ function describeRow(row: MenuItem<never>) {
     if ("kind" in row) {
         return row.kind === "header" ? `header:${row.title}` : row.kind;
     }
-    const name = `${row.title} ${row.trailingText}`;
-    return row.tooltip ? `${name} (${row.tooltip})` : name;
+    const tooltip = row.tooltip ? ` (${row.tooltip})` : "";
+    const badges = row.badges?.map(({ title }) => ` [${title}]`).join("") ?? "";
+    return `${row.title} ${row.trailingText}${tooltip}${badges}`;
 }
 
 /** The rows that export, in menu order: the four subtree formats, then the two single ones. */

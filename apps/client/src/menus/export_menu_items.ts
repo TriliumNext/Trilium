@@ -1,3 +1,5 @@
+import type { NoteType } from "@triliumnext/commons";
+
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
@@ -17,6 +19,10 @@ interface ExportFormat {
     uiIcon: string;
     /** The extension of the file the export produces, shown at the end of the row. */
     extension: string;
+    /** The note types the format is offered for; every type when left out. */
+    noteTypes?: NoteType[];
+    /** Marks the format with a "Beta" badge. */
+    beta?: boolean;
 }
 
 /**
@@ -28,7 +34,9 @@ interface ExportFormat {
 export function buildExportMenuItem<T>(
     note: FNote, notePath: string, enabled = true
 ): MenuCommandItem<T> {
-    const singleItems = formatItems<T>(notePath, "single", SINGLE_FORMATS);
+    const singleFormats = SINGLE_FORMATS.filter(({ noteTypes }) =>
+        !noteTypes || noteTypes.includes(note.type));
+    const singleItems = formatItems<T>(notePath, "single", singleFormats);
 
     return {
         title: t("export.export"),
@@ -75,10 +83,11 @@ export async function exportNote(notePath: string, type: ExportType, format: str
 function formatItems<T>(
     notePath: string, type: ExportType, formats: ExportFormat[]
 ): MenuItem<T>[] {
-    return formats.map(({ value, titleKey, tooltipKey, uiIcon, extension }) => ({
+    return formats.map(({ value, titleKey, tooltipKey, uiIcon, extension, beta }) => ({
         title: t(titleKey),
         tooltip: tooltipKey && t(tooltipKey),
         trailingText: extension,
+        badges: beta ? [ { title: t("note_types.beta-feature") } ] : undefined,
         uiIcon,
         handler: () => void exportNote(notePath, type, value)
     }));
@@ -113,5 +122,9 @@ const SINGLE_FORMATS: ExportFormat[] = [
     {
         value: "markdown", titleKey: "export.format_markdown_name",
         uiIcon: "bx bxl-markdown", extension: ".md"
+    },
+    {
+        value: "docx", titleKey: "export.format_docx_name", tooltipKey: "export.docx_tooltip",
+        uiIcon: "bx bxs-file-doc", extension: ".docx", noteTypes: [ "text" ], beta: true
     }
 ];

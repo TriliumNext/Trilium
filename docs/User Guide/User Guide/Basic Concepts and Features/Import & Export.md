@@ -11,7 +11,7 @@ To import a note:
 To export a note, right click the note in the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Export_, or select _Export_ in the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a>. The export starts as soon as you select a format. For a note with children, the submenu lists the formats under two headings:
 
 *   _This note and all subnotes_ exports the note and its whole subtree, as _HTML_, _Markdown_, _Static website_ or _OPML outline_. Each of these is a ZIP archive, except the OPML outline, which is a single file.
-*   _Only this note_ exports the note alone, as a single _HTML_ or _Markdown_ file.
+*   _Only this note_ exports the note alone, as a single _HTML_ or _Markdown_ file, or as _Word_ for a text note.
 
 For a note without children, the submenu lists only the formats of _Only this note_, without the headings.
 
@@ -28,10 +28,10 @@ Trilium natively supports the following formats for both import and export.
 *   OPML (Outliner Interchange Format)
     *   Supports both OPML v1.0 for plain text and v2.0 with HTML support.
 
-A single <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note can also be exported as a Word document (`.docx`): in the export dialog, select _Only this note_ and then _Word document_. The document keeps text colors, highlights, font sizes, headings, lists, links, images, page breaks and tables with their cell colors, borders and column widths, so it looks the same in Microsoft Word, Google Docs or LibreOffice. Body text is set in Calibri at 11pt with Word's usual paragraph spacing, and headings are bold. Links to other notes become plain text, and diagrams and embedded notes are left out. A Word document that you import becomes a <a class="reference-link" href="../Note%20Types/File.md">File</a> note, which the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a> can convert into a Text note: see <a class="reference-link" href="../Note%20Types/Converting%20between%20note%20types.md">Converting between note types</a>.
+A single <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note can also be exported as a Word document (`.docx`): select _Export_ and then _Word_, which is under _Only this note_ for a note with children. The document keeps text colors, highlights, font sizes, headings, lists, links, images, page breaks and tables with their cell colors, borders and column widths, so it looks the same in Microsoft Word, Google Docs or LibreOffice. Body text is set in Calibri at 11pt with Word's usual paragraph spacing, and headings are bold. Links to other notes become plain text, and diagrams and embedded notes are left out. A Word document that you import becomes a <a class="reference-link" href="../Note%20Types/File.md">File</a> note, which the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a> can convert into a Text note: see <a class="reference-link" href="../Note%20Types/Converting%20between%20note%20types.md">Converting between note types</a>.
 
 > [!NOTE]
-> The Word document export is currently considered beta, as its badge in the export dialog shows. Its output and the Word templates might change until it is stabilized.
+> The Word document export is currently considered beta, as its badge in the _Export_ submenu shows. Its output and the Word templates might change until it is stabilized.
 
 To export into the format of an existing Word document, such as a form your company uses, import that document as a <a class="reference-link" href="../Note%20Types/File.md">File</a> note and point a `~docxTemplate` [relation](../Advanced%20Usage/Attributes/Relations.md) at it. The exported note then replaces the body of that document and takes everything else from it: its fonts and heading styles, its headers and footers, its page size and margins, and its embedded fonts. The editor's font sizes are measured from the template's body text. Make the relation inheritable, or put it on a [template](../Advanced%20Usage/Templates.md), so that every note in a subtree exports the same way. Whatever the template's body holds is left out, and only the page setup of its last section is used.
 
