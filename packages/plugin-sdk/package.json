@@ -22,7 +22,7 @@
     "example:dev": "node src/cli.ts dev examples/hello-note-type"
   },
   "dependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@triliumnext/commons": "workspace:*",
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*",

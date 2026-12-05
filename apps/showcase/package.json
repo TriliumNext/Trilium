@@ -19,7 +19,7 @@
   "devDependencies": {
     "@types/pngjs": "6.0.5",
     "pixelmatch": "8.0.0",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "pngjs": "7.0.0",
     "vite": "8.4.0"
   }
