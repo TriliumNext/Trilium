@@ -204,7 +204,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 <CommandItem icon="bx bx-import" text={t("note_actions.import_files")}
                     disabled={isInOptionsOrHelp || note.type === "search"}
                     command={() => parentComponent?.triggerCommand("showImportDialog", { noteId: note.noteId })} />
-                <DropdownMenuItemRows items={[ buildExportMenuItem<CommandNames>(noteContext?.notePath ?? "",
+                <DropdownMenuItemRows items={[ buildExportMenuItem<CommandNames>(note, noteContext?.notePath ?? "",
                     !!noteContext?.notePath && !note.noteId.startsWith("_options") && note.noteId !== "_backendLog") ]} />
                 {isExportableToImage && isNormalViewMode && isContentAvailable && <ExportAsImage ntxId={noteContext.ntxId} parentComponent={parentComponent} />}
                 {isExportableToXlsx && isNormalViewMode && isContentAvailable && (

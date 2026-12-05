@@ -316,7 +316,7 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
         { title: t("tree-context-menu.import-into-note"), command: "importIntoNote", uiIcon: "bx bx-import", enabled: notSearch && noSelectedNotes && notOptionsOrHelp },
 
-        buildExportMenuItem<TreeCommandNames>(resolved.notePath, notSearch && noSelectedNotes && notOptions),
+        buildExportMenuItem<TreeCommandNames>(note, resolved.notePath, notSearch && noSelectedNotes && notOptions),
 
         { kind: "separator" },
 

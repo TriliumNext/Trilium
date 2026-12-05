@@ -108,7 +108,7 @@ export async function openSpaceUsageContextMenu(
             enabled: note.isContentAvailable(),
             handler: () => downloadFileNote(note, null, null)
         } ] : []),
-        buildExportMenuItem<never>(notePathString, !!parentNoteId),
+        buildExportMenuItem<never>(note, notePathString, !!parentNoteId),
 
         // The root cannot be deleted at all, so it is left out rather than shown struck through —
         // and its separator goes with it, or the menu would end on a dangling divider.

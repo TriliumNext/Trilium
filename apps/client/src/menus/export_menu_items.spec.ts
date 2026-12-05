@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import froca from "../services/froca";
 import { buildNote } from "../test/easy-froca";
 import type { MenuCommandItem, MenuItem } from "./context_menu";
 import { buildExportMenuItem } from "./export_menu_items";
@@ -47,7 +48,7 @@ afterEach(() => {
 
 describe("buildExportMenuItem", () => {
     it("for a note with children, lists the subtree formats, then the single-note ones", () => {
-        const item = buildExportMenuItem<never>("exportParent/exportChild", false);
+        const item = menuFor("exportParent/exportChild", false);
         expect(item).toMatchObject({
             title: "export.export", uiIcon: "bx bx-export", enabled: false
         });
@@ -64,8 +65,8 @@ describe("buildExportMenuItem", () => {
         ]);
     });
 
-    it("for a note without children, lists only the single-note formats, with no headings", async () => {
-        const rows = buildExportMenuItem<never>("exportChild/exportLeaf").items ?? [];
+    it("for a note without children, lists only the single-note formats, unheaded", async () => {
+        const rows = menuFor("exportChild/exportLeaf").items ?? [];
         expect(rows.map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
@@ -108,6 +109,14 @@ describe("buildExportMenuItem", () => {
     });
 });
 
+/** The Export submenu of the note at the end of `notePath`. */
+function menuFor(notePath: string, enabled?: boolean) {
+    const noteId = notePath.split("/").at(-1) ?? "";
+    const note = froca.getNoteFromCache(noteId);
+    if (!note) throw new Error(`expected note ${noteId}`);
+    return buildExportMenuItem<never>(note, notePath, enabled);
+}
+
 function describeRow(row: MenuItem<never>) {
     if ("kind" in row) {
         return row.kind === "header" ? `header:${row.title}` : row.kind;
@@ -118,7 +127,7 @@ function describeRow(row: MenuItem<never>) {
 
 /** The rows that export, in menu order: the four subtree formats, then the two single ones. */
 function formatRows(notePath: string) {
-    return (buildExportMenuItem<never>(notePath).items ?? [])
+    return (menuFor(notePath).items ?? [])
         .filter((row): row is MenuCommandItem<never> => !("kind" in row));
 }
 
