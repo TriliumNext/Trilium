@@ -5526,7 +5526,15 @@
     "technical_info_tiles": "타일: {{count}}",
     "paper_isometric_grid": "등각 격자",
     "paper_isometric_dots": "등각 점 격자",
-    "paper_always_light": "항상 밝게"
+    "paper_always_light": "항상 밝게",
+    "rotate_selection": "회전",
+    "edit_text_box": "텍스트 편집",
+    "left_handed": "왼손잡이",
+    "two_finger_undo": "두 손가락으로 탭하여 실행 취소",
+    "crop_image": "자르기",
+    "finish_crop": "완료",
+    "reset_crop": "전체 이미지 표시",
+    "settings": "손글씨 설정"
   },
   "technical_info": {
     "title": "기술 정보",
@@ -5545,5 +5553,24 @@
   "note-map": {
     "button-links": "링크\n\n\"{{title}}\"과 다른 노트 사이의 내부 링크 및 관계입니다. 점 세 개 메뉴에서 포함할 노트를 설정할 수 있습니다.",
     "button-hierarchy": "계층 구조\n\n노트 트리에서 \"{{title}}\" 아래에 있는 노트입니다."
+  },
+  "samsung_notes_import": {
+    "name": "삼성 노트",
+    "description": ".sdocx 파일에서",
+    "description_long": "삼성 노트에서, 노트를 \"삼성 노트 파일\"로 공유하거나 저장한 후, 여기에서 .sdocx 파일을 하나 이상 선택하세요. 각 파일은 별도의 노트로 가져옵니다.",
+    "choose_file": "삼성 노트 파일 (.sdocx)",
+    "import": "가져오기"
+  },
+  "handwriting_settings": {
+    "writing": "필기",
+    "pressure_sensitivity_description": "펜을 더 세게 눌렀을 때 선이 얼마나 굵어지는지 조절합니다.\n예시는 약하게 눌러 시작한 뒤 점차 세게 누른 획을 보여줍니다.",
+    "left_handed_description": "색상, 굵기 및 지우개 조작 버튼을 노트 오른쪽으로 옮겨, 실수로 누르는 일을 방지합니다.",
+    "finger_drawing_description": "터치 화면에서는 한 손가락으로 그리기, 두 손가락으로 스크롤, 확대 또는 축소를 할 수 있습니다.",
+    "two_finger_undo_description": "터치 화면에서 두 손가락으로 가볍게 탭하면, 마지막 변경 사항을 실행 취소합니다.",
+    "colors": "색상",
+    "colors_description": "펜과 형광펜에서 선택할 수 있는 색상입니다. 펜에는 밝은 테마와 어두운 테마에 맞춰 바뀌는 색상도 하나 있습니다.",
+    "add_color": "색상 추가",
+    "remove_color": "색상 제거",
+    "reset_colors": "기본 색상으로 재설정"
   }
 }
