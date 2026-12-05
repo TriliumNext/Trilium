@@ -1,4 +1,4 @@
-import { getAttachedFileMime, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
+import { getAttachedFileMime, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType } from "@triliumnext/commons";
 
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../../services/image.js";
@@ -76,6 +76,11 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
     // Univer workbook JSON is re-imported verbatim, unlike `.xlsx`/`.csv` which are parsed into a workbook.
     if (mime === "text/x-spreadsheet") {
         return importCustomType(taskContext, file, parentNote, "spreadsheet", mime);
+    }
+
+    // `.triliummind` is the mind map as Trilium stores it, which the download writes.
+    if (mime === MIND_MAP_FILE_MIME) {
+        return importCustomType(taskContext, file, parentNote, "mindMap", "application/json");
     }
 
     if (taskContext?.data?.drawingImportedAsHandwriting) {

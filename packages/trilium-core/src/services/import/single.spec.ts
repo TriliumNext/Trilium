@@ -204,6 +204,15 @@ describe("processNoteContent", () => {
         expect(importedNote.getContent().toString()).toBe(workbookJson);
     });
 
+    it("imports a .triliummind file as a mind map note, preserving content verbatim", async () => {
+        const mapJson = JSON.stringify({ nodeData: { id: "root", topic: "Ideas", children: [] }, arrows: [] });
+
+        const { importedNote } = await testImport("Ideas.triliummind", "application/octet-stream", Buffer.from(mapJson));
+
+        expect(importedNote).toMatchObject({ mime: "application/json", type: "mindMap", title: "Ideas" });
+        expect(importedNote.getContent().toString()).toBe(mapJson);
+    });
+
     it("imports .xlsx as a spreadsheet note", async () => {
         const wb = new ExcelJS.Workbook();
         const ws = wb.addWorksheet("Sheet1");

@@ -145,7 +145,7 @@ describe("buildExportMenuItems", () => {
 
     it("offers a mind map as its file and as SVG and PNG pictures", () => {
         expect((menuFor("exportChild/exportMindMap").items ?? []).map(describeRow)).toStrictEqual([
-            "note_types.mind-map .json",
+            "note_types.mind-map .triliummind",
             "SVG .svg (export.svg_tooltip)",
             "PNG .png (export.png_tooltip)"
         ]);

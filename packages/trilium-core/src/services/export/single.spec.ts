@@ -84,13 +84,13 @@ describe("Note type mappings", () => {
         expect(result.payload).toBe(content);
     });
 
-    it("exports mind map notes as their JSON content with a .json extension", () => {
+    it("exports mind map notes as their JSON content with a .triliummind extension", () => {
         const content = JSON.stringify({ nodeData: { id: "root", topic: "Root", children: [] } });
         const note = buildNote({ type: "mindMap", mime: "application/json", title: "Mind map" });
         for (const format of [ "html", "markdown" ] as ExportFormat[]) {
             expect(mapByNoteType(note, content, format)).toMatchObject({
                 payload: content,
-                extension: "json",
+                extension: "triliummind",
                 mime: "application/json"
             });
         }

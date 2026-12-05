@@ -1,7 +1,7 @@
 "use strict";
 
 import { types as extToMime } from "mime-types";
-import type { NoteType, TaskData } from "@triliumnext/commons";
+import { MIND_MAP_FILE_MIME, type NoteType, type TaskData } from "@triliumnext/commons";
 import { extname } from "../utils/path";
 
 const CODE_MIME_TYPES = new Set([
@@ -79,7 +79,8 @@ const EXTENSION_TO_MIME = new Map<string, string>([
     [".excalidraw", "application/json"],
     [".mermaid", "text/vnd.mermaid"],
     [".mmd", "text/vnd.mermaid"],
-    [".triliumsheet", "text/x-spreadsheet"]
+    [".triliumsheet", "text/x-spreadsheet"],
+    [".triliummind", MIND_MAP_FILE_MIME]
 ]);
 
 /** @returns false if MIME is not detected */

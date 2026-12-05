@@ -660,7 +660,7 @@ describe("#formatDownloadTitle", () => {
         ],
         [
             [ "test_file", "mindMap", "application/json" ],
-            "test_file.json"
+            "test_file.triliummind"
         ],
 
 

@@ -500,7 +500,7 @@ describe("getNoteFileExtension", () => {
             getNoteFileExtension("code", "text/x-python"),
             getNoteFileExtension("code", "text/x-sqlite;schema=trilium"),
             getNoteFileExtension("code", "text/markdown")
-        ]).toStrictEqual([ "html", "excalidraw", "mermaid", "triliumsheet", "json", "json", "py", "sql", "md" ]);
+        ]).toStrictEqual([ "html", "excalidraw", "mermaid", "triliumsheet", "triliummind", "json", "py", "sql", "md" ]);
     });
 
     it("names nothing for a language without an extension or a type named by its MIME type", () => {
