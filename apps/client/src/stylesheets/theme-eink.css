@@ -117,45 +117,45 @@
     --dropdown-backdrop-filter: none;
 }
 
-/* A chip or a bar over content is framed on all four edges, not lifted by two. */
-body.eink .tn-overlay-control-group,
-body.eink .tn-overlay-toolbar {
-    border: 1px solid black;
-}
-
-body.eink :is(button, .btn, input, select, a, .icon-action, .dropdown-item, .switch-button)
-    :is(:disabled, .disabled, [disabled], .ck-disabled) {
-    opacity: 1;
-    color: #777;
-}
-
-body.eink .icon-action.disabled::before,
-body.eink .tn-menu-action:disabled > *,
-body.eink .switch-widget .switch-button.disabled,
-body.eink .note-icon-widget button.note-icon:disabled,
-body.eink .tn-overlay-control-group button:disabled {
-    opacity: 1;
-}
-
-body.eink .icon-action.disabled,
-body.eink .tn-overlay-control-group button:disabled {
-    color: #777;
-}
-
-body.eink button.btn:disabled {
-    border: 1px dashed #777;
-}
-
-body.eink .tn-overlay-toolbar :where(.tn-tool-button):hover,
-body.eink .tn-overlay-toolbar .tn-tool-button.active,
-body.eink .tn-overlay-toolbar .tn-tool-button.active:hover,
-body.eink .tn-overlay-control-group button.active,
-body.eink .tn-overlay-control-group button.active:not(:disabled):hover {
-    background: black;
-    color: white;
-}
-
-/* style.css sets the phone layout's backdrop on :root after this stylesheet. */
 body.eink {
+    /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
+
+    /* A chip or a bar over content is framed on all four edges, not lifted by two. */
+    .tn-overlay-control-group,
+    .tn-overlay-toolbar {
+        border: 1px solid black;
+    }
+
+    .tn-overlay-toolbar :where(.tn-tool-button):hover,
+    .tn-overlay-toolbar .tn-tool-button.active,
+    .tn-overlay-toolbar .tn-tool-button.active:hover,
+    .tn-overlay-control-group button.active,
+    .tn-overlay-control-group button.active:not(:disabled):hover {
+        background: black;
+        color: white;
+    }
+
+    :is(button, .btn, input, select, a, .icon-action, .dropdown-item, .switch-button)
+        :is(:disabled, .disabled, [disabled], .ck-disabled) {
+        opacity: 1;
+        color: #777;
+    }
+
+    .icon-action.disabled::before,
+    .tn-menu-action:disabled > *,
+    .switch-widget .switch-button.disabled,
+    .note-icon-widget button.note-icon:disabled,
+    .tn-overlay-control-group button:disabled {
+        opacity: 1;
+    }
+
+    .icon-action.disabled,
+    .tn-overlay-control-group button:disabled {
+        color: #777;
+    }
+
+    button.btn:disabled {
+        border: 1px dashed #777;
+    }
 }
