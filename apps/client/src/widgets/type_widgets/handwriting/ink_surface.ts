@@ -2,9 +2,10 @@ import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/c
 
 import { isIOS } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId, createStroke,
-    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument,
-    type InkImage, type InkLayout, type InkNoteBox, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
+    applyStrokePaint, AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId,
+    createStroke, DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePaint, getStrokePath,
+    getTurnedBounds, type InkDocument, type InkImage, type InkLayout, type InkNoteBox,
+    type InkTextBox, type InkTool, type InkView, MAX_SHEETS, NORMAL_PAINT,
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
     serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
 } from "./ink_document";
@@ -2054,10 +2055,10 @@ export default class InkSurface {
     }
 
     private fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
-        ctx.globalAlpha = stroke.tool === "highlighter" ? HIGHLIGHTER_ALPHA : 1;
+        applyStrokePaint(ctx, getStrokePaint(stroke.tool));
         ctx.fillStyle = this.getInkColor(stroke.color);
         ctx.fill(getStrokePath(stroke));
-        ctx.globalAlpha = 1;
+        applyStrokePaint(ctx, NORMAL_PAINT);
     }
 
     /**

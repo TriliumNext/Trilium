@@ -1,7 +1,8 @@
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import {
-    AUTO_COLOR, type Bounds, drawTurned, getStrokePath, HIGHLIGHTER_ALPHA, type InkImage, type InkLayout, type Stroke
+    applyStrokePaint, AUTO_COLOR, type Bounds, drawTurned, getStrokePaint, getStrokePath,
+    type InkImage, type InkLayout, NORMAL_PAINT, type Stroke
 } from "./ink_document";
 import { drawPicture, type Picture } from "./ink_images";
 import { drawTextBox, type MeasuredTextBox } from "./ink_text";
@@ -243,10 +244,10 @@ export default class InkThumbnail {
 }
 
 function fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
-    ctx.globalAlpha = stroke.tool === "highlighter" ? HIGHLIGHTER_ALPHA : 1;
+    applyStrokePaint(ctx, getStrokePaint(stroke.tool));
     ctx.fillStyle = stroke.color === AUTO_COLOR ? THUMBNAIL_AUTO_COLOR : stroke.color;
     ctx.fill(getStrokePath(stroke));
-    ctx.globalAlpha = 1;
+    applyStrokePaint(ctx, NORMAL_PAINT);
 }
 
 /** The bounds of all `items` with a margin around them, or `undefined` for no items. */
