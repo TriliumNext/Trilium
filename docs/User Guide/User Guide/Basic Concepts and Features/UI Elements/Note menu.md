@@ -43,7 +43,7 @@ The two submenus in this section:
 
 Some note types add their own export formats right below _Export_:
 
-*   <span class="tn-icon bx bxs-file-image"></span>_Export as image_, on <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a> and <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> notes, downloads the diagram as _PNG (raster)_ or _SVG (vector)_.
+*   <span class="tn-icon bx bxs-file-image"></span>_Export as image_, on <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, downloads the diagram as _PNG (raster)_ or _SVG (vector)_. A <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> lists its pictures under _Export_ instead.
 *   <span class="tn-icon bx bxs-spreadsheet"></span>_Export to Excel (.xlsx)_ and _Export to CSV (.csv)_, on <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a>, download the spreadsheet in those formats.
 
 ## Revisions

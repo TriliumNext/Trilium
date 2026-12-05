@@ -358,7 +358,7 @@ describe("exportSingleNote", () => {
     it("throws a ValidationError for note types and formats it cannot export", async () => {
         // A returned [status, body] tuple used to be dropped on the floor by the route, leaving the
         // request unanswered; throwing an HttpError is what actually reaches the client.
-        for (const type of ["image", "file", "code"] as const) {
+        for (const type of ["image", "file", "code", "mindMap"] as const) {
             const note = buildNote({ type, title: "Raw" });
 
             await expect(exportNote(note, "html").result).rejects.toThrow(

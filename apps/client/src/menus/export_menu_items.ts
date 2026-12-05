@@ -1,6 +1,8 @@
 import type { NoteType } from "@triliumnext/commons";
 import { MIME_TYPES_DICT } from "@triliumnext/commons/src/lib/mime_type.js";
-import { getNoteFileExtension } from "@triliumnext/commons/src/lib/notes.js";
+import {
+    getNoteFileExtension, NOTE_TYPE_IMAGE_ATTACHMENTS
+} from "@triliumnext/commons/src/lib/notes.js";
 
 import appContext from "../components/app_context";
 import type FNote from "../entities/fnote";
@@ -8,6 +10,7 @@ import { isPluginNoteTypePrintable } from "../plugins/plugins";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
 import open, { downloadFileNote } from "../services/open";
+import toast from "../services/toast";
 import tree from "../services/tree";
 import utils from "../services/utils";
 import { resolveViewType } from "../widgets/collections/interface";
@@ -40,7 +43,9 @@ interface ExportFormat {
  * Several entries make the "Export" submenu, listed under "Only this note" after the subtree's
  * formats when the note has children.
  */
-export function buildExportMenuItems<T>(note: FNote, notePath: string, enabled = true): MenuItem<T>[] {
+export function buildExportMenuItems<T>(
+    note: FNote, notePath: string, enabled = true
+): MenuItem<T>[] {
     const ownItems = getOwnItems<T>(note, notePath, enabled);
     const exportSubmenu = (items: MenuItem<T>[]): MenuCommandItem<T> => ({
         title: t("export.export"),
@@ -83,7 +88,8 @@ export function isNotePrintable(note: FNote) {
         case "render": return !!note.getRelationValue("renderNote");
         case "plugin": return isPluginNoteTypePrintable(note.mime);
         case "book": return [ "presentation", "list", "table" ].includes(viewType ?? "");
-        case "search": return [ "list", "searchPreview" ].includes(resolveViewType(note, viewType) ?? "");
+        case "search":
+            return [ "list", "searchPreview" ].includes(resolveViewType(note, viewType) ?? "");
         case "file": return note.mime === "application/pdf";
         default: return false;
     }
@@ -94,19 +100,59 @@ export function isNotePrintable(note: FNote) {
  * shows, keeping a render note's state; any other note is rendered for the preview.
  */
 export function exportNoteAsPdf(note: FNote, notePath: string) {
-    const activeContext = appContext.tabManager.getActiveContext();
-    if (activeContext?.ntxId && activeContext.note?.noteId === note.noteId) {
-        void appContext.triggerCommand("exportAsPdf", { ntxId: activeContext.ntxId });
+    const ntxId = getActiveNtxIdShowing(note);
+    if (ntxId) {
+        void appContext.triggerCommand("exportAsPdf", { ntxId });
         return;
     }
 
     void appContext.triggerCommand("showPrintPreview", { note, notePath, destination: "pdf" });
 }
 
-/** The entries of the note alone: its formats or its file, and PDF where the desktop can print it. */
+/**
+ * Downloads a mind map as an SVG or PNG picture. The active tab draws the note it shows, with the
+ * changes not saved yet; any other note is drawn from the `mindmap-export.svg` its last save wrote.
+ */
+export async function exportNoteAsImage(note: FNote, format: "svg" | "png") {
+    const ntxId = getActiveNtxIdShowing(note);
+    if (ntxId) {
+        appContext.triggerEvent(format === "svg" ? "exportSvg" : "exportPng", { ntxId });
+        return;
+    }
+
+    try {
+        const attachment = (await note.getAttachments())
+            .find(({ title }) => title === NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+        const svg = (await attachment?.getBlob())?.content;
+        if (!svg) throw new Error(`Note '${note.noteId}' has no picture saved.`);
+
+        if (format === "svg") {
+            utils.downloadSvg(note.title, svg);
+        } else {
+            await utils.downloadSvgAsPng(note.title, svg);
+        }
+    } catch (e) {
+        console.warn(e);
+        toast.showError(t(format === "svg" ? "svg.export_to_svg" : "svg.export_to_png"));
+    }
+}
+
+/** The ID of the active tab when it shows `note` in its default view, with its editor mounted. */
+function getActiveNtxIdShowing(note: FNote) {
+    const activeContext = appContext.tabManager.getActiveContext();
+    const isShown = activeContext?.note?.noteId === note.noteId
+        && (activeContext.viewScope?.viewMode ?? "default") === "default";
+    return isShown ? activeContext.ntxId : undefined;
+}
+
+/**
+ * The entries of the note alone: a note saved as it is offers its file and its pictures, any other
+ * its formats; PDF follows where the desktop can print the note.
+ */
 function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCommandItem<T>[] {
-    const items = note.type === "code"
-        ? [ buildDownloadItem<T>(note, enabled) ]
+    const isSavedAsIs = note.type === "code" || note.type === "mindMap";
+    const items = isSavedAsIs
+        ? [ buildDownloadItem<T>(note, enabled), ...buildImageItems<T>(note, enabled) ]
         : formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
             !noteTypes || noteTypes.includes(note.type)));
 
@@ -121,12 +167,36 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCo
     }
 
     // Beside other formats, the file is named by its own format rather than by the action.
-    if (note.type === "code" && items.length > 1) {
-        items[0].title = MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
-            ?? t("export.format_original_name");
+    if (isSavedAsIs && items.length > 1) {
+        items[0].title = getOriginalFormatName(note);
     }
 
     return items;
+}
+
+/** The name of the format a note is saved in: a code note's language, or the note type. */
+function getOriginalFormatName(note: FNote) {
+    if (note.type === "mindMap") return t("note_types.mind-map");
+    return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
+        ?? t("export.format_original_name");
+}
+
+/** The pictures a mind map is downloaded as, drawn by its own exporter. */
+function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[] {
+    if (note.type !== "mindMap") return [];
+
+    const formats: { format: "svg" | "png"; tooltipKey: string; uiIcon: string }[] = [
+        { format: "svg", tooltipKey: "export.svg_tooltip", uiIcon: "bx bx-shape-polygon" },
+        { format: "png", tooltipKey: "export.png_tooltip", uiIcon: "bx bx-image" }
+    ];
+    return formats.map(({ format, tooltipKey, uiIcon }) => ({
+        title: format.toUpperCase(),
+        tooltip: t(tooltipKey),
+        uiIcon,
+        trailingText: `.${format}`,
+        enabled: enabled && note.isContentAvailable(),
+        handler: () => void exportNoteAsImage(note, format)
+    }));
 }
 
 /** The note saved as it is, through the download API. */

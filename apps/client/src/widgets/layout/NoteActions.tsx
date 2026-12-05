@@ -93,7 +93,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
         || (noteType === "file" && note.mime === "application/pdf")
         || (note.noteId === "_backendLog");
     const isInOptionsOrHelp = note?.noteId.startsWith("_options") || note?.noteId.startsWith("_help");
-    const isExportableToImage = ["mermaid", "mindMap"].includes(noteType);
+    const isExportableToImage = noteType === "mermaid";
     const isExportableToXlsx = noteType === "spreadsheet";
     const isContentAvailable = note.isContentAvailable();
     const isPrintable = isNotePrintable(note);

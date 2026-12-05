@@ -11,12 +11,19 @@ const mocks = vi.hoisted(() => ({
     exportSubtreeToFile: vi.fn(async () => undefined),
     isElectron: vi.fn(() => false),
     triggerCommand: vi.fn(),
+    triggerEvent: vi.fn(),
+    downloadSvg: vi.fn(),
+    downloadSvgAsPng: vi.fn(async () => undefined),
+    showError: vi.fn(),
     activeContext: null as { ntxId: string; note: { noteId: string } } | null
 }));
+
+vi.mock("../services/toast", () => ({ default: { showError: mocks.showError } }));
 
 vi.mock("../components/app_context", () => ({
     default: {
         triggerCommand: mocks.triggerCommand,
+        triggerEvent: mocks.triggerEvent,
         tabManager: { getActiveContext: () => mocks.activeContext }
     }
 }));
@@ -36,7 +43,9 @@ vi.mock("../services/utils", async (importOriginal) => {
         default: {
             ...original.default,
             isElectron: () => mocks.isElectron(),
-            randomString: () => "task"
+            randomString: () => "task",
+            downloadSvg: mocks.downloadSvg,
+            downloadSvgAsPng: mocks.downloadSvgAsPng
         }
     };
 });
@@ -49,6 +58,7 @@ beforeEach(() => {
             id: "exportChild", title: "Child", children: [
                 { id: "exportLeaf", title: "Leaf" },
                 { id: "exportDiagram", title: "Diagram", type: "mermaid", mime: "text/vnd.mermaid" },
+                { id: "exportMindMap", title: "Ideas", type: "mindMap", mime: "application/json" },
                 { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
                 {
                     id: "exportModule", title: "Module", type: "code", mime: "text/x-python",
@@ -131,6 +141,40 @@ describe("buildExportMenuItems", () => {
             "export.format_opml_name .opml (export.opml_tooltip)"
         ]);
         expect(describeRow(download)).toBe("file_properties.download .py");
+    });
+
+    it("offers a mind map as its file and as SVG and PNG pictures", () => {
+        expect((menuFor("exportChild/exportMindMap").items ?? []).map(describeRow)).toStrictEqual([
+            "note_types.mind-map .json",
+            "SVG .svg (export.svg_tooltip)",
+            "PNG .png (export.png_tooltip)"
+        ]);
+    });
+
+    it("draws a mind map the active tab shows, and any other from the picture its last save wrote", async () => {
+        const mindMap = froca.getNoteFromCache("exportMindMap");
+        if (!mindMap) throw new Error("expected the mind map");
+        const [ , svgRow, pngRow ] = (menuFor("exportChild/exportMindMap").items ?? [])
+            .filter((row): row is MenuCommandItem<never> => !("kind" in row));
+        const click = (row: MenuCommandItem<never> | undefined) => row?.handler?.(row, new MouseEvent("click") as never);
+
+        mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportMindMap" } };
+        click(pngRow);
+        expect(mocks.triggerEvent).toHaveBeenLastCalledWith("exportPng", { ntxId: "tab1" });
+
+        mocks.activeContext = null;
+        vi.spyOn(mindMap, "getAttachments").mockResolvedValue([
+            { title: "mindmap-export.svg", getBlob: async () => ({ content: "<svg/>" }) }
+        ] as never);
+        click(svgRow);
+        await vi.waitFor(() => expect(mocks.downloadSvg).toHaveBeenCalledWith("Ideas", "<svg/>"));
+        click(pngRow);
+        await vi.waitFor(() => expect(mocks.downloadSvgAsPng).toHaveBeenCalledWith("Ideas", "<svg/>"));
+        expect(mocks.showError).not.toHaveBeenCalled();
+
+        vi.spyOn(mindMap, "getAttachments").mockResolvedValue([]);
+        click(svgRow);
+        await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_svg"));
     });
 
     describe("on the desktop", () => {
