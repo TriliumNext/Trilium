@@ -100,12 +100,22 @@ export interface DefinitionSettings {
     allDayTime: string;
 }
 
+/** The fields of an attribute that `readRemindersFrom()` uses. */
+export type ReminderAttribute = Pick<BAttribute, "attributeId" | "noteId" | "type" | "name"
+    | "value" | "position" | "isInheritable" | "utcDateModified">;
+
+/** An attribute that reaches a note, in the shape of `ReachingAttribute` of the walk. */
+export interface ReminderRow {
+    attribute: ReminderAttribute;
+    sinceMs: number;
+}
+
 /** What the reminders of a note are read from. */
 interface NoteLabels {
     noteId: string;
-    list: ReachingAttribute[];
+    list: ReminderRow[];
     /** The first label of each name, as `createLabelReader()` reads it. */
-    first: Map<string, ReachingAttribute>;
+    first: Map<string, ReminderRow>;
 }
 
 /** What a longhand or a shorthand reminder gives before its identity. */
@@ -121,9 +131,9 @@ interface ParsedReminder {
     anchorId: string | null;
     shorthandAttributeId: string | null;
     /** The rows whose dates `effectiveSince` counts, beside those of every reminder. */
-    datedRows: ReachingAttribute[];
+    datedRows: ReminderRow[];
     /** The rows whose content and dates the revision hashes. */
-    revisionRows: BAttribute[];
+    revisionRows: ReminderAttribute[];
 }
 
 /** The reminders of a note and the faults of its labels. */
@@ -132,18 +142,31 @@ export function readNoteReminders(
     settings: DefinitionSettings,
     pass: LabelWalkPass = createLabelWalkPass()
 ): NoteReminders {
+    const list = walkReminderNote(noteId, pass);
+    return typeof list === "string" ? skip(list) : readRemindersFrom(noteId, list, settings);
+}
+
+/** The attributes that reach a note in the order of the walk, or why its reminders are not read. */
+export function walkReminderNote(
+    noteId: string,
+    pass: LabelWalkPass = createLabelWalkPass()
+): ReachingAttribute[] | "missing" | "hidden" | "unread" {
     const note = becca.notes[noteId];
     if (!note) {
-        return skip("missing");
+        return "missing";
     }
     if (note.isHiddenCompletely()) {
-        return skip("hidden");
+        return "hidden";
     }
-    const list = walkNoteAttributes(noteId, pass);
-    if (!list) {
-        return skip("unread");
-    }
+    return walkNoteAttributes(noteId, pass) ?? "unread";
+}
 
+/** The reminders of a note from its walked attributes: `readNoteReminders()` after the walk. */
+export function readRemindersFrom(
+    noteId: string,
+    list: ReminderRow[],
+    settings: DefinitionSettings
+): NoteReminders {
     const labels = indexLabels(noteId, list);
     if (labels.first.has("template")) {
         return skip("template");
@@ -178,8 +201,8 @@ function skip(skipped: SkipReason): NoteReminders {
     return { reminders: [], faults: [], skipped };
 }
 
-function indexLabels(noteId: string, list: ReachingAttribute[]): NoteLabels {
-    const first = new Map<string, ReachingAttribute>();
+function indexLabels(noteId: string, list: ReminderRow[]): NoteLabels {
+    const first = new Map<string, ReminderRow>();
     for (const entry of list) {
         if (entry.attribute.type === "label" && !first.has(entry.attribute.name)) {
             first.set(entry.attribute.name, entry);
@@ -420,7 +443,7 @@ function readFlag(labels: NoteLabels, name: string) {
 /** Adds a fault, dated by the labels at fault that the note owns. */
 function addFault(
     labels: NoteLabels, faults: DefinitionFault[], code: DefinitionFaultCode,
-    rows: ReachingAttribute[]
+    rows: ReminderRow[]
 ) {
     const ownedMs = rows.filter(({ attribute }) => attribute.noteId === labels.noteId)
         .map(({ attribute }) => readDateMs(attribute));

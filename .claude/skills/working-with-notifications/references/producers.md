@@ -338,6 +338,9 @@ and its flag, names the token as the producer, calls the service and maps its an
 | `DELETE /etapi/notifications/:id` | write | `dismissById()` | 204, also for an ID without a notification |
 | `PATCH /etapi/notifications` | write | `markMatching()` | 200 with `{ marked }` |
 | `DELETE /etapi/notifications` | write | `dismissMatching()` | 200 with `{ dismissed, kept }` |
+| `GET /etapi/notifications/:id/reminder` | read | `readCard()` of `reminders/answers.ts` | 200 with the reminder of the card; 404 `REMINDER_NOT_FOUND` |
+| `POST /etapi/notifications/:id/snooze` | write, and read to reach a card | `snoozeCard()` with `source: "program"` | 200 with `{ answer, occurrence, until }` |
+| `POST /etapi/notifications/:id/dismiss` | write, and read to reach a card | `dismissCard()` with `source: "program"` | 200 with `{ answer, occurrence, start? }` |
 | `PUT /etapi/transient-notifications/:id` | write | `putTransient()` | 204 ([transient-notifications.md](transient-notifications.md)) |
 | `DELETE /etapi/transient-notifications/:id` | write | `dismissTransient()` | 204, also for one that ended |
 
@@ -365,7 +368,7 @@ every write, transient ones included, and still reads.
 
 **The flags.** A route declares its flag with the fifth argument of `eu.route()`, and a request
 without it gets 403 `PERMISSION_DENIED` before the handler runs. `notifications:read` guards the
-two `GET` routes, `notifications:write` the others. The flags come from `getPermissions(token)`
+three `GET` routes, `notifications:write` the others. The flags come from `getPermissions(token)`
 of `apps/server/src/services/etapi_tokens.ts`, which gives every token both: tokens cannot hold
 their own flags yet. For a token without the read flag, an answer that would carry a
 notification has the status and an empty body.
@@ -407,9 +410,25 @@ A `GET` reads every notification, Trilium's own too.
   (`getViewStamp()`). A token holds 10 waiting requests, the server 100; one more is 429
   `NOTIFICATION_WAIT_LIMIT` with `Retry-After`, and the waiting ones stay. A waiting request whose
   token was deleted or lost the read flag gets 401 or 403 at its next wake or deadline.
-- **A read-only server** (`[General] readOnly`) answers the five routes that write stored
+- **A read-only server** (`[General] readOnly`) answers the seven routes that write stored
   notifications with 409 `NOTIFICATION_READ_ONLY`. Reads, the long poll and the transient routes
   still work.
+- **The answers to a reminder's card** call the primitives of `reminders/answers.ts`, which the
+  client's routes call too, with `source: "program"`:
+  - An ID outside the pattern of a card (`isReminderCardId()`), and any ID for a token without
+    the read flag, is 404 `REMINDER_NOT_FOUND` before the body is read: a card is never a
+    token's own.
+  - `raisedAt` is required and names the generation. An answer to a generation that the view no
+    longer shows, to an entry, or to a card that a stored answer covers is 409
+    `REMINDER_NOT_WAITING`, so a repeat after a lost response gets 409, never 200.
+  - `duration` and `start` are checked with the grammar of commons (`parseReminderDuration()`,
+    `parseReminderStart()`). A new date is planned and checked before any write: 409
+    `REMINDER_NO_RESCHEDULE`, 400 `REMINDER_DATE_PASSED`, 400 `REMINDER_DATE_UNWRITABLE`.
+  - Programs together answer 10 cards a minute (`AnswerBudget`), and none while the budget of
+    `trilium:reminders` is used up (`checkBudget()`): 429 `REMINDER_BUDGET`, nothing written.
+  - A 200 counts on every device even where the list keeps no entry (the category off), so a
+    later 404 for the ID says nothing about it. A `PATCH` or a `DELETE` of a card stays 400
+    `NOTIFICATION_RESERVED_NAME`.
 - **A mark holds back a channel.** A notification that is marked or dismissed within the grace
   time of a channel is not forwarded, so a token that marks what it handled can hold back the
   `high` notifications of other producers.

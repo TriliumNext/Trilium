@@ -28,6 +28,9 @@ const REFUSAL_MESSAGES: Record<ReminderErrorCode, string> = {
     "read-only": "reminders.read_only",
     stale: "reminders.changed_elsewhere",
     "date-passed": "reminders.date_passed",
+    "date-unwritable": "reminders.date_unwritable",
+    "no-reschedule": "reminders.answer_failed",
+    budget: "reminders.answer_failed",
     internal: "reminders.answer_failed"
 };
 
@@ -124,16 +127,20 @@ async function dismiss(card: ReminderCardRef) {
     }
 }
 
-/** Sends a new start. Returns `false` for a start that has passed, after saying so. */
+/**
+ * Sends a new start. Returns `false` for a start that has passed or that the reminder cannot take,
+ * after saying so.
+ */
 async function sendStart(reference: ReminderReference, start: string) {
     try {
         await post("reminders/reschedule", { reference, start });
         return true;
     } catch (e) {
-        if (!(e instanceof ReminderRequestError && e.code === "date-passed")) {
+        if (!(e instanceof ReminderRequestError
+            && (e.code === "date-passed" || e.code === "date-unwritable"))) {
             throw e;
         }
-        toast.showError(t("reminders.date_passed"));
+        toast.showError(t(REFUSAL_MESSAGES[e.code]));
         return false;
     }
 }

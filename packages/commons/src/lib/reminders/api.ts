@@ -32,8 +32,12 @@ export interface ReminderSnoozeRequest extends ReminderCardRef {
 /** `POST /api/reminders/dismiss`. */
 export type ReminderDismissRequest = ReminderCardRef;
 
-/** What a reschedule continues: the dismissed generation and the revision of its definition. */
+/**
+ * What a reschedule continues: the dismissed generation, the note of its reminder and the revision
+ * of its definition.
+ */
 export interface ReminderReference extends ReminderCardRef {
+    noteId: string;
     revision: string;
 }
 
@@ -56,14 +60,58 @@ export interface ReminderRescheduleRequest {
 }
 
 /**
+ * `GET /etapi/notifications/{id}/reminder`: the reminder of the generation of a card that the list
+ * shows, as an answer needs it.
+ */
+export interface ReminderCardInfo {
+    id: string;
+    /** The generation that an answer names. */
+    raisedAt: string;
+    noteId: string;
+    /** The occurrence of the card in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+    occurrence: string;
+    /** Whether a program can answer the generation: it is a card that no stored answer covers. */
+    isWaiting: boolean;
+    /** How the occurrence was answered, while `isWaiting` is false. */
+    answer?: "snoozed" | "dismissed";
+    /** When the snooze of `answer` ends. */
+    until?: string;
+    /** Whether this instance holds the card from alerts and channel sends. */
+    isHeld: boolean;
+    /** The duration of a Snooze without one: the reminder's own, else the option's. */
+    snooze: string;
+    /** Whether a Dismiss takes a new date. */
+    asksForReschedule: boolean;
+    /** Whether the date is the calendar entry's, which every longhand reminder of the note uses. */
+    isEntryDate: boolean;
+    /** The start, `YYYY-MM-DD [HH:mm]`, left out while this instance lacks the reminder. */
+    start?: string;
+    /** The reminder zone, in which `occurrence` and `start` are written. */
+    zone: string;
+}
+
+/** What an answer of a program did. */
+export interface ReminderAnswerResult {
+    answer: "snoozed" | "dismissed";
+    /** The occurrence that was answered. */
+    occurrence: string;
+    /** When the snooze ends. */
+    until?: string;
+    /** The new start, `YYYY-MM-DD [HH:mm]`, when the reminder moved. */
+    start?: string;
+}
+
+/**
  * Why a reminder route refused: a field of the request has the wrong type or form
  * (`invalid-input`), the database has not opened yet (`not-initialized`) or is read-only
  * (`read-only`), another device answered or changed the reminder since it was dismissed
- * (`stale`), the new start has passed (`date-passed`), or another error, such as a failed write
- * (`internal`).
+ * (`stale`), the new start has passed (`date-passed`), the reminder cannot take the new start
+ * (`date-unwritable`), it takes no new start (`no-reschedule`), the programs answered too often
+ * (`budget`), or another error, such as a failed write (`internal`).
  */
 export type ReminderErrorCode =
-    "invalid-input" | "not-initialized" | "read-only" | "stale" | "date-passed" | "internal";
+    "invalid-input" | "not-initialized" | "read-only" | "stale" | "date-passed"
+    | "date-unwritable" | "no-reschedule" | "budget" | "internal";
 
 /** The body of every refusal of a reminder route. */
 export interface ReminderErrorBody {

@@ -44,6 +44,7 @@ import {
 } from "./payload.js";
 import { getReminderSchedule, type ScheduleAnswer } from "./schedule.js";
 import {
+    type CardOfAnswer,
     compareAnswers,
     getAnswerOfTag,
     readState,
@@ -435,7 +436,7 @@ function getSchedule(
 }
 
 /** The answer that counts: the state label, or the answer that a demoted card repeats. */
-function getAnswer(state: ReminderAnswer | null, card: CardFacts | null) {
+export function getAnswer(state: ReminderAnswer | null, card: CardOfAnswer | null) {
     const isDemoted = card?.tag.form === "dismissed" || card?.tag.form === "snoozed";
     const tagAnswer = card && isDemoted ? getAnswerOfTag(card.tag, card.raisedAtMs) : null;
     if (!state || !tagAnswer) {

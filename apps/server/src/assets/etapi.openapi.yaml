@@ -36,7 +36,7 @@ tags:
       description: Day, week, month and year notes of the journal, and the inbox note.
       x-icon: bx bx-calendar
     - name: Notifications
-      description: Notifications, and transient notifications that show the progress of an operation.
+      description: Notifications, the answers to reminders, and transient notifications that show the progress of an operation.
       x-icon: bx bx-bell
     - name: Tokens
       description: Obtaining and revoking ETAPI tokens with the password.
@@ -1404,7 +1404,8 @@ paths:
 
                 The text can be changed only by the token that raised the notification. A
                 notification of Trilium itself, whose id starts with `trilium:`, can be read and
-                cannot be changed, marked or dismissed.
+                cannot be changed, marked or dismissed. A reminder is answered with
+                `/notifications/{id}/snooze` and `/notifications/{id}/dismiss`.
             tags: [Notifications]
             operationId: patchNotificationById
             requestBody:
@@ -1452,7 +1453,7 @@ paths:
                                 $ref: "#/components/schemas/Error"
         delete:
             summary: Dismiss a notification
-            description: Dismisses the notification with the given id, on every device. A persistent notification is dismissed too. A notification of Trilium itself is not.
+            description: Dismisses the notification with the given id, on every device. A persistent notification is dismissed too. A notification of Trilium itself is not. A reminder is answered with `/notifications/{id}/snooze` and `/notifications/{id}/dismiss`.
             tags: [Notifications]
             operationId: deleteNotificationById
             responses:
@@ -1466,6 +1467,168 @@ paths:
                                 $ref: "#/components/schemas/Error"
                 "409":
                     description: the database of the server is read-only (`NOTIFICATION_READ_ONLY`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+    /notifications/{id}/reminder:
+        parameters:
+            - name: id
+              in: path
+              required: true
+              description: the id of the notification of a reminder, such as `trilium:reminders:Xb7qkK2mWcZ1aP0yT4sE`
+              schema:
+                  $ref: "#/components/schemas/NotificationId"
+        get:
+            summary: Get the reminder of a notification
+            description: |
+                Returns what an answer to the notification of a reminder needs: whether it waits
+                for an answer, the duration of a snooze without one, whether a dismissal takes a
+                new date, and the start of the reminder.
+            tags: [Notifications]
+            operationId: getNotificationReminder
+            responses:
+                "200":
+                    description: the reminder of the notification
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/NotificationReminder"
+                "404":
+                    description: "no notification of a reminder that the list shows has the given id, also after an answer that the list could not keep (`REMINDER_NOT_FOUND`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+    /notifications/{id}/snooze:
+        parameters:
+            - name: id
+              in: path
+              required: true
+              description: the id of the notification of a reminder
+              schema:
+                  $ref: "#/components/schemas/NotificationId"
+        post:
+            summary: Snooze a reminder
+            description: |
+                Snoozes the notification of a reminder, as its Snooze button does, on every device,
+                and the notification comes back at `until`. The request names the notification
+                that it answers by its `raisedAt`. The notification is replaced by a read entry
+                where the list can keep one; while the category of reminders is turned off, it is
+                removed instead. The answer counts either way, so a later 404 for the id says
+                nothing about it.
+            tags: [Notifications]
+            operationId: snoozeNotificationReminder
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/SnoozeReminder"
+            responses:
+                "200":
+                    description: reminder snoozed
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/ReminderAnswer"
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`), or the body is not a JSON object (`NOTIFICATION_INVALID_INPUT`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "404":
+                    description: "no notification of a reminder that the list shows has the given id, also after an answer that the list could not keep (`REMINDER_NOT_FOUND`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: "the notification with the given raisedAt no longer waits for an answer, also when an answer that the instance knows already covers it (`REMINDER_NOT_WAITING`), or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "429":
+                    description: "programs answered 10 reminders in the last minute, or the reminders used their budget of the minute (`REMINDER_BUDGET`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+    /notifications/{id}/dismiss:
+        parameters:
+            - name: id
+              in: path
+              required: true
+              description: the id of the notification of a reminder
+              schema:
+                  $ref: "#/components/schemas/NotificationId"
+        post:
+            summary: Dismiss a reminder
+            description: |
+                Dismisses the notification of a reminder, as its Dismiss button does, on every
+                device. With `start`, the reminder also moves to that date, for a reminder that
+                asks for a new date, does not repeat, and is no calendar entry whose dates other
+                notes read; a date that the reminder cannot take is refused before anything is
+                written, and the date that the reminder already has moves nothing. The request
+                names the notification that it answers by its `raisedAt`. The notification is
+                replaced by a read entry where the list can keep one; while the category of
+                reminders is turned off, it is removed instead. The answer counts either way, so a
+                later 404 for the id says nothing about it.
+            tags: [Notifications]
+            operationId: dismissNotificationReminder
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/DismissReminder"
+            responses:
+                "200":
+                    description: reminder dismissed
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/ReminderAnswer"
+                "400":
+                    description: "a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`), the body is not a JSON object (`NOTIFICATION_INVALID_INPUT`), the new start has passed (`REMINDER_DATE_PASSED`), or the reminder cannot take the new start (`REMINDER_DATE_UNWRITABLE`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "404":
+                    description: "no notification of a reminder that the list shows has the given id, also after an answer that the list could not keep (`REMINDER_NOT_FOUND`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "409":
+                    description: "the notification with the given raisedAt no longer waits for an answer, also when an answer that the instance knows already covers it (`REMINDER_NOT_WAITING`); start was given for a reminder that asks for no new date, repeats, is a calendar entry whose dates other notes read, or is not on this instance, which includes a reminder changed a moment ago whose notification is not withdrawn yet (`REMINDER_NO_RESCHEDULE`); or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                "429":
+                    description: "programs answered 10 reminders in the last minute, or the reminders used their budget of the minute (`REMINDER_BUDGET`)"
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -2470,6 +2633,89 @@ components:
                     type: string
                     description: Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change.
                     example: 4Zb1yNqJf0TtQk2mXw8s
+        NotificationReminder:
+            type: object
+            required: [id, raisedAt, noteId, occurrence, isWaiting, isHeld, snooze, asksForReschedule, isEntryDate, zone]
+            properties:
+                id:
+                    $ref: "#/components/schemas/NotificationId"
+                raisedAt:
+                    $ref: "#/components/schemas/UtcDateTime"
+                noteId:
+                    $ref: "#/components/schemas/EntityId"
+                occurrence:
+                    type: string
+                    description: the occurrence of the notification, in the zone of the reminders
+                    pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?'
+                    example: 2026-12-14T09:00
+                isWaiting:
+                    type: boolean
+                    description: whether a program can answer the notification, which an answer that the instance knows covers no longer
+                answer:
+                    type: string
+                    enum: [snoozed, dismissed]
+                    description: how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer
+                until:
+                    $ref: "#/components/schemas/UtcDateTime"
+                isHeld:
+                    type: boolean
+                    description: whether the instance holds the notification back from toasts and channels
+                snooze:
+                    type: string
+                    description: the duration of a snooze without one, in days and minutes
+                    example: 10m
+                asksForReschedule:
+                    type: boolean
+                    description: whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not
+                isEntryDate:
+                    type: boolean
+                    description: whether the date is the one of a calendar entry, which a new start moves with all of its reminders
+                start:
+                    type: string
+                    description: the start of the reminder, left out while the instance does not have the reminder
+                    pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'
+                    example: 2026-12-14 09:00
+                zone:
+                    type: string
+                    description: the time zone of the reminders
+                    example: Europe/Bucharest
+        SnoozeReminder:
+            type: object
+            required: [raisedAt]
+            properties:
+                raisedAt:
+                    $ref: "#/components/schemas/UtcDateTime"
+                duration:
+                    type: string
+                    description: from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests
+                    example: 1h30m
+        DismissReminder:
+            type: object
+            required: [raisedAt]
+            properties:
+                raisedAt:
+                    $ref: "#/components/schemas/UtcDateTime"
+                start:
+                    type: string
+                    description: a new start, in the zone of the reminders, for a reminder that asks for one
+                    pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'
+                    example: 2027-06-30 09:00
+        ReminderAnswer:
+            type: object
+            required: [answer, occurrence]
+            properties:
+                answer:
+                    type: string
+                    enum: [snoozed, dismissed]
+                occurrence:
+                    type: string
+                    example: 2026-12-14T09:00
+                until:
+                    $ref: "#/components/schemas/UtcDateTime"
+                start:
+                    type: string
+                    description: the new start, after a dismissal that moved the reminder
+                    example: 2027-06-30 09:00
         TransientNotification:
             type: object
             description: A transient notification needs a title or a noteId. It holds 2 KiB at most.

@@ -1,9 +1,10 @@
 /**
  * @module
  *
- * The notifications of the bell and the transient notifications through ETAPI, as an adapter over
- * the notification service of core: a route checks the token and its flag, names the token as the
- * producer, calls the service and maps its answer. The rules of notifications stay in the service.
+ * The notifications of the bell, the answers to reminders and the transient notifications through
+ * ETAPI, as an adapter over the notification service and the answers of core: a route checks the
+ * token and its flag, names the token as the producer, calls core and maps its answer. The rules
+ * of notifications and of reminders stay in core.
  */
 import {
     isBuiltInNotificationProducer, type NotificationErrorCode, type NotificationReach,
@@ -12,6 +13,9 @@ import {
 import {
     type FieldCheck, isReservedName, TRANSIENT_NOTIFICATION_CHECKS
 } from "@triliumnext/commons/src/lib/notification_rules.js";
+import type { ReminderErrorCode } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import { becca, notifications, sql_init as sqlInit } from "@triliumnext/core";
 import { logRouteFailure, refuse } from "@triliumnext/core/src/routes/api/notifications.js";
 import {
@@ -21,6 +25,10 @@ import {
 import {
     getProducerName, isEtapiTokenId, type NotificationProducer
 } from "@triliumnext/core/src/services/notifications/service.js";
+import {
+    type AnswerOutcome, dismissCard, isReminderCardId, readCard, ReminderAnswerError, snoozeCard,
+    toCardRef
+} from "@triliumnext/core/src/services/reminders/answers.js";
 import { createHmac, randomBytes } from "crypto";
 import type { Request, Response, Router } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
@@ -90,6 +98,12 @@ const MARK_VALIDATORS = toValidatorMap({}, [], { state: checkMarkState });
 const TRANSIENT_VALIDATORS = toValidatorMap(TRANSIENT_NOTIFICATION_CHECKS, TRANSIENT_PROPERTIES, {
     noteId: checkNoteExists
 });
+const SNOOZE_VALIDATORS = toValidatorMap(NOTIFICATION_INPUT_CHECKS, [ "raisedAt" ], {
+    duration: checkDuration
+});
+const DISMISS_VALIDATORS = toValidatorMap(NOTIFICATION_INPUT_CHECKS, [ "raisedAt" ], {
+    start: checkStart
+});
 /** The key of the owner tokens of transient notifications. Both end with the process. */
 const OWNER_TOKEN_KEY = randomBytes(32);
 
@@ -98,7 +112,8 @@ const REFUSAL_MESSAGES: Partial<Record<NotificationErrorCode, string>> = {
     "invalid-input": "The body is not a JSON object, the notification has no title, noteId or "
         + "link, its link and noteId name two notes, or the ID in the path is not valid.",
     "reserved-name": "Names that start with 'trilium:' belong to Trilium's own notifications, "
-        + "which ETAPI does not raise, change, mark or dismiss.",
+        + "which ETAPI does not raise, change, mark or dismiss. A reminder is answered through "
+        + "the snooze and dismiss routes of its notification.",
     "raised-ahead": "The raisedAt time is more than an hour ahead.",
     "too-large": "The notification is larger than its limit.",
     "not-found": "No notification has this ID.",
@@ -109,6 +124,22 @@ const REFUSAL_MESSAGES: Partial<Record<NotificationErrorCode, string>> = {
     "not-initialized": "The database is not initialized yet.",
     "budget": "Too many notifications were raised or changed in the last minute.",
     "daily-budget": "The token raised or changed too many notifications in the last day."
+};
+
+const REMINDER_NOT_FOUND = "No notification of a reminder that the list shows has this ID.";
+const REMINDER_NOT_WAITING = "The reminder was answered already, or it changed. Read it again.";
+
+/** The status, the ETAPI code and the fixed message of each refusal of an answer. */
+const REMINDER_REFUSALS: Partial<Record<ReminderErrorCode, [ number, string, string ]>> = {
+    "invalid-input": [ 400, "PROPERTY_VALIDATION_ERROR", "A property has a wrong value." ],
+    "stale": [ 409, "REMINDER_NOT_WAITING", REMINDER_NOT_WAITING ],
+    "no-reschedule": [ 409, "REMINDER_NO_RESCHEDULE", "The reminder takes no new date, or it "
+        + "was changed a moment ago. Read it again." ],
+    "date-passed": [ 400, "REMINDER_DATE_PASSED", "The new date of the reminder has passed." ],
+    "date-unwritable": [ 400, "REMINDER_DATE_UNWRITABLE",
+        "The reminder cannot be moved to this date." ],
+    "budget": [ 429, "REMINDER_BUDGET", "Programs answered too many reminders in the last "
+        + "minute." ]
 };
 
 const notificationWaits = new NotificationWaits({
@@ -124,6 +155,9 @@ function register(router: Router) {
     notificationRoute(router, "get", "/etapi/notifications/:id", READ, getNotification);
     notificationRoute(router, "patch", "/etapi/notifications/:id", WRITE, patchNotification);
     notificationRoute(router, "delete", "/etapi/notifications/:id", WRITE, dismissNotification);
+    notificationRoute(router, "get", "/etapi/notifications/:id/reminder", READ, getReminder);
+    notificationRoute(router, "post", "/etapi/notifications/:id/snooze", WRITE, snoozeReminder);
+    notificationRoute(router, "post", "/etapi/notifications/:id/dismiss", WRITE, dismissReminder);
     notificationRoute(router, "put", "/etapi/transient-notifications/:id", TRANSIENT_WRITE,
         showTransientNotification);
     notificationRoute(router, "delete", "/etapi/transient-notifications/:id", TRANSIENT_WRITE,
@@ -249,6 +283,32 @@ function dismissNotification(req: Request<{ id: string }>, res: Response, nowMs:
     res.sendStatus(204);
 }
 
+/** `GET /etapi/notifications/:id/reminder`: the reminder of a card, as an answer needs it. */
+function getReminder(req: Request<{ id: string }>, res: Response, nowMs: number) {
+    const card = isReminderCardId(req.params.id) ? readCard(req.params.id, { nowMs }) : null;
+    if (!card) {
+        throw new eu.EtapiError(404, "REMINDER_NOT_FOUND", REMINDER_NOT_FOUND);
+    }
+    res.set("Cache-Control", "no-store").json(card);
+}
+
+/** `POST /etapi/notifications/:id/snooze`: snoozes the card that `raisedAt` names. */
+function snoozeReminder(req: Request<{ id: string }>, res: Response, nowMs: number) {
+    const { ref, body } = readAnswerRef(req, res, SNOOZE_VALIDATORS);
+    const duration = body.duration as string | undefined;
+    sendAnswer(res, snoozeCard(ref, { duration }, { nowMs, source: "program" }));
+}
+
+/**
+ * `POST /etapi/notifications/:id/dismiss`: dismisses the card that `raisedAt` names, and with
+ * `start` moves its reminder to that date.
+ */
+function dismissReminder(req: Request<{ id: string }>, res: Response, nowMs: number) {
+    const { ref, body } = readAnswerRef(req, res, DISMISS_VALIDATORS);
+    const start = body.start as string | undefined;
+    sendAnswer(res, dismissCard(ref, { start }, { nowMs, source: "program" }));
+}
+
 /** `PUT /etapi/transient-notifications/:id`: shows a transient notification, or replaces it. */
 function showTransientNotification(req: Request<{ id: string }>, res: Response) {
     const producer = getProducer(res);
@@ -302,6 +362,10 @@ function notificationRoute<P extends ParamsDictionary>(
 function toEtapiError(e: unknown): Error {
     if (e instanceof eu.EtapiError) {
         return e;
+    }
+    const refusal = e instanceof ReminderAnswerError ? REMINDER_REFUSALS[e.code] : undefined;
+    if (refusal) {
+        return new eu.EtapiError(...refusal);
     }
     if (e instanceof NotificationError) {
         const message = REFUSAL_MESSAGES[e.code];
@@ -376,6 +440,36 @@ function findReached(
         throw new NotificationError("not-owner");
     }
     return notification;
+}
+
+/**
+ * The generation that an answer names, and the checked body. A token without the read flag
+ * reaches no card, since a card is never a token's own.
+ *
+ * @throws EtapiError `REMINDER_NOT_FOUND` for an ID that is no card's or that the token does not
+ *         reach, before anything is read, and a validation error for the body.
+ */
+function readAnswerRef(req: Request<{ id: string }>, res: Response, validators: ValidatorMap) {
+    if (!canRead(res) || !isReminderCardId(req.params.id)) {
+        throw new eu.EtapiError(404, "REMINDER_NOT_FOUND", REMINDER_NOT_FOUND);
+    }
+    const body = checkProperties(req.body, validators);
+    if (typeof body.raisedAt !== "string") {
+        throw new eu.EtapiError(400, "PROPERTY_VALIDATION_ERROR",
+            "Validation failed on property 'raisedAt': mandatory, but not set.");
+    }
+    return { ref: toCardRef(req.params.id, body.raisedAt), body };
+}
+
+/** Sends the result of an answer; refuses `not-found` and `not-waiting` with their codes. */
+function sendAnswer(res: Response, outcome: AnswerOutcome) {
+    if (outcome.outcome === "not-found") {
+        throw new eu.EtapiError(404, "REMINDER_NOT_FOUND", REMINDER_NOT_FOUND);
+    }
+    if (outcome.outcome === "not-waiting") {
+        throw new eu.EtapiError(409, "REMINDER_NOT_WAITING", REMINDER_NOT_WAITING);
+    }
+    res.set("Cache-Control", "no-store").status(200).json(outcome.result);
 }
 
 /**
@@ -518,6 +612,20 @@ function checkAll(all: unknown) {
 /** `version` of the list: the version of an earlier answer, or an empty text for none. */
 function checkVersion(version: unknown) {
     return typeof version === "string" ? undefined : WRONG_VALUE;
+}
+
+/** `duration` of a Snooze: the grammar of `#reminder:snooze`, from 1 minute to 366 days. */
+function checkDuration(duration: unknown) {
+    return typeof duration === "string" && parseReminderDuration(duration, "snooze")
+        ? undefined
+        : "is not a duration from 1m to 366d, such as 10m, 1h30m or 2d";
+}
+
+/** `start` of a Dismiss: a date with an optional time, as the start of a shorthand. */
+function checkStart(start: unknown) {
+    return typeof start === "string" && parseReminderStart(start)
+        ? undefined
+        : "is not a date, YYYY-MM-DD, with an optional time, HH:mm";
 }
 
 /** `wait` of the list: whole seconds, from 1 to 60. */

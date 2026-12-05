@@ -52,6 +52,7 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | The ZIP export (`export/zip.ts`) | | Left out of the metadata |
 | ETAPI `POST`, `PATCH` and `DELETE` of an attribute (`apps/server/src/etapi/attributes.ts`) | 403 `PERMISSION_DENIED` without `notifications:write` | 400 `ATTRIBUTE_RESERVED_NAME` |
 | ETAPI `POST /etapi/notes/:noteId/import` | Saved `disabled:` for a token without `notifications:write` | Dropped |
+| The new date of a Dismiss, `writeNewStart()` of `answers.ts`, for the client's reschedule and ETAPI's `dismiss` with `start` | A calendar entry whose plan names one is refused as `date-unwritable` before any write; a shorthand rewrites only its own `#reminder` label, found by `shorthandAttributeId` | The same check refuses a plan that names one, before the backstop would throw |
 | `POST /api/sender/note`, `/api/sender/image` (`apps/server/src/routes/api/sender.ts`) | Saved `disabled:` for a token without `notifications:write` | Dropped |
 | LLM tools (`attribute_tools.ts`, `helpers.ts`), also served by `/mcp` | `set_attribute` adds the label disabled beside the active ones, which it leaves alone, and says how the user enables it; `delete_attribute` refuses | Not listed by `get_attributes`; refused by `set_attribute` and `delete_attribute` |
 | `shaca_loader.ts` | | Not loaded: no shared page and no share API gives them |
@@ -66,6 +67,10 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
   grant label.
 - An ETAPI token's flags: every token holds both today, so the check refuses nobody yet. Specs take
   the flag away with a spy on `etapiTokenService.getPermissions()`.
+- The answers to a card through ETAPI need both notification flags. Once tokens can lack note
+  rights, a Dismiss with `start` also needs the right to change the card's note, taken from the
+  server's own row, before `dismissCard()` runs: the change that brings limited tokens builds that
+  check.
 - Every label of a shared note is public through the share API and the data of a shared
   collection, so a reminder's description on a shared note is as public as its dates. Only the
   service labels are kept out.

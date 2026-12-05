@@ -25,7 +25,7 @@ const CARD = {
     id: "trilium:reminders:a1B2c3D4e5F6g7H8i9J0",
     raisedAt: "2026-12-14 07:00:00.000Z"
 };
-const REFERENCE: ReminderReference = { ...CARD, revision: "r3v1s10n" };
+const REFERENCE: ReminderReference = { ...CARD, noteId: "Kq2PSoZsLnPx", revision: "r3v1s10n" };
 const SNOOZE: NotificationAction = { id: "snooze", caption: "Snooze" };
 const DISMISS: NotificationAction = { id: "dismiss", caption: "Dismiss" };
 const SNOOZE_INVALID = "notification_settings.reminder_default_snooze_invalid";
@@ -158,6 +158,22 @@ describe("Dismiss", () => {
             .toEqual([ "reminders/dismiss", "reminders/reschedule" ]);
     });
 
+    it("asks again with the typed text for a date that the reminder cannot take", async () => {
+        post.mockResolvedValueOnce(offer(true))
+            .mockRejectedValueOnce(JSON.stringify({ code: "date-unwritable" }))
+            .mockResolvedValueOnce(undefined);
+        mocks.prompt.mockResolvedValueOnce("9999-12-31 09:00").mockResolvedValueOnce("2026-12-20");
+        await handleReminderAction({ action: DISMISS, notification: card() });
+
+        expect(mocks.prompt.mock.calls.map(([ options ]) => options.defaultValue))
+            .toEqual([ "2026-12-16 09:00", "9999-12-31 09:00" ]);
+        expect(mocks.showError.mock.calls).toEqual([ [ "reminders.date_unwritable" ] ]);
+        expect(post.mock.calls.filter(([ url ]) => url === "reminders/reschedule")).toEqual([
+            [ "reminders/reschedule", { reference: REFERENCE, start: "9999-12-31 09:00" } ],
+            [ "reminders/reschedule", { reference: REFERENCE, start: "2026-12-20" } ]
+        ]);
+    });
+
     it("says that the reminder changed elsewhere, and asks no more", async () => {
         post.mockResolvedValueOnce(offer(true))
             .mockRejectedValueOnce(JSON.stringify({ code: "stale" }));
@@ -176,6 +192,8 @@ describe("a refusal", () => {
             [ JSON.stringify({ code: "not-initialized" }), "reminders.not_ready" ],
             [ JSON.stringify({ code: "invalid-input" }), "reminders.answer_failed" ],
             [ JSON.stringify({ code: "internal" }), "reminders.answer_failed" ],
+            [ JSON.stringify({ code: "no-reschedule" }), "reminders.answer_failed" ],
+            [ JSON.stringify({ code: "budget" }), "reminders.answer_failed" ],
             [ { code: "read-only" }, "reminders.read_only" ],
             [ JSON.stringify({ code: "toString" }), "reminders.answer_failed" ],
             [ JSON.stringify({ code: 409 }), "reminders.answer_failed" ],

@@ -376,6 +376,11 @@ export default class NotificationService {
         });
     }
 
+    /** The budget that a raise of the producer exceeds now, as `create()` checks it, or `null`. */
+    checkBudget(producer: NotificationProducer, { nowMs = Date.now() }: { nowMs?: number } = {}) {
+        return this.budgets.check(getBudgetKey(producer), producer.kind === "built-in", nowMs);
+    }
+
     /**
      * Changes the current generation of an ID, dated now or one millisecond after its stored date.
      *

@@ -108,6 +108,11 @@ notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
 - **A registered handler also takes the default click**, with `action: null`, and the note is not
   opened for it. The reminders' handler calls `openNotification()` of `notification_display.ts`
   for it, which opens the note and marks the generation read.
+- **The handler is one of several ways to answer a reminder.** Its buttons call the internal
+  routes under `/api/reminders/`, which call `snoozeCard()` and `dismissCard()` of
+  `services/reminders/answers.ts`; the ETAPI routes `/etapi/notifications/{id}/snooze` and
+  `.../dismiss` call the same functions for programs ([producers.md](producers.md)). A new way to
+  answer a card calls them too, and never writes the state or the entry itself.
 - The core side raises with `handler: "trilium:<area>"` and IDs `trilium:<area>:<key>`
   ([producers.md](producers.md)).
 

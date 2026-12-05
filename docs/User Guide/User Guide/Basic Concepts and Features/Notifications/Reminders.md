@@ -178,6 +178,8 @@ When a reminder is due, its notification shows the title of the note and the des
 
 Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
 
+Other programs can also answer reminders, see <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a>.
+
 To open the note, click the notification. This doesn't answer the reminder, so the notification keeps its buttons.
 
 You can answer a reminder on any of your devices, and the answer applies to all of them.
@@ -188,9 +190,13 @@ For a protected note, the notification hides the title of the note and the descr
 
 With the `askForReschedule` option, Trilium asks for a new date after you press _Dismiss_. Enter the date as in the label, such as `2028-06-30`, with a time if needed. Trilium writes the new date into the label, and the reminder comes again at that date. To leave the reminder dismissed, close the prompt instead.
 
+If the reminder can't be moved to that date, Trilium says so and asks for another one. This happens, for example, for a calendar event whose start and end dates are kept in the same label, when the new date would make it end on another day. Keeping the date that the prompt shows leaves the reminder dismissed, the same as closing the prompt.
+
 This is useful for keeping track of expiration dates, such as those of a domain name or of a document like a passport. When the reminder comes, renew it, and then press _Dismiss_. The prompt asks you for the new expiration date, so you don't have to edit the note yourself.
 
 For a calendar event, the new date moves the event too, with the other reminders that use its date. A repeating reminder doesn't ask for a new date, since its next date is already set.
+
+If other notes use the dates of the calendar event, _Dismiss_ doesn't ask for a new date, because the new date would move those notes too. This is the case when the event has child notes and keeps its dates in inheritable labels, or when another note uses the event with the `template` or `inherit` relation. To move the event and those notes, change its dates in the calendar or in its attributes.
 
 ### Reminders that came due while Trilium was closed
 

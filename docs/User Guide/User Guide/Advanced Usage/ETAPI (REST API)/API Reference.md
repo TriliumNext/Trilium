@@ -3373,7 +3373,7 @@ Returns a year note for a given year (format YYYY, e.g., 2022). The note is crea
 
 ## <span class="tn-icon bx bx-bell"></span> Notifications
 
-Notifications, and transient notifications that show the progress of an operation.
+Notifications, the answers to reminders, and transient notifications that show the progress of an operation.
 
 ### List notifications
 
@@ -4258,7 +4258,7 @@ Returns the notification with the given id
 
 `DELETE /notifications/{id}` · `deleteNotificationById`
 
-Dismisses the notification with the given id, on every device. A persistent notification is dismissed too. A notification of Trilium itself is not.
+Dismisses the notification with the given id, on every device. A persistent notification is dismissed too. A notification of Trilium itself is not. A reminder is answered with `/notifications/{id}/snooze` and `/notifications/{id}/dismiss`.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -4361,7 +4361,7 @@ Dismisses the notification with the given id, on every device. A persistent noti
 
 Changes the text, the icon, the progress and the buttons of a notification, marks it as seen or read, or both. A change of the text shows no new toast and keeps the state. Every other field needs a new raise.
 
-The text can be changed only by the token that raised the notification. A notification of Trilium itself, whose id starts with `trilium:`, can be read and cannot be changed, marked or dismissed.
+The text can be changed only by the token that raised the notification. A notification of Trilium itself, whose id starts with `trilium:`, can be read and cannot be changed, marked or dismissed. A reminder is answered with `/notifications/{id}/snooze` and `/notifications/{id}/dismiss`.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -4561,6 +4561,533 @@ The text can be changed only by the token that raised the notification. A notifi
     </div>
 
 === "429: the token raised or changed too many notifications (`NOTIFICATION_BUDGET`, `NOTIFICATION_DAILY_BUDGET`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Get the reminder of a notification
+
+`GET /notifications/{id}/reminder` · `getNotificationReminder`
+
+Returns what an answer to the notification of a reminder needs: whether it waits for an answer, the duration of a snooze without one, whether a dismissal takes a new date, and the start of the reminder.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>the id of the notification of a reminder, such as `trilium:reminders:Xb7qkK2mWcZ1aP0yT4sE` |
+
+**Responses**
+
+=== "200: the reminder of the notification"
+
+    *   `application/json; charset=utf-8`: [`NotificationReminder`](#schema-NotificationReminder)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
+    | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+    | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
+    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer |
+    | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
+    | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
+    | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
+    | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not |
+    | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
+    | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+    | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "id": "backup",
+        "raisedAt": "2021-12-31 19:18:11.930Z",
+        "noteId": "evnnmvHTCgIn",
+        "occurrence": "2026-12-14T09:00",
+        "isWaiting": true,
+        "answer": "snoozed",
+        "until": "2021-12-31 19:18:11.930Z",
+        "isHeld": true,
+        "snooze": "10m",
+        "asksForReschedule": true,
+        "isEntryDate": true,
+        "start": "2026-12-14 09:00",
+        "zone": "Europe/Bucharest"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "404: no notification of a reminder that the list shows has the given id, also after an answer that the list could not keep (`REMINDER_NOT_FOUND`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Snooze a reminder
+
+`POST /notifications/{id}/snooze` · `snoozeNotificationReminder`
+
+Snoozes the notification of a reminder, as its Snooze button does, on every device, and the notification comes back at `until`. The request names the notification that it answers by its `raisedAt`. The notification is replaced by a read entry where the list can keep one; while the category of reminders is turned off, it is removed instead. The answer counts either way, so a later 404 for the id says nothing about it.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>the id of the notification of a reminder |
+
+**Request body** (required)
+
+*   `application/json`: [`SnoozeReminder`](#schema-SnoozeReminder)
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "raisedAt": "2021-12-31 19:18:11.930Z",
+    "duration": "1h30m"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "200: reminder snoozed"
+
+    *   `application/json; charset=utf-8`: [`ReminderAnswer`](#schema-ReminderAnswer)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `answer`  <br>_required_ | `string`  <br>One of `snoozed`, `dismissed`. |
+    | `occurrence`  <br>_required_ | `string` |
+    | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `start` | `string`  <br>the new start, after a dismissal that moved the reminder |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "answer": "snoozed",
+        "occurrence": "2026-12-14T09:00",
+        "until": "2021-12-31 19:18:11.930Z",
+        "start": "2027-06-30 09:00"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`), or the body is not a JSON object (`NOTIFICATION_INVALID_INPUT`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "404: no notification of a reminder that the list shows has the given id, also after an answer that the list could not keep (`REMINDER_NOT_FOUND`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: the notification with the given raisedAt no longer waits for an answer, also when an answer that the instance knows already covers it (`REMINDER_NOT_WAITING`), or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "429: programs answered 10 reminders in the last minute, or the reminders used their budget of the minute (`REMINDER_BUDGET`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+### Dismiss a reminder
+
+`POST /notifications/{id}/dismiss` · `dismissNotificationReminder`
+
+Dismisses the notification of a reminder, as its Dismiss button does, on every device. With `start`, the reminder also moves to that date, for a reminder that asks for a new date, does not repeat, and is no calendar entry whose dates other notes read; a date that the reminder cannot take is refused before anything is written, and the date that the reminder already has moves nothing. The request names the notification that it answers by its `raisedAt`. The notification is replaced by a read entry where the list can keep one; while the category of reminders is turned off, it is removed instead. The answer counts either way, so a later 404 for the id says nothing about it.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId)  <br>the id of the notification of a reminder |
+
+**Request body** (required)
+
+*   `application/json`: [`DismissReminder`](#schema-DismissReminder)
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
+| `start` | `string`  <br>a new start, in the zone of the reminders, for a reminder that asks for one. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "raisedAt": "2021-12-31 19:18:11.930Z",
+    "start": "2027-06-30 09:00"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "200: reminder dismissed"
+
+    *   `application/json; charset=utf-8`: [`ReminderAnswer`](#schema-ReminderAnswer)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `answer`  <br>_required_ | `string`  <br>One of `snoozed`, `dismissed`. |
+    | `occurrence`  <br>_required_ | `string` |
+    | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
+    | `start` | `string`  <br>the new start, after a dismissal that moved the reminder |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "answer": "snoozed",
+        "occurrence": "2026-12-14T09:00",
+        "until": "2021-12-31 19:18:11.930Z",
+        "start": "2027-06-30 09:00"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: a property is not known or has a wrong value (`PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR`), the body is not a JSON object (`NOTIFICATION_INVALID_INPUT`), the new start has passed (`REMINDER_DATE_PASSED`), or the reminder cannot take the new start (`REMINDER_DATE_UNWRITABLE`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "404: no notification of a reminder that the list shows has the given id, also after an answer that the list could not keep (`REMINDER_NOT_FOUND`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "409: the notification with the given raisedAt no longer waits for an answer, also when an answer that the instance knows already covers it (`REMINDER_NOT_WAITING`); start was given for a reminder that asks for no new date, repeats, is a calendar entry whose dates other notes read, or is not on this instance, which includes a reminder changed a moment ago whose notification is not withdrawn yet (`REMINDER_NO_RESCHEDULE`); or the database of the server is read-only (`NOTIFICATION_READ_ONLY`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "429: programs answered 10 reminders in the last minute, or the reminders used their budget of the minute (`REMINDER_BUDGET`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -5690,6 +6217,47 @@ A stored notification. The text of a notification about a protected note is priv
 | --- | --- |
 | `notifications`  <br>_required_ | array of [`Notification`](#schema-Notification) |
 | `version`  <br>_required_ | `string`  <br>Names the content of this answer. Two answers with the same notifications in the same states have the same version. Send it as the `version` parameter to wait for a change. |
+
+### <a id="schema-NotificationReminder"></a>`NotificationReminder`
+
+| Property | Description |
+| --- | --- |
+| `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
+| `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
+| `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+| `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
+| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer |
+| `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
+| `until` | [`UtcDateTime`](#schema-UtcDateTime) |
+| `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
+| `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
+| `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not |
+| `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
+| `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+| `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
+
+### <a id="schema-SnoozeReminder"></a>`SnoozeReminder`
+
+| Property | Description |
+| --- | --- |
+| `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+
+### <a id="schema-DismissReminder"></a>`DismissReminder`
+
+| Property | Description |
+| --- | --- |
+| `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
+| `start` | `string`  <br>a new start, in the zone of the reminders, for a reminder that asks for one. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+
+### <a id="schema-ReminderAnswer"></a>`ReminderAnswer`
+
+| Property | Description |
+| --- | --- |
+| `answer`  <br>_required_ | `string`  <br>One of `snoozed`, `dismissed`. |
+| `occurrence`  <br>_required_ | `string` |
+| `until` | [`UtcDateTime`](#schema-UtcDateTime) |
+| `start` | `string`  <br>the new start, after a dismissal that moved the reminder |
 
 ### <a id="schema-TransientNotification"></a>`TransientNotification`
 

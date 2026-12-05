@@ -118,3 +118,8 @@ See [guards.md](guards.md), "Adding a writer of attributes".
       editor's model is `recurrence_model.ts`.
 - [ ] The calendar reads its date labels through the walk over Froca, one pass per build; other
       labels stay on `getLabelValue()`.
+- [ ] A name that `planEventDateWrites()` starts to write is one that `listEventDateWriteNames()`
+      lists, or `hasSharedDates()` misses a note whose dates another note reads. The spec of
+      `listEventDateWriteNames()` plans moves of every fixture and checks each written name.
+- [ ] A new way to apply a plan of dates to Becca writes as `writeNewStart()` does, one write after
+      the other, or `applyPlannedWrites()` models it no longer.

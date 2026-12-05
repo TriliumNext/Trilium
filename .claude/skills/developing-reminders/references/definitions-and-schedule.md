@@ -147,8 +147,12 @@ The client spec `recurrence_reference.spec.ts` checks the occurrences against `r
 - `planEventDateWrites()` gives the label writes that turn a note's dates into a draft: under the
   name that `#calendar:` gives each date, `null` to remove a label that the note owns, an empty
   value over a label that reaches it from another note, which it cannot remove. The calendar's
-  `api.ts` applies a plan through its routes, the reschedule through Becca; `skipsUnchanged` skips
-  a value that does not change.
+  `api.ts` applies a plan through its routes; the new date of an answer applies it through Becca,
+  with `writeNewStart()` of `answers.ts`, after the checks of `planNewStart()`. `skipsUnchanged`
+  skips a value that does not change.
+- `listEventDateWriteNames()` lists every name that `planEventDateWrites()` can write for a note:
+  the four date names and the names that `#calendar:` gives them, the stock ones included, since
+  clearing a date writes both. `hasSharedDates()` of `answers.ts` reads it.
 - `moveEventDates()` moves the start and the end by the same distance.
 
 ## The zone and the all-day time

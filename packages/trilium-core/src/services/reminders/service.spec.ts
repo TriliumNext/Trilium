@@ -21,7 +21,7 @@ import optionService from "../options.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import { encodeUtf8 } from "../utils/binary.js";
-import { snoozeCard } from "./answers.js";
+import { snoozeCard, toCardRef } from "./answers.js";
 import { readNoteReminders } from "./definitions.js";
 import reminderHooks from "./hooks.js";
 import { setReminderService } from "./index.js";
@@ -175,8 +175,8 @@ describe("an answer", () => {
             vi.spyOn(notificationService, "create")
                 .mockReturnValueOnce({ outcome: "overBudget", notification: null });
             getContext().init(() => getSql().transactional(() => snoozeCard(
-                { id: card.id, raisedAt: card.raisedAt, duration: "10m" },
-                { nowMs: NOW, notifications: notificationService })));
+                toCardRef(card.id, card.raisedAt), { duration: "10m" },
+                { nowMs: NOW, source: "user", notifications: notificationService })));
             vi.restoreAllMocks();
             expect(cardsOf(note)).toEqual([]);
 
@@ -982,8 +982,8 @@ describe("a change made here", () => {
         const second = cardAt(note, DUE).id;
 
         getContext().init(() => getSql().transactional(() => snoozeCard(
-            { id: first, raisedAt: formatUtcDateTime(DUE - 30 * MINUTE), duration: "10m" },
-            { nowMs: Date.now(), notifications: notificationService })));
+            { id: first, raisedAtMs: DUE - 30 * MINUTE }, { duration: "10m" },
+            { nowMs: Date.now(), source: "user", notifications: notificationService })));
         getContext().init(() => notificationService.notifyChanged());
         getContext().init(() => {
             for (const label of note.getOwnedLabels("reminder")) {

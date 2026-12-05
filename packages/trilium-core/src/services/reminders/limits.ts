@@ -12,6 +12,8 @@ import { WakeQueue } from "./candidates.js";
 export const SLOT_CAP = 100;
 /** The most raises a minute that the service starts itself (R13: a first value). */
 export const PACE_PER_MINUTE = 20;
+/** The most answers a minute that the programs of one instance give together (a first value). */
+export const PROGRAM_ANSWERS_PER_MINUTE = 10;
 const MINUTE = 60_000;
 
 /** What blocked a reminder that waits for capacity. */
@@ -120,8 +122,35 @@ export class ReminderLimits {
      * set back, and counts no longer.
      */
     private prunePace(nowMs: number) {
-        this.paceTimes = this.paceTimes.filter((timeMs) =>
-            timeMs <= nowMs && nowMs - timeMs < MINUTE);
+        this.paceTimes = keepLastMinute(this.paceTimes, nowMs);
     }
 
+}
+
+/** Counts the answers of programs, ETAPI clients and AI tools, in a sliding minute. */
+export class AnswerBudget {
+
+    private times: number[] = [];
+
+    constructor(private readonly limit = PROGRAM_ANSWERS_PER_MINUTE) {}
+
+    /** Whether one more answer fits in the minute that ends now. */
+    hasRoom(nowMs: number) {
+        this.times = keepLastMinute(this.times, nowMs);
+        return this.times.length < this.limit;
+    }
+
+    draw(nowMs: number) {
+        this.times = [ ...keepLastMinute(this.times, nowMs), nowMs ];
+    }
+
+    clear() {
+        this.times = [];
+    }
+
+}
+
+/** The times of the last minute. A time ahead of now came before the clock was set back. */
+function keepLastMinute(times: number[], nowMs: number) {
+    return times.filter((timeMs) => timeMs <= nowMs && nowMs - timeMs < MINUTE);
 }

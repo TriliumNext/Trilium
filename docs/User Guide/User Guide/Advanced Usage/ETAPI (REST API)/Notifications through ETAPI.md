@@ -95,7 +95,7 @@ curl -X PATCH "$SERVER/etapi/notifications/backup" \
 *   `seen` removes the notification from the number shown on the bell. `read` marks it as read, the same as clicking the dot next to it.
 *   A notification can't go back to an earlier state. For example, a read notification can't become new again.
 *   To mark a group of notifications, send the same request to the list, with the parameters that select the group, for example `"$SERVER/etapi/notifications?tag=backup"`. To mark all the notifications, use `?all=true`.
-*   Trilium's own notifications, such as its security notices, can be read, but they can't be marked or removed. A request for a group skips them.
+*   Trilium's own notifications, such as its security notices, can be read, but they can't be marked or removed. A request for a group skips them. Reminders are answered instead, as described in _Answering reminders_ below.
 
 > [!NOTE]
 > A notification channel waits a few minutes before it forwards a notification. If a program marks or removes the notification during this time, the channel will not forward it. For this reason, mark only the notifications that the user no longer needs to see.
@@ -129,6 +129,105 @@ curl -X DELETE "$SERVER/etapi/notifications?tag=backup" -H "Authorization: $TOKE
 
 *   A request for a group must select it with `tag`, `category` or `state`. To clear the whole list, the same as _Clear all_ does, use `?all=true`.
 *   Removing a group doesn't remove the persistent notifications. To remove one of them, use its ID.
+
+## Answering reminders
+
+A program can answer the notifications of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>, the same as with the _Snooze_ and _Dismiss_ buttons. For example, a program can show your reminders on a watch, and snooze them from there.
+
+A reminder that waits for an answer has `"handler": "trilium:reminders"`. To list them:
+
+```sh
+curl -s "$SERVER/etapi/notifications?category=reminder" -H "Authorization: $TOKEN" \
+    | jq '.notifications[] | select(.handler == "trilium:reminders") | {id, raisedAt, title}'
+```
+
+To answer a reminder, send its `id` in the address and its `raisedAt` in the request. In the examples below, `ID` holds the `id` of the reminder:
+
+```sh
+ID=trilium:reminders:Xb7qkK2mWcZ1aP0yT4sE
+```
+
+If the reminder was answered in the meantime, for example on another device, Trilium refuses the request. This way, a program never answers a newer notification that the user hasn't seen, and never overrides an answer given elsewhere.
+
+### Snoozing a reminder
+
+```sh
+curl -X POST "$SERVER/etapi/notifications/$ID/snooze" \
+    -H "Authorization: $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"raisedAt": "2026-12-14 07:00:00.000Z", "duration": "1h"}'
+```
+
+```json
+{ "answer": "snoozed", "occurrence": "2026-12-14T09:00", "until": "2026-12-14 08:00:01.000Z" }
+```
+
+*   Write `duration` as in the label, such as `10m`, `1h30m` or `2d`. Without it, the reminder is snoozed for the duration that the _Snooze_ button suggests.
+*   `until` is the time when the reminder comes back.
+
+### Dismissing a reminder
+
+```sh
+curl -X POST "$SERVER/etapi/notifications/$ID/dismiss" \
+    -H "Authorization: $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"raisedAt": "2026-12-14 07:00:00.000Z"}'
+```
+
+A reminder with the `askForReschedule` option asks for a new date after _Dismiss_. A program can send the new date in the same request, as `start`:
+
+```sh
+curl -X POST "$SERVER/etapi/notifications/$ID/dismiss" \
+    -H "Authorization: $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"raisedAt": "2026-12-14 07:00:00.000Z", "start": "2027-06-30 09:00"}'
+```
+
+*   Write `start` as the date in the label, `YYYY-MM-DD`, with a time, `HH:mm`, if needed. The time zone is the one of the reminders, set in the _Reminders_ card of the settings.
+*   The new date must be in the future, and the reminder must be able to take it. For example, a calendar event whose start and end dates are kept in the same label can't be moved so that it ends on another day. If the date is refused, the reminder is not dismissed, so the program can ask for another date.
+*   If `start` is the date that the reminder already has, the reminder is only dismissed, and the answer has no `start`.
+*   A repeating reminder, or one without `askForReschedule`, doesn't accept `start`. Neither does a calendar event whose dates other notes also use: one that has child notes and keeps its dates in inheritable labels, or one that another note uses with the `template` or `inherit` relation. A new date would move those notes too. Right after the reminder was changed, for example when its date was edited, `start` is refused too until Trilium has updated the notification. Read the reminder again: if it still waits, it can be dismissed without a new date.
+
+### Reading a reminder
+
+To find out what the buttons would do, read the reminder of the notification:
+
+```sh
+curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
+```
+
+```json
+{
+    "id": "trilium:reminders:Xb7qkK2mWcZ1aP0yT4sE",
+    "raisedAt": "2026-12-14 07:00:00.000Z",
+    "noteId": "Kq2PSoZsLnPx",
+    "occurrence": "2026-12-14T09:00",
+    "isWaiting": true,
+    "isHeld": false,
+    "snooze": "10m",
+    "asksForReschedule": true,
+    "isEntryDate": false,
+    "start": "2026-12-14 09:00",
+    "zone": "Europe/Bucharest"
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `isWaiting` | `true` if the reminder waits for an answer. It can be `false` while the list still shows the buttons, when an answer from another device has just arrived. |
+| `snooze` | The duration used when a snooze request has no `duration`. |
+| `asksForReschedule` | `true` if a dismiss request accepts `start`. |
+| `start` | The current date of the reminder. |
+| `isEntryDate` | `true` if the date belongs to a calendar event. A new date then moves the event and all of its reminders. |
+| `answer`, `until` | For a reminder that was already answered: `snoozed` with the time when it comes back, or `dismissed`. |
+| `isHeld` | `true` while Trilium holds the reminder back from toasts and notification channels, for example in the middle of a sync. |
+
+*   The answers apply to all devices, the same as pressing the buttons.
+*   Usually the notification stays in the list as a read entry that says how it was answered. If the _Reminders_ category is turned off, the notification is removed instead. The answer still counts, but a later request for this notification will find nothing.
+*   If two devices answer the same reminder at the same time, the entry in the list can show the answer that didn't win. `answer` always shows the answer that counts.
+*   Reminders can't be marked or removed through ETAPI. Answer them instead.
+*   It is recommended that a program which forwards reminders to another place, such as a phone, skips the ones with `"isHeld": true` and checks them again later.
+*   All programs together can answer up to 10 reminders per minute, and fewer while Trilium shows many reminders at once.
 
 ## Waiting for new notifications
 
@@ -215,6 +314,7 @@ To raise a notification about a protected note, send only its `noteId`, without 
 *   Each token can raise or change up to 30 notifications per minute, and 500 per day. Marking and removing notifications doesn't count toward these limits.
 *   A notification can contain up to 8 KiB of text and buttons. A progress notification can contain up to 2 KiB.
 *   Each token can show up to 10 progress notifications at the same time, and have up to 10 requests waiting for new notifications.
+*   All programs together can answer up to 10 reminders per minute, and fewer while Trilium shows many reminders at once.
 
 When a request fails, the answer contains a `code` and a `message`. The most common codes are:
 
@@ -222,12 +322,17 @@ When a request fails, the answer contains a `code` and a `message`. The most com
 | --- | --- | --- |
 | 400 | `PROPERTY_NOT_ALLOWED`, `PROPERTY_VALIDATION_ERROR` | A field or a parameter is unknown, or its value is wrong. The message mentions which one. |
 | 400 | `NOTIFICATION_INVALID_INPUT` | The notification has no `title`, `noteId` or `link`. |
-| 400 | `NOTIFICATION_RESERVED_NAME` | The ID, the tag or the handler starts with `trilium:`, or the request tries to mark, change or remove one of Trilium's own notifications. |
+| 400 | `NOTIFICATION_RESERVED_NAME` | The ID, the tag or the handler starts with `trilium:`, or the request tries to mark, change or remove one of Trilium's own notifications, a reminder included. |
+| 400 | `REMINDER_DATE_PASSED` | The new date of a reminder is in the past. |
+| 400 | `REMINDER_DATE_UNWRITABLE` | The reminder can't be moved to this date. |
 | 404 | `NOTIFICATION_NOT_FOUND` | There is no notification with this ID. |
+| 404 | `REMINDER_NOT_FOUND` | There is no reminder with this ID, or it was answered and removed from the list. |
 | 409 | `NOTIFICATION_CATEGORY_OFF` | The user has turned off the category of the notification, so it was not stored. |
 | 409 | `NOTIFICATION_NOT_OWNER` | The notification was raised by something else, so its text can't be changed. For a progress notification, it means that another token already uses this ID. |
 | 409 | `NOTIFICATION_TRANSIENT_LIMIT` | Too many progress notifications are shown at the moment. |
-| 429 | `NOTIFICATION_BUDGET`, `NOTIFICATION_DAILY_BUDGET`, `NOTIFICATION_WAIT_LIMIT` | Too many requests. Wait a while before sending the next one. |
+| 409 | `REMINDER_NOT_WAITING` | The reminder was already answered, or it changed. Read it again. |
+| 409 | `REMINDER_NO_RESCHEDULE` | The reminder doesn't accept a new date, or it was just changed. Read it again. |
+| 429 | `NOTIFICATION_BUDGET`, `NOTIFICATION_DAILY_BUDGET`, `NOTIFICATION_WAIT_LIMIT`, `REMINDER_BUDGET` | Too many requests. Wait a while before sending the next one. |
 
 The <a class="reference-link" href="API%20Reference.md">API Reference</a> lists all the possible answers of each request.
 

@@ -7,6 +7,9 @@ import {
 } from "@triliumnext/core/src/services/notifications/model.js";
 import type { NotificationProducer } from "@triliumnext/core/src/services/notifications/service.js";
 import protectedSessionService from "@triliumnext/core/src/services/protected_session.js";
+import {
+    createReminderNote, raiseReminderCards
+} from "@triliumnext/core/src/test/reminder_cards.js";
 import { createHash } from "crypto";
 import type { Application } from "express";
 import supertest from "supertest";
@@ -50,6 +53,22 @@ export function clearNotifications() {
     becca.notificationChannelRecords = {};
 }
 
+/**
+ * A note with a `#reminder` written at `writtenAtMs`, and the card of its first reminder, raised
+ * at `nowMs` as the commit does. Needs a faked `Date`; the clock stays at `nowMs`.
+ */
+export function raiseReminderCard(
+    reminder: string,
+    { writtenAtMs, nowMs, zone }: { writtenAtMs: number; nowMs: number; zone: string }
+) {
+    const note = createReminderNote(reminder, { writtenAtMs, title: "Reminder" });
+    const [ card ] = raiseReminderCards(note, { zone, nowMs });
+    if (!card) {
+        throw new Error("The reminder raised no card.");
+    }
+    return { note, card };
+}
+
 /** A protected note, made in a protected session that stays open. */
 export function createProtectedNote() {
     protectedSessionService.setDataKey(DATA_KEY);
@@ -64,7 +83,8 @@ export function peerRow(id: string, timeMs: number, producer: string, title: str
     const at = formatUtcDateTime(timeMs);
     return {
         notificationId: getNotificationId(id, timeMs), id, raisedAt: at,
-        tag: null as string | null, noteId: null, category: "general", type: "standard",
+        tag: null as string | null, noteId: null as string | null, category: "general",
+        type: "standard",
         attentionLevel: "medium", isSensitive: 0, producer,
         content: JSON.stringify({ v: 1, title }), utcDateCreated: at, utcDateModified: at
     };

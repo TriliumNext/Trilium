@@ -17,7 +17,7 @@ import becca from "../../becca/becca.js";
 import becca_loader from "../../becca/becca_loader.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
-import { formatUtcDateTime, getNotificationId } from "../notifications/model.js";
+import { getNotificationId } from "../notifications/model.js";
 import NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import optionService from "../options.js";
@@ -706,8 +706,8 @@ function answerYears(planned: { noteId: string; kind: YearsKind }[]) {
             countYears("live");
             continue;
         }
-        dismissCard({ id: definition.notificationId, raisedAt: formatUtcDateTime(dueMs) },
-            { nowMs: dueMs + 3 * MINUTE, notifications });
+        dismissCard({ id: definition.notificationId, raisedAtMs: dueMs }, {},
+            { nowMs: dueMs + 3 * MINUTE, source: "user", notifications });
         countYears("dismissedByCode");
     }
     notifications.stop();

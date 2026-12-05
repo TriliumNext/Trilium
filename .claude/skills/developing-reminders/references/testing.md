@@ -27,7 +27,9 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | core `zone`, `schedule` | Gaps, repeated hours, a skipped day; the seven rules, each under two zones; series stepped from wake to wake |
 | core `label_walk`, `definitions`, `payload` | The order under two orders of loading; skip rules; both syntaxes; `effectiveSince` by each kind of row; faults; each card field |
 | core `decide`, `commit`, `limits`, `candidates`, `service`, `summary` | Every row of the commit's table; slots, parking, the pace; what a row marks; the timer, the check, start and wake; announcements across a restart |
-| core `sync_wait`, `local_records`, `index`, `answers` | Both rows of a change; the pull set, the push holds, the list and its versions; the records; the hooks; the answers and the reschedule |
+| core `sync_wait`, `local_records`, `index` | Both rows of a change; the pull set, the push holds, the list and its versions; the records; the hooks |
+| core `answers`, `limits` | The lookup by the view's rule and the coverage for a program; the outcomes, with "the four tables unchanged" (`tableState()`) after every refusal; the view and the answer it shows in both orders; a new date: the three checks of the plan, the unchanged start, the cleanup, shared dates, the same rows as the client's two steps; the cap of programs and the producer's budget; `applyPlannedWrites()`; `AnswerBudget` |
+| commons `event_dates.spec.ts` | `listEventDateWriteNames()` against every name that `planEventDateWrites()` writes for the fixtures |
 | core `sync.spec.ts` (in `services/reminders/`) | Merges and records between this version and an older one |
 | core `scenarios.spec.ts` | The cases of design 8.3 on several databases, numbered in each test's name |
 | core `sends.spec.ts` | One database with the real forwarder and a spec channel: what is held, what goes out, a pull in pages |
@@ -35,6 +37,7 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | core `battribute.spec.ts`, `sync_update.spec.ts`, `routes/api/reminders.spec.ts`, `routes/api/sync.spec.ts`, `sync.spec.ts`, `notifications/service.spec.ts`, `channels/forwarder.spec.ts`, `options_init.spec.ts`, `sql_init_resetup.spec.ts` | The backstop and records; the merges with carried and stored dates; the route codes through `CoreApiTester`; the list and the completion; the gate and the shares; the device records |
 | core specs of the guarded writers | `routes/api/attributes`, `board`, `services/attributes`, `notes`, `bulk_actions`, `import/utils`, `import/zip`, `export/zip`, `llm/tools/attribute_tools`, `share/shaca/shaca_loader` |
 | server `spec/etapi/create-entities`, `patch-attribute`, `delete-entities`, `permissions`, `import-zip`; `src/routes/api/sender.spec.ts`; `anonymization.spec.ts` | The flag and the reserved names |
+| server `spec/etapi/notifications-reminders.spec.ts` | The three ETAPI routes of the answers: the reach, the bodies, the codes, the flags, the database, the cap, the long poll, A23's refusals |
 | client `services/reminders.spec.ts`, `reminder_actions.spec.ts`, `components/app_startup.spec.ts`, `options/notifications.spec.tsx`, `notifications.spec.ts`, `notification_alerts.spec.ts` | The zone check, the prompts and codes, the card, the summary |
 | client `fattribute.spec.ts`, `attribute_detail.spec.tsx`, `ActiveContentBadges.spec.tsx`, the calendar's specs, `recurrence_reference.spec.ts` | Hidden labels, help entries, the switch; the calendar over the shared rules; the occurrences against `rrule` |
 
@@ -43,6 +46,14 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 - `src/test/reminder_fixtures.ts`: Becca entities in memory with the dates a spec gives
   (`resetTree()`, `makeNote()`, `makeBranch()`, `makeLabel()`, `makeRelation()`), under a root, so
   no note is hidden completely. Nothing is written to the database.
+- `src/test/reminder_cards.ts`: notes with a `#reminder`, written to the test database at a time
+  a spec gives (`createReminderNote()`), and their cards, raised through `commitReminder()` as the
+  service does (`raiseReminderCards()`), under a faked `Date`. The answers spec and the ETAPI spec
+  (`raiseReminderCard()` of `spec/etapi/notification_utils.ts`) use them. A spec that answers as a
+  program empties the cap of programs first with `clearProgramAnswers()`.
+- An ETAPI spec of the answers stops the reminder service that `buildApp()` starts and takes it out
+  with `setReminderService(null)`: core exports `reminders` as a namespace, which a spy on
+  `startReminders()` cannot reliably replace.
 - commons `event_date_fixtures.ts`: `EVENT_DATE_FIXTURES` (labels and the start and end they mean)
   and `EVENT_TREE_FIXTURES` (trees in which two values of one date label reach a note), shared by
   the commons, core and calendar specs, so the backend and the calendar read them alike.

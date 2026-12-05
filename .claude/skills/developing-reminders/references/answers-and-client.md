@@ -2,54 +2,109 @@
 
 ## The routes
 
-`packages/trilium-core/src/routes/api/reminders.ts`, registered in `buildSharedApiRoutes()` of
-`routes/index.ts` (so they run in standalone too). Types in commons `reminders/api.ts`.
+The internal routes, `packages/trilium-core/src/routes/api/reminders.ts`, are registered in
+`buildSharedApiRoutes()` of `routes/index.ts` (so they run in standalone too). The ETAPI routes
+are in `apps/server/src/etapi/notifications.ts`. Both are adapters over `answers.ts`: they read
+the body, name the source and map the outcome. Types in commons `reminders/api.ts`.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/reminders/notification/:id` | | `ReminderPromptInfo`: `snooze` (the reminder's own delay, else the option's, else `10m`), `asksForReschedule`, `isEntryDate` |
+| `GET /api/reminders/notification/:id` | | `ReminderPromptInfo` from `readCard()`: `snooze` (the reminder's own delay, else the option's, else `10m`), `asksForReschedule`, `isEntryDate`; the same defaults for an ID without a card that the view shows |
 | `POST /api/reminders/snooze` | `{ id, raisedAt, duration }` | 204 |
-| `POST /api/reminders/dismiss` | `{ id, raisedAt }` | `ReminderDismissResponse`: `{ reschedule? }` with the `reference` (`id`, `raisedAt`, `revision`), the current `start` as `YYYY-MM-DD [HH:mm]`, and `isEntryDate` |
+| `POST /api/reminders/dismiss` | `{ id, raisedAt }` | `ReminderDismissResponse`: `{ reschedule? }` with the `reference` (`id`, `raisedAt`, `noteId`, `revision`), the current `start` as `YYYY-MM-DD [HH:mm]`, and `isEntryDate` |
 | `POST /api/reminders/reschedule` | `{ reference, start }` | 204 |
 | `POST /api/reminders/summary` | | 204, always, also where no service runs |
+| `GET /etapi/notifications/:id/reminder` | | `ReminderCardInfo` from `readCard()` |
+| `POST /etapi/notifications/:id/snooze` | `{ raisedAt, duration? }` | `ReminderAnswerResult`: `{ answer, occurrence, until }` |
+| `POST /etapi/notifications/:id/dismiss` | `{ raisedAt, start? }` | `ReminderAnswerResult`: `{ answer, occurrence, start? }` |
 
 | Code | Status | When |
 | --- | --- | --- |
 | `invalid-input` | 400 | a field of the wrong type or form; a snooze value that does not parse back |
 | `date-passed` | 400 | the new start, at its time or at the all-day time for a date alone, is not after now |
+| `date-unwritable` | 400 | the planned move fails a check of `planNewStart()` |
 | `not-initialized` | 409 | the database has not opened |
 | `read-only` | 409 | the server is set read-only: an answer would look done and be lost at the next start. All four answer routes, the `GET` too |
-| `stale` | 409 | the reschedule's reminder changed (another revision) or its state no longer holds that dismissal |
+| `stale` | 409 | the reschedule's reminder changed (another revision) or takes no new date any more, or its state no longer holds that dismissal |
+| `no-reschedule` | 409 | `start` for a reminder that takes no new date; the internal routes never send one |
+| `budget` | 429 | an answer of a program over its limits; never for `source: "user"` |
 | `internal` | 500 | any other error, logged by its stack frames through `logRouteFailure()` and thrown again as `Error("internal")` so the route's transaction rolls back |
 
 A refusal's body is `{ code }` alone, as for the notification routes. `internal` is a thrown error,
 which the route wrapper answers as `{ message: "internal" }`; the client reads any body without a
-known `code` as `internal`.
+known `code` as `internal`. ETAPI maps the outcomes and these codes to `REMINDER_*` codes
+(`REMINDER_REFUSALS`), listed in the `errors-and-limits.md` of the `working-with-notifications`
+skill.
 
 ## What an answer does
 
-`answers.ts`. **An answer needs no definition**: the tag of the card names the key and the
-occurrence. It acts only on the newest stored generation of the ID, when that is a live card of
-the producer raised at the `raisedAt` of the request (`findAnsweredCard()`); otherwise it writes
-nothing and answers as if done, since another device answered or the card changed already.
+`answers.ts` holds the one way to answer a card, for every caller: the internal routes, ETAPI and
+the AI tools. A caller passes values: a `CardRef` (`{ id, raisedAtMs }`, from `toCardRef()`), the
+options of the answer, and an `AnswerContext` with `nowMs`, `notifications` and the required
+`source`, `user` or `program`. An outcome comes back: `answered` with a `ReminderAnswerResult`,
+`not-found` or `not-waiting`. A refusal that the caller can correct throws `ReminderAnswerError`.
+Every check comes before the first write, and nothing awaits, since an AI tool that writes must
+run synchronously. **An answer needs no definition**: the tag of the card names the key and the
+occurrence.
 
+- **The lookup** (`findShownCard()`): the newest generation of the ID that `isShownRow()` admits
+  under `getViewContext(nowMs)`, the rule of `getCurrent()`, so the list, the `GET` of a
+  notification, the view and an answer take one generation. It is a generation of the producer
+  with a reminder tag and a note, else `not-found`; an ID outside the pattern of a card is
+  `not-found` too. `findCard()` answers `not-waiting` for another generation than the
+  named one and for an entry, and for `source: "program"` also for a live card that the stored
+  state covers (`isCardCovered()`), whatever order sync brought the state and its entry in. The
+  user's press keeps the order of answers: its later `at` wins.
 - **Snooze** (`snoozeCard()`): the state `snoozed`, with `answered` the card's `raisedAt`, `at`
   now, and `until` from `getSnoozeEnd()` in the reminder zone (UTC while the zone is not known,
-  where nothing is raised anyway). The value is parsed back before it is written.
-- **Dismiss** (`dismissCard()`): the state `dismissed`. When it was written and the reminder asks
-  for a reschedule and does not repeat, the answer offers one.
-- **`writeAnswer()`** writes the state, only when it wins over the stored one, and the demoted
-  entry in the card's place, in one transaction: one millisecond after the card, marked read
-  (`writeEntry()`). At the store's limit the card is erased first, so the entry takes its row; with
-  the category off or the budget used up, the card is erased and no entry is written.
-- **Reschedule** (`rescheduleReminder()`): refused as `stale` unless the note still gives the ID,
-  its definition has the `revision` that the offer named (a hash of the defining rows with their
-  dates), and the state still holds the dismissal of that generation. It writes the new start into
-  the shorthand's own label (`replaceShorthandDates()`), or into the calendar entry's dates under
-  the names that the note reads them by (`planEventDateWrites()` with `skipsUnchanged`, an owned
-  label changed, an inherited one covered by an owned label), with the end moved by the same
-  distance (`moveEventDates()`). The old key's state and mark labels go; for an entry, those of
-  every longhand reminder of the note, which all use its dates.
+  where nothing is raised anyway). Without `duration`: the reminder's `snooze`, else the option,
+  else 10 minutes. The value is parsed back before it is written.
+- **Dismiss** (`dismissCard()`): the state `dismissed`. Without `start`, the outcome offers a new
+  date (`reschedule`) where `asksForReschedule()` holds, for the client's prompt. With `start`:
+  `no-reschedule` unless it holds, a plain Dismiss for the reminder's own start, `date-passed`,
+  then the plan, and the move in the transaction of the state and the entry.
+- **The answers of programs** (`checkProgram()`): before any write, `AnswerBudget` of
+  `limits.ts`, 10 answers a minute for all programs together, kept in the module
+  (`clearProgramAnswers()` empties it for a spec), and `checkBudget()` of the notification service
+  for `trilium:reminders`. Over either: `budget`. Only an answer that wrote draws.
+- **`writeAnswer()`** writes the state, only when it wins over the stored one (else `not-waiting`),
+  the demoted entry in the card's place, and a planned start, in one transaction: the entry one
+  millisecond after the card, marked read (`writeEntry()`). At the store's limit the card is erased
+  first, so the entry takes its row; with the category off or the budget used up, the card is
+  erased and no entry is written. The answer counts either way.
+- **The view** (`readCard()`): the shown generation, `isWaiting` for a live card that no stored
+  state covers, `answer` and `until` from `getAnswer()` of `commit.ts` and only for the
+  generation's own occurrence, `isHeld` from `isCardHeld()`, and from the definition `snooze`,
+  `asksForReschedule`, `isEntryDate` and `start`, left out without one. `null` where the view
+  shows no card of a reminder.
+- **Reschedule** (`rescheduleReminder()`): the client's second step, with the reference of the
+  offer, which names the note. Refused as `stale` unless the note still gives the ID, its
+  definition has the `revision` that the offer named (a hash of the defining rows with their
+  dates), it still takes a new date, and the state still holds the dismissal of that generation.
+  Then the steps of a Dismiss with `start`.
+- **The plan of a new start** (`planNewStart()`), refused as `date-unwritable` unless all three
+  hold:
+  - for a calendar entry, no write of `planEventDateWrites()` (with `skipsUnchanged`) names a grant
+    label or a service label; a shorthand writes only its own label, the one of
+    `shorthandAttributeId`, with `replaceShorthandDates()`;
+  - the planned labels give back the dates that `moveEventDates()` moved, as `checkEventDates()`
+    reads them;
+  - the note's reminders, read again over the planned labels (`applyPlannedWrites()`, then
+    `readRemindersFrom()` of `definitions.ts`), have no fault that the note lacks now, as many
+    longhand and shorthand reminders, and the answered reminder at the new start.
+
+  `applyPlannedWrites()` models `writeNewStart()`, one write after the other: a value on the first
+  owned label of its name or on a new label after the note's own ones, `null` removing the owned
+  labels of the name. Keep the two in step.
+- **Which reminders take a new date** (`asksForReschedule()`): those with `askForReschedule` and
+  no recurrence, and for a calendar entry only one whose dates are its own (`hasSharedDates()`):
+  no `template` or `inherit` relation names the note, and a note with a child owns no inheritable
+  label under a name of `listEventDateWriteNames()`, read over the note's walk, since a
+  `#calendar:` label can reach it from an ancestor. A move writes the answered note alone; the
+  rule keeps other notes' dates, and refuses some notes whose children own their dates.
+- **The cleanup**: the states and marks of the keys that the move replaces, the keys of the
+  note's reminders that the read of the planned labels no longer gives. A calendar entry replaces
+  every longhand key, a shorthand its own; the reminder's own start replaces none.
 - Answers do not count against the service's pace. The service hears them as any change: the
   state's save marks the note, and the new entry reaches it through `subscribeToChanges()`.
 
@@ -101,8 +156,9 @@ nothing and answers as if done, since another device answered or the card change
   `parseReminderDuration(answer, "snooze")` refuses shows a toast and opens the prompt again with
   the typed text; then `POST` snooze. The route checks again.
 - **Dismiss**: `POST` dismiss; with a `reschedule` offer, the prompt with the current start,
-  checked with `parseReminderStart()`; `date-passed` shows a toast and asks again. Closing a
-  prompt leaves the reminder dismissed.
+  checked with `parseReminderStart()`; `date-passed` and `date-unwritable` show a toast and ask
+  again with the typed text. Closing a prompt, or keeping the start that it shows, leaves the
+  reminder dismissed.
 - **Refusals**: the requests are silent (`postWithSilentErrors()`, silent `GET`), and the handler
   shows its own toast from `REFUSAL_MESSAGES` (`reminders.*` of the client catalogue), once.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the

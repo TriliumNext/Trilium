@@ -1,6 +1,6 @@
 ---
 name: developing-reminders
-description: Use when changing, debugging or reviewing Trilium's reminders, the notifications that the `#reminder` label raises. Covers the definitions (the longhand `#reminder` on a calendar entry, `#reminder=off`, the `reminder:*` parameters, `#notificationGroup`, the shorthand value `<start> [-> <end>] [items] [| description]`), the shared rules in `packages/commons/src/lib/reminders/` that the calendar uses too (durations, shorthand, recurrence rules, event dates, the label walk and its order), the reminder service in `packages/trilium-core/src/services/reminders/` (the schedule, candidates, the commit with `decide()`, slots and the pace, holds and the gate, withdrawals, the summary alert, the notices), the labels that only the reminder code writes (`#reminder:state`, `#reminder:activated`, `#reminder:mark`) and their merge in sync, the wait for a complete sync (`reminderHolds` in a pull, `POST /api/sync/converged`, `SYNC_CONVERGED`), the routes under `/api/reminders/`, the client's Snooze and Dismiss handler, the time zone and the settings card. Also load it before changing code that writes attributes from outside input (an attribute route, an import, ETAPI, the sender routes, an LLM tool, a bulk action), `BAttribute.save()` or `markAsDeleted()`, `updateNormalEntity()` or the pull and push of sync, the calendar's reading and writing of dates, or the gate and the shares of the notification service and the forwarder: each of these is part of the reminder contract. Explains which values are part of the sync protocol, the multi-instance harness (`ReminderInstances`), the specs and the traps.
+description: Use when changing, debugging or reviewing Trilium's reminders, the notifications that the `#reminder` label raises. Covers the definitions (the longhand `#reminder` on a calendar entry, `#reminder=off`, the `reminder:*` parameters, `#notificationGroup`, the shorthand value `<start> [-> <end>] [items] [| description]`), the shared rules in `packages/commons/src/lib/reminders/` that the calendar uses too (durations, shorthand, recurrence rules, event dates, the label walk and its order), the reminder service in `packages/trilium-core/src/services/reminders/` (the schedule, candidates, the commit with `decide()`, slots and the pace, holds and the gate, withdrawals, the summary alert, the notices), the labels that only the reminder code writes (`#reminder:state`, `#reminder:activated`, `#reminder:mark`) and their merge in sync, the wait for a complete sync (`reminderHolds` in a pull, `POST /api/sync/converged`, `SYNC_CONVERGED`), the answers to a card (`snoozeCard()`, `dismissCard()` with a new date, `readCard()`) and their adapters, the routes under `/api/reminders/` and the ETAPI routes `/etapi/notifications/{id}/reminder`, `.../snooze` and `.../dismiss`, the client's Snooze and Dismiss handler, the time zone and the settings card. Also load it before changing code that writes attributes from outside input (an attribute route, an import, ETAPI, the sender routes, an LLM tool, a bulk action), `BAttribute.save()` or `markAsDeleted()`, `updateNormalEntity()` or the pull and push of sync, the calendar's reading and writing of dates, or the gate and the shares of the notification service and the forwarder: each of these is part of the reminder contract. Explains which values are part of the sync protocol, the multi-instance harness (`ReminderInstances`), the specs and the traps.
 ---
 
 # Developing reminders
@@ -82,6 +82,21 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 - **The zone is a synced option that a client sets.** Nothing is raised before it is set.
 - **Milestone 1 adds no table, no migration and no `SYNC_VERSION` bump.** Everything that two
   versions must compute alike is fixed by specs instead (see "Contracts").
+- **Every answer goes through the primitives of `answers.ts`.** The internal routes answer as
+  `source: "user"`, ETAPI and the AI tools as `source: "program"`. Every lookup takes the
+  generation that the view shows. For a program, a card that a stored answer covers is
+  answered already, and programs give at most 10 answers a minute together, none while the
+  producer's budget is used up. A program names the generation by `raisedAt`, and needs both
+  notification flags; marks and the `DELETE` of a card stay refused through ETAPI.
+- **A new date is planned and checked whole before any write**, for a Dismiss with `start` and the
+  client's reschedule alike: no date of a calendar entry into a label of reminders, the dates read
+  back, and the note's reminders read again over the planned labels. The reminder's own start is
+  a plain Dismiss. Only the keys that the move replaces lose their states and marks.
+- **A new date moves the answered note alone.** A calendar entry whose dates another note can read
+  (a `template` or `inherit` relation names it, or it has a child and owns an inheritable label
+  under a name that a move writes) takes no new date.
+- **A 200 counts on every device**, also where the list keeps no entry; a later 404 for the ID says
+  nothing about that answer.
 
 ## Pick the reference
 
@@ -92,7 +107,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | The service: events, the timer, candidates, the commit, holds, limits, start and wake, the summary | [service](references/service.md) |
 | Sync: the merges, the records of synced removals, the wait, older versions | [sync](references/sync.md) |
 | A writer of attributes, an import, ETAPI, an LLM tool, the share | [guards](references/guards.md) |
-| Snooze, Dismiss, the reschedule, the routes, the client handler, the settings, the summary toast | [answers and client](references/answers-and-client.md) |
+| Snooze, Dismiss, a new date, the view of a card, the internal and ETAPI routes, the client handler, the settings, the summary toast | [answers and client](references/answers-and-client.md) |
 | Specs, the harness, benchmarks, red runs | [testing](references/testing.md) |
 | What else a change must touch | [checklists](references/checklists.md) |
 
@@ -163,14 +178,15 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
-| `.../reminders/answers.ts`, `summary.ts` | Snooze, Dismiss, the reschedule, the prompt info; `ReminderAnnouncements` |
+| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `ReminderAnnouncements` |
 | `packages/trilium-core/src/routes/api/reminders.ts` | The five routes and their codes |
 | `packages/trilium-core/src/becca/entities/battribute.ts` | `REMINDER_WRITE`, the backstop, records and marks from `save()` and `markAsDeleted()` |
 | `packages/trilium-core/src/services/sync_update.ts`, `sync.ts`, `routes/api/sync.ts` | The merges, the records of synced removals, `applyPullBatch()`, `applyPushBatch()`, the held list, the completion |
 | `packages/trilium-core/src/services/notifications/service.ts`, `channels/forwarder.ts` | `ProducerGate`, `releaseHeld()`, `whenOverBudget`; the `hold` outcome and the shares |
-| `packages/trilium-core/src/test/reminder_instances.ts`, `reminder_fixtures.ts` | The multi-instance harness; Becca entities with dates for unit specs |
+| `packages/trilium-core/src/test/reminder_instances.ts`, `reminder_fixtures.ts`, `reminder_cards.ts` | The multi-instance harness; Becca entities with dates for unit specs; notes and cards in the test database for the specs of the answers |
 | `apps/server/src/app.ts`, `apps/standalone/src/local-server-worker.ts` | `startReminders()` after `startNotifications()` |
 | `apps/server/src/etapi/attributes.ts`, `etapi/notes.ts`, `routes/api/sender.ts` | The ETAPI flag and the guards of the server-only writers |
+| `apps/server/src/etapi/notifications.ts` | The ETAPI answers: `getReminder()`, `snoozeReminder()`, `dismissReminder()`, `REMINDER_REFUSALS` |
 | `apps/server/src/assets/translations/en/server.json` | The group `reminders`: captions, card texts, notices |
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
 | `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`; `handleReminderAction()` with the prompts |
