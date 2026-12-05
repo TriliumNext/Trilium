@@ -17,6 +17,8 @@ export interface PaperScene {
     backgroundColor: string;
     /** The theme's `--note-list-view-content-background` around the pages, if it has one. */
     deskColor: string | undefined;
+    /** The theme's `--handwriting-page-edge-color`, which draws the edges of the pages opaque. */
+    edgeColor: string | undefined;
 }
 
 /**
@@ -105,8 +107,8 @@ export function drawPaper(
         ctx.beginPath();
         ctx.rect(x, y, width, height);
         ctx.clip();
-        ctx.fillStyle = scene.textColor;
-        ctx.globalAlpha = PAGE_EDGE_ALPHA;
+        ctx.fillStyle = scene.edgeColor ?? scene.textColor;
+        ctx.globalAlpha = scene.edgeColor ? 1 : PAGE_EDGE_ALPHA;
         ctx.fillRect(left - edge, top - edge, right - left + 2 * edge, bottom - top + 2 * edge);
         ctx.globalAlpha = 1;
         ctx.fillStyle = scene.backgroundColor;

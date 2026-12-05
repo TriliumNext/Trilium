@@ -301,6 +301,7 @@ export default class InkSurface {
     private inkColors = new Map<string, string>();
     /** The theme's `--note-list-view-content-background` around the pages, if it has one. */
     private deskColor: string | undefined;
+    private edgeColor: string | undefined;
 
     private mode: Mode = "idle";
     private activePointerId: number | undefined;
@@ -1951,6 +1952,8 @@ export default class InkSurface {
         if (isDark !== this.isDark) this.inkColors.clear();
         this.isDark = isDark;
         this.deskColor = style.getPropertyValue("--note-list-view-content-background").trim() || undefined;
+        this.edgeColor =
+            style.getPropertyValue("--handwriting-page-edge-color").trim() || undefined;
         this.tiles.setBackdrop(this.layout === "infinite"
             ? this.backgroundColor
             : this.deskColor ?? `color-mix(in srgb, ${this.autoColor} ${DESK_ALPHA * 100}%, ${this.backgroundColor})`);
@@ -2046,7 +2049,8 @@ export default class InkSurface {
             dpr: this.dpr,
             textColor: this.autoColor,
             backgroundColor: this.backgroundColor,
-            deskColor: this.deskColor
+            deskColor: this.deskColor,
+            edgeColor: this.edgeColor
         };
     }
 
