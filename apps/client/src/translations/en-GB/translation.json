@@ -173,7 +173,6 @@
     "also_delete_note": "Also delete the note"
   },
   "export": {
-    "export_note_title": "Export note",
     "close": "Close",
     "export_type_subtree": "This note and all of its descendants",
     "export_type_single": "Only this note without its descendants",

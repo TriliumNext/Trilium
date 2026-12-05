@@ -136,7 +136,6 @@
     "cancel": "रद्द करें"
   },
   "export": {
-    "export_note_title": "नोट एक्सपोर्ट करें",
     "close": "बंद करें",
     "export_type_subtree": "यह नोट और इसके सभी वंशज",
     "export_type_single": "केवल यह नोट, इसके वंशजों के बिना",
@@ -627,7 +626,6 @@
     "open_note_custom": "कस्टम खोलें",
     "open_note_on_server": "सर्वर पर खोलें",
     "import_files": "फ़ाइलें इम्पोर्ट करें",
-    "export_note": "नोट एक्सपोर्ट करें",
     "delete_note": "नोट डिलीट करें",
     "view_revisions": "नोट रिविज़न..।",
     "save_revision": "रिविज़न सेव करें",
@@ -636,9 +634,6 @@
     "convert_into_attachment_successful": "नोट '{{title}}' को अटैचमेंट में बदल दिया गया है।",
     "convert_into_attachment_prompt": "क्या आप वाकई नोट '{{title}}' को पेरेंट नोट के अटैचमेंट में बदलना चाहते हैं?",
     "print_pdf": "PDF एक्सपोर्ट करें..।",
-    "export_as_image": "इमेज की तरह एक्सपोर्ट करें",
-    "export_as_image_png": "PNG (रास्टर)",
-    "export_as_image_svg": "SVG (वेक्टर)",
     "note_map": "नोट मैप",
     "word_wrap": "वर्ड रैप",
     "word_wrap_auto": "ऑटो",
@@ -1506,7 +1501,6 @@
     "paste-into": "इसमें पेस्ट करें",
     "paste-after": "इसके बाद पेस्ट करें",
     "duplicate": "डुप्लीकेट (Duplicate)",
-    "export": "एक्सपोर्ट (Export)",
     "import-into-note": "नोट में इम्पोर्ट (Import) करें",
     "apply-bulk-actions": "एक साथ कई एक्शन्स लें",
     "converted-to-attachments_one": "{{count}} नोट्स को अटैचमेंट में बदल दिया गया है।",
@@ -1943,8 +1937,6 @@
   },
   "command_palette": {
     "tree-action-name": "ट्री: {{name}}",
-    "export_note_title": "नोट एक्सपोर्ट करें",
-    "export_note_description": "इस नोट को एक्सपोर्ट करें",
     "show_attachments_title": "अटैचमेंट्स दिखाएं",
     "show_attachments_description": "नोट के अटैचमेंट्स देखें",
     "search_notes_title": "नोट्स खोजें",
@@ -2549,8 +2541,6 @@
   },
   "spreadsheet": {
     "read-only": "यह नोट रीड-ओनली है।",
-    "export-xlsx": "Excel (.xlsx) में एक्सपोर्ट करें",
-    "export-csv": "CSV (.csv) में एक्सपोर्ट करें",
     "export-failed": "स्प्रेडशीट को Excel में एक्सपोर्ट करने में विफल।",
     "export-csv-failed": "स्प्रेडशीट को CSV में एक्सपोर्ट करने में विफल।"
   },

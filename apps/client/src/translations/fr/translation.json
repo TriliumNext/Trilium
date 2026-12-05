@@ -167,7 +167,6 @@
     "delete": "Supprimer"
   },
   "export": {
-    "export_note_title": "Exporter la note",
     "close": "Fermer",
     "export_type_subtree": "Cette note et tous ses descendants",
     "export_type_single": "Seulement cette note",
@@ -175,25 +174,12 @@
     "choose_export_type": "Choisissez d'abord le type d'export",
     "export_finished_successfully": "L'exportation s'est terminée avec succès.",
     "format_pdf": "PDF - pour l'impression ou le partage de documents.",
-    "what_to_export": "exporter quoi",
-    "format_html_description": "Garde tout le formatage",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Préserve la plupart du formatage",
     "format_opml_name": "OPML",
-    "format_opml_description": "format extérieur avec contenu HTML",
     "format_share_name": "HTML pour internet",
-    "format_share_description": "Site statique pouvant être publié avec le thème des notes partagées",
-    "recommended": "Recommandé",
-    "format": "Format",
     "format_html_name": "HTML",
-    "result_subtree_html": "Une archive ZIP dans laquelle les notes texte sont enregistrées en HTML. Le code, les images et les autres fichiers conservent leur format initial.",
-    "result_single_html": "Un fichier HTML unique. Les images et les documents joints sont intégrés.",
     "export_in_progress_with_total": "{{progressCount}} notes exportées sur {{totalCount}}",
-    "preparing_export": "Préparation de l'exportation…",
-    "result_subtree_markdown": "Une archive ZIP où les notes de texte sont enregistrées en Markdown. Le code, les images et les autres fichiers conservent leur format d'origine.",
-    "result_share": "Une archive ZIP contenant un site statique publiable qui utilise le thème des notes partagées.",
-    "result_single_markdown": "Un fichier Markdown (.md) unique.",
-    "result_opml": "Un unique fichier de plan OPML. Les titres et texte de la note sont inclus ; les images, fichiers de code et pièces jointes ne le sont pas."
+    "preparing_export": "Préparation de l'exportation…"
   },
   "help": {
     "noteNavigation": "Navigation dans les notes",
@@ -713,7 +699,6 @@
     "open_note_externally_title": "Le fichier sera ouvert dans une application externe et les modifications apportées seront surveillées. Vous pourrez ensuite téléverser la version modifiée dans Trilium.",
     "open_note_custom": "Ouvrir la note avec",
     "import_files": "Importer des fichiers",
-    "export_note": "Exporter la note",
     "delete_note": "Supprimer la note",
     "save_revision": "Enregistrer une révision",
     "convert_into_attachment_failed": "La conversion de la note '{{title}}' a échoué.",
@@ -723,9 +708,6 @@
     "open_note_on_server": "Ouvrir la note sur le serveur",
     "view_revisions": "Révisions...",
     "advanced": "Avancé",
-    "export_as_image": "Exporter en tant qu'image",
-    "export_as_image_png": "PNG",
-    "export_as_image_svg": "SVG (vectoriel)",
     "note_map": "Carte des notes",
     "word_wrap": "Retour à la ligne",
     "word_wrap_auto": "Auto",
@@ -1484,7 +1466,6 @@
     "paste-into": "Coller dans",
     "paste-after": "Coller après",
     "duplicate": "Dupliquer",
-    "export": "Exporter",
     "import-into-note": "Importer dans la note",
     "apply-bulk-actions": "Appliquer des Actions groupées",
     "converted-to-attachments_one": "{{count}} note a été convertie en pièce jointe.",
@@ -1979,8 +1960,6 @@
   },
   "command_palette": {
     "tree-action-name": "Arborescence : {{name}}",
-    "export_note_title": "Exporter la note",
-    "export_note_description": "Exporter la note actuelle",
     "show_attachments_title": "Afficher les pièces jointes",
     "show_attachments_description": "Afficher les pièces jointes des notes",
     "search_notes_title": "Rechercher des notes",
@@ -2617,8 +2596,6 @@
   },
   "spreadsheet": {
     "read-only": "Cette note est en lecture seule.",
-    "export-xlsx": "Exporter vers Excel (.xlsx)",
-    "export-csv": "Exporter vers CSV (.csv)",
     "export-failed": "Échec de l'exportation de la feuille de calcul vers Excel.",
     "export-csv-failed": "Échec de l'exportation de la feuille de calcul vers CSV."
   },

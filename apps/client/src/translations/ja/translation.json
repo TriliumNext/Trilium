@@ -384,7 +384,6 @@
     "delete_note_deletes_clones": "このノートは、表示されている {{places}} か所すべてから削除されます。この操作は最近の変更から元に戻すことができます。"
   },
   "export": {
-    "export_note_title": "ノートをエクスポート",
     "close": "閉じる",
     "export_type_subtree": "このノートとすべての子孫ノート",
     "export_type_single": "このノートのみ",
@@ -392,28 +391,13 @@
     "choose_export_type": "最初にエクスポートタイプを選択してください",
     "export_finished_successfully": "エクスポートが正常に完了しました。",
     "format_pdf": "PDF - 印刷または共有目的に。",
-    "what_to_export": "エクスポート対象",
-    "format": "フォーマット",
     "format_html_name": "HTML",
-    "format_html_description": "すべての書式を保持",
     "format_markdown_name": "マークダウン",
-    "format_markdown_description": "ほとんどの書式を保持",
     "format_opml_name": "OPML",
-    "format_opml_description": "HTML コンテンツを含むアウトライン形式",
     "format_share_name": "Web 用 HTML",
-    "format_share_description": "共有ノートテーマを使用した公開可能な静的サイト",
-    "recommended": "推奨",
-    "result_subtree_html": "テキストノートを HTML 形式で保存した ZIP アーカイブ。コード、画像、その他のファイルは元の形式が保持されます。",
-    "result_subtree_markdown": "テキストノートをマークダウン形式で保存した ZIP アーカイブ。コード、画像、その他のファイルは元の形式が保持されます。",
-    "result_share": "共有ノートテーマを使用した、公開可能な静的 web サイトを含む ZIP アーカイブ。",
-    "result_opml": "単一の OPML アウトラインファイル。ノートのタイトルとテキストは含まれますが、画像、コードファイル、添付ファイルは含まれません。",
-    "result_single_html": "単一の HTML ファイル。画像や添付ファイルが埋め込まれます。",
-    "result_single_markdown": "単一のマークダウン (.md) ファイル。",
     "preparing_export": "エクスポートを準備中…",
     "export_in_progress_with_total": "{{totalCount}} 件中 {{progressCount}} 件のノートをエクスポートしました",
-    "format_docx_name": "Word ドキュメント",
-    "format_docx_description": "Word、Google ドキュメント、LibreOffice で開くことができます",
-    "result_single_docx": "色、表、リスト、画像が保持される Word ドキュメント（.docx）です。図や埋め込みノートは含まれません。"
+    "format_docx_name": "Word ドキュメント"
   },
   "help": {
     "title": "チートシート",
@@ -590,7 +574,6 @@
     "paste-into": "貼り付け",
     "paste-after": "後ろに貼り付け",
     "duplicate": "複製",
-    "export": "エクスポート...",
     "import-into-note": "ノートにインポート...",
     "apply-bulk-actions": "一括操作の適用...",
     "converted-to-attachments_other": "{{count}} 件のノートが添付ファイルに変換されました。",
@@ -633,7 +616,6 @@
     "open_note_externally_title": "ファイルを外部アプリケーションで開き、変更を監視します。その後、変更されたバージョンをTriliumにアップロードできるようになります。",
     "open_note_custom": "プログラムから開く...",
     "import_files": "ファイルをインポート...",
-    "export_note": "ノートをエクスポート...",
     "delete_note": "ノートを削除...",
     "print_pdf": "PDFとしてエクスポート...",
     "convert_into_attachment": "添付ファイルに変換...",
@@ -646,9 +628,6 @@
     "view_revisions": "ノートの変更履歴...",
     "note_map": "ノートマップ",
     "advanced": "高度",
-    "export_as_image": "画像としてエクスポート",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vector)",
     "view_ocr_text": "OCR テキストを表示",
     "word_wrap": "行の折り返し",
     "word_wrap_auto": "自動",
@@ -677,10 +656,8 @@
     "convert_to_handwriting_skipped_other": "手書きノートでは保持できない要素が {{count}} 個あったため、これらは除外されました。変換前に保存された変更履歴には、キャンバスの元の状態が保持されています。"
   },
   "command_palette": {
-    "export_note_title": "ノートをエクスポート",
     "search_subtree_title": "サブツリー内を検索",
     "tree-action-name": "ツリー: {{name}}",
-    "export_note_description": "現在のノートをエクスポート",
     "search_notes_title": "ノートを検索",
     "search_notes_description": "高度な検索を開く",
     "search_subtree_description": "現在のサブツリー内を検索",
@@ -3777,8 +3754,6 @@
   },
   "spreadsheet": {
     "read-only": "このノートは読み取り専用です。",
-    "export-xlsx": "Excel にエクスポート (.xlsx)",
-    "export-csv": "CSV にエクスポート (.csv)",
     "export-failed": "スプレッドシートを Excel にエクスポートできませんでした。",
     "export-csv-failed": "スプレッドシートを CSV にエクスポートできませんでした。"
   },
