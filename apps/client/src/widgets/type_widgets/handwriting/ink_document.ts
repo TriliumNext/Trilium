@@ -1086,12 +1086,14 @@ export function outlineStrokePoints(
 
 /**
  * Returns the outline of a stroke of one or two raw points, which perfect-freehand widens into a
- * short line of its own; `StrokeBuilder` covers every longer stroke.
+ * short line of its own; `StrokeBuilder` covers every longer stroke. perfect-freehand adds a
+ * point 1 unit away along each axis to a single point and leaves the last 3 units off the sides,
+ * lengths that do not scale with the size, so the outline is computed at `OUTLINE_SCALE` as well.
  */
 export function getShortStrokeOutline(stroke: OutlinedStroke): number[][] {
     const input: number[][] = [];
     for (let i = 0; i + 2 < stroke.points.length; i += 3) {
-        input.push([ stroke.points[i], stroke.points[i + 1], stroke.points[i + 2] ]);
+        input.push([ stroke.points[i] * OUTLINE_SCALE, stroke.points[i + 1] * OUTLINE_SCALE, stroke.points[i + 2] ]);
     }
     if (input.length === 2) {
         // perfect-freehand fills in the points between two points without their pressure, which
@@ -1105,10 +1107,11 @@ export function getShortStrokeOutline(stroke: OutlinedStroke): number[][] {
     }
     return getStroke(input, {
         ...outlineOptions(stroke),
+        size: stroke.size * OUTLINE_SCALE,
         streamline: STREAMLINE,
         simulatePressure: stroke.tool !== "highlighter" && stroke.simulatePressure,
         last: true
-    });
+    }).map(([ x, y ]) => [ x / OUTLINE_SCALE, y / OUTLINE_SCALE ]);
 }
 
 function outlineOptions(stroke: Pick<Stroke, "tool" | "size" | "sensitivity">) {

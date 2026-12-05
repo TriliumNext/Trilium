@@ -490,6 +490,24 @@ describe("ink document", () => {
         expect(widest).toBeLessThanOrEqual(12 * 0.2 + 0.01);
     });
 
+    it("outlines a tap of a fine pen as a round dot on its samples", () => {
+        const tap = (points: number[]) => getStrokeOutline(createStroke({
+            tool: "pen", color: AUTO_COLOR, size: 1.5, simulatePressure: false, order: 0, sensitivity: 30, points
+        }));
+        const reach = (outline: number[][], x: number, y: number) =>
+            Math.max(...outline.map(([ px, py ]) => Math.hypot(px - x, py - y)));
+
+        // One sample: a dot around it, no wider than the pen, as round on every side.
+        const dot = tap([ 100, 100, 0.08 ]);
+        const distances = dot.map(([ x, y ]) => Math.hypot(x - 100, y - 100));
+        expect(Math.max(...distances)).toBeLessThanOrEqual(1.5 / 2);
+        expect(Math.max(...distances) - Math.min(...distances)).toBeLessThan(0.05);
+
+        // Two samples 0.6 apart: a short dash that reaches no farther than the pen's radius past either.
+        const dash = tap([ 100, 100, 0.3, 100.6, 100, 0.4 ]);
+        expect(reach(dash, 100.3, 100)).toBeLessThanOrEqual(0.3 + 1.5 / 2);
+    });
+
     it("writes the outline of a stroke as an SVG path, one closed subpath per piece", () => {
         const stroke = makeStroke(wavyPoints(40));
         const outline = getStrokeOutline(stroke);
