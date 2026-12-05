@@ -148,6 +148,60 @@ describe("buildTreeContextMenuItems", () => {
         child.isProtected = true;
         expect(await protection()).toStrictEqual([ "unprotectSubtree", both ]);
     });
+
+    it("keeps protectSubtree and unprotectSubtree enabled when multiple notes are selected", async () => {
+        vi.spyOn(noteTypesService, "loadNoteTypeData")
+            .mockResolvedValue({ builtInTemplateNotes: [], userTemplateNotes: [], newTemplates: new Set() });
+        const parent = buildNote({ id: "parent", title: "Parent", children: [
+            { id: "first", title: "First" },
+            { id: "second", title: "Second" }
+        ] });
+        const first = froca.notes[parent.children[0] ?? ""];
+        const second = froca.notes[parent.children[1] ?? ""];
+        const [ branch ] = first?.getParentBranches() ?? [];
+        if (!first || !second || !branch) throw new Error("expected notes and branch");
+
+        const items = await buildTreeContextMenuItems({
+            note: first,
+            branch,
+            notePath: "parent/first",
+            component: {} as Component,
+            selectedOrActiveNoteIds: [ first.noteId, second.noteId ],
+            selectedNotes: [ first, second ]
+        });
+        const row = items.find((item) => "command" in item && (item.command === "protectSubtree" || item.command === "unprotectSubtree"));
+        if (!row || "kind" in row) throw new Error("expected protect/unprotect row");
+
+        expect(row.command).toBe("protectSubtree");
+        expect(row.enabled).toBe(true);
+        expect(row.items?.every((sub) => !("kind" in sub) && sub.enabled)).toBe(true);
+
+        first.isProtected = true;
+        const mixedItems = await buildTreeContextMenuItems({
+            note: first,
+            branch,
+            notePath: "parent/first",
+            component: {} as Component,
+            selectedOrActiveNoteIds: [ first.noteId, second.noteId ],
+            selectedNotes: [ first, second ]
+        });
+        const mixedRow = mixedItems.find((item) => "command" in item && (item.command === "protectSubtree" || item.command === "unprotectSubtree"));
+        if (!mixedRow || "kind" in mixedRow) throw new Error("expected protect/unprotect row");
+        expect(mixedRow.command).toBe("protectSubtree");
+
+        second.isProtected = true;
+        const allProtectedItems = await buildTreeContextMenuItems({
+            note: first,
+            branch,
+            notePath: "parent/first",
+            component: {} as Component,
+            selectedOrActiveNoteIds: [ first.noteId, second.noteId ],
+            selectedNotes: [ first, second ]
+        });
+        const allProtectedRow = allProtectedItems.find((item) => "command" in item && (item.command === "protectSubtree" || item.command === "unprotectSubtree"));
+        if (!allProtectedRow || "kind" in allProtectedRow) throw new Error("expected protect/unprotect row");
+        expect(allProtectedRow.command).toBe("unprotectSubtree");
+    });
 });
 
 describe("buildTreeContextMenuItems on system notes", () => {
@@ -352,9 +406,10 @@ describe("buildTreeContextMenuItems by note state", () => {
             selectedNotes: [ child, archived ]
         });
 
-        for (const command of [ "openInTab", "protectSubtree", "insertChildNote", "sortChildNotes", "recentChangesInSubtree" ] as const) {
+        for (const command of [ "openInTab", "insertChildNote", "sortChildNotes", "recentChangesInSubtree" ] as const) {
             expect(rowWith(items, byCommand(command)).enabled, command).toBe(false);
         }
+        expect(rowWith(items, byCommand("protectSubtree")).enabled).toBe(true);
         expect(rowWith(items, byIcon("bx bx-archive")).enabled).toBe(false);
         expect(rowWith(items, byIcon("bx bx-collapse-alt")).enabled).toBe(false);
         expect(rowWith(items, byCommand("convertNoteToAttachment")).enabled).toBe(true);

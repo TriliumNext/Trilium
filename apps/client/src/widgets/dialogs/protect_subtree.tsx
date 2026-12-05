@@ -14,7 +14,7 @@ import Icon from "../react/Icon";
 import Modal from "../react/Modal";
 
 interface Request {
-    noteId: string;
+    noteIds: string[];
     protect: boolean;
     needsPassword: boolean;
     /** Unset when the note's title is encrypted and no protected session can read it. */
@@ -35,10 +35,12 @@ export default function ProtectSubtreeDialog() {
     const cancelRef = useRef<HTMLButtonElement>(null);
     const submitRef = useRef<HTMLButtonElement>(null);
 
-    useTriliumEvent("showProtectSubtreeDialog", ({ noteId, protect }) => {
-        const note = froca.getNoteFromCache(noteId);
+    useTriliumEvent("showProtectSubtreeDialog", ({ noteId, noteIds, protect }) => {
+        const targetIds = noteIds?.length ? noteIds : (noteId ? [ noteId ] : []);
+        if (targetIds.length === 0) return;
+        const note = froca.getNoteFromCache(targetIds[0]);
         setRequest({
-            noteId,
+            noteIds: targetIds,
             protect,
             needsPassword: !protectedSessionHolder.isProtectedSessionAvailable(),
             title: note?.isContentAvailable() ? note.title : undefined,
@@ -60,7 +62,9 @@ export default function ProtectSubtreeDialog() {
             }
 
             setShown(false);
-            await protectedSession.protectNote(request.noteId, request.protect, true);
+            for (const id of request.noteIds) {
+                await protectedSession.protectNote(id, request.protect, true);
+            }
         } finally {
             setBusy(false);
         }
@@ -107,7 +111,10 @@ export default function ProtectSubtreeDialog() {
                     <CardSection className="tn-card-option protect-subtree-target">
                         <Icon icon={request.icon} className="protect-subtree-icon" />
                         <div className="tn-card-option-label">
-                            <span className="tn-card-option-title">{request.title ?? t("protect_subtree.untitled")}</span>
+                            <span className="tn-card-option-title">
+                                {request.title ?? t("protect_subtree.untitled")}
+                                {request.noteIds.length > 1 ? ` (+${request.noteIds.length - 1})` : ""}
+                            </span>
                             <small className="tn-card-option-description">{t("protect_subtree.subtree")}</small>
                         </div>
                     </CardSection>

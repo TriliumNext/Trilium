@@ -38,9 +38,12 @@ describe("ProtectSubtreeDialog", () => {
         );
     });
 
-    async function open(noteId: string, protect: boolean) {
+    async function open(noteIdOrIds: string | string[], protect: boolean) {
         await act(async () => {
-            void host.handleEventInChildren("showProtectSubtreeDialog", { noteId, protect });
+            const payload = Array.isArray(noteIdOrIds)
+                ? { noteIds: noteIdOrIds, protect }
+                : { noteId: noteIdOrIds, protect };
+            void host.handleEventInChildren("showProtectSubtreeDialog", payload);
         });
     }
 
@@ -133,5 +136,17 @@ describe("ProtectSubtreeDialog", () => {
         await submit();
 
         expect(protectNote).toHaveBeenCalledWith("drafts", true, true);
+    });
+
+    it("protects and unprotects all selected noteIds when multiple notes are passed", async () => {
+        sessionAvailable = true;
+        await open([ "journal", "drafts" ], false);
+
+        expect(target()).toBe("Journal (+1)");
+        await submit();
+
+        expect(protectNote).toHaveBeenCalledTimes(2);
+        expect(protectNote).toHaveBeenNthCalledWith(1, "journal", false, true);
+        expect(protectNote).toHaveBeenNthCalledWith(2, "drafts", false, true);
     });
 });
