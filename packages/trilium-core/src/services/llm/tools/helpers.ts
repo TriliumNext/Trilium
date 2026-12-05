@@ -3,7 +3,7 @@
  */
 
 import {
-    NOTIFICATION_CHANNEL_LABEL, NOTIFICATION_CHANNEL_WIDGET_RELATION
+    isReminderServiceLabel, NOTIFICATION_CHANNEL_LABEL, NOTIFICATION_CHANNEL_WIDGET_RELATION
 } from "@triliumnext/commons";
 
 import type BAttachment from "../../../becca/entities/battachment.js";
@@ -83,8 +83,14 @@ export function getLlmParentNotes(note: BNote) {
     return note.getParentNotes().filter((parent) => !isExcludedFromLlm(parent));
 }
 
-/** Whether the LLM can see an attribute: its owner and, for a relation, its target are not excluded. */
+/**
+ * Whether the LLM can see an attribute: its owner and, for a relation, its target are not excluded,
+ * and it is no label of the reminder service, which Trilium keeps for itself.
+ */
 export function isAttributeVisibleToLlm(attribute: BAttribute) {
+    if (isReminderServiceLabel(attribute.name)) {
+        return false;
+    }
     const owner = becca.getNote(attribute.noteId);
     if (!owner || isExcludedFromLlm(owner)) {
         return false;

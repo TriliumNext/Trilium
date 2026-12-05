@@ -913,7 +913,17 @@
     "calendar_hide_routine_events": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. Applies whatever its value.",
     "notification_channel": "Makes this JavaScript note a notification channel, which forwards important notifications outside Trilium. The script runs only after you enable it in the <i>Channels</i> card of the <i>Notifications</i> options.",
     "secret": "Names a secret that this backend script uses through <code>api.secrets</code>. You set its value in the <i>Secrets of scripts</i> card of the <i>Advanced</i> options.",
-    "config_widget": "A frontend note whose component shows the settings of this notification channel. The dialog that enables the channel runs it only when you ask, after you review the channel."
+    "config_widget": "A frontend note whose component shows the settings of this notification channel. The dialog that enables the channel runs it only when you ask, after you review the channel.",
+    "reminder": "Notifies you at a date. Left empty, it uses the note's <code>#startDate</code> and <code>#startTime</code>, and made inheritable on a calendar, it does so for every entry. <code>off</code> turns off a reminder that the note inherits. Any other value is a reminder of its own, such as <code>2026-12-16 09:00 | Call the dentist</code>.",
+    "reminder_notify_in_advance": "How early the reminder comes, such as <code>1d</code> for a day before, or <code>1h30m</code>. Each label of this name adds a reminder.",
+    "reminder_snooze": "The delay that Snooze offers first, such as <code>10m</code>. Without it, Snooze offers the delay set in the Notifications options.",
+    "reminder_ask_for_reschedule": "Asks for a new date when you dismiss the reminder. It does nothing for a reminder that repeats, and <code>false</code> turns off one that the note inherits.",
+    "reminder_track_ongoing_progress": "Meant for showing how far an event has run. It has no effect yet.",
+    "reminder_description": "The text of the reminder. Without it, the reminder shows the date of the event.",
+    "notification_group": "Shows a group before the note's title in its reminders, as in <i>Birthday: John Smith</i>.",
+    "reminder_state": "Records whether you snoozed or dismissed a reminder of the note. Kept by Trilium.",
+    "reminder_activated": "Records when something that kept the note's reminders off was removed, so that dates already past don't notify you. Kept by Trilium.",
+    "reminder_mark": "Remembers that you saw a reminder of the note before it changed, so it doesn't notify you again if it comes back. Kept by Trilium."
   },
   "attribute_editor": {
     "help_text_body1": "To add label, just type e.g. <code>#rock</code> or if you want to add also value then e.g. <code>#year = 2020</code>",
@@ -5696,7 +5706,9 @@
     "dismiss": "Dismiss",
     "action-generic": "Action {{number}}",
     "handler-failed": "The action of the notification failed. The browser console has the details.",
-    "category-tooltip": "Notification category"
+    "category-tooltip": "Notification category",
+    "reminder-summary_one": "{{count}} reminder is waiting",
+    "reminder-summary_other": "{{count}} reminders are waiting"
   },
   "notification_settings": {
     "alerts_title": "Alerts",
@@ -5719,7 +5731,19 @@
       "security": "Security",
       "softwareUpdate": "Software updates"
     },
-    "test_sound": "Test notification alert sound"
+    "test_sound": "Test notification alert sound",
+    "reminders_title": "Reminders",
+    "reminder_time_zone": "Time zone",
+    "reminder_time_zone_description": "Reminders follow this time zone on every device.",
+    "reminder_time_zone_not_set": "Not set",
+    "reminder_time_zone_missing": "No reminder is shown until a time zone is set.",
+    "reminder_time_zone_unknown": "This time zone is unknown, so no reminder is shown. Choose another one.",
+    "reminder_all_day_time": "All-day reminders",
+    "reminder_all_day_time_description": "The time at which a reminder without a time is shown.",
+    "reminder_all_day_time_invalid": "Enter a time.",
+    "reminder_default_snooze": "Default snooze",
+    "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
+    "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d."
   },
   "notification_channels": {
     "title": "Channels",
@@ -6159,5 +6183,18 @@
   "unsupported_note": {
     "missing-plugin": "This note was created with a plugin, and none of the installed plugins can display it.\nIts MIME type is \"{{mime}}\".",
     "unknown-type": "This version of Trilium cannot display notes of type \"{{type}}\"."
+  },
+  "reminders": {
+    "snooze_title": "Snooze reminder",
+    "snooze_message": "Snooze for how long? For example 10m, 1h 30m or 1d.",
+    "reschedule_title": "Reschedule reminder",
+    "reschedule_entry_message": "Move this calendar entry and the reminders that use its date to:",
+    "reschedule_message": "Move this reminder to:",
+    "start_invalid": "Enter a date such as 2030-01-31 or 2030-01-31 09:00.",
+    "date_passed": "This date has passed. Enter a later one.",
+    "changed_elsewhere": "This reminder was changed on another device, so its date was not changed.",
+    "read_only": "The database is read-only, so the reminder cannot be answered.",
+    "not_ready": "Trilium is not ready yet. Try again in a moment.",
+    "answer_failed": "The reminder could not be answered."
   }
 }

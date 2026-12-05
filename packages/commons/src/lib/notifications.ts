@@ -248,6 +248,13 @@ export interface FrontendNotificationApi extends NotificationApi {
 
 /** The prefix of the IDs, handlers, tags and producers that only built-in producers use. */
 export const BUILT_IN_NOTIFICATION_PREFIX = "trilium:";
+/** The built-in producer of the cards of reminders. Their IDs and tags start with it and `:`. */
+export const REMINDER_PRODUCER_NAME = "trilium:reminders";
+/** The handler of the actions of a card of a reminder. */
+export const REMINDER_HANDLER = "trilium:reminders";
+/** The actions of a card of a reminder. */
+export const REMINDER_ACTIONS = [ "snooze", "dismiss" ] as const;
+export type ReminderActionId = typeof REMINDER_ACTIONS[number];
 /** The producer of an ETAPI request without a token, and the prefix of a token's producer. */
 export const ETAPI_NOTIFICATION_PRODUCER = "etapi";
 /** The request header that names the note of the frontend script that sends the request. */

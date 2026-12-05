@@ -22,7 +22,7 @@ card shows _Via ETAPI: <name>_ from `etapiTokenName`, the current name of the to
 | Raises and updates in a day | not counted | 500, then `daily-budget` | 500 per session | 500 per token |
 | Stored notifications at which a new raise is `full` | 1,000 | 800 | 800 | 800 |
 | Runs a client handler named `trilium:…` | yes | no | no | no |
-| Share of a channel's 30 sends an hour | first, up to 30 | 10 each, 20 together | 10 each, within the 20 | 10 each, within the 20 |
+| Share of a channel's 30 sends an hour | first, up to 30; `trilium:reminders` within the 20 | 10 each, 20 together | 10 each, within the 20 | 10 each, within the 20 |
 
 The budgets live in the memory of the service, so a restart resets them. The panel lists the
 producers that reached their daily budget (`counts.dailyBudgetReached`). A client's budget is its
@@ -77,6 +77,7 @@ export function raiseReminder(note: BNote, dueMs: number) {
   | `late` | `null` | a later generation of the `id` is stored |
   | `categoryOff` | `null` | the user turned the category off; nothing is stored |
   | `queued` | `null` | over the budget of 30 a minute; a timer raises it later |
+  | `overBudget` | `null` | the same, for a call that passed `whenOverBudget: "refuse"`: nothing is stored or queued |
 
   A queued raise is written once the budget allows, in its order. Its outcome reaches nobody, and
   a refusal at that time is only logged as `Notification task queued-raise failed: <code>.`

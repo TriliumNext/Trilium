@@ -61,6 +61,8 @@ type TaskDataDefinitions = {
         replaceUnderscoresWithSpaces?: boolean;
         shrinkImages?: boolean;
         safeImport?: boolean;
+        /** `false` saves the labels that define a reminder disabled, as Safe import does. */
+        canSetReminders?: boolean;
     } | null,
     importAttachments: null,
     compressImages: null
@@ -262,6 +264,14 @@ export type WebSocketMessage = AllTaskDefinitions | {
 } | {
     /** A generation or an erasure dated ahead came within the hour, so the view changed. */
     type: "notifications-due";
+} | {
+    /**
+     * Reminders that wait and that this backend announced neither by an alert nor by an earlier
+     * summary. `id` names this summary, so that one tab of a browser profile plays its sound.
+     */
+    type: "reminder-summary";
+    id: string;
+    count: number;
 } | {
     /**
      * The transient notifications that changed or ended since the last such message. `seq` counts

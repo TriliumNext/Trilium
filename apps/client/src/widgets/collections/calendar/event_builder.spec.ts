@@ -1,14 +1,23 @@
 import rrulePlugin from "@fullcalendar/rrule";
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
+import {
+    EVENT_DATE_FIXTURES,
+    EVENT_TREE_FIXTURES,
+    type EventTreeFixture
+} from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import { Calendar, EventInput } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
 import themePlugin from "fullcalendar/themes/forma";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import FAttribute from "../../../entities/fattribute.js";
+import FBranch from "../../../entities/fbranch.js";
+import FNote from "../../../entities/fnote.js";
+import froca from "../../../services/froca.js";
 import { buildNote, buildNotes } from "../../../test/easy-froca.js";
 import { buildEvent, buildEvents, buildOccurrenceTitle, routineEventDisplay } from "./event_builder.js";
 import { LOCALE_MAPPINGS } from "./index.js";
-import { serializeRecurrence } from "./recurrence.js";
+import { serializeRecurrence } from "./recurrence_model.js";
 import { isValidDuration, parseDurationSeconds } from "./utils.js";
 
 describe("Building events", () => {
@@ -142,6 +151,37 @@ describe("Building events", () => {
             start: "2025-05-05T13:30:00",
             end: "2025-05-05"
         });
+    });
+
+    it("draws each date fixture at the start and the end that the shared rules give", async () => {
+        for (const fixture of EVENT_DATE_FIXTURES) {
+            const labels = Object.fromEntries(
+                Object.entries(fixture.labels).map(([ name, value ]) => [ `#${name}`, value ]));
+            const note = buildNote({ title: fixture.name, ...labels });
+            const [ event ] = await buildEvents([ note.noteId ]);
+            expect({ start: event?.start, end: event?.end ?? null }, fixture.name).toEqual({
+                start: withSeconds(fixture.start),
+                end: fixture.end === null ? null : withSeconds(fixture.end)
+            });
+        }
+    });
+
+    it("draws each tree fixture at one start, whatever order Froca loaded it in", async () => {
+        for (const [ index, fixture ] of EVENT_TREE_FIXTURES.entries()) {
+            for (const isReversed of [ false, true ]) {
+                const prefix = `tree${index}${isReversed ? "r" : "f"}`;
+                buildTree(fixture, prefix, isReversed);
+                const noteIds = Object.keys(fixture.startDates);
+                const events = await buildEvents(noteIds.map((noteId) => `${prefix}${noteId}`));
+                expect(events.map((event) => event.start), `${fixture.name}, ${prefix}`)
+                    .toEqual(noteIds.map((noteId) => fixture.startDates[noteId]));
+            }
+        }
+    });
+
+    it("draws nothing for a start date that is no date", async () => {
+        const noteIds = buildNotes([ { title: "Someday", "#startDate": "soon" } ]);
+        expect(await buildEvents(noteIds)).toEqual([]);
     });
 });
 
@@ -729,6 +769,46 @@ function untilRule(date: string) {
             ends: { type: "until", date }
         }
     }) ?? "";
+}
+
+/** A local time of `normalizeEventDates()` with seconds, as `buildEvent()` passes it on. */
+function withSeconds(localTime: string) {
+    return localTime.includes("T") ? `${localTime}:00` : localTime;
+}
+
+/**
+ * Builds the notes of a tree fixture in Froca with a prefix on every ID, which keeps their order.
+ * Attributes and parents arrive in the order of the fixture, or reversed.
+ */
+function buildTree(fixture: EventTreeFixture, prefix: string, isReversed: boolean) {
+    const ordered = <T>(items: T[]) => (isReversed ? items.slice().reverse() : items);
+    const id = (value: string) => `${prefix}${value}`;
+    for (const entry of fixture.notes) {
+        froca.notes[id(entry.noteId)] = new FNote(froca, {
+            noteId: id(entry.noteId), title: entry.noteId, type: "text", mime: "text/html",
+            isProtected: false, blobId: ""
+        });
+    }
+
+    for (const entry of fixture.notes) {
+        const note = froca.notes[id(entry.noteId)];
+        for (const attribute of ordered(entry.attributes)) {
+            const value = attribute.type === "relation" ? id(attribute.value) : attribute.value;
+            froca.attributes[id(attribute.attributeId)] = new FAttribute(froca, {
+                ...attribute, attributeId: id(attribute.attributeId), noteId: note.noteId, value
+            });
+            note.attributes.push(id(attribute.attributeId));
+        }
+        for (const parent of ordered(entry.parents)) {
+            const branchId = id(parent.branchId);
+            froca.branches[branchId] = new FBranch(froca, {
+                branchId, noteId: note.noteId, parentNoteId: id(parent.noteId), notePosition: 0,
+                fromSearchNote: false
+            });
+            note.addParent(id(parent.noteId), branchId, false);
+            froca.notes[id(parent.noteId)].addChild(note.noteId, branchId, false);
+        }
+    }
 }
 
 function formatLocal(date: Date | null) {

@@ -3,10 +3,13 @@ import express, { type Application } from "express";
 import supertest from "supertest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { getStateAttributeId } from "@triliumnext/core/src/services/reminders/identity.js";
+import { parseReminderState, writeState } from "@triliumnext/core/src/services/reminders/state.js";
+
 import config from "../../src/services/config.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
 import sql from "../../src/services/sql.js";
-import { login } from "./utils.js";
+import { createNote, login } from "./utils.js";
 
 type EtapiUtils = typeof import("../../src/etapi/etapi_utils.js").default;
 
@@ -17,16 +20,17 @@ let token: string;
 /** The flags of `getPermissions()`, which a spec takes away with a spy. */
 const BOTH_FLAGS = [ "notifications:read", "notifications:write" ] as const;
 
+beforeAll(async () => {
+    // The setting is read when the ETAPI module loads.
+    config.General.noAuthentication = false;
+    const eu = (await import("../../src/etapi/etapi_utils.js")).default;
+    const buildApp = (await import("../../src/app.js")).default;
+    app = await buildApp();
+    token = await login(app);
+    specApp = buildSpecApp(eu);
+});
+
 describe("etapi/permissions", () => {
-    beforeAll(async () => {
-        // The setting is read when the ETAPI module loads.
-        config.General.noAuthentication = false;
-        const eu = (await import("../../src/etapi/etapi_utils.js")).default;
-        const buildApp = (await import("../../src/app.js")).default;
-        app = await buildApp();
-        token = await login(app);
-        specApp = buildSpecApp(eu);
-    });
 
     afterEach(() => {
         vi.restoreAllMocks();
@@ -136,6 +140,74 @@ describe("etapi/permissions", () => {
             expect(failed.body).not.toHaveProperty("isRead");
             expect(logError).toHaveBeenCalledOnce();
         });
+});
+
+describe("etapi/the labels of reminders", () => {
+    const STATE = "k3Jd82LmQp0x 2026-12-16 dismissed 2026-12-16T07:00:00.000Z "
+        + "2026-12-16T07:20:04.512Z";
+
+    afterEach(() => vi.restoreAllMocks());
+
+    const post = (body: object) => supertest(app).post("/etapi/attributes")
+        .auth("etapi", token, { type: "basic" }).send(body);
+    const patch = (attributeId: string, body: object) => supertest(app)
+        .patch(`/etapi/attributes/${attributeId}`).auth("etapi", token, { type: "basic" })
+        .send(body);
+    const remove = (attributeId: string) => supertest(app)
+        .delete(`/etapi/attributes/${attributeId}`).auth("etapi", token, { type: "basic" });
+    const valueOf = (attributeId: string) => sql.getRow(
+        "SELECT value, isDeleted FROM attributes WHERE attributeId = ?", [ attributeId ]);
+
+    it("need notifications:write to be created, changed or deleted, unlike other labels",
+        async () => {
+        const noteId = await createNote(app, token);
+        const getPermissions = vi.spyOn(etapiTokenService, "getPermissions")
+            .mockReturnValue(new Set([ "notifications:read" ]));
+
+        for (const name of [ "reminder", "child:notificationGroup", "reminder:snooze" ]) {
+            const refused = await post({ noteId, type: "label", name, value: "1d" }).expect(403);
+            expect(refused.body).toMatchObject({ code: "PERMISSION_DENIED" });
+        }
+        await post({ noteId, type: "label", name: "plain", value: "x" }).expect(201);
+        await post({ noteId, type: "relation", name: "reminder", value: noteId }).expect(201);
+
+        getPermissions.mockReturnValue(new Set(BOTH_FLAGS));
+        const created = await post({ noteId, type: "label", name: "reminder", value: "2026-12-16" })
+            .expect(201);
+        const attributeId = created.body.attributeId as string;
+
+        getPermissions.mockReturnValue(new Set());
+        await patch(attributeId, { value: "off" }).expect(403);
+        await remove(attributeId).expect(403);
+        expect(valueOf(attributeId)).toEqual({ value: "2026-12-16", isDeleted: 0 });
+
+        getPermissions.mockReturnValue(new Set(BOTH_FLAGS));
+        await patch(attributeId, { value: "off" }).expect(200);
+        await remove(attributeId).expect(204);
+        expect(valueOf(attributeId)).toEqual({ value: "off", isDeleted: 1 });
+    });
+
+    it("refuse a label of the reminder service to every token", async () => {
+        const noteId = await createNote(app, token);
+        const state = parseReminderState(STATE);
+        if (!state) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        cls.init(() => writeState(noteId, state));
+        const stateId = getStateAttributeId(noteId, state.key);
+
+        const refusals = [
+            await post({ noteId, type: "label", name: "reminder:state", value: STATE }).expect(400),
+            await post({ noteId, type: "label", name: "child:reminder:mark", value: "x" })
+                .expect(400),
+            await patch(stateId, { value: "x" }).expect(400),
+            await remove(stateId).expect(400)
+        ];
+
+        expect(refusals.map((res) => res.body.code))
+            .toEqual(refusals.map(() => "ATTRIBUTE_RESERVED_NAME"));
+        expect(valueOf(stateId)).toEqual({ value: STATE, isDeleted: 0 });
+    });
 });
 
 /**

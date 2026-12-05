@@ -79,9 +79,12 @@ export function getNotificationMessage(
 
 /** The icon of a notification: its own, or the one of its category. */
 export function getNotificationIcon(notification: ShownNotification) {
-    return notification.icon
-        ?? CATEGORY_ICONS[getCategory(notification)]
-        ?? CATEGORY_ICONS.general;
+    return notification.icon ?? getCategoryIcon(getCategory(notification));
+}
+
+/** The icon of a category, or the general one for a category that this client does not know. */
+export function getCategoryIcon(category: NotificationCategory) {
+    return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.general;
 }
 
 /**

@@ -1,18 +1,20 @@
 /**
  * @module
  *
- * The alert of a notification. Every tab of this backend shows a toast. While sound alerts are on,
- * the one tab of this browser profile that claims the alert also rings the bell: it plays the sound
- * and shakes the bell icon. A silent device shows no toast and plays no sound, but still shakes the
- * bell. Loaded on the first alert, or with the notification panel.
+ * The alert of a notification, and the summary of the reminders that wait. Every tab of this
+ * backend shows a toast. While sound alerts are on, the one tab of this browser profile that claims
+ * the alert also rings the bell: it plays the sound and shakes the bell icon. A silent device shows
+ * no toast and plays no sound, but still shakes the bell. Loaded on the first alert or summary, or
+ * with the notification panel.
  */
 import { effect } from "@preact/signals";
 import type { TriliumNotification } from "@triliumnext/commons";
 
 import froca from "./froca.js";
+import { t } from "./i18n.js";
 import {
-    getActionCaption, getNotificationIcon, getNotificationText, getReferencedNoteId,
-    getShownActions, isClickable, markBidiControls, runNotificationAction
+    getActionCaption, getCategoryIcon, getNotificationIcon, getNotificationText,
+    getReferencedNoteId, getShownActions, isClickable, markBidiControls, runNotificationAction
 } from "./notification_display.js";
 import { defaultSoundUrl, getAlertSoundUrl } from "./notification_sound.js";
 import notificationStore from "./notifications.js";
@@ -32,6 +34,8 @@ const MEDIUM_TOAST_TIMEOUT_MS = 10_000;
 const TOAST_LIMIT = 3;
 /** The bell rings at most once in this time, for alerts that come together. */
 const RING_INTERVAL_MS = 2000;
+/** The toast of the reminder summary, which a later summary replaces. */
+const SUMMARY_TOAST_ID = "reminder-summary";
 
 export type TabState = "focused" | "visible" | "hidden";
 
@@ -51,13 +55,22 @@ export async function showAlert(notificationId: string) {
     if (!options.is("notificationsSilent")) {
         await showToast(notification);
     }
-    if (!options.is("notificationSoundEnabled")) {
-        return;
+    await ringIfClaimed(notificationId);
+}
+
+/**
+ * Shows the toast of the reminders that wait unannounced, and rings the bell in the tab that claims
+ * the summary by its `id`, as for an alert.
+ */
+export async function showSummary(id: string, count: number) {
+    if (!options.is("notificationsSilent")) {
+        toastService.showPersistent({
+            id: SUMMARY_TOAST_ID,
+            icon: getCategoryIcon("reminder"),
+            message: t("notifications.reminder-summary", { count })
+        });
     }
-    claims ??= new AlertClaims(openClaimChannel());
-    if (await claims.claim(notificationId)) {
-        await ringBell();
-    }
+    await ringIfClaimed(id);
 }
 
 /**
@@ -177,6 +190,17 @@ function renderToast(notification: TriliumNotification) {
         onDismiss: () => notificationStore.markSeen([ notification ]),
         onRemove: () => shownToasts.delete(notificationId)
     });
+}
+
+/** Rings the bell while sound alerts are on, in the one tab that claims `id`. */
+async function ringIfClaimed(id: string) {
+    if (!options.is("notificationSoundEnabled")) {
+        return;
+    }
+    claims ??= new AlertClaims(openClaimChannel());
+    if (await claims.claim(id)) {
+        await ringBell();
+    }
 }
 
 /** Plays the sound unless the device is silent, and shakes the bell as the sound starts. */

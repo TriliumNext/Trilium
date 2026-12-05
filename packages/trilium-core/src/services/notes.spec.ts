@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
+import BAttribute, { REMINDER_WRITE } from "../becca/entities/battribute.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import { ValidationError } from "../errors.js";
@@ -14,6 +15,8 @@ import { getNotificationService } from "./notifications/index.js";
 import { NotificationError } from "./notifications/model.js";
 import optionService from "./options.js";
 import protectedSessionService from "./protected_session.js";
+import { getStateAttributeId } from "./reminders/identity.js";
+import { parseReminderState, writeState } from "./reminders/state.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
 import { initRequest } from "./request.js";
 import { getSql } from "./sql/index.js";
@@ -1487,5 +1490,62 @@ describe("notes service edge cases (real DB)", () => {
 
             expect(() => getContext().init(() => noteService.duplicateSubtree(note.noteId, "root"))).toThrow(/protected session/);
         });
+    });
+});
+
+describe("the labels of the reminder service in notes", () => {
+    const STATE = "k3Jd82LmQp0x 2026-12-14 dismissed 2026-12-13T07:00:00.000Z "
+        + "2026-12-13T07:20:04.512Z";
+
+    /** The names of the attributes that a note owns, from the database. */
+    function namesOf(noteId: string) {
+        return getSql().getColumn<string>(/*sql*/`SELECT name FROM attributes
+            WHERE noteId = ? AND isDeleted = 0 ORDER BY name`, [ noteId ]);
+    }
+
+    function writeStateOn(noteId: string) {
+        const state = parseReminderState(STATE);
+        if (!state) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        getContext().init(() => writeState(noteId, state));
+        return getStateAttributeId(noteId, state.key);
+    }
+
+    it("are not taken from the attributes of a new note, a child: copy or a duplicate", () => {
+        const parent = createNote("root").note;
+        getContext().init(() => {
+            new BAttribute({
+                noteId: parent.noteId, type: "label", name: "child:reminder:mark", value: "x",
+                position: 0
+            }).save({ writer: REMINDER_WRITE });
+            parent.addLabel("child:plain");
+        });
+        const created = createNote(parent.noteId, { attributes: [
+            { type: "label", name: "reminder:state", value: STATE },
+            { type: "label", name: "kept", value: "" }
+        ] }).note;
+        writeStateOn(created.noteId);
+
+        const copy = getContext().init(() =>
+            noteService.duplicateSubtree(created.noteId, "root")).note;
+
+        expect(namesOf(created.noteId)).toEqual([ "kept", "plain", "reminder:state" ]);
+        expect(namesOf(copy.noteId)).toEqual([ "kept", "plain" ]);
+    });
+
+    it("are put back under their IDs by the restore of a deleted note", () => {
+        const note = createNote("root").note;
+        const stateId = writeStateOn(note.noteId);
+        getContext().init(() => note.deleteNote(null,
+            new TaskContext("spec-delete", "deleteNotes", null)));
+        expect(namesOf(note.noteId)).toEqual([]);
+
+        const result = getContext().init(() => noteService.undeleteNote(note.noteId,
+            new TaskContext("spec-undelete", "undeleteNotes", null)));
+
+        expect(result.undeleted).toBe(true);
+        expect(becca.getAttributeOrThrow(stateId).value).toBe(STATE);
+        expect(namesOf(note.noteId)).toEqual([ "reminder:state" ]);
     });
 });

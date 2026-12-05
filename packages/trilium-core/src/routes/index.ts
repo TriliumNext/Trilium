@@ -1,6 +1,7 @@
 import optionsApiRoute from "./api/options";
 import notificationChannelsApiRoute from "./api/notification_channels";
 import notificationsApiRoute from "./api/notifications";
+import remindersApiRoute from "./api/reminders";
 import pluginOptionsApiRoute from "./api/plugin_options";
 import treeApiRoute from "./api/tree";
 import keysApiRoute from "./api/keys";
@@ -149,6 +150,12 @@ export function buildSharedApiRoutes({
         [ checkApiAuthOrElectron, csrfMiddleware, soundUploadMiddleware ],
         notificationsApiRoute.uploadSound);
     apiRoute(DEL, "/api/notifications/sound", notificationsApiRoute.resetSound);
+
+    apiRoute(GET, "/api/reminders/notification/:id", remindersApiRoute.getPrompt);
+    apiRoute(PST, "/api/reminders/snooze", remindersApiRoute.snooze);
+    apiRoute(PST, "/api/reminders/dismiss", remindersApiRoute.dismiss);
+    apiRoute(PST, "/api/reminders/reschedule", remindersApiRoute.reschedule);
+    apiRoute(PST, "/api/reminders/summary", remindersApiRoute.summary);
 
     apiRoute(GET, "/api/notification-channels", notificationChannelsApiRoute.listChannels);
     apiRoute(PST, "/api/notification-channels", notificationChannelsApiRoute.createChannel);
@@ -336,6 +343,8 @@ export function buildSharedApiRoutes({
         [checkSyncAuth], syncApiRoute.getBlobSizes, apiResultHandler);
     asyncRoute(PUT, "/api/sync/update", [checkSyncAuth], syncApiRoute.update, apiResultHandler);
     route(PST, "/api/sync/finished", [checkSyncAuth], syncApiRoute.syncFinished, apiResultHandler);
+    route(PST, "/api/sync/converged", [checkSyncAuth], syncApiRoute.syncConverged,
+        apiResultHandler);
     route(PST, "/api/sync/check-entity-changes",
         [checkSyncAuth], syncApiRoute.checkEntityChanges, apiResultHandler);
     route(PST, "/api/sync/queue-sector/:entityName/:sector",

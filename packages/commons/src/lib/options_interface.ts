@@ -441,6 +441,31 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     notificationDisabledCategories: string;
     /** Silences the toasts and the sound of notifications on this device. */
     notificationsSilent: boolean;
+    /** The IANA zone of reminders, such as `Europe/Bucharest`. Empty until a client sets it. */
+    reminderTimeZone: string;
+    /** When a reminder whose start has no time is due, as `HH:mm`. */
+    reminderAllDayTime: string;
+    /** The delay that the Snooze prompt offers when a reminder names none, such as `10m`. */
+    reminderDefaultSnooze: string;
+    /**
+     * Device option, JSON: since when each card of a reminder has been held without its reminder,
+     * by notification ID, in milliseconds.
+     */
+    reminderHeldSince: string;
+    /**
+     * Device option: the notes that pulls changed since the last converged sync, set apart by
+     * spaces, or `*` for every note.
+     */
+    reminderPullHolds: string;
+    /** Device option, JSON: the notes that the sync server held back in its last list. */
+    reminderServerHolds: string;
+    /** Device option: the holds of pushed batches, one JSON object per line. */
+    reminderPushHolds: string;
+    /**
+     * Device option, JSON: the notification IDs of the generations that this instance announced
+     * by an alert or by a summary.
+     */
+    reminderAnnounced: string;
 
     // AI / LLM
     /** Whether the AI/LLM features (chat sidebar, LLM chat notes) are enabled. */

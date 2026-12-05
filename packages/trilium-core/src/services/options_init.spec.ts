@@ -1,6 +1,7 @@
 import type {
     DeviceRecordEntry,
     EntityChange,
+    EntityRow,
     EtapiTokenRow,
     OptionDefinitions,
     OptionMap,
@@ -31,6 +32,8 @@ import {
 } from "./options_init.js";
 import { getPlatform } from "./platform.js";
 import { getSql } from "./sql/index.js";
+import syncOptions from "./sync_options.js";
+import syncUpdateService from "./sync_update.js";
 import * as utils from "./utils/index.js";
 import dateUtils from "./utils/date.js";
 
@@ -168,6 +171,16 @@ describe("initStartupOptions", () => {
         expect(created.get("revisionSnapshotTimeInterval")).toBe("600");
     });
 
+    it("makes every note wait for a sync that the version before left incomplete", () => {
+        const isSyncSetup = vi.spyOn(syncOptions, "isSyncSetup").mockReturnValue(true);
+        expect(runWith({ syncIncomplete: "true" }).created.get("reminderPullHolds")).toBe("*");
+        expect(runWith({ syncIncomplete: "false" }).created.get("reminderPullHolds")).toBe("");
+
+        // Without a sync server no run converges, which would keep every note waiting.
+        isSyncSetup.mockReturnValue(false);
+        expect(runWith({ syncIncomplete: "true" }).created.get("reminderPullHolds")).toBe("");
+    });
+
     it("derives defaults from the options already there", () => {
         vi.spyOn(utils, "isWindows").mockReturnValueOnce(true).mockReturnValue(false);
         const fresh = runWith({});
@@ -187,6 +200,9 @@ describe("initStartupOptions", () => {
         expect(legacy.created.get("codeBlockTheme")).toBe("default:stackoverflow-light");
 
         expect(runWith({ syncServerTimeout: "60", experimentalFeatures: "[]" }).created.get("aiEnabled")).toBe("false");
+        expect([ "reminderHeldSince", "reminderServerHolds", "reminderPushHolds",
+            "reminderAnnounced" ].map((name) => fresh.created.get(name)))
+            .toEqual([ "{}", "", "", "[]" ]);
         for (const [ theme, expected ] of [
             [ "next-light", "default:vs-code-light" ],
             [ "dark", "default:vs-code-dark" ],
@@ -330,6 +346,23 @@ describe("the start step", () => {
         expect([ "0.9", "1.0" ]).toContain(values.zoomFactor);
         expect(JSON.parse(values.keyboardShortcutsBackInNoteHistory)).not.toEqual([]);
         expect(recordedNames()).toEqual(expect.arrayContaining(planted.map(([ name ]) => name)));
+    });
+
+    it("empties the records of reminders that a peer planted", () => {
+        const planted: [ OptionNames, string ][] = [
+            [ "reminderHeldSince", "{\"trilium:reminders:a\":1}" ],
+            [ "reminderPullHolds", "peerNote" ], [ "reminderServerHolds", "{\"server\":\"a\"}" ],
+            [ "reminderPushHolds", "{\"instanceId\":\"a\"}" ],
+            [ "reminderAnnounced", "[\"trilium:reminders:a\"]" ]
+        ];
+        for (const [ name, value ] of planted) {
+            plant(name, value, "row");
+        }
+
+        runStartStep();
+
+        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "", "[]" ]
+            .map((value) => ({ value, isSynced: 0, isChangeSynced: 0 })));
     });
 
     it("records a planted syncIncomplete once, set false where nothing was pulled", () => {
@@ -480,6 +513,38 @@ describe("the start step", () => {
             .toBe("1970-01-01 00:00:00.000Z");
         expect(getSql().getValue("SELECT utcDateModified FROM options WHERE name = 'treeDensity'"))
             .not.toBe("1970-01-01 00:00:00.000Z");
+    });
+
+    it("gives an older database the options of reminders, which a later value replaces", () => {
+        const names = [
+            "reminderTimeZone", "reminderAllDayTime", "reminderDefaultSnooze"
+        ] as const;
+        for (const name of names) {
+            removeOption(name);
+        }
+
+        runStartStep();
+
+        expect(names.map((name) => getSql().getRow(
+            "SELECT value, isSynced, utcDateModified FROM options WHERE name = ?", [ name ])))
+            .toEqual([ "", "09:00", "10m" ].map((value) => ({
+                value, isSynced: 1, utcDateModified: "1970-01-01 00:00:00.000Z"
+            })));
+
+        const peerDate = "2026-12-04 10:00:00.000Z";
+        cls.init(() => syncUpdateService.updateEntities([ {
+            entityChange: {
+                entityName: "options", entityId: "reminderTimeZone", hash: "peer",
+                isErased: false, isSynced: true, utcDateChanged: peerDate, changeId: "peerChange"
+            } as EntityChange,
+            entity: {
+                name: "reminderTimeZone", value: "Europe/Bucharest", isSynced: 1,
+                utcDateModified: peerDate
+            } as unknown as EntityRow
+        } ], "peer"));
+
+        expect(getSql().getValue("SELECT value FROM options WHERE name = 'reminderTimeZone'"))
+            .toBe("Europe/Bucharest");
     });
 
     it("creates an option no owner sets, which older databases lack, without recording it", () => {

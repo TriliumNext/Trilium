@@ -72,6 +72,7 @@ const AT = formatUtcDateTime(NOW);
 const CHANNEL = "specHookChannel";
 const BUILT_IN: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
 const SCRIPT: NotificationProducer = { kind: "script", noteId: "specFlooder" };
+const REMINDERS: NotificationProducer = { kind: "built-in", name: "trilium:reminders" };
 const TABLES = [
     "notifications", "notification_marks", "notification_private_texts",
     "notification_channel_records", "notification_deliveries"
@@ -118,6 +119,8 @@ let handed: string[];
 let address: ChannelAddressState | null | "unknown";
 /** When the instance applied its last batch of sync. */
 let lastBatchTime: () => number;
+/** The IDs of the notifications that the gate of their producer holds. */
+let heldIds: Set<string>;
 
 const SPEC_TYPE: NotificationChannelType = {
     type: "spechook",
@@ -179,6 +182,7 @@ beforeEach(() => {
     handoffImpl = handOff;
     address = { configurationId: "conf1", templateHash: hashTemplate(undefined), changedAt: AT };
     lastBatchTime = () => 0;
+    heldIds = new Set();
     forwarder = makeForwarder();
 });
 
@@ -191,7 +195,9 @@ afterEach(() => {
     SPEC_TYPE.getProblem = undefined;
 });
 
-function makeForwarder() {
+/** A forwarder whose gate holds the notifications of `heldIds`, or one without a gate. */
+function makeForwarder(isGated = true) {
+    const isHeld = (notification: { id: string }) => heldIds.has(notification.id);
     return new NotificationForwarder({
         record: new DeliveryRecord(port, getEntityChangeMark),
         transport: {
@@ -207,7 +213,8 @@ function makeForwarder() {
             isShown: (id) => notices.shown.has(id),
             getNewestTime: (id) => notices.newest.get(id) ?? null
         },
-        getLastSyncedBatchTime: () => lastBatchTime()
+        getLastSyncedBatchTime: () => lastBatchTime(),
+        ...(isGated && { isHeld })
     });
 }
 
@@ -1319,6 +1326,90 @@ describe("budgets, frontend channels and notices", () => {
             .map(({ id, raisedAt }) => getDeliveryKey(id, raisedAt, CHANNEL)));
     });
 
+    it("sends reminders from the common share in turns with a script, and notices first",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            // Sends a second apart, so that the turns of the producers never tie.
+            sendImpl = () => new Promise((resolve) => {
+                setTimeout(resolve, SECOND);
+            });
+            for (let index = 0; index < 12; index++) {
+                raise({ id: `script-${index}`, title: "script" }, SCRIPT);
+            }
+            raise({ id: "notice", title: "notice" });
+            for (let minute = 0; minute < 4; minute++) {
+                for (let index = 0; index < 25; index++) {
+                    raise({ id: `trilium:reminders:${minute}-${index}`, title: "reminder" },
+                        REMINDERS);
+                }
+                await vi.advanceTimersByTimeAsync(MINUTE);
+            }
+
+            const titles = sentTitles();
+            expect(titles[0]).toBe("notice");
+            expect(titles.filter((title) => title === "reminder")).toHaveLength(10);
+            expect(titles.filter((title) => title === "script")).toHaveLength(10);
+            expect(titles.slice(2).every((title, index) => title !== titles[index + 1]))
+                .toBe(true);
+
+            // Notices take what the common share leaves, up to the 30 of the channel.
+            for (let index = 0; index < 10; index++) {
+                raise({ id: `notice-${index}`, title: "notice" });
+            }
+            await vi.advanceTimersByTimeAsync(50 * MINUTE);
+            expect(sentTitles().slice(21)).toEqual(Array(9).fill("notice"));
+            expect(sends).toHaveLength(30);
+        });
+
+    it("sends a notice at its own time while a reminder and a script wait for the common share",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            for (let index = 0; index < 21; index++) {
+                raise({ id: `trilium:reminders:${index}`, title: "reminder" }, REMINDERS);
+            }
+            await vi.advanceTimersByTimeAsync(5 * MINUTE);
+            expect(sends).toHaveLength(20);
+            expect(getStatus(CHANNEL)?.counts.waitingForBudget).toBe(1);
+
+            raise({ id: "first-notice", title: "first-notice" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            raise({ id: "script", title: "script" }, SCRIPT);
+            await vi.advanceTimersByTimeAsync(5 * MINUTE);
+            raise({ id: "second-notice", title: "second-notice" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sentTitles().slice(20)).toEqual([ "first-notice", "second-notice" ]);
+
+            // The reminder and the script go out once the oldest sends of the hour age out.
+            await vi.advanceTimersByTimeAsync(HOUR);
+            expect(sentTitles().slice(22).sort()).toEqual([ "reminder", "script" ]);
+        });
+
+    it("waits for the free send of a script at its ten, and sends a reminder meanwhile",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            for (let index = 0; index < 11; index++) {
+                raise({ id: `script-${index}`, title: "script" }, SCRIPT);
+            }
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(sends).toHaveLength(10);
+            // The timer is armed for the free send of the script, not for now.
+            const reads = countOpenDeliveryReads();
+            await vi.advanceTimersByTimeAsync(10 * MINUTE);
+            expect(reads.count).toBe(0);
+
+            raise({ id: "trilium:reminders:due", title: "reminder" }, REMINDERS);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sentTitles().at(-1)).toBe("reminder");
+
+            await vi.advanceTimersByTimeAsync(NOW + HOUR - SECOND - Date.now());
+            expect(sends).toHaveLength(11);
+            await vi.advanceTimersByTimeAsync(2 * SECOND);
+            expect(sentTitles()).toEqual([ ...Array(10).fill("script"), "reminder", "script" ]);
+        });
+
     it("refuses a claim while paused or of what is not announced, and takes the first result",
         async () => {
             await forwarder.start();
@@ -1449,6 +1540,116 @@ describe("budgets, frontend channels and notices", () => {
         expect(recordState().entries.get(deliveryKey)?.grants).toEqual([]);
         expect(announcementsOf(deliveryKey)).toBe(2);
         expect(await forwarder.sendTest(noteId)).toMatchObject({ code: "script-error" });
+    });
+});
+
+describe("a delivery that the gate of its producer holds", () => {
+    it("waits without holding its channel, and goes on with the same delivery once released",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            heldIds.add("held");
+            const held = raise({ id: "held", title: "held" });
+            raise({ id: "next", title: "next" });
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sentTitles()).toEqual([ "next" ]);
+            expect(ledgerRow(held)).toMatchObject({ status: "waiting", attempts: 0 });
+
+            // The timer waits for its longest time, not for the held delivery.
+            const reads = countOpenDeliveryReads();
+            await vi.advanceTimersByTimeAsync(30 * MINUTE);
+            expect(reads.count).toBe(0);
+
+            heldIds.clear();
+            forwarder.onReleased();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(sends.map(({ payload, delivery }) => [ payload.title, delivery.attempt ]))
+                .toEqual([ [ "next", 1 ], [ "held", 1 ] ]);
+            expect(ledgerRow(held)).toMatchObject({ status: "sent", attempts: 1 });
+        });
+
+    it("ends at its deadline, and skips once released what was marked under a grace time",
+        async () => {
+            await forwarder.start();
+            await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" });
+            heldIds.add("marked");
+            heldIds.add("expiring");
+            const marked = raise({ id: "marked" });
+            const expiring = raise({ id: "expiring" });
+            await vi.advanceTimersByTimeAsync(2 * MINUTE);
+            markRead(marked);
+            heldIds.delete("marked");
+            forwarder.onReleased();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(ledgerRow(marked)).toMatchObject({ status: "skipped", reason: "marked" });
+
+            await vi.advanceTimersByTimeAsync(23 * HOUR);
+            expect(ledgerRow(expiring)).toMatchObject({ status: "expired" });
+            expect(sends).toHaveLength(0);
+        });
+
+    it("announces a frontend delivery once released, and refuses its claims while held",
+        async () => {
+            await forwarder.start();
+            const noteId = createFrontendChannel();
+            await enableScript(noteId);
+            heldIds.add("frontend");
+            const notification = raise({ id: "frontend" });
+            const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(announcementsOf(deliveryKey)).toBe(0);
+
+            heldIds.clear();
+            forwarder.onReleased();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(announcementsOf(deliveryKey)).toBe(1);
+
+            // Held again once announced: no claim is granted, and no announcement follows.
+            heldIds.add("frontend");
+            expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(false);
+            await vi.advanceTimersByTimeAsync(10 * MINUTE);
+            expect(announcementsOf(deliveryKey)).toBe(1);
+            heldIds.clear();
+            forwarder.onReleased();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(announcementsOf(deliveryKey)).toBe(2);
+            expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(true);
+        });
+
+    it("announces once released a delivery held while the grant of a failed claim was released",
+        async () => {
+            await forwarder.start();
+            const noteId = createFrontendChannel();
+            await enableScript(noteId);
+            const notification = raise({ id: "raced" });
+            const deliveryKey = getDeliveryKey(notification.id, notification.raisedAt, noteId);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            port.isWriteFailing = true;
+            expect((await forwarder.claim(deliveryKey, "profileA")).granted).toBe(false);
+            port.isWriteFailing = false;
+            // The hold begins while the release of the failed grant is written.
+            const write = port.write.bind(port);
+            vi.spyOn(port, "write").mockImplementationOnce(async (text) => {
+                heldIds.add("raced");
+                return write(text);
+            });
+
+            await vi.advanceTimersByTimeAsync(MINUTE);
+            expect(announcementsOf(deliveryKey)).toBe(1);
+            heldIds.clear();
+            forwarder.onReleased();
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expect(announcementsOf(deliveryKey)).toBe(2);
+        });
+
+    it("holds nothing on a forwarder without a gate", async () => {
+        forwarder = makeForwarder(false);
+        await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        heldIds.add("ungated");
+        raise({ id: "ungated", title: "ungated" });
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(sentTitles()).toEqual([ "ungated" ]);
     });
 });
 
@@ -2711,6 +2912,25 @@ function activationOf(channelId = CHANNEL) {
 function announcementsOf(deliveryKey: string) {
     return messages.filter((message) => message.type === "notification-forward"
         && message.deliveryKey === deliveryKey).length;
+}
+
+/** The titles of the sends, in their order. */
+function sentTitles() {
+    return sends.map(({ payload }) => payload.title);
+}
+
+/** Counts the reads of the open deliveries: one for each run of the timer and each arming. */
+function countOpenDeliveryReads() {
+    const counter = { count: 0 };
+    const sql = getSql();
+    const getRows = sql.getRows.bind(sql);
+    vi.spyOn(sql, "getRows").mockImplementation(<T>(query: string, params?: unknown) => {
+        if (query.includes("WHERE status IN ('waiting', 'announced') ORDER BY")) {
+            counter.count++;
+        }
+        return getRows<T>(query, params);
+    });
+    return counter;
 }
 
 /** A peer's change of a row, as a batch of sync carries it. */

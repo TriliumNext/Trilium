@@ -1,3 +1,4 @@
+import type { EventLabelName } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,6 @@ import attributes from "../../../services/attributes";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import { useEventLabel, useEventLabelOmissions } from "./hooks";
-import { EventLabelName } from "./utils";
 
 describe("calendar hooks", () => {
     let container: HTMLElement;

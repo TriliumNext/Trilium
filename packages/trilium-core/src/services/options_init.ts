@@ -91,6 +91,13 @@ export async function initNotSyncedOptions(initialized: boolean, opts: NotSynced
     // Per-device blob size limit (bytes) for sync pulls; 0 = disabled. Set to a non-zero value only
     // on memory-constrained clients (mobile), so this is not synced across the cluster.
     createNotSyncedOption("syncMaxBlobContentSize", (opts.syncMaxBlobContentSize ?? 0).toString());
+
+    // The records of reminders, which sync writes before `initStartupOptions()` first runs.
+    createNotSyncedOption("reminderHeldSince", "{}");
+    createNotSyncedOption("reminderPullHolds", "");
+    createNotSyncedOption("reminderServerHolds", "");
+    createNotSyncedOption("reminderPushHolds", "");
+    createNotSyncedOption("reminderAnnounced", "[]");
 }
 
 /**
@@ -417,6 +424,20 @@ const defaultOptions: DefaultOption[] = [
     { name: "notificationSoundEnabled", value: "true", isSynced: true },
     { name: "notificationDisabledCategories", value: "[]", isSynced: true },
     { name: "notificationsSilent", value: "false", isSynced: false },
+    { name: "reminderTimeZone", value: "", isSynced: true },
+    { name: "reminderAllDayTime", value: "09:00", isSynced: true },
+    { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
+    { name: "reminderHeldSince", value: "{}", isSynced: false },
+    // Nothing tells which notes a sync left incomplete before this version, so every note waits.
+    {
+        name: "reminderPullHolds",
+        value: (options) =>
+            options.syncIncomplete === "true" && syncOptions.isSyncSetup() ? "*" : "",
+        isSynced: false
+    },
+    { name: "reminderServerHolds", value: "", isSynced: false },
+    { name: "reminderPushHolds", value: "", isSynced: false },
+    { name: "reminderAnnounced", value: "[]", isSynced: false },
 
     // AI / LLM
     // Was previously the "llm" experimental feature; inherit the value from there for existing users.
@@ -464,7 +485,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "textNoteStickyTableHeadersEnabled", "textNoteVimModeEnabled", "textNoteVimModeNoticeShown",
     "layoutOrientation", "noteTitleStyle", "backgroundEffects", "mcpEnabled",
     "notificationsSilent", "handwritingFingerDrawing", "handwritingPressureSensitivity",
-    "handwritingEraserMode", "handwritingInkSettings"
+    "handwritingEraserMode", "handwritingInkSettings", "reminderHeldSince", "reminderPullHolds",
+    "reminderServerHolds", "reminderPushHolds", "reminderAnnounced"
 ] as const satisfies readonly OptionNames[];
 
 /**

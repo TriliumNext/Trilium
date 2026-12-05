@@ -8,7 +8,7 @@ import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@triliumnext
 import { t } from "i18next";
 
 import { getLog } from "../log.js";
-import { getMessagingProvider } from "../messaging/index.js";
+import { getMessagingProvider, isMessagingInitialized } from "../messaging/index.js";
 import optionService from "../options.js";
 import { getLastSyncedBatchTime } from "../sync_update.js";
 import ws from "../ws.js";
@@ -37,11 +37,20 @@ let recordPort: DeliveryRecordPort = new MemoryRecordPort();
 export function getNotificationService() {
     service ??= new NotificationService({
         store,
-        transport: { send: (message) => ws.sendMessageToAllClients(message) },
+        transport: {
+            send: (message) => ws.sendMessageToAllClients(message),
+            getClientCount: countClients
+        },
         settings: { isCategoryOff: (category) => getDisabledCategories().includes(category) },
-        getLastSyncedBatchTime: () => getLastSyncedBatchTime()
+        getLastSyncedBatchTime: () => getLastSyncedBatchTime(),
+        onReleased: () => getNotificationForwarder().onReleased()
     });
     return service;
+}
+
+/** The clients connected to this backend. Without a messaging provider, none is. */
+export function countClients() {
+    return isMessagingInitialized() ? getMessagingProvider().getClientCount?.() ?? 1 : 0;
 }
 
 /** Sets where the delivery record is kept. A host calls it before `startNotifications()`. */
@@ -63,7 +72,8 @@ export function getNotificationForwarder() {
             isShown: (id) => getNotificationService().getById(id) !== null,
             getNewestTime: (id) => store.getNewestKnownTime(id)
         },
-        getLastSyncedBatchTime: () => getLastSyncedBatchTime()
+        getLastSyncedBatchTime: () => getLastSyncedBatchTime(),
+        isHeld: (notification) => getNotificationService().isHeld(notification)
     });
     return forwarder;
 }

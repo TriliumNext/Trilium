@@ -1,8 +1,11 @@
 import { Application } from "express";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import supertest from "supertest";
+import { ZipArchive } from "archiver";
+import { PassThrough } from "stream";
 import { login } from "./utils.js";
 import config from "../../src/services/config.js";
+import etapiTokenService from "../../src/services/etapi_tokens.js";
 import { becca } from "@triliumnext/core";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -12,13 +15,14 @@ let token: string;
 
 const USER = "etapi";
 
+beforeAll(async () => {
+    config.General.noAuthentication = false;
+    const buildApp = (await (import("../../src/app.js"))).default;
+    app = await buildApp();
+    token = await login(app);
+});
+
 describe("etapi/import", () => {
-    beforeAll(async () => {
-        config.General.noAuthentication = false;
-        const buildApp = (await (import("../../src/app.js"))).default;
-        app = await buildApp();
-        token = await login(app);
-    });
 
     it("demo zip (a whole-database export) imports under root as a 'root' wrapper note", async () => {
         const buffer = readFileSync(join(__dirname, "../../src/assets/db/demo.zip"));
@@ -66,3 +70,58 @@ describe("etapi/import", () => {
         expect(response.body.code).toStrictEqual("ZIP_FILE_REQUIRED");
     });
 });
+
+describe("etapi/import of the labels of reminders", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+        [ "with", [ "notifications:read", "notifications:write" ], [
+            "notificationGroup", "reminder", "reminder:description", "startDate"
+        ] ],
+        [ "without", [ "notifications:read" ], [
+            "disabled:notificationGroup", "disabled:reminder", "disabled:reminder:description",
+            "startDate"
+        ] ]
+    ] as const)("arms reminders only for a token %s notifications:write, and drops the service's",
+        async (_, flags, names) => {
+            vi.spyOn(etapiTokenService, "getPermissions").mockReturnValue(new Set(flags));
+
+            const response = await supertest(app)
+                .post("/etapi/notes/root/import")
+                .auth(USER, token, { "type": "basic" })
+                .set("Content-Type", "application/zip")
+                .send(await createReminderArchive())
+                .expect(201);
+
+            const note = becca.getNoteOrThrow(response.body.note.noteId);
+            expect(note.getOwnedAttributes().map((attribute) => attribute.name).sort())
+                .toEqual(names);
+        });
+});
+
+/** An archive of one note with the labels of a reminder and the three labels of the service. */
+async function createReminderArchive() {
+    const attributes = [
+        [ "startDate", "2026-12-16" ], [ "reminder", "2026-12-16 09:00" ],
+        [ "reminder:description", "Pay" ], [ "notificationGroup", "Bills" ],
+        [ "reminder:state", "k3Jd82LmQp0x 2026-12-16 dismissed 2026-12-16T07:00:00.000Z "
+            + "2026-12-16T07:20:04.512Z" ],
+        [ "reminder:activated", "all 2026-12-04T10:00:00.000Z" ], [ "reminder:mark", "x" ]
+    ].map(([ name, value ], index) => ({ type: "label", name, value, position: index * 10 }));
+    const meta = {
+        formatVersion: 2, appVersion: "0.0.0", files: [ {
+            noteId: "etapiReminder", title: "Reminder", type: "text", mime: "text/html",
+            format: "html", dataFileName: "Reminder.html", attachments: [], attributes
+        } ]
+    };
+
+    const archive = new ZipArchive();
+    const chunks: Buffer[] = [];
+    const output = new PassThrough();
+    output.on("data", (chunk: Buffer) => chunks.push(chunk));
+    archive.pipe(output);
+    archive.append(JSON.stringify(meta), { name: "!!!meta.json" });
+    archive.append("<p>reminder</p>", { name: "Reminder.html" });
+    await archive.finalize();
+    return Buffer.concat(chunks);
+}

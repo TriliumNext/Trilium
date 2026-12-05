@@ -23,6 +23,9 @@ import { formatUtcDateTime, getMarkId, getNotificationId } from "./notifications
 import * as notificationStore from "./notifications/store.js";
 import optionService from "./options.js";
 import { getDefaultOptionSyncedFlag, isDeviceOption } from "./options_init.js";
+import reminderHooks from "./reminders/hooks.js";
+import { getStateAttributeId } from "./reminders/identity.js";
+import { parseReminderState, writeState } from "./reminders/state.js";
 import { getSql } from "./sql/index.js";
 import syncUpdateService from "./sync_update.js";
 import { decodeBase64, encodeBase64 } from "./utils/binary.js";
@@ -841,6 +844,179 @@ describe("sync_update of notifications", () => {
             entity: {
                 notificationId, content, utcDateCreated: now, utcDateModified: now
             } as unknown as EntityRow
+        };
+    }
+});
+
+describe("sync_update of the labels of reminders", () => {
+    const NOW = Date.UTC(2026, 11, 4, 12, 0, 0, 7);
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    function createOptOut() {
+        const noteId = createNote("opt-out");
+        const label = cls.init(() => becca.getNoteOrThrow(noteId).addLabel("reminder", "off"));
+        return { noteId, attributeId: label.attributeId };
+    }
+
+    function erasureOf(attributeId: string, utcDateChanged?: string): EntityChangeRecord {
+        return {
+            entityChange: buildEC({
+                entityName: "attributes", entityId: attributeId, isErased: true,
+                utcDateChanged, changeId: `erased${attributeId}`
+            })
+        };
+    }
+
+    function recordsOn(noteId: string) {
+        return getSql().getColumn<string>(/*sql*/`SELECT value FROM attributes
+            WHERE noteId = ? AND name = 'reminder:activated' AND isDeleted = 0`, [ noteId ]);
+    }
+
+    it("records the erasure of an opt-out that it held, unless the note is deleted or gone", () => {
+        const [ kept, deleted, gone ] = [ 1, 2, 3 ].map(() => createOptOut());
+        cls.init(() => {
+            getSql().execute("UPDATE notes SET isDeleted = 1 WHERE noteId = ?", [ deleted.noteId ]);
+            getSql().execute("DELETE FROM notes WHERE noteId = ?", [ gone.noteId ]);
+        });
+
+        apply([ kept, deleted, gone ].map(({ attributeId }) => erasureOf(attributeId, FUTURE)));
+
+        expect([ kept, deleted, gone ].map(({ noteId }) => recordsOn(noteId)))
+            .toEqual([ [ `longhand ${FUTURE.replace(" ", "T")}` ], [], [] ]);
+    });
+
+    it.each([
+        [ "local", "" ], [ "local", "unreadable" ], [ "incoming", "" ]
+    ])("dates a winner at now when the %s date is %j", (side, oddDate) => {
+        const noteId = createNote("unreadable-date");
+        const answered = "2026-12-13T07:00:00.000Z";
+        const stateValue = (kind: string, at: string) => `k3Jd82LmQp0x 2026-12-14 ${kind} `
+            + `${answered} ${kind === "snoozed" ? "2026-12-13T09:20:00Z " : ""}${at}`;
+        const snoozed = parseReminderState(stateValue("snoozed", "2026-12-13T07:20:00.000Z"));
+        if (!snoozed) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(NOW - 60 * 60 * 1000);
+        cls.init(() => writeState(noteId, snoozed));
+        const stateId = getStateAttributeId(noteId, snoozed.key);
+        if (side === "local") {
+            cls.init(() => getSql().execute(/*sql*/`UPDATE entity_changes SET utcDateChanged = ?
+                WHERE entityName = 'attributes' AND entityId = ?`, [ oddDate, stateId ]));
+        }
+        vi.setSystemTime(NOW);
+
+        apply([ {
+            entityChange: buildEC({
+                entityName: "attributes", entityId: stateId,
+                utcDateChanged: side === "incoming" ? oddDate : PAST, changeId: `merge${stateId}`
+            }),
+            entity: {
+                attributeId: stateId, noteId, type: "label", name: "reminder:state",
+                value: stateValue("dismissed", "2026-12-13T07:25:00.000Z"), position: 0,
+                isInheritable: 0, isDeleted: 0, deleteId: null, utcDateModified: PAST
+            } as unknown as EntityRow
+        } ]);
+
+        const now = utcDate(NOW);
+        expect(getSql().getRow(/*sql*/`SELECT value, utcDateModified FROM attributes
+            WHERE attributeId = ?`, [ stateId ])).toEqual({
+            value: stateValue("dismissed", "2026-12-13T07:25:00.000Z"), utcDateModified: now
+        });
+        expect(localChange("attributes", stateId)).toMatchObject({
+            utcDateChanged: now, instanceId: getInstanceId()
+        });
+    });
+
+    function utcDate(ms: number) {
+        return new Date(ms).toISOString().replace("T", " ");
+    }
+});
+
+describe("sync_update of the changes that make notes wait", () => {
+    const installed = { ...reminderHooks };
+
+    afterEach(() => {
+        Object.assign(reminderHooks, installed);
+        vi.restoreAllMocks();
+    });
+
+    it("hands a pull's hook both rows of each change of an attribute or a branch", () => {
+        const takePullBatch = vi.fn();
+        reminderHooks.takePullBatch = takePullBatch;
+        const noteId = createNote("rows");
+        const { label, erased } = cls.init(() => ({
+            label: becca.getNoteOrThrow(noteId).addLabel("reminder:description", "old"),
+            erased: becca.getNoteOrThrow(noteId).addLabel("startDate", "2026-12-16")
+        }));
+        const before = attributeRow(label.attributeId);
+        const erasedBefore = attributeRow(erased.attributeId);
+        const branch = { branchId: "suWaitBranch1", noteId, parentNoteId: "root",
+            notePosition: 5, prefix: null, isExpanded: 0, isDeleted: 0,
+            utcDateModified: FUTURE } as unknown as EntityRow;
+
+        cls.init(() => getSql().transactional(() => syncUpdateService.applyPullBatch([
+            attributeRecord({ ...before, name: "renamedInPlace" }),
+            { entityChange: buildEC({ entityName: "attributes", entityId: erased.attributeId,
+                isErased: true, changeId: "erasedRow1" }) },
+            { entityChange: buildEC({ entityName: "branches", entityId: "suWaitBranch1",
+                changeId: "branchRow1" }), entity: branch },
+            attributeRecord({ ...before, value: "refused" }, PAST),
+            { entityChange: buildEC({ entityId: noteId, hash: "note" }),
+                entity: rowWith(noteId, { title: "not counted" }) }
+        ], "remoteInst")));
+
+        expect(takePullBatch).toHaveBeenCalledOnce();
+        expect(takePullBatch.mock.calls[0][0]).toEqual([
+            { entityName: "attributes", before, after: { ...before, name: "renamedInPlace" } },
+            { entityName: "attributes", before: erasedBefore, after: null },
+            { entityName: "branches", before: null, after: branch }
+        ]);
+    });
+
+    it("hands a push's hook the pusher and the highest change ID of its records", () => {
+        const takePushBatch = vi.fn();
+        reminderHooks.takePushBatch = takePushBatch;
+        const noteId = createNote("push");
+
+        cls.init(() => getSql().transactional(() => syncUpdateService.applyPushBatch([
+            { entityChange: { ...buildEC({ entityId: noteId, hash: "a" }), id: 17 },
+                entity: rowWith(noteId, { title: "pushed" }) },
+            { entityChange: { ...buildEC({ entityId: noteId, hash: "b" }), id: 9 },
+                entity: rowWith(noteId, { title: "pushed again" }) }
+        ], "pusherInst")));
+
+        expect(takePushBatch).toHaveBeenCalledWith("pusherInst", 17, []);
+    });
+
+    it("fails the batch and keeps none of its rows when the hold cannot be written", () => {
+        reminderHooks.takePushBatch = () => {
+            throw new Error("The hold cannot be written.");
+        };
+        const noteId = createNote("unheld");
+
+        expect(() => cls.init(() => getSql().transactional(() => syncUpdateService.applyPushBatch(
+            [ { entityChange: buildEC({ entityId: noteId, hash: "held" }),
+                entity: rowWith(noteId, { title: "never stored" }) } ], "pusherInst"))))
+            .toThrow("The hold cannot be written.");
+        expect(getSql().getValue("SELECT title FROM notes WHERE noteId = ?", [ noteId ]))
+            .not.toBe("never stored");
+    });
+
+    function attributeRow(attributeId: string) {
+        return getSql().getRow<Record<string, unknown>>(
+            "SELECT * FROM attributes WHERE attributeId = ?", [ attributeId ]);
+    }
+
+    function attributeRecord(row: Record<string, unknown>, utcDateChanged = FUTURE) {
+        return {
+            entityChange: buildEC({ entityName: "attributes", entityId: String(row.attributeId),
+                utcDateChanged, changeId: `${String(row.attributeId)}${utcDateChanged}` }),
+            entity: row as unknown as EntityRow
         };
     }
 });

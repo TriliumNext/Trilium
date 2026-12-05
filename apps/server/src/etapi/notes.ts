@@ -196,7 +196,9 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "ZIP_FILE_REQUIRED", "The request body must be a ZIP file sent as 'application/zip' or 'application/octet-stream'.");
         }
 
-        const taskContext = new TaskContext("no-progress-reporting", "importNotes", null);
+        const taskContext = new TaskContext("no-progress-reporting", "importNotes", {
+            canSetReminders: eu.getAccess(res).permissions.has("notifications:write")
+        });
         zipImportService.importZip(taskContext, req.body, note).then((importedNote) => {
             res.status(201).json({
                 note: mappers.mapNoteToPojo(importedNote),

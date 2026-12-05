@@ -41,7 +41,7 @@ export default class SyncInstances {
     readonly server: SyncInstance;
     private readonly original: Uint8Array;
     private readonly originalMaxId: number;
-    private active: SyncInstance | null = null;
+    protected active: SyncInstance | null = null;
     private timeMs: number;
 
     /**
@@ -136,30 +136,37 @@ export default class SyncInstances {
         const client = from === this.server ? to : from;
         let sent = 0;
         for (let batch = 0; batch < maxBatches; batch++) {
-            const records = this.run(from, () => {
-                const changes = getSql().getRows<EntityChange>(/*sql*/`SELECT * FROM entity_changes
-                    WHERE isSynced = 1 AND id > ? ORDER BY id LIMIT ?`,
-                [ client[cursor], batchSize ]);
-                const lastId = changes.at(-1)?.id;
-                if (lastId) {
-                    client[cursor] = lastId;
-                }
-                return lastId
-                    ? syncService.getEntityChangeRecords(
-                        changes.filter((change) => change.instanceId !== to.name))
-                    : null;
-            });
-            if (!records) {
+            const read = this.readBatch(from, to, client[cursor], batchSize);
+            if (!read) {
                 break;
             }
+            client[cursor] = read.lastId;
 
             this.run(to, () => getSql().transactional(() =>
-                syncUpdateService.updateEntities(records, from.name)));
-            sent += records.length;
+                syncUpdateService.updateEntities(read.records, from.name)));
+            sent += read.records.length;
         }
         return sent;
     }
 
+    /**
+     * The next batch of the entity changes of `from` after the ID `after`, except those it received
+     * from `to`, with the ID of its last change, or `null` when none is left.
+     */
+    protected readBatch(from: SyncInstance, to: SyncInstance, after: number, batchSize: number) {
+        return this.run(from, () => {
+            const changes = getSql().getRows<EntityChange>(/*sql*/`SELECT * FROM entity_changes
+                WHERE isSynced = 1 AND id > ? ORDER BY id LIMIT ?`, [ after, batchSize ]);
+            const lastId = changes.at(-1)?.id;
+            return lastId
+                ? {
+                    records: syncService.getEntityChangeRecords(
+                        changes.filter((change) => change.instanceId !== to.name)),
+                    lastId
+                }
+                : null;
+        });
+    }
 }
 
 function getMaxEntityChangeId() {

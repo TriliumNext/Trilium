@@ -8,6 +8,9 @@ export interface AttrHelpEntry {
 
 type AttrHelpMap = Record<string, Record<string, string | AttrHelpEntry>>;
 
+/** The help page that the labels of reminders open. */
+const REMINDERS_HELP_PAGE = "xhLVfLVOrFRw";
+
 export const ATTR_HELP: AttrHelpMap = {
     label: {
         disableVersioning: t("attribute_detail.disable_versioning"),
@@ -209,6 +212,37 @@ export const ATTR_HELP: AttrHelpMap = {
         "map:cluster": t("attribute_detail.map_cluster"),
         "presentation:theme": t("attribute_detail.presentation_theme"),
         "slide:background": t("attribute_detail.slide_background"),
+        reminder: { description: t("attribute_detail.reminder"), helpPage: REMINDERS_HELP_PAGE },
+        "reminder:notifyInAdvance": {
+            description: t("attribute_detail.reminder_notify_in_advance"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:snooze": {
+            description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:askForReschedule": {
+            description: t("attribute_detail.reminder_ask_for_reschedule"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:trackOngoingProgress": {
+            description: t("attribute_detail.reminder_track_ongoing_progress"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:description": {
+            description: t("attribute_detail.reminder_description"), helpPage: REMINDERS_HELP_PAGE
+        },
+        notificationGroup: {
+            description: t("attribute_detail.notification_group"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:state": {
+            description: t("attribute_detail.reminder_state"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:activated": {
+            description: t("attribute_detail.reminder_activated"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:mark": {
+            description: t("attribute_detail.reminder_mark"), helpPage: REMINDERS_HELP_PAGE
+        },
         tabWidth: t("attribute_detail.tab_width"),
         indentWithTabs: t("attribute_detail.indent_with_tabs"),
         wrapLines: t("attribute_detail.wrap_lines"),

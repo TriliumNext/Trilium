@@ -137,7 +137,7 @@ export default async function buildApp() {
 
     const {
         sync, consistency_checks, initSetupSecondFactor, scheduler, sql_init, becca_loader, i18n,
-        notifications
+        notifications, reminders
     } = await import("@triliumnext/core");
     // Before a pull or a route can make the forwarder of the notification channels.
     notifications.initDeliveryRecordPort(createDeliveryRecordFile());
@@ -164,7 +164,10 @@ export default async function buildApp() {
 
     consistency_checks.startConsistencyChecks();
     scheduler.startScheduler();
-    void becca_loader.beccaLoaded.then(() => notifications.startNotifications());
+    void becca_loader.beccaLoaded.then(() => {
+        notifications.startNotifications();
+        reminders.startReminders();
+    });
 
     erase.startScheduledCleanup();
 

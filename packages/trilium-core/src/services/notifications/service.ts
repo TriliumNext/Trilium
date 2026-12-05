@@ -98,15 +98,20 @@ export type NotificationProducer =
 export interface NotificationTransport {
     /** Sends a message to every client of this backend. */
     send(message: WebSocketMessage): void;
+    /** The clients connected to this backend. One when absent. */
+    getClientCount?(): number;
 }
 
 export interface NotificationSettings {
     isCategoryOff(category: NotificationCategory): boolean;
 }
 
-/** The outcome of a raise, or `queued` for a built-in producer over its budget. */
+/**
+ * The outcome of a raise. A built-in producer over its budget gets `queued`, or `overBudget` for a
+ * call that passes `whenOverBudget: "refuse"`.
+ */
 export interface CreateResult {
-    outcome: RaiseOutcome | "queued";
+    outcome: RaiseOutcome | "queued" | "overBudget";
     /** The new or the stored generation, `null` for the other outcomes. */
     notification: TriliumNotification | null;
 }
@@ -129,6 +134,21 @@ export interface CreateOptions extends ViewOptions {
      * the limit are checked, draws from no budget and writes nothing.
      */
     whenStored?: "complete" | "return";
+    /**
+     * What a built-in producer over its budget gets. `queue`, the default, keeps the input and
+     * writes it later. `refuse` stores nothing and returns the outcome `overBudget`.
+     */
+    whenOverBudget?: "queue" | "refuse";
+}
+
+/** What a built-in producer registers for its generations. All answer from memory. */
+export interface ProducerGate {
+    /** Whether the alert and the channel sends of a generation wait. */
+    isHeld(notification: BNotification): boolean;
+    /** Whether this instance announced the generation already. Such a one gets no alert. */
+    isAnnounced?(notification: BNotification): boolean;
+    /** Called after the alert of a generation went to at least one client. */
+    onAlerted?(notification: BNotification): void;
 }
 
 /**
@@ -153,6 +173,8 @@ export interface NotificationServiceDependencies {
     settings: NotificationSettings;
     /** When this instance last applied a batch of sync, in milliseconds. */
     getLastSyncedBatchTime(): number;
+    /** Called after `releaseHeld()`, so that the forwarder goes on with what it held. */
+    onReleased?(): void;
 }
 
 const SECOND = 1000;
@@ -190,8 +212,11 @@ export default class NotificationService {
     private readonly transport: NotificationTransport;
     private readonly settings: NotificationSettings;
     private readonly getLastSyncedBatchTime: () => number;
+    private readonly onReleased: (() => void) | undefined;
     private readonly budgets = new RaiseBudgets();
     private readonly transients: TransientNotifications;
+    /** The gates of built-in producers, by producer name. A stop keeps them. */
+    private readonly gates = new Map<string, ProducerGate>();
     /** Raises of built-in producers over their budget, oldest first. */
     private readonly queuedRaises: { input: unknown; producer: NotificationProducer }[] = [];
     /** The generations that this backend alerted for, with their times. */
@@ -229,6 +254,7 @@ export default class NotificationService {
         this.transport = dependencies.transport;
         this.settings = dependencies.settings;
         this.getLastSyncedBatchTime = dependencies.getLastSyncedBatchTime;
+        this.onReleased = dependencies.onReleased;
         this.transients = new TransientNotifications({
             transport: this.transport,
             isNoteSensitive: (noteId) => this.isNoteSensitive(noteId),
@@ -239,8 +265,9 @@ export default class NotificationService {
 
     /**
      * Raises a notification by the rules of a raise. A built-in producer over its budget is
-     * queued, and its raise is written once the budget allows. A raise of a stored generation
-     * writes only for the producer of the stored row.
+     * queued, and its raise is written once the budget allows, unless the call passes
+     * `whenOverBudget: "refuse"`. A raise of a stored generation writes only for the producer of
+     * the stored row.
      *
      * @returns the outcome, with the notification for `new` and `stored`.
      * @throws NotificationError for input that fails a check, a budget or the limit. Each check
@@ -268,6 +295,9 @@ export default class NotificationService {
 
         const budgetCode = this.budgets.check(getBudgetKey(producer), isBuiltIn, nowMs);
         if (budgetCode && isBuiltIn) {
+            if (options.whenOverBudget === "refuse") {
+                return { outcome: "overBudget", notification: null };
+            }
             this.queueRaise(input, producer);
             return { outcome: "queued", notification: null };
         }
@@ -744,6 +774,27 @@ export default class NotificationService {
         });
     }
 
+    /** Registers the gate of a built-in producer, in place of an earlier one. */
+    registerProducerGate(producerName: string, gate: ProducerGate) {
+        this.gates.set(producerName, gate);
+    }
+
+    /** Whether the gate of the generation's producer holds it. `false` without a gate. */
+    isHeld(notification: BNotification): boolean {
+        return this.gates.get(notification.producer)?.isHeld(notification) ?? false;
+    }
+
+    /**
+     * Queues the alerts of generations that their gate released, and wakes the forwarder.
+     * `isAlertDue()` still decides each alert.
+     */
+    releaseHeld(notificationIds: string[]) {
+        for (const notificationId of notificationIds) {
+            this.queueAlert(notificationId);
+        }
+        this.onReleased?.();
+    }
+
     /**
      * Subscribes the listeners, runs housekeeping, and arms the hourly housekeeping and the timer
      * of rows dated ahead.
@@ -949,23 +1000,33 @@ export default class NotificationService {
 
         const notificationIds = [ ...this.pendingAlerts ];
         this.pendingAlerts.clear();
+        const isSeen = (this.transport.getClientCount?.() ?? 1) > 0;
         for (const notificationId of notificationIds) {
-            if (this.runTimed("alert", () => this.isAlertDue(notificationId, nowMs))) {
-                this.alerted.set(notificationId, getTimeOfNotificationId(notificationId));
-                this.transport.send({ type: "notification-alert", notificationId });
+            const notification = this.store.getNotification(notificationId);
+            if (!notification
+                || !this.runTimed("alert", () => this.isAlertDue(notification, nowMs))) {
+                continue;
+            }
+            this.alerted.set(notificationId, getTimeOfNotificationId(notificationId));
+            this.transport.send({ type: "notification-alert", notificationId });
+            if (isSeen) {
+                this.runTimed("alert",
+                    () => this.gates.get(notification.producer)?.onAlerted?.(notification));
             }
         }
     }
 
     /**
      * Whether a generation gets an alert: it is current and pending, of level `medium` or `high`,
-     * raised within the last 10 minutes, and not alerted before.
+     * raised within the last 10 minutes, not alerted before, and neither held nor announced by
+     * the gate of its producer.
      */
-    private isAlertDue(notificationId: string, nowMs: number) {
-        const notification = this.store.getNotification(notificationId);
-        if (!notification || this.alerted.has(notificationId)
-            || notification.attentionLevel === "low"
-            || nowMs - getTimeOfNotificationId(notificationId) > ALERT_WINDOW_MS) {
+    private isAlertDue(notification: BNotification, nowMs: number) {
+        const { notificationId } = notification;
+        if (this.alerted.has(notificationId) || notification.attentionLevel === "low"
+            || nowMs - getTimeOfNotificationId(notificationId) > ALERT_WINDOW_MS
+            || this.isHeld(notification)
+            || this.gates.get(notification.producer)?.isAnnounced?.(notification)) {
             return false;
         }
 

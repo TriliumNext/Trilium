@@ -1,3 +1,5 @@
+import type { TriliumNotification } from "@triliumnext/commons";
+import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -10,7 +12,11 @@ const mocks = vi.hoisted(() => ({
     setupClipboardImageEmbed: vi.fn(),
     setupLinkHandlers: vi.fn(),
     showPersistent: vi.fn(),
-    preloadCommonNoteTypes: vi.fn()
+    preloadCommonNoteTypes: vi.fn(),
+    loadReminders: vi.fn(),
+    ensureReminderZone: vi.fn(async () => {}),
+    loadReminderActions: vi.fn(),
+    handleReminderAction: vi.fn(async (_context: unknown) => {})
 }));
 
 vi.mock("../services/glob.js", () => ({ default: { setupGlobs: mocks.setupGlobs } }));
@@ -45,6 +51,14 @@ vi.mock("./tab_manager.js", async (importOriginal) => {
 vi.mock("../services/bundle.js", () => ({
     default: { executeStartupBundles: mocks.executeStartupBundles }
 }));
+vi.mock("../services/reminders.js", () => {
+    mocks.loadReminders();
+    return { ensureReminderZone: mocks.ensureReminderZone };
+});
+vi.mock("../services/reminder_actions.js", () => {
+    mocks.loadReminderActions();
+    return { handleReminderAction: mocks.handleReminderAction };
+});
 vi.mock("../services/keyboard_actions.js", async (importOriginal) => ({
     default: {
         ...(await importOriginal<typeof import("../services/keyboard_actions.js")>()).default,
@@ -54,6 +68,7 @@ vi.mock("../services/keyboard_actions.js", async (importOriginal) => ({
 }));
 
 import notificationStore from "../services/notifications.js";
+import options from "../services/options.js";
 import server from "../services/server.js";
 import appContext from "./app_context.js";
 import { startAppAroundLayout } from "./app_startup.js";
@@ -64,8 +79,14 @@ import TabManager from "./tab_manager.js";
 import zoomComponent from "./zoom.js";
 
 describe("startAppAroundLayout", () => {
+    let reminderZone: string;
+
     beforeEach(() => {
         vi.spyOn(notificationStore, "start").mockImplementation(() => {});
+        reminderZone = "UTC";
+        const getOption = options.get.bind(options);
+        vi.spyOn(options, "get").mockImplementation((name) =>
+            (name === "reminderTimeZone" ? reminderZone : getOption(name)));
     });
 
     afterEach(() => {
@@ -142,6 +163,42 @@ describe("startAppAroundLayout", () => {
         expect(mocks.executeStartupBundles).toHaveBeenCalledTimes(1);
         appContext.removeHandler("initialRenderComplete", rendered);
         expect(appContext.children).not.toContain(zoomComponent);
+    });
+
+    it("writes the zone of reminders, loading its module only when no zone is set", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([]);
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await startAppAroundLayout(document.createElement("div"));
+        await vi.dynamicImportSettled();
+        expect(mocks.loadReminders).not.toHaveBeenCalled();
+        expect(mocks.ensureReminderZone).not.toHaveBeenCalled();
+
+        reminderZone = "";
+        mocks.ensureReminderZone.mockRejectedValueOnce(new Error("offline"));
+        expect(await startAppAroundLayout(document.createElement("div"))).toBe(true);
+        await vi.waitFor(() => expect(consoleError).toHaveBeenCalled());
+        expect(mocks.loadReminders).toHaveBeenCalledOnce();
+        expect(mocks.ensureReminderZone).toHaveBeenCalledOnce();
+    });
+
+    it("registers the handler of reminder cards before the store starts, and loads its module "
+        + "only at a press", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([]);
+        const register = vi.spyOn(notificationStore, "registerActionHandler");
+
+        await startAppAroundLayout(document.createElement("div"));
+        await vi.dynamicImportSettled();
+        expect(register).toHaveBeenCalledWith(REMINDER_HANDLER, expect.any(Function));
+        expect(register.mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(notificationStore.start).mock.invocationCallOrder[0]);
+        expect(mocks.loadReminderActions).not.toHaveBeenCalled();
+
+        const handler = notificationStore.getActionHandler(REMINDER_HANDLER);
+        const context = { action: null, notification: {} as TriliumNotification };
+        await handler?.(context);
+        expect(mocks.loadReminderActions).toHaveBeenCalledOnce();
+        expect(mocks.handleReminderAction).toHaveBeenCalledExactlyOnceWith(context);
     });
 
     it("adds the zoom of the window in the desktop app", async () => {

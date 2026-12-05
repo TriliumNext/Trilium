@@ -26,6 +26,8 @@ const actions = vi.hoisted(() => ({ runNotificationAction: vi.fn(async () => tru
 const sounds = vi.hoisted(() => ({
     alertUrl: undefined as string | undefined, failure: undefined as Error | undefined
 }));
+/** `t()` answers the key, and records the values that a call interpolates. */
+const i18n = vi.hoisted(() => ({ t: vi.fn((key: string, _values?: object) => key) }));
 
 vi.mock("./toast.js", () => ({ default: toasts }));
 vi.mock("./notification_sound.js", async (importOriginal) => {
@@ -38,7 +40,7 @@ vi.mock("./notification_sound.js", async (importOriginal) => {
     };
     return { ...actual, getAlertSoundUrl };
 });
-vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
+vi.mock("./i18n.js", () => i18n);
 vi.mock("./notification_display.js", async (importOriginal) => ({
     ...await importOriginal<typeof import("./notification_display.js")>(),
     runNotificationAction: actions.runNotificationAction
@@ -47,7 +49,7 @@ vi.mock("./notification_display.js", async (importOriginal) => ({
 import { buildNote } from "../test/easy-froca.js";
 import froca from "./froca.js";
 import {
-    AlertClaims, type ClaimChannel, playSound, showAlert, type TabState
+    AlertClaims, type ClaimChannel, playSound, showAlert, showSummary, type TabState
 } from "./notification_alerts.js";
 import notificationStore from "./notifications.js";
 import options from "./options.js";
@@ -123,19 +125,28 @@ async function alertOf(notification: TriliumNotification) {
     await showAlert(notification.notificationId);
 }
 
-/** How far each quiet alert sets the clock ahead: a minute further than the one before it. */
-let quietLeadMs = 0;
+/** The time of the last quiet alert. The next one comes a minute after it, or after now. */
+let quietAtMs = 0;
 
 /**
  * Shows the alert of `notification` with fake timers, later than every alert before it by more
  * than the sound's interval, so that the sound plays whatever the tests before played.
  */
 async function alertAfterQuiet(notification: TriliumNotification) {
-    quietLeadMs += 60_000;
-    vi.setSystemTime(Date.now() + quietLeadMs);
-    const alerting = alertOf(notification);
+    await afterQuiet(() => alertOf(notification));
+}
+
+/** Shows a summary of reminders as {@link alertAfterQuiet} shows an alert. */
+async function summaryAfterQuiet(id: string, count: number) {
+    await afterQuiet(() => showSummary(id, count));
+}
+
+async function afterQuiet(show: () => Promise<void>) {
+    quietAtMs = Math.max(Date.now(), quietAtMs) + 60_000;
+    vi.setSystemTime(quietAtMs);
+    const showing = show();
     await vi.advanceTimersByTimeAsync(0);
-    await alerting;
+    await showing;
 }
 
 function countPlays() {
@@ -474,6 +485,54 @@ describe("showAlert", () => {
     });
 });
 
+describe("showSummary", () => {
+    it("shows one toast of the reminders that wait, and rings the bell once per summary",
+        async () => {
+            vi.useFakeTimers();
+            const plays = countPlays();
+            const shakes = notificationStore.bellShakes.value;
+            await summaryAfterQuiet("summary1", 3);
+
+            const toast = lastToast();
+            expect(toast).toMatchObject({
+                id: "reminder-summary", icon: "bx bx-alarm",
+                message: "notifications.reminder-summary"
+            });
+            expect(i18n.t).toHaveBeenCalledWith("notifications.reminder-summary", { count: 3 });
+            expect(toast?.timeout).toBeUndefined();
+            expect(toast?.onClick).toBeUndefined();
+            expect(countPlays()).toBe(plays + 1);
+            expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+
+            // A later summary takes the place of the toast and rings again; one claimed already
+            // rings nothing more.
+            await summaryAfterQuiet("summary2", 1);
+            expect([ ...toasts.shown.keys() ]).toEqual([ "reminder-summary" ]);
+            expect(countPlays()).toBe(plays + 2);
+            await summaryAfterQuiet("summary2", 1);
+            expect(countPlays()).toBe(plays + 2);
+            expect(notificationStore.bellShakes.value).toBe(shakes + 2);
+        });
+
+    it("shows no toast on a silent device, and plays nothing while sound alerts are off",
+        async () => {
+            vi.useFakeTimers();
+            vi.mocked(options.is).mockReturnValue(true);
+            const plays = countPlays();
+            const shakes = notificationStore.bellShakes.value;
+            await summaryAfterQuiet("summary3", 2);
+            expect(toasts.showPersistent).not.toHaveBeenCalled();
+            expect(countPlays()).toBe(plays);
+            expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+
+            vi.mocked(options.is).mockReturnValue(false);
+            await summaryAfterQuiet("summary4", 2);
+            expect(lastToast()?.id).toBe("reminder-summary");
+            expect(countPlays()).toBe(plays);
+            expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+        });
+});
+
 describe("playSound", () => {
     it("plays the default sound where the custom one cannot be read or played", async () => {
         const customUrl = "api/notifications/sound?v=blob2";
@@ -544,4 +603,47 @@ describe("the channel of the database", () => {
             expect(countPlays()).toBe(plays);
             expect(pageStore.bellShakes.value).toBe(0);
         });
+
+    it("lets the one tab that claims the id of a summary ring the bell for it", async () => {
+        const [ tab, otherTab ] = connectTabs(2);
+        const posted = vi.spyOn(tab, "postMessage");
+        vi.stubGlobal("BroadcastChannel", vi.fn(function () {
+            return tab;
+        }));
+        window.glob.documentIdHash = "spec0hash";
+        vi.resetModules();
+        const page = await import("./notification_alerts.js");
+        const pageStore = (await import("./notifications.js")).default;
+        vi.spyOn((await import("./options.js")).default, "is")
+            .mockImplementation((name) => name === "notificationSoundEnabled");
+        // Without a resources note, the sound is the default one.
+        vi.spyOn((await import("./froca.js")).default, "getNote").mockResolvedValue(null);
+        vi.mocked(document.hasFocus).mockReturnValue(false);
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        const plays = countPlays();
+
+        vi.useFakeTimers();
+        try {
+            // Another tab claims the first summary while this hidden one waits.
+            const first = page.showSummary("summary5", 2);
+            await vi.advanceTimersByTimeAsync(100);
+            otherTab.postMessage({ type: "claim", notificationId: "summary5" });
+            await vi.advanceTimersByTimeAsync(300);
+            await first;
+            expect(countPlays()).toBe(plays);
+
+            const second = page.showSummary("summary6", 2);
+            await vi.advanceTimersByTimeAsync(400);
+            await second;
+        } finally {
+            delete window.glob.documentIdHash;
+            vi.unstubAllGlobals();
+        }
+
+        expect(lastToast()?.id).toBe("reminder-summary");
+        expect(posted).toHaveBeenCalledExactlyOnceWith(
+            { type: "claim", notificationId: "summary6" });
+        expect(countPlays()).toBe(plays + 1);
+        expect(pageStore.bellShakes.value).toBe(1);
+    });
 });
