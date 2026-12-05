@@ -92,7 +92,9 @@ describe("applyAppearance", () => {
         expect(jQuery.fx.off).toBe(true);
 
         options.set("eInkMode", "false");
+        mocks.applyThemeFromOptions.mockClear();
         applyReloadedAppearance(reloaded("eInkMode"));
+        expect(mocks.applyThemeFromOptions).toHaveBeenCalledTimes(1);
         expect(body.classList.contains("eink")).toBe(false);
         expect(body.classList.contains("motion-disabled")).toBe(false);
         expect(body.classList.contains("shadows-disabled")).toBe(true);

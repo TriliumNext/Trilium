@@ -12,7 +12,7 @@ export function getThemeStyle(): "auto" | "light" | "dark" {
         return configuredTheme;
     }
 
-    if (configuredTheme === "next-light") {
+    if (configuredTheme === "next-light" || configuredTheme === "eink") {
         return "light";
     }
 
@@ -45,8 +45,13 @@ export interface StylesheetRef {
 
 type ThemeBase = "next" | "next-light" | "next-dark";
 
-/** Built-in themes whose stylesheets can be resolved purely on the client, without a server lookup. */
-const BUILTIN_THEMES = new Set([ "auto", "light", "dark", "next", "next-light", "next-dark" ]);
+/**
+ * Built-in themes whose stylesheets can be resolved purely on the client, without a server lookup.
+ * `eink` is not a choice of the theme option: the E-ink mode applies it over whatever is chosen.
+ */
+const BUILTIN_THEMES = new Set([
+    "auto", "light", "dark", "next", "next-light", "next-dark", "eink"
+]);
 
 /** Marks the always-present baseline `theme-light.css` link, used as the insertion anchor when swapping themes. */
 const THEME_BASE_ATTR = "data-theme-base";
@@ -76,6 +81,13 @@ export function getConfiguredThemeStylesheets(stylesheetsPath: string, theme: st
 
     if (theme === "next-dark") {
         return [{ href: `${stylesheetsPath}/theme-next-dark.css` }];
+    }
+
+    if (theme === "eink") {
+        return [
+            { href: `${stylesheetsPath}/theme-next-light.css` },
+            { href: `${stylesheetsPath}/theme-eink.css` }
+        ];
     }
 
     if (theme !== "light" && customThemeCssUrl) {
@@ -194,7 +206,7 @@ export async function applyThemeFromOptions() {
     // Imported lazily because this module is loaded by the entry point before jQuery is initialized;
     // a static import would pull options -> server -> i18n into the boot graph and crash on `$`.
     const { default: options } = await import("./options.js");
-    const theme = options.get("theme");
+    const theme = options.is("eInkMode") ? "eink" : options.get("theme");
     if (BUILTIN_THEMES.has(theme)) {
         applyTheme(theme);
         return;
