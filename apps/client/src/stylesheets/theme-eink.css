@@ -122,30 +122,17 @@ body.eink {
     /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
 
-    /* Square corners: a curve on an e-paper panel is a staircase. */
-    --dropdown-border-radius: 0;
-    --bs-border-radius: 0;
-    --overlay-button-border-radius: 0;
-    --grouped-card-radius: 0;
-    --tooltip-border-radius: 0;
-    --button-border-radius: 0;
-
     /*
      * Bootstrap frames a dropdown with its own translucent border variable, and the Next theme
-     * rounds a mobile menu's groups with a radius of its own: both are set on the menu itself.
+     * rounds the first and last rows of a mobile menu's groups with a radius of its own: both are
+     * set on the menu itself. The rows are framed below, and a frame has square corners.
      */
     .dropdown-menu {
         --bs-dropdown-border-color: black;
-        --bs-dropdown-border-radius: 0;
         --mobile-menu-group-radius: 0;
         border-color: black;
     }
 
-    .dropdown-item,
-    .tn-menu-action,
-    .tn-menu-filter-box,
-    .tn-card,
-    .tn-popup,
     &.mobile .dropdown-menu .note-actions-custom + .dropdown-item {
         border-radius: 0;
     }
