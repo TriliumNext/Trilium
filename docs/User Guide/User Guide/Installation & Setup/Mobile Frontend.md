@@ -5,6 +5,12 @@ Trilium has a mobile web frontend which is optimized for touch based devices - s
 
 Mobile frontend is limited in features compared to the full desktop version. See below for more details on this.
 
+## Android app
+
+Trilium is available as an Android app on [Google Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium). The app shows the mobile frontend described on this page, but keeps a full copy of the notes on the device, so it works offline. To share notes with the desktop application or a server, set up <a class="reference-link" href="Synchronization.md">Synchronization</a> with a server running the same version of Trilium.
+
+The APK of each version is also attached to its [GitHub release](https://github.com/TriliumNext/Trilium/releases/latest), for devices without Google Play.
+
 ## Layout basics
 
 Unlike the desktop version, the mobile version has a slightly different UI meant to better fit the constrained screens of a mobile phone.
@@ -124,6 +130,9 @@ The <span class="tn-icon cke cke-paper-clip"></span> button opens _Image_, _Came
 ## Installing as a PWA
 
 The mobile view can be set up as a PWA. While this does not offer any offline capabilities, it will display the application in full-screen and makes it easy to access via your mobile phone's home screen.
+
+> [!TIP]
+> On Android, consider the [Android app](#android-app) instead, which also works offline.
 
 === "<span class="tn-icon bx bxl-apple"></span> iOS with Safari"
 
