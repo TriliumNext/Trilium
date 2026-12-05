@@ -1,7 +1,7 @@
 import { execFileSync, type StdioOptions } from "child_process";
 import fs from "fs";
 import path from "path";
-import { type Browser, chromium, type LaunchOptions, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type LaunchOptions, type Page } from "playwright";
 import { pathToFileURL } from "url";
 
 import { templatesDir } from "./build.ts";
@@ -81,7 +81,7 @@ export async function renderTemplate(browser: Browser, template: string,
     await page.close();
 }
 
-export async function waitForAssets(page: Page) {
+export async function waitForAssets(page: Page | Frame) {
     await page.evaluate(() => Promise.all([
         document.fonts.ready,
         ...[ ...document.images ].map((image) => image.decode().catch(() => {}))
