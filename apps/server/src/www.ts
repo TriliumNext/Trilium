@@ -3,6 +3,7 @@ import type { Express } from "express";
 import fs from "fs";
 import http from "http";
 import https from "https";
+import type { Socket } from "net";
 import { networkInterfaces } from "os";
 
 import buildApp from "./app.js";
@@ -25,6 +26,7 @@ import { getDbSize } from "./services/sql_init.js";
 import { isHttpAttachableMessagingProvider } from "./services/ws_messaging_provider.js";
 
 const MINIMUM_NODE_VERSION = "20.0.0";
+const SERVER_SHUTDOWN_TIMEOUT_MS = 5000;
 
 export default async function startTriliumServer(): Promise<Express> {
     await displayStartupMessage();
@@ -37,6 +39,8 @@ export default async function startTriliumServer(): Promise<Express> {
     // below short-circuits with process.exit(0), so the profile is silently never written.
     const profilerSession = startCpuProfiler();
 
+    let serverHandle: ReturnType<typeof startHttpServer> | undefined;
+
     let exiting = false;
     function exit(reason: string) {
         if (exiting) {
@@ -44,10 +48,51 @@ export default async function startTriliumServer(): Promise<Express> {
         }
         exiting = true;
         console.log(reason);
-        // Writing the profile needs an async inspector round-trip. On a signal this races the process
-        // teardown and often loses, so the reliable trigger is the Enter keypress wired up below; the
-        // signal path is best-effort.
-        writeCpuProfile(profilerSession, () => process.exit(0));
+
+        let shutdownTimeout: ReturnType<typeof setTimeout> | undefined;
+        let shutdownFinished = false;
+        const finishExit = () => {
+            if (shutdownFinished) {
+                return;
+            }
+            shutdownFinished = true;
+            clearTimeout(shutdownTimeout);
+
+            // The inspector round-trip must finish before exiting.
+            writeCpuProfile(profilerSession, () => process.exit(0));
+        };
+
+        const httpServer = serverHandle?.httpServer;
+        if (httpServer?.listening) {
+            shutdownTimeout = setTimeout(() => {
+                console.error("HTTP server shutdown timed out; closing remaining connections.");
+                // closeAllConnections() does not destroy upgraded WebSocket connections.
+                for (const connection of serverHandle?.connections ?? []) {
+                    connection.destroy();
+                }
+                finishExit();
+            }, SERVER_SHUTDOWN_TIMEOUT_MS);
+
+            // Node removes its Unix socket path when closing the listener. Unlinking it later
+            // could delete a replacement server's socket while this server's connections drain.
+            httpServer.close((error) => {
+                if (error) {
+                    console.error("Failed to close HTTP server:", error);
+                }
+                finishExit();
+            });
+
+            try {
+                const messaging = getMessagingProvider();
+                if (isHttpAttachableMessagingProvider(messaging)) {
+                    messaging.closeAllClients();
+                }
+            } catch (error) {
+                console.error("Failed to disconnect WebSocket clients:", error);
+            }
+        } else {
+            finishExit();
+        }
     }
 
     process.on("SIGINT", () => exit("Caught interrupt/termination signal. Exiting."));
@@ -71,7 +116,8 @@ export default async function startTriliumServer(): Promise<Express> {
 
     const app = await buildApp();
     anonymizationService.removeLeftoverStagingFiles();
-    const httpServer = startHttpServer(app);
+    serverHandle = startHttpServer(app);
+    const httpServer = serverHandle.httpServer;
 
     // Only providers that serve clients over the TCP listener need the HTTP server
     // and session parser (the server's WebSocket provider, or the desktop composite
@@ -167,12 +213,23 @@ function startHttpServer(app: Express) {
      */
 
     httpServer.keepAliveTimeout = 120000 * 5;
+    const connections = new Set<Socket>();
+    httpServer.on("connection", (connection: Socket) => {
+        connections.add(connection);
+        connection.once("close", () => connections.delete(connection));
+    });
+
     const listenOnTcp = port !== 0;
+    let unixSocketPath: string | undefined;
+    let unixSocketMode: number | undefined;
 
     if (listenOnTcp) {
         httpServer.listen(port, host); // TCP socket.
     } else {
-        httpServer.listen(host); // Unix socket.
+        const socketAddress = parseUnixSocketAddress(host);
+        unixSocketPath = socketAddress.path;
+        unixSocketMode = socketAddress.mode;
+        httpServer.listen(socketAddress.path); // Unix socket.
     }
 
     httpServer.on("error", (error) => {
@@ -206,14 +263,33 @@ function startHttpServer(app: Express) {
             getLog().info(`Listening on port ${port}`);
             printListeningUrls();
         } else {
-            getLog().info(`Listening on unix socket ${host}`);
+            if (unixSocketMode !== undefined && unixSocketPath) {
+                // The socket file only exists once Node emits "listening".
+                fs.chmodSync(unixSocketPath, unixSocketMode);
+            }
+            getLog().info(`Listening on unix socket ${unixSocketPath}`);
         }
 
         publishHealthcheckTarget(
             dataDir.TRILIUM_DATA_DIR, httpServer.address(), config.Network.https);
     });
 
-    return httpServer;
+    return {
+        httpServer,
+        connections
+    };
+}
+
+function parseUnixSocketAddress(host: string) {
+    const modeSeparator = host.lastIndexOf(",");
+    const socketPath = modeSeparator === -1 ? host : host.slice(0, modeSeparator);
+    const modeString = modeSeparator === -1 ? undefined : host.slice(modeSeparator + 1);
+
+    if (socketPath && modeString && /^[0-7]{3,4}$/.test(modeString)) {
+        return { path: socketPath, mode: Number.parseInt(modeString, 8) };
+    }
+
+    return { path: host, mode: undefined };
 }
 
 /**

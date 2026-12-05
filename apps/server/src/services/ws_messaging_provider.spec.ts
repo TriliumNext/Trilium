@@ -274,6 +274,29 @@ describe("WebSocketMessagingProvider", () => {
         });
     });
 
+    describe("closeAllClients", () => {
+        it("closes connections for shutdown without sending a reload message", () => {
+            const { server } = init();
+            const open = makeSocket(OPEN);
+            const closed = makeSocket(CLOSED);
+            server.clients.add(open);
+            server.clients.add(closed);
+            const close = vi.spyOn(open, "close");
+
+            provider.closeAllClients();
+
+            expect(open.sent).toEqual([]);
+            expect(closed.sent).toEqual([]);
+            expect(close).toHaveBeenCalledExactlyOnceWith(1001, "Server is shutting down.");
+            expect(open.closed).toBe(true);
+            expect(closed.closed).toBe(true);
+        });
+
+        it("is a no-op when the server is not initialized", () => {
+            expect(() => provider.closeAllClients()).not.toThrow();
+        });
+    });
+
     describe("sendMessageToClient", () => {
         it("returns false for an unknown client", () => {
             init();
