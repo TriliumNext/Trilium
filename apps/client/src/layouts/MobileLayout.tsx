@@ -104,9 +104,9 @@ const loadLeftPaneToggle = () => import("../widgets/buttons/left_pane_toggle.js"
 
 function LazyTabBar({ fullWidth }: { fullWidth: boolean }) {
     const tabBar = useLazyModule(loadTabBar);
-    return tabBar && (
-        <tabBar.default fullWidth={fullWidth} leftPaneToggle={false} rightPaneToggle={false} />
-    );
+    // An empty `.tab-row-container` takes the tab bar's height until it loads.
+    if (!tabBar) return <div className={clsx("tab-row-container", fullWidth && "full-width")} />;
+    return <tabBar.default fullWidth={fullWidth} leftPaneToggle={false} rightPaneToggle={false} />;
 }
 
 function LazyLeftPaneToggle() {
