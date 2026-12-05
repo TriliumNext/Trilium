@@ -17,6 +17,8 @@ describe("getToolCallView", () => {
             call("create_note", undefined, { type: 1, content: "x" }),
             call("set_note_content", undefined, { noteId: "n1", content: "  " }),
             call("append_to_note", undefined, { noteId: 1, content: "x" }),
+            call("edit_note_data", undefined),
+            call("edit_note_data", undefined, { operations: [] }),
             call("set_attribute", "not json", { type: "label" }),
             call("get_attributes", "{}"),
             call("get_attribute", "{\"type\":\"label\"}"),
@@ -41,6 +43,12 @@ describe("getToolCallView", () => {
             call("unknown_tool", "{}")
         ];
         expect(unreadable.map(tc => [ tc.toolName, getToolCallView(tc) ])).toEqual(unreadable.map(tc => [ tc.toolName, null ]));
+    });
+
+    it("previews the operations before a structured note write is approved", () => {
+        const operations = [{ kind: "write_range", sheet: "Sheet1", range: "A1", values: [["pending"]] }];
+        const view = getToolCallView(call("edit_note_data", undefined, { noteId: "n1", operations }));
+        expect(view?.body).toBeDefined();
     });
 
     it("counts what a result lists when it gives no count of its own, and leaves out an empty body", () => {

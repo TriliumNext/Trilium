@@ -14,6 +14,7 @@
 import ExcelJS from "exceljs";
 
 import "./exceljs_augmentation.js";
+import { formatA1Range } from "./range_address.js";
 
 import {
     BorderStyle,
@@ -27,7 +28,6 @@ import {
     type ICellData,
     type IDrawingCellAnchor,
     isFiniteNumber,
-    type IRange,
     type IStyleData,
     type IWorkbookData,
     type IWorksheetData,
@@ -274,7 +274,7 @@ function applyDataValidations(ws: ExcelJS.Worksheet, workbook: IWorkbookData, sh
         /* v8 ignore next -- defensive: an imported rule always carries at least one range */
         if (!validation || !rule.ranges) continue;
         for (const range of rule.ranges) {
-            ws.dataValidations.add(rangeToA1(range), validation);
+            ws.dataValidations.add(formatA1Range(range), validation);
         }
     }
 }
@@ -322,24 +322,6 @@ function parseListOptions(formula1: string | undefined): string[] | null {
         // Not JSON — a range/name reference; fall through.
     }
     return null;
-}
-
-/** Converts a 0-based inclusive Univer range to an A1 sqref ("D2" for a single cell, else "D2:E3"). */
-function rangeToA1(range: IRange): string {
-    const start = `${columnLetters(range.startColumn)}${range.startRow + 1}`;
-    if (range.startRow === range.endRow && range.startColumn === range.endColumn) return start;
-    return `${start}:${columnLetters(range.endColumn)}${range.endRow + 1}`;
-}
-
-/** 0-based column index to its Excel letters (0 -> "A", 25 -> "Z", 26 -> "AA"). */
-function columnLetters(index: number): string {
-    let n = index;
-    let letters = "";
-    do {
-        letters = String.fromCharCode(65 + (n % 26)) + letters;
-        n = Math.floor(n / 26) - 1;
-    } while (n >= 0);
-    return letters;
 }
 
 // #endregion
