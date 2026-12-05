@@ -72,6 +72,35 @@
 
     --modal-backdrop-color: transparent;
 
+    /* Secondary text is a solid dark gray, not black at half opacity, which the panel dithers. */
+    --muted-text-color: #333;
+    --input-placeholder-color: #333;
+    --quick-search-color: black;
+    --menu-text-color: black;
+    --menu-item-icon-color: black;
+    --menu-item-keyboard-shortcut-color: #333;
+    --menu-item-arrow-color: black;
+    --menu-item-delimiter-color: black;
+    --menu-item-group-header-color: black;
+    --modal-footer-color: black;
+    --cmd-button-text-color: black;
+    --input-action-button-color: black;
+    --left-pane-text-color: black;
+    --launcher-pane-vert-text-color: black;
+    --inactive-tab-text-color: black;
+    --new-tab-button-color: black;
+    --help-card-heading-color: black;
+    --help-kbd-shortcut-color: black;
+    --log-timestamp-color: #333;
+    --log-search-count-color: #333;
+    --timeline-bullet-color: black;
+    --timeline-connector-color: black;
+    --timeline-connector-active-color: black;
+    --scroll-rail-highlight-gray-color: black;
+    --scrollbar-thumb-color: black;
+    --scrollbar-thumb-hover-color: black;
+    --gutter-hover-color: black;
+
     --opaque-icon-button-backdrop-filter: none;
     --opaque-icon-button-hover-background-color: black;
     --opaque-icon-button-hover-color: white;
