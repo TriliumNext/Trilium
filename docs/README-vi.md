@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)
-![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -16,19 +20,21 @@ status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted
 [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) |
 [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md)
 | [Italian](./README-it.md) | [Japanese](./README-ja.md) |
-[Korean](./README-ko.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md)
-| [Russian](./README-ru.md) | [Spanish](./README-es.md) |
+[Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md)
+| [Romanian](./README-ro.md) | [Russian](./README-ru.md) |
+[Spanish](./README-es.md) | [Turkish](./README-tr.md) |
 [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md)
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes là một ứng dụng ghi chú phân cấp miễn phí, mã nguồn mở, đa nền
-tảng tập trung vào việc xây dựng cơ sở tri thức cá nhân lớn.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-Bạn đang tìm kiếm "Trillium Notes"? Cách viết chính xác của dự án là "Trilium
-Notes", với một `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ Tải xuống
 - [Bản phát hành mới
@@ -38,6 +44,9 @@ Notes", với một `l`.
   nightly](https://github.com/TriliumNext/Trilium/releases/tag/nightly) – phiên
   bản phát triển kém ổn định, được cập nhật hàng ngày với các tính năng mới nhất
   và sửa lỗi.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 Tài Liệu
 
@@ -56,25 +65,44 @@ Tài liệu của chúng tôi có sẵn ở nhiều định dạng:
 - [Hướng Dẫn Cài Đặt](https://docs.triliumnotes.org/user-guide/setup)
 - [Thiết Lập
   Docker](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Cập Nhật
-  TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Khái Niệm Và Chức Năng Cơ
   Bản](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [Các Mẫu Cơ Sở Tri Thức Cá
-  Nhân](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 Chức Năng
 
-* Các ghi chú có thể được sắp xếp thành cây có độ sâu bất kỳ. Một ghi chú có thể
-  được đặt vào nhiều nơi trong cây (xem
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
   [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Trình soạn thảo ghi chú WYSIWYG đầy đủ tính năng, hỗ trợ bảng, hình ảnh, và
-  [toán học](https://docs.triliumnotes.org/user-guide/note-types/text); đồng
-  thời [tự động định
-  dạng](https://docs.triliumnotes.org/user-guide/note-types/text) sang markdown
-* Hỗ trợ chỉnh sửa [ghi chú chứa mã
-  nguồn](https://docs.triliumnotes.org/user-guide/note-types/code), kèm tô sáng
-  cú pháp
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [Điều hướng giữa các ghi
   chú](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)
   nhanh và dễ dàng, tìm kiếm toàn văn và [note
@@ -86,8 +114,12 @@ Tài liệu của chúng tôi có sẵn ở nhiều định dạng:
   tính](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes) ghi
   chú có thể được dùng cho việc tổ chức, truy xuất và [viết
   script](https://docs.triliumnotes.org/user-guide/scripts) nâng cao
-* Giao diện sẵn có cho Tiếng Anh, Tiếng Đức, Tiếng Tây Ban Nha, Tiếng Pháp,
-  Tiếng Rumani, và Tiếng Trung (giản thể và phồn thể)
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * [Tích hợp OpenID và
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) trực tiếp để
   đăng nhập bảo mật hơn
@@ -100,64 +132,36 @@ Tài liệu của chúng tôi có sẵn ở nhiều định dạng:
 * [Mã hóa ghi
   chú](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
   mạnh mẽ với mức chi tiết đến từng ghi chú
-* Phác thảo sơ đồ, dựa trên [Excalidraw](https://excalidraw.com/) (loại ghi chú
-  "canvas")
-* [Sơ đồ quan
-  hệ](https://docs.triliumnotes.org/user-guide/note-types/relation-map) và [sơ
-  đồ ghi chú/liên
-  kết](https://docs.triliumnotes.org/user-guide/note-types/note-map) để trực
-  quan hóa các ghi chú và quan hệ của chúng
-* Sơ đồ tư duy, dựa trên [Mind Elixir](https://docs.mind-elixir.com/)
-* [Bản đồ địa lý](https://docs.triliumnotes.org/user-guide/collections/geomap)
-  với các chấm chỉ vị trí và các đường GPX
 * [Viết script](https://docs.triliumnotes.org/user-guide/scripts) - xem [Mục
   trưng bày nâng
   cao](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
 * [REST API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) cho
   tự động hóa
 * Mở rộng tốt về cả khả năng sử dụng và hiệu năng lên đến 100.000 ghi chú
-* Tối ưu hóa cảm ứng [mobile
-  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) cho
-  điện thoại thông minh và máy tính bảng
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * Tích hợp sẵn [giao diện
   tối](https://docs.triliumnotes.org/user-guide/concepts/themes), hỗ trợ giao
   diện do người dùng tùy chỉnh
-* Hỗ trợ nhập, xuất cho
-  [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  và
-  [Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) để
   lưu trữ nội dung web dễ dàng
 * Giao diện tùy biến (nút thanh bên, widget do người dùng tự tạo,...)
 * [Chỉ số](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
   cùng với một Grafana Dashboard.
 
-✨ Hãy xem thử các nguồn tài nguyên/cộng đồng bên thứ ba dưới đây để tìm thêm
-nhiều tiện ích liên quan đến TriliumNext:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) cho các chủ đề,
   script, plugin và nhiều hơn nữa.
 - [TriliumRocks!](https://trilium.rocks/) cho những hướng dẫn, và nhiều hơn.
-
-## ❓Tại sao là TriliumNext?
-
-Người phát triển ban đầu của Trilium ([Zadam](https://github.com/zadam)) đã hào
-phóng tặng kho lưu trữ Trilium cho dự án cộng đồng, hiện đang đặt tại
-https://github.com/TriliumNext
-
-### ⬆️ Chuyển từ Zadam/Trilium?
-
-Không cần những bước chuyển đặc biệt nào để chuyển từ zadam/Trilium sang
-TriliumNext/Trilium. Đơn giản chỉ cần [cài đặt
-TriliumNext/Trilium](#-installation) như thông thường và nó sẽ sử dụng cơ sở dữ
-liệu sẵn có của bạn.
-
-Các phiên bản trước và bao gồm
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) đều tương
-thích với phiên bản mới nhất của zadam/trilium
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Các phiên bản
-sau đó của TriliumNext/Trilium đã tăng phiên bản đồng bộ, khiến việc chuyển sang
-trực tiếp không còn khả thi.
 
 ## 💬 Thảo luận cùng chúng tôi
 
@@ -175,11 +179,18 @@ nghe các tính năng, đề xuất hoặc vấn đề mà bạn đưa ra!
 
 ## 🏗 Cài Đặt
 
-### Windows / MacOS
+### Windows / macOS
 
-Tải bản phát hành nhị phân cho nền tảng của bạn từ [trang phát hành mới
-nhất](https://github.com/TriliumNext/Trilium/releases/latest), giải nén gói và
-chạy tệp thực thi `trilium`.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -189,12 +200,11 @@ của nó.
 [![Tình trạng đóng
 gói](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-Bạn cũng có thể tải xuống bản phát hành binary cho nền tảng của mình từ [trang
-phát hành mới nhất](https://github.com/TriliumNext/Trilium/releases/latest),
-giải nén gói và chạy tệp thực thi `trilium`.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext cũng được cung cấp dưới dạng Flatpak, nhưng chưa được phát hành trên
-FlatHub.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### Trình duyệt (mọi hệ điều hành)
 
@@ -206,43 +216,55 @@ Firefox.
 
 ### Di Động
 
-Để sử dụng TriliumNext trên thiết bị di động, bạn có thể sử dụng trình duyệt web
-di động để truy cập vào giao diện di động của một cài đặt server (xem bên dưới).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-Xem issue https://github.com/TriliumNext/Trilium/issues/4962 để biết thêm thông
-tin về hỗ trợ ứng dụng di động.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-Nếu bạn thích một ứng dụng Android native, bạn có thể sử dụng
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid).
-Báo cáo lỗi và các tính năng thiếu tại [kho mã nguồn của
-họ](https://github.com/FliegendeWurst/TriliumDroid). Lưu ý: Tốt nhất là tắt cập
-nhật tự động trên cài đặt server của bạn (xem bên dưới) khi sử dụng TriliumDroid
-vì phiên bản đồng bộ hóa phải khớp giữa Trilium và TriliumDroid.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-Nếu bạn muốn một ứng dụng Android native đầy đủ tính năng, hãy xem [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium). Nó chạy một instance Trilium
-hoàn chỉnh trên điện thoại của bạn, hỗ trợ sử dụng ngoại tuyến đầy đủ và cho
-phép bạn đồng bộ hóa với server của mình.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-Nếu bạn muốn có một ứng dụng iOS thuần (native), bạn có thể sử dụng
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249) — một ứng dụng mã
-nguồn mở dành cho máy chủ Trilium / TriliumNext tự lưu trữ (self-hosted). Ứng
-dụng này cho phép bạn duyệt và sắp xếp cây ghi chú, tìm kiếm ghi chú trên máy
-chủ, đọc và chỉnh sửa tất cả các loại ghi chú (văn bản, mã nguồn, sơ đồ tư duy,
-bảng tính, bản đồ địa lý, bản vẽ canvas, v.v.), đồng thời giữ cho các ghi chú
-luôn sẵn sàng để xem và chỉnh sửa ngay cả khi ngoại tuyến (offline).
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### Server
 
-Để cài đặt TriliumNext trên server của riêng bạn (bao gồm cả qua Docker từ
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)), hãy làm theo [tài
-liệu cài đặt server](https://docs.triliumnotes.org/user-guide/setup/server).
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Đóng góp
@@ -340,8 +362,8 @@ liệu](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/
 
 ## 👏 Lời cảm ơn
 
-* [Zadam](https://github.com/zadam) vì ý tưởng và việc triển khai ban đầu của
-  ứng dụng.
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) vì đã thiết kế biểu tượng
   ứng dụng.
 * [Nriver](https://github.com/nriver) vì công việc quốc tế hóa.
@@ -353,6 +375,9 @@ liệu](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/
         OneNote, Google Keep, Evernote.
     *   [Font Awesome](https://fontawesome.com/) cho Notion, Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) cho Anytype.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  Các biểu tượng nhà cung cấp LLM có nguồn gốc từ [Lobe
    Icons](https://lobehub.com/icons).
 
@@ -393,7 +418,7 @@ Hãy cân nhắc hỗ trợ nhà phát triển chính
 
 ## 🔑 Giấy phép
 
-Bản quyền 2017-2025 zadam, Elian Doran và các nhà đóng góp khác
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 Chương trình này là phần mềm tự do: bạn có thể phân phối lại và/hoặc sửa đổi nó
 theo các điều khoản của Giấy phép Công cộng Tổng quát GNU Affero do Free

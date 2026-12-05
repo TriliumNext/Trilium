@@ -1162,9 +1162,14 @@
     "always-show-title": "无论涉及多少篇笔记，都始终显示这篇笔记的笔记图谱。",
     "note-limit": "笔记数量上限",
     "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。",
-    "linked-notes": "链接的笔记",
-    "linked-notes-direct": "直接链接的",
-    "linked-notes-up-to": "最多相隔 {{count}} 层链接"
+    "scope": "范围",
+    "scope-linked": "链接的笔记",
+    "scope-linked-description": "链接到「{{title}}」的笔记，或这个标题链接到的笔记。",
+    "scope-subtree": "子树",
+    "scope-subtree-description": "「{{title}}」之下的笔记，以及它们之间的链接。",
+    "depth": "深度",
+    "depth-direct": "直接链接的",
+    "depth-up-to": "最多相隔 {{count}} 层链接"
   },
   "note_paths": {
     "title": "笔记路径",
@@ -1982,11 +1987,6 @@
     "note_is_editable": "笔记如果不太长则可编辑。",
     "note_is_read_only": "笔记为只读，但可以通过点击按钮进行编辑。",
     "note_is_always_editable": "无论笔记长度如何，始终可编辑。"
-  },
-  "note-map": {
-    "button-link-map_other": "链接图谱\n\n在整棵笔记树中，与「{{title}}」有{{count}}个内部链接或关系往来的笔记。",
-    "button-tree-map": "树状图谱\n\n「{{title}}」之下的笔记层级结构。",
-    "button-subtree-links": "子树链接\n\n「{{title}}」之下任意层级的笔记之间的内部链接和关系。"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "在新标签页中打开",
@@ -3681,7 +3681,8 @@
     "source_description_draft": "未保存的改动，在笔记于别处被改动后保留下来",
     "source_description_fragment": "某段摘录的未保存改动，其块已不存在",
     "fragment_not_restorable": "此版本只包含这篇笔记的部分块，而这些块已不在笔记中。它无法恢复，但可以复制。",
-    "copy_button": "复制"
+    "copy_button": "复制",
+    "diff_too_large": "此版本与当前笔记的差异过大，无法高亮显示变更。"
   },
   "database": {
     "title": "数据库",
@@ -5471,12 +5472,6 @@
     "eraser_partial": "局部擦除",
     "finger_drawing": "手指绘制",
     "pressure_sensitivity": "压感",
-    "pressure_off": "关闭",
-    "pressure_low": "低",
-    "pressure_normal": "正常",
-    "pressure_high": "高",
-    "pressure_maximum": "最大",
-    "pressure_custom": "自定义",
     "undo": "撤销",
     "redo": "重做",
     "zoom_to_fit": "适应窗口",
@@ -5524,10 +5519,7 @@
     "annotate_failed": "无法打开 PDF「{{title}}」进行批注。",
     "image_failed": "无法添加图片「{{name}}」。",
     "text": "文本",
-    "text_box_empty": "双击即可输入",
-    "delete_text_box": "移除文本框",
     "open_note_box": "在新标签页中打开笔记",
-    "delete_note_box": "移除笔记",
     "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
     "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
     "technical_info_strokes": "笔画数：{{count}}",
@@ -5549,5 +5541,9 @@
   "unsupported_note": {
     "missing-plugin": "这篇笔记由插件创建，而已安装的插件都无法显示它。\n它的 MIME 类型是「{{mime}}」。",
     "unknown-type": "此版本的 Trilium 无法显示类型为「{{type}}」的笔记。"
+  },
+  "note-map": {
+    "button-links": "链接 \n\n「{{title}}」与其他笔记之间的内部链接和关系。三点菜单可设置包含哪些笔记。",
+    "button-hierarchy": "层级 \n\n笔记树中「{{title}}」之下的笔记。"
   }
 }

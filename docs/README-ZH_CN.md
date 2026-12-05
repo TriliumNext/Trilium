@@ -1,11 +1,16 @@
 # Trilium Notes
 
-![GitHub 赞助者](https://img.shields.io/github/sponsors/eliandoran) ![LiberaPay
-赞助者](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker 拉取次数](https://img.shields.io/docker/pulls/triliumnext/trilium) ![GitHub
-下载量
-(所有资源，所有版本)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![翻译状态](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -15,23 +20,30 @@
 [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) |
 [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md)
 | [Italian](./README-it.md) | [Japanese](./README-ja.md) |
-[Korean](./README-ko.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md)
-| [Russian](./README-ru.md) | [Spanish](./README-es.md) |
+[Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md)
+| [Romanian](./README-ro.md) | [Russian](./README-ru.md) |
+[Spanish](./README-es.md) | [Turkish](./README-tr.md) |
 [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md)
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes 是一款免费且开源、跨平台的阶层式笔记应用程序，专注于建立大型个人知识库。
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-在找「Trillium Notes」吗？项目的规范拼写是「Trilium Notes」，只有一个 `l`。
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ 下载
 - [最新版本](https://github.com/TriliumNext/Trilium/releases/latest) –
   稳定版本，推荐给大多数用户。
 - [每日构建](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   不稳定开发版本，每日更新，包含最新功能与修复。
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📖 文件
 
@@ -47,68 +59,84 @@ Trilium Notes 是一款免费且开源、跨平台的阶层式笔记应用程序
 - [安装说明](https://docs.triliumnotes.org/user-guide/setup)
 - [Docker
   设置](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [升级 TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [基本概念与特性](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [个人知识库模式](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 功能
 
-* 笔记可以排列成任意深度的树形结构。单个笔记可以放置在树中的多个位置（参见[克隆](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning)）
-* 所见即所得的富文本笔记编辑器，支持表格、图片和[数学公式](https://docs.triliumnotes.org/user-guide/note-types/text)，并配有
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
   Markdown
-  [自动格式化](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* 支持编辑[包含源代码的笔记](https://docs.triliumnotes.org/user-guide/note-types/code),
-  ，包含语法高亮
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * 快速便捷的[笔记间导航](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)、全文搜索，以及[笔记聚焦](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
 * 无缝的[笔记版本管理](https://docs.triliumnotes.org/user-guide/concepts/notes/note-revisions)
 * 笔记[属性](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)可用于笔记的组织、查询与高级[脚本](https://docs.triliumnotes.org/user-guide/scripts)
-* 界面支持英语、德语、西班牙语、法语、罗马尼亚语以及中文（简体和繁体）
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * 直接[集成OpenID 与 TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa)
   以实现更安全的登录
 * 与自托管的同步服务器进行[同步](https://docs.triliumnotes.org/user-guide/setup/synchronization)
   * 有[用于托管同步服务器的第三方服务](https://docs.triliumnotes.org/user-guide/setup/server/cloud-hosting)
 * [分享](https://docs.triliumnotes.org/user-guide/advanced-usage/sharing)（发布）笔记到公共互联网
 * 强大的[笔记加密](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)，支持以单篇笔记为粒度进行设置
-* 绘制图表，基于 [Excalidraw](https://excalidraw.com/) （笔记类型为“画布”）
-* 用于可视化笔记及其关系的[关系图](https://docs.triliumnotes.org/user-guide/note-types/relation-map)和[笔记/链接图](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-* 基于 [Mind Elixir](https://docs.mind-elixir.com/) 的思维导图
-* 带有位置标记和 GPX
-  轨迹的[地理地图](https://docs.triliumnotes.org/user-guide/collections/geomap)
 * [脚本编写](https://docs.triliumnotes.org/user-guide/scripts) -
   参见[高级展示](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
 * 用于自动化的 [REST
   API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi)
 * 即使笔记数量超过 10 万条，在易用性和性能方面仍能良好扩展
-* 为智能手机和平板电脑触控优化的[移动前端](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * 内置[暗色主题](https://docs.triliumnotes.org/user-guide/concepts/themes)，支持用户主题
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  导入以及 [Markdown
-  导入与导出](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * 用于快速保存网页内容的 [Web
   Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper)
 * 可自定义的 UI（侧边栏按钮、用户自定义小组件等）
 * [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics)，以及
   Grafana 仪表板。
 
-✨ 查看以下第三方资源/社区，获取更多与 TriliumNext 相关的实用内容：
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) 提供第三方主题、脚本、插件等资源。
 - [TriliumRocks!](https://trilium.rocks/) 提供教程、指南以及更多内容。
-
-## ❓为什么选择TriliumNext？
-
-Trilium 的原开发者（[Zadam](https://github.com/zadam)）已慷慨地将 Trilium
-仓库移交至社区项目，该项目现托管于：https://github.com/TriliumNext
-
-### ⬆️从 Zadam/Trilium 迁移？
-
-从 zadam/Trilium 实例迁移到 TriliumNext/Trilium 实例无需任何特殊步骤。只需像往常一样[安装
-TriliumNext/Trilium](#-installation)，它便会沿用你现有的数据库。
-
-直至 [v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4)
-版本（含）均与最新的 zadam/trilium 版本
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7) 兼容。此后任何更新的
-TriliumNext/Trilium 版本都已递增了同步版本号，因此无法直接迁移。
 
 ## 💬 与我们讨论
 
@@ -122,9 +150,18 @@ TriliumNext/Trilium 版本都已递增了同步版本号，因此无法直接迁
 
 ## 🏗 安装
 
-### Windows / MacOS
+### Windows / macOS
 
-从[最新发布页面](https://github.com/TriliumNext/Trilium/releases/latest)下载适合你平台的二进制发行版，解压后运行`trilium`可执行文件即可。
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -132,9 +169,11 @@ TriliumNext/Trilium 版本都已递增了同步版本号，因此无法直接迁
 
 [![打包状态](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-你也可以从[最新发布页面](https://github.com/TriliumNext/Trilium/releases/latest)下载适合你平台的二进制发行版，解压后运行`trilium`可执行文件即可。
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext 也提供了 Flatpak 格式，但尚未在 FlatHub 上发布。
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### 浏览器（任意操作系统）
 
@@ -144,33 +183,55 @@ TriliumNext 也提供了 Flatpak 格式，但尚未在 FlatHub 上发布。
 
 ### 移动端
 
-要在移动设备上使用 TriliumNext，你可以通过移动网页浏览器访问服务器安装版本的移动界面（见下文）。
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-更多关于移动应用支持的信息，请参阅 https://github.com/TriliumNext/Trilium/issues/4962。
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-如果你更喜欢原生 Android 应用，可以使用
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)。遇到
-bug 或功能缺失，请到[它的代码仓库](https://github.com/FliegendeWurst/TriliumDroid)反馈。注意：在使用
-TriliumDroid 时，最好关闭服务器端安装的自动更新（见下文），因为 Trilium 与 TriliumDroid 的同步版本必须保持一致。
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-如果你想要一个功能齐全的原生 Android 应用，不妨看看 [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium)。它能在手机上运行一个完整的 Trilium
-实例，支持完全离线使用，还能与你的服务器同步。
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-如果你想要一个原生 iOS 应用，你可以使用
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249)，这是一个开源的客户端，用于连接你自托管的Trilium/TriliumNext服务器。它支持浏览和整理笔记树、在服务器上搜索笔记、阅读和编辑所有笔记类型（文本、代码、思维导图、电子表格、地理地图、画布等），并且可以离线保存和编辑笔记。如果你有兴趣参与贡献，这里是[仓库链接](https://github.com/StephenArg/Trinote)；如果你想讨论反馈或建议，这里是[Discord](https://discord.com/invite/ghjJG56EUS)。
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### 服务器
 
-如要在你自己的服务器上安装 TriliumNext（包括通过
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium) 使用
-Docker），请参照[服务器安装文档](https://docs.triliumnotes.org/user-guide/setup/server)。
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 贡献
@@ -260,7 +321,8 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 
 ## 👏 鸣谢
 
-* [zadam](https://github.com/zadam) 负责该应用的原始概念与实现。
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) 为应用程序设计图标。
 * [nriver](https://github.com/nriver) 对其在国际化工作中的贡献。
 * [Thomas Frei](https://github.com/thfrei) 因其在 Canvas 方面的原创工作。
@@ -271,6 +333,9 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
         Icons](https://pictogrammers.com/library/mdi/) 。
     *   适用于 Notion 和 Obsidian 的 [Font Awesome](https://fontawesome.com/)。
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) 适用于 Anytype。
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  LLM 提供商的图标来自 [Lobe Icons](https://lobehub.com/icons)。
 
 Trilium 的诞生离不开其背后的技术支持：
@@ -300,7 +365,7 @@ Trilium
 
 ## 🔑 授权条款
 
-Copyright 2017–2025 zadam、Elian Doran 与其他贡献者
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 本程序系自由软件：您可以根据自由软件基金会（Free Software Foundation）所发布的 GNU Affero 通用公众授权条款（GNU
 AGPL）的条款，即许可证第3版，或（由你选择）任何后续版本之条款下重新分发或修改本程序。

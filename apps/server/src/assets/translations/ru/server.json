@@ -635,5 +635,8 @@
   },
   "handwriting": {
     "annotation_title": "{{- title}} (аннотации)"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "Этот файл не является заметкой Samsung Notes. Экспортируйте заметку из Samsung Notes как \"Файл Samsung Notes\" (.sdocx) и импортируйте его вместо этого."
   }
 }

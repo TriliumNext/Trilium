@@ -2488,12 +2488,6 @@
     "note_is_read_only": "La nota è di sola lettura, ma può essere modificata cliccando su un pulsante.",
     "note_is_always_editable": "La nota è sempre modificabile, indipendentemente dalla sua lunghezza."
   },
-  "note-map": {
-    "button-link-map_one": "Mappa dei collegamenti",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mappa degli alberi"
-  },
   "note_types": {
     "text": "Testo",
     "code": "Codice",
@@ -5632,12 +5626,6 @@
     "eraser_partial": "Cancellare parti dei tratti",
     "finger_drawing": "Disegno con le dita",
     "pressure_sensitivity": "Sensibilità alla pressione",
-    "pressure_off": "Spento",
-    "pressure_low": "Basso",
-    "pressure_normal": "Normale",
-    "pressure_high": "Alto",
-    "pressure_maximum": "Massimo",
-    "pressure_custom": "Personalizzato",
     "undo": "Annulla",
     "redo": "Ripeti",
     "zoom_to_fit": "Adatta all'area visualizzata"

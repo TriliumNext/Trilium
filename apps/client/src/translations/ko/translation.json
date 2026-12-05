@@ -587,7 +587,8 @@
     "source_description_draft": "다른 곳에서 노트가 변경된 후 보관된 저장되지 않은 변경 사항",
     "source_description_fragment": "블록이 사라진 발췌 부분의 저장되지 않은 변경 사항",
     "fragment_not_restorable": "이 수정 이력에는 노트에서 더 이상 존재하지 않는 일부 블록만 포함되어 있습니다. 복원할 수는 없지만 복사할 수 있습니다.",
-    "copy_button": "복사"
+    "copy_button": "복사",
+    "diff_too_large": "이 수정 이력은 현재 노트와 차이가 너무 커서 변경 사항을 강조 표시할 수 없습니다."
   },
   "sort_child_notes": {
     "sort_children_by": "하위 노트 정렬 기준...",
@@ -1435,9 +1436,14 @@
     "always-show-title": "노트 수에 관계없이, 이 노트의 맵을 항상 표시합니다.",
     "note-limit": "노트 수 제한",
     "note-limit-description": "4,000개를 초과하는 노트의 맵은 애플리케이션 속도를 저하시킬 수 있으므로, 그리기 전에 확인을 요청합니다.",
-    "linked-notes": "연결된 노트",
-    "linked-notes-direct": "직접 연결",
-    "linked-notes-up-to": "최대 {{count}}개 링크 거리"
+    "scope": "범위",
+    "scope-linked": "연결된 노트",
+    "scope-linked-description": "\"{{title}}\"을 기준으로 들어오거나 나가는 링크로 연결된 노트입니다.",
+    "scope-subtree": "하위 트리",
+    "scope-subtree-description": "\"{{title}}\" 아래에 있는 노트와 그 노트 사이의 링크입니다.",
+    "depth": "깊이",
+    "depth-direct": "직접 연결",
+    "depth-up-to": "최대 {{count}}개 링크까지"
   },
   "note_paths": {
     "title": "노트 경로",
@@ -2462,11 +2468,6 @@
     "note_is_editable": "노트는 너무 길지 않으면 편집 가능합니다.",
     "note_is_read_only": "노트는 읽기 전용이지만 버튼 클릭으로 편집할 수 있습니다.",
     "note_is_always_editable": "노트는 길이와 상관없이 항상 편집 가능합니다."
-  },
-  "note-map": {
-    "button-link-map_other": "링크 맵\n\n트리 내 위치에 관계없이 \"{{title}}\"에서 최대 {{count}}개의 내부 링크 또는 관계를 통해 연결된 노트입니다.",
-    "button-tree-map": "트리 맵\n\n\"{{title}}\" 아래 노트의 계층 구조입니다.",
-    "button-subtree-links": "하위 트리 링크\n\n\"{{title}}\" 아래 모든 계층의 노트 간 내부 링크 및 관계입니다."
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "새 탭에서 열기",
@@ -5471,12 +5472,6 @@
     "eraser_partial": "획 일부 지우기",
     "finger_drawing": "손가락으로 그리기",
     "pressure_sensitivity": "필압 감도",
-    "pressure_off": "끄기",
-    "pressure_low": "낮음",
-    "pressure_normal": "보통",
-    "pressure_high": "높음",
-    "pressure_maximum": "최대",
-    "pressure_custom": "사용자 지정",
     "undo": "실행 취소",
     "redo": "다시 실행",
     "zoom_to_fit": "화면 크기에 맞추기",
@@ -5515,8 +5510,6 @@
     "pdf_failed": "PDF \"{{name}}\" 추가에 실패했습니다.",
     "image_failed": "이미지 \"{{name}}\" 추가에 실패했습니다.",
     "text": "텍스트",
-    "text_box_empty": "두 번 클릭하여 입력",
-    "delete_text_box": "텍스트 상자 제거",
     "newer_version": "이 노트는 더 최신 버전의 Trilium에서 저장되었습니다. 편집하려면 이 기기의 Trilium을 업데이트하세요.",
     "color_light_green": "연한 녹색",
     "color_aquamarine": "아쿠아마린",
@@ -5528,13 +5521,20 @@
     "insert_note_self": "손글씨 노트는 자기 자신을 표시할 수 없습니다.",
     "annotate_failed": "주석을 달기 위해 PDF \"{{title}}\" 파일을 열 수 없습니다.",
     "open_note_box": "새 탭에서 노트 열기",
-    "delete_note_box": "노트 제거",
     "technical_info_stroke": "획 그리기: {{time}} ms",
     "technical_info_strokes": "획: {{count}}",
     "technical_info_tiles": "타일: {{count}}",
     "paper_isometric_grid": "등각 격자",
     "paper_isometric_dots": "등각 점 격자",
-    "paper_always_light": "항상 밝게"
+    "paper_always_light": "항상 밝게",
+    "rotate_selection": "회전",
+    "edit_text_box": "텍스트 편집",
+    "left_handed": "왼손잡이",
+    "two_finger_undo": "두 손가락으로 탭하여 실행 취소",
+    "crop_image": "자르기",
+    "finish_crop": "완료",
+    "reset_crop": "전체 이미지 표시",
+    "settings": "손글씨 설정"
   },
   "technical_info": {
     "title": "기술 정보",
@@ -5549,5 +5549,28 @@
   "unsupported_note": {
     "missing-plugin": "이 노트는 플러그인으로 생성되었으며, 설치된 플러그인 중 이 노트를 표시할 수 있는 플러그인이 없습니다.\nMIME 유형은 \"{{mime}}\"입니다.",
     "unknown-type": "이 버전의 Trilium에서는 \"{{type}}\" 유형의 노트를 표시할 수 없습니다."
+  },
+  "note-map": {
+    "button-links": "링크\n\n\"{{title}}\"과 다른 노트 사이의 내부 링크 및 관계입니다. 점 세 개 메뉴에서 포함할 노트를 설정할 수 있습니다.",
+    "button-hierarchy": "계층 구조\n\n노트 트리에서 \"{{title}}\" 아래에 있는 노트입니다."
+  },
+  "samsung_notes_import": {
+    "name": "삼성 노트",
+    "description": ".sdocx 파일에서",
+    "description_long": "삼성 노트에서, 노트를 \"삼성 노트 파일\"로 공유하거나 저장한 후, 여기에서 .sdocx 파일을 하나 이상 선택하세요. 각 파일은 별도의 노트로 가져옵니다.",
+    "choose_file": "삼성 노트 파일 (.sdocx)",
+    "import": "가져오기"
+  },
+  "handwriting_settings": {
+    "writing": "필기",
+    "pressure_sensitivity_description": "펜을 더 세게 눌렀을 때 선이 얼마나 굵어지는지 조절합니다.\n예시는 약하게 눌러 시작한 뒤 점차 세게 누른 획을 보여줍니다.",
+    "left_handed_description": "색상, 굵기 및 지우개 조작 버튼을 노트 오른쪽으로 옮겨, 실수로 누르는 일을 방지합니다.",
+    "finger_drawing_description": "터치 화면에서는 한 손가락으로 그리기, 두 손가락으로 스크롤, 확대 또는 축소를 할 수 있습니다.",
+    "two_finger_undo_description": "터치 화면에서 두 손가락으로 가볍게 탭하면, 마지막 변경 사항을 실행 취소합니다.",
+    "colors": "색상",
+    "colors_description": "펜과 형광펜에서 선택할 수 있는 색상입니다. 펜에는 밝은 테마와 어두운 테마에 맞춰 바뀌는 색상도 하나 있습니다.",
+    "add_color": "색상 추가",
+    "remove_color": "색상 제거",
+    "reset_colors": "기본 색상으로 재설정"
   }
 }

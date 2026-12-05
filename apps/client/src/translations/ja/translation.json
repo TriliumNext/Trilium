@@ -2168,9 +2168,14 @@
     "always-show-title": "ノートの数にかかわらず、常にこのノートのマップを表示します。",
     "note-limit": "ノート数の上限",
     "note-limit-description": "4,000 件を超えるノートのマップを描画する前に確認する（アプリの動作が重くなる場合があります）。",
-    "linked-notes": "リンクされたノート",
-    "linked-notes-direct": "直接リンク",
-    "linked-notes-up-to": "最大 {{count}} リンク先まで"
+    "scope": "範囲",
+    "scope-linked": "リンクされたノート",
+    "scope-linked-description": "\"{{title}}\" にリンクしているノート、またはリンクされているノート。",
+    "scope-subtree": "サブツリー",
+    "scope-subtree-description": "\"{{title}}\" 配下のノートと、それらの間にあるリンク。",
+    "depth": "深さ",
+    "depth-direct": "直接リンク",
+    "depth-up-to": "最大 {{count}} リンク先まで"
   },
   "promoted_attributes": {
     "unset-field-placeholder": "未設定",
@@ -2882,11 +2887,6 @@
     "oauth_connect_success_generic": "アカウントの接続に成功しました。",
     "oauth_account_unknown": "あなたのアカウント",
     "oauth_connect_failed": "OpenID プロバイダーに接続できませんでした"
-  },
-  "note-map": {
-    "button-link-map_other": "リンクマップ\n\nツリー内のどこにあるかにかかわらず、\"{{title}}\" から最大 {{count}} 個分の内部リンクまたはリレーションでつながっているノート。",
-    "button-tree-map": "ツリーマップ\n\n\"{{title}}\" 配下のノート階層。",
-    "button-subtree-links": "サブツリーリンク\n\n\"{{title}}\" 配下のすべての階層にあるノート間の内部リンクおよびリレーション。"
   },
   "attachment_detail_2": {
     "link_copied": "添付ファイルのリンクをクリップボードにコピーしました。",
@@ -3742,7 +3742,8 @@
     "source_description_draft": "未保存の変更。他の場所でノートが変更された後に保持されました",
     "source_description_fragment": "ブロックが既に存在しない抜粋に対する、未保存の変更",
     "fragment_not_restorable": "この変更履歴には、現在のノートから削除された一部のブロックのみが保持されています。復元はできませんが、コピーすることは可能です。",
-    "copy_button": "コピー"
+    "copy_button": "コピー",
+    "diff_too_large": "この変更履歴は現在のノートと大きく異なるため、変更箇所をハイライト表示できません。"
   },
   "revisions_snapshot": {
     "title": "ノートの変更履歴"
@@ -5471,12 +5472,6 @@
     "eraser_partial": "ストロークの一部を消去",
     "finger_drawing": "指での描画",
     "pressure_sensitivity": "筆圧感知",
-    "pressure_off": "オフ",
-    "pressure_low": "低",
-    "pressure_normal": "標準",
-    "pressure_high": "高",
-    "pressure_maximum": "最大",
-    "pressure_custom": "カスタム",
     "undo": "元に戻す",
     "redo": "やり直し",
     "zoom_to_fit": "画面に合わせる",
@@ -5515,8 +5510,6 @@
     "pdf_failed": "PDF \"{{name}}\" を追加できませんでした。",
     "image_failed": "画像 \"{{name}}\" を追加できませんでした。",
     "text": "テキスト",
-    "text_box_empty": "ダブルクリックして入力",
-    "delete_text_box": "テキストボックスを削除",
     "newer_version": "このノートは新しいバージョンの Trilium で保存されています。編集するには、このデバイスの Trilium を更新してください。",
     "technical_info_stroke": "ストローク描画: {{time}} ms",
     "technical_info_strokes": "ストローク数: {{count}}",
@@ -5531,10 +5524,17 @@
     "insert_note_self": "手書きノート自身を表示することはできません。",
     "annotate_failed": "PDF \"{{title}}\" を注釈用として開くことができませんでした。",
     "open_note_box": "新しいタブでノートを開く",
-    "delete_note_box": "ノートを削除",
     "paper_isometric_grid": "等角グリッド",
     "paper_isometric_dots": "等角ドット",
-    "paper_always_light": "常にライト表示"
+    "paper_always_light": "常にライト表示",
+    "two_finger_undo": "2 本指タップで元に戻す",
+    "rotate_selection": "回転",
+    "crop_image": "切り抜き",
+    "finish_crop": "完了",
+    "reset_crop": "画像全体を表示",
+    "edit_text_box": "テキストを編集",
+    "left_handed": "左利き用",
+    "settings": "手書き設定"
   },
   "technical_info": {
     "title": "技術情報",
@@ -5549,5 +5549,28 @@
   "unsupported_note": {
     "missing-plugin": "このノートはプラグインを使用して作成されましたが、インストールされているどのプラグインでも表示できません。\nMIMEタイプは \"{{mime}}\" です。",
     "unknown-type": "このバージョンの Trilium では、\"{{type}}\" タイプのノートを表示できません。"
+  },
+  "note-map": {
+    "button-links": "リンク\n\n\"{{title}}\" と他のノート間の内部リンクおよびリレーション。三点メニューから含めるノートを設定できます。",
+    "button-hierarchy": "階層\n\nノートツリー内の \"{{title}}\" 配下のノート。"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description": ".sdocx ファイルから",
+    "description_long": "Samsung Notes でノートを \"Samsung Notes ファイル\" として共有または保存し、その後ここで 1 つ以上の .sdocx ファイルを選択してください。各ファイルは個別のノートとしてインポートされます。",
+    "choose_file": "Samsung Notes ファイル (.sdocx)",
+    "import": "インポート"
+  },
+  "handwriting_settings": {
+    "writing": "手書き",
+    "pressure_sensitivity_description": "筆圧を強くしたときにペンの線がどの程度太くなるかを設定します。\nサンプルでは、弱い筆圧から強い筆圧へと変化する線を表示しています。",
+    "left_handed_description": "誤操作を防ぐため、色・太さ・消しゴムのツールバーをノートの右側に移動します。",
+    "finger_drawing_description": "タッチスクリーンでは、1 本指で描画し、2 本指でスクロールとズームを行います。",
+    "two_finger_undo_description": "タッチスクリーンでは、2 本指で軽くタップすると直前の操作を取り消します。",
+    "colors": "色",
+    "colors_description": "ペンや蛍光ペンで選択できる色です。ペンには、ライトテーマとダークテーマに自動で適応する色も 1 色用意されています。",
+    "add_color": "色を追加",
+    "remove_color": "色を削除",
+    "reset_colors": "デフォルトの色にリセット"
   }
 }

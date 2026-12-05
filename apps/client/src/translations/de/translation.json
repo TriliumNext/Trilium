@@ -87,7 +87,13 @@
     "title_from_heading": "Wenn nicht festgelegt, wird immer die Überschrift verwendet",
     "title_from_attachment": "Wenn nicht festgelegt, wird immer der Titel des Anhangs verwendet",
     "select_note_for_targets": "Notiz auswählen, um verlinkbare Überschriften und Anker anzuzeigen.",
-    "inspecting_note": "Notiz-Struktur untersuchen"
+    "inspecting_note": "Notiz-Struktur untersuchen",
+    "heading_reference_failed": "Auf die angegebene Überschrift kann nicht referenziert werden",
+    "link_to_heading": "Link zu einer Überschrift",
+    "link_to_anchor": "Link zu einem Anker",
+    "no_link_targets": "Es gibt keine Überschriften oder Anker zu denen verlinkt werden kann.",
+    "open_file_for_targets": "Öffnen Sie die Datei, um die Überschriften anzuzeigen.",
+    "listing_changed": "Die Notiz wurde verändert, während die Überschriften angezeigt wurden. Wählen Sie die Überschriften erneut aus."
   },
   "branch_prefix": {
     "edit_branch_prefix": "Zweigpräfix bearbeiten",
@@ -106,8 +112,8 @@
     "bulk_actions": "Massenaktionen",
     "include_descendants": "Unternotizen der ausgewählten Notizen einbeziehen",
     "chosen_actions": "Ausgewählte Aktionen",
-    "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden.",
-    "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden.",
+    "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden",
+    "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden",
     "bulk_actions_executed": "Massenaktionen wurden erfolgreich ausgeführt.",
     "none_yet": "Noch keine ... Fügen Sie eine Aktion hinzu, indem Sie oben auf eine der verfügbaren Aktionen klicken.",
     "labels": "Labels",
@@ -294,9 +300,9 @@
     "throttled-with-total": "{{progress}} von {{total}} Notizen importiert – der Dienst drosselt die Anfragen, es wird auf die Fortsetzung des Zugriffs gewartet …"
   },
   "include_note": {
-    "dialog_title": "Notiz einbinden",
+    "dialog_title": "Notiz einbetten",
     "label_note": "Notiz",
-    "button_include": "Notiz einbinden"
+    "button_include": "Notiz einbetten"
   },
   "info": {
     "modalTitle": "Infonachricht",
@@ -1651,11 +1657,6 @@
     "note_is_read_only": "Die Notiz ist schreibgeschützt, kann aber per Knopfdruck bearbeitet werden.",
     "note_is_always_editable": "Die Notiz kann immer bearbeitet werden, unabhängig von ihrer Länge."
   },
-  "note-map": {
-    "button-link-map_one": "Linkkarte",
-    "button-link-map_other": "",
-    "button-tree-map": "Baumkarte"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "In neuem Tab öffnen",
     "open-in-a-new-split": "In neuem Split öffnen",
@@ -2219,7 +2220,11 @@
     "show-labels": "Markierungsnamen anzeigen"
   },
   "table_context_menu": {
-    "delete_row": "Zeile entfernen"
+    "delete_row": "Zeile entfernen",
+    "insert_rows_above": "Eine Zeile oberhalb einfügen",
+    "insert_columns_right": "Eine Spalte auf der rechten Seite einfügen",
+    "insert_columns_left": "Eine Spalte auf der linken Seite einfügen",
+    "insert_rows_below": "Eine Zeile unterhalb einfügen"
   },
   "board_view": {
     "delete-note": "Notiz löschen...",
@@ -2842,13 +2847,14 @@
       "collapsible_details": "Details",
       "table_column": "Spalte {{number}}",
       "tab_title": "Tab {{number}}",
-      "tab_content": "Inhalt"
+      "tab_content": "Inhalt",
+      "aside": "Randnotiz"
     },
     "page_break": "Seitenumbruch einfügen (zum Drucken)",
     "table": "Tabelle einfügen",
     "titles": {
       "date": "Datum/Zeit einfügen",
-      "include": "Notiz einfügen",
+      "include": "Notiz einbetten",
       "image": "Bild hochladen",
       "link": "Interne Verknüpfung",
       "footnote": "Fußnote",
@@ -2861,9 +2867,14 @@
       "important": "Wichtig",
       "caution": "Vorsicht",
       "warning": "Warnung",
-      "todo": "Aufgabe: {{title}}"
+      "todo": "Aufgabe: {{title}}",
+      "math": "Mathematische Formel",
+      "aside": "Randnotiz",
+      "tip": "Tipp",
+      "collapsible": "Einklappbarer Block"
     },
-    "tabs": "Füge Tabs mit Titeln ein, welche maximal ein Panel gleichzeitig anzeigen"
+    "tabs": "Füge Tabs mit Titeln ein, welche maximal ein Panel gleichzeitig anzeigen",
+    "aside": "Fügt eine Textbox ein, um die der Haupttext fließt"
   },
   "revisions_snapshot": {
     "title": "Revisionsverlauf"
@@ -2886,7 +2897,8 @@
     "children_count_one": "{{count}} Notiz",
     "children_count_other": "{{count}} Notizen",
     "add_child": "Unternotiz hinzufügen",
-    "more_actions": "Weitere Aktionen"
+    "more_actions": "Weitere Aktionen",
+    "open": "Öffnen"
   },
   "launcher_button_context_menu": {
     "remove_from_launch_bar": "Aus der Startleiste entfernen",
@@ -2979,7 +2991,28 @@
       "task-state": "Aufgabenstatus:",
       "toggle-collapsible-block": "Einklappbaren Block umschalten",
       "type-the-content-here": "Inhalt hier eingeben...",
-      "undefined-custom-task-state": "Unbekannter benutzerdefinierter Aufgabenzustand"
+      "undefined-custom-task-state": "Unbekannter benutzerdefinierter Aufgabenzustand",
+      "aside": "Randnotiz",
+      "type-the-content-of-the-aside": "Den Inhalt der Randnotiz eingeben",
+      "remove-aside": "Randnotiz entfernen",
+      "aside-toolbar": "Randnotiz Werkzeugleiste",
+      "turn-the-current-block-into-a-heading": "Den aktuellen Block in eine Überschrift umwandeln.",
+      "quote-a-passage-from-another-source": "Passage einer anderen Quelle zitieren.",
+      "insert-a-block-of-preformatted-code": "Einen Block für formatierten Code einfügen.",
+      "insert-table": "Tabelle einfügen…",
+      "insert-a-table": "Eine Tabelle einfügen.",
+      "insert-a-horizontal-rule": "Eine horizontale Linie einfügen.",
+      "decrease-the-indentation-of-the-current-block": "Die Einrückung des aktuellen Blocks reduzieren.",
+      "increase-the-indentation-of-the-current-block": "Die Einrückung des aktuellen Blocks erhöhen.",
+      "indent": "Einrücken",
+      "indent-outdent": "Einrückung vergrößern/ reduzieren",
+      "indent-outdent-this-line": "Einrückung dieser Zeile vergrößern/ reduzieren",
+      "applies-to-the-current-paragraph": "Gilt für den aktuellen Absatz.",
+      "insert-paragraph-after-code-block": "Absatz nach Code-Block einfügen",
+      "insert-paragraph-before-code-block": "Absatz vor dem Code-Block einfügen",
+      "turn-the-current-block-into-a-paragraph": "Den aktuellen Block in einen Absatz umwandeln.",
+      "only-whole-paragraphs-of-one-kind-or-whole-list-items-can-be-sorted": "Nur ganze Absätze einer Art, oder ganze Listen können sortiert werden",
+      "include-note": "Notiz einbetten"
     }
   },
   "image_navigation": {
@@ -3218,5 +3251,13 @@
     "attributes_inherited_source": "Diese sind hier schreibgeschützt. Jede Zeile zeigt die Notiz an, von der sie stammt. Dort können sie geändert oder entfernt werden.",
     "attributes_definitions_what": "Eine Definition ist das Schema hinter einem Attributnamen: Sie legt fest, welchen Typ von Wert das Attribut annehmen kann, ob es mehrfach vergeben werden darf und ob es als promoted (hervorgehoben) gekennzeichnet ist.",
     "attributes_definitions_promoted": "Ein hervorgehobenes Attribut (promoted attribute) wird direkt in der Notiz als Formularfeld angezeigt, anstatt nur in diesem Bereich aufgelistet zu werden. Definitionen stammen in der Regel aus einer Vorlage (Template), und jede Zeile zeigt die Notiz an, in der die jeweilige Definition gespeichert ist."
+  },
+  "note_chips": {
+    "more": "+{{count}} weitere"
+  },
+  "block_handle_menu": {
+    "types": {
+      "aside": "Randnotiz"
+    }
   }
 }

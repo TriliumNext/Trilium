@@ -2009,14 +2009,6 @@
     "note_is_read_only": "Is nóta inléite amháin é, ach is féidir é a chur in eagar le cliceáil cnaipe.",
     "note_is_always_editable": "Is féidir nóta a chur in eagar i gcónaí, beag beann ar a fhad."
   },
-  "note-map": {
-    "button-link-map_one": "Léarscáil Nasc",
-    "button-link-map_two": "",
-    "button-link-map_few": "",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Léarscáil crann"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Oscail i gcluaisín nua",
     "open-in-a-new-split": "Oscail i scoilt nua",
