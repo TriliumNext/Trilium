@@ -44,21 +44,21 @@ afterEach(() => {
 });
 
 describe("buildExportMenuItem", () => {
-    it("lists the subtree formats, then the single-note formats, under their headings", () => {
+    it("lists the subtree formats, then the single-note ones, each with its extension", () => {
         const item = buildExportMenuItem<never>("exportParent/exportChild", false);
         expect(item).toMatchObject({
             title: "export.export", uiIcon: "bx bx-export", enabled: false
         });
         expect(item.items?.map(describeRow)).toStrictEqual([
             "header:export.export_type_subtree",
-            "export.format_html_name",
-            "export.format_markdown_name",
-            "export.format_share_name",
-            "export.format_opml_name",
+            "export.format_html_name .zip",
+            "export.format_markdown_name .zip",
+            "export.format_share_name .zip",
+            "export.format_opml_name .opml",
             "separator",
             "header:export.export_type_single",
-            "export.format_html_name",
-            "export.format_markdown_name"
+            "export.format_html_name .html",
+            "export.format_markdown_name .md"
         ]);
     });
 
@@ -98,7 +98,7 @@ function describeRow(row: MenuItem<never>) {
     if ("kind" in row) {
         return row.kind === "header" ? `header:${row.title}` : row.kind;
     }
-    return row.title;
+    return `${row.title} ${row.trailingText}`;
 }
 
 /** The rows that export, in menu order: the four subtree formats, then the two single ones. */

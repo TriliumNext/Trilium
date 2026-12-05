@@ -12,6 +12,8 @@ interface ExportFormat {
     /** The key of the format's name, translated when the menu opens. */
     titleKey: string;
     uiIcon: string;
+    /** The extension of the file the export produces, shown at the end of the row. */
+    extension: string;
 }
 
 /**
@@ -64,25 +66,40 @@ export async function exportNote(notePath: string, type: ExportType, format: str
 function formatItems<T>(
     notePath: string, type: ExportType, formats: ExportFormat[]
 ): MenuItem<T>[] {
-    return formats.map(({ value, titleKey, uiIcon }) => ({
+    return formats.map(({ value, titleKey, uiIcon, extension }) => ({
         title: t(titleKey),
+        trailingText: extension,
         uiIcon,
         handler: () => void exportNote(notePath, type, value)
     }));
 }
 
-const HTML_FORMAT: ExportFormat = {
-    value: "html", titleKey: "export.format_html_name", uiIcon: "bx bxl-html5"
-};
-const MARKDOWN_FORMAT: ExportFormat = {
-    value: "markdown", titleKey: "export.format_markdown_name", uiIcon: "bx bxl-markdown"
-};
-const SHARE_FORMAT: ExportFormat = {
-    value: "share", titleKey: "export.format_share_name", uiIcon: "bx bx-globe"
-};
-const OPML_FORMAT: ExportFormat = {
-    value: "opml", titleKey: "export.format_opml_name", uiIcon: "bx bx-list-ul"
-};
+const SUBTREE_FORMATS: ExportFormat[] = [
+    {
+        value: "html", titleKey: "export.format_html_name",
+        uiIcon: "bx bxl-html5", extension: ".zip"
+    },
+    {
+        value: "markdown", titleKey: "export.format_markdown_name",
+        uiIcon: "bx bxl-markdown", extension: ".zip"
+    },
+    {
+        value: "share", titleKey: "export.format_share_name",
+        uiIcon: "bx bx-globe", extension: ".zip"
+    },
+    {
+        value: "opml", titleKey: "export.format_opml_name",
+        uiIcon: "bx bx-list-ul", extension: ".opml"
+    }
+];
 
-const SUBTREE_FORMATS = [ HTML_FORMAT, MARKDOWN_FORMAT, SHARE_FORMAT, OPML_FORMAT ];
-const SINGLE_FORMATS = [ HTML_FORMAT, MARKDOWN_FORMAT ];
+const SINGLE_FORMATS: ExportFormat[] = [
+    {
+        value: "html", titleKey: "export.format_html_name",
+        uiIcon: "bx bxl-html5", extension: ".html"
+    },
+    {
+        value: "markdown", titleKey: "export.format_markdown_name",
+        uiIcon: "bx bxl-markdown", extension: ".md"
+    }
+];
