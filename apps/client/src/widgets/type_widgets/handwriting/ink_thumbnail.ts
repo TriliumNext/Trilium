@@ -244,7 +244,7 @@ export default class InkThumbnail {
 }
 
 function fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
-    applyStrokePaint(ctx, getStrokePaint(stroke.tool));
+    applyStrokePaint(ctx, getStrokePaint(stroke.tool, false));
     ctx.fillStyle = stroke.color === AUTO_COLOR ? THUMBNAIL_AUTO_COLOR : stroke.color;
     ctx.fill(getStrokePath(stroke));
     applyStrokePaint(ctx, NORMAL_PAINT);
