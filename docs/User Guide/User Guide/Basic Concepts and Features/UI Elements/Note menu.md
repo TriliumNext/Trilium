@@ -41,9 +41,8 @@ The two submenus in this section:
 *   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. On a code note, _Download_ saves the note as a file, and _Export_ is there only for a note with children. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
 *   <span class="tn-icon bx bx-printer"></span>_Print…_ on the desktop, or _Print/export to PDF…_ in the browser, prints the note or saves it as a PDF file. On the desktop, _Export_ → _PDF…_ opens the print preview with _Save as PDF_ selected. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
 
-Some note types add their own export formats right below _Export_:
+<a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes list their pictures, _SVG_ and _PNG_, under _Export_. Some note types add their own export formats right below _Export_:
 
-*   <span class="tn-icon bx bxs-file-image"></span>_Export as image_, on <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, downloads the diagram as _PNG (raster)_ or _SVG (vector)_. A <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> lists its pictures under _Export_ instead.
 *   <span class="tn-icon bx bxs-spreadsheet"></span>_Export to Excel (.xlsx)_ and _Export to CSV (.csv)_, on <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a>, download the spreadsheet in those formats.
 
 ## Revisions

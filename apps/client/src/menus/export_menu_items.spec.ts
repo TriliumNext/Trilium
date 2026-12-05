@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     downloadSvg: vi.fn(),
     downloadSvgAsPng: vi.fn(async () => undefined),
     showError: vi.fn(),
+    renderMermaidSvg: vi.fn(async (source: string) => `<svg>${source}</svg>`),
+    renderSavedCanvasExport: vi.fn(async (): Promise<string | undefined> => "<svg>canvas</svg>"),
     activeContext: null as { ntxId: string; note: { noteId: string } } | null
 }));
 
@@ -26,6 +28,11 @@ vi.mock("../components/app_context", () => ({
         triggerEvent: mocks.triggerEvent,
         tabManager: { getActiveContext: () => mocks.activeContext }
     }
+}));
+
+vi.mock("../services/mermaid", () => ({ renderMermaidSvg: mocks.renderMermaidSvg }));
+vi.mock("../widgets/type_widgets/canvas/persistence", () => ({
+    renderSavedCanvasExport: mocks.renderSavedCanvasExport
 }));
 
 vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
@@ -59,6 +66,8 @@ beforeEach(() => {
                 { id: "exportLeaf", title: "Leaf" },
                 { id: "exportDiagram", title: "Diagram", type: "mermaid", mime: "text/vnd.mermaid" },
                 { id: "exportMindMap", title: "Ideas", type: "mindMap", mime: "application/json" },
+                { id: "exportCanvas", title: "Sketch", type: "canvas", mime: "application/json" },
+                { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
                 { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
                 {
                     id: "exportModule", title: "Module", type: "code", mime: "text/x-python",
@@ -114,7 +123,7 @@ describe("buildExportMenuItems", () => {
     });
 
     it("offers the Word document for a text note only", () => {
-        expect((menuFor("exportChild/exportDiagram").items ?? []).map(describeRow)).toStrictEqual([
+        expect((menuFor("exportChild/exportRelations").items ?? []).map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md"
         ]);
@@ -177,6 +186,43 @@ describe("buildExportMenuItems", () => {
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_svg"));
     });
 
+    it("offers a Mermaid diagram and a canvas as their file and as SVG and PNG pictures", () => {
+        expect((menuFor("exportChild/exportDiagram").items ?? []).map(describeRow)).toStrictEqual([
+            "note_types.mermaid-diagram .mermaid",
+            "SVG .svg (export.svg_tooltip)",
+            "PNG .png (export.png_tooltip)"
+        ]);
+        expect((menuFor("exportChild/exportCanvas").items ?? []).map(describeRow)).toStrictEqual([
+            "note_types.canvas .excalidraw",
+            "SVG .svg (export.svg_tooltip)",
+            "PNG .png (export.png_tooltip)"
+        ]);
+    });
+
+    it("draws a diagram no tab shows from its source, and a canvas from its saved scene", async () => {
+        const diagram = froca.getNoteFromCache("exportDiagram");
+        if (!diagram) throw new Error("expected the diagram");
+        vi.spyOn(diagram, "getContent").mockResolvedValue("graph TD; A-->B");
+        const pictureRows = (notePath: string) => (menuFor(notePath).items ?? [])
+            .filter((row): row is MenuCommandItem<never> => !("kind" in row)).slice(1);
+        const click = (row: MenuCommandItem<never> | undefined) => row?.handler?.(row, new MouseEvent("click") as never);
+
+        const [ diagramSvg ] = pictureRows("exportChild/exportDiagram");
+        click(diagramSvg);
+        await vi.waitFor(() => expect(mocks.downloadSvg).toHaveBeenCalledWith("Diagram", "<svg>graph TD; A-->B</svg>"));
+
+        const [ , canvasPng ] = pictureRows("exportChild/exportCanvas");
+        click(canvasPng);
+        await vi.waitFor(() => expect(mocks.downloadSvgAsPng).toHaveBeenCalledWith("Sketch", "<svg>canvas</svg>"));
+        expect(mocks.renderSavedCanvasExport).toHaveBeenCalledWith(froca.getNoteFromCache("exportCanvas"));
+        expect(mocks.showError).not.toHaveBeenCalled();
+
+        // An empty canvas has no picture.
+        mocks.renderSavedCanvasExport.mockResolvedValueOnce(undefined);
+        click(canvasPng);
+        await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_png"));
+    });
+
     describe("on the desktop", () => {
         beforeEach(() => mocks.isElectron.mockReturnValue(true));
 
@@ -202,7 +248,7 @@ describe("buildExportMenuItems", () => {
         it("adds PDF after a text note's formats, and none to a note that cannot be printed", () => {
             expect((menuFor("exportChild/exportLeaf").items ?? []).map(describeRow).at(-1))
                 .toBe("export.format_pdf_name .pdf (export.pdf_tooltip)");
-            expect((menuFor("exportChild/exportDiagram").items ?? []).map(describeRow)).toStrictEqual([
+            expect((menuFor("exportChild/exportRelations").items ?? []).map(describeRow)).toStrictEqual([
                 "export.format_html_name .html (export.single_html_tooltip)",
                 "export.format_markdown_name .md"
             ]);

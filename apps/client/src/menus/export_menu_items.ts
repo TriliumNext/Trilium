@@ -110,30 +110,61 @@ export function exportNoteAsPdf(note: FNote, notePath: string) {
 }
 
 /**
- * Downloads a mind map as an SVG or PNG picture. The active tab draws the note it shows, with the
- * changes not saved yet; any other note is drawn from the `mindmap-export.svg` its last save wrote.
+ * Downloads a Mermaid diagram, a mind map or a canvas as an SVG or PNG picture. The active tab
+ * draws the note it shows, with the changes not saved yet. Any other note is drawn from what was
+ * saved: a diagram from its source, a canvas from its scene, a mind map from the
+ * `mindmap-export.svg` its last save wrote.
  */
-export async function exportNoteAsImage(note: FNote, format: "svg" | "png") {
+export async function exportNoteAsImage(note: FNote, format: PictureFormat) {
     const ntxId = getActiveNtxIdShowing(note);
     if (ntxId) {
         appContext.triggerEvent(format === "svg" ? "exportSvg" : "exportPng", { ntxId });
         return;
     }
 
+    await downloadPicture(note.title, () => getSavedPicture(note), format);
+}
+
+export type PictureFormat = "svg" | "png";
+
+/**
+ * Downloads the SVG `getSvg` draws, as it is or as a PNG, named `title`, and reports a picture
+ * that could not be drawn, such as that of an empty canvas.
+ */
+export async function downloadPicture(
+    title: string, getSvg: () => Promise<string | null | undefined>, format: PictureFormat
+) {
     try {
-        const attachment = (await note.getAttachments())
-            .find(({ title }) => title === NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
-        const svg = (await attachment?.getBlob())?.content;
-        if (!svg) throw new Error(`Note '${note.noteId}' has no picture saved.`);
+        const svg = await getSvg();
+        if (!svg) throw new Error(`'${title}' has no picture to export.`);
 
         if (format === "svg") {
-            utils.downloadSvg(note.title, svg);
+            utils.downloadSvg(title, svg);
         } else {
-            await utils.downloadSvgAsPng(note.title, svg);
+            await utils.downloadSvgAsPng(title, svg);
         }
     } catch (e) {
         console.warn(e);
         toast.showError(t(format === "svg" ? "svg.export_to_svg" : "svg.export_to_png"));
+    }
+}
+
+/** The picture of a note that no tab shows, drawn from what its last save wrote. */
+async function getSavedPicture(note: FNote) {
+    switch (note.type) {
+        case "mermaid": {
+            const { renderMermaidSvg } = await import("../services/mermaid");
+            return renderMermaidSvg(await note.getContent() ?? "");
+        }
+        case "canvas": {
+            const { renderSavedCanvasExport } = await import("../widgets/type_widgets/canvas/persistence");
+            return renderSavedCanvasExport(note);
+        }
+        default: {
+            const attachment = (await note.getAttachments())
+                .find(({ title }) => title === NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+            return (await attachment?.getBlob())?.content;
+        }
     }
 }
 
@@ -150,7 +181,7 @@ function getActiveNtxIdShowing(note: FNote) {
  * its formats; PDF follows where the desktop can print the note.
  */
 function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCommandItem<T>[] {
-    const isSavedAsIs = note.type === "code" || note.type === "mindMap";
+    const isSavedAsIs = note.type === "code" || PICTURE_NOTE_TYPES.includes(note.type);
     const items = isSavedAsIs
         ? [ buildDownloadItem<T>(note, enabled), ...buildImageItems<T>(note, enabled) ]
         : formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
@@ -177,15 +208,20 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCo
 /** The name of the format a note is saved in: a code note's language, or the note type. */
 function getOriginalFormatName(note: FNote) {
     if (note.type === "mindMap") return t("note_types.mind-map");
+    if (note.type === "mermaid") return t("note_types.mermaid-diagram");
+    if (note.type === "canvas") return t("note_types.canvas");
     return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
         ?? t("export.format_original_name");
 }
 
-/** The pictures a mind map is downloaded as, drawn by its own exporter. */
-function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[] {
-    if (note.type !== "mindMap") return [];
+/** The note types exported as pictures, beside their own file. */
+const PICTURE_NOTE_TYPES: NoteType[] = [ "mermaid", "mindMap", "canvas" ];
 
-    const formats: { format: "svg" | "png"; tooltipKey: string; uiIcon: string }[] = [
+/** The pictures a diagram, a mind map or a canvas is downloaded as. */
+function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[] {
+    if (!PICTURE_NOTE_TYPES.includes(note.type)) return [];
+
+    const formats: { format: PictureFormat; tooltipKey: string; uiIcon: string }[] = [
         { format: "svg", tooltipKey: "export.svg_tooltip", uiIcon: "bx bx-shape-polygon" },
         { format: "png", tooltipKey: "export.png_tooltip", uiIcon: "bx bx-image" }
     ];

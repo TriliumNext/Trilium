@@ -24,7 +24,7 @@ async function exportSingleNote(taskContext: TaskContext<"export">, branch: BBra
     // result handler, so a returned [status, body] tuple was silently dropped and the request was
     // left unanswered. Throwing reaches the route's catch, which both answers the request and
     // reports the failure to the task context (i.e. to the client's export progress UI).
-    if ([ "image", "file", "code", "mindMap" ].includes(note.type)) {
+    if ([ "image", "file", "code", "mindMap", "mermaid", "canvas" ].includes(note.type)) {
         throw new ValidationError(`Note type '${note.type}' cannot be exported as single file.`);
     }
 

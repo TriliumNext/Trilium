@@ -9,7 +9,6 @@ import { ComponentChildren, RefObject } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import appContext, { CommandNames } from "../../components/app_context";
-import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
@@ -93,7 +92,6 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
         || (noteType === "file" && note.mime === "application/pdf")
         || (note.noteId === "_backendLog");
     const isInOptionsOrHelp = note?.noteId.startsWith("_options") || note?.noteId.startsWith("_help");
-    const isExportableToImage = noteType === "mermaid";
     const isExportableToXlsx = noteType === "spreadsheet";
     const isContentAvailable = note.isContentAvailable();
     const isPrintable = isNotePrintable(note);
@@ -196,7 +194,6 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     command={() => parentComponent?.triggerCommand("showImportDialog", { noteId: note.noteId })} />
                 <DropdownMenuItemRows items={buildExportMenuItems<CommandNames>(note, noteContext?.notePath ?? "",
                     !note.noteId.startsWith("_options") && note.noteId !== "_backendLog")} />
-                {isExportableToImage && isNormalViewMode && isContentAvailable && <ExportAsImage ntxId={noteContext.ntxId} parentComponent={parentComponent} />}
                 {isExportableToXlsx && isNormalViewMode && isContentAvailable && (
                     <>
                         <FormListItem
@@ -565,25 +562,6 @@ function ConvertDocumentToText({ note }: { note: FNote }) {
                 toast.showMessage(t("note_actions.convert_to_text_successful"));
             }}
         >{t("note_actions.convert_to_text")}</FormListItem>
-    );
-}
-
-function ExportAsImage({ ntxId, parentComponent }: { ntxId: string | null | undefined, parentComponent: Component | null | undefined }) {
-    return (
-        <FormDropdownSubmenu
-            icon="bx bxs-file-image"
-            title={t("note_actions.export_as_image")}
-        >
-            <FormListItem
-                icon="bx bxs-file-png"
-                onClick={() => parentComponent?.triggerEvent("exportPng", { ntxId })}
-            >{t("note_actions.export_as_image_png")}</FormListItem>
-
-            <FormListItem
-                icon="bx bx-shape-polygon"
-                onClick={() => parentComponent?.triggerEvent("exportSvg", { ntxId })}
-            >{t("note_actions.export_as_image_svg")}</FormListItem>
-        </FormDropdownSubmenu>
     );
 }
 
