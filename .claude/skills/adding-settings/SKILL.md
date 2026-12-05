@@ -38,7 +38,7 @@ Say which one in the option's doc comment.
 ### Values that are not plain strings
 
 - **`useTriliumOptionInt` returns `NaN`** for an unset or unreadable value. Fall back explicitly: `Number.isFinite(saved) ? saved : DEFAULT`.
-- **A JSON option gets a parser**: a pure exported function next to its hook (`parseInkSettings()`, `parseInkPalette()` in `handwriting/InkRails.tsx`), with its own spec. It keeps only the valid parts and falls back on damage.
+- **A JSON option gets a parser**: a pure exported function next to its hook (`parseInkSettings()` in `handwriting/InkRails.tsx`, `parseInkPalette()` in `handwriting/ink_palette.ts`), with its own spec. It keeps only the valid parts and falls back on damage.
 - **Tell "unset" apart from "empty"**. Use `""` as the default for "never edited, use the built-in value", and keep `[]` or `{}` as a choice the user made. A parser that turns an emptied list back into the defaults makes items reappear as the last one is removed, and hides a real choice. Damage (unreadable JSON, a list without a single usable value) still falls back.
 - **Write on commit, not on every change**. Each write is a request and a sync entry. A slider saves on release (`PreviewSlider` does), a text box on blur or Enter, a run of edits through a spaced update (`useInkSettings()`).
 

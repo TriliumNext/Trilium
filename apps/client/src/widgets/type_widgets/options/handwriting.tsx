@@ -10,7 +10,7 @@ import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
 import FormToggle from "../../react/FormToggle";
 import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import { DEFAULT_PRESSURE_SENSITIVITY } from "../handwriting/ink_document";
-import { parseInkPalette } from "../handwriting/InkRails";
+import { parseInkPalette } from "../handwriting/ink_palette";
 import { PressureSlider } from "../handwriting/PressureSlider";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 

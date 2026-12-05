@@ -305,34 +305,6 @@ export function parseInkSettings(raw: string): Record<InkTool, InkSettings> {
     return { pen: read("pen"), highlighter: read("highlighter") };
 }
 
-/** The colors that the pen and the highlighter offer, from the `handwritingColors` option. */
-export function useInkPalette() {
-    const [ saved ] = useTriliumOption("handwritingColors");
-    return useMemo(() => parseInkPalette(saved), [ saved ]);
-}
-
-/**
- * Reads the `handwritingColors` option: a JSON list of `#rrggbb` colors, in lower case and without
- * repeats. An empty list gives no colors. An unset or unreadable option, or a list without a single
- * usable color, gives the colors of notes, `DEFAULT_COLOR_PALETTE`.
- */
-export function parseInkPalette(raw: string): string[] {
-    let saved: unknown;
-    try {
-        saved = JSON.parse(raw);
-    } catch {
-        saved = undefined;
-    }
-    if (!Array.isArray(saved)) return DEFAULT_COLOR_PALETTE;
-    if (!saved.length) return [];
-    const colors = saved.filter((color): color is string =>
-        typeof color === "string" && HEX_COLOR.test(color));
-    const palette = [ ...new Set(colors.map((color) => color.toLowerCase())) ];
-    return palette.length ? palette : DEFAULT_COLOR_PALETTE;
-}
-
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -33,11 +33,12 @@ import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
     type InkView, parseInkDocument
 } from "./ink_document";
+import { useInkPalette } from "./ink_palette";
 import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
 import {
-    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkPalette, useInkSettings
+    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
 import TextBoxLayer, {
