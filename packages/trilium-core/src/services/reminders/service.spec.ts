@@ -550,6 +550,39 @@ describe("a card held without its reminder", () => {
         expect(parseReminderTag(cardsOf(plain).at(-1)?.tag ?? "")?.form).toBe("withdrawn");
     });
 
+    it("waits past its hour for the pace, then for a retry, without reading its note before them",
+        () => {
+            const logError = vi.spyOn(getLog(), "error");
+            const plain = createNote("Plain", "");
+            for (let index = 0; index < 20; index++) {
+                createNote(`Due ${index}`, "2026-12-14 09:00");
+            }
+            start();
+            const card = raiseCard(plain, NOW);
+            settle();
+
+            // At the due time, 20 raises use up the pace for a minute, and the hold ends.
+            moveTo(DUE);
+            expect(formOf(plain, card.id)).toBe("due");
+            expect(readsDuring(1000)).toBe(0);
+            expect(readsDuring(MINUTE - 3000)).toBe(0);
+
+            // The pace allows the withdrawal, whose write fails; the retry comes a minute later.
+            const create = vi.spyOn(notificationService, "create").mockImplementation(() => {
+                throw new Error("The disk is full.");
+            });
+            expect(readsDuring(2000)).toBe(1);
+            expect(logError.mock.calls)
+                .toEqual([ [ `Reminders: a commit of note ${plain.noteId} failed: internal.` ] ]);
+            expect(readsDuring(1000)).toBe(0);
+            expect(readsDuring(MINUTE - 3000)).toBe(0);
+
+            create.mockRestore();
+            expect(readsDuring(2000)).toBe(1);
+            expect(formOf(plain, card.id)).toBe("withdrawn");
+            expect(heldSince.has(card.id)).toBe(false);
+        });
+
     it("is released and vouched for once sync brings its reminder", () => {
         const note = createNote("Dentist", "2026-12-14 09:00");
         start();
@@ -1176,6 +1209,13 @@ function restart() {
 function moveTo(timeMs: number) {
     vi.setSystemTime(timeMs);
     settle();
+}
+
+/** Runs the timer for `ms`, and returns how many notes the service read meanwhile. */
+function readsDuring(ms: number) {
+    const before = wait.reads;
+    vi.advanceTimersByTime(ms);
+    return wait.reads - before;
 }
 
 /** Runs the marks after their quiet second and everything that they bring. */

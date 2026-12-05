@@ -1,3 +1,4 @@
+import { EVENT_TREE_FIXTURES } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import type { EventLabelName } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
@@ -6,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
-import { buildNote } from "../../../test/easy-froca";
+import froca from "../../../services/froca";
+import { buildEventTree, buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import { useEventLabel, useEventLabelOmissions } from "./hooks";
 
@@ -81,6 +83,20 @@ describe("calendar hooks", () => {
 
         it("says nothing at all where neither label holds a value", () => {
             expect(mount(buildNote({ title: "Fair" }), "startDate")()[0]).toBeNull();
+        });
+
+        it("reads each tree fixture as the grid does, whatever order Froca loaded it in", () => {
+            for (const [ index, fixture ] of EVENT_TREE_FIXTURES.entries()) {
+                for (const isReversed of [ false, true ]) {
+                    const prefix = `hook${index}${isReversed ? "r" : "f"}`;
+                    buildEventTree(fixture, prefix, isReversed);
+                    for (const [ noteId, startDate ] of Object.entries(fixture.startDates)) {
+                        const note = froca.notes[`${prefix}${noteId}`];
+                        expect(mount(note, "startDate")()[0], `${fixture.name}, ${note.noteId}`)
+                            .toBe(startDate);
+                    }
+                }
+            }
         });
 
         it("writes the stock label where the note renames none", () => {

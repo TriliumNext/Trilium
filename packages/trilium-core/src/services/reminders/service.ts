@@ -482,10 +482,8 @@ export default class ReminderService {
         if (this.deferred.retry.size > 0) {
             times.push(this.retryAtMs);
         }
-        if (!this.deps.hasSyncServer()) {
-            for (const sinceMs of this.heldSince.values()) {
-                times.push(sinceMs + UNRESOLVED_HOLD_MS);
-            }
+        for (const { endMs } of this.getHoldEnds()) {
+            times.push(endMs);
         }
         return Math.min(...times);
     }
@@ -589,12 +587,9 @@ export default class ReminderService {
         if (this.waitEndMs !== null && nowMs >= this.waitEndMs) {
             this.moveDeferred("sync");
         }
-        if (!this.deps.hasSyncServer()) {
-            for (const [ id, sinceMs ] of this.heldSince) {
-                const card = this.cards.get(id);
-                if (card && nowMs - sinceMs >= UNRESOLVED_HOLD_MS) {
-                    this.pending.add(card.noteId);
-                }
+        for (const { noteId, endMs } of this.getHoldEnds()) {
+            if (nowMs >= endMs) {
+                this.pending.add(noteId);
             }
         }
     }
@@ -643,7 +638,7 @@ export default class ReminderService {
             this.found.delete(noteId);
         }
         // A withdrawal that waits for the pace or a retry keeps the converged sync that allowed it.
-        if (this.paced.get(noteId) === null && !this.deferred.retry.has(noteId)) {
+        if (!this.isWriteWaiting(noteId)) {
             this.converged.delete(noteId);
         }
         this.updateFaultNotice(noteId, read.faults, nowMs);
@@ -777,6 +772,29 @@ export default class ReminderService {
             this.heldSince.set(id, heldSinceMs);
         }
         this.isHeldSinceChanged = true;
+    }
+
+    /**
+     * The end of each hold, where no sync server is set. Leaves out a note whose write waits for
+     * the pace or a retry, since it is read again at the time of the pace or the retry.
+     */
+    private getHoldEnds() {
+        const ends: { noteId: string; endMs: number }[] = [];
+        if (this.deps.hasSyncServer()) {
+            return ends;
+        }
+        for (const [ id, sinceMs ] of this.heldSince) {
+            const card = this.cards.get(id);
+            if (card && !this.isWriteWaiting(card.noteId)) {
+                ends.push({ noteId: card.noteId, endMs: sinceMs + UNRESOLVED_HOLD_MS });
+            }
+        }
+        return ends;
+    }
+
+    /** Whether a write of the note waits for the pace or a retry. */
+    private isWriteWaiting(noteId: string) {
+        return this.paced.get(noteId) !== null || this.deferred.retry.has(noteId);
     }
 
     /**

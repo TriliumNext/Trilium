@@ -1,8 +1,11 @@
-import type { EventLabelName } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    type EventLabelName,
+    readEventLabels
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import FNote from "../../../entities/fnote";
 import { useNoteLabel, useNoteLabelByName } from "../../react/hooks/note";
-import { drawnEventLabels } from "./utils";
+import { drawnEventLabels, getEventLabelReaders } from "./utils";
 
 /**
  * Reads and writes one of the labels the calendar draws an event by, honouring the note's own
@@ -13,11 +16,14 @@ import { drawnEventLabels } from "./utils";
  * left there would come back through the builder's fallback the moment the renamed one went.
  */
 export function useEventLabel(note: FNote, defaultName: EventLabelName): [string | null, (value: string | null) => Promise<unknown>] {
-    const [ customName ] = useNoteLabel(note, `calendar:${defaultName}`);
-    const [ customValue, setCustomValue ] = useNoteLabelByName(note, customName || defaultName);
-    const [ stockValue, setStockValue ] = useNoteLabelByName(note, defaultName);
+    // Read as the grid reads them; the label hooks only redraw the caller on a change.
+    useNoteLabel(note, `calendar:${defaultName}`);
+    const { read } = getEventLabelReaders(note);
+    const customName = read(`calendar:${defaultName}`);
+    const [ , setCustomValue ] = useNoteLabelByName(note, customName || defaultName);
+    const [ , setStockValue ] = useNoteLabelByName(note, defaultName);
 
-    const value = (customName ? customValue : null) || stockValue || null;
+    const value = readEventLabels(read)[defaultName];
     const setValue = (newValue: string | null) => {
         if (!customName) {
             return setStockValue(newValue);
