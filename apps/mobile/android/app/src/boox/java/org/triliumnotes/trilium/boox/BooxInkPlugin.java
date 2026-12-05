@@ -33,7 +33,9 @@ import java.util.List;
  * SDK's {@link TouchHelper}, on a transparent view over the WebView. The firmware renders the ink
  * on its own (`FEATURE_SF_TOUCH_RENDER`), the WebView keeps receiving the pen and saves the stroke
  * as it does elsewhere, and once the pen rests the SDK calls {@link RawInputCallback#onPenUpRefresh},
- * where the region is refreshed from what the WebView has drawn by then.
+ * where raw drawing pauses for {@link #HANDOFF_MS} and the region is refreshed from what the WebView
+ * has drawn there by then: while raw drawing is on, the firmware holds the panel and the WebView's
+ * repaints do not reach it, and {@link EpdController#handwritingRepaint} refreshes without color.
  *
  * The page sends `configure` with the paper's rectangle (`limit`), the controls over it
  * (`exclude`), the pen's look (`style`), whether the pen writes right now (`enabled`), its
@@ -47,6 +49,8 @@ public class BooxInkPlugin extends Plugin {
     private static final Rect NO_EXCLUDE = new Rect(-2, -2, -1, -1);
     /** Room around the refreshed region, in device pixels, for the antialiased edge of a stroke. */
     private static final int REFRESH_MARGIN = 4;
+    /** How long raw drawing pauses after the pen rests, for the panel to show the WebView. */
+    private static final int HANDOFF_MS = 300;
 
     private View overlay;
     private TouchHelper helper;
@@ -58,6 +62,9 @@ public class BooxInkPlugin extends Plugin {
     /** Whether a pen is on the screen per the SDK; a new configuration waits for it to lift. */
     private boolean drawing;
     private Runnable pending;
+    private final Runnable resumeAfterHandoff = () -> {
+        if (helper != null && enabled && !paused) helper.setRawDrawingEnabled(true);
+    };
 
     private final RawInputCallback callback = new RawInputCallback() {
         @Override
@@ -110,7 +117,7 @@ public class BooxInkPlugin extends Plugin {
         public void onPenUpRefresh(RectF rect) {
             Log.d(TAG, "pen-up refresh " + rect);
             if (rect == null || overlay == null) return;
-            overlay.post(() -> refreshRegion(rect));
+            overlay.post(() -> handOff(rect));
             JSObject data = new JSObject();
             data.put("left", rect.left);
             data.put("top", rect.top);
@@ -159,8 +166,7 @@ public class BooxInkPlugin extends Plugin {
             if (rect == null) {
                 EpdController.refreshScreen(webView, UpdateMode.GU);
             } else {
-                Rect region = toRect(rect, dpr, 0, 0);
-                refreshRegion(new RectF(region));
+                repaint(toRect(rect, dpr, 0, 0));
             }
         });
     }
@@ -248,16 +254,35 @@ public class BooxInkPlugin extends Plugin {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private void refreshRegion(RectF rect) {
+    /**
+     * Replaces the firmware's ink in `rect`, in pixels of the overlay, with the WebView under it,
+     * as a pan does: raw drawing pauses, the region refreshes in color, and raw drawing resumes.
+     */
+    private void handOff(RectF rect) {
+        if (helper == null || overlay == null) return;
         WebView webView = getBridge().getWebView();
-        int left = (int) Math.floor(rect.left) - REFRESH_MARGIN;
-        int top = (int) Math.floor(rect.top) - REFRESH_MARGIN;
-        int right = (int) Math.ceil(rect.right) + REFRESH_MARGIN;
-        int bottom = (int) Math.ceil(rect.bottom) + REFRESH_MARGIN;
-        EpdController.refreshScreenRegion(webView, left, top, right - left, bottom - top, UpdateMode.GU);
+        int offsetX = overlay.getLeft() - webView.getLeft();
+        int offsetY = overlay.getTop() - webView.getTop();
+        overlay.removeCallbacks(resumeAfterHandoff);
+        helper.setRawDrawingEnabled(false);
+        repaint(new Rect(
+                (int) Math.floor(rect.left) + offsetX, (int) Math.floor(rect.top) + offsetY,
+                (int) Math.ceil(rect.right) + offsetX, (int) Math.ceil(rect.bottom) + offsetY));
+        overlay.postDelayed(resumeAfterHandoff, HANDOFF_MS);
+    }
+
+    /** Shows the WebView's content in `rect`, in pixels of the WebView, over the firmware's ink. */
+    private void repaint(Rect rect) {
+        WebView webView = getBridge().getWebView();
+        Rect region = new Rect(rect);
+        region.inset(-REFRESH_MARGIN, -REFRESH_MARGIN);
+        region.intersect(0, 0, webView.getWidth(), webView.getHeight());
+        EpdController.invalidate(webView, region.left, region.top, region.right, region.bottom, UpdateMode.GU);
+        Log.d(TAG, "repainted " + region);
     }
 
     private void close() {
+        if (overlay != null) overlay.removeCallbacks(resumeAfterHandoff);
         if (helper != null) {
             helper.setRawDrawingEnabled(false);
             helper.closeRawDrawing();
