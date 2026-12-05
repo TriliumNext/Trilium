@@ -78,7 +78,7 @@
         "spreadsheet_title": "スプレッドシート",
         "spreadsheet_description": "数式、条件付き書式設定、データ検証、並べ替え、フィルタリング機能を備えた、表形式データ用の高機能スプレッドシート。Excel（.xlsx）ファイルと CSV ファイルのインポートおよびエクスポートに対応しています。",
         "handwriting_title": "手書き",
-        "handwriting_description": "ペンやスタイラスを使って、罫線・方眼・ドット方眼の用紙、あるいは制限のないキャンバス上に手書きできます。筆圧に対応したインク、蛍光ペン、描いた図形を自動的に整える機能も備わっています。PDF のページ上に直接書き込んだり、OneNote、RNote、Xournal++ からページをインポートしたりすることも可能です。"
+        "handwriting_description": "ペンやスタイラスを使って、罫線・方眼・ドット方眼の用紙、あるいは制限のないキャンバス上に手書きできます。筆圧に対応したインク、蛍光ペン、描いた図形を自動的に整える機能も備わっています。PDF のページ上に直接書き込んだり、OneNote、Samsung Notes、RNote、Xournal++ からページをインポートしたりすることも可能です。"
     },
     "collections": {
         "calendar_title": "カレンダー",
@@ -263,7 +263,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "Samsung Notes"
     },
     "ai_integration": {
         "title": "あなたの条件に合わせた AI",
