@@ -44,10 +44,15 @@ interface ExportFormat {
  * without entries offers nothing. Otherwise the entries make the "Export" submenu, where the file
  * is named by its format; for a note with children they follow the subtree's formats, under "Only
  * this note".
+ *
+ * A saved search offers no export: its content is empty, and the children the tree shows are its
+ * results, which the server does not hold as children to export.
  */
 export function buildExportMenuItems<T>(
     note: FNote, notePath: string, enabled = true
 ): MenuItem<T>[] {
+    if (note.type === "search") return [];
+
     const { items: ownItems, downloadItem, pdfItem } = getOwnItems<T>(note, notePath, enabled);
     const hasChildren = note.hasChildren();
     if (!hasChildren && ownItems.length <= 1) {

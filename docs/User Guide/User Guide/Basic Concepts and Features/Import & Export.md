@@ -19,6 +19,8 @@ A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note is sav
 
 A collection (see <a class="reference-link" href="../Collections.md">Collections</a>), a <a class="reference-link" href="../Note%20Types/Note%20Map.md">Note Map</a>, a <a class="reference-link" href="../Note%20Types/Render%20Note.md">Render Note</a> or a <a class="reference-link" href="../Note%20Types/Web%20View.md">Web View</a> shows other notes, the output of a script or a web page, and has no content of its own, so it has no formats under _Only this note_. Without children it has no _Export_ item at all, and with children _Export_ lists only the formats of _This note & subnotes_. On the desktop, a render note or a collection that can be printed (such as a presentation, a list or a table) has _Export as PDF…_ instead, or _PDF…_ under _Only this note_ when it has children.
 
+A <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a> has no _Export_ item, since the search is kept in its attributes and the notes listed under it are its results rather than its children. It can still be printed, or saved as PDF, from the print item of the <a class="reference-link" href="UI%20Elements/Note%20menu.md">Note menu</a>.
+
 ## Supported formats
 
 Trilium natively supports the following formats for both import and export.

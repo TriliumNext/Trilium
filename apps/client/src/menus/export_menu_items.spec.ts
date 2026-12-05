@@ -86,6 +86,10 @@ beforeEach(() => {
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
                 { id: "exportChat", title: "Planning", type: "llmChat", mime: "application/json" },
                 { id: "exportDoc", title: "Doc", type: "doc" },
+                {
+                    id: "exportSearch", title: "Search", type: "search", "#searchString": "budget",
+                    children: [ { id: "exportSearchResult", title: "Result" } ]
+                },
                 { id: "exportGallery", title: "Gallery", type: "book", "#viewType": "grid" },
                 { id: "exportSlides", title: "Slides", type: "book", "#viewType": "presentation" },
                 { id: "exportSite", title: "Site", type: "webView" },
@@ -168,6 +172,12 @@ describe("buildExportMenuItems", () => {
             "export.format_share_name .zip (export.share_tooltip)",
             "export.format_opml_name .opml (export.opml_tooltip)"
         ]);
+    });
+
+    it("offers a saved search no export at all, with its results loaded or not, on the desktop too", () => {
+        expect(itemsFor("exportChild/exportSearch")).toStrictEqual([]);
+        mocks.isElectron.mockReturnValue(true);
+        expect(itemsFor("exportChild/exportSearch")).toStrictEqual([]);
     });
 
     it("offers a collection and a web view nothing of their own, but a collection that prints its PDF", () => {

@@ -313,15 +313,15 @@ describe("exportSingleNote", () => {
     }
 
     it("writes the mapped payload and download headers for a supported note", async () => {
-        const note = buildNote({ type: "search", title: "map" });
-        vi.spyOn(note, "getContent").mockReturnValue("{}");
+        const note = buildNote({ type: "doc", mime: "text/html", title: "page" });
+        vi.spyOn(note, "getContent").mockReturnValue("<p>Hi</p>");
 
         const { result, res } = exportNote(note, "html");
         await result;
 
-        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("map.json"));
-        expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "application/json; charset=UTF-8");
-        expect(res.send).toHaveBeenCalledWith("{}");
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("page.dat"));
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "text/html; charset=UTF-8");
+        expect(res.send).toHaveBeenCalledWith("<p>Hi</p>");
     });
 
     it("inlines the pictures and files of a virtual note, which exist only behind its provider", async () => {
@@ -373,11 +373,11 @@ describe("exportSingleNote", () => {
         await expect(exportNote(buildNote({ type: "text", title: "Texty" }), "pdf").result).rejects.toThrow(
             expect.objectContaining({ name: "ValidationError", statusCode: 400, message: "Unrecognized format 'pdf'" })
         );
-        await expect(exportNote(buildNote({ type: "search", title: "Search" }), "docx").result).rejects.toThrow(
+        await expect(exportNote(buildNote({ type: "doc", title: "Doc" }), "docx").result).rejects.toThrow(
             expect.objectContaining({
                 name: "ValidationError",
                 statusCode: 400,
-                message: "Note type 'search' cannot be exported as a Word document."
+                message: "Note type 'doc' cannot be exported as a Word document."
             })
         );
 
@@ -403,5 +403,5 @@ describe("exportSingleNote", () => {
 /** The note types the single-note export refuses, as the export menu downloads or draws them instead. */
 const REFUSED_SINGLE_EXPORT_TYPES = [
     "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap", "noteMap",
-    "render", "book", "webView", "llmChat"
+    "render", "book", "webView", "llmChat", "search"
 ] as const;
