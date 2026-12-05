@@ -76,7 +76,7 @@ describe("Export API (core)", () => {
         // Regression: exportSingleNote used to *return* a [400, message] tuple, which this route
         // discards (it writes to `res` itself and has no result handler), so the request got no
         // response at all. It now throws, which the catch below turns into a real reply.
-        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas"] as const) {
+        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet"] as const) {
             const created = await api.post<{ branch: { branchId: string } }>(
                 "/api/notes/root/children?target=into",
                 { body: { title: `Binary ${type}`, type, mime: "application/octet-stream", content: "" } }

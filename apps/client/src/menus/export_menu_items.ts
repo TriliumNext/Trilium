@@ -168,6 +168,28 @@ async function getSavedPicture(note: FNote) {
     }
 }
 
+/**
+ * Downloads a spreadsheet as an Excel workbook or as CSV. The active tab exports the spreadsheet
+ * it shows, saving pending edits first for Excel and taking the sheet in view for CSV; any other
+ * is exported from its stored content.
+ */
+export async function exportSpreadsheet(note: FNote, format: SpreadsheetFormat) {
+    const ntxId = getActiveNtxIdShowing(note);
+    if (ntxId) {
+        appContext.triggerEvent(format === "xlsx" ? "exportXlsx" : "exportCsv", { ntxId });
+        return;
+    }
+
+    const exporter = await import("../widgets/type_widgets/spreadsheet/export");
+    if (format === "xlsx") {
+        exporter.downloadSpreadsheetAsXlsx(note);
+    } else {
+        await exporter.downloadSpreadsheetAsCsv(note, await note.getContent() ?? "");
+    }
+}
+
+export type SpreadsheetFormat = "xlsx" | "csv";
+
 /** The ID of the active tab when it shows `note` in its default view, with its editor mounted. */
 function getActiveNtxIdShowing(note: FNote) {
     const activeContext = appContext.tabManager.getActiveContext();
@@ -181,9 +203,14 @@ function getActiveNtxIdShowing(note: FNote) {
  * its formats; PDF follows where the desktop can print the note.
  */
 function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean): MenuCommandItem<T>[] {
-    const isSavedAsIs = note.type === "code" || PICTURE_NOTE_TYPES.includes(note.type);
+    const isSavedAsIs = note.type === "code" || note.type === "spreadsheet"
+        || PICTURE_NOTE_TYPES.includes(note.type);
     const items = isSavedAsIs
-        ? [ buildDownloadItem<T>(note, enabled), ...buildImageItems<T>(note, enabled) ]
+        ? [
+            buildDownloadItem<T>(note, enabled),
+            ...buildImageItems<T>(note, enabled),
+            ...buildSpreadsheetItems<T>(note, enabled)
+        ]
         : formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
             !noteTypes || noteTypes.includes(note.type)));
 
@@ -210,6 +237,7 @@ function getOriginalFormatName(note: FNote) {
     if (note.type === "mindMap") return t("note_types.mind-map");
     if (note.type === "mermaid") return t("note_types.mermaid-diagram");
     if (note.type === "canvas") return t("note_types.canvas");
+    if (note.type === "spreadsheet") return t("note_types.spreadsheet");
     return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
         ?? t("export.format_original_name");
 }
@@ -232,6 +260,34 @@ function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[]
         trailingText: `.${format}`,
         enabled: enabled && note.isContentAvailable(),
         handler: () => void exportNoteAsImage(note, format)
+    }));
+}
+
+interface SpreadsheetExport {
+    format: SpreadsheetFormat;
+    titleKey: string;
+    tooltipKey?: string;
+    uiIcon: string;
+}
+
+/** The formats a spreadsheet is converted to: an Excel workbook and CSV. */
+function buildSpreadsheetItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[] {
+    if (note.type !== "spreadsheet") return [];
+
+    const formats: SpreadsheetExport[] = [
+        { format: "xlsx", titleKey: "export.format_xlsx_name", uiIcon: "bx bxs-spreadsheet" },
+        {
+            format: "csv", titleKey: "export.format_csv_name", tooltipKey: "export.csv_tooltip",
+            uiIcon: "bx bx-table"
+        }
+    ];
+    return formats.map(({ format, titleKey, tooltipKey, uiIcon }) => ({
+        title: t(titleKey),
+        tooltip: tooltipKey && t(tooltipKey),
+        uiIcon,
+        trailingText: `.${format}`,
+        enabled: enabled && note.isContentAvailable(),
+        handler: () => void exportSpreadsheet(note, format)
     }));
 }
 

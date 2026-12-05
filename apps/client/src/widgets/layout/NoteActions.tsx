@@ -92,7 +92,6 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
         || (noteType === "file" && note.mime === "application/pdf")
         || (note.noteId === "_backendLog");
     const isInOptionsOrHelp = note?.noteId.startsWith("_options") || note?.noteId.startsWith("_help");
-    const isExportableToXlsx = noteType === "spreadsheet";
     const isContentAvailable = note.isContentAvailable();
     const isPrintable = isNotePrintable(note);
     const isElectron = getIsElectron();
@@ -194,18 +193,6 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     command={() => parentComponent?.triggerCommand("showImportDialog", { noteId: note.noteId })} />
                 <DropdownMenuItemRows items={buildExportMenuItems<CommandNames>(note, noteContext?.notePath ?? "",
                     !note.noteId.startsWith("_options") && note.noteId !== "_backendLog")} />
-                {isExportableToXlsx && isNormalViewMode && isContentAvailable && (
-                    <>
-                        <FormListItem
-                            icon="bx bxs-spreadsheet"
-                            onClick={() => parentComponent?.triggerEvent("exportXlsx", { ntxId: noteContext.ntxId })}
-                        >{t("spreadsheet.export-xlsx")}</FormListItem>
-                        <FormListItem
-                            icon="bx bxs-spreadsheet"
-                            onClick={() => parentComponent?.triggerEvent("exportCsv", { ntxId: noteContext.ntxId })}
-                        >{t("spreadsheet.export-csv")}</FormListItem>
-                    </>
-                )}
                 <CommandItem command="printActiveNote" icon="bx bx-printer" disabled={!isPrintable}
                     text={isElectron ? t("note_actions.print") : t("note_actions.print_or_export_to_pdf")}
                 />

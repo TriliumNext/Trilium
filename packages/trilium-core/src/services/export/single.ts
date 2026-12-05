@@ -24,7 +24,7 @@ async function exportSingleNote(taskContext: TaskContext<"export">, branch: BBra
     // result handler, so a returned [status, body] tuple was silently dropped and the request was
     // left unanswered. Throwing reaches the route's catch, which both answers the request and
     // reports the failure to the task context (i.e. to the client's export progress UI).
-    if ([ "image", "file", "code", "mindMap", "mermaid", "canvas" ].includes(note.type)) {
+    if ([ "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet" ].includes(note.type)) {
         throw new ValidationError(`Note type '${note.type}' cannot be exported as single file.`);
     }
 
@@ -99,9 +99,8 @@ export function mapByNoteType(note: BNote, content: string | Uint8Array, format:
             mime = "text/x-markdown";
         }
     } else {
-        // Any other note type is its stored content as it is. A spreadsheet's `.triliumsheet`
-        // round-trips through the single-note import; a type without a format of its own is a
-        // `.dat` file rather than a zero-byte `.undefined`.
+        // Any other note type is its stored content as it is; a type without a format of its own
+        // is a `.dat` file rather than a zero-byte `.undefined`.
         payload = content;
         extension = getNoteFileExtension(note.type, note.mime) ?? "dat";
         mime = RAW_EXPORT_MIMES[note.type] ?? (note.mime || "application/octet-stream");

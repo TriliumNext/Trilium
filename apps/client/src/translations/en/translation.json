@@ -193,6 +193,9 @@
     "pdf_tooltip": "Opens the print preview with Save as PDF selected.",
     "svg_tooltip": "A vector picture, sharp at any size.",
     "png_tooltip": "A picture at twice its size on screen.",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "A workbook of several sheets downloads as a ZIP archive of one CSV file per sheet.",
     "docx_tooltip": "Opens in Word, Google Docs and LibreOffice, keeping colors, tables, lists and images. Diagrams and embedded notes are left out.",
     "export": "Export",
     "choose_export_type": "Choose export type first please",
@@ -4674,8 +4677,6 @@
   },
   "spreadsheet": {
     "read-only": "This note is read-only.",
-    "export-xlsx": "Export to Excel (.xlsx)",
-    "export-csv": "Export to CSV (.csv)",
     "export-failed": "Failed to export the spreadsheet to Excel.",
     "export-csv-failed": "Failed to export the spreadsheet to CSV."
   },

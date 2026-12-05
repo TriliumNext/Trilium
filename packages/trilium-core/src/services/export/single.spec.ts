@@ -313,13 +313,13 @@ describe("exportSingleNote", () => {
     }
 
     it("writes the mapped payload and download headers for a supported note", async () => {
-        const note = buildNote({ type: "spreadsheet", title: "sheet" });
+        const note = buildNote({ type: "relationMap", title: "map" });
         vi.spyOn(note, "getContent").mockReturnValue("{}");
 
         const { result, res } = exportNote(note, "html");
         await result;
 
-        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("sheet.triliumsheet"));
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("map.json"));
         expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "application/json; charset=UTF-8");
         expect(res.send).toHaveBeenCalledWith("{}");
     });
@@ -358,7 +358,7 @@ describe("exportSingleNote", () => {
     it("throws a ValidationError for note types and formats it cannot export", async () => {
         // A returned [status, body] tuple used to be dropped on the floor by the route, leaving the
         // request unanswered; throwing an HttpError is what actually reaches the client.
-        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas"] as const) {
+        for (const type of ["image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet"] as const) {
             const note = buildNote({ type, title: "Raw" });
 
             await expect(exportNote(note, "html").result).rejects.toThrow(

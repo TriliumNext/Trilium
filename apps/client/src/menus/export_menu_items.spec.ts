@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
     showError: vi.fn(),
     renderMermaidSvg: vi.fn(async (source: string) => `<svg>${source}</svg>`),
     renderSavedCanvasExport: vi.fn(async (): Promise<string | undefined> => "<svg>canvas</svg>"),
+    downloadSpreadsheetAsXlsx: vi.fn(),
+    downloadSpreadsheetAsCsv: vi.fn(async () => undefined),
     activeContext: null as { ntxId: string; note: { noteId: string } } | null
 }));
 
@@ -31,6 +33,11 @@ vi.mock("../components/app_context", () => ({
 }));
 
 vi.mock("../services/mermaid", () => ({ renderMermaidSvg: mocks.renderMermaidSvg }));
+vi.mock("../widgets/type_widgets/spreadsheet/export", () => ({
+    downloadSpreadsheetAsXlsx: mocks.downloadSpreadsheetAsXlsx,
+    downloadSpreadsheetAsCsv: mocks.downloadSpreadsheetAsCsv
+}));
+
 vi.mock("../widgets/type_widgets/canvas/persistence", () => ({
     renderSavedCanvasExport: mocks.renderSavedCanvasExport
 }));
@@ -67,6 +74,7 @@ beforeEach(() => {
                 { id: "exportDiagram", title: "Diagram", type: "mermaid", mime: "text/vnd.mermaid" },
                 { id: "exportMindMap", title: "Ideas", type: "mindMap", mime: "application/json" },
                 { id: "exportCanvas", title: "Sketch", type: "canvas", mime: "application/json" },
+                { id: "exportSheet", title: "Budget", type: "spreadsheet", mime: "text/x-spreadsheet" },
                 { id: "exportRelations", title: "Relations", type: "relationMap", mime: "application/json" },
                 { id: "exportScript", title: "Script", type: "code", mime: "text/x-python" },
                 {
@@ -223,6 +231,35 @@ describe("buildExportMenuItems", () => {
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_png"));
     });
 
+    it("offers a spreadsheet as its file, an Excel workbook and CSV", () => {
+        expect((menuFor("exportChild/exportSheet").items ?? []).map(describeRow)).toStrictEqual([
+            "note_types.spreadsheet .triliumsheet",
+            "export.format_xlsx_name .xlsx",
+            "export.format_csv_name .csv (export.csv_tooltip)"
+        ]);
+    });
+
+    it("exports the spreadsheet the active tab shows, and any other from its stored content", async () => {
+        const sheet = froca.getNoteFromCache("exportSheet");
+        if (!sheet) throw new Error("expected the spreadsheet");
+        vi.spyOn(sheet, "getContent").mockResolvedValue("{\"version\":1}");
+        const [ , xlsxRow, csvRow ] = (menuFor("exportChild/exportSheet").items ?? [])
+            .filter((row): row is MenuCommandItem<never> => !("kind" in row));
+        const click = (row: MenuCommandItem<never> | undefined) => row?.handler?.(row, new MouseEvent("click") as never);
+
+        mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportSheet" } };
+        click(csvRow);
+        expect(mocks.triggerEvent).toHaveBeenLastCalledWith("exportCsv", { ntxId: "tab1" });
+        click(xlsxRow);
+        expect(mocks.triggerEvent).toHaveBeenLastCalledWith("exportXlsx", { ntxId: "tab1" });
+
+        mocks.activeContext = null;
+        click(xlsxRow);
+        await vi.waitFor(() => expect(mocks.downloadSpreadsheetAsXlsx).toHaveBeenCalledWith(sheet));
+        click(csvRow);
+        await vi.waitFor(() => expect(mocks.downloadSpreadsheetAsCsv).toHaveBeenCalledWith(sheet, "{\"version\":1}"));
+    });
+
     describe("on the desktop", () => {
         beforeEach(() => mocks.isElectron.mockReturnValue(true));
 
@@ -243,6 +280,11 @@ describe("buildExportMenuItems", () => {
                 "Python .py",
                 "export.format_pdf_name .pdf (export.pdf_tooltip)"
             ]);
+        });
+
+        it("adds PDF after a spreadsheet's formats", () => {
+            expect((menuFor("exportChild/exportSheet").items ?? []).map(describeRow).at(-1))
+                .toBe("export.format_pdf_name .pdf (export.pdf_tooltip)");
         });
 
         it("adds PDF after a text note's formats, and none to a note that cannot be printed", () => {
