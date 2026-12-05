@@ -53,6 +53,31 @@ export const AUTO_COLOR = "auto";
 /** The opacity of the highlighter's ink. */
 export const HIGHLIGHTER_ALPHA = 0.35;
 
+/** How a stroke is laid over what lies under it. */
+export interface StrokePaint {
+    /** From 0 to 1. */
+    opacity: number;
+    /**
+     * Any value but `normal` is both a CSS `mix-blend-mode` and a canvas
+     * `globalCompositeOperation`.
+     */
+    blend: "normal" | "darken" | "lighten";
+}
+
+/** How ink that neither fades nor blends is laid over what lies under it. */
+export const NORMAL_PAINT: StrokePaint = { opacity: 1, blend: "normal" };
+
+/** How a stroke of `tool` is laid over what lies under it, wherever it is drawn. */
+export function getStrokePaint(tool: InkTool): StrokePaint {
+    return tool === "highlighter" ? { opacity: HIGHLIGHTER_ALPHA, blend: "normal" } : NORMAL_PAINT;
+}
+
+/** Sets `ctx` to lay what it fills next over the canvas with `paint`. */
+export function applyStrokePaint(ctx: CanvasRenderingContext2D, paint: StrokePaint) {
+    ctx.globalAlpha = paint.opacity;
+    ctx.globalCompositeOperation = paint.blend === "normal" ? "source-over" : paint.blend;
+}
+
 export interface Bounds {
     minX: number;
     minY: number;

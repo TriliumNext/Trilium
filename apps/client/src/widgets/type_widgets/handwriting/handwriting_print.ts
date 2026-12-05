@@ -5,8 +5,9 @@ import { adaptInkColor, TEXT_BOX_PADDING } from "@triliumnext/commons/src/lib/ha
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { isHtmlEmpty } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, getStrokeSvgPath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument, type InkImage,
-    type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource, toDegrees
+    AUTO_COLOR, type Bounds, getStrokePaint, getStrokeSvgPath, getTurnedBounds, type InkDocument,
+    type InkImage, type InkTextBox, PageLayout, parseInkDocument, type Sheet, type SheetSource,
+    toDegrees
 } from "./ink_document";
 import type { Picture } from "./ink_images";
 import { createPaperLines, createSvgElement } from "./ink_paper";
@@ -263,10 +264,12 @@ function addStrokes(svg: SVGSVGElement, doc: InkDocument): Placed[] {
     for (const stroke of doc.strokes) {
         const d = getStrokeSvgPath(stroke);
         if (!d) continue;
+        const paint = getStrokePaint(stroke.tool);
         const element = createSvgElement("path", {
             d,
             fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : adaptInkColor(stroke.color, false),
-            ...(stroke.tool === "highlighter" && { "fill-opacity": HIGHLIGHTER_ALPHA })
+            ...(paint.opacity < 1 && { "fill-opacity": paint.opacity }),
+            ...(paint.blend !== "normal" && { style: `mix-blend-mode: ${paint.blend}` })
         });
         svg.append(element);
         placed.push({ bounds: stroke.bounds, element });

@@ -1,7 +1,7 @@
 import { lineToPoints } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import {
-    createStroke, getShortStrokeOutline, getStrokeOutline, HIGHLIGHTER_ALPHA, outlineStrokePoints,
+    createStroke, getShortStrokeOutline, getStrokeOutline, getStrokePaint, outlineStrokePoints,
     outlineToPath, type Stroke, StrokeBuilder, trimLiftOff, trimPrediction
 } from "./ink_document";
 import { recognizeLine, shapeToPoints } from "./ink_shapes";
@@ -124,7 +124,9 @@ export default class LiveStroke {
         this.builder = new StrokeBuilder(this.stroke);
         this.settledUpTo = 0;
         this.predicted = [];
-        this.layer.style.opacity = stroke.tool === "highlighter" ? String(HIGHLIGHTER_ALPHA) : "";
+        const paint = getStrokePaint(stroke.tool);
+        this.layer.style.opacity = paint.opacity < 1 ? String(paint.opacity) : "";
+        this.layer.style.mixBlendMode = paint.blend === "normal" ? "" : paint.blend;
         this.addPoints([ e ]);
         this.watchHold(e);
         this.scheduleFrame();
