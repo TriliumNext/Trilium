@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)
-![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -23,14 +27,14 @@ status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes بولسا ھەقسىز، ئوچۇق كودلۇق، سىستېما ھالقىغان، قاتلاملىق خاتىرە
-قالدۇرۇش ئەپى بولۇپ، ئۇ ئاساسلىقى چوڭ تىپتىكى شەخسىي بىلىم ئامبىرى قۇرۇشقا
-ئەھمىيەت بېرىدۇ.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-Looking for "Trillium Notes"? The project's canonical spelling is "Trilium
-Notes", with one `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## چۈشۈرۈش⏬
 - [ئەڭ يېڭى نۇسخىسى](https://github.com/TriliumNext/Trilium/releases/latest) –
@@ -39,6 +43,9 @@ Notes", with one `l`.
   قۇرۇلما](https://github.com/TriliumNext/Trilium/releases/tag/nightly) – مۇقىم
   بولمىغان ئېچىش نۇسخىسى، ھەر كۈنى يېڭىلىنىدۇ، ئەڭ يېڭى ئىقتىدارلار ۋە
   تۈزىتىشلەرنى ئۆز ئىچىگە ئالىدۇ.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## ھۆججەتلەر📚
 
@@ -58,28 +65,44 @@ docs.triliumnotes.org](https://docs.triliumnotes.org/)**
 - [قاچىلاش چۈشەندۈرۈشى](https://docs.triliumnotes.org/user-guide/setup)
 - [Docker
   تەڭشەكلىرى](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [TriliumNext نى دەرىجىسىنى
-  ئۆستۈرۈش](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [ئاساسىي ئۇقۇملار ۋە
   ئالاھىدىلىكلەر](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [شەخسىي بىلىم ئامبىرى
-  ئەندىزىسى](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 ئىقتىدارلار
 
-* خاتىرىلەرنى ھەر قانداق چوڭقۇرلۇقتىكى دەرەخسىمان قۇرۇلمىغا تەشكىللەشكە بولىدۇ.
-  بىرلا خاتىرىنى دەرەخنىڭ كۆپلىگەن ئورنىغا قويۇشقا بولىدۇ ([خاتىرىنى
-  كۆپەيتىش/كلونلاش](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning)
-  غا قاراڭ)
-* تۆت تەرەپتىن كۆرۈنىدىغان (WYSIWYG) بېيىتىلغان خاتىرە تەھرىرلىگۈچ، جەدۋەل،
-  رەسىم ۋە [ماتېماتىكىلىق
-  فورمۇلا](https://docs.triliumnotes.org/user-guide/note-types/text)نى قوللايدۇ،
-  ھەمدە Markdown نىڭ [ئاپتوماتىك
-  فورماتى](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)غا
-  ئىگە
-* [پروگرامما كودى
-  خاتىرىسى](https://docs.triliumnotes.org/user-guide/note-types/code)نى
-  تەھرىرلەشنى قوللايدۇ، كود نۇرىنى ئۆز ئىچىگە ئالىدۇ
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * خاتىرىلەر ئارىسىدا تېز ۋە ئوڭاي
   [يېتەكلەش](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)،
   پۈتۈن تېكىستلىك ئىزدەش، ھەمدە [خاتىرىگە فوكۇسلىنىش
@@ -90,8 +113,12 @@ docs.triliumnotes.org](https://docs.triliumnotes.org/)**
   [خاسلىقى](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
   خاتىرىلەرنى تەشكىللەش، سۈرۈشتۈرۈش ۋە يۇقىرى دەرىجىلىك
   [script](https://docs.triliumnotes.org/user-guide/scripts)لەرگە ئىشلىتىلىدۇ
-* UI ئىنگلىزچە، گېرمانچە، ئىسپانچە، فىرانسۇزچە، رۇمىنىيەچە ۋە خەنزۇچە تىللىرىدا
-  تەمىنلىنىدۇ
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * تېخىمۇ بىخەتەر كىرىش ئۈچۈن [OpenID ۋە
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) بىۋاسىتە بىر
   گەۋدىلەشتۈرۈلگەن
@@ -105,15 +132,6 @@ docs.triliumnotes.org](https://docs.triliumnotes.org/)**
   (ئاشكارە ئېلان قىلىش
 * ھەر بىر خاتىرە بىرلىك قىلىنغان كۈچلۈك [خاتىرە
   شىفىرلاش](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
-* قولدا سىزىلغان/ئىزاھلىق رەسىم: [Excalidraw](https://excalidraw.com/) غا
-  ئاساسلانغان (خاتىرە تىپى «canvas»）
-* خاتىرە ۋە ئۇلارنىڭ مۇناسىۋىتىنى كۆرسىتىپ بېرىدىغان [مۇناسىۋەت
-  خەرىتىسى](https://docs.triliumnotes.org/user-guide/note-types/relation-map) ۋە
-  [خاتىرە/ئۇلانما
-  خەرىتىسى](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-* تەپەككۇر خەرىتىسى: [Mind Elixir](https://docs.mind-elixir.com/) غا ئاساسلانغان
-* ئورۇن بەلگىلەش بەلگىسى ۋە GPX يۆنىلىش لىنىيىسى بولغان [جۇغراپىيىلىك
-  خەرىتە](https://docs.triliumnotes.org/user-guide/collections/geomap)
 * [Script](https://docs.triliumnotes.org/user-guide/scripts) - [ئىلغار
   كۆرسىتىش](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)گە
   قاراڭ
@@ -121,14 +139,17 @@ docs.triliumnotes.org](https://docs.triliumnotes.org/)**
   API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi)
 * ئىشلىتىشچانلىقى ۋە ئۈنۈمى جەھەتتە ياخشى كېڭىيىشچانلىققا ئىگە، 100,000 دىن
   ئارتۇق خاتىرىنى قوللايدۇ
-* يانفون ۋە تاختا كومپيۇتېر ئۈچۈن ئەلالاشتۇرۇلغان [كۆچمە
-  تەرەپ](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * ئىچىگە ئورۇنلاشتۇرۇلغان [قېنىق رەڭلىك
   تېما](https://docs.triliumnotes.org/user-guide/concepts/themes)
-* [Evernote دىن
-  ئەكىرىش](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  ۋە [Markdown نى ئەكىرىش ھەم
-  چىقىرىش](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * توردىكى مەزمۇنلارنى تېز ساقلاشقا ئىشلىتىلىدىغان [Web
   Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper)
 * ئىختىيارىي تەڭشىگىلى بولىدىغان UI (يان تىزىملىك كۇنۇپكىلىرى، ئىشلەتكۈچى ئۆزى
@@ -136,32 +157,12 @@ docs.triliumnotes.org](https://docs.triliumnotes.org/)**
 * [Metrics ](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics)،
   شۇنداقلا Grafana كۆرسىتىش تاختىسى.
 
-✨ تېخىمۇ كۆپ TriliumNext تېمىلىرى، قوليازما، قىستۇرما ۋە مەنبەلەرگە ئېرىشمەكچى
-بولسىڭىز، تۆۋەندىكى ئۈچىنچى تەرەپ مەنبەلىرى ياكى جەمئىيەتلىرىدىن پايدىلانسىڭىز
-بولىدۇ:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) (ئۈچىنچى تەرەپ
   تېمىلىرى، قوليازمىلار، قىستۇرمىلار ۋە باشقىلار).
 - [TriliumRocks!](https://trilium.rocks/) (دەرسلىكلەر، يېتەكچىلەر ۋە باشقىلار).
-
-## ⚠️ نېمە ئۈچۈن TriliumNext نى تاللايمىز؟
-
-Trilium نىڭ ئەسلى ئىجادچىسى ([Zadam](https://github.com/zadam)) سېخىيلىق بىلەن
-Trilium كود ئامبىرىنى جەمئىيەت تۈرىگە ئۆتكۈزۈپ بەردى، بۇ تۈر ھازىر مۇشۇ ئادرېستا
-ساقلىنىۋاتىدۇ: https://github.com/TriliumNext
-
-### ⬆️ Trilium دىن كۆچۈرۈش؟
-
-zadam/Trilium نۇسخىسىدىن TriliumNext/Notes غا كۆچۈش ئۈچۈن ئالاھىدە كۆچۈرۈش
-باسقۇچلىرى كېرەك ئەمەس. [TriliumNext/Notes نى ئادەتتىكى ئۇسۇلدا
-قاچىلىسىڭىزلا](#-installation)(#-install)، ئۇ بىۋاسىتە ھازىرقى ساندانىڭىزنى
-ئىشلىتىدۇ.
-
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) غىچە
-بولغان نەشرلىرى zadam/trilium نىڭ ئەڭ يېڭى
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7) نەشرى بىلەن
-ماسلىشىدۇ. ئۇنىڭدىن كېيىنكى TriliumNext نەشرلىرىدە ماسقەدەملەش نەشر نومۇرى
-ئۆستۈرۈلگەن بولۇپ، يۇقىرىقىلار بىلەن ماسلاشمايدۇ.
 
 ## 💬 بىز بىلەن پىكىر ئالماشتۇرۇڭ
 
@@ -178,11 +179,18 @@ zadam/Trilium نۇسخىسىدىن TriliumNext/Notes غا كۆچۈش ئۈچۈن 
 
 ## 🏗 قاچىلاش
 
-### Windows / MacOS
+### Windows / macOS
 
-[ئەڭ يېڭى نەشرى بېتى](https://github.com/TriliumNext/Trilium/releases/latest)دىن
-سۇپىڭىزغا ماس كېلىدىغان سىستېما ھۆججىتىنى چۈشۈرۈڭ، پرېستىن يەشكەندىن كېيىن
-`trilium` ئىجرا ھۆججىتىنى قوزغىتىڭ.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -192,13 +200,11 @@ zadam/Trilium نۇسخىسىدىن TriliumNext/Notes غا كۆچۈش ئۈچۈن 
 [![بوغچىلاش
 ھالىتى](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-سىز يەنە [ئەڭ يېڭى ئېلان قىلىنغان
-بەت](https://github.com/TriliumNext/Trilium/releases/latest)تىن مۇناسىپ سۇپىنىڭ
-سىستېما ھۆججىتىنى چۈشۈرۈپ، پرېستىن يېشىپ بولغاندىن كېيىن `trilium` ئىجرا
-ھۆججىتىنى قوزغاتسىڭىز بولىدۇ.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext يەنە Flatpak نۇسخىسى بىلەن تەمىنلەيدۇ، ئەمما تېخى FlatHub غا
-چىقىرىلمىدى.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### Browser (ھەرقانداق مەشغۇلات سىستېمىسى)
 
@@ -210,46 +216,55 @@ TriliumNext يەنە Flatpak نۇسخىسى بىلەن تەمىنلەيدۇ، ئ
 
 ### كۆچمە ئۈسكۈنە
 
-ئەگەر كۆچمە ئۈسكۈنىلەردە TriliumNext نى ئىشلەتمەكچى بولسىڭىز، كۆچمە كۆرگۈچ
-ئارقىلىق مۇلازىمىتىرغا قاچىلانغان كۆچمە نۇسخا كۆرۈنمە يۈزىنى زىيارەت قىلالايسىز
-(تۆۋەنگە قاراڭ).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-كۆچمە دېتال قوللاشقا ئائىت تېخىمۇ كۆپ ئۇچۇرلار ئۈچۈن،
-https://github.com/TriliumNext/Trilium/issues/4962 مەسىلە بېتىگە قاراڭ.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-ئەگەر سىز ئەسلى Android دېتالىنى ئىشلىتىشكە ئامراق بولسىڭىز،
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-نى ئىشلەتسىڭىز بولىدۇ. مەسىلە ياكى كەم بولغان ئىقتىدارلارنى مەلۇم قىلماقچى
-بولسىڭىز، [ئۇنىڭ ئامبىرى](https://github.com/FliegendeWurst/TriliumDroid) غا
-مەرھەمەت.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-If you want a full-featured native Android app, check out [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium). It runs a complete Trilium
-instance on your phone, supports full offline use, and allows you to sync with
-your server.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-If you want a native iOS app, you can use
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249), an open-source
-client for your self-hosted Trilium / TriliumNext server. It lets you browse and
-organize your note tree, search for notes on the server, read and edit all note
-types (text, code, mindmap, spreadsheet, geomap, canvas, etc.), and keeps notes
-available and editable offline. Here's the
-[repo](https://github.com/StephenArg/Trinote) if you're interested in
-contributing and here's the [discord](https://discord.com/invite/ghjJG56EUS)
-server if you have any feedback or suggestions you want to discuss.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### Server
 
-ئەگەر ئۆزىڭىزنىڭ مۇلازىمىتىرىغا TriliumNext نى قاچىلىماقچى بولسىڭىز ([Docker
-Hub](https://hub.docker.com/r/triliumnext/trilium) دىن Docker ئارقىلىق
-ئورۇنلاشتۇرۇشنىمۇ ئۆز ئىچىگە ئالىدۇ)، [مۇلازىمىتىر قاچىلاش
-ھۆججىتى](https://docs.triliumnotes.org/user-guide/setup/server) گە ئەمەل قىلىڭ.
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 تۆھپە قوشۇش
@@ -349,8 +364,8 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 
 ## 👏 مىننەتدارلىق
 
-* ئەپنىڭ ئەسلى ئۇقۇم لاھىيەسى ۋە ئەمەلگە ئاشۇرۇلۇشىغا تۆھپە قوشقان
-  [zadam](https://github.com/zadam).
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * ئەپ سىنبەلگىسىنى لاھىيەلىگەن [Sarah
   Hussein](https://github.com/Sarah-Hussein).
 * خەلقئارالاشتۇرۇش خىزمىتىگە تۆھپە قوشقان [nriver](https://github.com/nriver).
@@ -409,7 +424,7 @@ Trilium نى ئېچىش ۋە ئاسراشقا [يۈزلىگەن سائەت
 
 ## 🔑 ئىجازەتنامە شەرتلىرى
 
-نەشر ھوقۇقى 2017–2025 zadam، Elian Doran ۋە باشقا تۆھپىكارلارغا تەۋە
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 بۇ پىروگرامما ئەركىن يۇمشاق دېتال: سىز ئەركىن يۇمشاق دېتال فوندى جەمئىيىتى (Free
 Software Foundation) ئېلان قىلغان GNU Affero ئومۇمىي ئاممىۋى ئىجازەتنامىسى (GNU

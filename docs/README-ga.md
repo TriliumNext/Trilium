@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![Urraitheoirí GitHub](https://img.shields.io/github/sponsors/eliandoran)
-![Pátrúin LiberaPay](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Tarraingtí Docker](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![Íoslódálacha GitHub (gach sócmhainn, gach
-eisiúint)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Stádas
-aistriúcháin](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -23,14 +27,14 @@ aistriúcháin](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https:
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Is feidhmchlár saor in aisce agus foinse oscailte, tras-ardán, ordlathach é
-Trilium Notes chun nótaí a thógáil le fócas ar bhunachair mhóra eolais
-phearsanta a thógáil.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-An bhfuil tú ag lorg "Trillium Notes"? Is é "Trilium Notes" an litriú
-caighdeánach don tionscadal, le `l` amháin.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ Íoslódáil
 - [An leagan is déanaí](https://github.com/TriliumNext/Trilium/releases/latest)
@@ -38,6 +42,9 @@ caighdeánach don tionscadal, le `l` amháin.
 - [Tógáil oíche](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   leagan forbartha éagobhsaí, a nuashonraítear go laethúil leis na gnéithe agus
   na socruithe is déanaí.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 Doiciméadú
 
@@ -57,25 +64,44 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
 - [Treoracha Suiteála](https://docs.triliumnotes.org/user-guide/setup)
 - [Socrú
   Docker](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Uasghrádú
-  TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Coincheapa agus Gnéithe
   Bunúsacha](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [Patrúin de Bhunachar Eolais
-  Phearsanta](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 Gnéithe
 
-* Is féidir nótaí a shocrú i gcrann domhain treallach. Is féidir nóta aonair a
-  chur in áiteanna éagsúla sa chrann (féach
-  [clónáil](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Eagarthóir nótaí WYSIWYG saibhir lena n-áirítear táblaí, íomhánna agus
-  [matamaitic](https://docs.triliumnotes.org/user-guide/note-types/text) le
-  marcáil síos
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
   [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* Tacaíocht le haghaidh eagarthóireacht [nótaí le cód
-  foinse](https://docs.triliumnotes.org/user-guide/note-types/code), lena
-  n-áirítear aibhsiú comhréire
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Nascleanúint thapa agus éasca idir
   nótaí(https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   cuardach téacs iomlán agus [ardú
@@ -86,8 +112,12 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
   [tréithe](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
   a úsáid chun nótaí a eagrú, fiosrúcháin a dhéanamh agus [scriptiú]
   ardleibhéil(https://docs.triliumnotes.org/user-guide/scripts)
-* Tá an comhéadan úsáideora ar fáil i mBéarla, i nGearmáinis, i Spáinnis, i
-  bhFraincis, i Rómáinis, agus i Sínis (simplithe agus traidisiúnta)
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * Díreach [Comhtháthú OpenID agus
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) le haghaidh
   logáil isteach níos sláine
@@ -101,18 +131,6 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
 * [Criptiú nótaí]
   láidir(https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
   le mionsonraí in aghaidh an nóta
-* Léaráidí sceitseála, bunaithe ar [Excalidraw](https://excalidraw.com/)
-  (tabhair faoi deara cineál "canbhás")
-* [Léarscáileanna
-  caidrimh](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
-  agus [léarscáileanna
-  nótaí/naisc](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-  chun nótaí agus a gcaidrimh a léirshamhlú
-* Léarscáileanna intinne, bunaithe ar [Mind
-  Elixir](https://docs.mind-elixir.com/)
-* [Léarscáileanna
-  geo](https://docs.triliumnotes.org/user-guide/collections/geomap) le bioráin
-  suímh agus rianta GPX
 * [Scriptiú](https://docs.triliumnotes.org/user-guide/scripts) - féach
   [Taispeántais
   Ardleibhéil](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
@@ -120,15 +138,18 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
   haghaidh uathoibrithe
 * Scálann go maith i dtéarmaí inúsáidteachta agus feidhmíochta araon os cionn
   100,000 nóta
-* Tadhall-optamaithe [comhéadan soghluaiste]
-  (https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) le haghaidh
-  fóin chliste agus táibléad
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * Téama dorcha
   ionsuite(https://docs.triliumnotes.org/user-guide/concepts/themes), tacaíocht
   do théamaí úsáideora
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  agus [Iompórtáil & Easpórtáil
-  Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Gearrthóir
   Gréasáin](https://docs.triliumnotes.org/user-guide/setup/web-clipper) le
   haghaidh sábháil éasca ar ábhar gréasáin
@@ -137,33 +158,13 @@ Tá ár ndoiciméadacht ar fáil i bhformáidí éagsúla:
 * [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
   mar aon le Painéal Grafana.
 
-✨ Féach ar na hacmhainní/pobail tríú páirtí seo a leanas le haghaidh tuilleadh
-earraí gaolmhara le TriliumNext:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) le haghaidh
   téamaí, scripteanna, breiseáin agus tuilleadh ó thríú páirtithe.
 - [TriliumRocks!](https://trilium.rocks/) le haghaidh ranganna teagaisc,
   treoracha, agus i bhfad níos mó.
-
-## ❓Cén fáth TriliumNext?
-
-Bhronn forbróir bunaidh Trilium ([Zadam](https://github.com/zadam)) stórlann
-Trilium go fial ar an tionscadal pobail atá le fáil ag
-https://github.com/TriliumNext
-
-### ⬆️Ag dul ar imirce ó Zadam/Trilium?
-
-Níl aon chéimeanna imirce speisialta ann chun imirce ó shampla zadam/Trilium go
-sampla TriliumNext/Trilium. Níl le déanamh ach [TriliumNext/Trilium a
-shuiteáil](#-installation) mar is gnách agus úsáidfidh sé do bhunachar sonraí
-atá ann cheana féin.
-
-Tá leaganacha suas go dtí agus lena n-áirítear
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4)
-comhoiriúnach leis an leagan is déanaí de zadam/trilium de
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Méadaítear
-leaganacha sioncrónaithe aon leaganacha níos déanaí de TriliumNext/Trilium rud a
-chuireann cosc ar aistriú díreach.
 
 ## 💬 Pléigh linn
 
@@ -182,11 +183,18 @@ agat!
 
 ## 🏗 Suiteáil
 
-### Windows / MacOS
+### Windows / macOS
 
-Íoslódáil an scaoileadh dénártha do d'ardán ón [leathanach scaoileadh is
-déanaí](https://github.com/TriliumNext/Trilium/releases/latest), dízipeáil an
-pacáiste agus rith an comhad inrite `trilium`.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -196,12 +204,11 @@ dháilte.
 [![Stádas
 pacáistithe](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-Féadfaidh tú an scaoileadh dénártha do d'ardán a íoslódáil ón [leathanach
-scaoileadh is déanaí](https://github.com/TriliumNext/Trilium/releases/latest)
-freisin, an pacáiste a dhízipeáil agus an comhad inrite `trilium` a rith.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-Cuirtear TriliumNext ar fáil mar Flatpak freisin, ach níl sé foilsithe ar
-FlatHub go fóill.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### Brabhsálaí (aon chóras oibriúcháin)
 
@@ -214,48 +221,55 @@ déanaí de Chrome agus Firefox.
 
 ### Soghluaiste
 
-Chun TriliumNext a úsáid ar ghléas soghluaiste, is féidir leat brabhsálaí
-gréasáin soghluaiste a úsáid chun rochtain a fháil ar chomhéadan soghluaiste
-suiteála freastalaí (féach thíos).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-Féach ar an eagrán https://github.com/TriliumNext/Trilium/issues/4962 le
-haghaidh tuilleadh eolais faoi thacaíocht d’aipeanna soghluaiste.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-Más fearr leat aip dhúchasach Android, is féidir leat
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-a úsáid. Tuairiscigh fabhtanna agus gnéithe atá ar iarraidh ag [a
-stór](https://github.com/FliegendeWurst/TriliumDroid). Tabhair faoi deara: Is
-fearr nuashonruithe uathoibríocha a dhíchumasú ar do shuiteáil freastalaí (féach
-thíos) agus TriliumDroid in úsáid agat ós rud é go gcaithfidh an leagan
-sioncrónaithe a bheith mar an gcéanna idir Trilium agus TriliumDroid.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Trilium Póca
+The following third-party mobile clients are also available:
 
-Más mian leat aip dhúchasach Android lánghnéitheach, féach ar [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium). Ritheann sé sampla iomlán de
-Trilium ar do ghuthán, tacaíonn sé le húsáid iomlán as líne, agus ligeann sé
-duit sioncrónú le do fhreastalaí.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-Más mian leat aip dhúchasach iOS, is féidir leat
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249) a úsáid, cliant
-foinse oscailte chun do fhreastalaí Trilium / TriliumNext féinóstáilte. Ligeann
-sé duit do chrann nótaí a bhrabhsáil agus a eagrú, nótaí a chuardach ar an
-bhfreastalaí, gach cineál nótaí (téacs, cód, léarscáil intinne, scarbhileog,
-léarscáil gheo, chanbhás, srl.) a léamh agus a chur in eagar, agus coinníonn sé
-nótaí ar fáil agus in-eagarthóireacht as líne. Seo an
-[stór](https://github.com/StephenArg/Trinote) más spéis leat cur leis agus seo
-an freastalaí [discord](https://discord.com/invite/ghjJG56EUS) má tá aon
-aiseolas nó moltaí agat ar mhaith leat a phlé.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### Freastalaí
 
-Chun TriliumNext a shuiteáil ar do fhreastalaí féin (lena n-áirítear trí Docker
-ó [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) lean [na doiciméid
-suiteála freastalaí](https://docs.triliumnotes.org/user-guide/setup/server).
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Cuir leis
@@ -354,8 +368,8 @@ Linn" thuas.
 
 ## 👏 Glaonna amach
 
-* [zadam](https://github.com/zadam) as an gcoincheap bunaidh agus cur i bhfeidhm
-  an fheidhmchláir.
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) as dearadh dheilbhín an
   fheidhmchláir.
 * [nriver](https://github.com/nriver) as a chuid oibre ar an idirnáisiúnú.
@@ -413,7 +427,7 @@ Smaoinigh ar thacaíocht a thabhairt don phríomhfhorbróir
 
 ## 🔑 Ceadúnas
 
-Cóipcheart 2017-2025 zadam, Elian Doran, agus rannpháirtithe eile
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 Is bogearraí saor in aisce an clár seo: is féidir leat é a athdháileadh agus/nó
 a mhodhnú faoi théarmaí Cheadúnas Poiblí Ginearálta GNU Affero mar atá foilsithe

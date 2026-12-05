@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)
-![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -23,13 +27,14 @@ status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes یک برنامهٔ آزاد و متن‌باز و چندسکویی برای یادداشت‌برداری
-سلسله‌مراتبی است که بر ساخت پایگاه‌های دانش شخصی بزرگ تمرکز دارد.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-به‌دنبال «Trillium Notes» می‌گردید؟ نگارش درست نام پروژه «Trilium Notes» است، با
-یک `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ دریافت
 - [آخرین انتشار](https://github.com/TriliumNext/Trilium/releases/latest) – نسخهٔ
@@ -37,6 +42,9 @@ Trilium Notes یک برنامهٔ آزاد و متن‌باز و چندسکوی�
 - [نسخهٔ شبانه](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   نسخهٔ توسعهٔ ناپایدار که هر روز با تازه‌ترین قابلیت‌ها و اصلاحات به‌روزرسانی
   می‌شود.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 مستندات
 
@@ -56,25 +64,44 @@ Trilium Notes یک برنامهٔ آزاد و متن‌باز و چندسکوی�
 - [دستورالعمل‌های نصب](https://docs.triliumnotes.org/user-guide/setup)
 - [راه‌اندازی
   Docker](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [ارتقای TriliumNext](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [مفاهیم و قابلیت‌های
   پایه](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [الگوهای پایگاه دانش
-  شخصی](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 قابلیت‌ها
 
-* یادداشت‌ها را می‌توان در درختی با عمق دلخواه چید. هر یادداشت می‌تواند در چند
-  جای درخت هم‌زمان قرار گیرد (ببینید
-  [کلون‌کردن](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* ویرایشگر بصری (WYSIWYG) غنی برای یادداشت‌ها با جدول، تصویر و [فرمول
-  ریاضی](https://docs.triliumnotes.org/user-guide/note-types/text) همراه با
-  [قالب‌بندی
-  خودکار](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-  مارک‌داون
-* پشتیبانی از ویرایش [یادداشت‌های حاوی کد
-  منبع](https://docs.triliumnotes.org/user-guide/note-types/code)، همراه با
-  برجسته‌سازی نحوی
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [جابه‌جایی سریع و آسان بین
   یادداشت‌ها](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)،
   جست‌وجوی تمام‌متن و [بالابردن
@@ -85,8 +112,12 @@ Trilium Notes یک برنامهٔ آزاد و متن‌باز و چندسکوی�
   یادداشت که برای سازمان‌دهی، جست‌وجو و
   [اسکریپت‌نویسی](https://docs.triliumnotes.org/user-guide/scripts) پیشرفته
   به‌کار می‌روند
-* رابط کاربری به زبان‌های انگلیسی، آلمانی، اسپانیایی، فرانسوی، رومانیایی و چینی
-  (ساده و سنتی)
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * [یکپارچه‌سازی مستقیم با OpenID و
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) برای ورود
   امن‌تر
@@ -100,15 +131,6 @@ Trilium Notes یک برنامهٔ آزاد و متن‌باز و چندسکوی�
 * [رمزگذاری قوی
   یادداشت](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
   با دقت در سطح هر یادداشت
-* رسم نمودار مبتنی بر [Excalidraw](https://excalidraw.com/) (نوع یادداشت «بوم»)
-* [نقشهٔ
-  روابط](https://docs.triliumnotes.org/user-guide/note-types/relation-map) و
-  [نقشهٔ
-  یادداشت/پیوند](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-  برای تجسم یادداشت‌ها و ارتباط‌شان
-* نقشهٔ ذهنی، مبتنی بر [Mind Elixir](https://docs.mind-elixir.com/)
-* [نقشهٔ جغرافیایی](https://docs.triliumnotes.org/user-guide/collections/geomap)
-  با نشانگرهای مکانی و مسیرهای GPX
 * [اسکریپت‌نویسی](https://docs.triliumnotes.org/user-guide/scripts) - ببینید
   [نمونه‌های
   پیشرفته](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
@@ -116,45 +138,29 @@ Trilium Notes یک برنامهٔ آزاد و متن‌باز و چندسکوی�
   REST](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) برای
   خودکارسازی
 * کارایی و سرعت خوب حتی با بیش از 100,000 یادداشت
-* [نمای موبایل](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
-  بهینه‌شده برای لمس، مخصوص گوشی و تبلت
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * [پوستهٔ تیرهٔ](https://docs.triliumnotes.org/user-guide/concepts/themes) داخلی
   و پشتیبانی از پوسته‌های کاربر
-* درون‌ریزی و برون‌بری از
-  [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  و
-  [مارک‌داون](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [برش‌دهندهٔ وب](https://docs.triliumnotes.org/user-guide/setup/web-clipper)
   برای ذخیرهٔ آسان محتوای وب
 * رابط کاربری قابل‌سفارشی‌سازی (دکمه‌های نوار کناری، ابزارک‌های کاربرساخته و…)
 * [متریک‌ها](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics)،
   همراه با داشبورد Grafana.
 
-✨ برای دیدن منابع و انجمن‌های شخص ثالث دیگر دربارهٔ TriliumNext این‌ها را هم
-ببینید:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) برای پوسته‌ها،
   اسکریپت‌ها، افزونه‌های شخص ثالث و بیشتر.
 - [TriliumRocks!](https://trilium.rocks/) برای آموزش‌ها، راهنماها و موارد بیشتر.
-
-## ❓چرا TriliumNext؟
-
-توسعه‌دهندهٔ اصلی Trilium (به نام [Zadam](https://github.com/zadam)) با بزرگواری
-مخزن Trilium را به پروژهٔ جامعه‌محوری سپرد که اکنون در
-https://github.com/TriliumNext قرار دارد.
-
-### ⬆️آیا از Zadam/Trilium مهاجرت می‌کنید؟
-
-برای مهاجرت از یک نمونهٔ zadam/Trilium به TriliumNext/Trilium نیازی به مرحلهٔ
-خاصی نیست. کافی است [TriliumNext/Trilium را مانند همیشه نصب
-کنید](#-installation) تا از پایگاه‌دادهٔ فعلی شما استفاده کند.
-
-نسخه‌های تا
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) با آخرین
-نسخهٔ zadam/trilium یعنی
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7) سازگارند.
-نسخه‌های بعدی TriliumNext/Trilium شمارهٔ نسخهٔ همگام‌سازی‌شان بالاتر رفته و
-مهاجرت مستقیم دیگر ممکن نیست.
 
 ## 💬 با ما گفت‌وگو کنید
 
@@ -171,11 +177,18 @@ https://github.com/TriliumNext قرار دارد.
 
 ## 🏗 نصب
 
-### ویندوز / مک‌اواس
+### Windows / macOS
 
-نسخهٔ دودویی متناسب با سیستم‌عامل خود را از [صفحهٔ آخرین
-انتشار](https://github.com/TriliumNext/Trilium/releases/latest) دریافت کنید،
-بستهٔ فشرده را باز کنید و فایل اجرایی `trilium` را اجرا کنید.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### لینوکس
 
@@ -184,12 +197,11 @@ https://github.com/TriliumNext قرار دارد.
 [![Packaging
 status](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-همچنین می‌توانید نسخهٔ دودویی متناسب با سیستم‌عامل خود را از [صفحهٔ آخرین
-انتشار](https://github.com/TriliumNext/Trilium/releases/latest) دریافت کنید،
-بستهٔ فشرده را باز کنید و فایل اجرایی `trilium` را اجرا کنید.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext به‌صورت Flatpak هم ارائه می‌شود، هرچند هنوز روی Flathub منتشر نشده
-است.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### مرورگر (هر سیستم‌عاملی)
 
@@ -200,46 +212,55 @@ TriliumNext به‌صورت Flatpak هم ارائه می‌شود، هرچند �
 
 ### موبایل
 
-برای استفاده از TriliumNext روی موبایل می‌توانید از مرورگر موبایل خود برای
-دسترسی به رابط موبایل یک نصب سرور استفاده کنید (پایین‌تر ببینید).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-برای اطلاعات بیشتر دربارهٔ پشتیبانی از برنامهٔ موبایل، ایشوی
-https://github.com/TriliumNext/Trilium/issues/4962 را ببینید.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-اگر برنامهٔ بومی اندروید می‌خواهید، می‌توانید از
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-استفاده کنید. اشکالات و قابلیت‌های ازقلم‌افتاده را در [مخزن
-آن‌ها](https://github.com/FliegendeWurst/TriliumDroid) گزارش دهید. نکته: بهتر
-است هنگام استفاده از TriliumDroid، به‌روزرسانی خودکار نصب سرور خود را غیرفعال
-کنید (پایین‌تر ببینید)، زیرا شمارهٔ نسخهٔ همگام‌سازی Trilium و TriliumDroid باید
-یکسان باشد.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-اگر می‌خواهید یک برنامهٔ بومی اندروید تمام‌عیار داشته باشید، [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium) را ببینید. این برنامه یک
-نمونهٔ کامل Trilium را روی گوشی شما اجرا می‌کند، از کارکرد کاملاً آفلاین
-پشتیبانی می‌کند و امکان همگام‌سازی با سرورتان را می‌دهد.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-اگر برنامهٔ بومی iOS می‌خواهید، می‌توانید از
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249) استفاده کنید؛
-کارخواهی متن‌باز برای سرور خودمیزبان Trilium یا TriliumNext شما. با آن می‌توانید
-درخت یادداشت‌هایتان را مرور و سازمان‌دهی کنید، در سرور جست‌وجو کنید، همهٔ انواع
-یادداشت (متن، کد، نقشهٔ ذهنی، صفحه‌گستر، نقشهٔ جغرافیایی، بوم و…) را بخوانید و
-ویرایش کنید، و به‌صورت آفلاین هم به یادداشت‌ها دسترسی و آن‌ها را ویرایش کنید.
-اگر می‌خواهید مشارکت کنید، [مخزن آن](https://github.com/StephenArg/Trinote) را
-ببینید و برای بازخورد یا پیشنهاد، به
-[دیسکورد](https://discord.com/invite/ghjJG56EUS) آن‌ها سر بزنید.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### سرور
 
-برای نصب TriliumNext روی سرور خودتان (از جمله از طریق Docker در
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium))، [مستندات نصب
-سرور](https://docs.triliumnotes.org/user-guide/setup/server) را دنبال کنید.
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 مشارکت کنید
@@ -338,7 +359,8 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 
 ## 👏 تقدیر و تشکر
 
-* [zadam](https://github.com/zadam) برای مفهوم اولیه و پیاده‌سازی برنامه.
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) برای طراحی نماد برنامه.
 * [nriver](https://github.com/nriver) برای کارش روی بین‌المللی‌سازی.
 * [Thomas Frei](https://github.com/thfrei) برای کار اولیه‌اش روی بوم (Canvas).
@@ -393,7 +415,7 @@ Trilium با [صدها ساعت
 
 ## 🔑 مجوز
 
-حق نشر 2017-2025 zadam، Elian Doran و دیگر مشارکت‌کنندگان
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 این برنامه نرم‌افزاری آزاد است: می‌توانید آن را طبق شرایط مجوز عمومی Affero GNU
 که توسط بنیاد نرم‌افزار آزاد منتشر شده، بازتوزیع و/یا تغییر دهید؛ چه نسخهٔ 3
