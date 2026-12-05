@@ -138,7 +138,7 @@
         "spreadsheet_title": "스프레드시트",
         "spreadsheet_description": "수식, 조건부 서식, 데이터 유효성 검사, 정렬, 필터링을 모두 지원하는 표 데이터용 스프레드시트입니다. Excel(.xlsx) 및 CSV 파일을 가져오고 내보낼 수 있습니다.",
         "handwriting_title": "손글씨",
-        "handwriting_description": "펜이나 스타일러스를 사용하여 줄이 있는 용지, 격자 용지, 점선 용지 또는 무한 캔버스에 필압을 지원하는 잉크, 형광펜 및 자동으로 보정되는 도형으로 손글씨를 작성할 수 있습니다. PDF 페이지 위에 직접 필기하고 OneNote, RNote 및 Xournal++에서 작성한 페이지를 가져올 수 있습니다."
+        "handwriting_description": "펜이나 스타일러스로 줄이 있는 용지, 격자 용지, 점선 용지 또는 무한 캔버스에 손글씨를 쓰고, 필압이 반영되는 잉크, 형광펜 및 자동으로 보정되는 도형을 활용할 수 있습니다. PDF 페이지 위에 직접 필기하고, OneNote, 삼성 노트, RNote 및 Xournal++에서 작성한 페이지를 가져올 수 있습니다."
     },
     "collections": {
         "title": "노트를 다양한 관점에서 살펴보세요",
@@ -263,7 +263,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "삼성 노트"
     },
     "ai_integration": {
         "title": "원하는 방식으로 활용하는 AI",
