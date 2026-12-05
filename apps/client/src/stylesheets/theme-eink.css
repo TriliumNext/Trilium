@@ -1,9 +1,26 @@
 /*
  * The E-ink mode's theme, loaded after theme-next-light.css. An e-paper panel shows gray as a
- * dither and translucency as a smudge, so every surface is white.
+ * dither and translucency as a smudge, so every surface is white and every edge is black.
  */
 :root {
     --allow-background-effects: false;
+
+    --main-border-color: black;
+    --subtle-border-color: black;
+    --dropdown-border-color: black;
+    --modal-border-color: black;
+    --card-border-color: black;
+    --active-item-border-color: black;
+    --input-focus-outline-color: black;
+    --link-selection-outline-color: black;
+    --quick-search-focus-border: black;
+    --left-pane-collapsed-border-color: black;
+    --launcher-pane-horiz-border-color: black;
+    --launcher-pane-horiz-border-color-bgfx: black;
+    --status-bar-border-color: black;
+    --inline-code-border-color: black;
+    --tooltip-kbd-border: black;
+    --help-kbd-shortcut-border: black;
 
     --root-background: white;
     --main-background-color: white;
