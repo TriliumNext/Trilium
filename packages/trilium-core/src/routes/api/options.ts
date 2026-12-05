@@ -150,6 +150,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "handwritingEraserMode",
     "handwritingHand",
     "handwritingInkSettings",
+    "handwritingColors",
     "textNoteVimModeNoticeShown",
     "textNoteVimInsertKeysEnabled",
     "textNoteVimStartupCommands",

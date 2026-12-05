@@ -93,6 +93,29 @@ describe("the handwriting settings", () => {
         expect(mocks.saved).toContainEqual([ "handwritingHand", "right" ]);
     });
 
+    it("edits the palette of the pen and the highlighter, and resets it to the colors of notes", () => {
+        mocks.stored = { handwritingColors: JSON.stringify([ "#123456", "#abcdef" ]) };
+        open();
+        const chips = [ ...host.querySelectorAll(".handwriting-palette .tn-chip") ];
+        expect(chips).toHaveLength(2);
+
+        act(() => {
+            chips[0].querySelector<HTMLElement>(".tn-chip-remove")?.click();
+        });
+        expect(mocks.saved).toContainEqual([ "handwritingColors", JSON.stringify([ "#abcdef" ]) ]);
+
+        const reset = host.querySelector<HTMLButtonElement>(".handwriting-palette-reset");
+        expect(reset?.disabled).toBe(false);
+        act(() => reset?.click());
+        expect(mocks.saved).toContainEqual([ "handwritingColors", "" ]);
+
+        // With the colors of notes, there is nothing to reset.
+        mocks.stored = {};
+        open();
+        expect(host.querySelectorAll(".handwriting-palette .tn-chip").length).toBeGreaterThan(2);
+        expect(host.querySelector<HTMLButtonElement>(".handwriting-palette-reset")?.disabled).toBe(true);
+    });
+
     it("shows and saves finger drawing", () => {
         mocks.stored = { handwritingFingerDrawing: true };
         open();

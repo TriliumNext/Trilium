@@ -1,10 +1,16 @@
 import "./handwriting.css";
 
+import { useMemo } from "preact/hooks";
+
 import { t } from "../../../services/i18n";
+import ValuesInput from "../../attribute_widgets/values_input";
+import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
+import { DEFAULT_COLOR_PALETTE } from "../../react/ColorPicker";
 import FormToggle from "../../react/FormToggle";
 import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import { DEFAULT_PRESSURE_SENSITIVITY } from "../handwriting/ink_document";
+import { parseInkPalette } from "../handwriting/InkRails";
 import { PressureSlider } from "../handwriting/PressureSlider";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 
@@ -45,6 +51,39 @@ export default function HandwritingSettings() {
                     <FormToggle currentValue={fingerDrawing} onChange={setFingerDrawing} />
                 </OptionCardSection>
             </Card>
+            <PaletteCard />
         </>
+    );
+}
+
+/** The colors that the pen and the highlighter offer, shared by both. */
+function PaletteCard() {
+    const [ saved, setSaved ] = useTriliumOption("handwritingColors");
+    const palette = useMemo(() => parseInkPalette(saved), [ saved ]);
+
+    return (
+        <Card
+            className="handwriting-palette"
+            heading={t("handwriting_settings.colors")}
+            description={t("handwriting_settings.colors_description")}
+            actions={
+                <Button
+                    className="handwriting-palette-reset"
+                    kind="lowProfile"
+                    size="small"
+                    text={t("handwriting_settings.reset_colors")}
+                    disabled={palette === DEFAULT_COLOR_PALETTE}
+                    onClick={() => setSaved("")}
+                />
+            }
+        >
+            <ValuesInput
+                labelType="color"
+                values={palette}
+                onCommit={(colors) => setSaved(JSON.stringify(colors))}
+                addButtonText={t("handwriting_settings.add_color")}
+                removeButtonText={t("handwriting_settings.remove_color")}
+            />
+        </Card>
     );
 }

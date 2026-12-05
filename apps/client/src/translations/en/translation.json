@@ -4477,9 +4477,14 @@
   },
   "handwriting_settings": {
     "writing": "Writing",
-    "pressure_sensitivity_description": "How much pressing harder thickens the line of the pen on this device.\nThe sample shows a stroke from a light to a firm press.",
-    "left_handed_description": "Puts the rails that set the color, the thickness and the eraser on the right side of handwriting notes, away from a left hand.",
-    "finger_drawing_description": "On a touch screen, one finger draws and two fingers scroll and zoom. Applies to this device only."
+    "pressure_sensitivity_description": "How much pressing harder thickens the line of the pen.\nThe sample shows a stroke going from a light press to a firm one.",
+    "left_handed_description": "Moves the color, thickness and eraser controls to the right side of the note, to avoid accidental presses.",
+    "finger_drawing_description": "On a touch screen, one finger draws, and two fingers scroll and zoom.",
+    "colors": "Colors",
+    "colors_description": "The colors that the pen and the highlighter offer in handwriting notes. The pen also has the text color, and both have a custom color.",
+    "add_color": "Add color",
+    "remove_color": "Remove color",
+    "reset_colors": "Reset to default colors"
   },
   "mind-map": {
     "addChild": "Add child",

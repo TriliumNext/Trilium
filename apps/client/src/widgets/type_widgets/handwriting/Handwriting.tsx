@@ -37,7 +37,7 @@ import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
 import {
-    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
+    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkPalette, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
 import TextBoxLayer, {
@@ -107,6 +107,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
     const eraserMode: EraserMode = savedEraserMode === "partial" ? "partial" : "stroke";
     const [ savedHand ] = useTriliumOption("handwritingHand");
+    const palette = useInkPalette();
     const hand: WritingHand = savedHand === "left" ? "left" : "right";
     /** Whether the space bar is held over the surface, which makes a pen or a mouse pan. */
     const [ spaceHeld, setSpaceHeld ] = useState(false);
@@ -571,6 +572,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     color={color}
                     size={size}
                     customColor={inkSettings[inkTool].customColor}
+                    palette={palette}
                     hand={hand}
                     onChange={(changes) => updateInk(changes)}
                 />
@@ -582,6 +584,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     color={selectionStyle.color}
                     size={selectionStyle.size}
                     customColor={inkSettings[selectionStyle.tool].customColor}
+                    palette={palette}
                     hand={hand}
                     onChange={(changes) => restyleSelection(changes, selectionStyle.tool)}
                 />
