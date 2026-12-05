@@ -1,16 +1,15 @@
 # Trilium Notes
 
-[![Latest
-release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
-[![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![最新リリース](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub ダウンロード数
+(全アセット・全リリース)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
 [![Docker
-Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
-[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+プル数](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![ライセンス](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
 [![GitHub
 Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
 [![LiberaPay
-patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
+パトロン数](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -27,9 +26,8 @@ patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
-cross-platform hierarchical note taking application with focus on building large
-personal knowledge bases.
+Trilium Notes（"Trillium Notes"
+とスペルミスされることもあります）は、大規模な個人用ナレッジベースの構築に重点を置いた、無料かつオープンソースでクロスプラットフォーム対応の階層型ノートアプリです。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
@@ -60,43 +58,30 @@ personal knowledge bases.
 - [インストール手順](https://docs.triliumnotes.org/user-guide/setup)
 - [Docker
   のセットアップ](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Trilium のアップグレード](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [基本概念と機能](https://docs.triliumnotes.org/user-guide/concepts/notes)
 
 ## 🎁 機能
 
-* Notes can be arranged into an arbitrarily deep tree, and a single note can be
-  placed in several places in the tree (see
-  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Rich WYSIWYG [text
-  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
-  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
-  Markdown
-  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* A note type for every kind of content:
-  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
-  highlighting,
-  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
-  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
-  [Mermaid
-  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
-  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
-  based on [Excalidraw](https://excalidraw.com/), [mind
-  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
-  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
-  [relation
-  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
-  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
-  plus files with a built-in [PDF
-  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
-* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
-  group of notes as a
-  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
-  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
-  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
-  location pins and GPX tracks, or a
-  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
+* ノートは任意の深さのツリー構造に整理でき、1
+  つのノートをツリー内の複数の場所に配置することも可能です（[クローニング](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning)
+  を参照）
+* 表、画像、[数式](https://docs.triliumnotes.org/user-guide/note-types/text)、Markdown
+  の[自動フォーマット](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+  に対応したリッチな WYSIWYG
+  [テキストエディタ](https://docs.triliumnotes.org/user-guide/note-types/text)
+* あらゆる種類のコンテンツに対応するノートタイプ:
+  シンタックスハイライト付きの[コード](https://docs.triliumnotes.org/user-guide/note-types/code)、[Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown)、[スプレッドシート](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets)、[マーメイド図](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams)、[Excalidraw](https://excalidraw.com/)
+  ベースの[キャンバス](https://docs.triliumnotes.org/user-guide/note-types/canvas)
+  描画、[マインドマップ](https://docs.triliumnotes.org/user-guide/note-types/mindmap)、[手書き](https://docs.triliumnotes.org/user-guide/note-types/handwriting)、[リレーションマップ](https://docs.triliumnotes.org/user-guide/note-types/relation-map)、[ノートマップ](https://docs.triliumnotes.org/user-guide/note-types/note-map)、さらに内蔵の
+  [PDF ビューア](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+  で閲覧できる各種ファイル
+* [コレクション](https://docs.triliumnotes.org/user-guide/collections) 機能により、ノートのグループを
+  [カレンダー](https://docs.triliumnotes.org/user-guide/collections/calendar)、[テーブル（表）](https://docs.triliumnotes.org/user-guide/collections/table)、[カンバンボード](https://docs.triliumnotes.org/user-guide/collections/kanban-board)、位置ピンや
+  GPX
+  トラックを表示できる[地理マップ](https://docs.triliumnotes.org/user-guide/collections/geomap)、または
+  [プレゼンテーション](https://docs.triliumnotes.org/user-guide/collections/presentation)
+  として表示可能
 * [ノート間のナビゲーション](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)、全文検索、[ノートのホイスト](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
   が高速かつ簡単に行えます
 * シームレスな
@@ -104,12 +89,10 @@ personal knowledge bases.
 * ノート[属性](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
   は、ノートの整理、クエリ、高度な [スクリプト](https://docs.triliumnotes.org/user-guide/scripts)
   に使用できます
-* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
-  works on your notes with the provider of your choice, including models running
-  on your own hardware, and an [MCP
-  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
-  tools
-* UI translated into many languages by the community
+* 任意の AI プロバイダー（自身のハードウェア上で動作するローカルモデルを含む）と連携してノート上で動作するオプションの [AI
+  アシスタント](https://docs.triliumnotes.org/user-guide/llm)、および外部 AI ツール向けの
+  [MCPサーバー](https://docs.triliumnotes.org/user-guide/llm/mcp) を提供
+* コミュニティによって多言語に翻訳された UI
 * より安全なログインのための直接的な
   [OpenIDとTOTPの統合](https://docs.triliumnotes.org/user-guide/setup/server/mfa)
 * セルフホスト同期サーバーとの
@@ -125,9 +108,8 @@ personal knowledge bases.
 * 自動化のための [REST
   API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi)
 * 10万件以上のノートでも、使いやすさとパフォーマンスの両面に優れた拡張性を実現
-* Desktop application, Android app, and a touch optimized [mobile
-  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
-  smartphones and tablets
+* デスクトップアプリ、Android
+  アプリ、およびスマートフォンやタブレット向けにタッチ操作に最適化された[モバイルフロントエンド](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
 * 組み込みの
   [ダークテーマ](https://docs.triliumnotes.org/user-guide/concepts/themes)、ユーザーテーマのサポート
 * [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
