@@ -483,7 +483,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "centerContent", "disableTray", "closeToTray", "launchOnStartup", "hideOnAutoStart",
     "logRetentionDays", "codeNoteTheme", "codeNoteThemeMatchesApp", "codeNoteThemeLight",
     "codeNoteThemeDark", "motionEnabled", "shadowsEnabled", "backdropEffectsEnabled",
-    "smoothScrollEnabled", "hardwareAccelerationEnabled",
+    "smoothScrollEnabled", "hardwareAccelerationEnabled", "eInkMode",
     "codeBlockTheme", "codeBlockThemeMatchesApp",
     "codeBlockThemeLight", "codeBlockThemeDark", "textNoteScrollRailHighlightsEnabled",
     "textNoteStickyTableHeadersEnabled", "textNoteVimModeEnabled", "textNoteVimModeNoticeShown",
