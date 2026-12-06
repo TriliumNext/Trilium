@@ -18,9 +18,12 @@ describe("migrations", () => {
         expect(versions.length).toBe(uniqueVersions.size);
     });
 
-    it("never reuses the withdrawn version 243", () => {
-        expect(MIGRATIONS.map((m) => m.version), "development builds left databases at 243; number the next migration 244")
-            .not.toContain(243);
+    it("never reuses the versions 243 to 247 of development builds", () => {
+        const versions = MIGRATIONS.map((m) => m.version);
+        for (const version of [ 243, 244, 245, 246, 247 ]) {
+            expect(versions, `development builds left databases at ${version}`)
+                .not.toContain(version);
+        }
     });
 
     it("should be sorted in descending order by version", () => {
@@ -32,7 +35,7 @@ describe("migrations", () => {
     it("creates the tables of notifications as schema.sql does for a new database", () => {
         const schema = readFileSync(
             join(dirname(fileURLToPath(import.meta.url)), "../assets/schema.sql"), "utf-8");
-        const migration = MIGRATIONS.find(({ version }) => version === 246);
+        const migration = MIGRATIONS.find(({ version }) => version === 248);
         const statementsOf = (sql: string) => sql.split(";")
             .map((statement) => statement.replace(/\s+/g, " ").trim())
             .filter((statement) => /\bnotification/.test(statement));
@@ -70,23 +73,30 @@ describe("migrations", () => {
         ]);
     });
 
-    it("deletes every row of the device option that version 247 adds", () => {
-        const migration = MIGRATIONS.find(({ version }) => version === 247);
+    it("deletes every row of the five new device options and every session", () => {
+        const migration = MIGRATIONS.find(({ version }) => version === 248);
         expect(migration && "sql" in migration).toBe(true);
         const sql = getSql();
-        // A row and its entity change as a peer of an earlier version planted them.
-        sql.execute(`INSERT OR REPLACE INTO options (name, value, isSynced, utcDateModified)
-            VALUES ('notificationsSilent', 'true', 1, '2026-01-01 00:00:00.000Z')`);
-        sql.execute(`INSERT OR REPLACE INTO entity_changes (entityName, entityId, hash, isErased,
-            changeId, componentId, instanceId, isSynced, utcDateChanged)
-            VALUES ('options', 'notificationsSilent', 'x', 0, 'planted', 'c', 'peer', 0,
-            '2026-01-01 00:00:00.000Z')`);
+        const names = [ "secondFactorState", "totpWrongCodeCount", "signInAttemptRecord",
+            "startupRepairRecord", "clockAheadMarks" ];
+        const placeholders = names.map(() => "?").join(", ");
+        // Each row and its entity change as a peer of an earlier version planted them.
+        for (const name of names) {
+            sql.execute(`INSERT OR REPLACE INTO options (name, value, isSynced, utcDateModified)
+                VALUES (?, 'planted', 1, '2026-01-01 00:00:00.000Z')`, [ name ]);
+            sql.execute(`INSERT OR REPLACE INTO entity_changes (entityName, entityId, hash,
+                isErased, changeId, componentId, instanceId, isSynced, utcDateChanged)
+                VALUES ('options', ?, 'x', 0, ?, 'c', 'peer', 0, '2026-01-01 00:00:00.000Z')`,
+            [ name, `planted-${name}` ]);
+        }
+        sql.execute("INSERT INTO sessions (id, data, expires) VALUES ('s', '{}', 0)");
 
         sql.executeScript(migration && "sql" in migration ? migration.sql : "");
 
-        expect(sql.getValue("SELECT COUNT(*) FROM options WHERE name = 'notificationsSilent'"))
+        expect(sql.getValue(`SELECT COUNT(*) FROM options WHERE name IN (${placeholders})`, names))
             .toBe(0);
         expect(sql.getValue(`SELECT COUNT(*) FROM entity_changes
-            WHERE entityName = 'options' AND entityId = 'notificationsSilent'`)).toBe(0);
+            WHERE entityName = 'options' AND entityId IN (${placeholders})`, names)).toBe(0);
+        expect(sql.getValue("SELECT COUNT(*) FROM sessions")).toBe(0);
     });
 });

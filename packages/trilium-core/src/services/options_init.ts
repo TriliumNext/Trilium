@@ -532,7 +532,7 @@ const DEVICE_OPTIONS: Record<string, PlantedOptionValue> = {
     recoveryCodesEncrypted: "block-second-factor",
     totpLastUsedStep: () => "",
 
-    // Written only by this device: sync refuses them, and migration 244 deleted every row of these
+    // Written only by this device: sync refuses them, and migration 248 deleted every row of these
     // names.
     secondFactorState: "keep",
     totpWrongCodeCount: "keep",

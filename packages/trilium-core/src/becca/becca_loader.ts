@@ -87,7 +87,7 @@ function load() {
             new BEtapiToken(row);
         }
 
-        // The JS migrations before version 246 load becca before these tables exist.
+        // The JS migrations before version 248 load becca before these tables exist.
         if (sql.getValue(/*sql*/`SELECT 1 FROM sqlite_master
                 WHERE type = 'table' AND name = 'notifications'`)) {
             loadNotifications();
