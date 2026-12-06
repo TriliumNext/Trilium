@@ -56,7 +56,9 @@ describe("CanvasToolChooser", () => {
         ...container.querySelectorAll<HTMLButtonElement>(".canvas-history button")
     ];
     const button = (icon: string) => {
-        const found = [ ...buttons(), ...zoomButtons(), ...historyButtons() ]
+        const found = [
+            ...container.querySelectorAll<HTMLButtonElement>(".canvas-tool-chooser button")
+        ]
             .find((element) => element.classList.contains(icon));
         if (!found) throw new Error(`Expected the button ${icon}.`);
         return found;
@@ -95,18 +97,42 @@ describe("CanvasToolChooser", () => {
         expect(undo).toHaveBeenCalledTimes(1);
     });
 
+    it("toggles the library, on while the sidebar shows it", () => {
+        mount();
+        const library = button("bx-library");
+        expect(library.getAttribute("aria-label")).toBe("t:toolBar.library");
+        expect(library.classList.contains("active")).toBe(false);
+
+        act(() => library.click());
+        expect(api.toggleSidebar).toHaveBeenLastCalledWith({
+            name: "default", tab: "library", force: true
+        });
+
+        act(() => api.change({ openSidebar: { name: "default", tab: "library" } }));
+        expect(button("bx-library").classList.contains("active")).toBe(true);
+        act(() => button("bx-library").click());
+        expect(api.toggleSidebar).toHaveBeenLastCalledWith({
+            name: "default", tab: "library", force: false
+        });
+
+        act(() => api.change({ openSidebar: { name: "default", tab: "search" } }));
+        expect(button("bx-library").classList.contains("active")).toBe(false);
+    });
+
     it("leaves the toolbar and the footer to Excalidraw's phone layout", () => {
         device.isMobile = true;
         expect(mount()?.hasAttribute("data-canvas-tools")).toBe(false);
         expect(buttons()).toHaveLength(0);
         expect(zoomButtons()).toHaveLength(0);
         expect(historyButtons()).toHaveLength(0);
+        expect(container.querySelector(".canvas-library")).toBeNull();
     });
 
     it("offers only the zoom on a read-only drawing", () => {
         expect(mount(false)?.hasAttribute("data-canvas-tools")).toBe(true);
         expect(buttons()).toHaveLength(0);
         expect(historyButtons()).toHaveLength(0);
+        expect(container.querySelector(".canvas-library")).toBeNull();
         const labels = zoomButtons()
             .map((element) => element.textContent || element.getAttribute("aria-label"));
         expect(labels).toEqual([
@@ -161,10 +187,15 @@ describe("CanvasToolChooser", () => {
 
 /** The parts of Excalidraw's API that `CanvasTools` reads for the tools. */
 function createApi() {
-    let appState = { activeTool: { type: "selection", locked: false }, zoom: { value: 1 } };
+    let appState: {
+        activeTool: { type: string, locked: boolean };
+        zoom: { value: number };
+        openSidebar?: { name: string, tab?: string } | null;
+    } = { activeTool: { type: "selection", locked: false }, zoom: { value: 1 } };
     let onChange: (() => void) | undefined;
     const setActiveTool = vi.fn();
     const updateScene = vi.fn();
+    const toggleSidebar = vi.fn();
     const getAppState = () => appState as unknown as AppState;
 
     return {
@@ -173,6 +204,7 @@ function createApi() {
             getSceneElements: () => [],
             setActiveTool,
             updateScene,
+            toggleSidebar,
             onChange: (callback: () => void) => {
                 onChange = callback;
                 return () => {
@@ -182,6 +214,7 @@ function createApi() {
         } as unknown as ExcalidrawImperativeAPI,
         setActiveTool,
         updateScene,
+        toggleSidebar,
         change(next: Partial<typeof appState>) {
             appState = { ...appState, ...next };
             onChange?.();

@@ -13,7 +13,7 @@ import OverlayControlGroup, {
 } from "../../react/OverlayControlGroup";
 import type { ContentEmbedTool } from "../text/content_embed_tools";
 import {
-    CanvasTools, getToolIconClass, MORE_TOOLS, useExcalidrawTranslation, ZOOM_TO_FIT
+    CanvasTools, getToolIconClass, LIBRARY, MORE_TOOLS, useExcalidrawTranslation, ZOOM_TO_FIT
 } from "./CanvasEmbedTools";
 import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 
@@ -34,10 +34,11 @@ interface ZoomState {
 }
 
 /**
- * The tools of a canvas note, as overlay controls over the top of the drawing, undo and redo, over
- * the bottom start, and the zoom, over the bottom end, in place of the toolbar and the footer
- * buttons of Excalidraw's desktop layout. `CanvasTools` gives them, as it gives the embed toolbar
- * of a drawing in a text note. Renders inside `<Excalidraw>`, for its translations and its layout.
+ * The tools of a canvas note, as overlay controls over the top of the drawing, the library, over
+ * the top end, undo and redo, over the bottom start, and the zoom, over the bottom end, in place of
+ * the toolbar, the library button and the footer buttons of Excalidraw's desktop layout.
+ * `CanvasTools` gives them, as it gives the embed toolbar of a drawing in a text note. Renders
+ * inside `<Excalidraw>`, for its translations and its layout.
  */
 export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChooserProps) {
     const { t: translate, langCode } = useExcalidrawTranslation();
@@ -45,7 +46,9 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
     const elementRef = useRef<HTMLDivElement>(null);
     const rootRef = useRef<HTMLElement | null>(null);
     const tools = useMemo(
-        () => new CanvasTools(rootRef, { hasNoTool: false, hasMenuCommands: false }),
+        () => new CanvasTools(rootRef, {
+            hasNoTool: false, hasMenuCommands: false, hasLibraryButton: true
+        }),
         []
     );
     const [ shownTools, setShownTools ] = useState<ContentEmbedTool[]>([]);
@@ -84,6 +87,7 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
     const isShown = isDesktopLayout && isEditable;
     const topTools = shownTools.filter(({ group }) => group && TOP_GROUPS.has(group));
     const historyTools = shownTools.filter(({ group }) => group === HISTORY_GROUP);
+    const libraryTool = shownTools.find(({ id }) => id === LIBRARY);
 
     return (
         <div ref={elementRef} className="canvas-tool-chooser">
@@ -104,6 +108,11 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
                     {historyTools.map((tool) => (
                         <ToolButton key={tool.id} tool={tool} tools={tools} />
                     ))}
+                </OverlayControlGroup>
+            )}
+            {isShown && libraryTool && (
+                <OverlayControlGroup placement="top-end" className="canvas-library" overCanvas>
+                    <ToolButton tool={libraryTool} tools={tools} />
                 </OverlayControlGroup>
             )}
             {isDesktopLayout && zoomState && (

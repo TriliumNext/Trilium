@@ -13,6 +13,7 @@ import textIcon from "boxicons/svg/regular/bx-font.svg?raw";
 import fullscreenIcon from "boxicons/svg/regular/bx-fullscreen.svg?raw";
 import embeddableIcon from "boxicons/svg/regular/bx-globe.svg?raw";
 import imageIcon from "boxicons/svg/regular/bx-image.svg?raw";
+import libraryIcon from "boxicons/svg/regular/bx-library.svg?raw";
 import lockIcon from "boxicons/svg/regular/bx-lock-open-alt.svg?raw";
 import lineIcon from "boxicons/svg/regular/bx-minus.svg?raw";
 import drawIcon from "boxicons/svg/regular/bx-pencil.svg?raw";
@@ -68,6 +69,10 @@ export const MORE_TOOLS = "moreTools";
 /** The name of Excalidraw's default sidebar, whose tabs are the library and the search. */
 export const DEFAULT_SIDEBAR = "default";
 export const SEARCH_TAB = "search";
+/** Excalidraw's `LIBRARY_SIDEBAR_TAB`. */
+const LIBRARY_TAB = "library";
+/** The library, a command of the main menu and a button of its own in a canvas note. */
+export const LIBRARY = "library";
 
 /** A command after the tools in the "More tools" menu. */
 interface MenuCommand {
@@ -107,10 +112,14 @@ export const MENU_COMMANDS: readonly MenuCommand[] = [
         run: (api) => api.toggleSidebar({ name: DEFAULT_SIDEBAR, tab: SEARCH_TAB, force: true })
     },
     {
-        id: "library",
+        id: LIBRARY,
         label: "toolBar.library",
         group: "canvas",
-        run: (api) => api.toggleSidebar({ name: DEFAULT_SIDEBAR })
+        run: (api) => api.toggleSidebar({
+            name: DEFAULT_SIDEBAR,
+            tab: LIBRARY_TAB,
+            force: !isLibraryOpen(api.getAppState())
+        })
     },
     {
         id: "help",
@@ -175,6 +184,7 @@ const ICONS: Record<string, ToolIcon> = {
     embeddable: { svg: embeddableIcon, className: "bx-globe" },
     laser: { svg: laserIcon, className: "bx-radio-circle-marked" },
     [MORE_TOOLS]: { svg: moreToolsIcon, className: "bx-category" },
+    [LIBRARY]: { svg: libraryIcon, className: "bx-library" },
     undo: { svg: undoIcon, className: "bx-undo" },
     redo: { svg: redoIcon, className: "bx-redo" },
     [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" }
@@ -209,6 +219,8 @@ export interface CanvasToolsOptions {
     hasNoTool?: boolean;
     /** The commands of Excalidraw's main menu, for a drawing shown without it. */
     hasMenuCommands?: boolean;
+    /** The library as a button of its own, which is on while the sidebar shows it. */
+    hasLibraryButton?: boolean;
 }
 
 interface CanvasEmbedToolsProps {
@@ -330,7 +342,7 @@ export class CanvasTools implements ContentEmbedToolProvider {
             ...this.getFullscreenTools()
         ];
         return this.isEditable
-            ? [ ...this.getEditingTools(appState.activeTool), ...zoomTools ]
+            ? [ ...this.getEditingTools(appState), ...zoomTools ]
             : zoomTools;
     }
 
@@ -386,8 +398,9 @@ export class CanvasTools implements ContentEmbedToolProvider {
     }
 
     /** The lock, no tool, the drawing tools with the menu commands, undo and redo. */
-    private getEditingTools(activeTool: AppState["activeTool"]): ContentEmbedTool[] {
-        const { hasNoTool = true, hasMenuCommands = true } = this.options;
+    private getEditingTools(appState: AppState): ContentEmbedTool[] {
+        const { activeTool } = appState;
+        const { hasNoTool = true, hasMenuCommands = true, hasLibraryButton = false } = this.options;
         const commands = [ MERMAID_COMMAND, ...(hasMenuCommands ? MENU_COMMANDS : []) ];
         return [
             {
@@ -420,7 +433,14 @@ export class CanvasTools implements ContentEmbedToolProvider {
                 ]
             },
             this.getHistoryTool("undo"),
-            this.getHistoryTool("redo")
+            this.getHistoryTool("redo"),
+            ...(hasLibraryButton ? [ {
+                id: LIBRARY,
+                label: this.t("toolBar.library"),
+                icon: ICONS[LIBRARY].svg,
+                isOn: isLibraryOpen(appState),
+                group: LIBRARY
+            } ] : [])
         ];
     }
 
@@ -529,6 +549,12 @@ export class CanvasTools implements ContentEmbedToolProvider {
 
 function isTool(id: string): id is Tool {
     return (TOOLS as readonly string[]).includes(id);
+}
+
+/** Whether the default sidebar is open on the library rather than on the search. */
+function isLibraryOpen(appState: AppState) {
+    const sidebar = appState.openSidebar;
+    return sidebar?.name === DEFAULT_SIDEBAR && sidebar.tab !== SEARCH_TAB;
 }
 
 /** Whether `activeTool` is {@link NO_TOOL}. */

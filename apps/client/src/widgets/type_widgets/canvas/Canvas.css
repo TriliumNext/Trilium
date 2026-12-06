@@ -47,10 +47,6 @@
   display: none !important;
 }
 
-.library-button {
-  display: none !important; /* library won't work without extra support which isn't currently implemented */
-}
-
 .canvas-render .excalidraw .help-icon {
   display: none;
 }

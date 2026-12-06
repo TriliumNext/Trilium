@@ -148,7 +148,7 @@ describe("CanvasEmbedTools", () => {
                     group: "export"
                 },
                 { id: "searchMenu", label: "t:search.title", group: "canvas" },
-                { id: "library", label: "t:toolBar.library", group: "canvas" },
+                { id: "library", label: "t:toolBar.library", icon: ICON, group: "canvas" },
                 { id: "help", label: "t:helpDialog.title", keystroke: "?", group: "canvas" }
             ]
         });
@@ -413,7 +413,9 @@ describe("CanvasEmbedTools", () => {
         });
 
         provider.execute("library");
-        expect(api.toggleSidebar).toHaveBeenLastCalledWith({ name: "default" });
+        expect(api.toggleSidebar).toHaveBeenLastCalledWith({
+            name: "default", tab: "library", force: true
+        });
 
         provider.execute("help");
         expect(api.updateScene).toHaveBeenLastCalledWith({
