@@ -9,7 +9,7 @@ To create a link without a custom text:
     *   _Display as_ inserts the address as _Text_, or as one of the <a class="reference-link" href="../Link%20Previews.md">Link Previews</a>: _Icon & text_, _Card_ or, for a YouTube video or the address of an audio or video file, _Embed_.
     *   Press <kbd>Enter</kbd> or _Insert link_ to confirm.
 *   Alternatively, use <a class="reference-link" href="../Slash%20Commands.md">Slash Commands</a> and choose _Link to a web page_, which opens the same dialog. _Link to a web page (with icon)_ and _Link to a web page (as a card)_ open it with that display already picked.
-*   A simpler way is to paste the raw link and press space to turn it automatically into a link.
+*   A simpler way is to paste the raw link and press space to turn it automatically into a link. This also works for `gemini://` links, and pressing <kbd>Enter</kbd> instead of space does the same.
 *   The <span class="tn-icon cke cke-trilium"></span> button and <kbd>Ctrl</kbd>+<kbd>L</kbd> of <a class="reference-link" href="Internal%20(reference)%20links.md">Internal (reference) links</a> open the same dialog on _Note_. Select _Web page_ at the top of the dialog to create an external link from there.
 
 An address without a scheme, such as `example.com`, gets `https://`. The dialog does not insert an address that is not a valid URL, or a `javascript:`, `vbscript:` or `data:` link, since those can run code, and shows the reason under the address field. A URL pasted into the _Note_ field, or picked from its search, switches the dialog to _Web page_. The dialog also opens on _Web page_ when the selected text is a URL.

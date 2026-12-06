@@ -71,6 +71,7 @@ import MoveBlockUpDownPlugin from "./plugins/move_block_updown.js";
 import DeleteBlocks from "./plugins/delete_blocks.js";
 import ScrollOnUndoRedoPlugin from "./plugins/scroll_on_undo_redo.js"
 import InlineCodeNoSpellcheck from "./plugins/inline_code_no_spellcheck.js";
+import GeminiAutoLink from "./plugins/gemini_autolink.js";
 import InlineCodeToolbar from "./plugins/inline_code_toolbar.js";
 import AdmonitionTypeDropdown from "./plugins/admonition/admonition_type_dropdown.js";
 import AdmonitionToolbar from "./plugins/admonition/admonition_toolbar.js";
@@ -126,6 +127,7 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ChildNotePlugin,
 	InsertDateTimePlugin,
     RemoveFormatLinksPlugin,
+    GeminiAutoLink,
     IndentBlockShortcutPlugin,
     MarkdownImportPlugin,
     ContentEmbed,
