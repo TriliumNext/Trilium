@@ -128,6 +128,16 @@ body.eink {
     --mobile-backdrop-color: transparent;
     --handwriting-paper-color: #888;
 
+    /*
+     * A menu, a dialog or a control over a note's content floats on a hard shadow, solid light gray
+     * without a blur. The ID outranks the rule of `shadows-disabled` in style.css, which strips
+     * every other shadow.
+     */
+    &#trilium-app
+        :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
+        box-shadow: 3px 3px 0 #bfbfbf !important;
+    }
+
     /* A Boox's fast firmware ink shows only over white, so the desk around pages is white too. */
     .handwriting-container .handwriting-surface {
         --note-list-view-content-background: white;
