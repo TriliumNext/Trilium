@@ -269,17 +269,25 @@ export default class FNote {
         return this.children;
     }
 
+    /**
+     * Lists the descendants depth-first, each once. A saved search is listed without its results,
+     * as in `BNote.getSubtree()`: the results lie outside the subtree and can contain this note.
+     */
     async getSubtreeNoteIds(includeArchived = false, maxDepth = -1) {
-        const noteIds: (string | string[])[] = [];
-        for (const child of await this.getChildNotes()) {
-            if (child.isArchived && !includeArchived) continue;
+        const noteIds = new Set<string>();
+        await this.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth);
+        return [ ...noteIds ];
+    }
 
-            noteIds.push(child.noteId);
-            if (maxDepth !== 0) {
-                noteIds.push(await child.getSubtreeNoteIds(includeArchived, maxDepth - 1));
+    async #collectSubtreeNoteIds(noteIds: Set<string>, includeArchived: boolean, maxDepth: number) {
+        for (const child of await this.getChildNotes()) {
+            if ((child.isArchived && !includeArchived) || noteIds.has(child.noteId)) continue;
+
+            noteIds.add(child.noteId);
+            if (maxDepth !== 0 && child.type !== "search") {
+                await child.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth - 1);
             }
         }
-        return noteIds.flat();
     }
 
     async getSubtreeNotes() {
