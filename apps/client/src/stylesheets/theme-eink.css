@@ -308,8 +308,9 @@ body.eink {
         color: white;
     }
 
-    :is(button, .btn, input, select, a, .icon-action, .dropdown-item, .switch-button)
-        :is(:disabled, .disabled, [disabled], .ck-disabled) {
+    :is(button, .btn, input, select, a, .icon-action, .dropdown-item, .switch-button):is(
+        :disabled, .disabled, [disabled], .ck-disabled
+    ) {
         opacity: 1;
         color: #777;
     }
