@@ -159,6 +159,38 @@ body.eink {
         }
     }
 
+    /* The setup, password and login pages: a white page, the card framed, the action in black. */
+    &.setup {
+        &:not(.electron) > .setup-outer-wrapper {
+            background: white;
+
+            .setup-container {
+                @media (min-width: 700px) {
+                    border: 1px solid black;
+                }
+            }
+        }
+
+        button.btn-primary {
+            --cmd-button-background-color: black;
+            --cmd-button-text-color: white;
+            --cmd-button-hover-background-color: black;
+            --cmd-button-hover-text-color: white;
+        }
+
+        .switch-widget {
+            --switch-off-track-background: white;
+            --switch-on-track-background: black;
+            --switch-off-thumb-background: black;
+            --switch-on-thumb-background: white;
+
+            .switch-button {
+                outline: 1px solid black;
+                outline-offset: -1px;
+            }
+        }
+    }
+
     /* A swatch is ringed in the color around it, so black ink shows on an active, black button. */
     .handwriting-rail .handwriting-swatch {
         outline: 1px solid black;

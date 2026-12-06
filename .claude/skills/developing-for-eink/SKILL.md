@@ -24,6 +24,12 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
   hold, and `jQuery.fx.off` with them. The desktop's window material follows after a restart:
   `hasBackgroundEffects()` in `apps/desktop/src/services/window.ts` and the page flag in
   `apps/server/src/routes/index.ts` both read the option.
+- **Before login**: the setup, password and login pages load no options, so `appearance.ts`
+  never runs there. The bootstrap still reports the `eink` theme, and `setBodyAttributes()` in
+  `index.ts` sets `eink` and the three `*-disabled` classes from it. The pages' look is the
+  `&.setup` block of the theme: no gradient, the card framed, the primary button black, the
+  switch framed. Setup.css nests `body:not(.electron) &`, so an override needs
+  `&:not(.electron)` to outrank it.
 - **Reload**: `applyReloadedAppearance()` reapplies all of the above and the theme when
   `eInkMode` is among the reloaded options. Turning the mode off restores each setting to its own
   value without a reload.

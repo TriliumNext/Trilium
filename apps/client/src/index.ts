@@ -223,7 +223,7 @@ function loadIcons() {
 function setBodyAttributes() {
     if (!glob.dbInitialized) return;
 
-    const { device, headingStyle, layoutOrientation, platform, isElectron, hasNativeTitleBar, hasBackgroundEffects, currentLocale } = window.glob;
+    const { device, headingStyle, layoutOrientation, platform, isElectron, hasNativeTitleBar, hasBackgroundEffects, currentLocale, theme } = window.glob;
     const classesToSet = [
         device,
         `heading-style-${headingStyle}`,
@@ -231,7 +231,10 @@ function setBodyAttributes() {
         `platform-${platform}`,
         isElectron && "electron",
         hasNativeTitleBar && "native-titlebar",
-        hasBackgroundEffects && "background-effects"
+        hasBackgroundEffects && "background-effects",
+        // The classes `appearance.ts` sets in E-ink mode once the options load, which the login
+        // page never does.
+        ...(theme === "eink" ? [ "eink", "motion-disabled", "shadows-disabled", "backdrop-effects-disabled" ] : [])
     ].filter(Boolean) as string[];
 
     for (const classToSet of classesToSet) {
