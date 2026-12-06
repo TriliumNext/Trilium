@@ -170,19 +170,33 @@
   },
   "export": {
     "close": "关闭",
-    "export_type_subtree": "此笔记及所有子笔记",
+    "export_type_subtree": "此笔记及子笔记",
     "export_type_single": "仅此笔记",
     "export": "导出",
     "choose_export_type": "请先选择导出类型",
     "export_finished_successfully": "导出成功完成。",
     "format_pdf": "PDF - 用于打印或共享目的。",
-    "format_markdown_name": "Markdown",
-    "format_opml_name": "大纲标记语言 OPML",
-    "format_share_name": "网页适用 HTML 格式",
+    "format_markdown_name": "Markdown 文本",
+    "format_opml_name": "OPML 大纲",
+    "format_share_name": "静态网站",
     "preparing_export": "正在准备导出…",
     "export_in_progress_with_total": "已导出 {{progressCount}} / {{totalCount}} 条笔记",
-    "format_html_name": "HTML",
-    "format_docx_name": "Word 文档"
+    "format_html_name": "HTML 文本",
+    "format_docx_name": "Word 文档",
+    "subtree_html_tooltip": "文本笔记会连同全部格式一起保存为 HTML。代码、图片和其他文件则保留各自的格式。",
+    "share_tooltip": "一个外观与共享笔记相同的网站，可以直接放到任何 Web 服务器上。",
+    "opml_tooltip": "一个大纲文件，包含各笔记的标题和正文。图片、代码和附件不会包含在内。",
+    "single_html_tooltip": "一个 HTML 文件，笔记的图片和附件都嵌入其中。",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "导出为 PDF…",
+    "format_original_name": "原始格式",
+    "pdf_tooltip": "打开打印预览，并已选中「另存为 PDF」。",
+    "svg_tooltip": "矢量图片，无论多大都清晰。",
+    "png_tooltip": "按屏幕上尺寸的两倍生成的图片。",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "包含多个工作表的工作簿会下载为一个 ZIP 压缩包，每个工作表对应一个 CSV 文件。",
+    "docx_tooltip": "可在 Word、Google Docs 和 LibreOffice 中打开，保留颜色、表格、列表和图片。图表和嵌入笔记不会包含在内。"
   },
   "doc_notes": {
     "hidden": "<p>隐藏树用于记录各种应用程序级数据，这些数据大部分时间可以对用户视图隐藏。</p><p>请确保您知道自己在做什么。此子树中的错误更改可能会导致应用程序崩溃。</p>",
@@ -1003,7 +1017,8 @@
     "convert_to_handwriting_warning": "画布中的手绘笔画、文本和图片会连同它们的颜色和大小一并保留。形状、线条和箭头会变成图片，可以移动，但无法再编辑。其余所有元素都会被移除，文本和图片也会失去旋转角度。\n\n转换前会先保存当前笔记的一个版本，以便你恢复画布。是否继续？",
     "convert_to_handwriting_successful": "笔记已转换为手写笔记。",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
-    "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。"
+    "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。",
+    "print": "打印…"
   },
   "onclick_button": {
     "no_click_handler": "按钮组件'{{componentId}}'没有定义点击处理程序"
@@ -5501,7 +5516,15 @@
     "technical_info_tiles": "图块数：{{count}}",
     "paper_isometric_grid": "等距网格",
     "paper_isometric_dots": "等距点阵",
-    "paper_always_light": "始终浅色"
+    "paper_always_light": "始终浅色",
+    "two_finger_undo": "双指轻点撤销",
+    "rotate_selection": "旋转",
+    "crop_image": "裁剪",
+    "finish_crop": "完成",
+    "reset_crop": "显示完整图片",
+    "edit_text_box": "编辑文本",
+    "left_handed": "左手模式",
+    "settings": "手写设置"
   },
   "technical_info": {
     "title": "技术信息",
@@ -5520,5 +5543,24 @@
   "note-map": {
     "button-links": "链接 \n\n「{{title}}」与其他笔记之间的内部链接和关系。三点菜单可设置包含哪些笔记。",
     "button-hierarchy": "层级 \n\n笔记树中「{{title}}」之下的笔记。"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description": "从 .sdocx 文件导入",
+    "description_long": "在 Samsung Notes 中把笔记分享或保存为「Samsung Notes 文件」，然后在这里选择一个或多个 .sdocx 文件。每个文件会导入为一篇单独的笔记。",
+    "choose_file": "Samsung Notes 文件（.sdocx）",
+    "import": "导入"
+  },
+  "handwriting_settings": {
+    "writing": "书写",
+    "pressure_sensitivity_description": "按压力度越大，笔迹线条加粗得越多。\n示例展示了一条从轻按到重按的笔画。",
+    "left_handed_description": "将颜色、粗细和橡皮擦控件移到笔记右侧，以免误触。",
+    "finger_drawing_description": "在触摸屏上，单指书写，双指滚动和缩放。",
+    "two_finger_undo_description": "在触摸屏上，双指轻点一下可撤销上一次改动。",
+    "colors": "颜色",
+    "colors_description": "笔和荧光笔可选的颜色。笔还有一种颜色会随浅色或深色主题自动调整。",
+    "add_color": "添加颜色",
+    "remove_color": "移除颜色",
+    "reset_colors": "恢复默认颜色"
   }
 }
