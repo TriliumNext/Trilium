@@ -13,8 +13,9 @@ import {
  * preview widget.
  *
  * The shape follows the gesture (see chooseLinkPreviewKind):
+ *   - a YouTube video always becomes an icon & text link (`linkMention`);
  *   - a URL left alone on its own line — sole content of a plain paragraph, then Enter — becomes a
- *     block preview: a player if the URL is embeddable (YouTube), a card otherwise;
+ *     block preview: a player for a direct media file, a card for an ordinary web link;
  *   - anything else — text either side of it, a list/table/quote/heading, or a caret still in the
  *     block because the user is mid-sentence — becomes an icon & text link (`linkMention`).
  *

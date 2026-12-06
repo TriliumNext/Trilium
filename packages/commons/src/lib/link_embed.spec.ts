@@ -288,10 +288,14 @@ describe("chooseLinkPreviewKind", () => {
         caretLeftBlock: true
     };
 
-    it("gives a URL left alone on its own line a block preview, keyed by the URL", () => {
-        // An embeddable URL becomes a player; anything else becomes a card.
-        expect(chooseLinkPreviewKind("youtube", leftAloneOnItsOwnLine)).toBe("embedLink");
+    it("keeps YouTube videos inline even when left alone on their own line", () => {
+        expect(chooseLinkPreviewKind("youtube", leftAloneOnItsOwnLine)).toBe("iconAndTextLink");
+    });
+
+    it("gives other URLs left alone on their own line their usual block preview", () => {
         expect(chooseLinkPreviewKind("opengraph", leftAloneOnItsOwnLine)).toBe("cardLink");
+        expect(chooseLinkPreviewKind("video", leftAloneOnItsOwnLine)).toBe("embedLink");
+        expect(chooseLinkPreviewKind("audio", leftAloneOnItsOwnLine)).toBe("embedLink");
     });
 
     it("keeps every other placement inline, embeddable or not", () => {
