@@ -51,6 +51,10 @@
   display: none !important; /* library won't work without extra support which isn't currently implemented */
 }
 
+.canvas-render .excalidraw .help-icon {
+  display: none;
+}
+
 .note-detail-canvas > .canvas-render {
   height: 100%;
 }
@@ -65,7 +69,7 @@
     background-color: #fff;
   }
 
-  :is(.dropdown-menu-button, .sidebar-trigger, .help-icon):not(.active) {
+  :is(.dropdown-menu-button, .sidebar-trigger):not(.active) {
     background-color: var(--floating-button-background-color);
 
     &:hover {

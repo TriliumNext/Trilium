@@ -66,8 +66,8 @@
         background: none;
     }
 
-    /* The menus offer the library and help. */
-    .excalidraw :is(.sidebar-trigger, .help-icon) {
+    /* The menus offer the library. */
+    .excalidraw .sidebar-trigger {
         display: none;
     }
 

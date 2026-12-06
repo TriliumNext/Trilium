@@ -162,8 +162,7 @@
 }
 
 :root .excalidraw .main-menu-trigger,
-:root .excalidraw .sidebar-trigger,
-:root .excalidraw .help-icon  {
+:root .excalidraw .sidebar-trigger {
     box-shadow: none;
 }
 
