@@ -94,7 +94,10 @@ Two blocks, and the split matters:
   `--handwriting-page-edge-color`, both set on `.handwriting-container .handwriting-surface`
   inside `body.eink` to beat `Handwriting.css`'s light-paper rule; the surface reads them in
   `redrawAll()`, and `drawPaper()` draws an edge color opaque, where other themes get the text
-  color at 18%.
+  color at 18%. The paper's lines and dots are `--handwriting-paper-color` (`#888`, on
+  `body.eink` so the ⋮ menu reads it too), which `drawPaper()` draws opaque in place of a blue
+  at 20 to 30%. The menu's paper and layout previews carry their blue and opacity as SVG
+  attributes, which `.handwriting-paper-picker` rules override. Print keeps the blue.
 - **A rail's color swatch is ringed by an `outline`**, black at rest and white in an active
   button, which the theme fills black: black ink would vanish there otherwise.
 

@@ -203,6 +203,22 @@ describe("ink paper", () => {
         expect(look(desk(themed))).toEqual([ "white", 1 ]);
         expect(edge(themed))
             .toMatchObject({ width: 796, height: 1125, fillStyle: "black", alpha: 1 });
+
+        // The theme's paper color draws every pattern opaque.
+        const paperLooks = (paper: PaperScene["paper"]) => {
+            const { ctx, fillRects, strokes, fills } = recordingContext();
+            drawPaper(ctx, 0, 0, 900, 300, { ...PAGE_SCENE, paper, paperColor: "#888" });
+            const pattern = [
+                ...fillRects.filter(({ width, height }) => width === 1 || height === 1),
+                ...strokes.map(({ strokeStyle, alpha }) => ({ fillStyle: strokeStyle, alpha })),
+                ...fills
+            ];
+            expect(pattern.length).toBeGreaterThan(0);
+            return new Set(pattern.map(({ fillStyle, alpha }) => `${fillStyle} ${alpha}`));
+        };
+        for (const paper of [ "ruled", "grid", "isometric_grid", "dots", "isometric_dots" ] as const) {
+            expect(paperLooks(paper)).toEqual(new Set([ "#888 1" ]));
+        }
     });
 
     it("draws the paper of a sheet from its corner, off its edges, as drawPaper() draws a page", () => {

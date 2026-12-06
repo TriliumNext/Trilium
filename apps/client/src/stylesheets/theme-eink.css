@@ -126,11 +126,37 @@
 body.eink {
     /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
+    --handwriting-paper-color: #888;
 
     /* A Boox's fast firmware ink shows only over white, so the desk around pages is white too. */
     .handwriting-container .handwriting-surface {
         --note-list-view-content-background: white;
         --handwriting-page-edge-color: black;
+    }
+
+    /* The paper previews of the handwriting menu, drawn with their colors as SVG attributes. */
+    .handwriting-paper-picker {
+        svg,
+        &.light-paper svg {
+            border-color: black;
+            background: white;
+        }
+
+        path {
+            opacity: 1;
+            stroke: var(--handwriting-paper-color);
+        }
+
+        path:not([fill="none"]) {
+            fill: var(--handwriting-paper-color);
+        }
+
+        .handwriting-sheet,
+        &.light-paper .handwriting-sheet {
+            fill: white;
+            stroke: black;
+            vector-effect: non-scaling-stroke;
+        }
     }
 
     /* A swatch is ringed in the color around it, so black ink shows on an active, black button. */
