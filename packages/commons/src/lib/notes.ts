@@ -357,7 +357,7 @@ export function isFullWidthNoteType(type: string, mime: string) {
  * with the `#alwaysLight` label.
  */
 export function isAlwaysLightNoteType(type: string) {
-    return type === "canvas";
+    return type === "canvas" || type === "spreadsheet";
 }
 
 /**

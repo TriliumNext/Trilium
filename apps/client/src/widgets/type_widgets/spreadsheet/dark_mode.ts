@@ -1,4 +1,6 @@
-import type { FUniver } from "@univerjs/presets";
+import { type Injector, ThemeService } from "@univerjs/core";
+import { ICanvasColorService } from "@univerjs/preset-sheets-core";
+import { defaultTheme, type FUniver } from "@univerjs/presets";
 import type { RefObject } from "preact";
 import { useEffect } from "preact/hooks";
 
@@ -18,22 +20,78 @@ export const DARK_MODE_COLOR_MATRIX = [
 ];
 
 /**
- * Switches Univer to the dark mode of the app. In dark mode, `Spreadsheet.css` passes the color
- * swatches of Univer's pickers and toolbar through the filter of `addDarkModeFilter()`, so they
- * show a color as the cells show it.
+ * Switches Univer to the dark mode of the app, keeping the cells light with `isAlwaysLight`. When
+ * the cells darken, `Spreadsheet.css` passes the color swatches of Univer's pickers and toolbar
+ * through the filter of `addDarkModeFilter()`, so they show a color as the cells show it. The
+ * pickers open under `body`, so the `spreadsheet-dark-cells` class on the root follows the
+ * spreadsheet that last received the focus.
  */
-export default function useDarkMode(apiRef: RefObject<FUniver | undefined>) {
+export default function useDarkMode(
+    apiRef: RefObject<FUniver | undefined>,
+    containerRef: RefObject<HTMLElement | null>,
+    isAlwaysLight: boolean
+) {
     const colorScheme = useColorScheme();
 
     useEffect(() => {
         const univerAPI = apiRef.current;
-        if (!univerAPI) return;
+        const container = containerRef.current;
+        if (!univerAPI || !container) return;
 
         const isDark = colorScheme === "dark";
-        if (isDark) addDarkModeFilter(document);
+        const darkCells = isDark && !isAlwaysLight;
+        setCellsLight(univerAPI, isDark && isAlwaysLight);
+        if (darkCells) addDarkModeFilter(document);
+        const markSwatches = () => {
+            document.documentElement.classList.toggle("spreadsheet-dark-cells", darkCells);
+        };
+        markSwatches();
         univerAPI.toggleDarkMode(isDark);
-    }, [ colorScheme, apiRef ]);
+
+        container.addEventListener("focusin", markSwatches);
+        return () => container.removeEventListener("focusin", markSwatches);
+    }, [ colorScheme, isAlwaysLight, apiRef, containerRef ]);
 }
+
+/**
+ * Makes Univer's `CanvasColorService` paint the colors of the cells as stored while `light` is on.
+ * The canvas draws its chrome (headers, selection, handles) with theme tokens such as `gray.50`,
+ * which still go through Univer's dark mode, and the cells with literal colors, which no longer do.
+ * `createUniver()` cannot override the service, which the render engine registers itself, so its
+ * method is wrapped on the instance, once, and the wrapper reads `light` on each call.
+ *
+ * The cell editor of an unfilled cell asks `ThemeService` for `gray.800` in dark mode, the only
+ * reader of that token in Univer's code, so that token resolves to the light cell surface.
+ */
+function setCellsLight(univerAPI: FUniver, light: boolean) {
+    const existing = lightCells.get(univerAPI);
+    if (existing) {
+        existing.light = light;
+        return;
+    }
+    if (!light) return;
+
+    const state = { light };
+    lightCells.set(univerAPI, state);
+
+    const injector = (univerAPI as unknown as { _injector: Injector })._injector;
+    const themeService = injector.get(ThemeService);
+
+    const colorService = injector.get(ICanvasColorService);
+    const getRenderColor = colorService.getRenderColor.bind(colorService);
+    colorService.getRenderColor = (color) => state.light && !themeService.isValidThemeColor(color)
+        ? color
+        : getRenderColor(color);
+
+    const getColorFromTheme = themeService.getColorFromTheme.bind(themeService);
+    themeService.getColorFromTheme = ((color: string) =>
+        state.light && color === CELL_EDITOR_DARK_SURFACE
+            ? defaultTheme.gray[0]
+            : getColorFromTheme(color)) as typeof themeService.getColorFromTheme;
+}
+
+const lightCells = new WeakMap<FUniver, { light: boolean }>();
+const CELL_EDITOR_DARK_SURFACE = "gray.800";
 
 /**
  * Adds the SVG filter that applies `DARK_MODE_COLOR_MATRIX` to `doc.body`, once. Univer's pickers
