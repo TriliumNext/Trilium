@@ -11,10 +11,12 @@ import {
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import type { SimpleRule } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
 import becca_loader from "../../becca/becca_loader.js";
+import BNote from "../../becca/entities/bnote.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
 import { getNotificationId } from "../notifications/model.js";
@@ -23,10 +25,22 @@ import * as store from "../notifications/store.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
+import SearchContext from "../search/search_context.js";
+import { parseReminderRange, readProcessClock } from "../search/services/reminder_range.js";
+import searchService from "../search/services/search.js";
 import { dismissCard } from "./answers.js";
+import { collectReminderNotes } from "./candidates.js";
 import { type CommitTarget, commitReminder } from "./commit.js";
-import { readAllDayTime, readNoteReminders, type ReminderDefinition } from "./definitions.js";
-import { getStateAttributeId } from "./identity.js";
+import {
+    lastOccurrences,
+    readAllDayTime,
+    readNoteReminders,
+    readRemindersFrom,
+    type ReminderDefinition,
+    walkReminderNote
+} from "./definitions.js";
+import { getReminderKey, getReminderNotificationId, getStateAttributeId } from "./identity.js";
+import { createLabelWalkPass, type ReachingAttribute } from "./label_walk.js";
 import { SLOT_CAP } from "./limits.js";
 import {
     clearPullHolds,
@@ -37,7 +51,7 @@ import {
     writeServerHolds
 } from "./local_records.js";
 import { CAP_NOTICE_ID } from "./payload.js";
-import { getReminderSchedule } from "./schedule.js";
+import { getReminderSchedule, matchesRange } from "./schedule.js";
 import ReminderService, { CANDIDATE_LIMIT } from "./service.js";
 import { formatReminderState } from "./state.js";
 import { getSyncWait, setSyncWait, SyncWait, type SyncWaitEvent } from "./sync_wait.js";
@@ -67,6 +81,13 @@ interface MinuteStats {
 const NOTE_COUNT = 100_000;
 const BATCH_SIZE = 1000;
 const PREFIX = "rmbench";
+const SEARCH_PREFIX = "rmsearch";
+/** The monthly rules of 10,000 occurrences of the search workloads, and as many with `UNTIL`. */
+const COUNTED_NOTES = 1000;
+/** The monthly rules of 1,000 occurrences that a sweep reads, one more beside them. */
+const SWEEP_NOTES = 10_000;
+/** The nested folders, and the entries under each. */
+const NESTED_FOLDERS = 100;
 const CALENDAR_ID = `${PREFIX}Calendar`;
 const ZONE = "Europe/Bucharest";
 const WRITTEN = "2026-12-01 10:00:00.000Z";
@@ -328,6 +349,302 @@ class FakeWait {
     emit(event: SyncWaitEvent) {
         for (const listener of this.listeners) {
             listener(event);
+        }
+    }
+}
+
+/**
+ * The workloads of the search by reminder date (`note.reminder`): the calendar of the first block,
+ * counted rules within and past the reach of their counts, and nested folders that each pass a
+ * relation on. Each prints one line that starts with "Reminder search benchmark".
+ */
+describe.skip("Reminder search benchmarks", () => {
+    beforeAll(() => {
+        const startedMs = performance.now();
+        getContext().init(() => {
+            saveOptions();
+            insertNotes();
+            insertSearchNotes();
+        });
+        const insertedMs = performance.now();
+        getContext().init(() => becca_loader.load());
+        console.log(`Reminder search benchmark setup: ${Object.keys(becca.notes).length} notes, `
+            + `written by SQL in ${ms(insertedMs - startedMs)} ms, Becca loaded in `
+            + `${ms(performance.now() - insertedMs)} ms; Node ${process.version}, `
+            + `${process.platform} ${process.arch}`);
+    }, 900_000);
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    afterAll(() => {
+        cleanUp(SEARCH_PREFIX);
+        cleanUp(PREFIX);
+    }, 900_000);
+
+    it("W1 and W2: the calendar, all of it and ten notes of it", () => {
+        const day = "2026-12-15";
+        const all = timeQueries(`note.reminder = ${day}`, 3);
+        const years = timeQueries("note.reminder = 2026 -> 2027", 3);
+        // Some rules of the other workloads fall on the same day.
+        expect(all.count).toBeGreaterThanOrEqual(NOTE_COUNT);
+        const scoped = timeQueries(`#benchScope and note.reminder = ${day}`, 5);
+        expect(scoped.count).toBe(10);
+        const parts = takeQueryApart(Object.keys(becca.notes), rangeOf(day));
+        const scopedParts = takeQueryApart(scopedNoteIds(), rangeOf(day));
+        console.log(`Reminder search benchmark W1, ${NOTE_COUNT} entries: a day ${all.text}; `
+            + `two years ${years.text}; apart: ${parts.text}`);
+        console.log(`Reminder search benchmark W2, 10 notes of the calendar: ${scoped.text}; `
+            + `apart: ${scopedParts.text}; collectReminderNotes() is `
+            + `${(100 * scopedParts.collectMs / scoped.firstMs).toFixed(0)}% of the first query`);
+    }, 900_000);
+
+    it("W3: counted rules, and the same series with UNTIL, for a range of one month", () => {
+        const steps = spyOnSteps();
+        const counted = timeQueries("#benchCounted and note.reminder = 2026-12", 10, steps);
+        const until = timeQueries("#benchUntil and note.reminder = 2026-12", 10, steps);
+        console.log(`Reminder search benchmark W3, ${COUNTED_NOTES} monthly rules of 10,000 `
+            + `occurrences: ${counted.text}; with UNTIL ${until.text}; within twice the `
+            + `reference: ${counted.firstMs <= 2 * until.firstMs
+                && counted.restMs <= 2 * until.restMs}`);
+        expect(counted.misses).toEqual(Array.from({ length: 10 }, () => 0));
+        expect(counted.count).toBe(until.count);
+    }, 900_000);
+
+    it("W4: the calendar queried ten times, each with a new context, as typing does", () => {
+        const typed = timeQueries("note.reminder = 2026-12-14 -> 2026-12-20", 10);
+        console.log(`Reminder search benchmark W4, ${NOTE_COUNT} entries: ${typed.text}`);
+        expect(typed.count).toBeGreaterThanOrEqual(NOTE_COUNT);
+    }, 900_000);
+
+    it("W5 and W7: counted rules past the reach of their counts, before and after the service",
+        () => {
+                const steps = spyOnSteps();
+            const query = "#benchCounted and note.reminder = 2900";
+            const past = timeQueries(query, 10, steps);
+            console.log(`Reminder search benchmark W5, ${COUNTED_NOTES} rules past their counts: `
+                + `${past.text}`);
+            expect(past.count).toBe(0);
+
+            readAsService(0, 2000);
+            const afterTwoThousand = timeQueries(query, 1, steps);
+            readAsService(500, 9500);
+            const afterMore = timeQueries(query, 1, steps);
+            console.log("Reminder search benchmark W7, the query of W5 after the service read "
+                + `the ends of 2,000 rules: ${afterTwoThousand.text}; after 9,500 more, 8,000 of `
+                + `them new: ${afterMore.text}`);
+        }, 900_000);
+
+    it("W6: a sweep past the reach of 10,000 and of 10,001 counted rules", () => {
+        const steps = spyOnSteps();
+        const fits = timeQueries("#benchSweep and note.reminder = 2900", 3, steps);
+        const overflows = timeQueries(
+            "(#benchSweep or #benchSweepMore) and note.reminder = 2900", 3, steps);
+        console.log(`Reminder search benchmark W6, ${SWEEP_NOTES} rules of 1,000 occurrences: `
+            + `${fits.text}; ${SWEEP_NOTES + 1} rules: ${overflows.text}`);
+    }, 900_000);
+
+    it("W8: nested folders, each with a relation that passes a #reminder on", () => {
+        const expansions = vi.spyOn(BNote.prototype, "getTargetRelations");
+        const collectMs = timed(() => collectReminderNotes());
+        const counts = new Map<string, number>();
+        for (const note of expansions.mock.contexts as BNote[]) {
+            counts.set(note.noteId, (counts.get(note.noteId) ?? 0) + 1);
+        }
+        const expanded = expansions.mock.calls.length;
+        expansions.mockRestore();
+        const query = timeQueries("#benchNested and note.reminder = 2026-12-17", 3);
+        console.log(`Reminder search benchmark W8, ${NESTED_FOLDERS} nested folders of `
+            + `${NESTED_FOLDERS} entries: collectReminderNotes() ${ms(collectMs)} ms over every `
+            + `reminder of the database, ${expanded} expansions of ${counts.size} notes, at most `
+            + `${Math.max(...counts.values())} of one note; the query ${query.text}`);
+        expect(Math.max(...counts.values())).toBeLessThanOrEqual(2);
+        expect(query.count).toBe(NESTED_FOLDERS * NESTED_FOLDERS);
+    }, 900_000);
+});
+
+/**
+ * The notes of the search workloads, beside the calendar of `insertNotes()`: ten entries of it
+ * labeled `#benchScope`; monthly rules of 10,000 occurrences and the same series with `UNTIL`;
+ * monthly rules of 1,000 occurrences for a sweep; nested folders with a relation each.
+ */
+function insertSearchNotes() {
+    const label = (noteId: string, name: string, value = "") =>
+        insertAttribute(`${noteId}${name}`.slice(0, 32), noteId, name, value, false);
+    getSql().transactional(() => {
+        const container = `${SEARCH_PREFIX}Root`;
+        insertNote(container, "root", 1);
+        for (let index = 0; index < 10; index++) {
+            label(noteIdOf(index * 9_973), "benchScope");
+        }
+        for (let index = 0; index < COUNTED_NOTES; index++) {
+            const start = uniqueStart(index);
+            const counted = `${SEARCH_PREFIX}C${index}`;
+            insertNote(counted, container, index);
+            label(counted, "reminder", `${start} 09:00 RRULE:FREQ=MONTHLY;COUNT=10000`);
+            label(counted, "benchCounted");
+            const bounded = `${SEARCH_PREFIX}U${index}`;
+            insertNote(bounded, container, index);
+            label(bounded, "reminder", `${start} 09:00 RRULE:FREQ=MONTHLY;UNTIL=`
+                + `${lastOfMonthly(start, 10_000).replace(/-/g, "")}T090000`);
+            label(bounded, "benchUntil");
+        }
+        for (let index = 0; index <= SWEEP_NOTES; index++) {
+            const noteId = `${SEARCH_PREFIX}S${index}`;
+            insertNote(noteId, container, index);
+            label(noteId, "reminder", `${uniqueStart(index)} 09:00 RRULE:FREQ=MONTHLY;COUNT=1000`);
+            label(noteId, index < SWEEP_NOTES ? "benchSweep" : "benchSweepMore");
+        }
+        const template = `${SEARCH_PREFIX}Template`;
+        insertNote(template, container, 0);
+        label(template, "reminder");
+        let parent = container;
+        for (let folder = 0; folder < NESTED_FOLDERS; folder++) {
+            const folderId = `${SEARCH_PREFIX}F${folder}`;
+            insertNote(folderId, parent, folder);
+            insertAttribute(`${folderId}inherit`, folderId, "inherit", template, true,
+                { type: "relation" });
+            for (let child = 0; child < NESTED_FOLDERS; child++) {
+                const childId = `${SEARCH_PREFIX}K${folder}x${child}`;
+                insertNote(childId, folderId, child + 1);
+                label(childId, "startDate", "2026-12-17");
+                label(childId, "benchNested");
+            }
+            parent = folderId;
+        }
+    });
+}
+
+/**
+ * A start from 1990 to 2049 on a day from the 1st to the 28th, another one for each index below
+ * 20,160: 7,919 is prime to the 20,160 dates, so the multiples run through all of them.
+ */
+function uniqueStart(index: number) {
+    const date = (index * 7_919) % 20_160;
+    const year = 1990 + Math.floor(date / 336);
+    return `${year}-${pad(Math.floor((date % 336) / 28) + 1)}-${pad((date % 28) + 1)}`;
+}
+
+/** The date `count - 1` months after a start on a day from the 1st to the 28th. */
+function lastOfMonthly(start: string, count: number) {
+    const [ year, month, day ] = start.split("-").map(Number);
+    const index = year * 12 + month - 1 + count - 1;
+    return `${Math.floor(index / 12)}-${pad(index % 12 + 1)}-${pad(day)}`;
+}
+
+/**
+ * Runs a query `times` times, each with a new context, and describes the times and the misses of
+ * `lastOccurrences`, the steps to the end of a rule with `COUNT`.
+ */
+function timeQueries(query: string, times: number, steps?: StepSpy) {
+    const durations: number[] = [];
+    const misses: number[] = [];
+    const countSteps = () =>
+        steps?.mock.calls.filter(([ rule ]) => rule.count !== null).length ?? 0;
+    let count = 0;
+    for (let run = 0; run < times; run++) {
+        const stepsBefore = countSteps();
+        durations.push(timed(() => {
+            count = searchService.findResultsWithQuery(query, new SearchContext()).length;
+        }));
+        misses.push(countSteps() - stepsBefore);
+    }
+    const [ firstMs, ...rest ] = durations;
+    const restMs = rest.length > 0 ? median(rest) : firstMs;
+    const missText = steps ? `, misses ${misses.join(" ")}` : "";
+    return {
+        count, firstMs, restMs, misses,
+        text: `${count} found, the first query ${ms(firstMs)} ms, the next ${ms(restMs)} ms `
+            + `(median of ${rest.length})${missText}`
+    };
+}
+
+/**
+ * The parts of a query on `noteIds`: the candidates, the walk of each, the reminders read from the
+ * lists, the two hashes over the same inputs and the match.
+ */
+function takeQueryApart(noteIds: string[], range: { from: number; to: number }) {
+    const settings = { zone: ZONE, allDayTime: "09:00" };
+    const allDayTime = readAllDayTime(settings.allDayTime);
+    let candidates = new Set<string>();
+    const collectMs = timed(() => {
+        candidates = collectReminderNotes();
+    });
+    const pass = createLabelWalkPass();
+    const lists: [ string, ReachingAttribute[] ][] = [];
+    const walkMs = timed(() => {
+        for (const noteId of noteIds) {
+            const list = candidates.has(noteId) ? walkReminderNote(noteId, pass) : null;
+            if (Array.isArray(list)) {
+                lists.push([ noteId, list ]);
+            }
+        }
+    });
+    const definitions: ReminderDefinition[] = [];
+    const readMs = timed(() => {
+        for (const [ noteId, list ] of lists) {
+            definitions.push(...readRemindersFrom(noteId, list, settings).reminders);
+        }
+    });
+    const hashMs = timed(() => {
+        for (const definition of definitions) {
+            const key = getReminderKey({
+                anchorId: definition.anchorId, start: definition.start,
+                recurrence: definition.recurrence, leadTime: definition.schedule.leadTime
+            });
+            getReminderNotificationId({
+                noteId: definition.noteId, key, zone: settings.zone,
+                allDayTime: definition.schedule.isAllDay ? settings.allDayTime : null
+            });
+        }
+    });
+    let matched = 0;
+    const matchMs = timed(() => {
+        for (const { schedule } of definitions) {
+            matched += matchesRange(schedule, allDayTime, range) ? 1 : 0;
+        }
+    });
+    return {
+        collectMs,
+        text: `collectReminderNotes() ${ms(collectMs)} ms for ${candidates.size} candidates, `
+            + `the walk ${ms(walkMs)} ms for ${lists.length} notes, readRemindersFrom() `
+            + `${ms(readMs)} ms for ${definitions.length} reminders, of which the two hashes `
+            + `${ms(hashMs)} ms (${(100 * hashMs / readMs).toFixed(0)}%), matchesRange() `
+            + `${ms(matchMs)} ms for ${matched} matches`
+    };
+}
+
+function rangeOf(operand: string) {
+    const parsed = parseReminderRange(operand, readProcessClock());
+    if (!("range" in parsed)) {
+        throw new Error(`${operand} is no range.`);
+    }
+    return parsed.range;
+}
+
+function scopedNoteIds() {
+    return becca.findAttributes("label", "benchScope").map(({ noteId }) => noteId);
+}
+
+type StepSpy = { mock: { calls: [ SimpleRule, number ][] } };
+
+/** Spies on the steps of `lastOccurrences` to the end of a rule. */
+function spyOnSteps(): StepSpy {
+    const memo = lastOccurrences as unknown as {
+        step: (rule: SimpleRule, start: number) => number;
+    };
+    return vi.spyOn(memo, "step");
+}
+
+/** Reads the last occurrences of `count` rules of the sweep, as the service reads them. */
+function readAsService(from: number, count: number) {
+    const settings = { zone: ZONE, allDayTime: "09:00" };
+    for (let index = from; index < from + count; index++) {
+        const noteId = `${SEARCH_PREFIX}S${index}`;
+        for (const { schedule } of readNoteReminders(noteId, settings).reminders) {
+            expect(schedule.lastOccurrence).toBeGreaterThan(0);
         }
     }
 }

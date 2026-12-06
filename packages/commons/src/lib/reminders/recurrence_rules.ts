@@ -139,6 +139,32 @@ export function getLastOccurrence(rule: SimpleRule, start: number): number {
     return occurrence < SERIES_END_BOUND ? occurrence : Infinity;
 }
 
+/**
+ * Whether an occurrence is surely one of the first `COUNT` of its rule, without stepping: each
+ * period of the rule has at most one occurrence, and a week of a weekly rule at most its days.
+ * `false` means that only `getLastOccurrence()` can tell.
+ */
+export function isSurelyWithinCount(rule: SimpleRule, start: number, occurrence: number) {
+    if (rule.count === null) {
+        return true;
+    }
+    const series = getSeries(rule, start);
+    const day = Math.floor(occurrence / MINUTES_PER_DAY);
+    switch (rule.frequency) {
+        case "DAILY":
+            return (day - series.startDay) / rule.interval < rule.count;
+        case "WEEKLY": {
+            const firstMonday = series.startDay - getWeekday(series.startDay);
+            const week = Math.floor((day - firstMonday) / 7 / rule.interval);
+            return (week + 1) * getWeekdays(series).length <= rule.count;
+        }
+        default: {
+            const { firstMonth, step } = getMonthlySteps(series);
+            return Math.floor((getMonthIndex(day) - firstMonth) / step) < rule.count;
+        }
+    }
+}
+
 /** What the questions about one series need, all in days. */
 interface Series {
     rule: SimpleRule;

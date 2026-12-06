@@ -212,6 +212,10 @@ Trilium treats a reminder as a new one when you change its date, its time, its r
 
 The same entry appears when you remove a reminder, archive its note, or change the time zone in the settings.
 
+## Finding reminders
+
+To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
+
 ## Configuration
 
 To change the settings of reminders, go to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Notifications_ and find the _Reminders_ card. These settings apply to all your devices.

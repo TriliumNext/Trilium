@@ -25,6 +25,7 @@ import {
     CandidateQueue,
     collectMarkedNotes,
     collectReminderNotes,
+    LabelReach,
     WakeQueue
 } from "./candidates.js";
 import { commitReminder, type CommitSettings, type CommitTarget } from "./commit.js";
@@ -394,11 +395,11 @@ export default class ReminderService {
     }
 
     private markRows(entityName: string, rows: (object | null)[], kind: MarkKind) {
-        const noteIds = new Set<string>();
+        const reach = new LabelReach();
         for (const row of rows) {
-            collectMarkedNotes(entityName, row, isReminderReadRow, noteIds);
+            collectMarkedNotes(entityName, row, isReminderReadRow, reach);
         }
-        this.markNotes([ ...noteIds ], kind);
+        this.markNotes([ ...reach.noteIds ], kind);
     }
 
     /** Marks notes for reading, and takes the vouching from their cards at once (design 6.6). */

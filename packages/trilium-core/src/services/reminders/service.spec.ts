@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
 import BNotification from "../../becca/entities/bnotification.js";
+import cloning from "../cloning.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
 import {
@@ -161,6 +162,38 @@ describe("a reminder that comes due", () => {
         settle();
         expect(cardsOf(overdue)).toHaveLength(1);
     });
+});
+
+describe("the read at a start", () => {
+    it("finds the notes that take a #reminder through an inherited relation or the hidden root",
+        () => {
+            start();
+            const [ template, folder, clone ] = [ "Template", "Folder", "Clone" ]
+                .map((title) => createPlainNote(title, "root"));
+            const child = createPlainNote("Child", folder.noteId);
+            const relation = getContext().init(() => {
+                template.setLabel("reminder", "");
+                folder.addRelation("inherit", template.noteId, true);
+                for (const note of [ child, clone ]) {
+                    note.setLabel("startDate", "2026-12-14");
+                    note.setLabel("startTime", "09:00");
+                }
+                expect(cloning.cloneNoteToParentNote(clone.noteId, "_hidden").success).toBe(true);
+                const hidden = becca.getNoteOrThrow("_hidden");
+                return hidden.addRelation("inherit", template.noteId, true);
+            });
+            try {
+                settle();
+                restart();
+                moveTo(DUE);
+                expect(cardsOf(child).map(({ raisedAt }) => raisedAt))
+                    .toEqual([ formatUtcDateTime(DUE) ]);
+                expect(cardsOf(clone).map(({ raisedAt }) => raisedAt))
+                    .toEqual([ formatUtcDateTime(DUE) ]);
+            } finally {
+                getContext().init(() => relation.markAsDeleted());
+            }
+        });
 });
 
 describe("an answer", () => {
@@ -1322,6 +1355,13 @@ function createNote(title: string, reminder: string, writtenAtMs = WRITTEN): BNo
     });
     vi.setSystemTime(nowMs);
     return note;
+}
+
+/** A note without labels under a parent. */
+function createPlainNote(title: string, parentNoteId: string): BNote {
+    return getContext().init(() => notes.createNewNote({
+        parentNoteId, title, content: "", type: "text"
+    }).note);
 }
 
 /** A label that the note owns, which the spec wrote. */

@@ -6,8 +6,10 @@ import {
     getOccurrenceAfter,
     getOccurrenceAtOrBefore,
     getOccurrenceBefore,
+    isSurelyWithinCount,
     parseSimpleRule,
-    type SimpleRule
+    type SimpleRule,
+    WEEKDAY_CODES
 } from "./recurrence_rules.js";
 
 describe("parseSimpleRule", () => {
@@ -166,6 +168,79 @@ describe("occurrences", () => {
         expect(last("RRULE:FREQ=MONTHLY;INTERVAL=1000;COUNT=10000")).toBe(Infinity);
     });
 });
+
+describe("isSurelyWithinCount", () => {
+    it("places an occurrence inside the count by the periods before it", () => {
+        const monday = localTime("2027-01-04T08:45");
+        const weekly = simpleRule("RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=3");
+        const within = (rule: SimpleRule, start: number, text: string) =>
+            isSurelyWithinCount(rule, start, localTime(text));
+        expect([ "2027-01-04T08:45", "2027-01-06T08:45", "2027-01-08T08:45", "2027-01-11T08:45" ]
+            .map((text) => within(weekly, monday, text))).toEqual([ true, true, true, false ]);
+        // From a Wednesday the third occurrence is in the second week, which the bound misses.
+        const wednesday = localTime("2027-01-06T08:45");
+        expect(within(weekly, wednesday, "2027-01-08T08:45")).toBe(true);
+        expect(within(weekly, wednesday, "2027-01-11T08:45")).toBe(false);
+
+        const monthly = simpleRule("RRULE:FREQ=MONTHLY;COUNT=3");
+        const january = localTime("2027-01-31");
+        expect([ "2027-01-31", "2027-03-31", "2027-05-31", "2027-07-31" ]
+            .map((text) => within(monthly, january, text))).toEqual([ true, true, false, false ]);
+        // The skipped 2030 counts as a period, so the second occurrence, in 2032, is not placed.
+        const yearly = simpleRule("RRULE:FREQ=YEARLY;INTERVAL=2;COUNT=2");
+        const leapDay = localTime("2028-02-29");
+        expect([ "2028-02-29", "2032-02-29", "2036-02-29" ]
+            .map((text) => within(yearly, leapDay, text))).toEqual([ true, false, false ]);
+    });
+
+    it("is true for every occurrence of a rule without COUNT", () => {
+        const start = localTime("2027-01-31T10:00");
+        for (const text of [ "RRULE:FREQ=DAILY", "RRULE:FREQ=MONTHLY;UNTIL=20300101" ]) {
+            expect(isSurelyWithinCount(simpleRule(text), start, localTime("2029-12-31T10:00")))
+                .toBe(true);
+        }
+    });
+
+    it("is never true past the count, and true inside the count of a daily rule", () => {
+        const starts = [
+            "2026-01-29T09:00", "2026-01-30T09:00", "2026-01-31T09:00", "2028-02-29T09:00",
+            "2027-03-31", "2026-12-14T23:59", "1999-12-31T00:00"
+        ];
+        for (let seed = 1; seed <= 400; seed++) {
+            const random = createRandom(seed);
+            const pick = <T>(values: readonly T[]) => values[Math.floor(random() * values.length)];
+            const frequency = pick([ "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]);
+            const weekdays = WEEKDAY_CODES.filter(() => random() < 0.3);
+            const byDay = frequency === "WEEKLY" && weekdays.length > 0
+                ? `;BYDAY=${weekdays.join(",")}`
+                : "";
+            const count = 1 + Math.floor(random() * 400);
+            const text = `RRULE:FREQ=${frequency};INTERVAL=${pick([ 1, 2, 3, 5, 12 ])}`
+                + `${byDay};COUNT=${count}`;
+            const rule = simpleRule(text);
+            const start = localTime(pick(starts));
+
+            let occurrence = getOccurrenceAfter(rule, start, start - 1);
+            for (let index = 0; index < count + 20; index++) {
+                const isWithin = isSurelyWithinCount(rule, start, occurrence);
+                if (index >= count || frequency === "DAILY") {
+                    expect(isWithin, `seed ${seed}, ${text}, occurrence ${index}`)
+                        .toBe(index < count);
+                }
+                occurrence = getOccurrenceAfter(rule, start, occurrence);
+            }
+        }
+    });
+});
+
+/** A seeded generator, so that a failing rule can be built again from its seed. */
+function createRandom(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+        return state / 2 ** 32;
+    };
+}
 
 function simpleRule(text: string): SimpleRule {
     const rule = parseSimpleRule(text);

@@ -20,6 +20,22 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
       `recurrence_rules.ts`): run its specs, `recurrence_reference.spec.ts` included.
 - [ ] A change of the schedule runs the schedule spec under both zones and the series stepped
       from wake to wake.
+- [ ] The search by reminder date reads the same definitions and occurrences: run
+      `reminder_comparison.spec.ts`, and the `matchesRange` cases of the schedule spec when the
+      spans, the lead times or the ends of rules change.
+
+## A change of the definitions, the walk or the candidates
+
+- [ ] `collectReminderNotes()` must list every note to which `readNoteReminders()` gives a
+      reminder. A new way for a label to reach a note (a new kind of relation, a new step of the
+      walk) is a new edge of `LabelReach` too, or the service misses the note after a restart and
+      the search never finds it. `candidates.spec.ts` and the C17 cases of
+      `reminder_comparison.spec.ts` compare the two.
+- [ ] A definition stays cheap to read: the search reads every candidate in its input at each
+      query. Something that steps through a series belongs behind a getter, as
+      `schedule.lastOccurrence` is.
+- [ ] Run the search workloads of `benchmark.spec.ts` (testing.md) when the cost of a read
+      changes.
 
 ## A new parameter of a reminder
 

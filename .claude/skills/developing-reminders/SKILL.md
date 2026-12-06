@@ -97,6 +97,12 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   under a name that a move writes) takes no new date.
 - **A 200 counts on every device**, also where the list keeps no entry; a later 404 for the ID says
   nothing about that answer.
+- **The search by reminder date** (`note.reminder = <range>`) finds an occurrence by its span,
+  the end excluded, and by its advance times, the date and time minus the lead time on the wall
+  clock, not the minute at which the scheduler rings. `TODAY`, `NOW` and a time alone follow the
+  process clock, not the reminder zone; both ends take relative dates, and an end with a time
+  alone takes the date of the start. It reads the reminders of `readNoteReminders()`: no
+  answers, no `effectiveSince`, nothing on archived notes. Share pages refuse it.
 
 ## Pick the reference
 
@@ -161,7 +167,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `packages/commons/src/lib/reminders/local_time.ts` | Dates as day numbers, local times as minutes since 1970 on the wall clock; parsing and formatting |
 | `packages/commons/src/lib/reminders/durations.ts` | `parseReminderDuration()` for a lead time or a snooze, `formatReminderDuration()`, the limits |
 | `packages/commons/src/lib/reminders/shorthand.ts` | `getReminderMode()`, `parseReminderShorthand()`, `parseReminderStart()`, `replaceShorthandDates()` |
-| `packages/commons/src/lib/reminders/recurrence_rules.ts` | `parseSimpleRule()`, the occurrence functions, `getLastOccurrence()`, the bounds |
+| `packages/commons/src/lib/reminders/recurrence_rules.ts` | `parseSimpleRule()`, the occurrence functions, `getLastOccurrence()`, `isSurelyWithinCount()`, the bounds |
 | `packages/commons/src/lib/reminders/event_dates.ts` | `EVENT_LABELS`, `readEventLabels()`, `normalizeEventDates()`, `checkEventDates()`, `planEventDateWrites()`, `moveEventDates()` |
 | `packages/commons/src/lib/reminders/label_order.ts` | `walkAttributes()`, `createWalkPass()`, `createLabelReader()`, the group limits |
 | `packages/commons/src/lib/reminders/event_date_fixtures.ts` | Date and tree fixtures that the commons, core and calendar specs share |
@@ -172,9 +178,11 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/hooks.ts` | The rules that `BAttribute` and sync call, `NO_REMINDER_RULES`; imports nothing |
 | `.../reminders/identity.ts`, `tags.ts` | Key, notification ID, computed attribute IDs; the six tag forms |
 | `.../reminders/state.ts`, `activation.ts`, `marks.ts` | The three service labels, `saveServiceLabel()`, `recordRemoval()` |
-| `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()` |
-| `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()` |
-| `.../reminders/candidates.ts`, `limits.ts` | `CandidateQueue`, `WakeQueue`, what a change marks; slots, parking, the pace |
+| `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()`, `matchesRange()` of the search |
+| `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()`, `lastOccurrences` |
+| `.../reminders/candidates.ts`, `limits.ts` | `CandidateQueue`, `WakeQueue`, `LabelReach`: the candidates and what a change marks; slots, parking, the pace |
+| `packages/trilium-core/src/services/search/services/reminder_range.ts`, `search/expressions/reminder_comparison.ts` | The search by reminder date: `parseReminderRange()`, `joinOperandTokens()`, `usesReminderProperty()`; `ReminderQueryState`, `ReminderComparisonExp` |
+| `packages/commons/src/lib/search_syntax.ts`, codemirror `trilium_search_highlighter.ts`, `trilium_search_lint.ts`, client `search/search_completions.ts` | The search editor: `readSearchPath()`, `blankSearchQuotes()`, `REMINDER_SEARCH_OPERATORS`; the arrow and the dates coloured; the rule of `=`; the values of a range |
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |

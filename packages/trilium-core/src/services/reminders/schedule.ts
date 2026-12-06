@@ -22,6 +22,7 @@ import { MINUTES_PER_DAY } from "@triliumnext/commons/src/lib/reminders/local_ti
 import {
     getOccurrenceAfter,
     getOccurrenceAtOrBefore,
+    isSurelyWithinCount,
     type SimpleRule
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 
@@ -95,6 +96,46 @@ export function getReminderSchedule(
     const isFinished = current === null && nextWakeMs === null;
 
     return { current, nextWakeMs, isFinished, isOver: isFinished && series.getLastEnd() <= nowMs };
+}
+
+/**
+ * Whether an occurrence of the definition overlaps the range, or has an advance time in it: its
+ * start, at `allDayTime` for a start without a time, minus the lead time, on the wall clock. The
+ * span of an occurrence excludes its end and lasts at least a minute. Both ends of the range are
+ * local times, both included.
+ */
+export function matchesRange(
+    definition: ScheduleDefinition, allDayTime: number, range: { from: number; to: number }
+): boolean {
+    const { start, end, rule, leadTime } = definition;
+    /** Whether an occurrence of the series lies from `earliest` to `latest`, both included. */
+    const hasOccurrenceIn = (earliest: number, latest: number) => {
+        if (!rule) {
+            return earliest <= start && start <= latest;
+        }
+        const occurrence = getOccurrenceAtOrBefore(rule, start, latest);
+        if (occurrence === null || occurrence < earliest) {
+            return false;
+        }
+        // The end of a counted rule is stepped to, so it is read only where the bound cannot tell.
+        if (rule.until === null && isSurelyWithinCount(rule, start, occurrence)) {
+            return true;
+        }
+        return Math.min(occurrence, definition.lastOccurrence) >= earliest;
+    };
+
+    // All occurrences have the same length, so the latest one that starts by `to` ends last.
+    const length = end === null ? 1 : Math.max(1, end - start);
+    if (hasOccurrenceIn(range.from - length + 1, range.to)) {
+        return true;
+    }
+    if (leadTime.days === 0 && leadTime.minutes === 0) {
+        return false;
+    }
+
+    const offset = (definition.isAllDay ? allDayTime : 0)
+        - leadTime.days * MINUTES_PER_DAY - leadTime.minutes;
+    return hasOccurrenceIn(range.from - offset, range.to - offset);
 }
 
 /** The occurrences of a definition, with their due times and their ends. */

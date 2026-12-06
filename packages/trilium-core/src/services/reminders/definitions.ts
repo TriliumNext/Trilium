@@ -48,6 +48,48 @@ import type { ScheduleDefinition } from "./schedule.js";
 export const MAX_REMINDERS_PER_KIND = 50;
 /** The time of day of a start without a time when the option cannot be read: 09:00. */
 const DEFAULT_ALL_DAY_TIME = 9 * 60;
+/** The most last occurrences of counted rules that `lastOccurrences` keeps. */
+const LAST_OCCURRENCES_KEPT = 10_000;
+
+/**
+ * The last occurrences of rules with `COUNT`, which `getLastOccurrence()` steps to, by rule and
+ * start. Past its capacity it drops the key read longest ago.
+ */
+export class LastOccurrenceMemo {
+
+    private readonly kept = new Map<string, number>();
+
+    constructor(
+        private readonly capacity: number,
+        private readonly step: (rule: SimpleRule, start: number) => number = getLastOccurrence
+    ) {}
+
+    get(rule: SimpleRule, start: number): number {
+        if (rule.count === null) {
+            return this.step(rule, start);
+        }
+        // A rule with `COUNT` has no `UNTIL`, and the order of `BYDAY` changes no occurrence.
+        const weekdays = [ ...new Set(rule.weekdays) ].sort().join(",");
+        const key = `${start} ${rule.frequency} ${rule.interval} ${weekdays} ${rule.count}`;
+        let last = this.kept.get(key);
+        if (last === undefined) {
+            last = this.step(rule, start);
+            const oldest = this.kept.keys().next();
+            if (this.kept.size >= this.capacity && !oldest.done) {
+                this.kept.delete(oldest.value);
+            }
+        } else {
+            // Read again, so it moves to the end of the order of reads.
+            this.kept.delete(key);
+        }
+        this.kept.set(key, last);
+        return last;
+    }
+
+}
+
+/** The memo that the search and the service share. */
+export const lastOccurrences = new LastOccurrenceMemo(LAST_OCCURRENCES_KEPT);
 
 /** One reminder of a note. */
 export interface ReminderDefinition {
@@ -352,6 +394,7 @@ function toDefinition(
         anchorId: reminder.anchorId, start, recurrence: reminder.recurrence,
         leadTime: reminder.leadTime
     });
+    let lastOccurrence: number | undefined;
 
     return {
         noteId,
@@ -367,7 +410,11 @@ function toDefinition(
             isAllDay: times.isAllDay,
             end: times.end,
             rule,
-            lastOccurrence: rule ? getLastOccurrence(rule, times.start) : times.start,
+            // Stepped to at the first read: a search reads it only for a range that can pass it.
+            get lastOccurrence() {
+                lastOccurrence ??= rule ? lastOccurrences.get(rule, times.start) : times.start;
+                return lastOccurrence;
+            },
             leadTime: reminder.leadTime
         },
         recurrence: reminder.recurrence,
