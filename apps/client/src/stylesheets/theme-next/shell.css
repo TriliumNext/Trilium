@@ -913,13 +913,13 @@ body.desktop:not(.background-effects) #root-widget.horizontal-layout {
     background-color: var(--root-background) !important;
 }
 
-#root-widget.horizontal-layout .tab-row-widget .note-tab .note-tab-wrapper {
+body.layout-horizontal .tab-row-widget .note-tab .note-tab-wrapper {
     border: 1px solid transparent;
     border-bottom-color: transparent;
     box-shadow: unset;
 }
 
-#root-widget.horizontal-layout .tab-row-widget .note-tab[active] .note-tab-wrapper {
+body.layout-horizontal .tab-row-widget .note-tab[active] .note-tab-wrapper {
     border: 1px solid var(--launcher-pane-horiz-border-color);
     border-bottom-color: transparent;
 }

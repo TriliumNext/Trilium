@@ -97,6 +97,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "weeklyBackupEnabled",
     "monthlyBackupEnabled",
     "backupEnableCompression",
+    "eInkMode",
     "motionEnabled",
     "shadowsEnabled",
     "smoothScrollEnabled",

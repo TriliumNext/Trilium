@@ -1,3 +1,36 @@
 .note-detail-spreadsheet > .spreadsheet {
     height: 100%;
 }
+
+.spreadsheet-dark-mode-filter {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+/* Univer darkens the colors of cells, so its swatches darken them the same way (`dark_mode.ts`). */
+html.univer-dark {
+    :is([data-u-comp="color-picker"], [data-u-comp="color-picker-panel"]) span[style*="background-color"],
+    button[aria-pressed] > span[style*="background-color"] {
+        position: relative;
+        background-clip: text;
+
+        &::before {
+            content: "";
+            position: absolute;
+            inset: -1px;
+            border: inherit;
+            border-color: transparent;
+            border-radius: inherit;
+            background-color: inherit;
+            background-clip: padding-box;
+            filter: url("#spreadsheet-dark-mode-colors");
+        }
+    }
+
+    :is(.univerjs-icon-paint-bucket-double-icon, .univerjs-icon-font-color-double-icon)
+        rect:not([fill^="var"]):not([fill="colorChannel1"]) {
+        filter: url("#spreadsheet-dark-mode-colors");
+    }
+}

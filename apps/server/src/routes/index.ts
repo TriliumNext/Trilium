@@ -195,6 +195,7 @@ export function bootstrap(req: Request, res: Response) {
         isCpuArchMismatch: getKnownCpuArchMismatch(),
         hasNativeTitleBar: isElectronRenderer && nativeTitleBarVisible,
         hasBackgroundEffects: options.backgroundEffects === "true"
+            && options.eInkMode !== "true"
             && isElectronRenderer
             && (supportsBackgroundMaterial || isMac)
             && !nativeTitleBarVisible,

@@ -443,7 +443,8 @@ describe("bundleStylesheet", () => {
 
     it("bundles the client's themes and `style.css` into one file each, with every URL still found", async () => {
         const dir = join(__dirname, "src/stylesheets");
-        for (const file of [ "theme-next-light.css", "theme-next-dark.css", "style.css" ]) {
+        const files = [ "theme-next-light.css", "theme-next-dark.css", "theme-eink.css", "style.css" ];
+        for (const file of files) {
             const css = await bundleStylesheet(readFileSync(join(dir, file), "utf8"), join(dir, file));
             expect(css, file).not.toContain("@import");
             for (const [ , url ] of css.matchAll(/url\("([^"#][^"]*)"\)/g)) {
