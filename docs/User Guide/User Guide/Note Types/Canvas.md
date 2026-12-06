@@ -13,7 +13,7 @@ Canvas notes are whiteboards for diagrams and sketches on an infinite canvas, bu
 
 ## Exporting
 
-Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the canvas as _SVG_ (vector) or _PNG_ (raster), drawn on its background in light colors, or as its own _Canvas_ file (`.excalidraw`). A canvas that is not open is drawn as it was last saved. For more options, such as a dark or transparent picture, use _Export image_ in the canvas toolbar's <span class="tn-icon bx bx-category"></span> _More tools_ menu.
+Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the canvas as _SVG_ (vector) or _PNG_ (raster), drawn on its background in light colors, or as its own _Canvas_ file (`.excalidraw`). A canvas that is not open is drawn as it was last saved. For more options, such as a dark or transparent picture or its scale, select _Export_ → _Image…_ in the Note menu while the canvas is open; in a drawing inside a text note, use _Export image_ in the toolbar's <span class="tn-icon bx bx-category"></span> _More tools_ menu.
 
 ## Pen width
 

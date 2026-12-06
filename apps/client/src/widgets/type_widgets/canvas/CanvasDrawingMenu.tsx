@@ -44,7 +44,6 @@ export function CanvasNoteMenu() {
     return (
         <MainMenu>
             <MainMenu.DefaultItems.LoadScene />
-            <MainMenu.DefaultItems.SaveAsImage />
             <MainMenu.DefaultItems.Help />
             <MainMenu.DefaultItems.ClearCanvas />
             <MainMenu.DefaultItems.ChangeCanvasBackground />

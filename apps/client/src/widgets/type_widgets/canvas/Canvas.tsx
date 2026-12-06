@@ -46,6 +46,10 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
         if (!noteContext?.isCommandTarget(ntxId)) return;
         apiRef.current?.toggleSidebar({ name: DEFAULT_SIDEBAR, tab: SEARCH_TAB, force: true });
     });
+    useTriliumEvent("showImageExportDialog", ({ ntxId }) => {
+        if (!noteContext?.isCommandTarget(ntxId)) return;
+        apiRef.current?.updateScene({ appState: { openDialog: { name: "imageExport" } } });
+    });
 
     return (
         <CanvasEditor

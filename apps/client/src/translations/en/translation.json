@@ -194,6 +194,8 @@
     "pdf_tooltip": "Opens the print preview with Save as PDF selected.",
     "svg_tooltip": "A vector picture, sharp at any size.",
     "png_tooltip": "A picture at twice its size on screen.",
+    "format_image_options_name": "Image…",
+    "image_options_tooltip": "Opens the export dialog of the canvas, with options such as a dark or transparent background and the scale.",
     "format_xlsx_name": "Excel",
     "format_csv_name": "CSV",
     "csv_tooltip": "A workbook of several sheets downloads as a ZIP archive of one CSV file per sheet.",

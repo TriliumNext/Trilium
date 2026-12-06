@@ -338,6 +338,25 @@ describe("buildExportMenuItems", () => {
         ]);
     });
 
+    it("opens the export dialog of a canvas that the active tab shows", () => {
+        mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportCanvas" } };
+        const rows = (menuFor("exportChild/exportCanvas").items ?? [])
+            .filter((row): row is MenuCommandItem<never> => !("kind" in row));
+        expect(rows.map(describeRow).at(-1))
+            .toBe("export.format_image_options_name undefined (export.image_options_tooltip)");
+
+        const imageRow = rows.at(-1);
+        imageRow?.handler?.(imageRow, new MouseEvent("click") as never);
+        expect(mocks.triggerEvent)
+            .toHaveBeenLastCalledWith("showImageExportDialog", { ntxId: "tab1" });
+
+        // A diagram has no export dialog of its own.
+        mocks.activeContext = { ntxId: "tab1", note: { noteId: "exportDiagram" } };
+        expect((menuFor("exportChild/exportDiagram").items ?? []).map(describeRow))
+            .not.toContain("export.format_image_options_name undefined (export.image_options_tooltip)");
+        mocks.activeContext = null;
+    });
+
     it("draws a diagram no tab shows from its source, and a canvas from its saved scene", async () => {
         const diagram = froca.getNoteFromCache("exportDiagram");
         if (!diagram) throw new Error("expected the diagram");
