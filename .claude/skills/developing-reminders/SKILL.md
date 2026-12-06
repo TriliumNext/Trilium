@@ -53,9 +53,14 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 
 - **The label is the grant.** Whoever can write a grant label (`#reminder`, the five `reminder:`
   parameters, `#notificationGroup`) can raise a notification. They are marked `isDangerous`, ETAPI
-  asks `notifications:write` for them, Safe import disables them, and an AI model saves them
-  disabled and deletes none. The internal routes do not ask: a request of the client is the
-  user's.
+  asks `notifications:write` for them, Safe import disables them, and the attribute tools of the
+  AI save them disabled and delete none; the reminder tools write them through the primitives.
+  The internal routes do not ask: a request of the client is the user's.
+- **The AI writes reminders as a program.** The reminder tools (`reminder_tools.ts`) call the
+  primitives with `source: "program"`: a reminder that the service would never raise is refused
+  as `date-passed`, a call that would turn on other reminders of an event than the one asked for
+  needs them in `alsoTurnOn`, and a Dismiss never takes a new date for an event's own reminder
+  (`moves-event`), since that date would move the event.
 - **The state leaves the definition.** An answer never edits the user's labels (except the
   reschedule that the user asked for): it writes `#reminder:state`, which the editor hides.
 - **`off` wins.** Any `#reminder=off` that reaches a note switches its longhand off, whatever the
@@ -186,8 +191,9 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
-| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `ReminderAnnouncements` |
-| `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError` |
+| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `listPendingSnoozes()` and `readRaiseOutlook()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
+| `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError`; for programs, the entry variants `createReminderEntry()` (with `ReminderWriteContext`: the `date-passed` check, `onlyIfNew`, `updates`), `findReminderEntries()` and `listReminderEntries()`, and `createEventReminder()`, the inverse of the removal of the longhand |
+| `packages/trilium-core/src/services/llm/tools/reminder_tools.ts` | The nine AI tools of reminders, adapters over `api.ts` and `answers.ts`, with the sheet `assets/llm/skills/reminders.md` |
 | `packages/trilium-core/src/routes/api/reminders.ts` | The routes of the answers and of the methods, and their codes |
 | `apps/server/src/etapi/reminders.ts` | `GET /etapi/reminders`, over `findReminders()` |
 | `packages/trilium-core/src/becca/entities/battribute.ts` | `REMINDER_WRITE`, the backstop, records and marks from `save()` and `markAsDeleted()` |

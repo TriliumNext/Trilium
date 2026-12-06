@@ -204,13 +204,16 @@ export interface ReminderRemoveResponse {
 /**
  * Why a method of reminders refused. `note-*` are the reasons why a note takes no reminders,
  * `shared-labels` a write of a label that reaches another note, `calendar-labels` a write that
- * moves the dates of a calendar entry, and `internal` a defect.
+ * moves the dates of a calendar entry, and `internal` a defect. The codes from `date-passed` on
+ * come only from the checks of programs and of `createEventReminder()`.
  */
 export const REMINDER_API_ERROR_CODES = [
     "invalid-input", "invalid-date", "invalid-time", "end-before-start", "invalid-duration",
     "unsupported-rule", "too-long", "note-not-found", "note-archived", "note-template",
     "note-hidden", "note-unreadable", "already-defined", "reminder-limit", "shared-labels",
-    "calendar-labels", "invalid-range", "internal", "read-only", "not-initialized"
+    "calendar-labels", "invalid-range", "internal", "read-only", "not-initialized",
+    "date-passed", "no-start-date", "reminder-off", "event-unreadable", "other-reminders-off",
+    "reminder-exists", "reminder-changed"
 ] as const;
 
 export type ReminderApiErrorCode = typeof REMINDER_API_ERROR_CODES[number];

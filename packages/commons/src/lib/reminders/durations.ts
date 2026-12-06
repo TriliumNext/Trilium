@@ -89,6 +89,16 @@ export function formatReminderDuration({ days, minutes }: ReminderDuration): str
     return `${days > 0 ? `${days}d` : ""}${minutes > 0 ? `${minutes}m` : ""}`;
 }
 
+/** A whole number of minutes as a duration: each 1,440 minutes are a calendar day. */
+export function minutesToReminderDuration(total: number): ReminderDuration {
+    return { days: Math.floor(total / MINUTES_PER_DAY), minutes: total % MINUTES_PER_DAY };
+}
+
+/** The length of a duration in minutes, with 1,440 minutes for each day. */
+export function reminderDurationToMinutes({ days, minutes }: ReminderDuration): number {
+    return days * MINUTES_PER_DAY + minutes;
+}
+
 function isDigit(code: number) {
     return code >= DIGIT_0 && code <= DIGIT_9;
 }

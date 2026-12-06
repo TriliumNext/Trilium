@@ -80,7 +80,9 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
  * public title is the group alone and the public description the default text, which holds the
  * date and nothing else; the description and the title with the group are private (design 6.7).
  */
-export function buildLiveCard(card: LiveCard, settings: TextSettings): NotificationInput {
+export function buildLiveCard(
+    card: LiveCard, settings: TextSettings
+): NotificationInput & { description: string } {
     const group = card.group === null ? "" : cleanLine(card.group, GROUP_MAX_LENGTH);
     const description = card.description === null
         ? ""

@@ -16,10 +16,17 @@ import {
     type ReminderOccurrenceInfo
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
+    formatReminderDuration,
+    minutesToReminderDuration,
     REMINDER_DURATION_MAX_DAYS,
-    type ReminderDuration
+    type ReminderDuration,
+    reminderDurationToMinutes
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
-import { checkEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    checkEventDates,
+    readEventLabels
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
     MINUTES_PER_DAY,
     parseExistingDate,
@@ -52,7 +59,9 @@ import {
     type DefinitionSettings,
     isTakenAsTemplate,
     keepsEventLabels,
+    MAX_REMINDERS_PER_KIND,
     type NoteReminders,
+    readAllDayTime,
     readNoteReminders,
     readRemindersFrom,
     type ReminderDefinition,
@@ -61,13 +70,37 @@ import {
     walkReminderNote
 } from "./definitions.js";
 import { walkNoteAttributes } from "./label_walk.js";
+import { getReminderSchedule } from "./schedule.js";
+import { getReminderZone, ReminderZone } from "./zone.js";
 
 /** A refusal of a method of reminders. Its message is its code. */
 export class ReminderApiError extends Error {
-    constructor(readonly code: ReminderApiErrorCode) {
+    constructor(
+        readonly code: ReminderApiErrorCode,
+        /** For `other-reminders-off`: the lead times of the reminders that the call turns on. */
+        readonly leadTimes: ReminderDuration[] = []
+    ) {
         super(code);
         this.name = "ReminderApiError";
     }
+}
+
+/** Who writes a reminder, and the conditions of the write. */
+export interface ReminderWriteContext {
+    /** A script, or a program: an ETAPI client or an AI tool. */
+    source: "script" | "program";
+    /** The moment of the call. Default: now. */
+    nowMs?: number;
+    /** For `createReminderEntry()`: refuses a key that a reminder of the note has already. */
+    onlyIfNew?: boolean;
+    /** For `createReminderEntry()`: the definition of the reminder that the call rewrites. */
+    updates?: string;
+}
+
+/** A reminder with the definition that the service reads it from. */
+export interface ReminderEntry {
+    info: ReminderInfo;
+    definition: ReminderDefinition;
 }
 
 /** The label writes of one call, which `applyEdits()` models and `writeEdits()` makes. */
@@ -111,6 +144,10 @@ const SKIP_CODES: Record<SkipReason, ReminderApiErrorCode> = {
     template: "note-template",
     archived: "note-archived"
 };
+const EVENT_INPUT_FIELDS = new Set([ "notifyInAdvanceMinutes", "alsoTurnOn" ]);
+const LEAD_LABEL = "reminder:notifyInAdvance";
+const NO_LEAD_TIME: ReminderDuration = { days: 0, minutes: 0 };
+const SCRIPT: ReminderWriteContext = { source: "script" };
 const MAX_MINUTES = REMINDER_DURATION_MAX_DAYS * MINUTES_PER_DAY;
 const MS_PER_DAY = MINUTES_PER_DAY * 60_000;
 const ARROW = /->|→/;
@@ -121,10 +158,21 @@ const ARROW = /->|→/;
  * afterwards.
  */
 export function createReminder(noteId: unknown, input: unknown): ReminderInfo {
+    return createReminderEntry(noteId, input).info;
+}
+
+/**
+ * `createReminder()` for a caller with a context, which also returns the definition. A program is
+ * refused a reminder that would never show (`date-passed`), except one that the note has already.
+ */
+export function createReminderEntry(
+    noteId: unknown, input: unknown, context: ReminderWriteContext = SCRIPT
+): ReminderEntry {
     checkWritable();
     if (typeof noteId !== "string") {
         throw new ReminderApiError("invalid-input");
     }
+    const updated = readUpdated(noteId, context);
     const fields = readFields(input);
     const value = formatReminderShorthand(fields);
     checkReadBack(value, fields);
@@ -132,8 +180,17 @@ export function createReminder(noteId: unknown, input: unknown): ReminderInfo {
     const { list, note, settings } = readNote(noteId);
     const key = readKey(noteId, value, settings);
     const existing = note.reminders.find((reminder) => reminder.key === key);
+    if (context.onlyIfNew && existing) {
+        throw new ReminderApiError(existing.shorthandAttributeId === null
+            ? "already-defined"
+            : "reminder-exists");
+    }
+    // The reminder of the key must still have the label value that the caller read.
+    if (updated !== null && existing?.shorthandValue !== updated) {
+        throw new ReminderApiError("reminder-changed");
+    }
     if (existing?.shorthandValue === value) {
-        return toReminderInfo(existing);
+        return toEntry(existing);
     }
 
     // The label that defines the reminder with the key gets the value, or a new label is added.
@@ -160,9 +217,46 @@ export function createReminder(noteId: unknown, input: unknown): ReminderInfo {
     if (!keepsEventLabels(list, planned)) {
         throw new ReminderApiError("calendar-labels");
     }
+    checkRaised(created, settings, context);
 
     writeEdits(noteId, edits);
-    return toReminderInfo(created);
+    return toEntry(readWritten(noteId, created));
+}
+
+/**
+ * Gives a calendar entry its own reminder, at its start or a lead time before it, and keeps the
+ * entry's other reminders: the inverse of the removal of the longhand. A reminder that the call
+ * also turns on, such as one that the entry's `#reminder=off` kept off, must be in `alsoTurnOn`.
+ * Returns the new reminder with its definition.
+ */
+export function createEventReminder(
+    noteId: unknown, input: unknown, context: ReminderWriteContext = SCRIPT
+): ReminderEntry {
+    checkWritable();
+    if (typeof noteId !== "string") {
+        throw new ReminderApiError("invalid-input");
+    }
+    const { leadTime, alsoTurnOn } = readEventInput(input);
+    const { list, note, settings } = readNote(noteId);
+    if (readEventLabels(readerOf(list)).startDate === null) {
+        throw new ReminderApiError("no-start-date");
+    }
+    const present = findLonghand(note.reminders, leadTime);
+    if (present) {
+        return toEntry(present);
+    }
+
+    const edits = planEventEdits(noteId, list, note, leadTime, settings);
+    const planned = applyEdits(noteId, list, edits);
+    const created = checkEventReminders(noteId, note, planned, { leadTime, alsoTurnOn },
+        settings);
+    if (!keepsEventLabels(list, planned)) {
+        throw new ReminderApiError("calendar-labels");
+    }
+    checkRaised(created, settings, context);
+
+    writeEdits(noteId, edits);
+    return toEntry(readWritten(noteId, created));
 }
 
 /**
@@ -172,6 +266,11 @@ export function createReminder(noteId: unknown, input: unknown): ReminderInfo {
  * occurrence, or by a property of their notes with `orderBy`.
  */
 export function findReminders(range: unknown, params: unknown = {}): ReminderInfo[] {
+    return findReminderEntries(range, params).map(({ info }) => info);
+}
+
+/** `findReminders()`, which also gives the definition of each reminder. */
+export function findReminderEntries(range: unknown, params: unknown = {}): ReminderEntry[] {
     if (typeof range !== "string") {
         throw new ReminderApiError("invalid-input");
     }
@@ -211,17 +310,23 @@ export function findReminders(range: unknown, params: unknown = {}): ReminderInf
             .sort((a, b) => sign * compareFound(a, b));
     }
     const allDayTime = state.getAllDayTime();
-    return (query.limit ? found.slice(0, query.limit) : found).map((reminder) =>
-        toReminderInfo(reminder.definition, toOccurrenceInfo(reminder, allDayTime)));
+    return (query.limit ? found.slice(0, query.limit) : found).map((reminder) => ({
+        info: toReminderInfo(reminder.definition, toOccurrenceInfo(reminder, allDayTime)),
+        definition: reminder.definition
+    }));
 }
 
 /** The reminders of a note as the service reads them, or none for a note that takes none. */
 export function listReminders(noteId: unknown): ReminderInfo[] {
+    return listReminderEntries(noteId).map(({ info }) => info);
+}
+
+/** `listReminders()`, which also gives the definition of each reminder. */
+export function listReminderEntries(noteId: unknown): ReminderEntry[] {
     if (typeof noteId !== "string") {
         throw new ReminderApiError("invalid-input");
     }
-    return readNoteReminders(noteId, readSettings()).reminders
-        .map((definition) => toReminderInfo(definition));
+    return readNoteReminders(noteId, readSettings()).reminders.map(toEntry);
 }
 
 /**
@@ -271,12 +376,12 @@ export function toReminderInfo(
     if (description) {
         info.description = description;
     }
-    const leadMinutes = toMinutes(schedule.leadTime);
+    const leadMinutes = reminderDurationToMinutes(schedule.leadTime);
     if (leadMinutes > 0) {
         info.notifyInAdvanceMinutes = leadMinutes;
     }
     if (definition.snooze) {
-        info.snoozeMinutes = toMinutes(definition.snooze);
+        info.snoozeMinutes = reminderDurationToMinutes(definition.snooze);
     }
     if (definition.asksForReschedule) {
         info.askForReschedule = true;
@@ -392,7 +497,7 @@ function readMinutes(value: unknown, min: number): ReminderDuration | null {
     if (value === 0) {
         return null;
     }
-    return { days: Math.floor(value / MINUTES_PER_DAY), minutes: value % MINUTES_PER_DAY };
+    return minutesToReminderDuration(value);
 }
 
 /** A description, trimmed; an empty one is none. */
@@ -431,8 +536,6 @@ function checkReadBack(value: string, fields: ShorthandFields) {
 }
 
 function isSameFields(read: ShorthandReminder, fields: ShorthandFields) {
-    const isSameDuration = (a: ReminderDuration | null, b: ReminderDuration | null) =>
-        a?.days === b?.days && a?.minutes === b?.minutes;
     return read.dates.startDate === fields.dates.startDate
         && read.dates.startTime === fields.dates.startTime
         && read.dates.endDate === fields.dates.endDate
@@ -469,6 +572,213 @@ function readKey(noteId: string, value: string, settings: DefinitionSettings) {
 
 function hasChildren(noteId: string) {
     return becca.getNoteOrThrow(noteId).hasChildren();
+}
+
+/**
+ * The label value of the reminder that `updates` names, or `null` without it. `invalid-input`
+ * with `onlyIfNew`, and for a definition of another note or of the longhand.
+ */
+function readUpdated(noteId: string, { onlyIfNew, updates }: ReminderWriteContext) {
+    if (updates === undefined) {
+        return null;
+    }
+    const ref = onlyIfNew ? null : parseReminderDefinition(updates);
+    if (!ref || ref.noteId !== noteId || ref.value === null) {
+        throw new ReminderApiError("invalid-input");
+    }
+    return ref.value;
+}
+
+/**
+ * Refuses, for a program, a reminder that the service would never raise: with its labels written
+ * now, none of its occurrences ends after now (design 6.1).
+ */
+function checkRaised(
+    definition: ReminderDefinition, settings: DefinitionSettings, context: ReminderWriteContext
+) {
+    if (context.source !== "program") {
+        return;
+    }
+    const nowMs = context.nowMs ?? Date.now();
+    const { isFinished } = getReminderSchedule(definition.schedule, {
+        zone: getReminderZone(settings.zone) ?? new ReminderZone("UTC"),
+        allDayTime: readAllDayTime(settings.allDayTime),
+        answer: null,
+        effectiveSinceMs: nowMs,
+        nowMs
+    });
+    if (isFinished) {
+        throw new ReminderApiError("date-passed");
+    }
+}
+
+/** The reminder of a key as the note has it after a write, with the dates of the written rows. */
+function readWritten(noteId: string, planned: ReminderDefinition) {
+    const written = readNoteReminders(noteId, readSettings()).reminders
+        .find(({ key }) => key === planned.key);
+    /* v8 ignore next -- the write leaves the labels that were planned */
+    return written ?? planned;
+}
+
+function toEntry(definition: ReminderDefinition): ReminderEntry {
+    return { info: toReminderInfo(definition), definition };
+}
+
+/** The input of `createEventReminder()`: the lead time, and those that `alsoTurnOn` lists. */
+function readEventInput(input: unknown) {
+    if (!isPlainObject(input)) {
+        throw new ReminderApiError("invalid-input");
+    }
+    for (const name of Object.keys(input)) {
+        if (!EVENT_INPUT_FIELDS.has(name)) {
+            throw new ReminderApiError("invalid-input");
+        }
+    }
+    return {
+        leadTime: readMinutes(input.notifyInAdvanceMinutes, 0) ?? NO_LEAD_TIME,
+        alsoTurnOn: readLeadTimes(input.alsoTurnOn)
+    };
+}
+
+/** Lead times as days and minutes: whole numbers that give at most 366 days together. */
+function readLeadTimes(value: unknown): ReminderDuration[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new ReminderApiError("invalid-input");
+    }
+    return value.map((item: unknown) => {
+        if (!isPlainObject(item)
+            || Object.keys(item).some((name) => name !== "days" && name !== "minutes")) {
+            throw new ReminderApiError("invalid-input");
+        }
+        const { days, minutes } = item;
+        if (typeof days !== "number" || typeof minutes !== "number") {
+            throw new ReminderApiError("invalid-input");
+        }
+        if (!Number.isInteger(days) || !Number.isInteger(minutes) || days < 0 || minutes < 0
+            || days * MINUTES_PER_DAY + minutes > MAX_MINUTES) {
+            throw new ReminderApiError("invalid-duration");
+        }
+        return { days, minutes };
+    });
+}
+
+/**
+ * The writes that turn the longhand of an entry on at a lead time: the entry's own
+ * `#reminder=off` labels go, an empty `#reminder` comes where none reaches the entry, and the lead
+ * time where the labels planned so far do not give it. `0m` keeps a reminder at the start that the
+ * flag alone gave.
+ */
+function planEventEdits(
+    noteId: string, list: ReminderRow[], note: NoteReminders, leadTime: ReminderDuration,
+    settings: DefinitionSettings
+): LabelEdits {
+    const offs = becca.getNoteOrThrow(noteId).getOwnedLabels("reminder")
+        .filter(({ value }) => getReminderMode(value) === "off");
+    // Such a relation gives every label of the note to the note that owns it.
+    if (isTakenAsTemplate(noteId)
+        || (offs.some(({ isInheritable }) => isInheritable) && hasChildren(noteId))) {
+        throw new ReminderApiError("shared-labels");
+    }
+    const edits: LabelEdits = {
+        deleted: offs.map(({ attributeId }) => attributeId), changed: [], added: []
+    };
+    const modes = readReminderModes(applyEdits(noteId, list, edits));
+    if (modes.includes("off")) {
+        throw new ReminderApiError("reminder-off");
+    }
+    if (!modes.includes("longhand")) {
+        edits.added.push({ name: "reminder", value: "" });
+    }
+
+    const planned = applyEdits(noteId, list, edits);
+    if (findLonghand(readRemindersFrom(noteId, planned, settings).reminders, leadTime)) {
+        return edits;
+    }
+    const hasLeadLabels = planned.some(isLeadLabel);
+    const isAtStart = isSameDuration(leadTime, NO_LEAD_TIME);
+    if (!isAtStart && !hasLeadLabels && findLonghand(note.reminders, NO_LEAD_TIME)) {
+        edits.added.push({ name: LEAD_LABEL, value: "0m" });
+    }
+    // The flag alone reminds at the start, while no lead time reaches the entry.
+    if (!isAtStart || hasLeadLabels) {
+        edits.added.push({ name: LEAD_LABEL, value: formatReminderDuration(leadTime) });
+    }
+    return edits;
+}
+
+/**
+ * Reads the reminders of an entry again over the planned labels. The new reminder is among them,
+ * each separate reminder still comes from its own label, and the call turns on no other reminder
+ * than those of `alsoTurnOn`. Returns the new reminder.
+ */
+function checkEventReminders(
+    noteId: string, note: NoteReminders, planned: ReminderRow[],
+    { leadTime, alsoTurnOn }: { leadTime: ReminderDuration; alsoTurnOn: ReminderDuration[] },
+    settings: DefinitionSettings
+) {
+    // The reader takes the first 50, and a new label comes before the inherited ones.
+    if (planned.filter(isLeadLabel).length > MAX_REMINDERS_PER_KIND) {
+        throw new ReminderApiError("reminder-limit");
+    }
+    const after = readRemindersFrom(noteId, planned, settings).reminders;
+    const created = findLonghand(after, leadTime);
+    if (!created) {
+        const { recurrence } = readEventLabels(readerOf(planned));
+        throw new ReminderApiError(recurrence && !parseSimpleRule(recurrence)
+            ? "unsupported-rule"
+            : "event-unreadable");
+    }
+    // A longhand with the key of a shorthand takes its place, while the label stays.
+    const isEachSeparateKept = note.reminders
+        .filter(({ shorthandAttributeId }) => shorthandAttributeId !== null)
+        .every(({ shorthandAttributeId }) => after.some((reminder) =>
+            reminder.shorthandAttributeId === shorthandAttributeId));
+    if (!isEachSeparateKept) {
+        throw new ReminderApiError("already-defined");
+    }
+
+    const turnedOn = after
+        .filter((reminder) => reminder !== created && reminder.shorthandAttributeId === null
+            && !findLonghand(note.reminders, reminder.schedule.leadTime))
+        .map(({ schedule }) => schedule.leadTime);
+    if (turnedOn.length > 0 && !isSameLeadTimes(turnedOn, alsoTurnOn)) {
+        throw new ReminderApiError("other-reminders-off", turnedOn);
+    }
+    /* v8 ignore next 3 -- the checks above keep every reminder of the note */
+    if (!note.reminders.every(({ key }) => after.some((reminder) => reminder.key === key))) {
+        throw new ReminderApiError("internal");
+    }
+    return created;
+}
+
+/** The longhand reminder of a lead time, as days and minutes. */
+function findLonghand(reminders: ReminderDefinition[], leadTime: ReminderDuration) {
+    return reminders.find((reminder) => reminder.shorthandAttributeId === null
+        && isSameDuration(reminder.schedule.leadTime, leadTime));
+}
+
+/** Whether two lists hold the same lead times, in any order. */
+function isSameLeadTimes(a: ReminderDuration[], b: ReminderDuration[]) {
+    const sorted = (list: ReminderDuration[]) => list.map(formatReminderDuration).sort().join(" ");
+    return sorted(a) === sorted(b);
+}
+
+function isLeadLabel({ attribute }: ReminderRow) {
+    return attribute.type === "label" && attribute.name === LEAD_LABEL;
+}
+
+/** The modes of the `#reminder` labels that reach a note. */
+function readReminderModes(rows: ReminderRow[]) {
+    return rows
+        .filter(({ attribute }) => attribute.type === "label" && attribute.name === "reminder")
+        .map(({ attribute }) => getReminderMode(attribute.value));
+}
+
+function readerOf(rows: ReminderRow[]) {
+    return createLabelReader(rows.map(({ attribute }) => attribute));
 }
 
 /**
@@ -541,9 +851,7 @@ function isLonghandLabel(name: string, value: string) {
 
 /** Whether an empty `#reminder` reaches the note and no `#reminder=off` does. */
 function isLonghandOn(rows: ReminderRow[]) {
-    const modes = rows
-        .filter(({ attribute }) => attribute.type === "label" && attribute.name === "reminder")
-        .map(({ attribute }) => getReminderMode(attribute.value));
+    const modes = readReminderModes(rows);
     return modes.includes("longhand") && !modes.includes("off");
 }
 
@@ -677,7 +985,8 @@ function compareFound(a: QueriedReminder, b: QueriedReminder) {
     const timeRank = ({ definition }: QueriedReminder) => definition.schedule.isAllDay ? 0 : 1;
     const textOf = ({ definition }: QueriedReminder) =>
         formatReminderDefinition(definition.noteId, definition.shorthandValue);
-    const leadOf = ({ definition }: QueriedReminder) => toMinutes(definition.schedule.leadTime);
+    const leadOf = ({ definition }: QueriedReminder) =>
+        reminderDurationToMinutes(definition.schedule.leadTime);
     return a.occurrence - b.occurrence
         || timeRank(a) - timeRank(b)
         || compareText(a.definition.noteId, b.definition.noteId)
@@ -690,7 +999,8 @@ function toOccurrenceInfo(
     { definition, occurrence, isDismissed }: QueriedReminder, allDayTime: number
 ): ReminderOccurrenceInfo {
     const { isAllDay, leadTime } = definition.schedule;
-    const advanceTime = occurrence + (isAllDay ? allDayTime : 0) - toMinutes(leadTime);
+    const advanceTime = occurrence + (isAllDay ? allDayTime : 0)
+        - reminderDurationToMinutes(leadTime);
     return {
         date: formatDay(occurrence),
         ...(isAllDay ? {} : { time: formatTime(occurrence) }),
@@ -716,8 +1026,8 @@ function formatTime(localTime: number) {
     return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
-function toMinutes({ days, minutes }: ReminderDuration) {
-    return days * MINUTES_PER_DAY + minutes;
+function isSameDuration(a: ReminderDuration | null, b: ReminderDuration | null) {
+    return a?.days === b?.days && a?.minutes === b?.minutes;
 }
 
 function compareText(a: string, b: string) {

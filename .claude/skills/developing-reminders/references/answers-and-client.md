@@ -92,6 +92,16 @@ Every check comes before the first write, and nothing awaits, since an AI tool t
 run synchronously. **An answer needs no definition**: the tag of the card names the key and the
 occurrence.
 
+Two reads of the module serve the AI tools, and read the facts of a notification ID through
+`readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they count as
+the commit counts:
+
+- `listPendingSnoozes({ nowMs })`: the snoozes that have not ended, from the state labels and the
+  stored entries, since an answer can leave no entry. A later date that has come ends a snooze.
+- `readRaiseOutlook(definition, { nowMs })`: whether the service shows a reminder: `scheduled`,
+  `waiting`, `dismissed`, `past`, `reminders-off` (in place of `scheduled` alone) or
+  `no-time-zone` (before all).
+
 - **The lookup** (`findShownCard()`): the newest generation of the ID that `isShownRow()` admits
   under `getViewContext(nowMs)`, the rule of `getCurrent()`, so the list, the `GET` of a
   notification, the view and an answer take one generation. It is a generation of the producer

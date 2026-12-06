@@ -42,13 +42,14 @@ import {
     REMINDER_PRODUCER,
     type TextSettings
 } from "./payload.js";
-import { getReminderSchedule, type ScheduleAnswer } from "./schedule.js";
+import { getReminderSchedule, type ReminderSchedule, type ScheduleAnswer } from "./schedule.js";
 import {
     type CardOfAnswer,
     compareAnswers,
     getAnswerOfTag,
     readState,
-    type ReminderAnswer
+    type ReminderAnswer,
+    type ReminderState
 } from "./state.js";
 import { parseReminderTag, type ReminderTag } from "./tags.js";
 import type { ReminderZone } from "./zone.js";
@@ -105,6 +106,17 @@ export interface CommitResult {
     isOver: boolean;
 }
 
+/** What the schedule of one notification ID reads: the newest card, the answer and the schedule. */
+export interface ScheduleFacts {
+    /** The newest stored generation of the ID, as a card when its tag names the key. */
+    newest: { row: BNotification; card: CardFacts } | null;
+    state: ReminderState | null;
+    /** The answer that counts: the state label, or the answer that a demoted card repeats. */
+    answer: ReminderAnswer | null;
+    /** `null` without a reminder that gives the ID, or without a zone. */
+    schedule: ReminderSchedule | null;
+}
+
 type RaiseWrite = Extract<CommitWrite, { kind: "raise" }>;
 
 /** A refusal of the store inside the transaction, which undoes it. */
@@ -117,12 +129,10 @@ class RefusedRaise extends Error {
 /** Reads the facts of a notification ID again, decides, and writes in one transaction. */
 export function commitReminder(target: CommitTarget, env: CommitEnvironment): CommitResult {
     const { definition } = target;
-    const newest = getNewestCard(target.id, target.key);
+    const { zone, allDayTime } = env.settings;
+    const { newest, state, answer, schedule } = readScheduleFacts(target,
+        { zone, allDayTime, nowMs: env.nowMs });
     const card = newest?.card ?? null;
-    const state = readState(target.noteId, target.key);
-    const answer = getAnswer(state, card);
-    const { zone } = env.settings;
-    const schedule = definition && zone ? getSchedule(definition, zone, card, answer, env) : null;
     const note = readCardNote(target.noteId);
 
     const decision = decide({
@@ -184,6 +194,24 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         result.live = { notificationId: writer.raisedId, isVouched: true };
     }
     return result;
+}
+
+/**
+ * Reads the newest stored card of a notification ID, the answer that counts and the schedule of
+ * its reminder over them, as the commit reads them.
+ */
+export function readScheduleFacts(
+    target: Pick<CommitTarget, "noteId" | "id" | "key" | "definition">,
+    { zone, allDayTime, nowMs }: { zone: ReminderZone | null; allDayTime: number; nowMs: number }
+): ScheduleFacts {
+    const newest = getNewestCard(target.id, target.key);
+    const card = newest?.card ?? null;
+    const state = readState(target.noteId, target.key);
+    const answer = getAnswer(state, card);
+    const schedule = target.definition && zone
+        ? getSchedule(target.definition, zone, card, answer, { allDayTime, nowMs })
+        : null;
+    return { newest, state, answer, schedule };
 }
 
 /** Applies the writes of one decision, inside the transaction of the commit. */
@@ -420,11 +448,10 @@ function getSchedule(
     zone: ReminderZone,
     card: CardFacts | null,
     answer: ReminderAnswer | null,
-    env: CommitEnvironment
+    { allDayTime, nowMs }: { allDayTime: number; nowMs: number }
 ) {
     const read = (effectiveSinceMs: number) => getReminderSchedule(definition.schedule, {
-        zone, allDayTime: env.settings.allDayTime, answer: toScheduleAnswer(answer),
-        effectiveSinceMs, nowMs: env.nowMs
+        zone, allDayTime, answer: toScheduleAnswer(answer), effectiveSinceMs, nowMs
     });
     const schedule = read(definition.effectiveSinceMs);
     if (card?.tag.form !== "withdrawn") {

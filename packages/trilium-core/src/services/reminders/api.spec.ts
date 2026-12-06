@@ -1,4 +1,6 @@
+import { isReminderServiceLabel } from "@triliumnext/commons";
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import * as shorthand from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,17 +13,26 @@ import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import {
+    createEventReminder,
     createReminder,
+    createReminderEntry,
+    findReminderEntries,
     findReminders,
+    listReminderEntries,
     listReminders,
     ReminderApiError,
+    type ReminderWriteContext,
     removeReminder
 } from "./api.js";
 import { readNoteReminders } from "./definitions.js";
+import { getReminderSchedule } from "./schedule.js";
 import { readState, type ReminderState, writeState } from "./state.js";
+import { ReminderZone } from "./zone.js";
 
 const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };
+const ZONE = new ReminderZone(SETTINGS.zone);
 const WRITTEN = Date.UTC(2026, 11, 14, 4, 0, 0);
+const PROGRAM: ReminderWriteContext = { source: "program" };
 
 /** A label to add: its name, its value and whether it is inheritable. */
 type LabelSpec = readonly [ string, string ] | readonly [ string, string, boolean ];
@@ -659,6 +670,459 @@ describe("a read-only database", () => {
     });
 });
 
+describe("createEventReminder", () => {
+    it("adds the flag and the lead time to an entry without a reminder", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ] ]);
+        const { info, definition } = run(() => createEventReminder(entry,
+            { notifyInAdvanceMinutes: 60 }));
+        expect(ownedLabels(entry)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "startTime", "10:00", false ], [ "reminder", "", false ],
+            [ "reminder:notifyInAdvance", "60m", false ] ]);
+        expect(info).toStrictEqual({ noteId: entry, definition: `reminder:${entry}`,
+            startDate: "2027-03-16", startTime: "10:00", notifyInAdvanceMinutes: 60 });
+        expect(definition.shorthandAttributeId).toBeNull();
+        expect(run(() => listReminders(entry))).toStrictEqual([ info ]);
+    });
+
+    it("adds the flag alone at the start, and writes nothing the second time", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ] ]);
+        const { info } = run(() => createEventReminder(entry, {}));
+        expect(ownedLabels(entry)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "reminder", "", false ] ]);
+        expect(info).toStrictEqual({ noteId: entry, definition: `reminder:${entry}`,
+            startDate: "2027-03-16" });
+
+        const before = tableState();
+        expect(run(() => createEventReminder(entry, { notifyInAdvanceMinutes: 0 })).info)
+            .toStrictEqual(info);
+        expect(tableState()).toEqual(before);
+    });
+
+    it("keeps the reminder at the start with 0m, under its key and with its state", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ],
+            [ "reminder", "" ] ]);
+        const [ start ] = readNoteReminders(entry, SETTINGS).reminders;
+        run(() => writeState(entry, stateOf(start.key, "2027-03-16T10:00")));
+
+        run(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 }));
+        expect(userLabels(entry).slice(3)).toEqual([ [ "reminder:notifyInAdvance", "0m", false ],
+            [ "reminder:notifyInAdvance", "60m", false ] ]);
+        expect(leadsOf(entry)).toEqual([ "0m", "60m" ]);
+        expect(readNoteReminders(entry, SETTINGS).reminders[0].key).toBe(start.key);
+        expect(readState(entry, start.key)).not.toBeNull();
+    });
+
+    it("adds the lead time alone under a calendar that passes on the flag and a lead time", () => {
+        const calendar = createNote([ [ "reminder", "", true ],
+            [ "reminder:notifyInAdvance", "1d", true ] ]);
+        const entry = createNote([ [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ] ],
+            calendar);
+        const calendarLabels = ownedLabels(calendar);
+
+        run(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 }));
+        expect(ownedLabels(entry)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "startTime", "10:00", false ], [ "reminder:notifyInAdvance", "60m", false ] ]);
+        expect(leadsOf(entry)).toEqual([ "60m", "1d" ]);
+        expect(ownedLabels(calendar)).toEqual(calendarLabels);
+
+        // A lead time that the entry has already, inherited, is written again by no call.
+        const before = tableState();
+        expect(run(() => createEventReminder(entry, { notifyInAdvanceMinutes: 1440 })).info)
+            .toMatchObject({ notifyInAdvanceMinutes: 1440 });
+        expect(tableState()).toEqual(before);
+
+        // The start needs `0m`, since lead times reach the entry.
+        run(() => createEventReminder(entry, {}));
+        expect(userLabels(entry).at(-1)).toEqual([ "reminder:notifyInAdvance", "0m", false ]);
+        expect(leadsOf(entry)).toEqual([ "60m", "0m", "1d" ]);
+    });
+
+    it("adds 1d beside 24h, which the service raises an hour apart after a change", () => {
+        const entry = createNote([ [ "startDate", "2026-03-29" ], [ "startTime", "10:00" ],
+            [ "reminder", "" ], [ "reminder:notifyInAdvance", "24h" ] ]);
+        const { info, definition } = run(() => createEventReminder(entry,
+            { notifyInAdvanceMinutes: 1440 }));
+        expect(info.notifyInAdvanceMinutes).toBe(1440);
+        expect(definition.schedule.leadTime).toEqual({ days: 1, minutes: 0 });
+        expect(userLabels(entry).at(-1)).toEqual([ "reminder:notifyInAdvance", "1d", false ]);
+        expect(leadsOf(entry)).toEqual([ "1440m", "1d" ]);
+        expect(new Set(readNoteReminders(entry, SETTINGS).reminders.map(({ key }) => key)).size)
+            .toBe(2);
+        // 10:00 on 28 March is 08:00 UTC, before the clock moves forward on 29 March.
+        expect(dueTimesOf(entry, Date.UTC(2026, 2, 1))).toEqual([ "2026-03-28T07:00:00.000Z",
+            "2026-03-28T08:00:00.000Z" ]);
+
+        const before = tableState();
+        expect(run(() => createEventReminder(entry, { notifyInAdvanceMinutes: 1440 }))
+            .definition.schedule.leadTime).toEqual({ days: 1, minutes: 0 });
+        expect(tableState()).toEqual(before);
+    });
+
+    it("deletes the entry's own opt-out, and refuses one that reaches it from another note", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ], [ "reminder", "off" ] ]);
+        run(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 }));
+        expect(userLabels(entry)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "reminder", "", false ], [ "reminder:notifyInAdvance", "60m", false ] ]);
+        expect(leadsOf(entry)).toEqual([ "60m" ]);
+
+        const calendar = createNote([ [ "reminder", "off", true ] ]);
+        const child = createNote([ [ "startDate", "2027-03-16" ] ], calendar);
+        expect(refusalOf(() => createEventReminder(child, { notifyInAdvanceMinutes: 60 })))
+            .toBe("reminder-off");
+
+        const parent = createNote([ [ "startDate", "2027-03-16" ], [ "reminder", "off", true ] ]);
+        createNote([], parent);
+        expect(refusalOf(() => createEventReminder(parent, { notifyInAdvanceMinutes: 60 })))
+            .toBe("shared-labels");
+    });
+
+    it("turns on what an opt-out hid only with alsoTurnOn, which names those lead times", () => {
+        const calendar = createNote([ [ "reminder", "", true ],
+            [ "reminder:notifyInAdvance", "1d", true ] ]);
+        const labels: LabelSpec[] = [ [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ],
+            [ "reminder", "off" ] ];
+        const entry = createNote(labels, calendar);
+        const call = (alsoTurnOn?: unknown) => () =>
+            createEventReminder(entry, { notifyInAdvanceMinutes: 60, alsoTurnOn });
+        expect(errorOf(call())).toMatchObject({ code: "other-reminders-off",
+            leadTimes: [ { days: 1, minutes: 0 } ] });
+        for (const alsoTurnOn of [ [ { days: 0, minutes: 60 } ], [ { days: 0, minutes: 1440 } ],
+            [ { days: 1, minutes: 0 }, { days: 1, minutes: 0 } ] ]) {
+            expect(refusalOf(call(alsoTurnOn))).toBe("other-reminders-off");
+        }
+        expect(refusalOf(call([ { days: 1, minutes: 0 } ]))).toBeNull();
+        expect(userLabels(entry)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "startTime", "10:00", false ], [ "reminder:notifyInAdvance", "60m", false ] ]);
+        expect(leadsOf(entry)).toEqual([ "60m", "1d" ]);
+
+        // The reminder that comes back is the one asked for.
+        const dayBefore = createNote(labels, calendar);
+        expect(refusalOf(() => createEventReminder(dayBefore, { notifyInAdvanceMinutes: 1440 })))
+            .toBeNull();
+        expect(userLabels(dayBefore)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "startTime", "10:00", false ] ]);
+        expect(leadsOf(dayBefore)).toEqual([ "1d" ]);
+
+        // A lead time that waited for the flag comes on with it.
+        const waiting = createNote([ [ "startDate", "2027-03-16" ],
+            [ "reminder:notifyInAdvance", "2h" ] ]);
+        expect(errorOf(() => createEventReminder(waiting, { notifyInAdvanceMinutes: 60 })))
+            .toMatchObject({ code: "other-reminders-off",
+                leadTimes: [ { days: 0, minutes: 120 } ] });
+    });
+
+    it("names a day and 24 hours apart, and refuses a lead time that changed since", () => {
+        const calendar = createNote([ [ "reminder", "", true ],
+            [ "reminder:notifyInAdvance", "1d", true ],
+            [ "reminder:notifyInAdvance", "24h", true ] ]);
+        const labels: LabelSpec[] = [ [ "startDate", "2026-03-29" ], [ "startTime", "10:00" ],
+            [ "reminder", "off" ] ];
+        const entry = createNote(labels, calendar);
+        const both = [ { days: 1, minutes: 0 }, { days: 0, minutes: 1440 } ];
+        expect(errorOf(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 })))
+            .toMatchObject({ code: "other-reminders-off", leadTimes: both });
+        run(() => createEventReminder(entry,
+            { notifyInAdvanceMinutes: 60, alsoTurnOn: [ ...both ].reverse() }));
+        expect(leadsOf(entry)).toEqual([ "60m", "1d", "1440m" ]);
+        expect(dueTimesOf(entry, Date.UTC(2026, 2, 1))).toEqual([ "2026-03-29T06:00:00.000Z",
+            "2026-03-28T08:00:00.000Z", "2026-03-28T07:00:00.000Z" ]);
+
+        const dayCalendar = createNote([ [ "reminder", "", true ],
+            [ "reminder:notifyInAdvance", "1d", true ] ]);
+        const other = createNote(labels, dayCalendar);
+        const call = () => createEventReminder(other,
+            { notifyInAdvanceMinutes: 60, alsoTurnOn: [ { days: 1, minutes: 0 } ] });
+        expect(errorOf(() => createEventReminder(other, { notifyInAdvanceMinutes: 60 })))
+            .toMatchObject({ leadTimes: [ { days: 1, minutes: 0 } ] });
+        setLabelValue(dayCalendar, "reminder:notifyInAdvance", "24h");
+        expect(errorOf(call)).toMatchObject({ code: "other-reminders-off",
+            leadTimes: [ { days: 0, minutes: 1440 } ] });
+    });
+
+    it("needs a start date, which a renamed label can give", () => {
+        const plain = createNote();
+        expect(refusalOf(() => createEventReminder(plain, {}))).toBe("no-start-date");
+        const entry = createNote([ [ "calendar:startDate", "due" ], [ "due", "2027-03-16" ] ]);
+        expect(run(() => createEventReminder(entry, {})).info).toStrictEqual({ noteId: entry,
+            definition: `reminder:${entry}`, startDate: "2027-03-16" });
+    });
+
+    it("refuses an entry whose labels another note takes, and leaves that note's reminders", () => {
+        for (const relation of [ "inherit", "template" ]) {
+            const entry = createNote([ [ "startDate", "2027-03-16" ], [ "reminder", "" ] ]);
+            const taker = createNote();
+            addRelation(taker, relation, entry);
+            const remindersOfTaker = run(() => listReminders(taker));
+            expect(remindersOfTaker).toHaveLength(1);
+            expect(refusalOf(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 })))
+                .toBe("shared-labels");
+            expect(run(() => listReminders(taker))).toStrictEqual(remindersOfTaker);
+        }
+    });
+
+    it("refuses a write that moves the entry's date", () => {
+        const entry = createNote([ [ "calendar:startDate", "reminder" ], [ "reminder", "off" ],
+            [ "startDate", "2027-03-16" ] ]);
+        const labels = ownedLabels(entry);
+        expect(refusalOf(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 })))
+            .toBe("calendar-labels");
+        expect(ownedLabels(entry)).toEqual(labels);
+    });
+
+    it("refuses an entry whose rule or labels define no reminder", () => {
+        const hourly = createNote([ [ "startDate", "2027-03-16" ],
+            [ "recurrence", "RRULE:FREQ=HOURLY" ] ]);
+        expect(refusalOf(() => createEventReminder(hourly, {}))).toBe("unsupported-rule");
+        const calendar = createNote([ [ "reminder:snooze", "soon", true ] ]);
+        const entry = createNote([ [ "startDate", "2027-03-16" ] ], calendar);
+        expect(refusalOf(() => createEventReminder(entry, {}))).toBe("event-unreadable");
+    });
+
+    it("refuses a 51st lead time, owned or inherited, and keeps the 50", () => {
+        const leads = Array.from({ length: 50 }, (_, index) =>
+            [ "reminder:notifyInAdvance", `${index + 1}m` ] as const);
+        const owner = createNote([ [ "startDate", "2027-03-16" ], [ "reminder", "" ], ...leads ]);
+        const calendar = createNote([ [ "reminder", "", true ],
+            ...leads.map(([ name, value ]) => [ name, value, true ] as const) ]);
+        const child = createNote([ [ "startDate", "2027-03-16" ] ], calendar);
+        for (const entry of [ owner, child ]) {
+            expect(refusalOf(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 })))
+                .toBe("reminder-limit");
+            expect(run(() => listReminders(entry))).toHaveLength(50);
+        }
+    });
+
+    it("refuses a reminder whose key a separate reminder of the entry has", () => {
+        const entry = createNote([ [ "startDate", "2026-12-11" ], [ "startTime", "10:00" ],
+            [ "reminder", "2026-12-11 10:00 notifyInAdvance=60m" ] ]);
+        expect(refusalOf(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 })))
+            .toBe("already-defined");
+
+        // Also a reminder that the call turns on beside the one asked for.
+        const packing = createNote([ [ "startDate", "2026-12-11" ], [ "startTime", "10:00" ],
+            [ "reminder", "" ], [ "reminder:notifyInAdvance", "1d" ], [ "reminder", "off" ],
+            [ "reminder", "2026-12-11 10:00 notifyInAdvance=1d | Pack the bags" ] ]);
+        expect(refusalOf(() => createEventReminder(packing,
+            { notifyInAdvanceMinutes: 60, alsoTurnOn: [ { days: 1, minutes: 0 } ] })))
+            .toBe("already-defined");
+        expect(run(() => listReminders(packing)))
+            .toMatchObject([ { description: "Pack the bags" } ]);
+    });
+
+    it("refuses a note that takes no reminders, an input it does not know and a duration", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ] ]);
+        const archived = createNote([ [ "startDate", "2027-03-16" ], [ "archived", "" ] ]);
+        expect(refusalOf(() => createEventReminder("unknownNote1", {}))).toBe("note-not-found");
+        expect(refusalOf(() => createEventReminder(archived, {}))).toBe("note-archived");
+        expect(refusalOf(() => createEventReminder(1, {}))).toBe("invalid-input");
+        for (const input of [ null, [], { description: "Call" }, { notifyInAdvanceMinutes: "60" },
+            { alsoTurnOn: {} }, { alsoTurnOn: [ { days: 1 } ] },
+            { alsoTurnOn: [ { days: "1", minutes: 0 } ] },
+            { alsoTurnOn: [ { days: 1, minutes: 0, hours: 0 } ] } ]) {
+            expect(refusalOf(() => createEventReminder(entry, input))).toBe("invalid-input");
+        }
+        for (const input of [ { notifyInAdvanceMinutes: 1.5 }, { notifyInAdvanceMinutes: -1 },
+            { notifyInAdvanceMinutes: 527_041 }, { alsoTurnOn: [ { days: 366, minutes: 1 } ] },
+            { alsoTurnOn: [ { days: 0.5, minutes: 0 } ] },
+            { alsoTurnOn: [ { days: 0, minutes: -1 } ] } ]) {
+            expect(refusalOf(() => createEventReminder(entry, input))).toBe("invalid-duration");
+        }
+        config.General.readOnly = true;
+        expect(refusalOf(() => createEventReminder(1, null))).toBe("read-only");
+    });
+
+    it("leaves the tables and Becca as before when a write fails", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ] ]);
+        const labels = ownedLabels(entry);
+        const before = tableState();
+        failOnCall(BAttribute.prototype, "save", 2);
+        run(() => expect(() => createEventReminder(entry, { notifyInAdvanceMinutes: 60 }))
+            .toThrow("injected"));
+        vi.restoreAllMocks();
+        expect(tableState()).toEqual(before);
+        expect(ownedLabels(entry)).toEqual(labels);
+        expect(run(() => listReminders(entry))).toEqual([]);
+    });
+});
+
+describe("a reminder that a program writes", () => {
+    it("is refused when it would never show, and written by a script as before", () => {
+        // It is 06:00 on 14 December in the zone.
+        const refused = [ { startDate: "2026-12-13" },
+            { startDate: "2026-12-14", startTime: "05:00" },
+            { startDate: "2026-12-01", startTime: "09:00",
+                recurrence: "RRULE:FREQ=DAILY;UNTIL=20261210" } ];
+        for (const fields of refused) {
+            const noteId = createNote();
+            expect(refusalOf(() => createReminderEntry(noteId, fields, PROGRAM)))
+                .toBe("date-passed");
+            expect(refusalOf(() => createReminder(noteId, fields))).toBeNull();
+        }
+        const accepted = [ { startDate: "2026-12-14" },
+            { startDate: "2026-12-14", startTime: "05:00", endTime: "07:00" },
+            { startDate: "2026-12-15", notifyInAdvanceMinutes: 2880 } ];
+        for (const fields of accepted) {
+            expect(refusalOf(() => createReminderEntry(createNote(), fields, PROGRAM)))
+                .toBeNull();
+        }
+    });
+
+    it("is refused at the minute that has begun, which the service never raises", () => {
+        const nowMs = Date.UTC(2026, 11, 14, 7, 0, 30);
+        vi.setSystemTime(nowMs);
+        const fields = { startDate: "2026-12-14", startTime: "09:00" };
+        const noteId = createNote();
+        expect(refusalOf(() => createReminderEntry(noteId, fields, PROGRAM)))
+            .toBe("date-passed");
+
+        run(() => createReminder(noteId, fields));
+        const [ { schedule, effectiveSinceMs } ] = readNoteReminders(noteId, SETTINGS).reminders;
+        expect(getReminderSchedule(schedule, { zone: ZONE, allDayTime: 540, answer: null,
+            effectiveSinceMs, nowMs })).toMatchObject({ current: null, nextWakeMs: null });
+    });
+
+    it("is refused for an entry that has passed, and taken for a series that goes on", () => {
+        const past = createNote([ [ "startDate", "2026-12-13" ], [ "startTime", "10:00" ] ]);
+        expect(refusalOf(() => createEventReminder(past, {}, PROGRAM))).toBe("date-passed");
+        expect(refusalOf(() => createEventReminder(past, {}))).toBeNull();
+        // The reminder that the entry has now comes back without a write.
+        const before = tableState();
+        expect(run(() => createEventReminder(past, {}, PROGRAM)).info.startDate)
+            .toBe("2026-12-13");
+        expect(tableState()).toEqual(before);
+        const weekly = createNote([ [ "startDate", "2025-12-14" ], [ "startTime", "10:00" ],
+            [ "recurrence", "RRULE:FREQ=WEEKLY" ] ]);
+        expect(refusalOf(() => createEventReminder(weekly, { notifyInAdvanceMinutes: 60 },
+            PROGRAM))).toBeNull();
+    });
+
+    it("reads the day in the reminder zone, whatever the clock of the process", () => {
+        // 22:30 UTC on 6 December is past midnight in the zone.
+        const fields = { startDate: "2026-12-06" };
+        const noteId = createNote();
+        expect(refusalOf(() => createReminderEntry(noteId, fields,
+            { source: "program", nowMs: Date.UTC(2026, 11, 6, 22, 30) }))).toBe("date-passed");
+        expect(refusalOf(() => createReminderEntry(noteId, fields,
+            { source: "program", nowMs: Date.UTC(2026, 11, 6, 21, 59) }))).toBeNull();
+    });
+
+    it("takes a time that the clock skips, which the service raises after the gap", () => {
+        // 04:00 on 29 March in the zone, an hour after the clock moved from 03:00 to 04:00.
+        const nowMs = Date.UTC(2026, 2, 29, 1, 0);
+        const { definition } = run(() => createReminderEntry(createNote(),
+            { startDate: "2026-03-29", startTime: "03:30" }, { source: "program", nowMs }));
+        expect(getReminderSchedule(definition.schedule, { zone: ZONE, allDayTime: 540,
+            answer: null, effectiveSinceMs: definition.effectiveSinceMs, nowMs }).nextWakeMs)
+            .toBe(Date.UTC(2026, 2, 29, 1, 30));
+    });
+
+    it("gets a reminder that the note has with the same value, also one that has passed", () => {
+        const noteId = createNote([ [ "reminder", "2026-12-01" ] ]);
+        const before = tableState();
+        expect(run(() => createReminderEntry(noteId, { startDate: "2026-12-01" }, PROGRAM)).info)
+            .toStrictEqual({ noteId, definition: `reminder:${noteId}@2026-12-01`,
+                startDate: "2026-12-01" });
+        expect(tableState()).toEqual(before);
+    });
+
+    it("is refused with onlyIfNew for a key that a reminder of the note has", () => {
+        const noteId = createNote([ [ "reminder", "2027-03-16 09:00 | Pay" ] ]);
+        const onlyIfNew: ReminderWriteContext = { source: "program", onlyIfNew: true };
+        for (const description of [ "Pay", "Pay twice" ]) {
+            expect(refusalOf(() => createReminderEntry(noteId, { startDate: "2027-03-16",
+                startTime: "09:00", description }, onlyIfNew))).toBe("reminder-exists");
+        }
+        const entry = createNote([ [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ],
+            [ "reminder", "" ] ]);
+        expect(refusalOf(() => createReminderEntry(entry,
+            { startDate: "2027-03-16", startTime: "10:00" }, onlyIfNew))).toBe("already-defined");
+
+        expect(refusalOf(() => createReminderEntry(noteId, { startDate: "2027-03-17",
+            startTime: "09:00", description: "Pay" }, onlyIfNew))).toBeNull();
+        run(() => createReminderEntry(noteId, { startDate: "2027-03-16", startTime: "09:00",
+            description: "Pay twice" }, PROGRAM));
+        expect(reminderValues(noteId))
+            .toEqual([ "2027-03-16 09:00 | Pay twice", "2027-03-17 09:00 | Pay" ]);
+    });
+
+    it("rewrites with updates only the label value that the caller read", () => {
+        const value = "2026-12-16 09:00 snooze=10m | Pay";
+        const fields = { startDate: "2026-12-16", startTime: "09:00", snoozeMinutes: 10,
+            description: "Pay twice" };
+        const write = (noteId: string, context: Partial<ReminderWriteContext> = {}) => () =>
+            createReminderEntry(noteId, fields,
+                { source: "program", updates: `reminder:${noteId}@${value}`, ...context });
+
+        const edited = createNote([ [ "reminder", value ] ]);
+        expect(refusalOf(write(edited))).toBeNull();
+        expect(reminderValues(edited)).toEqual([ "2026-12-16 09:00 snooze=10m | Pay twice" ]);
+
+        // A change made since the read stays, and a removed reminder does not come back.
+        const changed = createNote([ [ "reminder", value ] ]);
+        setLabelValue(changed, "reminder", "2026-12-16 09:00 snooze=45m | Pay");
+        expect(refusalOf(write(changed))).toBe("reminder-changed");
+        expect(reminderValues(changed)).toEqual([ "2026-12-16 09:00 snooze=45m | Pay" ]);
+        const removed = createNote([ [ "reminder", value ] ]);
+        run(() => becca.getNoteOrThrow(removed).getOwnedLabels("reminder")[0].markAsDeleted());
+        expect(refusalOf(write(removed))).toBe("reminder-changed");
+        expect(reminderValues(removed)).toEqual([]);
+
+        // A copy whose lead time comes back under another key does not rewrite the reminder.
+        const library = createNote([ [ "reminder", "2026-12-20 notifyInAdvance=24h | Library" ] ]);
+        expect(refusalOf(() => createReminderEntry(library,
+            { startDate: "2026-12-20", notifyInAdvanceMinutes: 1440, description: "Library" },
+            { source: "program",
+                updates: `reminder:${library}@2026-12-20 notifyInAdvance=24h | Library` })))
+            .toBe("reminder-changed");
+
+        // A merge rewrites the reminder at the key as the user saw it.
+        const destination = "2026-12-18 09:00 | Compare";
+        const merge = (noteId: string) => () => createReminderEntry(noteId,
+            { startDate: "2026-12-18", startTime: "09:00", description: "Pay" },
+            { source: "program", updates: `reminder:${noteId}@${destination}` });
+        const merged = createNote([ [ "reminder", destination ] ]);
+        expect(refusalOf(merge(merged))).toBeNull();
+        expect(reminderValues(merged)).toEqual([ "2026-12-18 09:00 | Pay" ]);
+        const moved = createNote([ [ "reminder", destination ] ]);
+        setLabelValue(moved, "reminder", "2026-12-18 09:00 | Compare offers");
+        expect(refusalOf(merge(moved))).toBe("reminder-changed");
+
+        for (const context of [ { onlyIfNew: true }, { updates: `reminder:${library}@${value}` },
+            { updates: `reminder:${edited}` }, { updates: "a definition" } ]) {
+            expect(refusalOf(write(edited, context))).toBe("invalid-input");
+        }
+    });
+});
+
+describe("the entry variants", () => {
+    it("give the objects of the methods, beside definitions that tell 1d and 24h apart", () => {
+        const entry = createNote([ [ "startDate", "2027-03-16" ], [ "reminder", "" ],
+            [ "reminder:notifyInAdvance", "1d" ], [ "reminder:notifyInAdvance", "24h" ],
+            [ "reminder", "2027-03-16 10:00 | Separate" ] ]);
+        const entries = run(() => listReminderEntries(entry));
+        expect(entries.map(({ info }) => info)).toStrictEqual(run(() => listReminders(entry)));
+        expect(entries.map(({ info }) => info.notifyInAdvanceMinutes))
+            .toEqual([ 1440, 1440, undefined ]);
+        expect(entries.map(({ definition }) => definition.schedule.leadTime)).toEqual([
+            { days: 1, minutes: 0 }, { days: 0, minutes: 1440 }, { days: 0, minutes: 0 } ]);
+        expect(entries.map(({ definition }) => definition.shorthandValue))
+            .toEqual([ null, null, "2027-03-16 10:00 | Separate" ]);
+
+        const params = { ancestorNoteId: entry };
+        const found = run(() => findReminderEntries("2027-03-16", params));
+        expect(found.map(({ info }) => info))
+            .toStrictEqual(run(() => findReminders("2027-03-16", params)));
+        expect(found.map(({ definition }) => formatReminderDuration(definition.schedule.leadTime))
+            .sort()).toEqual([ "0m", "1440m", "1d" ]);
+
+        const noteId = createNote();
+        const created = run(() => createReminderEntry(noteId, { startDate: "2027-03-16" }));
+        const [ label ] = becca.getNoteOrThrow(noteId).getOwnedLabels("reminder");
+        expect(created.info).toStrictEqual(run(() => listReminders(noteId))[0]);
+        expect(created.definition.shorthandAttributeId).toBe(label.attributeId);
+    });
+});
+
 function run<T>(callback: () => T): T {
     return getContext().init(callback);
 }
@@ -685,6 +1149,42 @@ function ownedLabels(noteId: string) {
     return becca.getNoteOrThrow(noteId).getOwnedAttributes("label")
         .sort((a, b) => a.position - b.position || (a.attributeId < b.attributeId ? -1 : 1))
         .map(({ name, value, isInheritable }) => [ name, value, isInheritable ]);
+}
+
+/** The labels that a note owns, without those of the reminder service. */
+function userLabels(noteId: string) {
+    return ownedLabels(noteId).filter(([ name ]) => !isReminderServiceLabel(String(name)));
+}
+
+/** The values of the `#reminder` labels that a note owns. */
+function reminderValues(noteId: string) {
+    return ownedLabels(noteId).filter(([ name ]) => name === "reminder")
+        .map(([ , value ]) => value);
+}
+
+/** Gives the first label of a name that a note owns another value, as the user does. */
+function setLabelValue(noteId: string, name: string, value: string) {
+    run(() => {
+        const [ label ] = becca.getNoteOrThrow(noteId).getOwnedLabels(name);
+        label.value = value;
+        label.save();
+    });
+}
+
+/** The lead times of the longhand reminders of a note, written as durations. */
+function leadsOf(noteId: string) {
+    return readNoteReminders(noteId, SETTINGS).reminders
+        .filter(({ shorthandAttributeId }) => shorthandAttributeId === null)
+        .map(({ schedule }) => formatReminderDuration(schedule.leadTime));
+}
+
+/** When the service raises the next occurrence of each reminder of a note, seen at `nowMs`. */
+function dueTimesOf(noteId: string, nowMs: number) {
+    return readNoteReminders(noteId, SETTINGS).reminders.map(({ schedule }) => {
+        const { nextWakeMs } = getReminderSchedule(schedule,
+            { zone: ZONE, allDayTime: 540, answer: null, effectiveSinceMs: 0, nowMs });
+        return nextWakeMs === null ? null : new Date(nextWakeMs).toISOString();
+    });
 }
 
 /** The start date that the calendar reads for a note, through `#calendar:startDate`. */
@@ -725,6 +1225,21 @@ function refusalOf(call: () => unknown) {
         return e.code;
     }
     return null;
+}
+
+/** The refusal of a method, the tables checked unchanged. */
+function errorOf(call: () => unknown) {
+    const before = tableState();
+    try {
+        run(call);
+    } catch (e) {
+        if (!(e instanceof ReminderApiError)) {
+            throw e;
+        }
+        expect(tableState()).toEqual(before);
+        return e;
+    }
+    throw new Error("The call was not refused.");
 }
 
 function tableState() {

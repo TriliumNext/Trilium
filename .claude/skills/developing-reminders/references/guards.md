@@ -54,15 +54,20 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | ETAPI `POST /etapi/notes/:noteId/import` | Saved `disabled:` for a token without `notifications:write` | Dropped |
 | The new date of a Dismiss, `writeNewStart()` of `answers.ts`, for the client's reschedule and ETAPI's `dismiss` with `start` | A calendar entry whose plan names one is refused as `date-unwritable` before any write; a shorthand rewrites only its own `#reminder` label, found by `shorthandAttributeId` | The same check refuses a plan that names one, before the backstop would throw |
 | `POST /api/sender/note`, `/api/sender/image` (`apps/server/src/routes/api/sender.ts`) | Saved `disabled:` for a token without `notifications:write` | Dropped |
-| LLM tools (`attribute_tools.ts`, `helpers.ts`), also served by `/mcp` | `set_attribute` adds the label disabled beside the active ones, which it leaves alone, and says how the user enables it; `delete_attribute` refuses | Not listed by `get_attributes`; refused by `set_attribute` and `delete_attribute` |
+| LLM tools (`attribute_tools.ts`, `helpers.ts`), also served by `/mcp` | `set_attribute` adds the label disabled beside the active ones, which it leaves alone, and points to the reminder tools; `delete_attribute` refuses and names `delete_reminder` | Not listed by `get_attributes`; refused by `set_attribute` and `delete_attribute` |
+| The reminder tools (`reminder_tools.ts`), also served by `/mcp` | Written only through `createReminderEntry()`, `createEventReminder()`, `removeReminder()` and the answers, as `source: "program"`, with every check of the primitives; refused on a protected note | Never written: the primitives write none |
 | `shaca_loader.ts` | | Not loaded: no shared page and no share API gives them |
 | The client: `isAutoLinkAttribute()` of `fattribute.ts` | | True: hidden in the attribute editor, the sidebar lists and the status bar's count; a development build lists them among the sidebar's internal attributes |
 | The client: the switch of `ActiveContentBadges.tsx` | Left alone: the switch of a script note does not toggle them | |
 
-- `/mcp` serves the LLM tools to every valid ETAPI token and reads no flag, so the tools guard
-  grant labels by themselves: a model neither arms nor disarms a reminder. Without this,
-  `set_attribute` in its default mode would delete every active `#reminder` of a note before it
-  saved the disabled one.
+- `/mcp` serves the LLM tools to every valid ETAPI token and reads no flag, so the attribute
+  tools guard grant labels by themselves: a model arms and disarms a reminder only through the
+  reminder tools. Without this, `set_attribute` in its default mode would delete every active
+  `#reminder` of a note before it saved the disabled one.
+- Once a token can lack a notification flag, `/mcp` must hold the reminder tools to the flags as
+  ETAPI holds its routes: `create_reminder`, `create_event_reminder` and `delete_reminder` need
+  `notifications:write`, the pending list and the two answers need both flags. Whichever of the
+  token permissions and this lands second builds that check, with a spec per flag.
 - The clipper routes need no guard: they write four fixed names (`CLIPPER_LABELS`), none of them a
   grant label.
 - An ETAPI token's flags: every token holds both today, so the check refuses nobody yet. Specs take

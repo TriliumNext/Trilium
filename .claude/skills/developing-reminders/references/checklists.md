@@ -52,6 +52,8 @@ A longhand label, a shorthand item, or both.
       If it only changes the card, the next generation shows it and the card already raised
       stays as it is.
 - [ ] `payload.ts` when the card shows it; `server.json` for its text.
+- [ ] The AI tools (`reminder_tools.ts`): a field of `create_reminder`'s schema when a model may
+      set it, and `isCopyable` false for a reminder whose label the fields cannot write back.
 - [ ] Client: an entry in `ATTR_HELP` (`attr_help.ts`, with `helpPage: REMINDERS_HELP_PAGE`), its
       `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
 - [ ] The LLM tool `delete_attribute` names the reminder labels in its description

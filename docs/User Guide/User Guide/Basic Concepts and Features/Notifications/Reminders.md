@@ -303,12 +303,23 @@ To change the settings of reminders, go to <a class="reference-link" href="../UI
 
 To turn off all reminders, turn off _Reminders_ in the _Notification categories_ card. When you turn it on again, the reminders that came due meanwhile appear in the notification panel.
 
+## Reminders in the AI chat
+
+When _Note access_ is on, you can ask the AI chat to remind you of something, to list your reminders, to snooze or dismiss the reminders that wait, or to remove a reminder. Before each change, the chat asks for your approval, unless its permission mode lets the change run without asking. For more information, see <a class="reference-link" href="../../AI.md">AI</a>.
+
+For a calendar event, the AI tells two kinds of requests apart:
+
+*   "Remind me a day before the offsite" gives the event its own reminder. This reminder moves with the event.
+*   "Remind me tomorrow about the offsite" adds a separate reminder for tomorrow, on the note of the event. The event keeps its date.
+
+The AI doesn't change protected notes, so it can't add a reminder to a protected note.
+
 ## Reminders added by imports, scripts and AI
 
 Anything that can add labels to your notes can also add reminders, such as a script, or a program that uses <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. Scripts can also use the methods described in _Reminders in scripts_ above. Imports and AI models have limits:
 
 *   An import with _Safe import_ on saves the reminder labels of the archive as disabled, with the `disabled:` prefix, such as `#disabled:reminder` (see <a class="reference-link" href="../Active%20content.md">Active content</a>). However, notes imported into a calendar that reminds will remind like its other events.
-*   An AI model also adds a reminder as disabled, and it can't remove a reminder.
+*   A reminder label that an AI model sets as an attribute is also saved as disabled. To create or remove a reminder, the AI uses its reminder tools instead, as described in _Reminders in the AI chat_ above.
 
 To turn on a disabled reminder, edit its label and remove the `disabled:` prefix.
 
