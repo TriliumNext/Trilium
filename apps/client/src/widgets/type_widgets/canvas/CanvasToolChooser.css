@@ -1,0 +1,20 @@
+.canvas-tool-chooser {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    z-index: 3;
+    display: flex;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+
+    &:empty {
+        display: none;
+    }
+}
+
+/* Matches `diamondIcon` in `CanvasEmbedTools.tsx`. */
+.tn-overlay-icon-button.canvas-tool-diamond::before {
+    display: inline-block;
+    transform: rotate(45deg) scale(0.8);
+}

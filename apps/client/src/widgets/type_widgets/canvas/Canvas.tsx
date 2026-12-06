@@ -20,6 +20,7 @@ import {
 } from "@excalidraw/excalidraw/element/types";
 import { goToLinkExt } from "../../../services/link";
 import { CanvasNoteMenu } from "./CanvasDrawingMenu";
+import CanvasToolChooser from "./CanvasToolChooser";
 import useCanvasPersistence from "./persistence";
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
 import { LANGUAGE_MAPPINGS } from "./i18n";
@@ -45,6 +46,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
             colorScheme={colorScheme}
             isAlwaysLight={isAlwaysLight}
             persistence={persistence}
+            hasToolChooser
         >
             <CanvasNoteMenu />
         </CanvasEditor>
@@ -62,6 +64,8 @@ export interface CanvasEditorProps {
     isEmbedded?: boolean;
     /** Whether Excalidraw keeps its desktop layout however small the editor is. */
     isDesktopLayout?: boolean;
+    /** Whether the tools are overlay controls, rather than Excalidraw's own toolbar. */
+    hasToolChooser?: boolean;
     /** Limits the pans and zooms of the user. Excalidraw compares it by identity. */
     constrainView?: UIOptions["constrainView"];
     /** Rendered inside Excalidraw, where its hooks such as `useI18n()` work. */
@@ -71,8 +75,9 @@ export interface CanvasEditorProps {
 /** The Excalidraw editor of a canvas note or drawing, loaded and saved by `persistence`. */
 export function CanvasEditor({
     apiRef, isReadOnly, colorScheme, isAlwaysLight = false, persistence, isEmbedded = false,
-    isDesktopLayout = false, constrainView, children
+    isDesktopLayout = false, hasToolChooser = false, constrainView, children
 }: CanvasEditorProps) {
+    const isViewMode = isReadOnly || options.is("databaseReadonly");
     const [ locale ] = useTriliumOption("locale");
     const [ isThinStroke ] = useTriliumOptionBool("canvasThinStroke");
     const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly);
@@ -140,7 +145,7 @@ export function CanvasEditor({
             <div className="excalidraw-wrapper" {...noteDrop}>
                 <Excalidraw
                     theme={colorScheme}
-                    viewModeEnabled={isReadOnly || options.is("databaseReadonly")}
+                    viewModeEnabled={isViewMode}
                     zenModeEnabled={false}
                     isCollaborating={false}
                     detectScroll={false}
@@ -161,6 +166,9 @@ export function CanvasEditor({
                     renderEmbeddable={renderEmbeddable}
                     {...persistence}
                 >
+                    {hasToolChooser && (
+                        <CanvasToolChooser apiRef={apiRef} isEditable={!isViewMode} />
+                    )}
                     {children}
                 </Excalidraw>
             </div>

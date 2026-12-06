@@ -7,17 +7,21 @@ import type {
 import noToolIcon from "boxicons/svg/regular/bx-block.svg?raw";
 import moreToolsIcon from "boxicons/svg/regular/bx-category.svg?raw";
 import ellipseIcon from "boxicons/svg/regular/bx-circle.svg?raw";
+import frameIcon from "boxicons/svg/regular/bx-crop.svg?raw";
 import eraserIcon from "boxicons/svg/regular/bx-eraser.svg?raw";
 import textIcon from "boxicons/svg/regular/bx-font.svg?raw";
 import fullscreenIcon from "boxicons/svg/regular/bx-fullscreen.svg?raw";
+import embeddableIcon from "boxicons/svg/regular/bx-globe.svg?raw";
 import imageIcon from "boxicons/svg/regular/bx-image.svg?raw";
 import lockIcon from "boxicons/svg/regular/bx-lock-open-alt.svg?raw";
 import lineIcon from "boxicons/svg/regular/bx-minus.svg?raw";
 import drawIcon from "boxicons/svg/regular/bx-pencil.svg?raw";
 import selectionIcon from "boxicons/svg/regular/bx-pointer.svg?raw";
+import laserIcon from "boxicons/svg/regular/bx-radio-circle-marked.svg?raw";
 import rectangleIcon from "boxicons/svg/regular/bx-rectangle.svg?raw";
 import redoIcon from "boxicons/svg/regular/bx-redo.svg?raw";
 import arrowIcon from "boxicons/svg/regular/bx-right-arrow-alt.svg?raw";
+import mermaidIcon from "boxicons/svg/regular/bx-selection.svg?raw";
 import squareIcon from "boxicons/svg/regular/bx-square.svg?raw";
 import undoIcon from "boxicons/svg/regular/bx-undo.svg?raw";
 import zoomInIcon from "boxicons/svg/regular/bx-zoom-in.svg?raw";
@@ -45,7 +49,9 @@ export const MAIN_TOOLS = [
     "image", "eraser"
 ] as const satisfies readonly ToolType[];
 /** The tools in the "More tools" menu. */
-export const EXTRA_TOOLS = [ "frame", "embeddable" ] as const satisfies readonly ToolType[];
+export const EXTRA_TOOLS = [
+    "frame", "embeddable", "laser"
+] as const satisfies readonly ToolType[];
 const TOOLS = [ ...MAIN_TOOLS, ...EXTRA_TOOLS ];
 export const LOCK = "lock";
 /** The button of {@link NO_TOOL}. */
@@ -74,7 +80,18 @@ interface MenuCommand {
     run(api: ExcalidrawImperativeAPI): void;
 }
 
-/** The commands after the tools in the "More tools" menu. */
+/** The command that converts a Mermaid diagram, after the tools in the "More tools" menu. */
+export const MERMAID_COMMAND: MenuCommand = {
+    id: "mermaidToExcalidraw",
+    label: "toolBar.mermaidToExcalidraw",
+    group: "generate",
+    run: (api) => api.updateScene({ appState: { openDialog: { name: "ttd", tab: "mermaid" } } })
+};
+
+/**
+ * The commands of Excalidraw's main menu, after the tools in the "More tools" menu of a drawing in
+ * a text note, which has no main menu.
+ */
 export const MENU_COMMANDS: readonly MenuCommand[] = [
     {
         id: "exportImage",
@@ -129,21 +146,68 @@ const diamondIcon = squareIcon.replace(
     "<path transform=\"translate(12 12) rotate(45) scale(0.8) translate(-12 -12)\" "
 );
 
+/**
+ * An icon of a tool: its SVG, for the buttons of the embed toolbar, and its boxicons class, for
+ * the overlay buttons of a canvas note.
+ */
+interface ToolIcon {
+    svg: string;
+    className: string;
+}
+
 /** The icons of the tools, for their buttons and their entries in the "More tools" menu. */
-const ICONS: Partial<Record<Tool | typeof LOCK, string>> = {
-    [LOCK]: lockIcon,
-    hand: handIcon,
-    selection: selectionIcon,
-    rectangle: rectangleIcon,
-    diamond: diamondIcon,
-    ellipse: ellipseIcon,
-    arrow: arrowIcon,
-    line: lineIcon,
-    freedraw: drawIcon,
-    text: textIcon,
-    image: imageIcon,
-    eraser: eraserIcon
+const ICONS: Record<string, ToolIcon> = {
+    [LOCK]: { svg: lockIcon, className: "bx-lock-open-alt" },
+    [NO_TOOL_ID]: { svg: noToolIcon, className: "bx-block" },
+    hand: { svg: handIcon, className: "bxs-hand" },
+    selection: { svg: selectionIcon, className: "bx-pointer" },
+    rectangle: { svg: rectangleIcon, className: "bx-rectangle" },
+    // `CanvasToolChooser.css` turns the glyph as `diamondIcon` does.
+    diamond: { svg: diamondIcon, className: "bx-square canvas-tool-diamond" },
+    ellipse: { svg: ellipseIcon, className: "bx-circle" },
+    arrow: { svg: arrowIcon, className: "bx-right-arrow-alt" },
+    line: { svg: lineIcon, className: "bx-minus" },
+    freedraw: { svg: drawIcon, className: "bx-pencil" },
+    text: { svg: textIcon, className: "bx-font" },
+    image: { svg: imageIcon, className: "bx-image" },
+    eraser: { svg: eraserIcon, className: "bx-eraser" },
+    frame: { svg: frameIcon, className: "bx-crop" },
+    embeddable: { svg: embeddableIcon, className: "bx-globe" },
+    laser: { svg: laserIcon, className: "bx-radio-circle-marked" },
+    [MORE_TOOLS]: { svg: moreToolsIcon, className: "bx-category" },
+    [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" }
 };
+
+/** The keys that Excalidraw binds to the tools (`SHAPES`, the lock, the hand, frame and laser). */
+const KEYSTROKES: Partial<Record<Tool | typeof LOCK, string>> = {
+    [LOCK]: "Q",
+    hand: "H",
+    selection: "V",
+    rectangle: "R",
+    diamond: "D",
+    ellipse: "O",
+    arrow: "A",
+    line: "L",
+    freedraw: "P",
+    text: "T",
+    image: "9",
+    eraser: "E",
+    frame: "F",
+    laser: "K"
+};
+
+/** The boxicons class of the icon of the tool `id`, for an overlay button. */
+export function getToolIconClass(id: string) {
+    return ICONS[id]?.className;
+}
+
+/** Which tools `CanvasTools` offers beyond those of every drawing. */
+export interface CanvasToolsOptions {
+    /** {@link NO_TOOL}, which leaves the touch to the note around the drawing. */
+    hasNoTool?: boolean;
+    /** The commands of Excalidraw's main menu, for a drawing shown without it. */
+    hasMenuCommands?: boolean;
+}
 
 interface CanvasEmbedToolsProps {
     /** The element of the drawing, inside the embed whose toolbar shows the tools. */
@@ -212,7 +276,10 @@ export class CanvasTools implements ContentEmbedToolProvider {
     /** The tools as last notified, to notify the listeners only when they change. */
     private shownTools = "";
 
-    constructor(private readonly rootRef: RefObject<HTMLElement | null>) {}
+    constructor(
+        private readonly rootRef: RefObject<HTMLElement | null>,
+        private readonly options: CanvasToolsOptions = {}
+    ) {}
 
     /** Follows `api` and its undo and redo buttons, until the returned function is called. */
     connect(api: ExcalidrawImperativeAPI) {
@@ -318,49 +385,55 @@ export class CanvasTools implements ContentEmbedToolProvider {
 
     /** The lock, no tool, the drawing tools with the menu commands, undo and redo. */
     private getEditingTools(activeTool: AppState["activeTool"]): ContentEmbedTool[] {
+        const { hasNoTool = true, hasMenuCommands = true } = this.options;
+        const commands = [ MERMAID_COMMAND, ...(hasMenuCommands ? MENU_COMMANDS : []) ];
         return [
             {
                 id: LOCK,
                 label: this.t("toolBar.lock"),
-                icon: ICONS[LOCK],
+                icon: ICONS[LOCK].svg,
+                keystroke: KEYSTROKES[LOCK],
                 isOn: activeTool.locked,
                 group: "lock"
             },
-            {
+            ...(hasNoTool ? [ {
                 id: NO_TOOL_ID,
                 label: t("canvas.no_tool"),
-                icon: noToolIcon,
+                icon: ICONS[NO_TOOL_ID].svg,
                 isOn: isNoTool(activeTool),
                 group: "tools"
-            },
-            ...MAIN_TOOLS.map((type) => ({
-                id: type,
-                label: this.t(`toolBar.${type}`),
-                icon: ICONS[type],
-                isOn: activeTool.type === type,
-                group: "tools"
-            })),
+            } ] : []),
+            ...MAIN_TOOLS.map((type) => this.getTool(type, activeTool, "tools")),
             {
                 id: MORE_TOOLS,
                 label: this.t("toolBar.extraTools"),
-                icon: moreToolsIcon,
+                icon: ICONS[MORE_TOOLS].svg,
                 isOn: EXTRA_TOOLS.some((type) => activeTool.type === type),
                 group: MORE_TOOLS,
                 children: [
-                    ...EXTRA_TOOLS.map((type) => ({
-                        id: type,
-                        label: this.t(`toolBar.${type}`),
-                        icon: ICONS[type],
-                        isOn: activeTool.type === type
-                    })),
-                    ...MENU_COMMANDS.map(({ id, label, keystroke, group }) => ({
-                        id, label: this.t(label), keystroke, group
+                    ...EXTRA_TOOLS.map((type) => this.getTool(type, activeTool)),
+                    ...commands.map(({ id, label, keystroke, group }) => ({
+                        id, label: this.t(label), icon: ICONS[id]?.svg, keystroke, group
                     }))
                 ]
             },
             this.getHistoryTool("undo", undoIcon),
             this.getHistoryTool("redo", redoIcon)
         ];
+    }
+
+    /** The button or the menu entry of the tool `type`, which is on while it is the active tool. */
+    private getTool(
+        type: Tool, activeTool: AppState["activeTool"], group?: string
+    ): ContentEmbedTool {
+        return {
+            id: type,
+            label: this.t(`toolBar.${type}`),
+            icon: ICONS[type].svg,
+            keystroke: KEYSTROKES[type],
+            isOn: activeTool.type === type,
+            ...(group && { group })
+        };
     }
 
     /**
@@ -413,7 +486,8 @@ export class CanvasTools implements ContentEmbedToolProvider {
 
     /** Runs the lock, no tool, a drawing tool, a menu command, undo or redo. */
     private runEditingTool(api: ExcalidrawImperativeAPI, appState: AppState, id: string) {
-        const command = MENU_COMMANDS.find((menuCommand) => menuCommand.id === id);
+        const command = [ MERMAID_COMMAND, ...MENU_COMMANDS ]
+            .find((menuCommand) => menuCommand.id === id);
         if (command) {
             command.run(api);
         } else if (id === "undo" || id === "redo") {

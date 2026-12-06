@@ -201,17 +201,13 @@
     width: 100% !important;
 }
 
-/* While `CanvasEmbedTools` sets `data-embed-tools`, the tools, the main menu, undo and redo, and
-   zoom are buttons of the embed's toolbar, which fullscreen hides. `CanvasTools` clicks the hidden
-   undo and redo buttons, and `CanvasDrawingRail` the other buttons of the phone layout's footer. */
+/* While `CanvasEmbedTools` sets `data-embed-tools`, the main menu, undo and redo, and zoom are
+   buttons of the embed's toolbar, which fullscreen hides, as are the tools (`CanvasEmbedTools.css`).
+   `CanvasTools` clicks the hidden undo and redo buttons, and `CanvasDrawingRail` the other buttons
+   of the phone layout's footer. */
 .include-note-content:not(:fullscreen) .canvas-drawing-editor[data-embed-tools] .excalidraw {
-    .App-toolbar-container > .App-toolbar,
     .main-menu-trigger,
-    .mobile-misc-tools-container > label:has(
-        [data-testid="toolbar-lock"], [data-testid="toolbar-hand"]
-    ),
-    .layer-ui__wrapper__footer-left :is(.zoom-actions, .undo-redo-buttons),
-    .App-toolbar-content {
+    .layer-ui__wrapper__footer-left :is(.zoom-actions, .undo-redo-buttons) {
         display: none;
     }
 }

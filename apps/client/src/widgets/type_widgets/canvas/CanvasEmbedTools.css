@@ -1,3 +1,19 @@
+/* The tools of a drawing are buttons of the embed's toolbar while `CanvasEmbedTools` sets
+   `data-embed-tools`, which fullscreen hides, and overlay controls of a canvas note while
+   `CanvasToolChooser` sets `data-canvas-tools`. */
+:is(
+    .include-note-content:not(:fullscreen) .canvas-drawing-editor[data-embed-tools],
+    .canvas-render[data-canvas-tools]
+) .excalidraw {
+    .App-toolbar-container > .App-toolbar,
+    .mobile-misc-tools-container > label:has(
+        [data-testid="toolbar-lock"], [data-testid="toolbar-hand"]
+    ),
+    .App-toolbar-content {
+        display: none;
+    }
+}
+
 /* The zoom level keeps the width of "3000%", the largest zoom, in a CKEditor dropdown button. */
 .ck.ck-toolbar .ck.ck-dropdown .ck-button.canvas-drawing-zoom-level .ck-button__label {
     width: 6ch;

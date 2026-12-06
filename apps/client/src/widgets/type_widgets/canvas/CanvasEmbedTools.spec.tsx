@@ -25,7 +25,12 @@ const MAIN_TOOL_IDS = [
     "hand", "selection", "rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text",
     "image", "eraser"
 ];
-const EXTRA_TOOL_IDS = [ "frame", "embeddable" ];
+const EXTRA_TOOL_IDS = [ "frame", "embeddable", "laser" ];
+/** The keys that Excalidraw binds to the tools, which their buttons and menu entries show. */
+const KEYSTROKES: Record<string, string> = {
+    lock: "Q", hand: "H", selection: "V", rectangle: "R", diamond: "D", ellipse: "O", arrow: "A",
+    line: "L", freedraw: "P", text: "T", image: "9", eraser: "E", frame: "F", laser: "K"
+};
 const ICON = expect.stringContaining("<svg");
 
 describe("CanvasEmbedTools", () => {
@@ -101,7 +106,8 @@ describe("CanvasEmbedTools", () => {
         const tools = provider.getTools();
         const count = MAIN_TOOL_IDS.length;
         expect(tools[0]).toEqual({
-            id: "lock", label: "t:toolBar.lock", icon: ICON, isOn: false, group: "lock"
+            id: "lock", label: "t:toolBar.lock", icon: ICON, keystroke: "Q", isOn: false,
+            group: "lock"
         });
         expect(tools[1]).toEqual({
             id: "noTool", label: "canvas.no_tool", icon: ICON, isOn: false, group: "tools"
@@ -110,6 +116,7 @@ describe("CanvasEmbedTools", () => {
             id,
             label: `t:toolBar.${id}`,
             icon: ICON,
+            keystroke: KEYSTROKES[id],
             isOn: id === "selection",
             group: "tools"
         })));
@@ -124,8 +131,16 @@ describe("CanvasEmbedTools", () => {
                 ...EXTRA_TOOL_IDS.map((id) => ({
                     id,
                     label: `t:toolBar.${id}`,
-                    isOn: id === "selection"
+                    icon: ICON,
+                    keystroke: KEYSTROKES[id],
+                    isOn: false
                 })),
+                {
+                    id: "mermaidToExcalidraw",
+                    label: "t:toolBar.mermaidToExcalidraw",
+                    icon: ICON,
+                    group: "generate"
+                },
                 {
                     id: "exportImage",
                     label: "t:buttons.exportImage",
@@ -336,11 +351,13 @@ describe("CanvasEmbedTools", () => {
             appState: { zoom: { value: 0.5 }, scrollX: 0, scrollY: 200 }
         });
 
-        provider.execute("magicframe");
         provider.execute("laser");
+        expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "laser" });
+
+        provider.execute("magicframe");
         provider.execute("moreTools");
         provider.execute("zoomMenu");
-        expect(api.setActiveTool).toHaveBeenCalledTimes(3);
+        expect(api.setActiveTool).toHaveBeenCalledTimes(4);
         expect(api.updateScene).toHaveBeenCalledTimes(4);
     });
 
@@ -370,8 +387,13 @@ describe("CanvasEmbedTools", () => {
         });
     });
 
-    it("opens the export, the search, the library and the help from the menu", async () => {
+    it("opens Mermaid, the export, the search, the library and the help", async () => {
         const { provider } = await mount();
+
+        provider.execute("mermaidToExcalidraw");
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { openDialog: { name: "ttd", tab: "mermaid" } }
+        });
 
         provider.execute("exportImage");
         expect(api.updateScene).toHaveBeenLastCalledWith({
@@ -391,7 +413,7 @@ describe("CanvasEmbedTools", () => {
         expect(api.updateScene).toHaveBeenLastCalledWith({
             appState: { openDialog: { name: "help" } }
         });
-        expect(api.updateScene).toHaveBeenCalledTimes(2);
+        expect(api.updateScene).toHaveBeenCalledTimes(3);
         expect(api.toggleSidebar).toHaveBeenCalledTimes(2);
     });
 
