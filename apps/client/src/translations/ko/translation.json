@@ -199,14 +199,28 @@
     "export_finished_successfully": "내보내기를 성공적으로 완료했습니다.",
     "format_pdf": "PDF - 인쇄 또는 공유용.",
     "close": "닫기",
-    "export_type_subtree": "이 노트 및 모든 하위 노트",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
-    "format_opml_name": "OPML",
-    "format_share_name": "웹용 HTML",
+    "export_type_subtree": "이 노트 및 하위 노트",
+    "format_html_name": "텍스트를 HTML로",
+    "format_markdown_name": "텍스트를 Markdown으로",
+    "format_opml_name": "OPML 개요",
+    "format_share_name": "정적 웹사이트",
     "preparing_export": "내보내기 준비 중…",
     "export_in_progress_with_total": "총 {{totalCount}}개 중 {{progressCount}}개 노트를 내보냈습니다",
-    "format_docx_name": "Word 문서"
+    "format_docx_name": "Word 문서",
+    "subtree_html_tooltip": "텍스트 노트는 모든 서식을 유지한 채 HTML로 저장됩니다. 코드, 이미지 및 기타 파일은 원래 형식을 유지합니다.",
+    "share_tooltip": "공유 노트와 같은 모습의 웹사이트로, 어느 웹 서버에나 올릴 수 있습니다.",
+    "opml_tooltip": "노트의 제목과 텍스트를 하나의 개요 파일로 저장합니다. 이미지, 코드 및 첨부 파일은 포함되지 않습니다.",
+    "single_html_tooltip": "노트의 이미지와 첨부 파일을 하나의 HTML 파일에 포함합니다.",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "PDF로 내보내기…",
+    "format_original_name": "원본 형식",
+    "pdf_tooltip": "PDF로 저장이 선택된 상태로 인쇄 미리보기를 엽니다.",
+    "svg_tooltip": "어떤 크기로 확대해도 선명한 벡터 이미지입니다.",
+    "png_tooltip": "화면에 표시되는 크기의 두 배로 저장한 이미지입니다.",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "시트가 여러 개인 통합 문서는 시트마다 CSV 파일 하나를 만들어 ZIP 파일로 다운로드합니다.",
+    "docx_tooltip": "색상, 표, 목록 및 이미지를 유지한 채 Word, Google Docs 및 LibreOffice에서 열 수 있습니다. 다이어그램과 삽입된 노트는 포함되지 않습니다."
   },
   "help": {
     "title": "치트 시트",
@@ -1258,7 +1272,8 @@
     "convert_to_handwriting_warning": "캔버스의 자유형 획, 텍스트 및 이미지는 그대로 유지되며, 색상과 크기도 유지됩니다. 도형, 선 및 화살표는 이미지로 변환되며, 이동할 수 있지만 더 이상 편집할 수 없습니다. 나머지 모든 요소는 제거되며, 텍스트와 이미지의 회전 상태는 초기화됩니다.\n\n캔버스를 복원할 수 있도록 현재 노트의 수정 이력이 미리 저장됩니다. 계속하시겠습니까?",
     "convert_to_handwriting_successful": "노트가 손글씨 노트로 변환되었습니다.",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
-    "convert_to_handwriting_skipped_other": "{{count}}개의 요소가 손글씨 노트에서 지원되지 않아 제외되었습니다. 변환 전에 저장된 수정 이력에는 캔버스가 원래 상태 그대로 유지됩니다."
+    "convert_to_handwriting_skipped_other": "{{count}}개의 요소가 손글씨 노트에서 지원되지 않아 제외되었습니다. 변환 전에 저장된 수정 이력에는 캔버스가 원래 상태 그대로 유지됩니다.",
+    "print": "인쇄..."
   },
   "onclick_button": {
     "no_click_handler": "버튼 위젯 '{{componentId}}'에는 정의된 클릭 핸들러가 없습니다"
