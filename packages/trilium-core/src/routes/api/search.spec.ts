@@ -115,6 +115,33 @@ describe("Search API (core)", () => {
         );
         expect(broken.status).toBe(200);
         expect(broken.body.error).toBeTruthy();
+        expect(broken.body.searchResultNoteIds).toEqual([]);
+    });
+
+    it("returns no notes when a query has a parse error such as an unrecognized note property (#11116)", async () => {
+        const query = "#tcprop8 AND not(note.ancestor.title = tcbox)";
+
+        const full = await api.get<string[]>("/api/search", {
+            query: { searchString: query }
+        });
+        expect(full.status).toBe(200);
+        expect(full.body).toEqual([]);
+
+        const withTokens = await api.get<SearchWithTokensResponse>("/api/search", {
+            query: { searchString: query, includeTokens: "true" }
+        });
+        expect(withTokens.status).toBe(200);
+        expect(withTokens.body.searchResultNoteIds).toEqual([]);
+        expect(withTokens.body.error).toContain('Unrecognized note property "ancestor"');
+
+        const quick = await api.get<{ searchResultNoteIds: string[]; searchResults: unknown[]; error: string | null }>(
+            "/api/quick-search",
+            { query: { searchString: query } }
+        );
+        expect(quick.status).toBe(200);
+        expect(quick.body.searchResultNoteIds).toEqual([]);
+        expect(quick.body.searchResults).toEqual([]);
+        expect(quick.body.error).toContain('Unrecognized note property "ancestor"');
     });
 
     it("accepts slash-bearing full-search queries", async () => {
