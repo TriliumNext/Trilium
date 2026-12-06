@@ -95,6 +95,8 @@ Two blocks, and the split matters:
   inside `body.eink` to beat `Handwriting.css`'s light-paper rule; the surface reads them in
   `redrawAll()`, and `drawPaper()` draws an edge color opaque, where other themes get the text
   color at 18%.
+- **A rail's color swatch is ringed by an `outline`**, black at rest and white in an active
+  button, which the theme fills black: black ink would vanish there otherwise.
 
 ### Specificity traps, each hit once
 
