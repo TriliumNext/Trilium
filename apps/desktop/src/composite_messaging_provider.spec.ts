@@ -20,6 +20,7 @@ function makeFakeLeg() {
         dispose: vi.fn(),
         attachToHttpServer: vi.fn(),
         disconnectAllClients: vi.fn(),
+        closeAllClients: vi.fn(),
         /** Simulate an inbound message arriving on this transport. */
         emit(id: string, message: unknown) { void handler?.(id, message); }
     };
@@ -108,6 +109,17 @@ describe("CompositeMessagingProvider", () => {
         composite.disconnectAllClients("restarting");
 
         expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting");
+        expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
+    });
+
+    it("closes WebSocket clients without requesting a reload or affecting IPC", () => {
+        const { ipc, ws, composite } = build();
+
+        composite.closeAllClients();
+
+        expect(ws.closeAllClients).toHaveBeenCalledOnce();
+        expect(ws.disconnectAllClients).not.toHaveBeenCalled();
+        expect(ipc.closeAllClients).not.toHaveBeenCalled();
         expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
     });
 });
