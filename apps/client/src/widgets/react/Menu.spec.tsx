@@ -329,14 +329,10 @@ describe("Menu with declared rows", () => {
             await wait(750);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
 
-            // The delay runs from the first row the pointer moves onto; the row it rests on then
-            // opens its own submenu, at once, as it replaces one in view.
+            // Moving onto a row with its own submenu replaces the one in view at once.
             enter(rowTitled("Copy"));
             await wait(400);
             enter(rowTitled("Export"));
-            await wait(349);
-            expect(layers(menu)).toEqual([ [ "Reload" ] ]);
-            await wait(1);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
             expect(layer()?.classList).toContain("tn-menu-immediate");
 
