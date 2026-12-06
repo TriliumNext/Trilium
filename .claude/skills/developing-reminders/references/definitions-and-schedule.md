@@ -239,8 +239,11 @@ all-day time, the answer, `effectiveSince` and now:
   day, minus the lead time, on the wall clock. The scheduler can ring at another minute on the
   night of a clock change; the search answers the calculation that the User Guide describes.
   All occurrences have the same length and the same distance to their advance time, so two
-  lookups of `getOccurrenceAtOrBefore()` decide, whatever the length of the range. The end of a
-  rule is read only for an occurrence that fits and that `isSurelyWithinCount()` cannot place.
+  windows of starts decide, whatever the length of the range. `matchesRange()` asks
+  `findOccurrenceInRange()`, which also serves the query of scripts: the earliest start in each
+  window at or after a cutoff (`getOccurrenceAfter()`), the earlier of the two, then checked
+  against the end of its series: `rule.until` directly, the end of a counted rule only where
+  `isSurelyWithinCount()` cannot place the candidate.
 - **What counts**: answers and `effectiveSince` do not, nor the category switch or an unset
   zone. An archived note, a template and a note hidden on every path have no reminders, also
   when the search includes them. Two labels with the same key are one reminder, the first.

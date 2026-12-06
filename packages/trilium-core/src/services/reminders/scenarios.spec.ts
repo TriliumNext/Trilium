@@ -26,6 +26,7 @@ import {
     snoozeCard,
     toCardRef
 } from "./answers.js";
+import { createReminder, removeReminder } from "./api.js";
 import reminderHooks, { NO_REMINDER_RULES, type ReminderHooks } from "./hooks.js";
 import { MARK_LABEL, parseReminderMark } from "./marks.js";
 import { buildLiveCard, REMINDER_PRODUCER } from "./payload.js";
@@ -1573,6 +1574,89 @@ describe("the answer of a program", () => {
             expect(cardsOf(instance, noteId).at(-1), instance.name)
                 .toMatchObject({ form: "return", raisedAt: formatUtcDateTime(untilMs) });
         }
+    });
+});
+
+describe("the methods of scripts", () => {
+    it("raise a created reminder as a label saved by hand, and withdraw a removed one", () => {
+        instances.startServices(server);
+        endFirstSyncWait([ server ]);
+        const byHand = createNote(server, "By hand", "2026-12-14 09:00");
+        const [ created, snoozed ] = [ "By a script", "Snoozed" ].map((title) =>
+            instances.run(server, () => {
+                const note = createChild("root", title);
+                createReminder(note.noteId, { startDate: "2026-12-14", startTime: "09:00" });
+                return note.noteId;
+            }));
+        moveTo(DUE, [ server ]);
+        for (const noteId of [ byHand, created, snoozed ]) {
+            expect(cardsOf(server, noteId).map(({ raisedAt, form }) => [ raisedAt, form ]))
+                .toEqual([ [ formatUtcDateTime(DUE), "due" ] ]);
+        }
+        answerOn(server, (context) =>
+            snoozeCard(refOf(cardsOf(server, snoozed)[0]), { duration: "1h" }, context));
+        expect(statesOf(server, snoozed)).toHaveLength(1);
+
+        // Nothing else defines the key: the card that waits is withdrawn, and the state goes.
+        for (const noteId of [ created, snoozed ]) {
+            const definition = `reminder:${noteId}@2026-12-14 09:00`;
+            expect(instances.run(server, () => removeReminder(definition))).toBe(true);
+        }
+        moveTo(DUE + MINUTE, [ server ]);
+        settle([ server ]);
+        expect(cardsOf(server, created).at(-1)?.form).toBe("withdrawn");
+        expect(statesOf(server, snoozed)).toEqual([]);
+    });
+
+    it("withdraw the card of a longhand that a shorthand past the limit repeats", () => {
+        instances.startServices(server);
+        endFirstSyncWait([ server ]);
+        const entry = instances.run(server, () => {
+            const note = becca.getNoteOrThrow(createEntry("root", ""));
+            for (let day = 1; day <= 50; day++) {
+                note.addLabel("reminder", `2027-01-${String(day % 28 + 1).padStart(2, "0")}`
+                    + ` ${String(day % 24).padStart(2, "0")}:00`);
+            }
+            note.addLabel("reminder", "2026-12-14 09:00 | Past the limit");
+            return note.noteId;
+        });
+        moveTo(DUE, [ server ]);
+        expect(cardsOf(server, entry).map(({ form }) => form)).toEqual([ "due" ]);
+
+        expect(instances.run(server, () => removeReminder(`reminder:${entry}`))).toBe(true);
+        moveTo(DUE + MINUTE, [ server ]);
+        settle([ server ]);
+        expect(cardsOf(server, entry).at(-1)?.form).toBe("withdrawn");
+    });
+
+    it("keep the card and its snooze where another label of the note defines the key", () => {
+        instances.startServices(server);
+        endFirstSyncWait([ server ]);
+        const [ waiting, snoozed ] = [ "Waiting", "Snoozed" ].map((title) =>
+            instances.run(server, () => {
+                const note = createChild("root", title);
+                note.addLabel("reminder", "2026-12-14 09:00 | First");
+                note.addLabel("reminder", "2026-12-14 09:00 | Second");
+                return note.noteId;
+            }));
+        moveTo(DUE, [ server ]);
+        answerOn(server, (context) =>
+            snoozeCard(refOf(cardsOf(server, snoozed)[0]), { duration: "1h" }, context));
+        const untilMs = untilOf(server, snoozed);
+
+        for (const noteId of [ waiting, snoozed ]) {
+            expect(instances.run(server, () =>
+                removeReminder(`reminder:${noteId}@2026-12-14 09:00 | First`))).toBe(true);
+        }
+        moveTo(DUE + MINUTE, [ server ]);
+        settle([ server ]);
+        expect(cardsOf(server, waiting).map(({ form }) => form)).toEqual([ "due" ]);
+        expect(statesOf(server, snoozed)).toHaveLength(1);
+
+        moveTo(untilMs, [ server ]);
+        const returned = cardsOf(server, snoozed).at(-1);
+        expect(returned).toMatchObject({ form: "return", raisedAt: formatUtcDateTime(untilMs) });
+        expect(rowOf(server, returned)?.description).toBe("Second");
     });
 });
 

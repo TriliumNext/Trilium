@@ -187,7 +187,9 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
 | `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `ReminderAnnouncements` |
-| `packages/trilium-core/src/routes/api/reminders.ts` | The five routes and their codes |
+| `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError` |
+| `packages/trilium-core/src/routes/api/reminders.ts` | The routes of the answers and of the methods, and their codes |
+| `apps/server/src/etapi/reminders.ts` | `GET /etapi/reminders`, over `findReminders()` |
 | `packages/trilium-core/src/becca/entities/battribute.ts` | `REMINDER_WRITE`, the backstop, records and marks from `save()` and `markAsDeleted()` |
 | `packages/trilium-core/src/services/sync_update.ts`, `sync.ts`, `routes/api/sync.ts` | The merges, the records of synced removals, `applyPullBatch()`, `applyPushBatch()`, the held list, the completion |
 | `packages/trilium-core/src/services/notifications/service.ts`, `channels/forwarder.ts` | `ProducerGate`, `releaseHeld()`, `whenOverBudget`; the `hold` outcome and the shares |

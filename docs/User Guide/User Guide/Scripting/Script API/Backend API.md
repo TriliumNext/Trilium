@@ -96,6 +96,22 @@ The `api` global available inside **backend** script notes (`application/javascr
             <td><pre><code class="language-application-typescript">searchForNote(query: string, searchParams?: SearchParams): BNote | null</code></pre><p>This is a powerful search method - you can search by attributes and their values, e.g.: "#dateModified =* MONTH AND #log". See <code>https://triliumnext.github.io/Docs/Wiki/search.html</code> for full documentation for all options</p></td>
         </tr>
         <tr>
+            <td><code>createReminder</code></td>
+            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Reminder</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, and returns it. A reminder with the same date, time, repetition and advance notice replaces the one that the note has.</p><p>A custom request handler that creates reminders lets whoever can reach its URL put notifications on every device.</p></td>
+        </tr>
+        <tr>
+            <td><code>searchForReminders</code></td>
+            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Reminder[]</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.reminder</code> takes in the search.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getReminders</code></td>
+            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Reminder[]</code></pre><p>Returns the reminders of a note, or an empty array if it has none. Of two labels with the same date, time, repetition and advance notice, only the first gives a reminder.</p></td>
+        </tr>
+        <tr>
+            <td><code>removeReminder</code></td>
+            <td><pre><code class="language-application-typescript">removeReminder(target: string | Reminder): boolean</code></pre><p>Removes a reminder, given as <code>api.searchForReminders()</code> or <code>api.getReminders()</code> returned it, or by its definition. The reminder of a calendar entry is removed without changing the dates of the entry; an entry that takes its reminder from its calendar gets <code>#reminder=off</code>. A removal can bring another label of the note into effect, so to clear a note, read its reminders again after each removal.</p><p><strong>Returns</strong> <code>boolean</code>: whether a reminder was removed.</p></td>
+        </tr>
+        <tr>
             <td><code>getNotesWithLabel</code></td>
             <td><pre><code class="language-application-typescript">getNotesWithLabel(name: string, value?: string): BNote[]</code></pre><p>Retrieves notes with given label name &amp; value</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code><br>attribute name</td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>attribute value</td></tr></tbody></table></figure></td>
         </tr>
@@ -1453,6 +1469,59 @@ Options of `api.searchForNotes()` and `api.searchForNote()`.
 | `debug`  <br>_optional_ | `boolean`  <br>Whether to write how the query was parsed to the backend log. |
 | `fuzzyAttributeSearch`  <br>_optional_ | `boolean`  <br>Whether attribute conditions match loosely: `#status=done` also matches values that contain `done`, and `#stat` matches attributes whose name starts with `stat`. Defaults to `false`. |
 
+### <a id="type-ReminderInput"></a>`ReminderInput`
+
+The fields of a reminder, as `api.createReminder()` takes them.
+
+| Property | Description |
+| --- | --- |
+| `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
+| `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
+| `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
+| `endTime`  <br>_optional_ | `string`  <br>The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the start, or on the next day when it comes before `startTime`. |
+| `recurrence`  <br>_optional_ | `string`  <br>The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the calendar can write. |
+| `description`  <br>_optional_ | `string`  <br>The text of the notification. It is stored in a label, which is not encrypted, also on a protected note. |
+| `notifyInAdvanceMinutes`  <br>_optional_ | `number`  <br>How many minutes before the start the notification comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+
+### <a id="type-Reminder"></a>`Reminder`
+
+A reminder of a note. A field that the reminder does not set is absent, and `endDate` and `endTime` are present only where the label writes them.
+
+| Property | Description |
+| --- | --- |
+| `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
+| `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
+| `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
+| `endTime`  <br>_optional_ | `string`  <br>The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the start, or on the next day when it comes before `startTime`. |
+| `recurrence`  <br>_optional_ | `string`  <br>The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the calendar can write. |
+| `description`  <br>_optional_ | `string`  <br>The text of the notification. It is stored in a label, which is not encrypted, also on a protected note. |
+| `notifyInAdvanceMinutes`  <br>_optional_ | `number`  <br>How many minutes before the start the notification comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `noteId` | `string`  <br>The ID of the note that reminds. |
+| `definition` | `string`  <br>The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. It changes when the label changes, so do not store it. |
+| `occurrence`  <br>_optional_ | [`ReminderOccurrence`](#type-ReminderOccurrence)  <br>The occurrence that `api.searchForReminders()` found. Absent in every other result. |
+
+### <a id="type-ReminderSearchParams"></a>`ReminderSearchParams`
+
+Options of `api.searchForReminders()`.
+
+| Property | Description |
+| --- | --- |
+| `includeDismissed`  <br>_optional_ | `boolean`  <br>Whether to return dismissed occurrences. Defaults to `false`. |
+| `includeAdvanceNotification`  <br>_optional_ | `boolean`  <br>Whether to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with `notifyInAdvanceMinutes`. Defaults to `false`. |
+| `ancestorNoteId`  <br>_optional_ | `string`  <br>The ID of a note to search under. |
+| `ancestorDepth`  <br>_optional_ | `string`  <br>How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. |
+| `ignoreHoistedNote`  <br>_optional_ | `boolean`  <br>Whether to search the whole tree while a note is hoisted. Defaults to `true`. |
+| `orderBy`  <br>_optional_ | `string`  <br>A property of the note to order by, such as `title` or `dateCreated`. Without it, the results are ordered by the date and time of their occurrence. |
+| `orderDirection`  <br>_optional_ | `string`  <br>`asc` or `desc`. Defaults to `asc`. |
+| `limit`  <br>_optional_ | `number \| null`  <br>The largest number of reminders to return. |
+| `startsAfter`  <br>_optional_ | `string`  <br>Only an occurrence that starts after this time counts, such as `NOW` for the next start of each reminder. It takes a date, a time or a relative date as the range does, and a date counts until its end. |
+
 ### <a id="type-NoteAndBranch"></a>`NoteAndBranch`
 
 Result of the backend note-creation helpers.
@@ -1556,6 +1625,18 @@ Result of a clone operation ([`BNote.cloneTo`](#type-BNote)); mirrors `CloneResp
 | `message`  <br>_optional_ | `string`  <br>Why the clone failed, such as the note already being in that parent. Present only when `success` is `false`. |
 | `branchId`  <br>_optional_ | `string`  <br>The ID of the new branch that places the note under the new parent. Present only when `success` is `true`. |
 | `notePath`  <br>_optional_ | `string`  <br>The path of the clone, as note IDs from `root` joined by `/`, ending in the note's ID. Present only when `success` is `true`. |
+
+### <a id="type-ReminderOccurrence"></a>`ReminderOccurrence`
+
+What `api.searchForReminders()` found of a reminder.
+
+| Property | Description |
+| --- | --- |
+| `date` | `string`  <br>The start date of the occurrence, as `YYYY-MM-DD`. A year outside 0000 to 9999 has a sign and six digits, such as `+010000-01-01`. |
+| `time`  <br>_optional_ | `string`  <br>The start time of the occurrence, as `HH:mm`. Absent for a reminder without a time. |
+| `notifyDate` | `string`  <br>The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. |
+| `notifyTime` | `string`  <br>The time at which the notification is calculated to come, as `HH:mm`. |
+| `isDismissed` | `boolean`  <br>Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. |
 
 ### <a id="type-NotificationInput"></a>`NotificationInput`
 

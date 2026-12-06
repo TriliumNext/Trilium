@@ -17,8 +17,10 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+    findOccurrenceInRange,
     getReminderSchedule,
     matchesRange,
+    type OccurrenceQuery,
     type ReminderSchedule,
     type ScheduleAnswer,
     type ScheduleDefinition
@@ -364,8 +366,9 @@ describe("matchesRange", () => {
             [ definition("2027-01-31", { rule: monthly }), "2900-02", false, 0 ],
             [ definition("2027-01-31", { rule: monthly, lead: "1d" }), "2900-02", false, 0 ],
             [ definition("2027-01-15T09:00", { rule: monthly }), "2900", false, 1 ],
+            // `UNTIL` is compared with the occurrence itself.
             [ definition("2027-01-15T09:00", { rule: "RRULE:FREQ=DAILY;UNTIL=20270201" }),
-                "2027-01-20", true, 1 ],
+                "2027-01-20", true, 0 ],
             [ definition("2027-01-31", { rule: "RRULE:FREQ=MONTHLY;COUNT=10" }), "2028-05-31",
                 true, 1 ],
             [ definition("2027-01-31", { rule: "RRULE:FREQ=MONTHLY;COUNT=10" }), "2028-07-31",
@@ -385,7 +388,79 @@ describe("matchesRange", () => {
             expect(matchesRange(counted, ALL_DAY_TIME, range), query).toBe(expected);
             expect(matchesRange(reminder, ALL_DAY_TIME, range), query).toBe(expected);
             expect(reads, query).toBe(expectedReads);
+
+            // The query reads no more ends, with and without the advance time and a cutoff.
+            for (const occurrenceQuery of [ { byAdvanceTime: false, cutoff: null },
+                { byAdvanceTime: true, cutoff: range.from } ]) {
+                reads = 0;
+                findOccurrenceInRange(counted, ALL_DAY_TIME, range, occurrenceQuery);
+                expect(reads, `${query} ${JSON.stringify(occurrenceQuery)}`)
+                    .toBeLessThanOrEqual(expectedReads);
+            }
         }
+    });
+
+    it("reads no end near the first occurrences of distinct counted rules", () => {
+        let reads = 0;
+        const start = local("2027-01-04T09:00");
+        for (let index = 0; index < 1000; index++) {
+            const rule = parseSimpleRule(`RRULE:FREQ=DAILY;INTERVAL=${index + 1};COUNT=10000`);
+            const reminder: ScheduleDefinition = {
+                start, isAllDay: false, end: null, rule,
+                get lastOccurrence() {
+                    reads++;
+                    return Infinity;
+                },
+                leadTime: { days: 0, minutes: 0 }
+            };
+            expect(matchesRange(reminder, ALL_DAY_TIME, rangeOf("2027-01"))).toBe(true);
+            expect(findOccurrenceInRange(reminder, ALL_DAY_TIME, rangeOf("2027-01"),
+                { byAdvanceTime: true, cutoff: start + 1 }) !== null).toBe(index < 27);
+        }
+        expect(reads).toBe(0);
+    });
+});
+
+describe("findOccurrenceInRange", () => {
+    const find = (reminder: ScheduleDefinition, query: string, options: OccurrenceQuery) => {
+        const occurrence = findOccurrenceInRange(reminder, ALL_DAY_TIME, rangeOf(query), options);
+        return occurrence === null ? null : formatOccurrence(occurrence);
+    };
+    const bySpan = { byAdvanceTime: false, cutoff: null };
+    const byBoth = { byAdvanceTime: true, cutoff: null };
+
+    it("gives the earliest occurrence by span, one that is still going on included", () => {
+        const morning = definition("2027-03-16T09:00",
+            { end: "2027-03-16T11:00", rule: "RRULE:FREQ=DAILY" });
+        expect(find(morning, "2027-03-16T10:00 -> 2027-03-31", bySpan)).toBe("2027-03-16T09:00");
+        expect(find(morning, "2027-03-16T11:00 -> 2027-03-31", bySpan)).toBe("2027-03-17T09:00");
+        expect(find(morning, "2027-03-16T10:00 -> 2027-03-31",
+            { byAdvanceTime: false, cutoff: local("2027-03-16T10:01") })).toBe("2027-03-17T09:00");
+        expect(find(morning, "2027-03-15", bySpan)).toBeNull();
+        expect(find(definition("2027-03-16"), "2027-03-16",
+            { byAdvanceTime: true, cutoff: local("2027-03-16T00:01") })).toBeNull();
+    });
+
+    it("gives the earlier of the starts by span and by advance time", () => {
+        const daily = definition("2027-03-16T09:00", { rule: "RRULE:FREQ=DAILY", lead: "1d" });
+        expect(find(daily, "2027-03-16T09:00", byBoth)).toBe("2027-03-16T09:00");
+        expect(find(daily, "2027-03-16T09:00",
+            { byAdvanceTime: true, cutoff: local("2027-03-16T09:01") })).toBe("2027-03-17T09:00");
+        expect(find(daily, "2027-03-16T09:00",
+            { byAdvanceTime: false, cutoff: local("2027-03-16T09:01") })).toBeNull();
+        expect(find(definition("2027-03-20", { lead: "1d" }), "2027-03-19", byBoth))
+            .toBe("2027-03-20");
+    });
+
+    it("leaves out a candidate past the end of its series", () => {
+        const until = definition("2027-03-16", { rule: "RRULE:FREQ=DAILY;UNTIL=20270318" });
+        expect(find(until, "2027-03-18 -> 2027-03-20", byBoth)).toBe("2027-03-18");
+        expect(find(until, "2027-03-19 -> 2027-03-20", byBoth)).toBeNull();
+        const counted = definition("2027-03-16", { rule: "RRULE:FREQ=DAILY;COUNT=3", lead: "1d" });
+        expect(find(counted, "2027-03-18", byBoth)).toBe("2027-03-18");
+        // The advance time of the 19th, past the count, lies on the 18th as well.
+        expect(find(counted, "2027-03-18",
+            { byAdvanceTime: true, cutoff: local("2027-03-18T00:01") })).toBeNull();
     });
 });
 

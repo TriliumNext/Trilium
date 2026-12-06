@@ -5361,6 +5361,133 @@ Ends the transient notification with the given id, which the token showed.
     </div>
     </div>
 
+## <span class="tn-icon bx bx-alarm"></span> Reminders
+
+The reminders of notes, found by the dates of their occurrences.
+
+### Search reminders
+
+`GET /reminders` · `searchReminders`
+
+Returns the reminders that have an occurrence in a range of dates, each with the note that reminds and the occurrence that was found: the earliest one that is not dismissed, which can be one that is still going on. A program creates and removes a reminder by writing its `#reminder` label through the attribute routes.
+
+**Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
+
+**Query parameters**
+
+| Name | Description |
+| --- | --- |
+| `range`  <br>_required_ | `string`  <br>a date (`2027-03-16`), a date and a time, a time, a month, a year or a relative date (`TODAY+6`), alone or two joined by an arrow (`TODAY -> TODAY+6`); `TODAY` and `NOW` follow the clock of the server |
+| `includeDismissed` | `boolean`  <br>set to 'true' to include the occurrences that were dismissed |
+| `includeAdvanceNotification` | `boolean`  <br>set to 'true' to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with a lead time |
+| `startsAfter` | `string`  <br>only an occurrence that starts after this date or time counts, such as `NOW` for the next start of each reminder; a date counts until its end |
+| `ancestorNoteId` | [`EntityId`](#schema-EntityId)  <br>search only in the subtree of this note. By default the whole tree is searched. |
+| `ancestorDepth` | `string`  <br>how deep under the ancestor the notes can lie, such as `eq1` or `lt4` |
+| `orderBy` | `string`  <br>a property of the note to order the reminders by, such as `title`; without it, the reminders are ordered by their occurrence |
+| `orderDirection` | `string`  <br>order direction, ascending or descending. One of `asc`, `desc`. |
+| `limit` | `integer`  <br>the largest number of reminders to return |
+
+**Responses**
+
+=== "200: the reminders, ordered by occurrence unless orderBy is given"
+
+    *   `application/json; charset=utf-8`: [`ReminderSearchResponse`](#schema-ReminderSearchResponse)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `results`  <br>_required_ | array of [`Reminder`](#schema-Reminder) |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "results": [
+            {
+                "noteId": "evnnmvHTCgIn",
+                "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist",
+                "startDate": "2027-03-16",
+                "startTime": "14:30",
+                "endDate": "string",
+                "endTime": "string",
+                "recurrence": "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
+                "description": "string",
+                "notifyInAdvanceMinutes": 30,
+                "snoozeMinutes": 0,
+                "askForReschedule": true,
+                "trackOngoingProgress": true,
+                "occurrence": {
+                    "date": "2027-03-16",
+                    "time": "14:30",
+                    "notifyDate": "2027-03-16",
+                    "notifyTime": "14:00",
+                    "isDismissed": true
+                }
+            }
+        ]
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: no range (`REMINDER_RANGE_MANDATORY`), a range or a `startsAfter` that cannot be read, or a range that ends before it starts (`REMINDER_RANGE_INVALID`), or another parameter with a wrong value (`SEARCH_PARAM_VALIDATION_ERROR`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "default: unexpected error"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
+
 ## <span class="tn-icon bx bx-key"></span> Tokens
 
 Obtaining and revoking ETAPI tokens with the password.
@@ -6235,6 +6362,44 @@ A stored notification. The text of a notification about a protected note is priv
 | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
 | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
 | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
+
+### <a id="schema-ReminderSearchResponse"></a>`ReminderSearchResponse`
+
+| Property | Description |
+| --- | --- |
+| `results`  <br>_required_ | array of [`Reminder`](#schema-Reminder) |
+
+### <a id="schema-Reminder"></a>`Reminder`
+
+a reminder of a note; a field that the reminder does not set is left out
+
+| Property | Description |
+| --- | --- |
+| `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+| `definition`  <br>_required_ | `string`  <br>the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value |
+| `startDate`  <br>_required_ | `string`  <br>the date of the reminder, as its label writes it; for a repeating reminder, its first date |
+| `startTime` | `string`  <br>the time of the reminder; without it, the reminder comes at the time of the All-day reminders setting |
+| `endDate` | `string`  <br>the last day of the event, where the label writes one |
+| `endTime` | `string`  <br>the time at which the event ends, where the label writes one |
+| `recurrence` | `string`  <br>the rule that repeats the reminder |
+| `description` | `string`  <br>the text of the notification |
+| `notifyInAdvanceMinutes` | `integer`  <br>how many minutes before the start the notification comes; each 1,440 minutes count as one calendar day |
+| `snoozeMinutes` | `integer`  <br>how many minutes the Snooze button suggests |
+| `askForReschedule` | `boolean`  <br>whether Dismiss asks for a new date |
+| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, which has no effect yet |
+| `occurrence` | [`ReminderOccurrence`](#schema-ReminderOccurrence)  <br>the occurrence of a reminder that the search found, on the wall clock of the reminder zone |
+
+### <a id="schema-ReminderOccurrence"></a>`ReminderOccurrence`
+
+the occurrence of a reminder that the search found, on the wall clock of the reminder zone
+
+| Property | Description |
+| --- | --- |
+| `date`  <br>_required_ | `string`  <br>the start date of the occurrence; a year outside 0000 to 9999 has a sign and six digits |
+| `time` | `string`  <br>the start time of the occurrence, left out for a reminder without a time |
+| `notifyDate`  <br>_required_ | `string`  <br>the date on which the notification is calculated to come |
+| `notifyTime`  <br>_required_ | `string`  <br>the time at which the notification is calculated to come |
+| `isDismissed`  <br>_required_ | `boolean`  <br>whether the last answer of the reminder covers the occurrence |
 
 ### <a id="schema-SnoozeReminder"></a>`SnoozeReminder`
 

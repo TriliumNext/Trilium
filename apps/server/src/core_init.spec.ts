@@ -9,9 +9,7 @@ const mocks = vi.hoisted(() => ({
     loadFromFile: vi.fn(),
     loadFromBuffer: vi.fn(),
     sendTransactionEntityChangesToAllClients: vi.fn(),
-    getAndClearEntityChangeIds: vi.fn(),
-    loadBecca: vi.fn(),
-    recalculateMaxEntityChangeId: vi.fn(),
+    recoverFromRollback: vi.fn(),
     setupMarker: { kind: "restore" },
     setupPlatform: { name: "server" },
     keyring: { store: "sealed table" },
@@ -22,9 +20,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => ({
     ...await importOriginal<typeof import("@triliumnext/core")>(),
     initializeCore: mocks.initializeCore,
     ws: { sendTransactionEntityChangesToAllClients: mocks.sendTransactionEntityChangesToAllClients },
-    cls: { getAndClearEntityChangeIds: mocks.getAndClearEntityChangeIds },
-    becca_loader: { load: mocks.loadBecca },
-    entity_changes: { recalculateMaxEntityChangeId: mocks.recalculateMaxEntityChangeId }
+    becca_loader: { recoverFromRollback: mocks.recoverFromRollback }
 }));
 vi.mock("./sql_provider.js", () => ({
     default: class {
@@ -150,23 +146,16 @@ describe("initializeServerCore", () => {
         expect(args.dbConfig.isReadOnly).toBe(true);
     });
 
-    it("pushes committed changes to clients and reloads becca after a rollback that dirtied it", async () => {
+    it("pushes committed changes to clients and recovers from a rollback in core", async () => {
         const args = await initialize();
-        const logInfo = vi.spyOn(args.log, "info").mockImplementation(() => {});
 
         args.dbConfig.onTransactionCommit();
         await vi.waitFor(() => expect(mocks.sendTransactionEntityChangesToAllClients).toHaveBeenCalledOnce());
 
-        mocks.getAndClearEntityChangeIds.mockReturnValueOnce([]);
+        // The recovery runs once the import resolves, and keeps the surviving entity changes.
         args.dbConfig.onTransactionRollback();
-        await vi.waitFor(() => expect(mocks.recalculateMaxEntityChangeId).toHaveBeenCalledOnce());
-        expect(mocks.loadBecca).not.toHaveBeenCalled();
-        expect(logInfo).not.toHaveBeenCalled();
-
-        mocks.getAndClearEntityChangeIds.mockReturnValueOnce([ 12, 13 ]);
-        args.dbConfig.onTransactionRollback();
-        await vi.waitFor(() => expect(mocks.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(2));
-        expect(mocks.loadBecca).toHaveBeenCalledOnce();
-        expect(logInfo).toHaveBeenCalledWith("Transaction rollback dirtied the becca, forcing reload.");
+        expect(mocks.recoverFromRollback).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(mocks.recoverFromRollback).toHaveBeenCalledOnce());
+        expect(mocks.recoverFromRollback).toHaveBeenCalledWith();
     });
 });

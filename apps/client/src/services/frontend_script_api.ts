@@ -5,6 +5,10 @@ import type {
 import {
     BUILT_IN_NOTIFICATION_PREFIX, getScriptSourceNoteId
 } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    REMINDER_API_ERROR_CODES, type ReminderApiErrorCode, type ReminderFields, type ReminderInfo,
+    type ReminderRemoveResponse, type ReminderSearchParams
+} from "@triliumnext/commons/src/lib/reminders/api.js";
 import type {
     FrontendApi as PublicFrontendApi, ScriptFNote as PublicScriptFNote,
     ScriptFrontendNotificationApi, ScriptLinkOptions, ScriptTransientNotificationOptions
@@ -127,6 +131,14 @@ export interface Api {
     searchForNotes(searchString: string): Promise<FNote[]>;
 
     searchForNote(searchString: string): Promise<FNote | null>;
+
+    createReminder(noteId: string, reminder: ReminderFields): Promise<ReminderInfo>;
+
+    searchForReminders(range: string, params?: ReminderSearchParams): Promise<ReminderInfo[]>;
+
+    getReminders(noteId: string): Promise<ReminderInfo[]>;
+
+    removeReminder(target: ReminderInfo | string): Promise<boolean>;
 
     getNote(noteId: string): Promise<FNote | null>;
 
@@ -385,6 +397,24 @@ function FrontendScriptApi(
         return await searchService.searchForNotes(searchString);
     };
 
+    this.createReminder = async (noteId, reminder) => {
+        const created = await sendReminderRequest(() =>
+            server.postWithSilentErrors<ReminderInfo>("reminders/create", { noteId, reminder }));
+        await ws.waitForMaxKnownEntityChangeId();
+        return created;
+    };
+    this.searchForReminders = async (range, params) => await sendReminderRequest(() =>
+        server.postWithSilentErrors<ReminderInfo[]>("reminders/search", { range, params }));
+    this.getReminders = async (noteId) => await sendReminderRequest(() =>
+        server.getWithSilentErrors<ReminderInfo[]>(`reminders/note/${encodeURIComponent(noteId)}`));
+    this.removeReminder = async (target) => {
+        const definition = typeof target === "string" ? target : target?.definition;
+        const { isRemoved } = await sendReminderRequest(() => server
+            .postWithSilentErrors<ReminderRemoveResponse>("reminders/remove", { definition }));
+        await ws.waitForMaxKnownEntityChangeId();
+        return isRemoved;
+    };
+
     this.searchForNote = async (searchString) => {
         const notes = await this.searchForNotes(searchString);
 
@@ -590,6 +620,34 @@ function createScriptNotifications(scriptNoteId: string): FrontendNotificationAp
         },
         getActionHandler: (name) => notificationStore.getActionHandler(name)
     };
+}
+
+/**
+ * Sends a request of a method of reminders. A refusal throws an error whose message is its code,
+ * and any other failure one whose message is `internal`.
+ */
+async function sendReminderRequest<T>(request: () => Promise<T>): Promise<T> {
+    try {
+        return await request();
+    } catch (e) {
+        throw new Error(getReminderErrorCode(e));
+    }
+}
+
+/** The code of a refused request: the body of every refusal of a reminder route is its code. */
+function getReminderErrorCode(error: unknown): ReminderApiErrorCode {
+    let body: unknown = error;
+    if (typeof error === "string") {
+        try {
+            body = JSON.parse(error);
+        } catch {
+            return "internal";
+        }
+    }
+    const code = (body as { code?: unknown } | null)?.code;
+    return (REMINDER_API_ERROR_CODES as readonly unknown[]).includes(code)
+        ? code as ReminderApiErrorCode
+        : "internal";
 }
 
 /** Sets the owned attribute of a type and name, or adds one, and waits until froca holds it. */

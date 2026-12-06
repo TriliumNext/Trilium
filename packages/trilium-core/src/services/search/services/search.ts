@@ -164,7 +164,7 @@ function searchFromRelation(note: BNote, relationName: string) {
     return typeof result[0] === "string" ? result : result.map((item) => item.noteId);
 }
 
-function loadNeededInfoFromDatabase() {
+export function loadNeededInfoFromDatabase() {
     /**
      * This complex structure is needed to calculate total occupied space by a note. Several object instances
      * (note, revisions, attachments) can point to a single blobId, and thus the blob size should count towards the total

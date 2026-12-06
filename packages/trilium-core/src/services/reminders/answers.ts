@@ -61,6 +61,7 @@ import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import { getAnswer, readCardNote, toDemotedTag, writeEntry } from "./commit.js";
 import {
+    isTakenAsTemplate,
     type NoteReminders,
     readAllDayTime,
     readRemindersFrom,
@@ -698,10 +699,10 @@ function asksForReschedule({ definition, list }: FoundReminder) {
  * date can write. Reads no note but this one and the relations that name it.
  */
 function hasSharedDates(noteId: string, list: ReminderRow[]) {
-    const note = becca.getNoteOrThrow(noteId);
-    if (note.getTargetRelations().some(({ name }) => name === "template" || name === "inherit")) {
+    if (isTakenAsTemplate(noteId)) {
         return true;
     }
+    const note = becca.getNoteOrThrow(noteId);
     if (!note.hasChildren()) {
         return false;
     }

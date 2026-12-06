@@ -107,35 +107,68 @@ export function getReminderSchedule(
 export function matchesRange(
     definition: ScheduleDefinition, allDayTime: number, range: { from: number; to: number }
 ): boolean {
-    const { start, end, rule, leadTime } = definition;
-    /** Whether an occurrence of the series lies from `earliest` to `latest`, both included. */
-    const hasOccurrenceIn = (earliest: number, latest: number) => {
-        if (!rule) {
-            return earliest <= start && start <= latest;
-        }
-        const occurrence = getOccurrenceAtOrBefore(rule, start, latest);
-        if (occurrence === null || occurrence < earliest) {
-            return false;
-        }
-        // The end of a counted rule is stepped to, so it is read only where the bound cannot tell.
-        if (rule.until === null && isSurelyWithinCount(rule, start, occurrence)) {
-            return true;
-        }
-        return Math.min(occurrence, definition.lastOccurrence) >= earliest;
-    };
+    const query = { byAdvanceTime: true, cutoff: null };
+    return findOccurrenceInRange(definition, allDayTime, range, query) !== null;
+}
 
-    // All occurrences have the same length, so the latest one that starts by `to` ends last.
+/** The options of a query of the occurrences of a reminder. */
+export interface OccurrenceQuery {
+    /** Whether an occurrence is also found by its advance time. */
+    byAdvanceTime: boolean;
+    /** The earliest start that counts, a local time, or `null` for every start. */
+    cutoff: number | null;
+}
+
+/**
+ * The earliest occurrence of the definition whose span overlaps the range, or, with
+ * `byAdvanceTime`, whose advance time lies in it, among those that start at or after the cutoff.
+ * `null` for none. The spans and the advance times are those of `matchesRange()`.
+ */
+export function findOccurrenceInRange(
+    definition: ScheduleDefinition, allDayTime: number, range: { from: number; to: number },
+    { byAdvanceTime, cutoff }: OccurrenceQuery
+): number | null {
+    const { start, end, leadTime } = definition;
+    // All occurrences have the same length, so the starts whose span overlaps the range are those
+    // from `from - length + 1` to `to`.
     const length = end === null ? 1 : Math.max(1, end - start);
-    if (hasOccurrenceIn(range.from - length + 1, range.to)) {
+    let earliest = findFirstStart(definition, range.from - length + 1, range.to, cutoff);
+
+    if (byAdvanceTime && (leadTime.days > 0 || leadTime.minutes > 0)) {
+        const offset = (definition.isAllDay ? allDayTime : 0)
+            - leadTime.days * MINUTES_PER_DAY - leadTime.minutes;
+        const advanced = findFirstStart(definition, range.from - offset, range.to - offset, cutoff);
+        if (advanced !== null && (earliest === null || advanced < earliest)) {
+            earliest = advanced;
+        }
+    }
+    // A later candidate lies past the end of the series wherever the earlier one does.
+    return earliest !== null && isWithinSeries(definition, earliest) ? earliest : null;
+}
+
+/**
+ * The earliest start of the rule from `first` to `last`, both included, and at or after `cutoff`,
+ * without the end of the series.
+ */
+function findFirstStart(
+    { rule, start }: ScheduleDefinition, first: number, last: number, cutoff: number | null
+) {
+    const from = cutoff === null ? first : Math.max(first, cutoff);
+    const occurrence = rule ? getOccurrenceAfter(rule, start, from - 1) : start;
+    return occurrence >= from && occurrence <= last ? occurrence : null;
+}
+
+/** Whether an occurrence of the rule comes by the end of its series. */
+function isWithinSeries(definition: ScheduleDefinition, occurrence: number) {
+    const { rule, start } = definition;
+    if (!rule) {
         return true;
     }
-    if (leadTime.days === 0 && leadTime.minutes === 0) {
-        return false;
+    if (rule.until !== null) {
+        return occurrence <= rule.until;
     }
-
-    const offset = (definition.isAllDay ? allDayTime : 0)
-        - leadTime.days * MINUTES_PER_DAY - leadTime.minutes;
-    return hasOccurrenceIn(range.from - offset, range.to - offset);
+    // Reading `lastOccurrence` steps through a counted rule, so the bound is tried first.
+    return isSurelyWithinCount(rule, start, occurrence) || occurrence <= definition.lastOccurrence;
 }
 
 /** The occurrences of a definition, with their due times and their ends. */

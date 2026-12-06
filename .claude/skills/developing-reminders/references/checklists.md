@@ -56,6 +56,10 @@ A longhand label, a shorthand item, or both.
       `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
 - [ ] The LLM tool `delete_attribute` names the reminder labels in its description
       (`attribute_tools.ts`): keep it true.
+- [ ] The methods of scripts: the builder `formatReminderShorthand()` (with its read-back in
+      `isSameFields()` of `services/reminders/api.ts`), the object `ReminderInfo` of commons
+      `reminders/api.ts` with its projection `toReminderInfo()`, the declarations of
+      `script_api.ts`, and the `Reminder` schema of `etapi.openapi.yaml`.
 - [ ] Specs: the grammar with its faults, the definition, the guard cases, a scenario when sync or
       an answer is involved.
 

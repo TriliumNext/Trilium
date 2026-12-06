@@ -1497,6 +1497,46 @@ export interface FrontendApi {
      */
     searchForNote(searchString: string): Promise<ScriptFNote | null>;
     /**
+     * Gives a note a reminder, as a `#reminder` label, and returns it once the change has reached
+     * this window. A reminder with the same date, time, repetition and advance notice replaces the
+     * one that the note has.
+     *
+     * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
+     *     `note-not-found`, `note-archived`, or `shared-labels` for a note whose labels another
+     *     note takes through a `template` or `inherit` relation.
+     */
+    createReminder(noteId: string, reminder: ScriptReminderInput): Promise<ScriptReminder>;
+    /**
+     * Returns the reminders that have a date in a range, each with the occurrence that was found:
+     * the earliest one, which can be still going on. For a later start, use `params.startsAfter`.
+     *
+     * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
+     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search. `TODAY` and
+     *     `NOW` follow the clock of the server.
+     * @throws Error `invalid-range` for a range that cannot be read.
+     */
+    searchForReminders(
+        range: string, params?: ScriptReminderSearchParams
+    ): Promise<ScriptReminder[]>;
+    /**
+     * Returns the reminders of a note, or an empty array if it has none. Of two labels with the
+     * same date, time, repetition and advance notice, only the first gives a reminder.
+     */
+    getReminders(noteId: string): Promise<ScriptReminder[]>;
+    /**
+     * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
+     * or by its definition, and resolves once the change has reached this window. The reminder of
+     * a calendar entry is removed without changing the dates of the entry; an entry that takes its
+     * reminder from its calendar gets `#reminder=off`. A removal can bring another label of the
+     * note into effect, so to clear a note, read its reminders again after each removal.
+     *
+     * @returns whether a reminder was removed.
+     * @throws Error `shared-labels` where the removal changes a label that another note takes,
+     *     through a `template` or `inherit` relation or as a child, and `calendar-labels` where a
+     *     `#calendar:` label reads a date of the entry from such a label.
+     */
+    removeReminder(target: ScriptReminder | string): Promise<boolean>;
+    /**
      * Returns note by given noteId. If note is missing from the cache, it's loaded.
      */
     getNote(noteId: string): Promise<ScriptFNote | null>;
@@ -2081,6 +2121,125 @@ export interface ScriptSearchParams {
      * `done`, and `#stat` matches attributes whose name starts with `stat`. Defaults to `false`.
      */
     fuzzyAttributeSearch?: boolean;
+}
+
+/** The fields of a reminder, as `api.createReminder()` takes them. */
+export interface ScriptReminderInput {
+    /** The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. */
+    startDate: string;
+    /**
+     * The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the
+     * _All-day reminders_ setting.
+     */
+    startTime?: string;
+    /** The last day of the event, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /**
+     * The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the
+     * start, or on the next day when it comes before `startTime`.
+     */
+    endTime?: string;
+    /**
+     * The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The
+     * `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the
+     * calendar can write.
+     */
+    recurrence?: string;
+    /**
+     * The text of the notification. It is stored in a label, which is not encrypted, also on a
+     * protected note.
+     */
+    description?: string;
+    /**
+     * How many minutes before the start the notification comes. Each 1,440 minutes count as one
+     * calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366
+     * days.
+     */
+    notifyInAdvanceMinutes?: number;
+    /**
+     * How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button
+     * suggests the _Default snooze_ setting.
+     */
+    snoozeMinutes?: number;
+    /** Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. */
+    askForReschedule?: boolean;
+    /**
+     * Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later
+     * version of Trilium uses it.
+     */
+    trackOngoingProgress?: boolean;
+}
+
+/** What `api.searchForReminders()` found of a reminder. */
+export interface ScriptReminderOccurrence {
+    /**
+     * The start date of the occurrence, as `YYYY-MM-DD`. A year outside 0000 to 9999 has a sign
+     * and six digits, such as `+010000-01-01`.
+     */
+    date: string;
+    /** The start time of the occurrence, as `HH:mm`. Absent for a reminder without a time. */
+    time?: string;
+    /**
+     * The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed
+     * year as `date` has it.
+     */
+    notifyDate: string;
+    /** The time at which the notification is calculated to come, as `HH:mm`. */
+    notifyTime: string;
+    /**
+     * Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier
+     * one, or it comes before a snoozed one.
+     */
+    isDismissed: boolean;
+}
+
+/**
+ * A reminder of a note. A field that the reminder does not set is absent, and `endDate` and
+ * `endTime` are present only where the label writes them.
+ */
+export interface ScriptReminder extends ScriptReminderInput {
+    /** The ID of the note that reminds. */
+    noteId: string;
+    /**
+     * The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar
+     * entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value.
+     * `api.removeReminder()` takes it. It changes when the label changes, so do not store it.
+     */
+    definition: string;
+    /** The occurrence that `api.searchForReminders()` found. Absent in every other result. */
+    occurrence?: ScriptReminderOccurrence;
+}
+
+/** Options of `api.searchForReminders()`. */
+export interface ScriptReminderSearchParams {
+    /** Whether to return dismissed occurrences. Defaults to `false`. */
+    includeDismissed?: boolean;
+    /**
+     * Whether to also find a reminder at the time at which its notification comes, which is
+     * earlier than its date for a reminder with `notifyInAdvanceMinutes`. Defaults to `false`.
+     */
+    includeAdvanceNotification?: boolean;
+    /** The ID of a note to search under. */
+    ancestorNoteId?: string;
+    /** How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. */
+    ancestorDepth?: string;
+    /** Whether to search the whole tree while a note is hoisted. Defaults to `true`. */
+    ignoreHoistedNote?: boolean;
+    /**
+     * A property of the note to order by, such as `title` or `dateCreated`. Without it, the
+     * results are ordered by the date and time of their occurrence.
+     */
+    orderBy?: string;
+    /** `asc` or `desc`. Defaults to `asc`. */
+    orderDirection?: string;
+    /** The largest number of reminders to return. */
+    limit?: number | null;
+    /**
+     * Only an occurrence that starts after this time counts, such as `NOW` for the next start of
+     * each reminder. It takes a date, a time or a relative date as the range does, and a date
+     * counts until its end.
+     */
+    startsAfter?: string;
 }
 
 /** Information about the running Trilium, as `api.getAppInfo()` returns it. */
@@ -3288,6 +3447,45 @@ export interface BackendApi {
      * "#dateModified =* MONTH AND #log". See {@link https://triliumnext.github.io/Docs/Wiki/search.html} for full documentation for all options
      */
     searchForNote(query: string, searchParams?: ScriptSearchParams): ScriptBNote | null;
+    /**
+     * Gives a note a reminder, as a `#reminder` label, and returns it. A reminder with the same
+     * date, time, repetition and advance notice replaces the one that the note has.
+     *
+     * A custom request handler that creates reminders lets whoever can reach its URL put
+     * notifications on every device.
+     *
+     * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
+     *     `note-not-found`, `note-archived`, or `shared-labels` for a note whose labels another
+     *     note takes through a `template` or `inherit` relation.
+     */
+    createReminder(noteId: string, reminder: ScriptReminderInput): ScriptReminder;
+    /**
+     * Returns the reminders that have a date in a range, each with the occurrence that was found:
+     * the earliest one, which can be still going on. For a later start, use `params.startsAfter`.
+     *
+     * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
+     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search.
+     * @throws Error `invalid-range` for a range that cannot be read.
+     */
+    searchForReminders(range: string, params?: ScriptReminderSearchParams): ScriptReminder[];
+    /**
+     * Returns the reminders of a note, or an empty array if it has none. Of two labels with the
+     * same date, time, repetition and advance notice, only the first gives a reminder.
+     */
+    getReminders(noteId: string): ScriptReminder[];
+    /**
+     * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
+     * or by its definition. The reminder of a calendar entry is removed without changing the dates
+     * of the entry; an entry that takes its reminder from its calendar gets `#reminder=off`.
+     * A removal can bring another label of the note into effect, so to clear a note, read its
+     * reminders again after each removal.
+     *
+     * @returns whether a reminder was removed.
+     * @throws Error `shared-labels` where the removal changes a label that another note takes,
+     *     through a `template` or `inherit` relation or as a child, and `calendar-labels` where a
+     *     `#calendar:` label reads a date of the entry from such a label.
+     */
+    removeReminder(target: ScriptReminder | string): boolean;
     /**
      * Retrieves notes with given label name & value
      *

@@ -216,6 +216,83 @@ The same entry appears when you remove a reminder, archive its note, or change t
 
 To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
 
+## Reminders in scripts
+
+[Scripts](../../Scripting.md) can create, find and remove reminders with four methods. Frontend and backend scripts have the same methods. In a frontend script, each method returns a promise, so use `await` before it.
+
+*   `api.createReminder(noteId, fields)` adds a reminder to a note, as a `#reminder` label.
+*   `api.searchForReminders(range, options)` returns the reminders that have a date in a range of dates.
+*   `api.getReminders(noteId)` returns the reminders of a note.
+*   `api.removeReminder(reminder)` removes a reminder that one of the other methods returned.
+
+To add a reminder to the current note from a backend script:
+
+```javascript
+const reminder = api.createReminder(api.currentNote.noteId, {
+    startDate: "2027-03-16",
+    startTime: "14:30",
+    description: "Dentist appointment",
+    notifyInAdvanceMinutes: 30
+});
+
+api.log("Created: " + reminder.definition);
+```
+
+The note gets the label `#reminder="2027-03-16 14:30 notifyInAdvance=30m | Dentist appointment"`. If the note already has a reminder with the same date, time, repetition and advance notice, that reminder is changed instead of adding a second one.
+
+The fields of a reminder are:
+
+| Field | Description |
+| --- | --- |
+| `startDate` | The date, such as `2027-03-16`. It is required. For a repeating reminder, this is its first date. |
+| `startTime` | The time, such as `14:30`. |
+| `endDate`, `endTime` | The end of the event. |
+| `recurrence` | The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. |
+| `description` | The text of the notification. |
+| `notifyInAdvanceMinutes` | How many minutes earlier the notification comes. 1,440 minutes are one day, so `1440` means the same time on the day before. |
+| `snoozeMinutes` | How many minutes the _Snooze_ button suggests. |
+| `askForReschedule` | `true` to ask for a new date after _Dismiss_. |
+| `trackOngoingProgress` | It has no effect yet. A later version of Trilium will use it. |
+
+To list the reminders of the next seven days from a frontend script:
+
+```javascript
+const reminders = await api.searchForReminders("TODAY -> TODAY+6");
+
+for (const reminder of reminders) {
+    const note = await api.getNote(reminder.noteId);
+    api.log(reminder.occurrence.date + " " + note.title);
+}
+```
+
+The range is written the same way as `note.reminder` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. The options are:
+
+*   `includeDismissed: true` also returns a date that was already dismissed.
+*   `includeAdvanceNotification: true` also finds a reminder at the time of its notification, which is earlier than its date when it has `notifyInAdvanceMinutes`.
+*   `startsAfter` returns, for each reminder, the first date that starts after the given time. For example, `startsAfter: "NOW"` returns the next date of each reminder, and skips an event that has already started. `NOW` and `TODAY` follow the clock of the device that runs the script, which is the server when you open Trilium in a browser from a server.
+
+To remove every reminder of the current note from a backend script:
+
+```javascript
+const noteId = api.currentNote.noteId;
+
+let reminders = api.getReminders(noteId);
+while (reminders.length > 0) {
+    const isRemoved = api.removeReminder(reminders[0]);
+    if (!isRemoved) {
+        break;
+    }
+    reminders = api.getReminders(noteId);
+}
+```
+
+A note can have two labels for the same reminder, for example two labels with the same date and time. Only the first one is used, and removing it brings the second one into effect. For this reason, the example reads the reminders again after each removal. Removing the reminder of a calendar event keeps the dates of the event. If the event gets its reminder from its calendar, `#reminder=off` is added to the event.
+
+If a method can't do what it is asked, it throws an error whose message says why, such as `invalid-date`. For every method, option and error, see the <a class="reference-link" href="../../Scripting/Script%20API/Frontend%20API.md">Frontend API</a> and the <a class="reference-link" href="../../Scripting/Script%20API/Backend%20API.md">Backend API</a>.
+
+> [!WARNING]
+> The description of a reminder is stored in a label, like any reminder, so it is not encrypted, even on a protected note. Also, a script that runs as a custom request handler and creates reminders allows anyone who can reach its address to show notifications on all your devices, and to send them to your notification channels.
+
 ## Configuration
 
 To change the settings of reminders, go to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Notifications_ and find the _Reminders_ card. These settings apply to all your devices.
@@ -228,7 +305,7 @@ To turn off all reminders, turn off _Reminders_ in the _Notification categories_
 
 ## Reminders added by imports, scripts and AI
 
-Anything that can add labels to your notes can also add reminders, such as a script, or a program that uses <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. Imports and AI models have limits:
+Anything that can add labels to your notes can also add reminders, such as a script, or a program that uses <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. Scripts can also use the methods described in _Reminders in scripts_ above. Imports and AI models have limits:
 
 *   An import with _Safe import_ on saves the reminder labels of the archive as disabled, with the `disabled:` prefix, such as `#disabled:reminder` (see <a class="reference-link" href="../Active%20content.md">Active content</a>). However, notes imported into a calendar that reminds will remind like its other events.
 *   An AI model also adds a reminder as disabled, and it can't remove a reminder.

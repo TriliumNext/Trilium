@@ -66,7 +66,6 @@ const h = vi.hoisted(() => ({
     isDbInitialized: true as boolean,
     securitySettings: {} as SecuritySettings,
     lastFocusedWindow: null as FakeWindow | null,
-    entityChangeIds: [] as string[],
     locale: null as string | null,
     formattingLocale: null as string | null,
     locales: [] as Array<{ id: string; rtl: boolean }>,
@@ -74,8 +73,7 @@ const h = vi.hoisted(() => ({
     initConfig: undefined as undefined | Record<string, unknown>,
     // Captured mocked fns we assert on.
     sendTransactionEntityChangesToAllClients: vi.fn(),
-    beccaLoad: vi.fn(),
-    recalculateMaxEntityChangeId: vi.fn(),
+    recoverFromRollback: vi.fn(),
     banner: vi.fn(),
     createMainWindow: vi.fn((..._a: unknown[]) => Promise.resolve()),
     createSetupWindow: vi.fn((..._a: unknown[]) => Promise.resolve()),
@@ -164,9 +162,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
         },
         sql_init: { isDbInitialized: () => h.isDbInitialized, dbReady: Promise.resolve() },
         ws: { sendTransactionEntityChangesToAllClients: (...a: unknown[]) => h.sendTransactionEntityChangesToAllClients(...a) },
-        cls: { getAndClearEntityChangeIds: () => h.entityChangeIds },
-        becca_loader: { load: (...a: unknown[]) => h.beccaLoad(...a) },
-        entity_changes: { recalculateMaxEntityChangeId: (...a: unknown[]) => h.recalculateMaxEntityChangeId(...a) }
+        becca_loader: { recoverFromRollback: (...a: unknown[]) => h.recoverFromRollback(...a) }
     };
 });
 
@@ -308,7 +304,6 @@ function resetState() {
     h.securitySettings = {};
     h.lastFocusedWindow = null;
     h.mainWindow = null;
-    h.entityChangeIds = [];
     h.locale = null;
     h.formattingLocale = null;
     h.locales = [];
@@ -316,8 +311,7 @@ function resetState() {
     h.createServerKeyring.mockReset();
     h.createServerKeyring.mockReturnValue(h.keyring);
     h.sendTransactionEntityChangesToAllClients.mockClear();
-    h.beccaLoad.mockClear();
-    h.recalculateMaxEntityChangeId.mockClear();
+    h.recoverFromRollback.mockClear();
     h.banner.mockClear();
     h.createMainWindow.mockClear();
     h.createSetupWindow.mockClear();
@@ -905,17 +899,10 @@ describe("initializeCore dbConfig callbacks + getDemoArchive", () => {
         await dbConfig.onTransactionCommit();
         expect(h.sendTransactionEntityChangesToAllClients).toHaveBeenCalled();
 
-        // No dirtied entity changes → no becca reload.
-        h.entityChangeIds = [];
+        // A rollback runs the recovery of core at once, which keeps the surviving entity changes.
         await dbConfig.onTransactionRollback();
-        expect(h.beccaLoad).not.toHaveBeenCalled();
-        expect(h.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(1);
-
-        // Dirtied entity changes → becca reload.
-        h.entityChangeIds = ["x"];
-        await dbConfig.onTransactionRollback();
-        expect(h.beccaLoad).toHaveBeenCalledTimes(1);
-        expect(h.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(2);
+        expect(h.recoverFromRollback).toHaveBeenCalledOnce();
+        expect(h.recoverFromRollback).toHaveBeenCalledWith();
 
         // getDemoArchive reads the demo zip.
         const archive = await getDemoArchive();

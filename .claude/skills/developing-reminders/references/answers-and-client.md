@@ -36,6 +36,51 @@ known `code` as `internal`. ETAPI maps the outcomes and these codes to `REMINDER
 (`REMINDER_REFUSALS`), listed in the `errors-and-limits.md` of the `working-with-notifications`
 skill.
 
+## The methods of scripts
+
+`services/reminders/api.ts` holds the four primitives that scripts, the internal routes and ETAPI
+share. A reminder stays its labels: the methods store nothing of their own, and no method writes a
+service label. Types and codes in commons `reminders/api.ts`; the public declarations in
+`script_api.ts` (`ScriptReminder` and the rest), which a drift guard of `backend_script_api.ts`
+holds equal to the commons types.
+
+| Primitive | Does |
+| --- | --- |
+| `createReminder(noteId, fields)` | Checks each field by its grammar, builds the value with `formatReminderShorthand()` of commons, reads it back (`too-long`, else `internal`), reads the note (a `SkipReason` as `note-*`), then rewrites the label that defines the reminder with the same key or adds a label after the note's own attributes. Reads the note again over the planned rows: `already-defined` before `reminder-limit` |
+| `findReminders(range, params)` | A `ReminderComparisonExp` with `ReminderQueryOptions` under `applySearchContext()` of `parse.ts`, on one `ReminderQueryState`, so `NOW` names one minute and a note is read once. The comparison keeps the occurrence of each reminder (`getFound()`), from `findOccurrenceInRange()` of `schedule.ts`, which `matchesRange()` asks too |
+| `listReminders(noteId)` | `readNoteReminders()`, projected |
+| `removeReminder(definition)` | A shorthand definition deletes the owned labels of its exact value; a longhand one deletes the owned, not inheritable labels of the longhand and adds `#reminder=off` where an empty `#reminder` still reaches the note |
+| `toReminderInfo(definition, occurrence?)` | The one projection, from `dates` and `shorthandValue` of `ReminderDefinition` |
+
+- **Every check comes before the first write.** `read-only` first (`config.General.readOnly`, also
+  for a call that writes nothing), then the fields, the note, `shared-labels`
+  (`isTakenAsTemplate()`, or an inheritable label on a note with a child) and `calendar-labels`
+  (`keepsEventLabels()` over the walked and the planned rows). Both helpers live in
+  `definitions.ts`, which the script API reaches early, not in `answers.ts`.
+- **The writes of a call go into one `transactional()`**, a savepoint inside a caller's. When they
+  throw, the call emits `WRITE_ROLLED_BACK`, on which `becca_loader.ts` runs
+  `recoverFromRollback({ isReloadForced: true })`, then throws the error on. The event keeps
+  `becca_loader.ts` out of the import chain of the script API: imported from there, it evaluates
+  `entity_constructor.ts` while `bnote.ts` is still loading, and the sync listener loses `BNote`.
+- **`recoverFromRollback()`** keeps the entity changes of the context whose rows survived, loads
+  Becca when the context held one or when forced, and reads the highest entity change ID again. The
+  rollback hooks of the server (`core_init.ts`) and the desktop app (`main.ts`) call it; that of
+  standalone does nothing.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /api/reminders/create` | `{ noteId, reminder }` | The reminder |
+| `POST /api/reminders/search` | `{ range, params }` | An array of reminders |
+| `GET /api/reminders/note/:noteId` | | An array of reminders |
+| `POST /api/reminders/remove` | `{ definition }` | `{ isRemoved }` |
+| `GET /etapi/reminders` | query `range`, the two options, `startsAfter` and the parameters of `GET /etapi/notes` | `{ results }`, `Cache-Control: no-store`; `REMINDER_RANGE_MANDATORY`, `REMINDER_RANGE_INVALID`, `SEARCH_PARAM_VALIDATION_ERROR` |
+
+The internal routes refuse `not-initialized` themselves (409) and answer the codes of
+`ReminderApiErrorCode` as `{ code }`: 404 `note-not-found`, 409 `read-only`, `shared-labels` and
+`calendar-labels`, 400 the rest; `internal` and any other error are logged and become a 500. The
+frontend methods reject with `Error(code)` and wait for `ws.waitForMaxKnownEntityChangeId()` after a
+write. ETAPI asks no notification flag: it reads what every token reads through the note routes.
+
 ## What an answer does
 
 `answers.ts` holds the one way to answer a card, for every caller: the internal routes, ETAPI and

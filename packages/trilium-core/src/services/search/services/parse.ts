@@ -540,11 +540,23 @@ function parse({ fulltextTokens, expressionTokens, searchContext, leadingOperato
         expression = new TrueExp();
     }
 
+    return applySearchContext(searchContext, [
+        getFulltext(fulltextTokens, searchContext, leadingOperator),
+        expression
+    ]);
+}
+
+/**
+ * The expressions of a query with what its search context adds: the filters of archived and
+ * hidden notes and of the ancestor, then the order and the limit.
+ */
+export function applySearchContext(
+    searchContext: SearchContext, expressions: (Expression | null | undefined)[]
+) {
     let exp = AndExp.of([
         searchContext.includeArchivedNotes ? null : new PropertyComparisonExp(searchContext, "isarchived", "=", "false"),
         getAncestorExp(searchContext),
-        getFulltext(fulltextTokens, searchContext, leadingOperator),
-        expression
+        ...expressions
     ]);
 
     if (searchContext.limit && !searchContext.orderBy) {

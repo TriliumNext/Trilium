@@ -130,6 +130,46 @@ curl -X DELETE "$SERVER/etapi/notifications?tag=backup" -H "Authorization: $TOKE
 *   A request for a group must select it with `tag`, `category` or `state`. To clear the whole list, the same as _Clear all_ does, use `?all=true`.
 *   Removing a group doesn't remove the persistent notifications. To remove one of them, use its ID.
 
+## Finding reminders
+
+A program can find the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a> that have a date in a range of dates. For example, to list the reminders of the next seven days, including the dismissed ones:
+
+```sh
+curl -G "$SERVER/etapi/reminders" \
+    -H "Authorization: $TOKEN" \
+    --data-urlencode "range=TODAY -> TODAY+6" \
+    --data-urlencode "includeDismissed=true"
+```
+
+```json
+{
+    "results": [
+        {
+            "noteId": "aBcDeFgHiJkL",
+            "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist",
+            "startDate": "2027-03-16",
+            "startTime": "14:30",
+            "description": "Dentist",
+            "notifyInAdvanceMinutes": 30,
+            "occurrence": {
+                "date": "2027-03-16",
+                "time": "14:30",
+                "notifyDate": "2027-03-16",
+                "notifyTime": "14:00",
+                "isDismissed": false
+            }
+        }
+    ]
+}
+```
+
+*   The range is written the same way as `note.reminder` in the search, such as `2027-03-16`, `2027-03` or `TODAY -> TODAY+6`. `TODAY` and `NOW` follow the clock of the server.
+*   `--data-urlencode` encodes the arrow and the `+` sign. A `+` that is sent as it is arrives as a space.
+*   Each result is a reminder with the same fields as in scripts, and with the date that was found in `occurrence`. For the fields and the options `includeAdvanceNotification` and `startsAfter`, see the _Reminders in scripts_ section of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+*   The parameters `ancestorNoteId`, `ancestorDepth`, `orderBy`, `orderDirection` and `limit` work as in the search for notes. `limit` counts reminders, not notes.
+
+A program creates a reminder by adding a `#reminder` label to a note with `POST /etapi/attributes`, and removes it by deleting that label.
+
 ## Answering reminders
 
 A program can answer the notifications of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>, the same as with the _Snooze_ and _Dismiss_ buttons. For example, a program can show your reminders on a watch, and snooze them from there.

@@ -499,6 +499,22 @@ describe("one state per query", () => {
         expect(state.getClock()).toBe(state.getClock());
     });
 
+    it("keeps, for a query, the occurrence of each reminder of the notes that match", () => {
+        reminderNote("dentist", "2026-12-09 14:30");
+        reminderNote("later", "2026-12-20");
+        const parsed = parseReminderRange("2026-12-09", readProcessClock());
+        if (!("range" in parsed)) {
+            throw new Error("The range does not read.");
+        }
+        const expression = new ReminderComparisonExp(parsed.range, new ReminderQueryState(),
+            { includeDismissed: true, includeAdvanceNotification: false, startsAfter: null });
+        const matched = expression.execute(becca.getAllNoteSet());
+        expect(matched.notes.map(({ noteId }) => noteId)).toEqual([ "dentist" ]);
+        expect(expression.getFound("dentist").map(({ definition, isDismissed }) =>
+            [ definition.noteId, isDismissed ])).toEqual([ [ "dentist", false ] ]);
+        expect(expression.getFound("later")).toEqual([]);
+    });
+
     it("gives a context used for a second query a new state", () => {
         const context = new SearchContext();
         expect(ids(searchService.findResultsWithQuery("note.reminder = TODAY", context)))

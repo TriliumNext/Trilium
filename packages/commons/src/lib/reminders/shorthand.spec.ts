@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { EventDates } from "./event_dates.js";
 import {
+    formatReminderShorthand,
     getReminderMode,
     parseReminderShorthand,
     parseReminderStart,
     replaceShorthandDates,
     SHORTHAND_MAX_LENGTH,
+    type ShorthandFields,
     type ShorthandReminder
 } from "./shorthand.js";
 
@@ -176,6 +178,66 @@ describe("replaceShorthandDates", () => {
     });
 });
 
+describe("formatReminderShorthand", () => {
+    it("writes the parts in one order, with one space between them", () => {
+        expect(format({ dates: dates("2027-03-16") })).toBe("2027-03-16");
+        expect(format({ dates: dates("2027-03-16", "14:30"), description: "Call the dentist" }))
+            .toBe("2027-03-16 14:30 | Call the dentist");
+        expect(format({ dates: dates("2027-03-20"), notifyInAdvance: { days: 1, minutes: 0 },
+            description: "Send the report" }))
+            .toBe("2027-03-20 notifyInAdvance=1d | Send the report");
+        expect(format({ dates: dates("2027-03-16", "10:00", null, "11:30"),
+            notifyInAdvance: { days: 0, minutes: 10 } }))
+            .toBe("2027-03-16 10:00 -> 11:30 notifyInAdvance=10m");
+        expect(format({
+            dates: dates("2027-01-04", "08:45"), recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
+            notifyInAdvance: { days: 0, minutes: 60 }, snooze: { days: 0, minutes: 5 },
+            description: "Stand-up meeting"
+        })).toBe("2027-01-04 08:45 RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR notifyInAdvance=60m"
+            + " snooze=5m | Stand-up meeting");
+        expect(format({ dates: dates("2027-06-30"), notifyInAdvance: { days: 30, minutes: 0 },
+            asksForReschedule: true, description: "Renew the domain name" }))
+            .toBe("2027-06-30 notifyInAdvance=30d askForReschedule | Renew the domain name");
+    });
+
+    it("writes an end date with its time, both flags, and no item for a lead time of zero", () => {
+        expect(format({ dates: dates("2027-03-16", "22:00", "2027-03-17", "02:00"),
+            notifyInAdvance: { days: 0, minutes: 0 }, snooze: { days: 1, minutes: 60 },
+            asksForReschedule: true, tracksOngoingProgress: true }))
+            .toBe("2027-03-16 22:00 -> 2027-03-17 02:00 snooze=1d60m askForReschedule"
+                + " trackOngoingProgress");
+        expect(format({ dates: dates("2027-03-16", null, "2027-03-18") }))
+            .toBe("2027-03-16 -> 2027-03-18");
+    });
+
+    it("writes values that read back as their fields, for generated fields", () => {
+        const random = createRandom(20270316);
+        const pick = <T>(values: T[]) => values[Math.floor(random() * values.length)];
+        for (let index = 0; index < 2_000; index++) {
+            const startTime = pick([ null, "00:00", "09:30", "23:59" ]);
+            const fields: ShorthandFields = {
+                dates: dates(pick([ "2027-03-16", "0000-01-01", "9999-12-31" ]), startTime,
+                    pick([ null, "2027-03-20" ]), startTime ? pick([ null, "08:00" ]) : null),
+                recurrence: pick([ null, "RRULE:FREQ=DAILY", "rrule:freq=weekly;byday=mo,fr" ]),
+                notifyInAdvance: pick([ null, { days: 0, minutes: 30 }, { days: 366, minutes: 0 },
+                    { days: 1, minutes: 1439 } ]),
+                snooze: pick([ null, { days: 0, minutes: 1 }, { days: 2, minutes: 0 } ]),
+                asksForReschedule: pick([ true, false ]),
+                tracksOngoingProgress: pick([ true, false ]),
+                description: pick([ null, "Call", "a | b -> c snooze=1m", "line\nbreak" ])
+            };
+            const value = formatReminderShorthand(fields);
+            const result = parseReminderShorthand(value);
+            if ("fault" in result) {
+                // Only an end before the start is a fault: the fields are not checked together.
+                expect(result.fault, value).toBe("end-before-start");
+                continue;
+            }
+            expect(pickFields(result.reminder), value).toEqual(fields);
+        }
+    });
+});
+
 describe("parseReminderStart", () => {
     it("reads a date, with a time after a space or a T, and pads the hour", () => {
         expect(parseReminderStart(" 2026-12-20 ")).toEqual({
@@ -208,6 +270,22 @@ function read(value: string): ShorthandReminder {
 
 function rewrite(value: string, newDates: EventDates) {
     return replaceShorthandDates(value, read(value), newDates);
+}
+
+/** Writes the fields given, the others at their empty value. */
+function format(fields: Partial<ShorthandFields> & Pick<ShorthandFields, "dates">) {
+    return formatReminderShorthand({
+        recurrence: null, notifyInAdvance: null, snooze: null, asksForReschedule: false,
+        tracksOngoingProgress: false, description: null, ...fields
+    });
+}
+
+/** The fields of a read reminder that the builder writes, a lead time of zero as none. */
+function pickFields(reminder: ShorthandReminder): ShorthandFields {
+    const { dates: readDates, recurrence, notifyInAdvance, snooze, asksForReschedule,
+        tracksOngoingProgress, description } = reminder;
+    return { dates: readDates, recurrence, notifyInAdvance, snooze, asksForReschedule,
+        tracksOngoingProgress, description };
 }
 
 function dates(
