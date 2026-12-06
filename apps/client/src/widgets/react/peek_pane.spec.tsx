@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -322,5 +324,22 @@ describe("usePeekDismiss", () => {
         expect(document.activeElement).toBe(document.querySelector(".peek-button"));
 
         unmount();
+    });
+
+    it("isolates #center-pane only while a peek pane is open (#13037)", () => {
+        document.head.innerHTML = `<style>${readFileSync(join(__dirname, "peek_pane.css"), "utf8")}</style>`;
+        document.body.innerHTML = "<div id=\"center-pane\"></div>";
+        const centerPane = document.querySelector<HTMLElement>("#center-pane");
+        expect(centerPane).toBeTruthy();
+        if (!centerPane) return;
+
+        expect(getComputedStyle(centerPane).isolation).not.toBe("isolate");
+
+        const unmount = renderHook(true, vi.fn(), "#right-pane");
+        expect(getComputedStyle(centerPane).isolation).toBe("isolate");
+
+        unmount();
+        expect(getComputedStyle(centerPane).isolation).not.toBe("isolate");
+        document.head.innerHTML = "";
     });
 });

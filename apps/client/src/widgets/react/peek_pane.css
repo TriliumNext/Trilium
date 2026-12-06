@@ -66,8 +66,9 @@
     display: none;
 }
 
-/* Keeps the z-index of the note content, such as the active split's outline (500), under a peek. */
-#center-pane {
+/* Keeps the z-index of the note content, such as the active split's outline (500), under a peek,
+   without trapping center-pane popups (e.g. Excalidraw's color picker) below docked sidebars. */
+body.peek-pane-open #center-pane {
     isolation: isolate;
 }
 
