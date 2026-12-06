@@ -127,6 +127,11 @@ export function createLabelReader(attributes: readonly WalkAttribute[]): LabelRe
     return (name) => values.get(name) ?? null;
 }
 
+/** Orders the attributes of one note as the walk reads them: by position, then by ID. */
+export function byPositionAndId(a: WalkAttribute, b: WalkAttribute) {
+    return a.position - b.position || compareText(a.attributeId, b.attributeId);
+}
+
 /** A note on no cycle, as Becca walks it. */
 function readAlone<A extends WalkAttribute>(note: WalkNote<A>, pass: WalkPass<A>): A[] | null {
     const facts = getFacts(note, pass);
@@ -472,10 +477,6 @@ function withoutRepeats<A extends WalkAttribute>(attributes: A[]): A[] {
         ids.add(attribute.attributeId);
         return true;
     });
-}
-
-function byPositionAndId(a: WalkAttribute, b: WalkAttribute) {
-    return a.position - b.position || compareText(a.attributeId, b.attributeId);
 }
 
 function byBranchId(a: { branchId: string }, b: { branchId: string }) {

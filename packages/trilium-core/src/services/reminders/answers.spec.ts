@@ -1088,6 +1088,27 @@ describe("the reschedule", () => {
         answer(() => rescheduleReminder(referenceOf(offer), "2026-12-21 9:00", user(NOW)));
         expect(note.getOwnedLabelValue("reminder")).toBe("2026-12-21 09:00 askForReschedule");
     });
+
+    it("moves the label of two of one name that comes first by position", () => {
+        const event = createLabeled([ [ "startDate", "2026-12-01" ], [ "startDate", "2026-12-14" ],
+            [ "startTime", "09:00" ], [ "reminder", "" ], [ "reminder:askForReschedule", "" ] ]);
+        const [ older, newer ] = event.getOwnedLabels("startDate");
+        vi.setSystemTime(WRITTEN);
+        getContext().init(() => {
+            newer.position = older.position - 1;
+            newer.save();
+        });
+        vi.setSystemTime(NOW);
+        expect(event.getOwnedLabels("startDate")).toEqual([ older, newer ]);
+        expect(definitionsOf(event).map(({ start }) => start)).toEqual([ "2026-12-14T09:00" ]);
+
+        const [ card ] = raise(event);
+        const offer = answer(() => dismissCard(refOf(card), {}, user(NOW))).reschedule;
+        answer(() => rescheduleReminder(referenceOf(offer), "2026-12-20 09:00", user(NOW)));
+
+        expect([ older.value, newer.value ]).toEqual([ "2026-12-01", "2026-12-20" ]);
+        expect(definitionsOf(event).map(({ start }) => start)).toEqual([ "2026-12-20T09:00" ]);
+    });
 });
 
 describe("applyPlannedWrites", () => {

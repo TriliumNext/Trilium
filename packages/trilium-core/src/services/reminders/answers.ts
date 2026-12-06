@@ -35,7 +35,10 @@ import {
     planEventDateWrites,
     readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
-import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import {
+    byPositionAndId,
+    createLabelReader
+} from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
     formatLocalDateTime,
     MINUTES_PER_DAY,
@@ -756,7 +759,7 @@ function writeNewStart(planned: PlannedStart) {
     }
     const note = becca.getNoteOrThrow(planned.noteId);
     for (const { name, value } of planned.writes) {
-        const owned = note.getOwnedLabels(name);
+        const owned = note.getOwnedLabels(name).sort(byPositionAndId);
         if (value === null) {
             for (const label of owned) {
                 label.markAsDeleted();
