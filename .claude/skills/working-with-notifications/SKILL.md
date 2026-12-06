@@ -50,6 +50,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | Client UI | `notificationStore` and the hooks of `widgets/react/hooks/notifications.ts` | [producers](references/producers.md) |
 | A program outside Trilium | the ETAPI routes `/etapi/notifications` and `/etapi/transient-notifications`; a reminder's card is answered with `/etapi/notifications/{id}/snooze` and `.../dismiss` | [producers](references/producers.md) |
 | Answering a reminder's card from code | `snoozeCard()`, `dismissCard()` and `readCard()` of `services/reminders/answers.ts` | [action handlers](references/action-handlers.md) |
+| An AI model, in the chat or through `/mcp` | `snooze_reminder`, `dismiss_reminder` and `get_pending_reminders` of `services/llm/tools/reminder_tools.ts`, which answer as a program, as ETAPI does, and count against the same 10 answers a minute | [action handlers](references/action-handlers.md) |
 | Progress of an operation | `createTransientNotification()`, with `{ scope: "window" }` for one window only | [transient notifications](references/transient-notifications.md) |
 | Buttons on a notification | `actions`, `handler` and a registered handler | [action handlers](references/action-handlers.md) |
 | A notification about a protected note | `noteId`, `protectedTitle`, `sensitive` | [sensitive notifications](references/sensitive-notifications.md) |

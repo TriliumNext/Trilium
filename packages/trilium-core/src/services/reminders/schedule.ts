@@ -22,6 +22,7 @@ import { MINUTES_PER_DAY } from "@triliumnext/commons/src/lib/reminders/local_ti
 import {
     getOccurrenceAfter,
     getOccurrenceAtOrBefore,
+    isSurelyWithinCount,
     type SimpleRule
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 
@@ -95,6 +96,79 @@ export function getReminderSchedule(
     const isFinished = current === null && nextWakeMs === null;
 
     return { current, nextWakeMs, isFinished, isOver: isFinished && series.getLastEnd() <= nowMs };
+}
+
+/**
+ * Whether an occurrence of the definition overlaps the range, or has an advance time in it: its
+ * start, at `allDayTime` for a start without a time, minus the lead time, on the wall clock. The
+ * span of an occurrence excludes its end and lasts at least a minute. Both ends of the range are
+ * local times, both included.
+ */
+export function matchesRange(
+    definition: ScheduleDefinition, allDayTime: number, range: { from: number; to: number }
+): boolean {
+    const query = { byAdvanceTime: true, cutoff: null };
+    return findOccurrenceInRange(definition, allDayTime, range, query) !== null;
+}
+
+/** The options of a query of the occurrences of a reminder. */
+export interface OccurrenceQuery {
+    /** Whether an occurrence is also found by its advance time. */
+    byAdvanceTime: boolean;
+    /** The earliest start that counts, a local time, or `null` for every start. */
+    cutoff: number | null;
+}
+
+/**
+ * The earliest occurrence of the definition whose span overlaps the range, or, with
+ * `byAdvanceTime`, whose advance time lies in it, among those that start at or after the cutoff.
+ * `null` for none. The spans and the advance times are those of `matchesRange()`.
+ */
+export function findOccurrenceInRange(
+    definition: ScheduleDefinition, allDayTime: number, range: { from: number; to: number },
+    { byAdvanceTime, cutoff }: OccurrenceQuery
+): number | null {
+    const { start, end, leadTime } = definition;
+    // All occurrences have the same length, so the starts whose span overlaps the range are those
+    // from `from - length + 1` to `to`.
+    const length = end === null ? 1 : Math.max(1, end - start);
+    let earliest = findFirstStart(definition, range.from - length + 1, range.to, cutoff);
+
+    if (byAdvanceTime && (leadTime.days > 0 || leadTime.minutes > 0)) {
+        const offset = (definition.isAllDay ? allDayTime : 0)
+            - leadTime.days * MINUTES_PER_DAY - leadTime.minutes;
+        const advanced = findFirstStart(definition, range.from - offset, range.to - offset, cutoff);
+        if (advanced !== null && (earliest === null || advanced < earliest)) {
+            earliest = advanced;
+        }
+    }
+    // A later candidate lies past the end of the series wherever the earlier one does.
+    return earliest !== null && isWithinSeries(definition, earliest) ? earliest : null;
+}
+
+/**
+ * The earliest start of the rule from `first` to `last`, both included, and at or after `cutoff`,
+ * without the end of the series.
+ */
+function findFirstStart(
+    { rule, start }: ScheduleDefinition, first: number, last: number, cutoff: number | null
+) {
+    const from = cutoff === null ? first : Math.max(first, cutoff);
+    const occurrence = rule ? getOccurrenceAfter(rule, start, from - 1) : start;
+    return occurrence >= from && occurrence <= last ? occurrence : null;
+}
+
+/** Whether an occurrence of the rule comes by the end of its series. */
+function isWithinSeries(definition: ScheduleDefinition, occurrence: number) {
+    const { rule, start } = definition;
+    if (!rule) {
+        return true;
+    }
+    if (rule.until !== null) {
+        return occurrence <= rule.until;
+    }
+    // Reading `lastOccurrence` steps through a counted rule, so the bound is tried first.
+    return isSurelyWithinCount(rule, start, occurrence) || occurrence <= definition.lastOccurrence;
 }
 
 /** The occurrences of a definition, with their due times and their ends. */

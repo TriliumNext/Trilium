@@ -31,15 +31,22 @@ import {
     dismissCard,
     getDefaultSnooze,
     getSnoozeEnd,
+    listPendingSnoozes,
     readCard,
+    readRaiseOutlook,
     ReminderAnswerError,
     type RescheduleReference,
     rescheduleReminder,
     snoozeCard,
     toCardRef
 } from "./answers.js";
+import { createReminderEntry } from "./api.js";
 import { getAnswer } from "./commit.js";
-import { readNoteReminders, type ReminderRow } from "./definitions.js";
+import {
+    readNoteReminders,
+    type ReminderDefinition,
+    type ReminderRow
+} from "./definitions.js";
 import { setReminderService } from "./index.js";
 import { readMarks, writeMark } from "./marks.js";
 import { REMINDER_PRODUCER } from "./payload.js";
@@ -1115,6 +1122,173 @@ describe("applyPlannedWrites", () => {
     });
 });
 
+describe("readRaiseOutlook", () => {
+    it("tells a dismissed date from a reminder ahead, a snoozed one and one due now", () => {
+        // A day ahead of 20 December, dismissed at 10:05 on 19 December in the zone.
+        const fields = { startDate: "2026-12-20", startTime: "10:00",
+            notifyInAdvanceMinutes: 1440, description: "Car service" };
+        const service = createNote("2026-12-20 10:00 notifyInAdvance=1d | Car service");
+        const raisedAtMs = Date.UTC(2026, 11, 19, 8, 0);
+        const [ card ] = raise(service, raisedAtMs);
+        const afterMs = raisedAtMs + 6 * MINUTE;
+        answer(() => dismissCard(refOf(card), {}, user(raisedAtMs + 5 * MINUTE)));
+        vi.setSystemTime(afterMs);
+        expect(outlookOf(definitionsOf(service)[0], afterMs)).toBe("dismissed");
+        const same = answer(() => createReminderEntry(service.noteId, fields));
+        expect(outlookOf(same.definition, afterMs)).toBe("dismissed");
+        const reworded = answer(() => createReminderEntry(service.noteId,
+            { ...fields, description: "Service the car" }));
+        expect(service.getOwnedLabelValue("reminder"))
+            .toBe("2026-12-20 10:00 notifyInAdvance=1d | Service the car");
+        expect(outlookOf(reworded.definition, afterMs)).toBe("dismissed");
+        expect(readState(service.noteId, keyOf(card))?.kind).toBe("dismissed");
+
+        vi.setSystemTime(NOW);
+        const ahead = createNote("2026-12-20 10:00");
+        expect(outlookOf(definitionsOf(ahead)[0], NOW)).toBe("scheduled");
+        const snoozed = createNote("2026-12-14 09:00 | Snoozed");
+        const [ snoozedCard ] = raise(snoozed);
+        answer(() => snoozeCard(refOf(snoozedCard), { duration: "1h" }, user(NOW)));
+        expect(outlookOf(definitionsOf(snoozed)[0], NOW + MINUTE)).toBe("scheduled");
+        // Its lead time passed at 09:00, so the service raises it at once.
+        const early = createNote("2026-12-15 09:00 notifyInAdvance=1d");
+        expect(outlookOf(definitionsOf(early)[0], NOW)).toBe("scheduled");
+    });
+
+    it("says that a card waits, also after a call with the reminder's own value", () => {
+        const note = createNote("2026-12-14 09:00");
+        const [ card ] = raise(note);
+        expect(outlookOf(definitionsOf(note)[0], NOW)).toBe("waiting");
+        const { definition } = answer(() => createReminderEntry(note.noteId,
+            { startDate: "2026-12-14", startTime: "09:00" }, { source: "program", nowMs: NOW }));
+        expect(outlookOf(definition, NOW)).toBe("waiting");
+
+        // A state from another device covers the card, which the service demotes next.
+        answer(() => writeState(note.noteId, { key: keyOf(card), ...stateOf("dismissed", NOW,
+            null) }));
+        expect(parseTag(cardsOf(note)[0]).form).toBe("due");
+        expect(outlookOf(definition, NOW)).toBe("dismissed");
+    });
+
+    it("says that a reminder written after its time is past, also after a program's call", () => {
+        // Written at 06:00, an hour after its time.
+        const note = createNote("2026-12-14 05:00");
+        expect(outlookOf(definitionsOf(note)[0], NOW)).toBe("past");
+        const { definition } = answer(() => createReminderEntry(note.noteId,
+            { startDate: "2026-12-14", startTime: "05:00" }, { source: "program", nowMs: NOW }));
+        expect(outlookOf(definition, NOW)).toBe("past");
+    });
+
+    it("puts a category that is off in place of scheduled, and a missing zone before all", () => {
+        const ahead = createNote("2026-12-20 10:00");
+        const waiting = createNote("2026-12-14 09:00");
+        raise(waiting);
+        const dismissed = createNote("2026-12-14 09:00 | Dismissed");
+        const [ card ] = raise(dismissed);
+        answer(() => dismissCard(refOf(card), {}, user(NOW)));
+        const past = createNote("2026-12-14 05:00");
+        const outlooks = () => [ ahead, waiting, dismissed, past ]
+            .map((note) => outlookOf(definitionsOf(note)[0], NOW));
+        expect(outlooks()).toEqual([ "scheduled", "waiting", "dismissed", "past" ]);
+
+        getContext().init(() => setOptions({ notificationDisabledCategories: "[\"reminder\"]" }));
+        expect(outlooks()).toEqual([ "reminders-off", "waiting", "dismissed", "past" ]);
+        for (const zone of [ "", "Mars/Olympus" ]) {
+            getContext().init(() => setOptions({ reminderTimeZone: zone }));
+            expect(outlooks()).toEqual(Array(4).fill("no-time-zone"));
+        }
+    });
+});
+
+describe("listPendingSnoozes", () => {
+    it("lists a snooze that left no entry, with the reminder's text", () => {
+        const note = createNote("2026-12-14 09:00 | Pay the bill");
+        const [ card ] = raise(note);
+        getContext().init(() => setOptions({ notificationDisabledCategories: "[\"reminder\"]" }));
+        answer(() => snoozeCard(refOf(card), { duration: "1h" }, program(NOW)));
+        expect(cardsOf(note)).toEqual([]);
+        expect(readCard(card.id, { nowMs: NOW })).toBeNull();
+        expect(pendingSnoozesAt(NOW + MINUTE)).toEqual([ { id: card.id, noteId: note.noteId,
+            occurrence: "2026-12-14T09:00", untilMs: NOW + HOUR, description: "Pay the bill" } ]);
+    });
+
+    it("lists a snooze that only a stored entry repeats, as another device demoted the card", () => {
+        const note = createNote("2026-12-14 09:00 | Synced");
+        const [ card ] = raise(note);
+        raiseTagged(note, card, DUE + 1, { form: "snoozed", untilMs: NOW + HOUR, atMs: NOW });
+        expect(countStates(note.noteId)).toBe(0);
+        expect(pendingSnoozesAt(NOW)).toMatchObject([ { id: card.id, untilMs: NOW + HOUR,
+            description: "Synced" } ]);
+    });
+
+    it("gives the reminder's text, not the entry's, and the default one for a protected note",
+        () => {
+            const note = createNote("2026-12-14 09:00 | Pay the bill");
+            const [ card ] = raise(note);
+            answer(() => snoozeCard(refOf(card), { duration: "1h" }, user(NOW)));
+            expect(parseContent(cardsOf(note)[0].content)?.description)
+                .toMatch(/^Snoozed until /u);
+            expect(pendingSnoozesAt(NOW)).toMatchObject([ { description: "Pay the bill" } ]);
+            note.isProtected = true;
+            try {
+                expect(pendingSnoozesAt(NOW)).toMatchObject([ {
+                    description: expect.stringMatching(/^Reminder set to Dec 14, 2026/u) } ]);
+            } finally {
+                note.isProtected = false;
+            }
+        });
+
+    it("ends a snooze of a repeating reminder at its next date, whose card waits instead", () => {
+        // 14 December 2026 is a Monday.
+        const note = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY | Daily");
+        const [ card ] = raise(note);
+        answer(() => snoozeCard(refOf(card), { duration: "2d" }, user(NOW)));
+        expect(pendingSnoozesAt(Date.UTC(2026, 11, 14, 10, 0))).toMatchObject([
+            { occurrence: "2026-12-14T09:00", untilMs: NOW + 2 * DAY } ]);
+
+        const tuesday = DUE + DAY;
+        raise(note, tuesday);
+        expect(readCard(card.id, { nowMs: tuesday }))
+            .toMatchObject({ occurrence: "2026-12-15T09:00", isWaiting: true });
+        expect(pendingSnoozesAt(tuesday)).toEqual([]);
+    });
+
+    it("leaves out a snooze that ended, a Dismiss, a removed reminder, and all without a zone",
+        () => {
+            const snooze = (reminder: string, duration: string) => {
+                const note = createNote(reminder);
+                const [ card ] = raise(note);
+                answer(() => snoozeCard(refOf(card), { duration }, user(NOW)));
+                return note.noteId;
+            };
+            snooze("2026-12-14 09:00 | Ended", "10m");
+            const removed = snooze("2026-12-14 09:00 | Removed", "1h");
+            const kept = snooze("2026-12-14 09:00 -> 10:00 | Kept", "1h");
+            const dismissed = createNote("2026-12-14 09:00 | Dismissed");
+            const [ dismissedCard ] = raise(dismissed);
+            answer(() => dismissCard(refOf(dismissedCard), {}, user(NOW)));
+            getContext().init(() => becca.getNoteOrThrow(removed).getOwnedLabels("reminder")[0]
+                .markAsDeleted());
+            // A second reminder of the note, which nobody answered.
+            getContext().init(() => becca.getNoteOrThrow(kept)
+                .addLabel("reminder", "2026-12-15 09:00 | Later"));
+            // A note in the hidden subtree has no reminders, even with a snooze in its state.
+            const hidden = getContext().init(() => notes.createNewNote({ parentNoteId: "_hidden",
+                title: "Hidden", content: "", type: "text", ignoreForbiddenParents: true }).note);
+            getContext().init(() => {
+                hidden.addLabel("reminder", "2026-12-14 09:00");
+                writeState(hidden.noteId, { key: "hiddenKey001", ...stateOf("snoozed", NOW,
+                    NOW + HOUR) });
+            });
+            fillStore(1);
+
+            expect(pendingSnoozesAt(NOW + 11 * MINUTE)).toMatchObject([ { noteId: kept,
+                description: "Kept" } ]);
+            getContext().init(() => setOptions({ reminderTimeZone: "" }));
+            expect(pendingSnoozesAt(NOW + 11 * MINUTE)).toEqual([]);
+        });
+});
+
 /** A note with a `#reminder` written at `writtenAtMs`. The clock goes back after. */
 function createNote(reminder: string, writtenAtMs = WRITTEN): BNote {
     return createReminderNote(reminder, { writtenAtMs });
@@ -1330,6 +1504,17 @@ function parseTag(card: BNotification) {
         throw new Error("The generation has no tag of a reminder.");
     }
     return tag;
+}
+
+function outlookOf(definition: ReminderDefinition | undefined, nowMs: number) {
+    if (!definition) {
+        throw new Error("The note has no reminder.");
+    }
+    return getContext().init(() => readRaiseOutlook(definition, { nowMs }));
+}
+
+function pendingSnoozesAt(nowMs: number) {
+    return getContext().init(() => listPendingSnoozes({ nowMs }));
 }
 
 function user(nowMs: number): AnswerContext {

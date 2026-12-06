@@ -563,7 +563,13 @@
       "misplaced-expression": "Misplaced or incomplete expression \"{{- token}}\"",
       "fulltext-after-expression": "\"{{- token}}\" is not a valid expression. To search for text, place it before attribute filters (e.g., \"{{- token}} #label\" instead of \"#label {{- token}}\").",
       "unrecognized-expression": "Unrecognized expression \"{{- token}}\"",
-      "regex-not-allowed": "The regular expression operator \"%=\" is not available here."
+      "regex-not-allowed": "The regular expression operator \"%=\" is not available here.",
+      "reminder-operator": "\"note.reminder\" can only be compared with \"=\". Example: note.reminder = TODAY",
+      "reminder-date-missing": "Add a date or a range of dates after \"note.reminder =\". Example: note.reminder = TODAY",
+      "reminder-range": "\"{{- value}}\" is not a date or a range of dates. Example: note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "The range \"{{- value}}\" ends before it starts.",
+      "reminder-not-available": "Reminders cannot be searched here.",
+      "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)"
     }
   },
   "backup-password-dialog": {

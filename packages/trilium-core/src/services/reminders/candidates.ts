@@ -244,60 +244,87 @@ export class CandidateQueue extends WakeQueue {
 }
 
 /**
+ * The notes to which the labels of some notes can pass, along the steps of the walk of the
+ * definitions (design 5.1). One reach serves a whole collection: each note is reached once, and
+ * passes on to its children once.
+ */
+export class LabelReach {
+
+    readonly noteIds = new Set<string>();
+    private readonly reached = new Set<string>();
+    private readonly passing = new Set<string>();
+
+    /**
+     * Adds a note and the notes that take its labels: the owners of `template` and `inherit`
+     * relations to it, and, when `passes`, its children, which take an inheritable label or what an
+     * inheritable relation brings.
+     */
+    add(note: BNote, passes: boolean) {
+        const pending: [ BNote, boolean ][] = [ [ note, passes ] ];
+        for (let item = pending.pop(); item; item = pending.pop()) {
+            const [ current, passesOn ] = item;
+            const isNew = !this.reached.has(current.noteId);
+            const startsPassing = passesOn && !this.passing.has(current.noteId);
+            if (!isNew && !startsPassing) {
+                continue;
+            }
+            this.reached.add(current.noteId);
+            this.noteIds.add(current.noteId);
+            for (const relation of current.getTargetRelations()) {
+                const taker = relation.name === "template" || relation.name === "inherit"
+                    ? relation.note
+                    : null;
+                if (taker) {
+                    pending.push([ taker, passesOn || relation.isInheritable ]);
+                }
+            }
+            if (startsPassing) {
+                this.passing.add(current.noteId);
+                // The walk takes no step to a search parent (`getParentSteps()`).
+                const children = current.type === "search" ? [] : current.children;
+                for (const child of children) {
+                    // The root and the hidden root take nothing from a parent.
+                    if (child.noteId !== "root" && child.noteId !== "_hidden") {
+                        pending.push([ child, true ]);
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+/**
  * Adds the notes whose reminders a change of a row can change: the owner of a label that the
- * service reads and the notes that take it as template, with all their subtrees for an
- * inheritable label or a `template` or `inherit` relation; the subtree of a branch's note; a note
- * itself. `isReadRow` names the rows that count.
+ * service reads and the notes that take it as template, passing on to their children for an
+ * inheritable label, a `template` or `inherit` relation and a branch; a note itself. `isReadRow`
+ * names the rows that count.
  */
 export function collectMarkedNotes(
     entityName: string,
     row: MarkedRow | null,
     isReadRow: (entityName: string, row: MarkedRow) => boolean,
-    into: Set<string>
+    into: LabelReach
 ) {
     const noteId = row?.noteId;
     if (!row || !noteId || !isReadRow(entityName, row)) {
         return;
     }
     const note = becca.notes[noteId];
-    if (!note) {
-        into.add(noteId);
+    if (!note || entityName === "notes") {
+        into.noteIds.add(noteId);
         return;
     }
 
     const isRelation = row.type === "relation";
-    const reachesSubtree = entityName === "branches" || isRelation || !!row.isInheritable;
-    const notes = entityName === "notes" ? [ note ]
-        : reachesSubtree ? note.getSubtreeNotesIncludingTemplated()
-            : getTemplateTakers(note);
-    for (const marked of notes) {
-        into.add(marked.noteId);
-    }
+    into.add(note, entityName === "branches" || isRelation || !!row.isInheritable);
 }
 
 /** The notes that can have reminders: those that a `#reminder` label reaches (design 7.2). */
 export function collectReminderNotes(): Set<string> {
-    const noteIds = new Set<string>();
+    const reach = new LabelReach();
     for (const label of becca.findAttributes("label", "reminder")) {
-        collectMarkedNotes("attributes", label, () => true, noteIds);
+        collectMarkedNotes("attributes", label, () => true, reach);
     }
-    return noteIds;
-}
-
-/** A note and the notes that take it as `template` or `inherit`, at any depth. */
-function getTemplateTakers(note: BNote): BNote[] {
-    const found = new Map<string, BNote>([ [ note.noteId, note ] ]);
-    const pending = [ note ];
-    for (let current = pending.pop(); current; current = pending.pop()) {
-        for (const relation of current.getTargetRelations()) {
-            const taker = relation.name === "template" || relation.name === "inherit"
-                ? relation.note
-                : null;
-            if (taker && !found.has(taker.noteId)) {
-                found.set(taker.noteId, taker);
-                pending.push(taker);
-            }
-        }
-    }
-    return [ ...found.values() ];
+    return reach.noteIds;
 }

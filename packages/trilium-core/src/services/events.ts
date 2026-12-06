@@ -15,6 +15,11 @@ const DB_INITIALIZED = "DB_INITIALIZED";
 const KEYRING_INSTALLATION_CHANGED = "KEYRING_INSTALLATION_CHANGED";
 /** A sync run converged: everything pushed, everything pulled and the content hashes checked. */
 const SYNC_CONVERGED = "SYNC_CONVERGED";
+/**
+ * The writes of a call rolled back, and Becca and the entity changes of the context must be mended
+ * at once. `becca_loader.ts` subscribes to it, so that a writer does not import the loader.
+ */
+const WRITE_ROLLED_BACK = "WRITE_ROLLED_BACK";
 
 type EventType = string | string[];
 type EventListener = (data: any) => void;
@@ -80,5 +85,6 @@ export default {
     NOTE_CONTENT_CHANGE,
     DB_INITIALIZED,
     KEYRING_INSTALLATION_CHANGED,
-    SYNC_CONVERGED
+    SYNC_CONVERGED,
+    WRITE_ROLLED_BACK
 };

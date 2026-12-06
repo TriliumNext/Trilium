@@ -22,9 +22,16 @@ its labels, or why it has none (`skipped`):
 | `archived` | an `#archived` label reaches the note |
 
 The service reads only the notes that can have reminders (`collectReminderNotes()` of
-`candidates.ts`): the owner of each `#reminder` label and the notes that take it through a
-`template` or `inherit` relation, at any depth, with their subtrees for an inheritable label. A
-note with a card, a candidate or a reminder that the last read found is read too.
+`candidates.ts`), and the search by reminder date reads the same list. One `LabelReach` collects
+it along the steps of the walk: from a note to the owners of `template` and `inherit` relations
+to it, and to its children while the label is inheritable or an inheritable relation carries it.
+The hidden root passes its own inheritable labels and relations to its children, as Becca does,
+and takes nothing from the root; a search note passes nothing to its children. Each note is
+expanded at most twice per reach. The list must hold every note to which `readNoteReminders()`
+gives a reminder: a note missing from it never reminds after a restart and is never found by the
+search. It may hold a few more (a note under the hidden root alone), which read as no reminder.
+`markRows()` uses one reach per call, so a batch of changes walks each subtree once. A note with
+a card, a candidate or a reminder that the last read found is read too.
 
 ## The walk and the order of labels
 
@@ -130,8 +137,14 @@ and `COUNT` (1 to 10,000) or `UNTIL` (years 1900 to 9999, a `Z` read as local ti
 else (a rule set, another parameter, a second line) is `null`. Occurrences are local times at the
 start's time of day, as `rrule` gives them: a date that does not exist is skipped, and a start
 that the rule does not match is no occurrence. Each question takes constant time, except
-`getLastOccurrence()` of a rule with `COUNT`, which steps once and which the definition keeps.
-The client spec `recurrence_reference.spec.ts` checks the occurrences against `rrule`.
+`getLastOccurrence()` of a rule with `COUNT`, which steps through every occurrence: up to about
+10 ms for a monthly rule of 10,000. So `schedule.lastOccurrence` of a definition is a getter,
+which steps at its first read and keeps the value, and `lastOccurrences` of `definitions.ts`
+keeps the answers of counted rules by start and rule for every reader: up to 10,000 keys, the
+one read longest ago dropped first. Its value is a pure function of its key, so it never goes
+stale. `isSurelyWithinCount()` tells without stepping that an occurrence lies inside the count,
+from the periods before it; `false` means only the last occurrence can tell. The client spec
+`recurrence_reference.spec.ts` checks the occurrences against `rrule`.
 
 ## The dates of an event
 
@@ -207,6 +220,45 @@ all-day time, the answer, `effectiveSince` and now:
   not raised if one of its rows is saved again before an instance raised it, or, for a reminder
   whose rows reach the note from a parent, if the note moved. `changeEvent()` of the calendar
   saves every date label that has a value at every drag and resize, unchanged ones too.
+
+## The search by reminder date
+
+`note.reminder = <range>` (`search/services/reminder_range.ts`,
+`search/expressions/reminder_comparison.ts`) finds the notes whose reminders, as
+`readNoteReminders()` gives them, have an occurrence in the range:
+
+- **The range** is two local times, both included, from `parseReminderRange()`: a date, a date
+  and time, a time, a month, a year or `NOW`/`TODAY`/`MONTH`/`YEAR` with an offset, alone or two
+  joined by `->` or `→`. "Today" and "now" are those of the process clock (`readProcessClock()`),
+  as `resolveConstantOperand()` reads them for the other comparisons, not the reminder zone.
+  `NOW ± n` adds its seconds to the instant; the others count on the calendar. An end with a
+  time alone is on the date of the start, or on the day after when it comes before the start.
+- **A match** (`matchesRange()` of `schedule.ts`): an occurrence matches when its span
+  `[start, start + length)` overlaps the range, the end excluded and a length of one minute at
+  least, or when its advance time lies in the range: the start, at the all-day time for a whole
+  day, minus the lead time, on the wall clock. The scheduler can ring at another minute on the
+  night of a clock change; the search answers the calculation that the User Guide describes.
+  All occurrences have the same length and the same distance to their advance time, so two
+  windows of starts decide, whatever the length of the range. `matchesRange()` asks
+  `findOccurrenceInRange()`, which also serves the query of scripts: the earliest start in each
+  window at or after a cutoff (`getOccurrenceAfter()`), the earlier of the two, then checked
+  against the end of its series: `rule.until` directly, the end of a counted rule only where
+  `isSurelyWithinCount()` cannot place the candidate.
+- **What counts**: answers and `effectiveSince` do not, nor the category switch or an unset
+  zone. An archived note, a template and a note hidden on every path have no reminders, also
+  when the search includes them. Two labels with the same key are one reminder, the first.
+- **One state per query** (`ReminderQueryState`, made by `parse()`): the clock, the candidates,
+  the options and the reminders of each note are read once, at their first use, for every
+  comparison of the query and both passes of a progressive search. An empty input reads none.
+- **A query in error finds no note** once it compares `reminder`: the branch counts itself in
+  `SearchContext.strictClauseCount` before it refuses, and `usesReminderProperty()` reads the
+  lexer's tokens for the comparisons that the parser never reaches (a bracket without its pair,
+  an error earlier in the level). `findResultsWithQuery()` compares `errorCount` before and
+  after, so the error of an earlier query on a reused context refuses nothing.
+- **Share pages** (`noteFilter` set) refuse the property, and with it the whole query.
+
+A change of the schedule, the definitions, the walk or the candidates changes what the search
+finds as well as what the service raises (see [checklists.md](checklists.md)).
 
 ## Faults and notices
 

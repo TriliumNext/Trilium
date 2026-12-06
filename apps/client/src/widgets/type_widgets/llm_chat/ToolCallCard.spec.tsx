@@ -814,6 +814,24 @@ describe("ToolCallCard", () => {
             .toBe("bx bx-search");
     });
 
+    it("shows the alarm on the lines of the reminder tools, with the note that a result names", () => {
+        const names = [ "get_reminder_settings", "search_reminders", "get_note_reminders",
+            "get_pending_reminders", "create_reminder", "create_event_reminder", "delete_reminder",
+            "snooze_reminder", "dismiss_reminder" ];
+        for (const toolName of names) {
+            const line = renderCard([ { id: "1", toolName, input: {}, result: "{}" } ])
+                .querySelector(".llm-chat-tool-call");
+            const icon = line?.querySelector(".expandable-section-summary, .expandable-line-header")
+                ?.firstElementChild;
+            expect(icon?.className, toolName).toBe("bx bx-alarm");
+        }
+
+        const deleted = renderCard([ { id: "1", toolName: "delete_reminder",
+            input: { definition: "reminder:n1@2027-03-16" },
+            result: JSON.stringify({ success: true, noteId: "n1", remainingReminders: [] }) } ]);
+        expect(deleted.querySelector(".note-link-stub")?.textContent).toBe("n1");
+    });
+
     it("links the page a call read, and previews what it read there", () => {
         const target = renderCard([ {
             id: "1",

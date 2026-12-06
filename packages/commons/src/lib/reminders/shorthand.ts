@@ -4,10 +4,15 @@
  * The shorthand of a reminder (design 5.3), the value of `#reminder`:
  * `<start> [-> <end>] [<item> ...] [| <description>]`. A token is known by its shape. The parser
  * reads the value in one pass, splits it at spaces by index, and never throws: it gives the
- * reminder with the position of each token, or a fault with its position.
+ * reminder with the position of each token, or a fault with its position. The builder writes a
+ * value from the fields of a reminder.
  */
 
-import { parseReminderDuration, type ReminderDuration } from "./durations.js";
+import {
+    formatReminderDuration,
+    parseReminderDuration,
+    type ReminderDuration
+} from "./durations.js";
 import { checkEventDates, type EventDates } from "./event_dates.js";
 import { parseExistingDate, parseLocalTime } from "./local_time.js";
 import { parseSimpleRule, type SimpleRule } from "./recurrence_rules.js";
@@ -59,6 +64,10 @@ export interface ShorthandFaultResult {
 }
 
 export type ShorthandResult = { reminder: ShorthandReminder } | ShorthandFaultResult;
+
+/** The fields that `formatReminderShorthand()` writes. */
+export type ShorthandFields = Pick<ShorthandReminder, "dates" | "recurrence" | "notifyInAdvance"
+    | "snooze" | "asksForReschedule" | "tracksOngoingProgress" | "description">;
 
 /** A token of the value: its text and where it lies. */
 interface Span {
@@ -155,6 +164,43 @@ export function parseReminderShorthand(value: string): ShorthandResult {
         }
     }
     return { reminder };
+}
+
+/**
+ * Writes a shorthand value from its fields, in one order and with one space between its parts:
+ * the start, the end after an arrow, the rule, `notifyInAdvance=`, `snooze=`, the two flags and
+ * the description after a bar. A lead time of zero writes no item. The fields are written as
+ * given, so the caller checks them first.
+ */
+export function formatReminderShorthand(fields: ShorthandFields): string {
+    const { dates, notifyInAdvance, snooze } = fields;
+    const parts = [ dates.startDate ];
+    if (dates.startTime) {
+        parts.push(dates.startTime);
+    }
+    const end = [ dates.endDate, dates.endTime ].filter((part) => part).join(" ");
+    if (end) {
+        parts.push("->", end);
+    }
+    if (fields.recurrence) {
+        parts.push(fields.recurrence);
+    }
+    if (notifyInAdvance && (notifyInAdvance.days > 0 || notifyInAdvance.minutes > 0)) {
+        parts.push(`notifyInAdvance=${formatReminderDuration(notifyInAdvance)}`);
+    }
+    if (snooze) {
+        parts.push(`snooze=${formatReminderDuration(snooze)}`);
+    }
+    if (fields.asksForReschedule) {
+        parts.push("askForReschedule");
+    }
+    if (fields.tracksOngoingProgress) {
+        parts.push("trackOngoingProgress");
+    }
+    if (fields.description) {
+        parts.push("|", fields.description);
+    }
+    return parts.join(" ");
 }
 
 /**

@@ -479,7 +479,10 @@ describe("attribute_tools", () => {
                 const { message } = result as { message: string };
                 expect(message).toContain("notifications");
                 expect(message).toContain("editing");
+                expect(message).toContain("use create_reminder or create_event_reminder");
             }
+            expect(getTool("set_attribute").description)
+                .toContain("To give a note a reminder, use create_reminder or create_event_reminder");
             expect(activeOf(note)).toEqual(before);
             expect(note.getOwnedLabels("disabled:reminder").map((label) => label.value))
                 .toEqual([ "2026-12-18 08:00", "2026-12-19" ]);
@@ -509,18 +512,27 @@ describe("attribute_tools", () => {
                 })
             ]);
 
+            const byTools = expect.stringMatching(/get_note_reminders.*delete_reminder/u);
             expect(results.map((result) => (result as { error?: string }).error))
-                .toEqual([
-                    expect.stringContaining("reminder"), expect.stringContaining("reminder"),
-                    "Attribute not found", "Attribute not found",
-                    expect.stringContaining("Trilium")
-                ]);
+                .toEqual([ byTools, byTools, "Attribute not found", "Attribute not found",
+                    expect.stringContaining("Trilium") ]);
+            expect(getTool("delete_attribute").description)
+                .toContain("delete_reminder removes a reminder");
             expect(activeOf(note)).toEqual(before);
             expect(becca.getAttribute(stateId)?.name).toBe("reminder:state");
             const listed = getTool("get_attributes").execute({ noteId: note.noteId }) as
                 { name: string }[];
             expect(listed.map((attribute) => attribute.name))
                 .toEqual([ "reminder", "reminder", "reminder" ]);
+        });
+
+        it("deletes a disabled label of a reminder as any label", () => {
+            const { note } = createReminderNote();
+            const disabled = cls.init(() => note.addLabel("disabled:reminder", "2026-12-18"));
+            expect(cls.init(() => getTool("delete_attribute").execute({
+                noteId: note.noteId, attributeId: disabled.attributeId
+            }))).toMatchObject({ success: true, name: "disabled:reminder" });
+            expect(note.getOwnedLabels("disabled:reminder")).toEqual([]);
         });
     });
 });

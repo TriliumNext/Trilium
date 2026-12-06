@@ -1,4 +1,4 @@
-import { becca_loader, cls, entity_changes, getLog, initializeCore, options, sql_init, ws } from "@triliumnext/core";
+import { becca_loader, getLog, initializeCore, options, sql_init, ws } from "@triliumnext/core";
 import ServerBackupService from "@triliumnext/server/src/backup_provider.js";
 import AsyncLocalStorageExecutionContext from "@triliumnext/server/src/cls_provider.js";
 import { loadCoreSchema } from "@triliumnext/server/src/core_assets.js";
@@ -268,16 +268,7 @@ export async function main() {
                 ws.sendTransactionEntityChangesToAllClients();
             },
             async onTransactionRollback() {
-                const entityChangeIds = cls.getAndClearEntityChangeIds();
-
-                if (entityChangeIds.length > 0) {
-                    getLog().info("Transaction rollback dirtied the becca, forcing reload.");
-
-                    becca_loader.load();
-                }
-
-                // the maxEntityChangeId has been incremented during failed transaction, need to recalculate
-                entity_changes.recalculateMaxEntityChangeId();
+                becca_loader.recoverFromRollback();
             }
         },
         crypto: new NodejsCryptoProvider(),

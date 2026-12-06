@@ -1,7 +1,13 @@
 import {
     EVENT_TREE_FIXTURES
 } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
-import { beforeEach, describe, expect, it } from "vitest";
+import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    getLastOccurrence,
+    parseSimpleRule,
+    type SimpleRule
+} from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import BAttribute from "../../becca/entities/battribute.js";
 import BBranch from "../../becca/entities/bbranch.js";
@@ -14,6 +20,8 @@ import {
     toUtcDate
 } from "../../test/reminder_fixtures.js";
 import {
+    LastOccurrenceMemo,
+    lastOccurrences,
     MAX_REMINDERS_PER_KIND,
     readAllDayTime,
     readNoteReminders,
@@ -251,6 +259,19 @@ describe("shorthand reminders", () => {
         expect(read("many").reminders).toHaveLength(MAX_REMINDERS_PER_KIND);
     });
 
+    it("keep the first of two labels with the same start, whatever their ends", () => {
+        makeNote("note");
+        makeLabel("note", "reminder", "2026-12-01 10:00 -> 11:00", T0);
+        makeLabel("note", "reminder", "2026-12-01 10:00 -> 12:00", T0);
+        makeLabel("note", "reminder", "2026-12-01 10:30 -> 12:00", T0);
+
+        expect(read("note").reminders.map(({ schedule }) => [ schedule.start, schedule.end ]))
+            .toEqual([
+                [ local("2026-12-01T10:00"), local("2026-12-01T11:00") ],
+                [ local("2026-12-01T10:30"), local("2026-12-01T12:00") ]
+            ]);
+    });
+
     it("reports a value that cannot be read and a rule that is not supported", () => {
         makeNote("note");
         makeLabel("note", "reminder", "tomorrow", T1);
@@ -363,6 +384,77 @@ describe("the revision", () => {
     });
 });
 
+describe("the last occurrence of a rule", () => {
+    const start = local("2026-12-14T09:00");
+
+    it("equals the stepped one, and is kept for a rule with COUNT, whatever the order of BYDAY",
+        () => {
+            const steps: string[] = [];
+            const memo = new LastOccurrenceMemo(10, (rule, from) => {
+                steps.push(`${rule.frequency} ${rule.count}`);
+                return getLastOccurrence(rule, from);
+            });
+            for (const text of [
+                "RRULE:FREQ=DAILY;COUNT=3", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5",
+                "RRULE:FREQ=MONTHLY;COUNT=10", "RRULE:FREQ=YEARLY;INTERVAL=2;COUNT=4",
+                "RRULE:FREQ=DAILY;UNTIL=20261231", "RRULE:FREQ=DAILY"
+            ]) {
+                expect(memo.get(rule(text), start), text)
+                    .toBe(getLastOccurrence(rule(text), start));
+            }
+
+            steps.length = 0;
+            memo.get(rule("RRULE:FREQ=DAILY;COUNT=3"), start);
+            memo.get(rule("RRULE:FREQ=WEEKLY;BYDAY=WE,MO,WE;COUNT=5"), start);
+            memo.get(rule("RRULE:FREQ=DAILY"), start);
+            memo.get(rule("RRULE:FREQ=DAILY"), start);
+            memo.get(rule("RRULE:FREQ=DAILY;COUNT=3"), start + 1);
+            memo.get(rule("RRULE:FREQ=DAILY;INTERVAL=2;COUNT=3"), start);
+            expect(steps).toEqual([ "DAILY null", "DAILY null", "DAILY 3", "DAILY 3" ]);
+        });
+
+    it("drops the key read longest ago past its capacity", () => {
+        const steps: number[] = [];
+        const memo = new LastOccurrenceMemo(10_000, (rule, from) => {
+            steps.push(from);
+            return getLastOccurrence(rule, from);
+        });
+        const counted = rule("RRULE:FREQ=DAILY;COUNT=2");
+        for (let key = 1; key <= 10_000; key++) {
+            memo.get(counted, key);
+        }
+        steps.length = 0;
+        memo.get(counted, 1);
+        memo.get(counted, 10_001);
+        memo.get(counted, 1);
+        memo.get(counted, 2);
+        expect(steps).toEqual([ 10_001, 2 ]);
+    });
+
+    it("is stepped to at the first read of the schedule only, and kept by the definition", () => {
+        makeNote("note");
+        makeLabel("note", "reminder", "2027-01-31 RRULE:FREQ=MONTHLY;COUNT=10000", T0);
+        const reads = vi.spyOn(lastOccurrences, "get");
+        try {
+            const { schedule } = read("note").reminders[0];
+            expect(reads).not.toHaveBeenCalled();
+            const expected = getLastOccurrence(rule("RRULE:FREQ=MONTHLY;COUNT=10000"),
+                local("2027-01-31"));
+            expect(schedule.lastOccurrence).toBe(expected);
+            expect(schedule.lastOccurrence).toBe(expected);
+            expect(reads).toHaveBeenCalledTimes(1);
+
+            // A reminder without a rule has its start as the last occurrence, and reads no memo.
+            makeLabel("note", "reminder", "2027-02-02", T0);
+            const single = read("note").reminders[1].schedule;
+            expect(single.lastOccurrence).toBe(local("2027-02-02"));
+            expect(reads).toHaveBeenCalledTimes(1);
+        } finally {
+            reads.mockRestore();
+        }
+    });
+});
+
 function read(noteId: string) {
     return readNoteReminders(noteId, SETTINGS);
 }
@@ -393,4 +485,20 @@ function iso(ms: number) {
 
 function order<T>(values: T[], isReversed: boolean) {
     return isReversed ? [ ...values ].reverse() : values;
+}
+
+function local(text: string) {
+    const time = parseLocalDateTime(text);
+    if (time === null) {
+        throw new Error(`Not a local time: ${text}`);
+    }
+    return time;
+}
+
+function rule(text: string): SimpleRule {
+    const parsed = parseSimpleRule(text);
+    if (!parsed) {
+        throw new Error(`Not a simple rule: ${text}`);
+    }
+    return parsed;
 }

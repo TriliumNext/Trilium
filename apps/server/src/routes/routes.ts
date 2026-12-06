@@ -11,6 +11,7 @@ import etapiMetricsRoute from "../etapi/metrics.js";
 import etapiNoteRoutes from "../etapi/notes.js";
 import etapiNotificationRoutes from "../etapi/notifications.js";
 import etapiPluginRoutes from "../etapi/plugins.js";
+import etapiReminderRoutes from "../etapi/reminders.js";
 import etapiRevisionsRoutes from "../etapi/revisions.js";
 import etapiSpecRoute from "../etapi/spec.js";
 import etapiSpecialNoteRoutes from "../etapi/special_notes.js";
@@ -280,6 +281,7 @@ function register(app: express.Application) {
     etapiPluginRoutes.register(router);
     etapiMetricsRoute.register(router);
     etapiNotificationRoutes.register(router);
+    etapiReminderRoutes.register(router);
 
     // OCR API
     asyncApiRoute(PST, "/api/ocr/process-note/:noteId", ocrRoute.processNoteOCR);

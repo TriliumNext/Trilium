@@ -20,6 +20,22 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
       `recurrence_rules.ts`): run its specs, `recurrence_reference.spec.ts` included.
 - [ ] A change of the schedule runs the schedule spec under both zones and the series stepped
       from wake to wake.
+- [ ] The search by reminder date reads the same definitions and occurrences: run
+      `reminder_comparison.spec.ts`, and the `matchesRange` cases of the schedule spec when the
+      spans, the lead times or the ends of rules change.
+
+## A change of the definitions, the walk or the candidates
+
+- [ ] `collectReminderNotes()` must list every note to which `readNoteReminders()` gives a
+      reminder. A new way for a label to reach a note (a new kind of relation, a new step of the
+      walk) is a new edge of `LabelReach` too, or the service misses the note after a restart and
+      the search never finds it. `candidates.spec.ts` and the C17 cases of
+      `reminder_comparison.spec.ts` compare the two.
+- [ ] A definition stays cheap to read: the search reads every candidate in its input at each
+      query. Something that steps through a series belongs behind a getter, as
+      `schedule.lastOccurrence` is.
+- [ ] Run the search workloads of `benchmark.spec.ts` (testing.md) when the cost of a read
+      changes.
 
 ## A new parameter of a reminder
 
@@ -36,10 +52,16 @@ A longhand label, a shorthand item, or both.
       If it only changes the card, the next generation shows it and the card already raised
       stays as it is.
 - [ ] `payload.ts` when the card shows it; `server.json` for its text.
+- [ ] The AI tools (`reminder_tools.ts`): a field of `create_reminder`'s schema when a model may
+      set it, and `isCopyable` false for a reminder whose label the fields cannot write back.
 - [ ] Client: an entry in `ATTR_HELP` (`attr_help.ts`, with `helpPage: REMINDERS_HELP_PAGE`), its
       `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
 - [ ] The LLM tool `delete_attribute` names the reminder labels in its description
       (`attribute_tools.ts`): keep it true.
+- [ ] The methods of scripts: the builder `formatReminderShorthand()` (with its read-back in
+      `isSameFields()` of `services/reminders/api.ts`), the object `ReminderInfo` of commons
+      `reminders/api.ts` with its projection `toReminderInfo()`, the declarations of
+      `script_api.ts`, and the `Reminder` schema of `etapi.openapi.yaml`.
 - [ ] Specs: the grammar with its faults, the definition, the guard cases, a scenario when sync or
       an answer is involved.
 

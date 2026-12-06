@@ -240,9 +240,11 @@ function parseSearchParams(req: Request) {
     return searchParams;
 }
 
-const SEARCH_PARAM_ERROR = "SEARCH_PARAM_VALIDATION_ERROR";
+export const SEARCH_PARAM_ERROR = "SEARCH_PARAM_VALIDATION_ERROR";
 
-function parseString(value: string | ParsedQs | (string | ParsedQs)[] | undefined): string | undefined {
+export function parseString(
+    value: string | ParsedQs | (string | ParsedQs)[] | undefined
+): string | undefined {
     if (typeof value === "string") {
         return value;
     }
@@ -250,7 +252,7 @@ function parseString(value: string | ParsedQs | (string | ParsedQs)[] | undefine
     return undefined;
 }
 
-function parseBoolean(obj: any, name: string) {
+export function parseBoolean(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }
@@ -262,7 +264,7 @@ function parseBoolean(obj: any, name: string) {
     return obj[name] === "true";
 }
 
-function parseOrderDirection(obj: any, name: string) {
+export function parseOrderDirection(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }
@@ -274,7 +276,7 @@ function parseOrderDirection(obj: any, name: string) {
     return obj[name];
 }
 
-function parseInteger(obj: any, name: string) {
+export function parseInteger(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }

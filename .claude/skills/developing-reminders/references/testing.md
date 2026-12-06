@@ -34,6 +34,13 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | core `scenarios.spec.ts` | The cases of design 8.3 on several databases, numbered in each test's name |
 | core `sends.spec.ts` | One database with the real forwarder and a spec channel: what is held, what goes out, a pull in pages |
 | core `benchmark.spec.ts` | Skipped by default (below) |
+| core `search/services/reminder_range.spec.ts` | The range of every operand form and its faults, on a fixed clock and on one with a change of time; the keywords against `resolveConstantOperand()`; the operand joined back from the lexer's tokens; the detector `usesReminderProperty()` on every kind of path, value and sort key |
+| core `reminders/api.spec.ts`, `api_query.spec.ts` | The methods of scripts: each field code, the builder against its read-back (a spy on `formatReminderShorthand()`), rewrite or add by key, the limits, `shared-labels` and `calendar-labels` with "the tables unchanged", the object of each end, both removals, a failure injected into a write; the query on in-memory notes, with the rows of the search plan's appendix B against the search; `createEventReminder()` with each step of its plan, the program context (`date-passed` by the service's schedule, `onlyIfNew`, `updates`) and the entry variants |
+| core `llm/tools/reminder_tools.spec.ts` | The nine AI tools through `toToolSet()`, as the chat runs them: each refusal with its sentence and the tables unchanged, excluded and protected notes, the cap of programs shared with ETAPI, an error that is no refusal thrown and rolled back |
+| server `spec/etapi/reminders.spec.ts` | `GET /etapi/reminders` against the primitive, its codes, a token without flags |
+| core `search/expressions/reminder_comparison.spec.ts` | Which notes the search finds, each against a read of every note without the candidates; the combinations with the rest of the search; every refusal through `findResultsWithQuery()`, `searchNotes()` and `validateSearchQuery()`; one state per query |
+| core `schedule.spec.ts` (`matchesRange`), `candidates.spec.ts`, commons `recurrence_rules.spec.ts` (`isSurelyWithinCount`), core `definitions.spec.ts` (`LastOccurrenceMemo`) | The cases of a match, with the reads of the end of a counted rule; the reach of the candidates; the bound against the stepped occurrences; the memo and the getter |
+| core `search/docs_examples.spec.ts` (_Search by reminder date_), server `spec/etapi/search.spec.ts` | Every example of the User Guide's search page; a query in error through ETAPI |
 | core `battribute.spec.ts`, `sync_update.spec.ts`, `routes/api/reminders.spec.ts`, `routes/api/sync.spec.ts`, `sync.spec.ts`, `notifications/service.spec.ts`, `channels/forwarder.spec.ts`, `options_init.spec.ts`, `sql_init_resetup.spec.ts` | The backstop and records; the merges with carried and stored dates; the route codes through `CoreApiTester`; the list and the completion; the gate and the shares; the device records |
 | core specs of the guarded writers | `routes/api/attributes`, `board`, `services/attributes`, `notes`, `bulk_actions`, `import/utils`, `import/zip`, `export/zip`, `llm/tools/attribute_tools`, `share/shaca/shaca_loader` |
 | server `spec/etapi/create-entities`, `patch-attribute`, `delete-entities`, `permissions`, `import-zip`; `src/routes/api/sender.spec.ts`; `anonymization.spec.ts` | The flag and the reserved names |
@@ -155,3 +162,14 @@ work in total, in slices of at most 15 ms; under 150 bytes of the service's memo
 nothing for a finished reminder; a tick with nothing due in constant time; 100,000 shorthand values
 parsed in under 200 ms. Measure on one machine before and after a change, under both runners, and
 put the numbers in the commit body, not in the code or this skill.
+
+A third block, _Reminder search benchmarks_, times `note.reminder` queries (lines that start with
+`Reminder search benchmark`): W1 and W2, the calendar queried whole and through ten notes, each
+query also taken apart (the candidates, the walk, the definitions, the two hashes, the match);
+W3, counted rules for a range of one month beside the same series with `UNTIL`, which must stay
+within twice that reference and step through no count; W4, ten queries in a row; W5 to W7,
+counted rules past the reach of their counts, cold and warm, and after the service read other
+rules; W8, nested folders that each pass a `#reminder` on, with the expansions of the reach. A
+miss of `lastOccurrences` is counted by a spy on its `step`. These workloads use literal dates
+and no fake clock: the fake `Date` of `vi.useFakeTimers()` makes the date arithmetic of the walk
+and of the rules several times slower.

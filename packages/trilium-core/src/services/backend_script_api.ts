@@ -5,9 +5,13 @@ import {
     type TriliumNotification
 } from "@triliumnext/commons";
 import type {
+    ReminderFields, ReminderInfo, ReminderOccurrenceInfo, ReminderSearchParams
+} from "@triliumnext/commons/src/lib/reminders/api.js";
+import type {
     BackendApi as PublicBackendApi, ScriptAppInfo, ScriptBAttachment, ScriptBEtapiToken,
     ScriptBNote as PublicScriptBNote, ScriptBOption, ScriptChannelDelivery, ScriptChannelPayload,
     ScriptNotification, ScriptNotificationApi, ScriptNotificationInput, ScriptNotificationPatch,
+    ScriptReminder, ScriptReminderInput, ScriptReminderOccurrence, ScriptReminderSearchParams,
     ScriptRequest, ScriptResponse, ScriptSearchParams, ScriptSecretBinding, ScriptSecretRequest,
     ScriptSecretResponse, ScriptSecretsApi as PublicScriptSecretsApi, ScriptSql,
     ScriptTransientNotification, ScriptTransientNotificationInput
@@ -44,6 +48,9 @@ import log, { getLog } from "./log.js";
 import noteService from "./notes.js";
 import { createScriptNotificationApi } from "./notifications/script_api.js";
 import optionsService from "./options.js";
+import {
+    createReminder, findReminders, listReminders, removeReminder
+} from "./reminders/api.js";
 import searchService from "./search/services/search.js";
 import type { SearchParams as CoreSearchParams } from "./search/services/types.js";
 import SpacedUpdate from "./spaced_update.js";
@@ -130,6 +137,14 @@ export interface Api {
     searchForNotes(query: string, searchParams: SearchParams): BNote[];
 
     searchForNote(query: string, searchParams: SearchParams): BNote | null;
+
+    createReminder(noteId: string, reminder: ReminderFields): ReminderInfo;
+
+    searchForReminders(range: string, params?: ReminderSearchParams): ReminderInfo[];
+
+    getReminders(noteId: string): ReminderInfo[];
+
+    removeReminder(target: ReminderInfo | string): boolean;
 
     getNotesWithLabel(name: string, value?: string): BNote[];
 
@@ -340,6 +355,12 @@ function BackendScriptApi(
 
         return becca.getNotes(noteIds);
     };
+
+    this.createReminder = (noteId, reminder) => createReminder(noteId, reminder);
+    this.searchForReminders = (range, params = {}) => findReminders(range, params);
+    this.getReminders = (noteId) => listReminders(noteId);
+    this.removeReminder = (target) =>
+        removeReminder(typeof target === "string" ? target : target?.definition);
 
     this.searchForNote = (query, searchParams = {}) => {
         const notes = this.searchForNotes(query, searchParams);
@@ -650,3 +671,10 @@ type _SecretsDrift =
     | _Mismatch<ScriptSecretResponse, SecretResponse>;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const _secretsDriftGuard: [_SecretsDrift] extends [never] ? true : _SecretsDrift = true;
+type _ReminderDrift =
+    | _Mismatch<ScriptReminderInput, ReminderFields>
+    | _Mismatch<ScriptReminder, ReminderInfo>
+    | _Mismatch<ScriptReminderOccurrence, ReminderOccurrenceInfo>
+    | _Mismatch<ScriptReminderSearchParams, ReminderSearchParams>;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const _reminderDriftGuard: [_ReminderDrift] extends [never] ? true : _ReminderDrift = true;

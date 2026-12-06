@@ -2,8 +2,13 @@
  * @module
  *
  * The routes of reminders (design 6.4): their bodies, their answers and the codes of their
- * refusals. The body of a refusal is its code alone, as for the notification routes.
+ * refusals. The body of a refusal is its code alone, as for the notification routes. Also the
+ * reminder object of scripts and ETAPI, and the definition that names the labels of a reminder.
  */
+
+import { getReminderMode } from "./shorthand.js";
+
+const DEFINITION_PREFIX = "reminder:";
 
 /** `GET /api/reminders/notification/:id`: what the prompts of a card need. */
 export interface ReminderPromptInfo {
@@ -116,4 +121,139 @@ export type ReminderErrorCode =
 /** The body of every refusal of a reminder route. */
 export interface ReminderErrorBody {
     code: ReminderErrorCode;
+}
+
+/**
+ * The fields of a reminder as `createReminder()` takes them: dates and times as text, and
+ * durations as whole numbers of minutes.
+ */
+export interface ReminderFields {
+    /** `YYYY-MM-DD`; for a repeating reminder, its first date. */
+    startDate: string;
+    /** `HH:mm`. */
+    startTime?: string;
+    endDate?: string;
+    endTime?: string;
+    /** One rule line with its `RRULE:` prefix. */
+    recurrence?: string;
+    description?: string;
+    notifyInAdvanceMinutes?: number;
+    snoozeMinutes?: number;
+    askForReschedule?: boolean;
+    trackOngoingProgress?: boolean;
+}
+
+/** The occurrence of a reminder that a query found. */
+export interface ReminderOccurrenceInfo {
+    /** The start date, `YYYY-MM-DD`, or with a signed year of six digits outside 0000 to 9999. */
+    date: string;
+    /** The start time, `HH:mm`; absent for a reminder without a time. */
+    time?: string;
+    /** The date of the advance time: the start, minus the lead time. */
+    notifyDate: string;
+    notifyTime: string;
+    /** Whether the last answer of the reminder covers the occurrence. */
+    isDismissed: boolean;
+}
+
+/** A reminder of a note. A field that the reminder does not set is absent. */
+export interface ReminderInfo extends ReminderFields {
+    noteId: string;
+    /** The labels that define the reminder: see `formatReminderDefinition()`. */
+    definition: string;
+    /** What a query found; absent in every other result. */
+    occurrence?: ReminderOccurrenceInfo;
+}
+
+/** The parameters of a query of reminders. A name that is not listed here is ignored. */
+export interface ReminderSearchParams {
+    includeDismissed?: boolean;
+    includeAdvanceNotification?: boolean;
+    ancestorNoteId?: string;
+    ancestorDepth?: string;
+    ignoreHoistedNote?: boolean;
+    orderBy?: string;
+    orderDirection?: string;
+    limit?: number | null;
+    /** Only an occurrence that starts after the last minute of this side of a range counts. */
+    startsAfter?: string;
+}
+
+/** `POST /api/reminders/create`. */
+export interface ReminderCreateRequest {
+    noteId: string;
+    reminder: ReminderFields;
+}
+
+/** `POST /api/reminders/search`. */
+export interface ReminderSearchRequest {
+    range: string;
+    params?: ReminderSearchParams;
+}
+
+/** `POST /api/reminders/remove`. */
+export interface ReminderRemoveRequest {
+    definition: string;
+}
+
+/** The answer of `POST /api/reminders/remove`. */
+export interface ReminderRemoveResponse {
+    isRemoved: boolean;
+}
+
+/**
+ * Why a method of reminders refused. `note-*` are the reasons why a note takes no reminders,
+ * `shared-labels` a write of a label that reaches another note, `calendar-labels` a write that
+ * moves the dates of a calendar entry, and `internal` a defect. The codes from `date-passed` on
+ * come only from the checks of programs and of `createEventReminder()`.
+ */
+export const REMINDER_API_ERROR_CODES = [
+    "invalid-input", "invalid-date", "invalid-time", "end-before-start", "invalid-duration",
+    "unsupported-rule", "too-long", "note-not-found", "note-archived", "note-template",
+    "note-hidden", "note-unreadable", "already-defined", "reminder-limit", "shared-labels",
+    "calendar-labels", "invalid-range", "internal", "read-only", "not-initialized",
+    "date-passed", "no-start-date", "reminder-off", "event-unreadable", "other-reminders-off",
+    "reminder-exists", "reminder-changed"
+] as const;
+
+export type ReminderApiErrorCode = typeof REMINDER_API_ERROR_CODES[number];
+
+/** The body of every refusal of the routes of the methods of reminders. */
+export interface ReminderApiErrorBody {
+    code: ReminderApiErrorCode;
+}
+
+/** What a definition names: the longhand of a note, or its shorthand labels of one value. */
+export interface ReminderDefinitionRef {
+    noteId: string;
+    /** The value of the shorthand labels, `null` for the longhand. */
+    value: string | null;
+}
+
+/**
+ * The definition of a reminder: `reminder:<noteId>` for the longhand of a note, and
+ * `reminder:<noteId>@<value>` for the `#reminder` labels of the note with that value.
+ */
+export function formatReminderDefinition(noteId: string, value: string | null): string {
+    return value === null
+        ? `${DEFINITION_PREFIX}${noteId}`
+        : `${DEFINITION_PREFIX}${noteId}@${value}`;
+}
+
+/**
+ * Reads a definition. The note ID ends at the first `@`, and the value is the rest, as it is.
+ * Returns `null` without the prefix, for an empty note ID, and for a value that is no shorthand.
+ */
+export function parseReminderDefinition(text: string): ReminderDefinitionRef | null {
+    if (!text.startsWith(DEFINITION_PREFIX)) {
+        return null;
+    }
+    const rest = text.substring(DEFINITION_PREFIX.length);
+    const at = rest.indexOf("@");
+    const noteId = at < 0 ? rest : rest.substring(0, at);
+    const value = at < 0 ? null : rest.substring(at + 1);
+    if (noteId === "" || (value !== null && getReminderMode(value) !== "shorthand")) {
+        return null;
+    }
+    return { noteId, value };
 }

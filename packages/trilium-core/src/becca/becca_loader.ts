@@ -26,7 +26,12 @@ import BNotificationMark from "./entities/bnotification_mark.js";
 import BNotificationPrivateText from "./entities/bnotification_private_text.js";
 import BOption from "./entities/boption.js";
 import { getSql } from "../services/sql";
-import { getContext } from "../services/context.js";
+import {
+    getAndClearEntityChangeIds,
+    getContext,
+    setEntityChangeIds
+} from "../services/context.js";
+import entityChangesService from "../services/entity_changes.js";
 import dateUtils from "../services/utils/date.js";
 import { getVirtualNoteProviders, type VirtualNoteProvider, type VirtualSubtreeItem } from "../services/virtual_notes.js";
 
@@ -308,6 +313,30 @@ function reload(reason: string) {
     ws.reloadFroca(reason || "becca reloaded");
 }
 
+/**
+ * Mends what a rolled-back transaction or savepoint left in memory. Of the entity changes that the
+ * context keeps for the clients, only those whose rows are still in the database stay, in their
+ * order. Becca loads again when the context had an entity change or when `isReloadForced` is set,
+ * since a write changes Becca before it records its change. Then the highest entity change ID is
+ * read again.
+ */
+function recoverFromRollback({ isReloadForced = false }: { isReloadForced?: boolean } = {}) {
+    const entityChangeIds: number[] = getAndClearEntityChangeIds();
+    if (entityChangeIds.length > 0) {
+        const stored = new Set(getSql()
+            .getManyRows<{ id: number }>("SELECT id FROM entity_changes WHERE id IN (???)",
+                entityChangeIds)
+            .map(({ id }) => id));
+        setEntityChangeIds(entityChangeIds.filter((id) => stored.has(id)));
+    }
+
+    if (entityChangeIds.length > 0 || isReloadForced) {
+        getLog().info("Transaction rollback dirtied the becca, forcing reload.");
+        load();
+    }
+    entityChangesService.recalculateMaxEntityChangeId();
+}
+
 /** The entities that becca caches, which a synced row updates at once. */
 const BECCA_SYNCED_ENTITIES = new Set([
     "notes", "branches", "attributes", "etapi_tokens", "options", "notifications",
@@ -540,10 +569,14 @@ eventService.subscribeBeccaLoader(eventService.ENTER_PROTECTED_SESSION, () => {
 
 eventService.subscribeBeccaLoader(eventService.LEAVE_PROTECTED_SESSION, load);
 
-export { load, reload };
+eventService.subscribeBeccaLoader(eventService.WRITE_ROLLED_BACK, () =>
+    recoverFromRollback({ isReloadForced: true }));
+
+export { load, recoverFromRollback, reload };
 
 export default {
     load,
     reload,
+    recoverFromRollback,
     beccaLoaded
 };

@@ -37,6 +37,7 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
+    formatLocalDateTime,
     MINUTES_PER_DAY,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
@@ -59,8 +60,15 @@ import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
-import { getAnswer, readCardNote, toDemotedTag, writeEntry } from "./commit.js";
 import {
+    getAnswer,
+    readCardNote,
+    readScheduleFacts,
+    toDemotedTag,
+    writeEntry
+} from "./commit.js";
+import {
+    isTakenAsTemplate,
     type NoteReminders,
     readAllDayTime,
     readRemindersFrom,
@@ -68,16 +76,19 @@ import {
     type ReminderRow,
     walkReminderNote
 } from "./definitions.js";
-import { isCardHeld } from "./index.js";
+import { isCardHeld, isReminderCategoryOff } from "./index.js";
 import { AnswerBudget } from "./limits.js";
 import { removeStateAndMarks } from "./marks.js";
-import { describeAnswer, REMINDER_PRODUCER } from "./payload.js";
+import { buildLiveCard, describeAnswer, REMINDER_PRODUCER } from "./payload.js";
+import { getReminderSchedule } from "./schedule.js";
 import {
     formatReminderState,
     isCardCovered,
     parseReminderState,
     readState,
+    type ReminderAnswer,
     type ReminderState,
+    STATE_LABEL,
     writeState
 } from "./state.js";
 import { parseReminderTag, type ReminderTag } from "./tags.js";
@@ -125,6 +136,27 @@ export type RescheduleReference = CardRef & { noteId: string; revision: string }
 export interface StartWrites {
     writes: EventLabelWrite[];
     shorthand: { attributeId: string; value: string } | null;
+}
+
+/**
+ * Whether the service shows a reminder: it raises it now or later (`scheduled`), its card waits
+ * already (`waiting`), only the user's answer stops it (`dismissed`), no occurrence of it applies
+ * now or ahead (`past`), the category Reminders is off (`reminders-off`), or no reminder zone is
+ * set (`no-time-zone`).
+ */
+export type RaiseOutlook =
+    "scheduled" | "waiting" | "dismissed" | "past" | "reminders-off" | "no-time-zone";
+
+/** A snooze that has not ended: the card of its occurrence comes back at `untilMs`. */
+export interface PendingSnooze {
+    /** The notification ID of the reminder. */
+    id: string;
+    noteId: string;
+    /** The snoozed occurrence, `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+    occurrence: string;
+    untilMs: number;
+    /** The public description of the card that comes back. */
+    description: string;
 }
 
 /** A generation of a reminder's notification: the one that the view shows for its ID. */
@@ -408,6 +440,75 @@ export function clearProgramAnswers() {
     programAnswers.clear();
 }
 
+/** Whether the service shows a reminder, read at `nowMs` as the commit reads it. */
+export function readRaiseOutlook(
+    definition: ReminderDefinition, { nowMs = Date.now() }: { nowMs?: number } = {}
+): RaiseOutlook {
+    const zone = getReminderZone(readOption("reminderTimeZone"));
+    const allDayTime = readAllDayTime(readOption("reminderAllDayTime"));
+    const { newest, answer, schedule } = readScheduleFacts(toTarget(definition),
+        { zone, allDayTime, nowMs });
+    if (!zone || !schedule) {
+        return "no-time-zone";
+    }
+
+    const card = newest?.card;
+    const isCardWaiting = !!card && LIVE_FORMS.has(card.tag.form)
+        && !(answer && isCardCovered(answer, card));
+    const current = schedule.current
+        ? formatLocalDateTime(schedule.current.occurrence, !definition.schedule.isAllDay)
+        : null;
+    if (isCardWaiting && (current === null || current === card.tag.occurrence)) {
+        return "waiting";
+    }
+    if (!schedule.isFinished) {
+        return isReminderCategoryOff() ? "reminders-off" : "scheduled";
+    }
+    const unanswered = getReminderSchedule(definition.schedule, {
+        zone, allDayTime, answer: null, effectiveSinceMs: definition.effectiveSinceMs, nowMs
+    });
+    return unanswered.isFinished ? "past" : "dismissed";
+}
+
+/**
+ * The snoozes that the service counts as pending at `nowMs`: the answer that counts is a snooze
+ * that has not ended, and no later date of its reminder has come. Read from the state labels and
+ * the stored entries, since an answer can leave no entry. Empty without a reminder zone.
+ */
+export function listPendingSnoozes(
+    { nowMs = Date.now() }: { nowMs?: number } = {}
+): PendingSnooze[] {
+    const zone = getReminderZone(readOption("reminderTimeZone"));
+    if (!zone) {
+        return [];
+    }
+    const allDayTime = readAllDayTime(readOption("reminderAllDayTime"));
+    const snoozes: PendingSnooze[] = [];
+    for (const noteId of findSnoozedNotes(nowMs)) {
+        const list = walkReminderNote(noteId);
+        if (typeof list === "string") {
+            continue;
+        }
+        for (const definition of readRemindersFrom(noteId, list, readSettings()).reminders) {
+            const { answer, schedule } = readScheduleFacts(toTarget(definition),
+                { zone, allDayTime, nowMs });
+            const untilMs = answer?.untilMs ?? null;
+            // A snooze that has ended is current, as is a later date that has come.
+            if (!answer || untilMs === null || schedule?.current) {
+                continue;
+            }
+            snoozes.push({
+                id: definition.notificationId,
+                noteId,
+                occurrence: answer.occurrence,
+                untilMs,
+                description: describeReturn(definition, { ...answer, untilMs })
+            });
+        }
+    }
+    return snoozes.sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
+}
+
 /** The generation of an ID that the view shows, as `getCurrent()` takes it, when a reminder's. */
 function findShownCard(id: string, nowMs: number): ShownCard | null {
     if (!ID.test(id)) {
@@ -683,6 +784,54 @@ function findReminder(noteId: string, id: string): FoundReminder | null {
     return definition ? { definition, note, list } : null;
 }
 
+/** The notification ID of a reminder, as `readScheduleFacts()` takes it. */
+function toTarget(definition: ReminderDefinition) {
+    return {
+        noteId: definition.noteId, id: definition.notificationId, key: definition.key, definition
+    };
+}
+
+/** The notes with a state, or a stored entry, of a snooze that has not ended at `nowMs`. */
+function findSnoozedNotes(nowMs: number) {
+    const noteIds = new Set<string>();
+    for (const label of becca.findAttributes("label", STATE_LABEL)) {
+        if ((parseReminderState(label.value)?.untilMs ?? 0) > nowMs) {
+            noteIds.add(label.noteId);
+        }
+    }
+    for (const row of store.getStoredNotifications()) {
+        const tag = row.producer === REMINDER_PRODUCER_NAME ? parseReminderTag(row.tag ?? "") : null;
+        if (row.noteId && tag?.form === "snoozed" && tag.untilMs > nowMs) {
+            noteIds.add(row.noteId);
+        }
+    }
+    return noteIds;
+}
+
+/** The public description of the card that a snooze brings back, as a waiting card shows it. */
+function describeReturn(
+    definition: ReminderDefinition, answer: ReminderAnswer & { untilMs: number }
+) {
+    const occurrence = parseLocalDateTime(answer.occurrence);
+    /* v8 ignore next 3 -- a state and a tag hold an occurrence that reads */
+    if (occurrence === null) {
+        return "";
+    }
+    const { start, end, isAllDay } = definition.schedule;
+    return buildLiveCard({
+        id: definition.notificationId,
+        raisedAtMs: answer.untilMs,
+        tag: { form: "return", key: answer.key, occurrence: answer.occurrence, atMs: answer.atMs },
+        noteId: definition.noteId,
+        note: readCardNote(definition.noteId),
+        description: definition.description,
+        group: definition.group,
+        occurrence,
+        durationMinutes: end === null ? null : end - start,
+        isAllDay
+    }, readTextSettings()).description;
+}
+
 /**
  * Whether a Dismiss takes a new date (design 6.4): the reminder has `askForReschedule` and does not
  * repeat, and the dates of a calendar entry are its own.
@@ -698,10 +847,10 @@ function asksForReschedule({ definition, list }: FoundReminder) {
  * date can write. Reads no note but this one and the relations that name it.
  */
 function hasSharedDates(noteId: string, list: ReminderRow[]) {
-    const note = becca.getNoteOrThrow(noteId);
-    if (note.getTargetRelations().some(({ name }) => name === "template" || name === "inherit")) {
+    if (isTakenAsTemplate(noteId)) {
         return true;
     }
+    const note = becca.getNoteOrThrow(noteId);
     if (!note.hasChildren()) {
         return false;
     }

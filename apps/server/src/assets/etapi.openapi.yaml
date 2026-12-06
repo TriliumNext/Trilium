@@ -38,6 +38,9 @@ tags:
     - name: Notifications
       description: Notifications, the answers to reminders, and transient notifications that show the progress of an operation.
       x-icon: bx bx-bell
+    - name: Reminders
+      description: The reminders of notes, found by the dates of their occurrences.
+      x-icon: bx bx-alarm
     - name: Tokens
       description: Obtaining and revoking ETAPI tokens with the password.
       x-icon: bx bx-key
@@ -1706,6 +1709,107 @@ paths:
                         application/json; charset=utf-8:
                             schema:
                                 $ref: "#/components/schemas/Error"
+    /reminders:
+        get:
+            summary: Search reminders
+            description: |
+                Returns the reminders that have an occurrence in a range of dates, each with the
+                note that reminds and the occurrence that was found: the earliest one that is not
+                dismissed, which can be one that is still going on. A program creates and removes
+                a reminder by writing its `#reminder` label through the attribute routes.
+            tags: [Reminders]
+            operationId: searchReminders
+            parameters:
+                - name: range
+                  in: query
+                  required: true
+                  description: |
+                      a date (`2027-03-16`), a date and a time, a time, a month, a year or a
+                      relative date (`TODAY+6`), alone or two joined by an arrow
+                      (`TODAY -> TODAY+6`); `TODAY` and `NOW` follow the clock of the server
+                  schema:
+                      type: string
+                  example: TODAY -> TODAY+6
+                - name: includeDismissed
+                  in: query
+                  required: false
+                  description: set to 'true' to include the occurrences that were dismissed
+                  schema:
+                      type: boolean
+                      default: false
+                - name: includeAdvanceNotification
+                  in: query
+                  required: false
+                  description: |
+                      set to 'true' to also find a reminder at the time at which its notification
+                      comes, which is earlier than its date for a reminder with a lead time
+                  schema:
+                      type: boolean
+                      default: false
+                - name: startsAfter
+                  in: query
+                  required: false
+                  description: |
+                      only an occurrence that starts after this date or time counts, such as `NOW`
+                      for the next start of each reminder; a date counts until its end
+                  schema:
+                      type: string
+                - name: ancestorNoteId
+                  in: query
+                  required: false
+                  description: search only in the subtree of this note. By default the whole tree is searched.
+                  schema:
+                      $ref: "#/components/schemas/EntityId"
+                - name: ancestorDepth
+                  in: query
+                  required: false
+                  description: how deep under the ancestor the notes can lie, such as `eq1` or `lt4`
+                  schema:
+                      type: string
+                - name: orderBy
+                  in: query
+                  required: false
+                  description: |
+                      a property of the note to order the reminders by, such as `title`; without
+                      it, the reminders are ordered by their occurrence
+                  schema:
+                      type: string
+                - name: orderDirection
+                  in: query
+                  required: false
+                  description: order direction, ascending or descending
+                  schema:
+                      type: string
+                      default: asc
+                      enum:
+                          - asc
+                          - desc
+                - name: limit
+                  in: query
+                  required: false
+                  description: the largest number of reminders to return
+                  schema:
+                      type: integer
+                  example: 10
+            responses:
+                "200":
+                    description: the reminders, ordered by occurrence unless orderBy is given
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/ReminderSearchResponse"
+                "400":
+                    description: "no range (`REMINDER_RANGE_MANDATORY`), a range or a `startsAfter` that cannot be read, or a range that ends before it starts (`REMINDER_RANGE_INVALID`), or another parameter with a wrong value (`SEARCH_PARAM_VALIDATION_ERROR`)"
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                default:
+                    description: unexpected error
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
     /auth/login:
         post:
             summary: Log in
@@ -2679,6 +2783,85 @@ components:
                     type: string
                     description: the time zone of the reminders
                     example: Europe/Bucharest
+        ReminderSearchResponse:
+            type: object
+            required: [results]
+            properties:
+                results:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Reminder"
+        Reminder:
+            type: object
+            description: a reminder of a note; a field that the reminder does not set is left out
+            required: [noteId, definition, startDate]
+            properties:
+                noteId:
+                    $ref: "#/components/schemas/EntityId"
+                definition:
+                    type: string
+                    description: "the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value"
+                    example: "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist"
+                startDate:
+                    type: string
+                    description: the date of the reminder, as its label writes it; for a repeating reminder, its first date
+                    example: "2027-03-16"
+                startTime:
+                    type: string
+                    description: the time of the reminder; without it, the reminder comes at the time of the All-day reminders setting
+                    example: "14:30"
+                endDate:
+                    type: string
+                    description: the last day of the event, where the label writes one
+                endTime:
+                    type: string
+                    description: the time at which the event ends, where the label writes one
+                recurrence:
+                    type: string
+                    description: the rule that repeats the reminder
+                    example: RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR
+                description:
+                    type: string
+                    description: the text of the notification
+                notifyInAdvanceMinutes:
+                    type: integer
+                    description: how many minutes before the start the notification comes; each 1,440 minutes count as one calendar day
+                    example: 30
+                snoozeMinutes:
+                    type: integer
+                    description: how many minutes the Snooze button suggests
+                askForReschedule:
+                    type: boolean
+                    description: whether Dismiss asks for a new date
+                trackOngoingProgress:
+                    type: boolean
+                    description: whether the reminder shows the progress of an ongoing event, which has no effect yet
+                occurrence:
+                    $ref: "#/components/schemas/ReminderOccurrence"
+        ReminderOccurrence:
+            type: object
+            description: the occurrence of a reminder that the search found, on the wall clock of the reminder zone
+            required: [date, notifyDate, notifyTime, isDismissed]
+            properties:
+                date:
+                    type: string
+                    description: the start date of the occurrence; a year outside 0000 to 9999 has a sign and six digits
+                    example: "2027-03-16"
+                time:
+                    type: string
+                    description: the start time of the occurrence, left out for a reminder without a time
+                    example: "14:30"
+                notifyDate:
+                    type: string
+                    description: the date on which the notification is calculated to come
+                    example: "2027-03-16"
+                notifyTime:
+                    type: string
+                    description: the time at which the notification is calculated to come
+                    example: "14:00"
+                isDismissed:
+                    type: boolean
+                    description: whether the last answer of the reminder covers the occurrence
         SnoozeReminder:
             type: object
             required: [raisedAt]

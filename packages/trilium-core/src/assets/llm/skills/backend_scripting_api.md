@@ -49,6 +49,14 @@ interface BackendApi {
     searchForNotes(query: string, searchParams?: SearchParams): BNote[];
     /** This is a powerful search method - you can search by attributes and their values, e.g.: "#dateModified =* MONTH AND #log". */
     searchForNote(query: string, searchParams?: SearchParams): BNote | null;
+    /** Gives a note a reminder, as a `#reminder` label, and returns it. */
+    createReminder(noteId: string, reminder: ReminderInput): Reminder;
+    /** Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. */
+    searchForReminders(range: string, params?: ReminderSearchParams): Reminder[];
+    /** Returns the reminders of a note, or an empty array if it has none. */
+    getReminders(noteId: string): Reminder[];
+    /** Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it, or by its definition. */
+    removeReminder(target: string | Reminder): boolean;
     /** Retrieves notes with given label name & value */
     getNotesWithLabel(name: string, value?: string): BNote[];
     /** Retrieves first note with given label name & value */
@@ -705,6 +713,62 @@ interface SearchParams {
     fuzzyAttributeSearch?: boolean;
 }
 
+/** The fields of a reminder, as `api.createReminder()` takes them. */
+interface ReminderInput {
+    /** The date of the reminder, as `YYYY-MM-DD`. */
+    startDate: string;
+    /** The time of the reminder, as `HH:mm`. */
+    startTime?: string;
+    /** The last day of the event, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /** The time at which the event ends, as `HH:mm`. */
+    endTime?: string;
+    /** The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. */
+    recurrence?: string;
+    /** The text of the notification. */
+    description?: string;
+    /** How many minutes before the start the notification comes. */
+    notifyInAdvanceMinutes?: number;
+    /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
+    snoozeMinutes?: number;
+    /** Whether _Dismiss_ asks for a new date. */
+    askForReschedule?: boolean;
+    /** Whether the reminder shows the progress of an ongoing event. */
+    trackOngoingProgress?: boolean;
+}
+
+/** A reminder of a note. */
+interface Reminder extends ReminderInput {
+    /** The ID of the note that reminds. */
+    noteId: string;
+    /** The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. */
+    definition: string;
+    /** The occurrence that `api.searchForReminders()` found. */
+    occurrence?: ReminderOccurrence;
+}
+
+/** Options of `api.searchForReminders()`. */
+interface ReminderSearchParams {
+    /** Whether to return dismissed occurrences. */
+    includeDismissed?: boolean;
+    /** Whether to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with `notifyInAdvanceMinutes`. */
+    includeAdvanceNotification?: boolean;
+    /** The ID of a note to search under. */
+    ancestorNoteId?: string;
+    /** How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. */
+    ancestorDepth?: string;
+    /** Whether to search the whole tree while a note is hoisted. */
+    ignoreHoistedNote?: boolean;
+    /** A property of the note to order by, such as `title` or `dateCreated`. */
+    orderBy?: string;
+    /** `asc` or `desc`. */
+    orderDirection?: string;
+    /** The largest number of reminders to return. */
+    limit?: number | null;
+    /** Only an occurrence that starts after this time counts, such as `NOW` for the next start of each reminder. */
+    startsAfter?: string;
+}
+
 /** Result of the backend note-creation helpers. */
 interface NoteAndBranch {
     /** The new note. */
@@ -814,6 +878,20 @@ interface CloneResponse {
     branchId?: string;
     /** The path of the clone, as note IDs from `root` joined by `/`, ending in the note's ID. */
     notePath?: string;
+}
+
+/** What `api.searchForReminders()` found of a reminder. */
+interface ReminderOccurrence {
+    /** The start date of the occurrence, as `YYYY-MM-DD`. */
+    date: string;
+    /** The start time of the occurrence, as `HH:mm`. */
+    time?: string;
+    /** The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. */
+    notifyDate: string;
+    /** The time at which the notification is calculated to come, as `HH:mm`. */
+    notifyTime: string;
+    /** Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. */
+    isDismissed: boolean;
 }
 
 /** What a script passes to `api.notifications.create()`. */

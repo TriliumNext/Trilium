@@ -61,17 +61,8 @@ export async function initializeServerCore() {
                 });
             },
             onTransactionRollback() {
-                void import("@triliumnext/core").then(({ cls, becca_loader, entity_changes }) => {
-                    const entityChangeIds = cls.getAndClearEntityChangeIds();
-
-                    if (entityChangeIds.length > 0) {
-                        logService.info("Transaction rollback dirtied the becca, forcing reload.");
-
-                        becca_loader.load();
-                    }
-
-                    // the maxEntityChangeId has been incremented during failed transaction, need to recalculate
-                    entity_changes.recalculateMaxEntityChangeId();
+                void import("@triliumnext/core").then(({ becca_loader }) => {
+                    becca_loader.recoverFromRollback();
                 });
             }
         },

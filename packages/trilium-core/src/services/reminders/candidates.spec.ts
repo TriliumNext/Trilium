@@ -1,15 +1,19 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import BNote from "../../becca/entities/bnote.js";
 import { makeLabel, makeNote, makeRelation, resetTree } from "../../test/reminder_fixtures.js";
 import {
     type Candidate,
     CandidateQueue,
     collectMarkedNotes,
     collectReminderNotes,
+    LabelReach,
     type MarkedRow
 } from "./candidates.js";
+import { readNoteReminders } from "./definitions.js";
 
 const NOW = Date.UTC(2026, 11, 14, 7, 0, 0);
+const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };
 
 describe("the queue", () => {
     it("gives the earliest next wake, moves and deletes entries, and takes what is due", () => {
@@ -142,9 +146,9 @@ describe("the notes that a change marks", () => {
         expect(mark("attributes", null)).toEqual([]);
         expect(mark("attributes", { type: "label", name: "reminder" })).toEqual([]);
 
-        const into = new Set<string>();
+        const into = new LabelReach();
         collectMarkedNotes("attributes", label("calendar", true), () => false, into);
-        expect(into.size).toBe(0);
+        expect(into.noteIds.size).toBe(0);
     });
 
     it("give the notes that a #reminder label reaches", () => {
@@ -155,6 +159,141 @@ describe("the notes that a change marks", () => {
         expect([ ...collectReminderNotes() ].sort()).toEqual([
             "calendar", "child", "entry", "fromTaker", "fromTemplate", "template"
         ]);
+    });
+});
+
+describe("the reach of a #reminder", () => {
+    beforeEach(() => {
+        resetTree();
+        makeNote("template");
+        makeLabel("template", "reminder", "", NOW);
+        makeNote("folder");
+        makeNote("child", { parents: [ "folder" ] });
+        makeNote("grandchild", { parents: [ "child" ] });
+        makeLabel("child", "startDate", "2026-12-16", NOW);
+    });
+
+    describe.each([ "inherit", "template" ])("through an inheritable ~%s", (name) => {
+        it("passes a label that is not inheritable to the subtree of the relation's owner", () => {
+            makeRelation("folder", name, "template", NOW, { isInheritable: true });
+
+            expect(readNoteReminders("child", SETTINGS).reminders).toHaveLength(1);
+            expect(sorted(collectReminderNotes()))
+                .toEqual([ "child", "folder", "grandchild", "template" ]);
+            expect(mark("attributes", reminderRow("template", false)))
+                .toEqual([ "child", "folder", "grandchild", "template" ]);
+        });
+    });
+
+    it("passes on a relation that a template carries to the subtree of its taker", () => {
+        makeNote("carrier");
+        makeRelation("carrier", "inherit", "template", NOW, { isInheritable: true });
+        makeRelation("folder", "template", "carrier", NOW);
+
+        expect(readNoteReminders("child", SETTINGS).reminders).toHaveLength(1);
+        expect(sorted(collectReminderNotes()))
+            .toEqual([ "carrier", "child", "folder", "grandchild", "template" ]);
+    });
+
+    it("ends in a cycle of templates, and passes on from every note of it", () => {
+        makeNote("other");
+        makeNote("otherChild", { parents: [ "other" ] });
+        makeRelation("template", "template", "other", NOW, { isInheritable: true });
+        makeRelation("other", "inherit", "template", NOW, { isInheritable: true });
+
+        expect(sorted(collectReminderNotes())).toEqual([ "other", "otherChild", "template" ]);
+        expect(mark("attributes", { noteId: "template", type: "relation", name: "template" }))
+            .toEqual([ "other", "otherChild", "template" ]);
+    });
+
+    it("reaches the owner alone through a relation that is not inheritable", () => {
+        makeRelation("folder", "inherit", "template", NOW);
+
+        expect(readNoteReminders("child", SETTINGS).reminders).toEqual([]);
+        expect(sorted(collectReminderNotes())).toEqual([ "folder", "template" ]);
+    });
+
+    describe("from the hidden root", () => {
+        beforeEach(() => {
+            makeNote("_hidden");
+            makeNote("clone", { parents: [ "root", "_hidden" ] });
+            makeNote("hiddenOnly", { parents: [ "_hidden" ] });
+            makeLabel("clone", "startDate", "2026-12-16", NOW);
+            makeLabel("hiddenOnly", "startDate", "2026-12-16", NOW);
+        });
+
+        it("passes its inheritable relation to a clone, which the walk reads", () => {
+            makeRelation("_hidden", "inherit", "template", NOW, { isInheritable: true });
+
+            expect(readNoteReminders("clone", SETTINGS).reminders).toHaveLength(1);
+            expect(readNoteReminders("hiddenOnly", SETTINGS).skipped).toBe("hidden");
+            expect(sorted(collectReminderNotes())).toEqual(
+                [ "_hidden", "clone", "hiddenOnly", "template" ]);
+            const relation: MarkedRow = {
+                noteId: "_hidden", type: "relation", name: "inherit", isInheritable: true
+            };
+            expect(mark("attributes", relation)).toEqual([ "_hidden", "clone", "hiddenOnly" ]);
+            expect(mark("attributes", reminderRow("template", false))).toEqual(
+                [ "_hidden", "clone", "hiddenOnly", "template" ]);
+        });
+
+        it("passes its inheritable #reminder to a clone", () => {
+            makeLabel("_hidden", "reminder", "", NOW, { isInheritable: true });
+
+            expect(readNoteReminders("clone", SETTINGS).reminders).toHaveLength(1);
+            expect(sorted(collectReminderNotes())).toEqual(
+                [ "_hidden", "clone", "hiddenOnly", "template" ]);
+        });
+
+        it("takes nothing from the root", () => {
+            makeLabel("root", "reminder", "", NOW, { isInheritable: true });
+
+            expect(readNoteReminders("hiddenOnly", SETTINGS).skipped).toBe("hidden");
+            expect(sorted(collectReminderNotes())).toEqual(
+                [ "child", "clone", "folder", "grandchild", "root", "template" ]);
+        });
+    });
+
+    it("passes nothing to the children of a saved search, and reaches its takers", () => {
+        makeNote("search", { type: "search" });
+        makeLabel("search", "reminder", "", NOW, { isInheritable: true });
+        makeNote("result", { parents: [ "search", "root" ] });
+        makeLabel("result", "startDate", "2026-12-16", NOW);
+        makeNote("taker");
+        makeRelation("taker", "template", "search", NOW);
+        makeLabel("taker", "startDate", "2026-12-16", NOW);
+
+        expect(readNoteReminders("result", SETTINGS).reminders).toEqual([]);
+        expect(readNoteReminders("taker", SETTINGS).reminders).toHaveLength(1);
+        expect(sorted(collectReminderNotes())).toEqual([ "search", "taker", "template" ]);
+    });
+
+    it("expands each note at most twice where subtrees overlap", () => {
+        let parent = "root";
+        for (let index = 0; index < 100; index++) {
+            const folder = `nested${index}`;
+            makeNote(folder, { parents: [ parent ] });
+            makeRelation(folder, "inherit", "template", NOW, { isInheritable: true });
+            parent = folder;
+        }
+        const reads = vi.spyOn(BNote.prototype, "getTargetRelations");
+
+        expect(collectReminderNotes().size).toBe(101);
+        expect(reads.mock.calls.length).toBeGreaterThanOrEqual(101);
+        expect(maxReadsPerNote(reads.mock.contexts)).toBeLessThanOrEqual(2);
+
+        reads.mockClear();
+        const reach = new LabelReach();
+        for (let index = 0; index < 100; index++) {
+            const relation: MarkedRow = {
+                noteId: `nested${index}`, type: "relation", name: "inherit", isInheritable: true
+            };
+            collectMarkedNotes("attributes", relation, () => true, reach);
+        }
+        expect(reach.noteIds.size).toBe(100);
+        expect(reads.mock.calls.length).toBeGreaterThanOrEqual(100);
+        expect(maxReadsPerNote(reads.mock.contexts)).toBeLessThanOrEqual(2);
+        reads.mockRestore();
     });
 });
 
@@ -171,7 +310,24 @@ function label(noteId: string, isInheritable: boolean): MarkedRow {
 }
 
 function mark(entityName: string, row: MarkedRow | null) {
-    const into = new Set<string>();
+    const into = new LabelReach();
     collectMarkedNotes(entityName, row, () => true, into);
-    return [ ...into ].sort();
+    return sorted(into.noteIds);
+}
+
+function reminderRow(noteId: string, isInheritable: boolean): MarkedRow {
+    return { noteId, type: "label", name: "reminder", isInheritable };
+}
+
+function sorted(noteIds: Set<string>) {
+    return [ ...noteIds ].sort();
+}
+
+/** The most calls that one note received, from the `this` of each call of a spy. */
+function maxReadsPerNote(contexts: unknown[]) {
+    const reads = new Map<string, number>();
+    for (const note of contexts as BNote[]) {
+        reads.set(note.noteId, (reads.get(note.noteId) ?? 0) + 1);
+    }
+    return Math.max(0, ...reads.values());
 }

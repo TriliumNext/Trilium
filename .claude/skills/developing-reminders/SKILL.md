@@ -53,9 +53,14 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 
 - **The label is the grant.** Whoever can write a grant label (`#reminder`, the five `reminder:`
   parameters, `#notificationGroup`) can raise a notification. They are marked `isDangerous`, ETAPI
-  asks `notifications:write` for them, Safe import disables them, and an AI model saves them
-  disabled and deletes none. The internal routes do not ask: a request of the client is the
-  user's.
+  asks `notifications:write` for them, Safe import disables them, and the attribute tools of the
+  AI save them disabled and delete none; the reminder tools write them through the primitives.
+  The internal routes do not ask: a request of the client is the user's.
+- **The AI writes reminders as a program.** The reminder tools (`reminder_tools.ts`) call the
+  primitives with `source: "program"`: a reminder that the service would never raise is refused
+  as `date-passed`, a call that would turn on other reminders of an event than the one asked for
+  needs them in `alsoTurnOn`, and a Dismiss never takes a new date for an event's own reminder
+  (`moves-event`), since that date would move the event.
 - **The state leaves the definition.** An answer never edits the user's labels (except the
   reschedule that the user asked for): it writes `#reminder:state`, which the editor hides.
 - **`off` wins.** Any `#reminder=off` that reaches a note switches its longhand off, whatever the
@@ -97,6 +102,12 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   under a name that a move writes) takes no new date.
 - **A 200 counts on every device**, also where the list keeps no entry; a later 404 for the ID says
   nothing about that answer.
+- **The search by reminder date** (`note.reminder = <range>`) finds an occurrence by its span,
+  the end excluded, and by its advance times, the date and time minus the lead time on the wall
+  clock, not the minute at which the scheduler rings. `TODAY`, `NOW` and a time alone follow the
+  process clock, not the reminder zone; both ends take relative dates, and an end with a time
+  alone takes the date of the start. It reads the reminders of `readNoteReminders()`: no
+  answers, no `effectiveSince`, nothing on archived notes. Share pages refuse it.
 
 ## Pick the reference
 
@@ -161,7 +172,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `packages/commons/src/lib/reminders/local_time.ts` | Dates as day numbers, local times as minutes since 1970 on the wall clock; parsing and formatting |
 | `packages/commons/src/lib/reminders/durations.ts` | `parseReminderDuration()` for a lead time or a snooze, `formatReminderDuration()`, the limits |
 | `packages/commons/src/lib/reminders/shorthand.ts` | `getReminderMode()`, `parseReminderShorthand()`, `parseReminderStart()`, `replaceShorthandDates()` |
-| `packages/commons/src/lib/reminders/recurrence_rules.ts` | `parseSimpleRule()`, the occurrence functions, `getLastOccurrence()`, the bounds |
+| `packages/commons/src/lib/reminders/recurrence_rules.ts` | `parseSimpleRule()`, the occurrence functions, `getLastOccurrence()`, `isSurelyWithinCount()`, the bounds |
 | `packages/commons/src/lib/reminders/event_dates.ts` | `EVENT_LABELS`, `readEventLabels()`, `normalizeEventDates()`, `checkEventDates()`, `planEventDateWrites()`, `moveEventDates()` |
 | `packages/commons/src/lib/reminders/label_order.ts` | `walkAttributes()`, `createWalkPass()`, `createLabelReader()`, the group limits |
 | `packages/commons/src/lib/reminders/event_date_fixtures.ts` | Date and tree fixtures that the commons, core and calendar specs share |
@@ -172,14 +183,19 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/hooks.ts` | The rules that `BAttribute` and sync call, `NO_REMINDER_RULES`; imports nothing |
 | `.../reminders/identity.ts`, `tags.ts` | Key, notification ID, computed attribute IDs; the six tag forms |
 | `.../reminders/state.ts`, `activation.ts`, `marks.ts` | The three service labels, `saveServiceLabel()`, `recordRemoval()` |
-| `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()` |
-| `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()` |
-| `.../reminders/candidates.ts`, `limits.ts` | `CandidateQueue`, `WakeQueue`, what a change marks; slots, parking, the pace |
+| `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()`, `matchesRange()` of the search |
+| `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()`, `lastOccurrences` |
+| `.../reminders/candidates.ts`, `limits.ts` | `CandidateQueue`, `WakeQueue`, `LabelReach`: the candidates and what a change marks; slots, parking, the pace |
+| `packages/trilium-core/src/services/search/services/reminder_range.ts`, `search/expressions/reminder_comparison.ts` | The search by reminder date: `parseReminderRange()`, `joinOperandTokens()`, `usesReminderProperty()`; `ReminderQueryState`, `ReminderComparisonExp` |
+| `packages/commons/src/lib/search_syntax.ts`, codemirror `trilium_search_highlighter.ts`, `trilium_search_lint.ts`, client `search/search_completions.ts` | The search editor: `readSearchPath()`, `blankSearchQuotes()`, `REMINDER_SEARCH_OPERATORS`; the arrow and the dates coloured; the rule of `=`; the values of a range |
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
-| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `ReminderAnnouncements` |
-| `packages/trilium-core/src/routes/api/reminders.ts` | The five routes and their codes |
+| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `listPendingSnoozes()` and `readRaiseOutlook()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
+| `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError`; for programs, the entry variants `createReminderEntry()` (with `ReminderWriteContext`: the `date-passed` check, `onlyIfNew`, `updates`), `findReminderEntries()` and `listReminderEntries()`, and `createEventReminder()`, the inverse of the removal of the longhand |
+| `packages/trilium-core/src/services/llm/tools/reminder_tools.ts` | The nine AI tools of reminders, adapters over `api.ts` and `answers.ts`, with the sheet `assets/llm/skills/reminders.md` |
+| `packages/trilium-core/src/routes/api/reminders.ts` | The routes of the answers and of the methods, and their codes |
+| `apps/server/src/etapi/reminders.ts` | `GET /etapi/reminders`, over `findReminders()` |
 | `packages/trilium-core/src/becca/entities/battribute.ts` | `REMINDER_WRITE`, the backstop, records and marks from `save()` and `markAsDeleted()` |
 | `packages/trilium-core/src/services/sync_update.ts`, `sync.ts`, `routes/api/sync.ts` | The merges, the records of synced removals, `applyPullBatch()`, `applyPushBatch()`, the held list, the completion |
 | `packages/trilium-core/src/services/notifications/service.ts`, `channels/forwarder.ts` | `ProducerGate`, `releaseHeld()`, `whenOverBudget`; the `hold` outcome and the shares |

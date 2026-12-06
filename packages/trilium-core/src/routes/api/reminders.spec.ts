@@ -1,11 +1,14 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 import type {
+    ReminderApiErrorBody,
     ReminderDismissResponse,
-    ReminderErrorBody
+    ReminderErrorBody,
+    ReminderInfo
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
+import BAttribute from "../../becca/entities/battribute";
 import type BNote from "../../becca/entities/bnote";
 import config from "../../services/config";
 import { getContext } from "../../services/context";
@@ -13,6 +16,7 @@ import { getLog } from "../../services/log";
 import { getNotificationService } from "../../services/notifications/index";
 import notes from "../../services/notes";
 import optionService from "../../services/options";
+import { findReminders, listReminders } from "../../services/reminders/api";
 import { commitReminder } from "../../services/reminders/commit";
 import { readNoteReminders } from "../../services/reminders/definitions";
 import { setReminderService } from "../../services/reminders/index";
@@ -203,6 +207,120 @@ describe("the reminder routes", () => {
         expect(getSql().getValue(/*sql*/`SELECT COUNT(*) FROM attributes
             WHERE noteId = ? AND name = 'reminder:state' AND isDeleted = 0`, [ card.noteId ]))
             .toBe(0);
+    });
+});
+
+describe("the routes of the methods of scripts", () => {
+    it("create, list, search and remove a reminder", async () => {
+        const note = createNote("2026-12-20 | Existing");
+        const created = await api.post<ReminderInfo>("/api/reminders/create", { body: {
+            noteId: note.noteId, reminder: { startDate: "2026-12-21", startTime: "9:30" } } });
+        const definition = `reminder:${note.noteId}@2026-12-21 09:30`;
+        expect(created).toMatchObject({ status: 200, body: { noteId: note.noteId, definition,
+            startDate: "2026-12-21", startTime: "09:30" } });
+
+        const listed = await api.get<ReminderInfo[]>(`/api/reminders/note/${note.noteId}`);
+        expect(listed.body.map((reminder) => reminder.definition))
+            .toEqual([ `reminder:${note.noteId}@2026-12-20 | Existing`, definition ]);
+        // A frontend script gets the objects of a backend script.
+        expect(listed.body).toEqual(listReminders(note.noteId));
+        expect(created.body).toEqual(listReminders(note.noteId)[1]);
+        const found = await api.post<ReminderInfo[]>("/api/reminders/search",
+            { body: { range: "2026-12-21", params: { includeDismissed: true } } });
+        expect(found.body).toEqual(findReminders("2026-12-21", { includeDismissed: true }));
+        expect(found.body.filter(({ noteId }) => noteId === note.noteId)
+            .map(({ occurrence }) => occurrence)).toEqual([ { date: "2026-12-21", time: "09:30",
+            notifyDate: "2026-12-21", notifyTime: "09:30", isDismissed: false } ]);
+        expect((await api.post<ReminderInfo[]>("/api/reminders/search",
+            { body: { range: "2026-12-21" } })).status).toBe(200);
+
+        for (const isRemoved of [ true, false ]) {
+            expect(await api.post("/api/reminders/remove", { body: { definition } }))
+                .toMatchObject({ status: 200, body: { isRemoved } });
+        }
+    });
+
+    it("answer each refusal with its status", async () => {
+        const note = createNote("2026-12-20");
+        const cases: [ string, unknown, number, string ][] = [
+            [ "create", { noteId: note.noteId, reminder: { startDate: "2026-12-32" } }, 400,
+                "invalid-date" ],
+            [ "create", { noteId: note.noteId }, 400, "invalid-input" ],
+            [ "create", undefined, 400, "invalid-input" ],
+            [ "create", { noteId: "unknownNote1", reminder: { startDate: "2026-12-20" } }, 404,
+                "note-not-found" ],
+            [ "search", { range: "someday" }, 400, "invalid-range" ],
+            [ "search", { range: "2026-12-21 -> 2026-12-20" }, 400, "end-before-start" ],
+            [ "search", undefined, 400, "invalid-input" ],
+            [ "remove", { definition: "x" }, 400, "invalid-input" ],
+            [ "remove", undefined, 400, "invalid-input" ]
+        ];
+        for (const [ route, body, status, code ] of cases) {
+            expect(await api.post(`/api/reminders/${route}`, { body }), JSON.stringify(body))
+                .toMatchObject({ status, body: { code } });
+        }
+
+        const taker = createNote("2026-12-25");
+        getContext().init(() => taker.setRelation("inherit", note.noteId));
+        expect(await api.post("/api/reminders/create",
+            { body: { noteId: note.noteId, reminder: { startDate: "2026-12-26" } } }))
+            .toMatchObject({ status: 409, body: { code: "shared-labels" } });
+        const entry = createNote("2026-12-20");
+        getContext().init(() => {
+            entry.setLabel("calendar:startDate", "reminder");
+            entry.setLabel("startDate", "2026-12-24");
+        });
+        expect(await api.post("/api/reminders/remove",
+            { body: { definition: `reminder:${entry.noteId}@2026-12-20` } }))
+            .toMatchObject({ status: 409, body: { code: "calendar-labels" } });
+    });
+
+    it("refuse every route before the database opens, and the writes on a read-only one",
+        async () => {
+            const note = createNote("2026-12-20");
+            const definition = `reminder:${note.noteId}@2026-12-20`;
+            const send = () => Promise.all([
+                api.post("/api/reminders/create",
+                    { body: { noteId: note.noteId, reminder: { startDate: "2026-12-20" } } }),
+                api.post("/api/reminders/remove", { body: { definition } }),
+                api.post("/api/reminders/search", { body: { range: "2026-12-20" } }),
+                api.get(`/api/reminders/note/${note.noteId}`)
+            ]);
+
+            const isInitialized = vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+            for (const response of await send()) {
+                expect(response).toMatchObject({ status: 409, body: { code: "not-initialized" } });
+            }
+            isInitialized.mockRestore();
+
+            config.General.readOnly = true;
+            try {
+                const [ create, remove, search, list ] = await send();
+                for (const response of [ create, remove ]) {
+                    expect(response).toMatchObject({ status: 409, body: { code: "read-only" } });
+                }
+                expect(search.status).toBe(200);
+                expect(list).toMatchObject({ status: 200, body: [ { definition } ] });
+            } finally {
+                config.General.readOnly = false;
+            }
+        });
+
+    it("answer a failed write without its message, and log it", async () => {
+        const note = createNote("2026-12-20");
+        const logError = vi.spyOn(getLog(), "error");
+        vi.spyOn(BAttribute.prototype, "save").mockImplementation(() => {
+            throw new TypeError(`Unexpected ${MARKER}`);
+        });
+
+        const response = await api.post<ReminderApiErrorBody>("/api/reminders/create",
+            { body: { noteId: note.noteId, reminder: { startDate: "2026-12-21" } } });
+        expect(response.status).toBe(500);
+        expect(JSON.stringify(response.body)).not.toContain(MARKER);
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining("failed: internal."));
+        vi.restoreAllMocks();
+        expect(becca.getNoteOrThrow(note.noteId).getOwnedLabelValues("reminder"))
+            .toEqual([ "2026-12-20" ]);
     });
 });
 

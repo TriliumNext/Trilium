@@ -3,6 +3,8 @@ Scripts can raise notifications in the bell, give them buttons and show the prog
 
 The tutorial below builds one small example in four steps. The sections after it cover the details. Every method and field is also listed in the <a class="reference-link" href="Script%20API/Frontend%20API.md">Frontend API</a> and the <a class="reference-link" href="Script%20API/Backend%20API.md">Backend API</a>.
 
+To create, find or remove the reminders of notes, a script uses the methods `api.createReminder()`, `api.searchForReminders()`, `api.getReminders()` and `api.removeReminder()`. Trilium then shows the notifications of these reminders by itself. For more information, see the _Reminders in scripts_ section of <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+
 ## Tutorial
 
 Each step runs in a <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note of the type _JavaScript (Trilium frontend)_: paste the code and press the <span class="tn-icon bx bx-play"></span> _Execute script_ button. Keep the _General_ notification category turned on while you try them, since a notification of a category that is off is dropped.

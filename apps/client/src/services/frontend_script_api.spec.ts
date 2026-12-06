@@ -778,3 +778,59 @@ describe("notifications", () => {
         expect(api.notifications.getActionHandler("trilium:update")).toBeUndefined();
     });
 });
+
+describe("reminders", () => {
+    const waitForSync = vi.mocked(ws.waitForMaxKnownEntityChangeId);
+    const reminder = {
+        noteId: "n1", definition: "reminder:n1@2027-03-16 | Call", startDate: "2027-03-16",
+        description: "Call"
+    };
+
+    it("sends each method to its route, and waits for the writes to reach froca", async () => {
+        const post = vi.spyOn(server, "postWithSilentErrors").mockImplementation(async (url) =>
+            (url === "reminders/remove" ? { isRemoved: true } : reminder) as never);
+        const get = vi.spyOn(server, "getWithSilentErrors")
+            .mockResolvedValue([ reminder ] as never);
+        const api = makeApi();
+
+        waitForSync.mockClear();
+        await expect(api.createReminder("n1", { startDate: "2027-03-16", description: "Call" }))
+            .resolves.toEqual(reminder);
+        expect(post).toHaveBeenLastCalledWith("reminders/create",
+            { noteId: "n1", reminder: { startDate: "2027-03-16", description: "Call" } });
+        expect(waitForSync).toHaveBeenCalledTimes(1);
+
+        await api.searchForReminders("TODAY -> TODAY+6", { includeDismissed: true });
+        expect(post).toHaveBeenLastCalledWith("reminders/search",
+            { range: "TODAY -> TODAY+6", params: { includeDismissed: true } });
+        await expect(api.getReminders("n/1")).resolves.toEqual([ reminder ]);
+        expect(get).toHaveBeenCalledWith("reminders/note/n%2F1");
+        expect(waitForSync).toHaveBeenCalledTimes(1);
+
+        await expect(api.removeReminder(reminder)).resolves.toBe(true);
+        await expect(api.removeReminder(reminder.definition)).resolves.toBe(true);
+        expect(post.mock.calls.slice(-2).map(([ url, body ]) => [ url, body ])).toEqual([
+            [ "reminders/remove", { definition: reminder.definition } ],
+            [ "reminders/remove", { definition: reminder.definition } ]
+        ]);
+        expect(waitForSync).toHaveBeenCalledTimes(3);
+    });
+
+    it("rejects with an error whose message is the code of the refusal", async () => {
+        const api = makeApi();
+        const post = vi.spyOn(server, "postWithSilentErrors");
+        post.mockRejectedValueOnce(JSON.stringify({ code: "invalid-date" }));
+        await expect(api.createReminder("n1", { startDate: "2027-3-16" }))
+            .rejects.toThrow(new Error("invalid-date"));
+        post.mockRejectedValueOnce(JSON.stringify({ code: "shared-labels" }));
+        await expect(api.removeReminder(null as never)).rejects.toThrow(new Error("shared-labels"));
+        // A failure without a known code, such as a status 500, is `internal`.
+        for (const failure of [ JSON.stringify({ message: "internal" }), "not json",
+            { code: "other" }, null ]) {
+            post.mockRejectedValueOnce(failure);
+            await expect(api.searchForReminders("TODAY")).rejects.toThrow(new Error("internal"));
+        }
+        vi.spyOn(server, "getWithSilentErrors").mockRejectedValueOnce({ code: "not-initialized" });
+        await expect(api.getReminders("n1")).rejects.toThrow(new Error("not-initialized"));
+    });
+});

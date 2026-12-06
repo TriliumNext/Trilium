@@ -9,6 +9,7 @@ const MESSAGES: SearchLintMessages = {
     relationNeedsProperty: "relation",
     textNeedsContains: "text",
     contentNotOrdered: "content",
+    reminderNeedsEquals: "reminder",
     compareTheTitle: "fix-title",
     useOperator: (operator) => `fix-${operator}`
 };
@@ -51,6 +52,24 @@ describe("diagnoseSearchQuery", () => {
         expect(diagnostic.actions?.[0].name).toBe("fix-*=*");
     });
 
+    it("compares a reminder with = alone, and writes = in place of an operator or an arrow", () => {
+        for (const query of [
+            "note.reminder > TODAY", "note.reminder→TODAY", "note.reminder -> TODAY",
+            "~event.reminder *=* x", "note.relations.labels.reminder > TODAY"
+        ]) {
+            expect(messagesFor(query), query).toEqual([ "reminder" ]);
+        }
+
+        const [ diagnostic ] = diagnoseSearchQuery("note.reminder > TODAY", MESSAGES);
+        expect([ diagnostic.from, diagnostic.to ]).toEqual([ 14, 15 ]);
+        expect(diagnostic.actions?.[0].name).toBe("fix-=");
+        expect(applyFirstFix("note.reminder > TODAY"))
+            .toEqual({ query: "note.reminder = TODAY", selected: "" });
+        expect(applyFirstFix("note.reminder→TODAY").query).toBe("note.reminder=TODAY");
+        expect(applyFirstFix("note.reminder -> TODAY").query).toBe("note.reminder = TODAY");
+        expect(applyFirstFix("~event.reminder *=* x").query).toBe("~event.reminder = x");
+    });
+
     it("stays quiet on everything the parser accepts", () => {
         for (const query of [
             "~author.title = tolkien",
@@ -63,6 +82,13 @@ describe("diagnoseSearchQuery", () => {
             "note.title >= 2019",
             // A name of the user's own after `labels.` restricts nothing.
             "note.labels.text = hello",
+            "note.labels.reminder > 1",
+            // A relation named `relations` is followed by a property of its target.
+            "note.relations.relations.title = x",
+            // An arrow or a sign inside a range compares nothing.
+            "note.reminder = TODAY -> TODAY+6",
+            "note.reminder = TODAY→TODAY+6",
+            "note.reminder = 2026-12-01 12:00 -> 2026-12-09",
             "towers #book or #author",
             ""
         ]) {
@@ -84,6 +110,11 @@ describe("diagnoseSearchQuery", () => {
 
     it("marks each offending comparison in a query that holds several", () => {
         expect(messagesFor("#book = 1 ~author = x note.text = y")).toEqual([ "relation", "text" ]);
+    });
+
+    it("reads past a quote inside a word, which opens no string", () => {
+        expect(messagesFor("d'Artagnan ~author = x")).toEqual([ "relation" ]);
+        expect(messagesFor("O'Connor note.reminder > TODAY")).toEqual([ "reminder" ]);
     });
 });
 

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
     formatReminderDuration,
+    minutesToReminderDuration,
     parseReminderDuration,
-    type ReminderDuration
+    type ReminderDuration,
+    reminderDurationToMinutes
 } from "./durations.js";
 
 describe("parseReminderDuration", () => {
@@ -56,5 +58,25 @@ describe("formatReminderDuration", () => {
         }
         // An hour is written as minutes, so `1h` and `60m` are one lead time.
         expect(formatReminderDuration({ days: 0, minutes: 60 })).toBe("60m");
+    });
+});
+
+describe("the minutes of a duration", () => {
+    it("count each 1,440 minutes as a calendar day, and back", () => {
+        const cases: [ number, ReminderDuration ][] = [
+            [ 0, { days: 0, minutes: 0 } ],
+            [ 90, { days: 0, minutes: 90 } ],
+            [ 1439, { days: 0, minutes: 1439 } ],
+            [ 1440, { days: 1, minutes: 0 } ],
+            [ 1500, { days: 1, minutes: 60 } ],
+            [ 527_040, { days: 366, minutes: 0 } ]
+        ];
+        for (const [ total, duration ] of cases) {
+            expect(minutesToReminderDuration(total)).toEqual(duration);
+            expect(reminderDurationToMinutes(duration)).toBe(total);
+        }
+        // `24h` is as long as `1d`, and stays apart from it as a duration.
+        expect(reminderDurationToMinutes({ days: 0, minutes: 1440 })).toBe(1440);
+        expect(minutesToReminderDuration(1440)).not.toEqual({ days: 0, minutes: 1440 });
     });
 });

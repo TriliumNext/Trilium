@@ -13,9 +13,12 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     checkEventDates,
+    EVENT_LABELS,
     type EventDates,
-    type EventTimes
+    type EventTimes,
+    readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
     formatLocalDateTime,
     parseLocalTime
@@ -48,6 +51,48 @@ import type { ScheduleDefinition } from "./schedule.js";
 export const MAX_REMINDERS_PER_KIND = 50;
 /** The time of day of a start without a time when the option cannot be read: 09:00. */
 const DEFAULT_ALL_DAY_TIME = 9 * 60;
+/** The most last occurrences of counted rules that `lastOccurrences` keeps. */
+const LAST_OCCURRENCES_KEPT = 10_000;
+
+/**
+ * The last occurrences of rules with `COUNT`, which `getLastOccurrence()` steps to, by rule and
+ * start. Past its capacity it drops the key read longest ago.
+ */
+export class LastOccurrenceMemo {
+
+    private readonly kept = new Map<string, number>();
+
+    constructor(
+        private readonly capacity: number,
+        private readonly step: (rule: SimpleRule, start: number) => number = getLastOccurrence
+    ) {}
+
+    get(rule: SimpleRule, start: number): number {
+        if (rule.count === null) {
+            return this.step(rule, start);
+        }
+        // A rule with `COUNT` has no `UNTIL`, and the order of `BYDAY` changes no occurrence.
+        const weekdays = [ ...new Set(rule.weekdays) ].sort().join(",");
+        const key = `${start} ${rule.frequency} ${rule.interval} ${weekdays} ${rule.count}`;
+        let last = this.kept.get(key);
+        if (last === undefined) {
+            last = this.step(rule, start);
+            const oldest = this.kept.keys().next();
+            if (this.kept.size >= this.capacity && !oldest.done) {
+                this.kept.delete(oldest.value);
+            }
+        } else {
+            // Read again, so it moves to the end of the order of reads.
+            this.kept.delete(key);
+        }
+        this.kept.set(key, last);
+        return last;
+    }
+
+}
+
+/** The memo that the search and the service share. */
+export const lastOccurrences = new LastOccurrenceMemo(LAST_OCCURRENCES_KEPT);
 
 /** One reminder of a note. */
 export interface ReminderDefinition {
@@ -56,8 +101,12 @@ export interface ReminderDefinition {
     notificationId: string;
     /** The `#reminder` label of a shorthand reminder, `null` for the longhand one. */
     shorthandAttributeId: string | null;
+    /** The value of that label, `null` for the longhand reminder. */
+    shorthandValue: string | null;
     /** The start as the key reads it: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
     start: string;
+    /** The dates as the labels write them, with the hour of each time in two digits. */
+    dates: EventDates;
     schedule: ScheduleDefinition;
     recurrence: string | null;
     /** The delay that the Snooze prompt offers, `null` for the option's. */
@@ -120,6 +169,7 @@ interface NoteLabels {
 
 /** What a longhand or a shorthand reminder gives before its identity. */
 interface ParsedReminder {
+    dates: EventDates;
     times: EventTimes;
     rule: SimpleRule | null;
     recurrence: string | null;
@@ -130,6 +180,7 @@ interface ParsedReminder {
     description: string | null;
     anchorId: string | null;
     shorthandAttributeId: string | null;
+    shorthandValue: string | null;
     /** The rows whose dates `effectiveSince` counts, beside those of every reminder. */
     datedRows: ReminderRow[];
     /** The rows whose content and dates the revision hashes. */
@@ -195,6 +246,27 @@ export function readRemindersFrom(
 /** The minutes after midnight of `reminderAllDayTime`, or 09:00 for a value that is no time. */
 export function readAllDayTime(value: string) {
     return parseLocalTime(value) ?? DEFAULT_ALL_DAY_TIME;
+}
+
+/**
+ * Whether a `template` or `inherit` relation names the note. Such a relation gives every label of
+ * the note, inheritable or not, to the note that owns the relation.
+ */
+export function isTakenAsTemplate(noteId: string) {
+    return !!becca.notes[noteId]?.getTargetRelations()
+        .some(({ name }) => name === "template" || name === "inherit");
+}
+
+/**
+ * Whether the five labels of an event read the same over the planned rows as over the walked
+ * ones, so that a write moves no date and no rule of a calendar entry.
+ */
+export function keepsEventLabels(list: ReminderRow[], planned: ReminderRow[]) {
+    const read = (rows: ReminderRow[]) =>
+        readEventLabels(createLabelReader(rows.map(({ attribute }) => attribute)));
+    const before = read(list);
+    const after = read(planned);
+    return EVENT_LABELS.every((name) => before[name] === after[name]);
 }
 
 function skip(skipped: SkipReason): NoteReminders {
@@ -268,6 +340,7 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
             "reminder:description" ].flatMap((name) => labels.first.get(name) ?? [])
     ].map(({ attribute }) => attribute);
     const base = {
+        dates: padTimes(dates),
         times: checked.times,
         rule,
         recurrence: recurrence?.value.trim() ?? null,
@@ -276,7 +349,8 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
         tracksOngoingProgress: readFlag(labels, "reminder:trackOngoingProgress"),
         description: labels.first.get("reminder:description")?.attribute.value || null,
         anchorId: null,
-        shorthandAttributeId: null
+        shorthandAttributeId: null,
+        shorthandValue: null
     };
 
     const leadLabels = getLabels(labels, "reminder:notifyInAdvance")
@@ -325,6 +399,7 @@ function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedRe
             continue;
         }
         reminders.push({
+            dates: padTimes(reminder.dates),
             times: checked.times,
             rule: reminder.rule,
             recurrence: reminder.recurrence,
@@ -335,6 +410,7 @@ function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedRe
             description: reminder.description,
             anchorId: reminder.anchorId,
             shorthandAttributeId: label.attribute.attributeId,
+            shorthandValue: label.attribute.value,
             datedRows: [ label ],
             revisionRows: [ label.attribute ]
         });
@@ -352,6 +428,7 @@ function toDefinition(
         anchorId: reminder.anchorId, start, recurrence: reminder.recurrence,
         leadTime: reminder.leadTime
     });
+    let lastOccurrence: number | undefined;
 
     return {
         noteId,
@@ -361,13 +438,19 @@ function toDefinition(
             allDayTime: times.isAllDay ? settings.allDayTime : null
         }),
         shorthandAttributeId: reminder.shorthandAttributeId,
+        shorthandValue: reminder.shorthandValue,
         start,
+        dates: reminder.dates,
         schedule: {
             start: times.start,
             isAllDay: times.isAllDay,
             end: times.end,
             rule,
-            lastOccurrence: rule ? getLastOccurrence(rule, times.start) : times.start,
+            // Stepped to at the first read: a search reads it only for a range that can pass it.
+            get lastOccurrence() {
+                lastOccurrence ??= rule ? lastOccurrences.get(rule, times.start) : times.start;
+                return lastOccurrence;
+            },
             leadTime: reminder.leadTime
         },
         recurrence: reminder.recurrence,
@@ -432,6 +515,15 @@ function readEventLabel(labels: NoteLabels, name: string) {
     }
     const stock = labels.first.get(name);
     return stock?.attribute.value ? { value: stock.attribute.value, rows: [ stock ] } : null;
+}
+
+/** The dates with the hour of each time in two digits. */
+function padTimes(dates: EventDates): EventDates {
+    return {
+        ...dates,
+        startTime: dates.startTime?.padStart(5, "0") ?? null,
+        endTime: dates.endTime?.padStart(5, "0") ?? null
+    };
 }
 
 /** A flag of the longhand: empty or any value but `false`. */

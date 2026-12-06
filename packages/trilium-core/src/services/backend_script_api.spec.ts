@@ -139,6 +139,32 @@ describe("BackendScriptApi against the database", () => {
         expect(api.getAppInfo()).toBe(appInfo);
     });
 
+    it("creates, finds, lists and removes reminders, refusing with the code as the message", () => {
+        const api = makeApi();
+        const { note } = getContext().init(() =>
+            api.createTextNote("root", "Reminder methods", "<p>x</p>"));
+        try {
+            const created = getContext().init(() => api.createReminder(note.noteId,
+                { startDate: "2027-03-16", startTime: "14:30", description: "Dentist" }));
+            expect(created).toMatchObject({ noteId: note.noteId,
+                definition: `reminder:${note.noteId}@2027-03-16 14:30 | Dentist` });
+            expect(api.getReminders(note.noteId)).toEqual([ created ]);
+            expect(api.searchForReminders("2027-03-16")
+                .filter(({ noteId }) => noteId === note.noteId)).toHaveLength(1);
+            expect(api.searchForReminders("2027-03-16", { startsAfter: "2027-03-16" })
+                .filter(({ noteId }) => noteId === note.noteId)).toEqual([]);
+            expect(() => getContext().init(() => api.createReminder(note.noteId,
+                { startDate: "2027-3-16" }))).toThrow(/^invalid-date$/);
+
+            // The reminder object and its definition both name the labels.
+            expect(getContext().init(() => api.removeReminder(created))).toBe(true);
+            expect(getContext().init(() => api.removeReminder(created.definition))).toBe(false);
+            expect(() => api.removeReminder(null as never)).toThrow(/^invalid-input$/);
+        } finally {
+            getContext().init(() => note.deleteNote());
+        }
+    });
+
     it("searches including archived notes and outside the hoisted note unless told otherwise", () => {
         const api = makeApi();
         const { note } = getContext().init(() => api.createTextNote("root", "Searchable zebracorn", "<p>x</p>"));
