@@ -110,6 +110,9 @@ Two blocks, and the split matters:
 - **`!important` in the Next theme** (`.gutter { background: … !important }`, the mobile
   `.dropdown-item { border-bottom: … !important }`, `.note-actions-custom-display-mode >
   .dropdown-item { border: 0 !important }`) needs `!important` at a higher specificity.
+- **A `box-shadow` never draws.** The mode forces `shadows-disabled`, whose rule in `style.css`
+  sets `box-shadow: none !important` on every element and pseudo-element, an inset hairline
+  included. Draw an edge as a border or a `linear-gradient` background.
 - **Literal colors bypass every variable.** A surface still gray after a variable override is
   drawn with a literal: grep the component's CSS, then add a `body.eink` rule.
 - **Two-column menu rows** are `.form-list-row > .form-list-col > .dropdown-item`, not the
