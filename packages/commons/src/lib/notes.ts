@@ -353,11 +353,11 @@ export function isFullWidthNoteType(type: string, mime: string) {
 }
 
 /**
- * Whether the content of a note of `type` adapts to a dark theme, and can therefore be kept light
- * with the `#alwaysLight` label.
+ * Whether the content of a note of `type` and `mime` adapts to a dark theme, and can therefore be
+ * kept light with the `#alwaysLight` label.
  */
-export function isAlwaysLightNoteType(type: string) {
-    return type === "canvas" || type === "spreadsheet";
+export function isAlwaysLightNoteType(type: string, mime: string) {
+    return type === "canvas" || type === "spreadsheet" || isHandwritingNote(type, mime);
 }
 
 /**

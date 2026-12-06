@@ -1,3 +1,4 @@
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -168,6 +169,9 @@ describe("NoteContextMenu", () => {
         };
 
         expect(await alwaysLightItem(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBeUndefined();
+        render(null, host);
+        const ink = buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" });
+        expect(await alwaysLightItem(ink)).toBeDefined();
         render(null, host);
 
         const canvas = buildNote({ title: "Drawing", type: "canvas", content: "{}" });

@@ -1,6 +1,11 @@
+import { render } from "preact";
+import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
-import { getInkFigures, getKeyboardZoom, keepFocusOnSurface, ZOOM_STEP, zoomOnCtrlWheel } from "./Handwriting";
+import {
+    getInkFigures, getKeyboardZoom, keepFocusOnSurface, useAlwaysLightPaper, ZOOM_STEP,
+    zoomOnCtrlWheel
+} from "./Handwriting";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
@@ -16,6 +21,44 @@ describe("getInkFigures", () => {
         });
         stats.strokeDrawTime = 0.4;
         expect(getInkFigures(surface)?.lines[0]).toBe("handwriting.technical_info_stroke");
+    });
+});
+
+describe("useAlwaysLightPaper", () => {
+    it("applies the label, and saves the thumbnail only when it changes on the note shown", () => {
+        let lightPaper = false;
+        const surface = {
+            setLightPaper: vi.fn((value: boolean) => {
+                const isChanged = value !== lightPaper;
+                lightPaper = value;
+                return isChanged;
+            })
+        };
+        const onChange = vi.fn();
+        function Probe({ noteId, isAlwaysLight }: { noteId: string, isAlwaysLight: boolean }) {
+            useAlwaysLightPaper(surface, noteId, isAlwaysLight, onChange);
+            return null;
+        }
+        const host = document.createElement("div");
+        const show = (noteId: string, isAlwaysLight: boolean) => act(() => {
+            render(<Probe noteId={noteId} isAlwaysLight={isAlwaysLight} />, host);
+        });
+
+        // Opening a note that has the label draws it light without a save.
+        show("a", true);
+        expect(lightPaper).toBe(true);
+        expect(onChange).not.toHaveBeenCalled();
+
+        // Removing the label from the note shown saves its thumbnail.
+        show("a", false);
+        expect(lightPaper).toBe(false);
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(surface);
+
+        // Opening another note, with the label, saves nothing.
+        show("b", true);
+        expect(lightPaper).toBe(true);
+        expect(onChange).toHaveBeenCalledOnce();
+        act(() => render(null, host));
     });
 });
 

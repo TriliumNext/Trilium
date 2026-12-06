@@ -26,7 +26,7 @@ import { getZipProvider, type ZipSource } from "../../zip_provider.js";
 import mimeService from "../mime.js";
 import { convertRichText, convertTextBox, type PlacedAside } from "./converter.js";
 import { type EmbeddedObject, parseMediaInfo, parseNoteFile, parsePageFile, parsePageIds, type RichText, type SamsungNote, type SamsungPage } from "./format.js";
-import { convertHandwriting, isHandwritingNote } from "./handwriting.js";
+import { type ConvertedHandwriting, convertHandwriting, isHandwritingNote } from "./handwriting.js";
 import { estimateParagraphTops } from "./layout.js";
 
 async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipSource, parentNote: BNote, fileName: string): Promise<BNote> {
@@ -69,7 +69,14 @@ async function importSdocx(taskContext: TaskContext<"importNotes">, source: ZipS
         }
         const imageHtml = (object: EmbeddedObject) => object.image ? saveObject(note, object, media, shrinkImages) : undefined;
         const imageUrl = (object: EmbeddedObject) => saveImage(note, object, media, shrinkImages);
-        note.setContent(convertDrawingNote(parsed, pages, title, savePdfs(note, pdfIds, media, title), imageHtml, imageUrl));
+        const pdfUrls = savePdfs(note, pdfIds, media, title);
+        const { content, alwaysLight } = convertDrawingNote(
+            parsed, pages, title, pdfUrls, imageHtml, imageUrl
+        );
+        note.setContent(content);
+        if (alwaysLight) {
+            note.addLabel("alwaysLight");
+        }
     } else {
         note.setContent(convertTextNote(parsed, pages, (object) => saveObject(note, object, media, shrinkImages)));
     }
@@ -111,13 +118,14 @@ const DEFAULT_PAGE_COLORS = new Set([ 0xfcfcfc, 0xffffff ]);
 function convertDrawingNote(
     parsed: SamsungNote, pages: SamsungPage[], title: string, pdfUrls: Map<number, string>,
     objectHtml: (object: EmbeddedObject) => string | undefined, imageUrl: (object: EmbeddedObject) => string | undefined
-): string {
-    const { content, skipped } = convertHandwriting(parsed, pages, pdfUrls, objectHtml, imageUrl);
+): ConvertedHandwriting {
+    const converted = convertHandwriting(parsed, pages, pdfUrls, objectHtml, imageUrl);
+    const { skipped } = converted;
     const kinds = Object.entries(skipped).map(([ kind, count ]) => `${count} ${kind}`);
     if (kinds.length) {
         getLog().info(`Imported '${title}' from Samsung Notes without: ${kinds.join(", ")}`);
     }
-    return content;
+    return converted;
 }
 
 /**

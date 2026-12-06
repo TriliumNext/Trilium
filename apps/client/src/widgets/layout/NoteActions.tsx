@@ -311,7 +311,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
                 currentValue={isFullContentWidth} onChange={setIsFullContentWidth}
             />
         }
-        {isAlwaysLightNoteType(note.type) &&
+        {isAlwaysLightNoteType(note.type, note.mime) &&
             <FormListToggleableItem
                 icon="bx bx-sun"
                 title={t("always_light_switch.title")}
