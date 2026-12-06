@@ -84,6 +84,8 @@ The dedicated chat note is similar to the sidebar interface, but it makes longer
 
 Unlike the sidebar, the AI will not be aware of the current note it's in.
 
+To save a chat note as a file, select _Download_ in the <a class="reference-link" href="Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. It is saved as a `.triliumchat` file, which importing brings back as a chat note with its whole conversation. On the desktop, the file is under _Export_, next to _PDF…_.
+
 ### Templates
 
 Chat notes can be set as <a class="reference-link" href="Advanced%20Usage/Templates.md">Templates</a> to make them easily reusable. The entire conversation history is kept, allowing a basic form of specialization for the LLM with the existing chat acting like a system prompt. 

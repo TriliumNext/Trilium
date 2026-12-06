@@ -35,10 +35,12 @@ Both [import and export](../Basic%20Concepts%20and%20Features/Import%20%26%20Exp
 *   To import a file, simply drag it into the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and it will be converted into a spreadsheet note.
     *   To avoid this behavior (e.g. to import a .xlsx file as an actual <a class="reference-link" href="File.md">File</a>), uncheck the corresponding option in the [Import dialog](../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md). Such a file is shown in a read-only spreadsheet (see <a class="reference-link" href="File/Office%20documents.md">Office documents</a>).
     *   Multiple files can be imported at the same time, including a mixture of .csv and .xlsx files. Folder structure can be preserved by using a .zip file.
-*   Unlike importing, exporting is on a per-note basis:
-    *   In the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>, choose the _Export to Excel_ or _Export to CSV_ options.
-    *   If exported as a single file via <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a>, the resulting file will be a custom `.triliumsheet` file that preserves the spreadsheet as-is.
-        *   The export is intentionally a different process than the normal <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a> functionality because it does conversion to multiple formats with varying degrees of compatibility.
+*   Unlike importing, exporting is on a per-note basis, from _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>:
+    *   _Excel_ downloads an `.xlsx` workbook.
+    *   _CSV_ downloads the sheet as a `.csv` file. A spreadsheet of several visible sheets downloads as a ZIP archive of one CSV file per sheet.
+    *   _Spreadsheet_ downloads a `.triliumsheet` file, which keeps the spreadsheet as it is and which importing turns back into a spreadsheet.
+    *   On the desktop, _PDF…_ opens the print preview with _Save as PDF_ selected.
+    *   A spreadsheet that is not open is exported as it was last saved.
 
 Cells pasted from Excel or another application keep their formatting except for the font, so they use the spreadsheet's font like the rest of the cells.
 

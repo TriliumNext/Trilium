@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
     // Answers like the real one: true when the deletion went through, false when the user backed
     // out of its confirmation dialog.
     deleteNotes: vi.fn(async (..._args: unknown[]) => true),
-    downloadFileNote: vi.fn(),
     showDetails: vi.fn(),
     // Answers like the real one: the run's report, or null when the user backed out or it failed.
     showCompressionDialog: vi.fn<(...args: unknown[]) => Promise<{ compressedCount: number } | null>>(async () => null),
@@ -36,6 +35,11 @@ vi.mock("../../../menus/context_menu", () => ({
     }
 }));
 
+vi.mock("../../../menus/export_menu_items", () => ({
+    buildExportMenuItems: (_note: unknown, notePath: string, enabled: boolean) =>
+        [ { title: notePath, uiIcon: "bx bx-export", enabled } ]
+}));
+
 vi.mock("../../../services/froca", () => ({
     default: {
         getNote: async (noteId: string) => mocks.notes.get(noteId) ?? null,
@@ -46,10 +50,6 @@ vi.mock("../../../services/froca", () => ({
 
 vi.mock("../../../services/branches", () => ({
     default: { deleteNotes: (...args: unknown[]) => mocks.deleteNotes(...args) }
-}));
-
-vi.mock("../../../services/open", () => ({
-    downloadFileNote: (...args: unknown[]) => mocks.downloadFileNote(...args)
 }));
 
 vi.mock("../../../services/server", () => ({
@@ -172,11 +172,7 @@ describe("openSpaceUsageContextMenu", () => {
         invoke(COMPRESS_IMAGES);
         expect(mocks.showCompressionDialog).toHaveBeenCalledWith({ type: "note", noteId: "n1" });
 
-        invoke(EXPORT);
-        expect(mocks.triggerCommand).toHaveBeenLastCalledWith("showExportDialog", {
-            notePath: "root/p/n1",
-            defaultType: "subtree"
-        });
+        expect(itemByIcon(EXPORT)).toMatchObject({ title: "root/p/n1", enabled: true });
 
         // The canonical placement's branch, so a clone loses only the placement the sizes were
         // attributed to.
@@ -221,19 +217,11 @@ describe("openSpaceUsageContextMenu", () => {
         expect(mocks.contentChanged).toHaveBeenCalledTimes(1);
     });
 
-    it("adds Download for file-bearing types, disabled when the content is away", async () => {
+    it("leaves the Download of a file to the export items, so it is not listed twice", async () => {
         givenNote("f1", "file");
         mocks.branchIds.set("p/f1", "b1");
         await openFor([ "root", "p", "f1" ]);
-        expect(itemByIcon(DOWNLOAD)?.enabled).toBe(true);
-
-        invoke(DOWNLOAD);
-        expect(mocks.downloadFileNote).toHaveBeenCalledWith(mocks.notes.get("f1"), null, null);
-
-        // A protected image whose content is locked away: offered, but not actionable.
-        givenNote("i1", "image", false);
-        await openFor([ "root", "p", "i1" ]);
-        expect(itemByIcon(DOWNLOAD)?.enabled).toBe(false);
+        expect(itemByIcon(DOWNLOAD)).toBeUndefined();
     });
 
     it("drops Delete on the root and disables Export, however it was reached", async () => {

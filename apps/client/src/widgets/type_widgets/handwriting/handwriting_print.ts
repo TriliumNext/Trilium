@@ -49,13 +49,15 @@ interface Placed {
 
 /**
  * Fills `container` with a handwriting note of `content` for printing, each page an SVG picture
- * with an `@page` rule of its size. A note laid out in pages prints each sheet as a page, up to
+ * with an `@page` rule of its size, or with none when `pageRules` is `false`, as for an export. A note laid out in pages prints each sheet as a page, up to
  * the last one that holds content or a page of a PDF; a canvas without bounds prints as one page
  * of the size of its content. Strokes are vector paths and the text of text boxes stays text, so
  * the pages are sharp at any size; a page of a PDF is a picture. The note boxes are left out, as
  * from the thumbnail.
  */
-export async function renderHandwritingPrint(content: string, container: HTMLElement): Promise<HandwritingPrint> {
+export async function renderHandwritingPrint(
+    content: string, container: HTMLElement, { pageRules = true }: { pageRules?: boolean } = {}
+): Promise<HandwritingPrint> {
     const doc = parseInkDocument(content);
     // The content is laid out once, which measures the text boxes; pages take copies of it.
     const source = createSvgElement("svg", { class: "handwriting-print" });
@@ -70,7 +72,7 @@ export async function renderHandwritingPrint(content: string, container: HTMLEle
     const pageSizes = doc.layout === "infinite"
         ? printCanvas(source, doc, items)
         : await printSheets(container, source, doc, items);
-    addPageRules(pageSizes);
+    if (pageRules) addPageRules(pageSizes);
     return { pageSizes };
 }
 

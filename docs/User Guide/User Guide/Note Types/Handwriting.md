@@ -188,7 +188,7 @@ Wherever a handwriting note appears outside its own editor, it is shown as a pic
 
 ## Printing
 
-To print a handwriting note or export it as a PDF, select _Print/export to PDF…_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>).
+To print a handwriting note or export it as a PDF, select _Print…_ (_Print/export to PDF…_ in the browser) or, on the desktop, _Export_ → _PDF…_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>).
 
 *   A note laid out in pages is printed page by page, as it is shown: each sheet on a page of its own size, with its paper and the page of a PDF that lies on it. Printing ends with the last page that has content or a page of a PDF, without the empty page that follows in the note. Ink that crosses the gap between two sheets is printed on both, cut at their edges.
 *   An infinite canvas is printed on a single page the size of its content: all of its ink, images and text boxes, on its paper. An exported PDF therefore has no margins, and a tall canvas reads from top to bottom like the note. A canvas longer than 200 inches is shrunk to that length, the largest page that PDF viewers show.
@@ -197,6 +197,16 @@ To print a handwriting note or export it as a PDF, select _Print/export to PDF�
 *   The ink stays sharp at any size, and the text of a text box stays text, so it can be selected and searched in an exported PDF.
 *   The note is printed on white paper, whatever the theme, with its ink as a light theme shows it: ink in the _Text color_ in black, and nearly white ink darkened so it stays visible. The title of the note is not printed.
 *   Boxes showing another note are left out, and the pages of a PDF are printed as pictures, so their text cannot be selected in an exported PDF.
+
+## Exporting as a picture
+
+Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the note as _SVG_ (vector) or _PNG_ (raster), or as its own _Handwriting_ file (`.triliumink`), which importing brings back as a handwriting note.
+
+*   The picture shows the note as it prints: a note laid out in pages has its pages one under another, and an infinite canvas the area of its content, on white paper.
+*   The picture is drawn from the note as it was last saved, so writing from the last moment before the export might be missing.
+*   A long note is exported as a PNG at a smaller size, which keeps it within what browsers can draw.
+*   The text of text boxes is kept as text in an SVG, which browsers show, but which drawing programs such as Inkscape leave out.
+*   If the export as a PNG fails, as it can in Safari (on the iPad and in the mobile app as well) for a note with text boxes, export it as an SVG instead.
 
 ## Read-only mode
 

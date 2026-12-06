@@ -71,6 +71,33 @@ describe("NoteActionsCustom", () => {
         expect(published.map((el) => el.className)).toEqual([ "published-first", "published-second" ]);
     });
 
+    it("offers a file's and an image's Download as a button on the desktop, and leaves it to Export on a phone", async () => {
+        const downloadIn = async (mobile: boolean, type: "file" | "image") => {
+            vi.resetModules();
+            vi.doMock("../../services/utils", async (importOriginal) => ({
+                ...await importOriginal<typeof import("../../services/utils")>(),
+                isMobile: () => mobile
+            }));
+            const { default: Actions } = await import("./NoteActionsCustom");
+            const { buildNote: build } = await import("../../test/easy-froca");
+            const { default: Parent } = await import("../../components/component");
+            const { ParentComponent: Provider } = await import("../react/react_utils");
+            const note = build({ title: "Cat.png", type, mime: type === "image" ? "image/png" : "application/zip" });
+            const container = renderInto(
+                <Provider.Provider value={new Parent()}>
+                    <Actions note={note} ntxId="ntx" noteContext={fakeContext()} />
+                </Provider.Provider>
+            );
+            vi.doUnmock("../../services/utils");
+            return container.querySelector(".bx-download");
+        };
+
+        for (const type of [ "file", "image" ] as const) {
+            expect(await downloadIn(false, type), type).not.toBeNull();
+            expect(await downloadIn(true, type), type).toBeNull();
+        }
+    });
+
     function fakeContext(contextData: Partial<NoteContextDataMap> = {}, viewScope: ViewScope = { viewMode: "default" }) {
         return {
             viewScope,
