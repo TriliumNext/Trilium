@@ -169,36 +169,34 @@
     "table_points_to": "指向（已删除）"
   },
   "export": {
-    "export_note_title": "导出笔记",
     "close": "关闭",
-    "export_type_subtree": "此笔记及所有子笔记",
+    "export_type_subtree": "此笔记及子笔记",
     "export_type_single": "仅此笔记",
     "export": "导出",
     "choose_export_type": "请先选择导出类型",
     "export_finished_successfully": "导出成功完成。",
     "format_pdf": "PDF - 用于打印或共享目的。",
-    "what_to_export": "需导出的内容",
-    "format_html_description": "保留全部格式",
-    "format_markdown_name": "Markdown",
-    "format_markdown_description": "保留大部分格式",
-    "format_opml_name": "大纲标记语言 OPML",
-    "format_opml_description": "包含HTML内容的大纲格式",
-    "format_share_name": "网页适用 HTML 格式",
-    "format_share_description": "使用共享笔记主题生成可发布静态站点",
-    "recommended": "推荐选项",
-    "result_subtree_html": "压缩包内文本笔记以 HTML 格式存储，代码、图片及其他文件均保留原始格式。",
-    "result_subtree_markdown": "压缩包内文本笔记以 Markdown 格式保存，代码、图片及其他文件均保留原有格式。",
-    "result_share": "包含使用共享笔记主题、可对外发布静态网站的ZIP压缩包。",
-    "result_opml": "单个 OPML 大纲文件，包含笔记标题与正文内容；不含图片、代码文件及附件。",
-    "result_single_html": "单个 HTML 文件，图片与附件均内嵌于该文件中。",
-    "result_single_markdown": "单个Markdown（.md）格式文件。",
+    "format_markdown_name": "Markdown 文本",
+    "format_opml_name": "OPML 大纲",
+    "format_share_name": "静态网站",
     "preparing_export": "正在准备导出…",
     "export_in_progress_with_total": "已导出 {{progressCount}} / {{totalCount}} 条笔记",
-    "format": "格式",
-    "format_html_name": "HTML",
+    "format_html_name": "HTML 文本",
     "format_docx_name": "Word 文档",
-    "format_docx_description": "可在 Word、Google Docs 和 LibreOffice 中打开",
-    "result_single_docx": "一份 Word 文档（.docx），保留颜色、表格、列表和图片。图表和嵌入笔记不会包含在内。"
+    "subtree_html_tooltip": "文本笔记会连同全部格式一起保存为 HTML。代码、图片和其他文件则保留各自的格式。",
+    "share_tooltip": "一个外观与共享笔记相同的网站，可以直接放到任何 Web 服务器上。",
+    "opml_tooltip": "一个大纲文件，包含各笔记的标题和正文。图片、代码和附件不会包含在内。",
+    "single_html_tooltip": "一个 HTML 文件，笔记的图片和附件都嵌入其中。",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "导出为 PDF…",
+    "format_original_name": "原始格式",
+    "pdf_tooltip": "打开打印预览，并已选中「另存为 PDF」。",
+    "svg_tooltip": "矢量图片，无论多大都清晰。",
+    "png_tooltip": "按屏幕上尺寸的两倍生成的图片。",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "包含多个工作表的工作簿会下载为一个 ZIP 压缩包，每个工作表对应一个 CSV 文件。",
+    "docx_tooltip": "可在 Word、Google Docs 和 LibreOffice 中打开，保留颜色、表格、列表和图片。图表和嵌入笔记不会包含在内。"
   },
   "doc_notes": {
     "hidden": "<p>隐藏树用于记录各种应用程序级数据，这些数据大部分时间可以对用户视图隐藏。</p><p>请确保您知道自己在做什么。此子树中的错误更改可能会导致应用程序崩溃。</p>",
@@ -984,7 +982,6 @@
     "open_note_externally_title": "文件将在外部应用程序中打开，并监视其更改。然后你可以将修改后的版本上传回 Trilium。",
     "open_note_custom": "打开方式...",
     "import_files": "导入文件...",
-    "export_note": "导出笔记...",
     "delete_note": "删除笔记...",
     "save_revision": "保存笔记修订",
     "convert_into_attachment_failed": "笔记 '{{title}}' 转换失败。",
@@ -995,9 +992,6 @@
     "view_revisions": "笔记修订...",
     "note_map": "笔记地图",
     "advanced": "高级",
-    "export_as_image": "导出为图像",
-    "export_as_image_png": "PNG（栅格）",
-    "export_as_image_svg": "SVG（矢量图）",
     "view_ocr_text": "查看 OCR 文本",
     "word_wrap": "自动换行",
     "word_wrap_auto": "自动",
@@ -1023,7 +1017,8 @@
     "convert_to_handwriting_warning": "画布中的手绘笔画、文本和图片会连同它们的颜色和大小一并保留。形状、线条和箭头会变成图片，可以移动，但无法再编辑。其余所有元素都会被移除，文本和图片也会失去旋转角度。\n\n转换前会先保存当前笔记的一个版本，以便你恢复画布。是否继续？",
     "convert_to_handwriting_successful": "笔记已转换为手写笔记。",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
-    "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。"
+    "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。",
+    "print": "打印…"
   },
   "onclick_button": {
     "no_click_handler": "按钮组件'{{componentId}}'没有定义点击处理程序"
@@ -1162,9 +1157,14 @@
     "always-show-title": "无论涉及多少篇笔记，都始终显示这篇笔记的笔记图谱。",
     "note-limit": "笔记数量上限",
     "note-limit-description": "当笔记数超过 4,000 时，绘制前会先询问，因为这会拖慢应用。",
-    "linked-notes": "链接的笔记",
-    "linked-notes-direct": "直接链接的",
-    "linked-notes-up-to": "最多相隔 {{count}} 层链接"
+    "scope": "范围",
+    "scope-linked": "链接的笔记",
+    "scope-linked-description": "链接到「{{title}}」的笔记，或这个标题链接到的笔记。",
+    "scope-subtree": "子树",
+    "scope-subtree-description": "「{{title}}」之下的笔记，以及它们之间的链接。",
+    "depth": "深度",
+    "depth-direct": "直接链接的",
+    "depth-up-to": "最多相隔 {{count}} 层链接"
   },
   "note_paths": {
     "title": "笔记路径",
@@ -1983,11 +1983,6 @@
     "note_is_read_only": "笔记为只读，但可以通过点击按钮进行编辑。",
     "note_is_always_editable": "无论笔记长度如何，始终可编辑。"
   },
-  "note-map": {
-    "button-link-map_other": "链接图谱\n\n在整棵笔记树中，与「{{title}}」有{{count}}个内部链接或关系往来的笔记。",
-    "button-tree-map": "树状图谱\n\n「{{title}}」之下的笔记层级结构。",
-    "button-subtree-links": "子树链接\n\n「{{title}}」之下任意层级的笔记之间的内部链接和关系。"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "在新标签页中打开",
     "open-in-a-new-split": "在新分栏中打开",
@@ -2012,7 +2007,6 @@
     "move-to": "移动到...",
     "paste-into": "粘贴到里面",
     "paste-after": "粘贴到后面",
-    "export": "导出...",
     "import-into-note": "导入到笔记...",
     "apply-bulk-actions": "应用批量操作...",
     "converted-to-attachments_other": "{{count}} 个笔记已被转换为附件。",
@@ -2840,8 +2834,6 @@
   },
   "command_palette": {
     "tree-action-name": "树形：{{name}}",
-    "export_note_title": "导出笔记",
-    "export_note_description": "导出当前笔记",
     "show_attachments_title": "显示附件",
     "show_attachments_description": "查看笔记附件",
     "search_notes_title": "搜索笔记",
@@ -3681,7 +3673,8 @@
     "source_description_draft": "未保存的改动，在笔记于别处被改动后保留下来",
     "source_description_fragment": "某段摘录的未保存改动，其块已不存在",
     "fragment_not_restorable": "此版本只包含这篇笔记的部分块，而这些块已不在笔记中。它无法恢复，但可以复制。",
-    "copy_button": "复制"
+    "copy_button": "复制",
+    "diff_too_large": "此版本与当前笔记的差异过大，无法高亮显示变更。"
   },
   "database": {
     "title": "数据库",
@@ -3792,8 +3785,6 @@
   },
   "spreadsheet": {
     "read-only": "此注释为只读。",
-    "export-xlsx": "导出为 Excel (.xlsx)",
-    "export-csv": "导出为 CSV (.csv)",
     "export-failed": "导出电子表格到 Excel 失败。",
     "export-csv-failed": "导出电子表格到 CSV 失败。"
   },
@@ -5471,12 +5462,6 @@
     "eraser_partial": "局部擦除",
     "finger_drawing": "手指绘制",
     "pressure_sensitivity": "压感",
-    "pressure_off": "关闭",
-    "pressure_low": "低",
-    "pressure_normal": "正常",
-    "pressure_high": "高",
-    "pressure_maximum": "最大",
-    "pressure_custom": "自定义",
     "undo": "撤销",
     "redo": "重做",
     "zoom_to_fit": "适应窗口",
@@ -5524,17 +5509,22 @@
     "annotate_failed": "无法打开 PDF「{{title}}」进行批注。",
     "image_failed": "无法添加图片「{{name}}」。",
     "text": "文本",
-    "text_box_empty": "双击即可输入",
-    "delete_text_box": "移除文本框",
     "open_note_box": "在新标签页中打开笔记",
-    "delete_note_box": "移除笔记",
     "newer_version": "这篇笔记由更新版本的 Trilium 保存。要编辑它，请更新此设备上的 Trilium。",
     "technical_info_stroke": "笔画绘制：{{time}} 毫秒",
     "technical_info_strokes": "笔画数：{{count}}",
     "technical_info_tiles": "图块数：{{count}}",
     "paper_isometric_grid": "等距网格",
     "paper_isometric_dots": "等距点阵",
-    "paper_always_light": "始终浅色"
+    "paper_always_light": "始终浅色",
+    "two_finger_undo": "双指轻点撤销",
+    "rotate_selection": "旋转",
+    "crop_image": "裁剪",
+    "finish_crop": "完成",
+    "reset_crop": "显示完整图片",
+    "edit_text_box": "编辑文本",
+    "left_handed": "左手模式",
+    "settings": "手写设置"
   },
   "technical_info": {
     "title": "技术信息",
@@ -5549,5 +5539,28 @@
   "unsupported_note": {
     "missing-plugin": "这篇笔记由插件创建，而已安装的插件都无法显示它。\n它的 MIME 类型是「{{mime}}」。",
     "unknown-type": "此版本的 Trilium 无法显示类型为「{{type}}」的笔记。"
+  },
+  "note-map": {
+    "button-links": "链接 \n\n「{{title}}」与其他笔记之间的内部链接和关系。三点菜单可设置包含哪些笔记。",
+    "button-hierarchy": "层级 \n\n笔记树中「{{title}}」之下的笔记。"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description": "从 .sdocx 文件导入",
+    "description_long": "在 Samsung Notes 中把笔记分享或保存为「Samsung Notes 文件」，然后在这里选择一个或多个 .sdocx 文件。每个文件会导入为一篇单独的笔记。",
+    "choose_file": "Samsung Notes 文件（.sdocx）",
+    "import": "导入"
+  },
+  "handwriting_settings": {
+    "writing": "书写",
+    "pressure_sensitivity_description": "按压力度越大，笔迹线条加粗得越多。\n示例展示了一条从轻按到重按的笔画。",
+    "left_handed_description": "将颜色、粗细和橡皮擦控件移到笔记右侧，以免误触。",
+    "finger_drawing_description": "在触摸屏上，单指书写，双指滚动和缩放。",
+    "two_finger_undo_description": "在触摸屏上，双指轻点一下可撤销上一次改动。",
+    "colors": "颜色",
+    "colors_description": "笔和荧光笔可选的颜色。笔还有一种颜色会随浅色或深色主题自动调整。",
+    "add_color": "添加颜色",
+    "remove_color": "移除颜色",
+    "reset_colors": "恢复默认颜色"
   }
 }

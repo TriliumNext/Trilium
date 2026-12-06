@@ -1,12 +1,16 @@
 # Trilium Notes
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)
-![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -16,20 +20,21 @@ status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted
 [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) |
 [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md)
 | [Italian](./README-it.md) | [Japanese](./README-ja.md) |
-[Korean](./README-ko.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md)
-| [Russian](./README-ru.md) | [Spanish](./README-es.md) |
+[Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md)
+| [Romanian](./README-ro.md) | [Russian](./README-ru.md) |
+[Spanish](./README-es.md) | [Turkish](./README-tr.md) |
 [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md)
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes ist eine freie, Open-Source, plattformübergreifende, hierarchische
-Notiz-Anwendung mit Fokus auf die Erstellung großer persönlicher
-Wissenssammlungen.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-Looking for "Trillium Notes"? The project's canonical spelling is "Trilium
-Notes", with one `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## ⏬ Download
 - [Neueste Version](https://github.com/TriliumNext/Trilium/releases/latest) –
@@ -37,6 +42,9 @@ Notes", with one `l`.
 - [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   instabile Entwicklungsversion, die täglich mit den neuesten Funktionen und
   Fehlerbehebungen aktualisiert wird.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## 📚 Dokumentation
 
@@ -56,24 +64,44 @@ Unsere Dokumentation ist verfügbar in mehreren Formaten:
 - [Installationsanleitung](https://docs.triliumnotes.org/user-guide/setup)
 - [Docker
   Einrichten](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [TriliumNext
-  aktualisieren](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Grundkonzepte und
   Funktionen](https://docs.triliumnotes.org/user-guide/concepts/notes)
-- [Muster persönlicher
-  Wissensdatenbanken](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 Funktionen
 
-* Notizen lassen sich in beliebig tiefe Baumstrukturen einordnen. Eine einzelne
-  Notiz kann an mehreren Stellen im Baum existieren (siehe
-  [Klonen](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Umfangreicher WYSIWYG-Editor für Notizen, z. B. mit Tabellen, Bildern und
-  [Mathematik](https://docs.triliumnotes.org/user-guide/note-types/text) mit
-  Markdown-[Autoformatierung](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* Unterstützung für das Bearbeiten von [Notizen mit
-  Quellcode](https://docs.triliumnotes.org/user-guide/note-types/code), inkl.
-  Syntaxhervorhebung
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Schnelle und einfache [Navigation zwischen
   Notizen](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   Volltextsuche sowie
@@ -84,8 +112,12 @@ Unsere Dokumentation ist verfügbar in mehreren Formaten:
   können zur Organisation von Notizen, für Abfragen und erweiterte
   [Skripterstellung](https://docs.triliumnotes.org/user-guide/scripts) verwendet
   werden
-* Benutzeroberfläche verfügbar in Englisch, Deutsch, Spanisch, Französisch,
-  Rumänisch sowie Chinesisch (vereinfacht und traditionell)
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * Direkte [OpenID- und
   TOTP-Integration](https://docs.triliumnotes.org/user-guide/setup/server/mfa)
   für eine sicherere Anmeldung
@@ -98,15 +130,6 @@ Unsere Dokumentation ist verfügbar in mehreren Formaten:
 * Starke
   [Notizverschlüsselung](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
   mit Granularität pro Notiz
-* Skizzieren von Diagrammen basierend auf [Excalidraw](https://excalidraw.com/)
-  (Notiztyp „Leinwand“)
-* [Beziehungskarten](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
-  und
-  [Notiz-/Link-Karten](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-  zur Visualisierung von Notizen und ihren Beziehungen
-* Mindmaps, basierend auf [Mind Elixir](https://docs.mind-elixir.com/)
-* [Geokarten](https://docs.triliumnotes.org/user-guide/collections/geomap) mit
-  Standortmarkierungen und GPX-Tracks
 * [Skripting](https://docs.triliumnotes.org/user-guide/scripts) – siehe
   [Erweiterte
   Showcases](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
@@ -114,15 +137,18 @@ Unsere Dokumentation ist verfügbar in mehreren Formaten:
   die Automatisierung
 * Skalierbar in Bedienbarkeit und Performance – geeignet für über 100.000
   Notizen
-* Touch-optimiertes [mobiles
-  Frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) für
-  Smartphones und Tablets
+* Desktop application, Android app, and a touch optimized [mobile
+  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
+  smartphones and tablets
 * Integriertes [dunkles
   Design](https://docs.triliumnotes.org/user-guide/concepts/themes),
   Unterstützung für benutzerdefinierte Designs
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  und [Markdown importieren und
-  exportieren](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) zum
   einfachen Speichern von Webinhalten
 * Anpassbare Benutzeroberfläche (Seitenleisten-Schaltflächen, benutzerdefinierte
@@ -130,33 +156,13 @@ Unsere Dokumentation ist verfügbar in mehreren Formaten:
 * [Metriken](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
   inklusive eines Grafana-Dashboards.
 
-✨ Weitere Informationen zu TriliumNext findet man in den folgenden
-Ressourcen/Communities von Drittanbietern:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) bietet von
   Drittanbietern erstellte Themes, Skripte, Plugins und vieles mehr.
 - [TriliumRocks!](https://trilium.rocks/) für Tutorials, Anleitungen und vieles
   mehr.
-
-## ❓ Warum TriliumNext?
-
-Der ursprüngliche Entwickler von Trilium ([Zadam](https://github.com/zadam)) hat
-das Trilium-Repository der Gemeinschaft übergeben, die nun unter
-https://github.com/TriliumNext agiert
-
-### ⬆️ Migration von Zadam/Trilium?
-
-Es sind keine speziellen Migrationsschritte erforderlich, um von einer
-zadam/Trilium-Instanz auf eine TriliumNext/Trilium-Instanz umzustellen.
-[Installieren Sie TriliumNext/Trilium](#-installation) einfach wie gewohnt, und
-die vorhandene Datenbank wird verwendet.
-
-Versionen bis einschließlich
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) sind
-kompatibel mit der letzten zadam/trilium-Version
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Alle späteren
-Versionen von TriliumNext/Trilium haben ihre Synchronisierungsversionen erhöht,
-was eine direkte Migration verhindert.
 
 ## 💬 Mit uns diskutieren
 
@@ -174,11 +180,18 @@ Funktionsvorschläge oder Problemberichte sind jederzeit willkommen!
 
 ## 🏗 Installation
 
-### Windows / MacOS
+### Windows / macOS
 
-Laden Sie die Binärversion für Ihre Plattform von der Seite mit der [neuesten
-Version](https://github.com/TriliumNext/Trilium/releases/latest) herunter,
-entpacken Sie das Paket und führen Sie die ausführbare Datei `trilium` aus.
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
+
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
@@ -187,13 +200,11 @@ das Paket Ihrer Distribution.
 
 [![Paketierungsstatus](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-Sie können auch die Binärversion für Ihre Plattform von der Seite mit der
-[neuesten Version](https://github.com/TriliumNext/Trilium/releases/latest)
-herunterladen, das Paket entpacken und die ausführbare Datei `trilium`
-ausführen.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext ist auch als Flatpak verfügbar, jedoch noch nicht auf Flathub
-veröffentlicht.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
 ### Browser (beliebiges Betriebssystem)
 
@@ -206,50 +217,55 @@ unterstützt (und getestet).
 
 ### Mobilgeräte
 
-Um TriliumNext auf einem mobilen Gerät zu verwenden, kann ein mobiler Webbrowser
-genutzt werden, um die mobile Oberfläche einer Server-Installation (siehe unten)
-aufzurufen.
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-Weitere Informationen zur Unterstützung mobiler Apps finden Sie unter
-https://github.com/TriliumNext/Trilium/issues/4962.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-Wenn Sie eine native Android-App bevorzugen, können Sie
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-verwenden. Melden Sie Fehler und fehlende Funktionen unter [ihrem
-Repository](https://github.com/FliegendeWurst/TriliumDroid). Hinweis: Bei
-Verwendung von TriliumDroid sollten Sie die automatischen Updates auf Ihrem
-Server deaktivieren (siehe unten), da die Synchronisierungsversion zwischen
-Trilium und TriliumDroid übereinstimmen muss.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-Wenn Sie eine vollwertige native Android-App möchten, sehen Sie sich [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium) an. Sie führt eine
-vollständige Trilium-Instanz auf Ihrem Smartphone aus, unterstützt die
-vollständige Offline-Nutzung und ermöglicht die Synchronisierung mit Ihrem
-Server.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-Wenn Sie eine native iOS-App möchten, können Sie
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249) verwenden, einen
-Open-Source-Client für Ihren selbst gehosteten Trilium- bzw. TriliumNext-Server.
-Damit können Sie Ihren Notizbaum durchsuchen und organisieren, auf dem Server
-nach Notizen suchen, alle Notiztypen lesen und bearbeiten (Text, Code, Mindmap,
-Tabellenkalkulation, Geokarte, Leinwand usw.) sowie Notizen offline verfügbar
-und bearbeitbar halten. Das [Repository](https://github.com/StephenArg/Trinote)
-finden Sie hier, wenn Sie beitragen möchten, und den
-[Discord](https://discord.com/invite/ghjJG56EUS)-Server hier, falls Sie Feedback
-oder Vorschläge besprechen möchten.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
 ### Server
 
-Um TriliumNext auf Ihrem eigenen Server zu installieren (einschließlich über
-Docker von [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)), befolgen
-Sie [die
-Server-Installationsanweisungen](https://docs.triliumnotes.org/user-guide/setup/server).
+To install Trilium on your own server (including via Docker from
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
+installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Mitwirken
@@ -350,8 +366,8 @@ enthält weitere Details. Bei offenen Fragen kann über die im Abschnitt
 
 ## 👏 Dankeschön
 
-* [zadam](https://github.com/zadam) für das ursprüngliche Konzept und die
-  Implementierung der Anwendung.
+* [zadam](https://github.com/zadam) for the original concept and implementation
+  of the application, and for handing the project over to the community.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) für die Gestaltung des
   Anwendungssymbols.
 * [nriver](https://github.com/nriver) für seine Arbeit zur
@@ -366,6 +382,9 @@ enthält weitere Details. Bei offenen Fragen kann über die im Abschnitt
         OneNote, Google Keep und Evernote.
     *   [Font Awesome](https://fontawesome.com/) für Notion und Obsidian.
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) für Anytype.
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
 *  Die Symbole der LLM-Anbieter stammen von [Lobe
    Icons](https://lobehub.com/icons).
 
@@ -407,7 +426,7 @@ der Anwendung zu unterstützen über:
 
 ## 🔑 Lizenz
 
-Copyright 2017-2025 zadam, Elian Doran, und andere Mitwirkende
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
 Dieses Programm ist freie Software: Sie können es unter den Bedingungen der GNU
 Affero General Public License, wie von der Free Software Foundation

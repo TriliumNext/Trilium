@@ -223,7 +223,8 @@
     "record-meeting-title": "转录会议",
     "transcription-title": "转录",
     "resources-title": "已下载的资源",
-    "plugins-title": "插件"
+    "plugins-title": "插件",
+    "handwriting-title": "手写"
   },
   "notes": {
     "new-note": "新建笔记",
@@ -629,5 +630,8 @@
   },
   "handwriting": {
     "annotation_title": "{{- title}}（批注）"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "此文件不是 Samsung Notes 笔记。请在 Samsung Notes 中把该笔记导出为「Samsung Notes 文件」（.sdocx），再导入该文件。"
   }
 }

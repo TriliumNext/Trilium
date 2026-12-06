@@ -177,7 +177,6 @@
     "delete": "Eliminar"
   },
   "export": {
-    "export_note_title": "Exportar nota",
     "close": "Cerrar",
     "export_type_subtree": "Esta nota y todos sus descendientes",
     "export_type_single": "Sólo esta nota sin sus descendientes",
@@ -185,28 +184,13 @@
     "choose_export_type": "Por favor, elija primero el tipo de exportación",
     "export_finished_successfully": "La exportación finalizó exitosamente.",
     "format_pdf": "PDF - para propósitos de impresión o compartición.",
-    "what_to_export": "Qué exportar",
-    "format": "Formato",
     "format_html_name": "HTML",
-    "format_html_description": "Conserva todo el formato",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Conserva la mayor parte del formato",
     "format_opml_name": "OPML",
-    "format_opml_description": "Formato de esquema con contenido HTML",
     "format_share_name": "HTML para web",
-    "format_share_description": "Sitio estático publicable con el tema de notas compartidas",
-    "recommended": "Recomendado",
-    "result_subtree_html": "Un archivo ZIP en el que las notas de texto se guardan como HTML. El código, las imágenes y otros archivos conservan su formato original.",
-    "result_subtree_markdown": "Un archivo ZIP en el que las notas de texto se guardan como Markdown. El código, las imágenes y otros archivos conservan su formato original.",
-    "result_share": "Un archivo ZIP con un sitio web estático publicable que usa el tema de notas compartidas.",
-    "result_opml": "Un único archivo de esquema OPML. Se incluyen títulos y texto de las notas; no se incluyen imágenes, archivos de código ni adjuntos.",
-    "result_single_html": "Un único archivo HTML. Las imágenes y los adjuntos se incrustan en él.",
-    "result_single_markdown": "Un único archivo Markdown (.md).",
     "preparing_export": "Preparando la exportación…",
     "export_in_progress_with_total": "Se han exportado {{progressCount}} notas de {{totalCount}}",
-    "format_docx_name": "Documento de Word",
-    "format_docx_description": "Se abre en Word, Google Docs y LibreOffice",
-    "result_single_docx": "Un documento de Word (.docx) que conserva colores, tablas, listas e imágenes. Se omiten los diagramas y las notas incrustadas."
+    "format_docx_name": "Documento de Word"
   },
   "help": {
     "noteNavigation": "Navegación de notas",
@@ -263,7 +247,8 @@
     "title": "Hoja de ayuda",
     "editShortcuts": "Editar atajos de teclado",
     "toggleArchivedNotes": "mostrar/ocultar notas archivadas",
-    "openAiAssistant": "abre el asistente de IA sobre la selección"
+    "openAiAssistant": "abre el asistente de IA sobre la selección",
+    "moveActiveTab": "mover la pestaña activa a la izquierda o a la derecha"
   },
   "import": {
     "importIntoNote": "Importar a la nota",
@@ -655,7 +640,7 @@
     "end_time": "La hora a la que termina un evento, referida a <code>#endDate</code> si existe y a <code>#startDate</code> en caso contrario.",
     "recurrence": "Una cadena CalDAV <code>RRULE</code> que hace repetir el evento. El inicio se toma de <code>#startDate</code> y <code>#startTime</code>, por lo que la regla omite <code>DTSTART</code>.",
     "geolocation": "La latitud y la longitud en las que se sitúa la nota en un mapa geográfico.",
-    "map_type": "Qué mapa de notas se dibuja: <code>link</code> para las relaciones entre notas, o <code>tree</code> para la jerarquía.",
+    "map_type": "Qué vista del mapa de notas se dibuja: <code>rootLinks</code> para el mapa de enlaces de la nota raíz, <code>link</code> para los enlaces del subárbol o <code>tree</code> para el mapa del árbol.",
     "map_style": "En qué estilo se dibuja un mapa geográfico, elegido entre los estilos ráster y vectoriales ofrecidos en las propiedades de la colección.",
     "map_scale": "Muestra una barra de escala en el mapa geográfico, o reglas de coordenadas a lo largo de los bordes de un mapa de imagen.",
     "map_hide_labels": "Oculta los títulos de las notas junto a los marcadores en un mapa geográfico.",
@@ -709,7 +694,9 @@
     "exclude_from_llm": "Oculta esta nota del chat de IA y del servidor MCP. Haga que la etiqueta sea heredable para ocultar también las notas que hay debajo.",
     "bookmark_open_mode": "Dónde se abre la nota al hacer clic en su botón de la barra de inicio: <code>currentTab</code> (el valor predeterminado), <code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> o <code>quickEdit</code>. Se aplica a los marcadores, a las notas soltadas en la barra de inicio y a las notas de una carpeta de marcadores.",
     "vim_mode": "Activa el modo Vim en esta nota de texto o lo desactiva con el valor <code>false</code>, independientemente de lo que indique la opción de modo Vim de este dispositivo.",
-    "docx_template": "Documento de Word (una nota de tipo Archivo) en el que se escribe la nota al exportarla como documento de Word, tomando sus estilos, encabezados, pies de página y configuración de página. Normalmente se marca como heredable."
+    "docx_template": "Documento de Word (una nota de tipo Archivo) en el que se escribe la nota al exportarla como documento de Word, tomando sus estilos, encabezados, pies de página y configuración de página. Normalmente se marca como heredable.",
+    "map_show_all_notes": "Dibuja el mapa de notas de esta nota tenga las notas que tenga, sin preguntar antes.",
+    "map_depth": "Cuántos enlaces sigue el mapa de enlaces a partir de su nota raíz, de 1 a 5 (2 de forma predeterminada)."
   },
   "attribute_editor": {
     "help_text_body1": "Para añadir una etiqueta, solo tiene que escribir, por ejemplo, <code>#rock</code> o, si también desea añadir un valor, por ejemplo, <code>#year = 2020</code>",
@@ -975,7 +962,6 @@
     "open_note_externally_title": "El archivo se abrirá en una aplicación externa y se observará en busca de cambios. Luego podrá volver a cargar la versión modificada en Trilium.",
     "open_note_custom": "Abrir con...",
     "import_files": "Importar archivos...",
-    "export_note": "Exportar nota...",
     "delete_note": "Eliminar nota...",
     "save_revision": "Guardar revisión",
     "convert_into_attachment_failed": "La conversión de nota '{{title}}' falló.",
@@ -985,9 +971,6 @@
     "open_note_on_server": "Abrir nota en servidor",
     "view_revisions": "Revisiones de la nota...",
     "advanced": "Avanzado",
-    "export_as_image": "Exportar como imagen",
-    "export_as_image_png": "PNG (ráster)",
-    "export_as_image_svg": "SVG (vectorial)",
     "note_map": "Mapa de la nota",
     "view_ocr_text": "Ver texto OCR",
     "word_wrap_auto": "Automático",
@@ -1144,7 +1127,7 @@
     "show_similar_notes": "Mostrar notas similares"
   },
   "note_map": {
-    "title": "Mapa de notas",
+    "title": "Mapa de enlaces",
     "fix-nodes": "Fijar nodos",
     "link-distance": "Distancia de enlace",
     "too-many-notes_one": "Aquí hay {{count}} nota. Mostrarla puede ralentizar el sistema.",
@@ -1152,7 +1135,16 @@
     "too-many-notes_other": "Aquí hay {{count}} notas. Mostrarlas todas puede ralentizar el sistema.",
     "show-anyway": "Mostrar mapa",
     "expand": "Expandir mapa",
-    "fit-to-view": "Ajustar a la vista"
+    "fit-to-view": "Ajustar a la vista",
+    "layout-progress": "Organizando las notas ({{percent}} %)",
+    "technical_info_drawing": "Dibujo del mapa: {{time}} ms",
+    "technical_info_notes": "Notas: {{count}}",
+    "technical_info_relations": "Relaciones: {{count}}",
+    "technical_info_zoom": "Zoom: {{zoom}}",
+    "always-show": "Mostrar siempre",
+    "always-show-title": "Mostrar siempre el mapa de esta nota, tenga las notas que tenga.",
+    "note-limit": "Límite de notas",
+    "note-limit-description": "Pregunta antes de dibujar un mapa de más de 4000 notas, porque puede ralentizar la aplicación."
   },
   "note_paths": {
     "title": "Rutas de nota",
@@ -1993,12 +1985,6 @@
     "note_is_read_only": "La nota es de solo lectura, pero se puede editar con un clic en un botón.",
     "note_is_always_editable": "La nota siempre es editable, independientemente de su tamaño."
   },
-  "note-map": {
-    "button-link-map_one": "Mapa de Enlaces",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa de Árbol"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Abrir en nueva pestaña",
     "open-in-a-new-split": "Abrir en nueva división",
@@ -2024,7 +2010,6 @@
     "paste-into": "Pegar en",
     "paste-after": "Pegar después de",
     "duplicate": "Duplicar",
-    "export": "Exportar...",
     "import-into-note": "Importar a la nota...",
     "apply-bulk-actions": "Aplicar acciones en lote...",
     "converted-to-attachments_one": "{{count}} nota se ha convertido en archivos adjuntos.",
@@ -2080,7 +2065,8 @@
     "built-in-templates": "Plantillas integradas",
     "more": "Más",
     "widget-preset-sample": "Hola desde un widget",
-    "handwriting": "Escritura a mano"
+    "handwriting": "Escritura a mano",
+    "plugin": "Nota de complemento"
   },
   "protect_note": {
     "toggle-on": "Proteger la nota"
@@ -2869,8 +2855,6 @@
   },
   "command_palette": {
     "tree-action-name": "Árbol:{{name}}",
-    "export_note_title": "Exportar nota",
-    "export_note_description": "Exportar nota actual",
     "show_attachments_title": "Mostrar adjuntos",
     "show_attachments_description": "Ver adjuntos de la nota",
     "search_notes_title": "Buscar notas",
@@ -3872,8 +3856,6 @@
   },
   "spreadsheet": {
     "read-only": "Esta nota es de solo lectura.",
-    "export-xlsx": "Exportar a Excel (.xlsx)",
-    "export-csv": "Exportar a CSV (.csv)",
     "export-failed": "Error al exportar la hoja de cálculo a Excel.",
     "export-csv-failed": "Error al exportar la hoja de cálculo a CSV."
   },
@@ -4045,7 +4027,8 @@
   "split_editor": {
     "render_error": "No se pudo renderizar la vista previa",
     "show_details": "Mostrar detalles",
-    "last_valid_render": "Mostrando el último renderizado válido"
+    "last_valid_render": "Mostrando el último renderizado válido",
+    "samples": "Ejemplos:"
   },
   "icon_pack": {
     "preview_title": "Vista previa del paquete de iconos",
@@ -5027,8 +5010,8 @@
     "attributes_definitions_promoted": "Un atributo promovido aparece en la propia nota como un campo de formulario, en lugar de mostrarse únicamente en este panel. Las definiciones suelen provenir de una plantilla y cada fila muestra la nota donde se encuentra.",
     "highlights_what": "Los fragmentos que esta nota identifica por su formato. El alcance es más amplio de lo que parece: una frase normal en negrita o cursiva también cuenta, no solo el texto que hayas resaltado.",
     "highlights_configure": "Qué formatos cuentan lo decide usted: negrita, cursiva, subrayado, texto coloreado y texto sobre un color de fondo pueden listarse u omitirse, desde el engranaje del encabezado de esta tarjeta. Al pulsar una entrada, la nota se desplaza hasta ella.",
-    "note_map_what": "Un mapa de aquello a lo que se conecta esta nota. El mapa de enlaces dibuja los enlaces internos y las relaciones de entrada y salida; el mapa de árbol dibuja su posición en el árbol de notas. El selector de este encabezado elige entre ambos.",
-    "note_map_interaction": "Al pasar el puntero sobre una nota, se destacan sus propias conexiones y el resto se atenúa. El botón de expandir abre el mismo mapa a tamaño de ventana.",
+    "note_map_what": "Las notas a las que enlaza esta nota y las notas que enlazan a ella.",
+    "note_map_interaction": "Al pasar el puntero sobre una nota, se resaltan sus enlaces y el resto se atenúa. El botón de expandir abre un mapa más grande, donde puede elegir hasta dónde llega y cambiar a los enlaces del subárbol o al mapa del árbol.",
     "note_paths_what": "Una nota puede situarse en más de un lugar del árbol de notas a la vez, y cada uno de esos lugares se enumera aquí como una ruta.",
     "note_paths_cloning": "Añadir un lugar se llama clonar: no se copia nada, de modo que una edición hecha en una ruta se refleja en todas, y al quitar una ruta la nota permanece en las demás.",
     "backlinks_what": "Las notas que apuntan a esta, ya sea mediante un enlace en su texto o mediante una relación que la nombra.",
@@ -5634,12 +5617,6 @@
     "eraser_partial": "Borrar partes de los trazos",
     "finger_drawing": "Dibujo con el dedo",
     "pressure_sensitivity": "Sensibilidad a la presión",
-    "pressure_off": "Desactivada",
-    "pressure_low": "Baja",
-    "pressure_normal": "Normal",
-    "pressure_high": "Alta",
-    "pressure_maximum": "Máxima",
-    "pressure_custom": "Personalizada",
     "undo": "Deshacer",
     "redo": "Rehacer",
     "zoom_to_fit": "Ajustar a la ventana",
@@ -5671,7 +5648,7 @@
     "color_aquamarine": "Aguamarina",
     "color_light_blue": "Azul claro",
     "page_counter": "{{current}} / {{total}}",
-    "pan": "Desplazar",
+    "pan": "Mano (herramienta de desplazamiento)",
     "select": "Seleccionar",
     "insert": "Insertar",
     "insert_image": "Imagen...",
@@ -5685,10 +5662,7 @@
     "image_failed": "No se ha podido añadir la imagen «{{name}}».",
     "annotate_failed": "No se ha podido abrir el PDF «{{title}}» para anotarlo.",
     "text": "Texto",
-    "text_box_empty": "Haga doble clic para escribir",
-    "delete_text_box": "Quitar el cuadro de texto",
     "open_note_box": "Abrir la nota en una pestaña nueva",
-    "delete_note_box": "Quitar la nota",
     "duplicate_selection": "Duplicar",
     "delete_selection": "Eliminar",
     "paper_isometric_grid": "Cuadrícula isométrica",
@@ -5696,6 +5670,21 @@
     "newer_version": "Esta nota se guardó con una versión más reciente de Trilium. Para editarla, actualice Trilium en este dispositivo.",
     "technical_info_stroke": "Dibujo de trazos: {{time}} ms",
     "technical_info_strokes": "Trazos: {{count}}",
-    "technical_info_tiles": "Teselas: {{count}}"
+    "technical_info_tiles": "Teselas: {{count}}",
+    "paper_always_light": "Siempre claro"
+  },
+  "technical_info": {
+    "title": "Información técnica",
+    "fps": "{{fps}} fotogramas por segundo",
+    "slowest_frame": "Fotograma más lento: {{time}} ms",
+    "surface": "Superficie: {{width}}×{{height}} a {{ratio}}×"
+  },
+  "plugins": {
+    "note-type-error": "El complemento para «{{mime}}» no ha podido mostrar esta nota.\n{{message}}",
+    "frame-left": "El complemento ha intentado abrir otra página en su lugar, por lo que se ha detenido."
+  },
+  "unsupported_note": {
+    "missing-plugin": "Esta nota se creó con un complemento y ninguno de los complementos instalados puede mostrarla.\nSu tipo MIME es «{{mime}}».",
+    "unknown-type": "Esta versión de Trilium no puede mostrar notas de tipo «{{type}}»."
   }
 }

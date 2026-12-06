@@ -138,7 +138,6 @@
     "snippet_unavailable": "Pratinjau tidak tersedia."
   },
   "export": {
-    "export_note_title": "Ekspor catatan",
     "close": "Tutup",
     "export_type_subtree": "Catatan ini & semua turunannya",
     "export_type_single": "Hanya catatan ini",
@@ -146,23 +145,10 @@
     "choose_export_type": "Silakan pilih jenis ekspor terlebih dahulu",
     "export_finished_successfully": "Ekspor selesai dengan sukses.",
     "format_pdf": "PDF - untuk keperluan cetak atau berbagi.",
-    "what_to_export": "Yang akan diekspor",
-    "format": "Format",
     "format_html_name": "HTML",
-    "format_html_description": "Mempertahankan semua pemformatan",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Mempertahankan sebagian besar pemformatan",
     "format_opml_name": "OPML",
-    "format_opml_description": "Format kerangka dengan konten HTML",
     "format_share_name": "HTML untuk web",
-    "format_share_description": "Situs statis siap dipublikasikan yang menggunakan tema shared-notes",
-    "recommended": "Direkomendasikan",
-    "result_subtree_html": "Arsip ZIP yang menyimpan catatan teks sebagai HTML. Kode, gambar, dan file lainnya tetap menggunakan format aslinya.",
-    "result_subtree_markdown": "Arsip ZIP yang menyimpan catatan teks sebagai Markdown. Kode, gambar, dan file lainnya tetap menggunakan format aslinya.",
-    "result_share": "Arsip ZIP yang berisi situs web statis siap dipublikasikan yang menggunakan tema shared-notes.",
-    "result_opml": "Satu file kerangka OPML. Judul dan teks catatan disertakan; gambar, file kode, dan lampiran tidak disertakan.",
-    "result_single_html": "Satu file HTML. Gambar dan lampiran disematkan di dalamnya.",
-    "result_single_markdown": "Satu file Markdown (.md).",
     "preparing_export": "Menyiapkan ekspor…",
     "export_in_progress_with_total": "Mengekspor {{progressCount}} dari {{totalCount}} catatan"
   },
@@ -960,7 +946,6 @@
     "open_note_custom": "Buka catatan secara kustom",
     "open_note_on_server": "Buka catatan di server",
     "import_files": "Impor file",
-    "export_note": "Ekspor catatan",
     "delete_note": "Hapus catatan",
     "print_or_export_to_pdf": "Cetak/ekspor ke PDF...",
     "view_revisions": "Revisi catatan...",
@@ -971,9 +956,6 @@
     "convert_into_attachment_successful": "Catatan '{{title}}' telah diubah menjadi lampiran.",
     "convert_into_attachment_prompt": "Apakah Anda yakin ingin mengubah catatan '{{title}}' menjadi lampiran dari catatan induk?",
     "print_pdf": "Ekspor sebagai PDF...",
-    "export_as_image": "Ekspor sebagai gambar",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vektor)",
     "note_map": "Peta catatan",
     "note_attributes": "Atribut catatan",
     "convert_to_markdown": "Konversi ke Catatan Markdown",
@@ -2029,10 +2011,6 @@
     "note_is_read_only": "Catatan bersifat hanya-baca, tetapi dapat diedit dengan klik tombol.",
     "note_is_always_editable": "Catatan selalu dapat diedit, tanpa memandang panjangnya."
   },
-  "note-map": {
-    "button-link-map": "Peta Tautan",
-    "button-tree-map": "Peta pohon"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Buka di tab baru",
     "open-in-a-new-split": "Buka di split baru",
@@ -2063,7 +2041,6 @@
     "paste-into": "Tempel ke dalam",
     "paste-after": "Tempel setelah",
     "duplicate": "Duplikasi",
-    "export": "Ekspor",
     "import-into-note": "Impor ke dalam catatan",
     "apply-bulk-actions": "Terapkan aksi massal",
     "converted-to-attachments_other": "{{count}} catatan telah diubah menjadi lampiran.",
@@ -2875,8 +2852,6 @@
   },
   "command_palette": {
     "tree-action-name": "Pohon: {{name}}",
-    "export_note_title": "Ekspor Catatan",
-    "export_note_description": "Ekspor catatan saat ini",
     "show_attachments_title": "Tampilkan Lampiran",
     "show_attachments_description": "Lihat lampiran catatan",
     "search_notes_title": "Cari Catatan",
@@ -3331,8 +3306,6 @@
   },
   "spreadsheet": {
     "read-only": "Catatan ini hanya-baca.",
-    "export-xlsx": "Ekspor ke Excel (.xlsx)",
-    "export-csv": "Ekspor ke CSV (.csv)",
     "export-failed": "Gagal mengekspor spreadsheet ke Excel.",
     "export-csv-failed": "Gagal mengekspor spreadsheet ke CSV."
   },

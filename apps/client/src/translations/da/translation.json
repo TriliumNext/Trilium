@@ -148,27 +148,13 @@
     "delete": "Slet"
   },
   "export": {
-    "export_note_title": "Eksportér note",
     "close": "Luk",
-    "what_to_export": "Hvad skal eksporteres",
     "export_type_subtree": "Denne note og alle efterkommere",
     "export_type_single": "Kun denne note",
-    "format": "Format",
     "format_html_name": "HTML",
-    "format_html_description": "Bevarer al formatering",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Bevarer det meste af formateringen",
     "format_opml_name": "OPML",
-    "format_opml_description": "Dispositionsformat med HTML-indhold",
     "format_share_name": "HTML til web",
-    "format_share_description": "Publicerbart statisk website med shared-notes-temaet",
-    "recommended": "Anbefalet",
-    "result_subtree_html": "Et ZIP-arkiv, hvor tekstnoter gemmes som HTML. Kode, billeder og andre filer beholder deres oprindelige format.",
-    "result_subtree_markdown": "Et ZIP-arkiv, hvor tekstnoter gemmes som Markdown. Kode, billeder og andre filer beholder deres oprindelige format.",
-    "result_share": "Et ZIP-arkiv med et publicerbart statisk website, der bruger shared-notes-temaet.",
-    "result_opml": "En enkelt OPML-dispositionsfil. Notetitler og tekst medtages; billeder, kodefiler og vedhæftede filer er ikke med.",
-    "result_single_html": "En enkelt HTML-fil. Billeder og vedhæftede filer indbygges i den.",
-    "result_single_markdown": "En enkelt Markdown-fil (.md).",
     "export": "Eksportér",
     "choose_export_type": "Vælg først eksporttype",
     "preparing_export": "Forbereder eksport…",
@@ -1226,7 +1212,6 @@
     "open_note_custom": "Åbn noten brugerdefineret...",
     "open_note_on_server": "Åbn noten på serveren",
     "import_files": "Importér filer...",
-    "export_note": "Eksportér note...",
     "delete_note": "Slet note...",
     "print_or_export_to_pdf": "Udskriv/eksportér til PDF...",
     "view_revisions": "Noterevisioner...",
@@ -1243,9 +1228,6 @@
     "convert_to_markdown_successful": "Noten er blevet konverteret til Markdown.",
     "convert_to_text_successful": "Noten er blevet konverteret til en tekstnote.",
     "print_pdf": "Eksportér som PDF...",
-    "export_as_image": "Eksportér som billede",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vektor)",
     "note_map": "Notekort",
     "search_in_note_short": "Find",
     "note_attachments_short": "Vedhæftninger",
@@ -2507,11 +2489,6 @@
     "note_is_read_only": "Noten er skrivebeskyttet, men kan redigeres med et klik på en knap.",
     "note_is_always_editable": "Noten kan altid redigeres, uanset dens længde."
   },
-  "note-map": {
-    "button-link-map_one": "Linkkort",
-    "button-link-map_other": "",
-    "button-tree-map": "Trædiagram"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Åbn i et nyt faneblad",
     "open-in-a-new-split": "Åbn i en ny deling",
@@ -2549,7 +2526,6 @@
     "duplicate": "Duplikér",
     "duplicate-with-children": "Noten og dens undernoter",
     "duplicate-note-only": "Kun denne note",
-    "export": "Eksportér...",
     "import-into-note": "Importér til note...",
     "apply-bulk-actions": "Anvend massehandlinger...",
     "converted-to-attachments_one": "{{count}} note er blevet konverteret til vedhæftninger.",
@@ -3864,8 +3840,6 @@
   },
   "command_palette": {
     "tree-action-name": "Træ: {{name}}",
-    "export_note_title": "Eksportér note",
-    "export_note_description": "Eksportér den aktuelle note",
     "show_attachments_title": "Vis vedhæftninger",
     "show_attachments_description": "Se notens vedhæftninger",
     "search_notes_title": "Søg i noter",
@@ -4393,8 +4367,6 @@
   },
   "spreadsheet": {
     "read-only": "Denne note er skrivebeskyttet.",
-    "export-xlsx": "Eksportér til Excel (.xlsx)",
-    "export-csv": "Eksportér til CSV (.csv)",
     "export-failed": "Regnearket kunne ikke eksporteres til Excel.",
     "export-csv-failed": "Regnearket kunne ikke eksporteres til CSV."
   },
