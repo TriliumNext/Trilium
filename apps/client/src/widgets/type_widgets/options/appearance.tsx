@@ -77,7 +77,7 @@ export default function AppearanceSettings() {
             <Fonts />
             {isElectron() && <ElectronIntegration /> }
             <EInkDisplay />
-            {!eInkMode && <Performance />}
+            {(!eInkMode || isElectron()) && <Performance eInkMode={eInkMode} />}
             <MaxContentWidth />
             <RelatedSettings items={[
                 {
@@ -340,22 +340,27 @@ function EInkDisplay() {
     );
 }
 
-function Performance() {
+/** The E-ink mode overrides motion, shadows and backdrop effects, so it hides their toggles. */
+function Performance({ eInkMode }: { eInkMode: boolean }) {
     const [ motionEnabled, setMotionEnabled ] = useTriliumOptionBool("motionEnabled");
     const [ shadowsEnabled, setShadowsEnabled ] = useTriliumOptionBool("shadowsEnabled");
     const [ backdropEffectsEnabled, setBackdropEffectsEnabled ] = useTriliumOptionBool("backdropEffectsEnabled");
 
     return (
         <Card className="appearance-performance" heading={t("ui-performance.title")}>
-            <OptionCardSection name="motion-enabled" label={t("ui-performance.enable-motion")}>
-                <FormToggle currentValue={motionEnabled} onChange={setMotionEnabled} />
-            </OptionCardSection>
+            {!eInkMode && (
+                <OptionCardSection name="motion-enabled" label={t("ui-performance.enable-motion")}>
+                    <FormToggle currentValue={motionEnabled} onChange={setMotionEnabled} />
+                </OptionCardSection>
+            )}
 
-            <OptionCardSection name="shadows-enabled" label={t("ui-performance.enable-shadows")}>
-                <FormToggle currentValue={shadowsEnabled} onChange={setShadowsEnabled} />
-            </OptionCardSection>
+            {!eInkMode && (
+                <OptionCardSection name="shadows-enabled" label={t("ui-performance.enable-shadows")}>
+                    <FormToggle currentValue={shadowsEnabled} onChange={setShadowsEnabled} />
+                </OptionCardSection>
+            )}
 
-            {(!isMobile() || isIOS()) && (
+            {!eInkMode && (!isMobile() || isIOS()) && (
                 <OptionCardSection name="backdrop-effects-enabled" label={t("ui-performance.enable-backdrop-effects")}>
                     <FormToggle currentValue={backdropEffectsEnabled} onChange={setBackdropEffectsEnabled} />
                 </OptionCardSection>

@@ -108,7 +108,11 @@ describe("the note title style", () => {
 
 describe("the e-ink mode", () => {
     it("is offered on every build and stands in for the effects settings when on", () => {
+        const toggle = (name: string) => host.querySelector(`.appearance-performance input.switch-toggle[id^='${name}-']`);
         open();
+        for (const name of [ "motion-enabled", "shadows-enabled", "backdrop-effects-enabled", "smooth-scroll-enabled" ]) {
+            expect(toggle(name)).not.toBeNull();
+        }
         expect(host.querySelector("input.switch-toggle[id^='eink-mode-']")).not.toBeNull();
         expect(host.querySelector(".appearance-performance")).not.toBeNull();
         expect(host.querySelector("input.switch-toggle[id^='background-effects-']")).not.toBeNull();
@@ -116,14 +120,21 @@ describe("the e-ink mode", () => {
         mocks.stored.eInkMode = true;
         open();
         expect(host.querySelector("input.switch-toggle[id^='eink-mode-']")).not.toBeNull();
-        expect(host.querySelector(".appearance-performance")).toBeNull();
         expect(host.querySelector("input.switch-toggle[id^='background-effects-']")).toBeNull();
         expect(host.querySelector(".appearance-electron")).not.toBeNull();
+        // The desktop keeps the performance settings that the mode does not override.
+        expect(host.querySelector(".appearance-performance")).not.toBeNull();
+        for (const name of [ "motion-enabled", "shadows-enabled", "backdrop-effects-enabled" ]) {
+            expect(toggle(name)).toBeNull();
+        }
+        expect(toggle("smooth-scroll-enabled")).not.toBeNull();
+        expect(toggle("hardware-acceleration-enabled")).not.toBeNull();
 
         mocks.electron = false;
         mocks.mobile = true;
         open();
         expect(host.querySelector("input.switch-toggle[id^='eink-mode-']")).not.toBeNull();
+        expect(host.querySelector(".appearance-performance")).toBeNull();
     });
 });
 

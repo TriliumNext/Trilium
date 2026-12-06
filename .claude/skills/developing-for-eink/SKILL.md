@@ -15,8 +15,9 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
 - **Option**: `eInkMode`, per device (`isSynced: false`), off by default. Declared in
   `options_interface.ts`, defaulted in `options_init.ts`, allowed in `routes/api/options.ts`.
 - **Control**: the _E-ink display_ card of Settings → Appearance (`options/appearance.tsx`). While
-  on, the _Performance_ card and the desktop card's _Background effects_ toggle are hidden: their
-  values no longer apply.
+  on, the _Performance_ card's motion, shadow and backdrop toggles and the desktop card's
+  _Background effects_ toggle are hidden: their values no longer apply. The desktop keeps the
+  card for smooth scrolling and hardware acceleration, which the mode does not override.
 - **What it forces** (`apps/client/src/services/appearance.ts`): `setEInkMode()` puts the `eink`
   class on `body` and drops the `background-effects` class; `setMotion()`, `setShadows()` and
   `setBackdropEffects()` read the option next to their own, so `motion-disabled`,
