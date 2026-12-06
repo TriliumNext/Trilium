@@ -133,6 +133,15 @@ body.eink {
         --handwriting-page-edge-color: black;
     }
 
+    /* A swatch is ringed in the color around it, so black ink shows on an active, black button. */
+    .handwriting-rail .handwriting-swatch {
+        outline: 1px solid black;
+    }
+
+    .handwriting-rail button.active .handwriting-swatch {
+        outline: 2px solid white;
+    }
+
     /*
      * Bootstrap frames a dropdown with its own translucent border variable, and the Next theme
      * rounds the first and last rows of a mobile menu's groups with a radius of its own: both are

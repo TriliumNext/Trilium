@@ -90,7 +90,13 @@ Two blocks, and the split matters:
 - **The resizer is a hairline** down the middle of the gutter, at rest and on hover, on desktop
   and in the mobile sidebar. A gutter painted solid is a black bar as wide as the grab area.
 - **The handwriting desk is white** and the page edges black, since a Boox's fast firmware ink
-  shows only over white.
+  shows only over white. The desk is `--note-list-view-content-background` and the edge
+  `--handwriting-page-edge-color`, both set on `.handwriting-container .handwriting-surface`
+  inside `body.eink` to beat `Handwriting.css`'s light-paper rule; the surface reads them in
+  `redrawAll()`, and `drawPaper()` draws an edge color opaque, where other themes get the text
+  color at 18%.
+- **A rail's color swatch is ringed by an `outline`**, black at rest and white in an active
+  button, which the theme fills black: black ink would vanish there otherwise.
 
 ### Specificity traps, each hit once
 
