@@ -14,13 +14,17 @@ html.univer-dark {
     :is([data-u-comp="color-picker"], [data-u-comp="color-picker-panel"]) span[style*="background-color"],
     button[aria-pressed] > span[style*="background-color"] {
         position: relative;
+        background-clip: text;
 
         &::before {
             content: "";
             position: absolute;
-            inset: 0;
+            inset: -1px;
+            border: inherit;
+            border-color: transparent;
             border-radius: inherit;
             background-color: inherit;
+            background-clip: padding-box;
             filter: url("#spreadsheet-dark-mode-colors");
         }
     }
