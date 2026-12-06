@@ -4,7 +4,7 @@ import becca from "../becca/becca.js";
 import * as cls from "./context.js";
 import { getLog } from "./log.js";
 import { getNotificationService } from "./notifications/index.js";
-import { isNotificationEntityName, NotificationError } from "./notifications/model.js";
+import { getNotificationErrorCode, isNotificationEntityName } from "./notifications/model.js";
 import protectedSessionService from "./protected_session.js";
 import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
@@ -134,7 +134,7 @@ function fillInNotificationEntity(entityChange: EntityChange) {
             entityChange.entity = entity;
         }
     } catch (e) {
-        const code = e instanceof NotificationError ? e.code : "internal";
+        const code = getNotificationErrorCode(e);
         getLog().error(`Could not attach ${entityChange.entityName} `
             + `${JSON.stringify(entityChange.entityId.substring(0, 40))} for clients: ${code}.`);
     }
@@ -225,7 +225,7 @@ function notifyNotificationListeners() {
     try {
         getNotificationService().notifyChanged();
     } catch (e) {
-        const code = e instanceof NotificationError ? e.code : "internal";
+        const code = getNotificationErrorCode(e);
         getLog().error(`Could not tell the notification listeners of a change: ${code}.`);
     }
 }

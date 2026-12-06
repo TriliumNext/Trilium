@@ -7,6 +7,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
+import { clearTables } from "../../test/notification_fixtures.js";
 import { getContext } from "../context.js";
 import { formatUtcDateTime, getNotificationId } from "../notifications/model.js";
 import NotificationService, { type NotificationProducer } from "../notifications/service.js";
@@ -35,10 +36,7 @@ let isCategoryOff: boolean;
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout" ] });
     getContext().init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
     }));
     becca.notifications = {};
     becca.notificationMarks = {};

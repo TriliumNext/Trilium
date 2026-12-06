@@ -43,6 +43,7 @@ import {
     type ActivationRecord,
     checkChannelRecordRow,
     formatUtcDateTime,
+    getNotificationErrorCode,
     getTimeOfNotificationId,
     isDatedAhead,
     isShownRow,
@@ -2249,7 +2250,7 @@ export default class NotificationForwarder {
         try {
             fn();
         } catch (e) {
-            const code = e instanceof NotificationError ? e.code : "internal";
+            const code = getNotificationErrorCode(e);
             getLog().error(`A listener of the notification channels failed: ${code}.`);
         }
     }
@@ -2259,7 +2260,7 @@ export default class NotificationForwarder {
         try {
             return cls.init(fn);
         } catch (e) {
-            const code = e instanceof NotificationError ? e.code : "internal";
+            const code = getNotificationErrorCode(e);
             getLog().error(`Notification channel task ${task} failed: ${code}.`);
             return undefined;
         }

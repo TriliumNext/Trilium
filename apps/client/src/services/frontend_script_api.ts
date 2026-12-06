@@ -13,7 +13,7 @@ import type {
     FrontendApi as PublicFrontendApi, ScriptFNote as PublicScriptFNote,
     ScriptFrontendNotificationApi, ScriptLinkOptions, ScriptTransientNotificationOptions
 } from "@triliumnext/commons/src/lib/script_api.js";
-import { formatLogMessage } from "@triliumnext/commons/src/lib/utils.js";
+import { formatLogMessage, readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 import DOMPurify from "dompurify";
 
 import appContext from "../components/app_context.js";
@@ -636,18 +636,7 @@ async function sendReminderRequest<T>(request: () => Promise<T>): Promise<T> {
 
 /** The code of a refused request: the body of every refusal of a reminder route is its code. */
 function getReminderErrorCode(error: unknown): ReminderApiErrorCode {
-    let body: unknown = error;
-    if (typeof error === "string") {
-        try {
-            body = JSON.parse(error);
-        } catch {
-            return "internal";
-        }
-    }
-    const code = (body as { code?: unknown } | null)?.code;
-    return (REMINDER_API_ERROR_CODES as readonly unknown[]).includes(code)
-        ? code as ReminderApiErrorCode
-        : "internal";
+    return readRefusalCode(error, REMINDER_API_ERROR_CODES, "internal");
 }
 
 /** Sets the owned attribute of a type and name, or adds one, and waits until froca holds it. */

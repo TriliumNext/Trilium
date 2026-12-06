@@ -35,6 +35,7 @@ import {
 
 import becca from "../../becca/becca.js";
 import type BAttribute from "../../becca/entities/battribute.js";
+import optionService from "../options.js";
 import { hashedBlobId } from "../utils/index.js";
 import { RECORD_LABEL, readActivationRecord } from "./activation.js";
 import { getReminderKey, getReminderNotificationId } from "./identity.js";
@@ -246,6 +247,20 @@ export function readRemindersFrom(
 /** The minutes after midnight of `reminderAllDayTime`, or 09:00 for a value that is no time. */
 export function readAllDayTime(value: string) {
     return parseLocalTime(value) ?? DEFAULT_ALL_DAY_TIME;
+}
+
+/** The synced options that a definition reads, as stored. */
+export function readDefinitionSettings(): DefinitionSettings {
+    return {
+        zone: readStoredOption("reminderTimeZone"),
+        allDayTime: readStoredOption("reminderAllDayTime")
+    };
+}
+
+/** An option as stored, or an empty text where this database has none. */
+export function readStoredOption(name: "reminderTimeZone" | "reminderAllDayTime"
+    | "reminderDefaultSnooze" | "formattingLocale" | "locale") {
+    return optionService.getOptionOrNull(name) ?? "";
 }
 
 /**

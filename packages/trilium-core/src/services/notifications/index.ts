@@ -17,7 +17,7 @@ import NotificationForwarder, {
     type ChannelNotice, getEntityChangeMark
 } from "./channels/forwarder.js";
 import type { DeliveryRecordPort } from "./channels/types.js";
-import { NotificationError } from "./model.js";
+import { getNotificationErrorCode } from "./model.js";
 import NotificationService, { type NotificationProducer } from "./service.js";
 import * as store from "./store.js";
 
@@ -120,7 +120,7 @@ function raiseSecurityNotice(notice: { id: string; title: string; description: s
             link: SIGN_IN_SETTINGS_LINK
         }, SECURITY_PRODUCER);
     } catch (e) {
-        const code = e instanceof NotificationError ? e.code : "internal";
+        const code = getNotificationErrorCode(e);
         getLog().error(`Could not raise the notice ${notice.id}: ${code}.`);
     }
 }
@@ -136,7 +136,7 @@ function raiseChannelNotice({ category = "general", ...notice }: ChannelNotice) 
             icon: "bx bx-broadcast"
         }, CHANNELS_PRODUCER);
     } catch (e) {
-        const code = e instanceof NotificationError ? e.code : "internal";
+        const code = getNotificationErrorCode(e);
         getLog().error(`Could not raise the notice ${notice.id}: ${code}.`);
     }
 }

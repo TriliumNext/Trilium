@@ -1,9 +1,9 @@
 /**
  * @module
  *
- * The rules of notifications that a backend and a window apply alike, as pure functions: the checks
- * of the fields that a caller passes, the text that a sensitive notification keeps private, and the
- * check, the scope and the view of a transient notification.
+ * The rules of notifications that a backend and a window apply alike: the checks of the fields that
+ * a caller passes, the text that a sensitive notification keeps private, the check, the scope and
+ * the view of a transient notification, and the setters of its handle.
  */
 import {
     BUILT_IN_NOTIFICATION_PREFIX,
@@ -18,7 +18,7 @@ import {
     type TransientNotificationScope,
     type TriliumNotification
 } from "./notifications.js";
-import { isValidEntityId } from "./utils.js";
+import { isPlainObject, isValidEntityId } from "./utils.js";
 
 export const MAX_ACTIONS = 5;
 
@@ -180,6 +180,49 @@ export function readTransientScope(options: unknown): TransientNotificationScope
 }
 
 /**
+ * The setters of a `TransientNotificationHandle`: each one calls `change()` with its field. The
+ * handles of a window and of a backend script extend this class.
+ */
+export abstract class TransientNotificationSetters {
+
+    setTitle(title: string) {
+        this.change({ title });
+    }
+
+    setDescription(description: string) {
+        this.change({ description });
+    }
+
+    setProtectedTitle(protectedTitle: string) {
+        this.change({ protectedTitle });
+    }
+
+    setProtectedDescription(protectedDescription: string) {
+        this.change({ protectedDescription });
+    }
+
+    setIcon(icon: string) {
+        this.change({ icon });
+    }
+
+    setProgress(progress: number) {
+        this.change({ progress });
+    }
+
+    setProgressLabel(progressLabel: string) {
+        this.change({ progressLabel });
+    }
+
+    setActions(actions: NotificationAction[]) {
+        this.change({ actions });
+    }
+
+    /** Applies the change of one field. */
+    protected abstract change(patch: TransientNotificationInput): void;
+
+}
+
+/**
  * Takes the text out of a content: the title and the description, which a write can move to the
  * private text, the progress label and the captions of the actions. A link keeps its note path,
  * since its parameters can contain text that the user wrote.
@@ -194,8 +237,7 @@ export function makeTextPrivate(
         progress: content.progress,
         handler: content.handler,
         link: link === undefined ? undefined : getLinkPath(link),
-        actions: actions?.map(({ id, icon }) =>
-            (icon === undefined ? { id, caption: "" } : { id, caption: "", icon }))
+        actions: actions === undefined ? undefined : withoutCaptions(actions)
     });
     const text = toPrivateText(content.title, content.description) ?? {};
     return { content: publicContent, text };
@@ -235,6 +277,11 @@ export function toPrivateText(title: string | undefined, description: string | u
 
 export function copyAction({ id, caption, icon }: NotificationAction): NotificationAction {
     return icon === undefined ? { id, caption } : { id, caption, icon };
+}
+
+/** Copies the actions with empty captions, for a sensitive notification. */
+export function withoutCaptions(actions: NotificationAction[]): NotificationAction[] {
+    return actions.map(({ id, icon }) => copyAction({ id, caption: "", icon }));
 }
 
 /** Whether a value has the charset and length of an ID, a tag, a handler or a producer. */
@@ -299,22 +346,18 @@ function isAction(value: unknown): value is NotificationAction {
 }
 
 /** A link hash without its parameters: `#` and the note path. */
-function getLinkPath(link: string) {
+export function getLinkPath(link: string) {
     const end = link.indexOf("?");
     return end === -1 ? link : link.substring(0, end);
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isOptional<T>(
+export function isOptional<T>(
     value: unknown,
     check: (value: unknown) => value is T
 ): value is T | undefined {
     return value === undefined || check(value);
 }
 
-function isBoolean(value: unknown): value is boolean {
+export function isBoolean(value: unknown): value is boolean {
     return typeof value === "boolean";
 }

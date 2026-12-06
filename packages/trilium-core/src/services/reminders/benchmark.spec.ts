@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import becca from "../../becca/becca.js";
 import becca_loader from "../../becca/becca_loader.js";
 import BNote from "../../becca/entities/bnote.js";
+import { clearTables } from "../../test/notification_fixtures.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
 import { getNotificationId } from "../notifications/model.js";
@@ -1131,10 +1132,7 @@ function attributeIdOf(index: number, position: number) {
 
 function clearNotifications() {
     getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
     });
     becca.notifications = {};
     becca.notificationMarks = {};

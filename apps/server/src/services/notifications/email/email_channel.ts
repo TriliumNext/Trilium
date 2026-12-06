@@ -49,7 +49,7 @@ import {
     type EmailEntry,
     getEmailEntry,
     getGrantId,
-    getKeyringCode,
+    getLoadedEmailEntry,
     getRelays,
     getSignInUser,
     isNetworkAllowed,
@@ -162,13 +162,7 @@ export async function startEmailChannels() {
 export async function checkEmailChannel(
     channelId: string
 ): Promise<NotificationEmailCheckResponse> {
-    const entry = getEmailEntry(channelId);
-    if (entry === "unknown" || !getEmailLimits().isLoaded()) {
-        throw new NotificationError(getKeyringCode());
-    }
-    if (!entry) {
-        throw new NotificationError("not-found");
-    }
+    const entry = getLoadedEmailEntry(channelId);
     if (!isSignedIn(entry)) {
         return { code: "auth" };
     }

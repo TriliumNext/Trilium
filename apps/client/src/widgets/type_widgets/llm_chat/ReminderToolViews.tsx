@@ -1,5 +1,7 @@
 import "./ReminderToolViews.css";
 
+import { isPlainObject } from "@triliumnext/commons/src/lib/utils.js";
+
 import { t } from "../../../services/i18n.js";
 import Icon, { TooltipIcon } from "../../react/Icon.js";
 import { NewNoteLink } from "../../react/NoteLink.js";
@@ -174,7 +176,7 @@ function readList(toolName: string, record: Record<string, unknown>) {
         case "search_reminders":
             return readEach(record.results, (value) => {
                 const occurrence: Record<string, unknown> =
-                    isRecord(value) && isRecord(value.occurrence) ? value.occurrence : {};
+                    isPlainObject(value) && isPlainObject(value.occurrence) ? value.occurrence : {};
                 const listed = readListed(value, occurrence.date, occurrence.time);
                 return listed && listed.notifyInAdvance
                     ? { ...listed, notifies: joinDateTime(occurrence.notifyDate,
@@ -183,13 +185,15 @@ function readList(toolName: string, record: Record<string, unknown>) {
             });
         case "get_note_reminders":
             return readEach(record.reminders, (value) =>
-                isRecord(value) ? readListed(value, value.startDate, value.startTime) : null);
+                isPlainObject(value) ? readListed(value, value.startDate, value.startTime) : null);
         default: {
             const waiting = readEach(record.waiting, (value) =>
-                isRecord(value) ? readListed(value, value.date, value.time) : null);
+                isPlainObject(value) ? readListed(value, value.date, value.time) : null);
             const snoozed = readEach(record.snoozed, (value) => {
-                const listed = isRecord(value) ? readListed(value, value.date, value.time) : null;
-                return listed && isRecord(value) && typeof value.until === "string"
+                const listed = isPlainObject(value)
+                    ? readListed(value, value.date, value.time)
+                    : null;
+                return listed && isPlainObject(value) && typeof value.until === "string"
                     ? { ...listed, snoozedUntil: value.until }
                     : null;
             });
@@ -206,7 +210,7 @@ function readEach(value: unknown, read: (item: unknown) => ListedReminder | null
 }
 
 function readListed(value: unknown, date: unknown, time: unknown): ListedReminder | null {
-    if (!isRecord(value) || typeof value.noteId !== "string" || typeof date !== "string") {
+    if (!isPlainObject(value) || typeof value.noteId !== "string" || typeof date !== "string") {
         return null;
     }
     return {
@@ -231,7 +235,8 @@ function readLeadTime(record: Record<string, unknown>): LeadTime | null {
 }
 
 function readPair(value: unknown): LeadTime | null {
-    return isRecord(value) && typeof value.days === "number" && typeof value.minutes === "number"
+    return isPlainObject(value) && typeof value.days === "number"
+        && typeof value.minutes === "number"
         ? { days: value.days, minutes: value.minutes }
         : null;
 }
@@ -264,12 +269,8 @@ function joinDateTime(date: unknown, time: unknown) {
 function parseRecord(text: string): Record<string, unknown> | null {
     try {
         const value: unknown = JSON.parse(text);
-        return isRecord(value) ? value : null;
+        return isPlainObject(value) ? value : null;
     } catch {
         return null;
     }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }

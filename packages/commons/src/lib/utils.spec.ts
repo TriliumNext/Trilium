@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { EMPTY_BLOB_ID } from "./shared_constants.js";
 import {
-    blobIdFromDigest, decodeHtmlEntities, deferred, escapeHtml, fnv1a, FNV1A_OFFSET_BASIS,
-    fnv1aUpdate, formatLogMessage, hasOnlyDecodableReferences, isValidEntityId, Mutex
+    blobIdFromDigest, compareText, decodeHtmlEntities, deferred, escapeHtml, fnv1a,
+    FNV1A_OFFSET_BASIS, fnv1aUpdate, formatLogMessage, hasOnlyDecodableReferences, isPlainObject,
+    isValidEntityId, Mutex, readRefusalCode
 } from "./utils.js";
 
 describe("#deferred", () => {
@@ -154,6 +155,42 @@ describe("#isValidEntityId", () => {
         const rejected = [ "", "abc", "a".repeat(129), dashedId, "bad/id01", "bad id01" ];
         for (const id of rejected) {
             expect(isValidEntityId(id), id).toBe(false);
+        }
+    });
+});
+
+describe("#isPlainObject", () => {
+    it("accepts objects, and rejects null, arrays and other values", () => {
+        expect(isPlainObject({})).toBe(true);
+        expect(isPlainObject({ a: 1 })).toBe(true);
+        for (const value of [ null, undefined, [], [ 1 ], "text", 1, true ]) {
+            expect(isPlainObject(value), String(value)).toBe(false);
+        }
+    });
+});
+
+describe("#compareText", () => {
+    it("orders by UTF-16 code units, not by locale", () => {
+        expect(compareText("a", "a")).toBe(0);
+        expect(compareText("a", "b")).toBe(-1);
+        expect(compareText("b", "a")).toBe(1);
+        expect([ "b", "a", "B", "é", "e" ].sort(compareText)).toEqual([ "B", "a", "b", "e", "é" ]);
+    });
+});
+
+describe("#readRefusalCode", () => {
+    const codes = [ "not-found", "internal" ] as const;
+
+    it("reads the code of a body or of its JSON text", () => {
+        expect(readRefusalCode({ code: "not-found" }, codes, "internal")).toBe("not-found");
+        expect(readRefusalCode(JSON.stringify({ code: "not-found" }), codes, "internal"))
+            .toBe("not-found");
+    });
+
+    it("falls back for an unlisted code, a body without a code and text that is no JSON", () => {
+        for (const error of [ { code: "made-up" }, JSON.stringify({ code: "made-up" }), {},
+            null, undefined, new Error("network"), "<html>", "\"not-found\"" ]) {
+            expect(readRefusalCode(error, codes, "internal"), String(error)).toBe("internal");
         }
     });
 });

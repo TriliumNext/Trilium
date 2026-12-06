@@ -12,6 +12,7 @@
  * more than 50 notes, or whose attributes take more than 20,000 offers, is not read.
  */
 
+import { compareText } from "../utils.js";
 import type { LabelReader } from "./event_dates.js";
 
 /** The fields of an attribute that the walk reads. `BAttribute` and `FAttribute` have them. */
@@ -455,13 +456,13 @@ function getFacts<A extends WalkAttribute>(note: WalkNote<A>, pass: WalkPass<A>)
     return facts;
 }
 
-function isTemplateRelation(attribute: WalkAttribute) {
+export function isTemplateRelation(attribute: Pick<WalkAttribute, "type" | "name">) {
     return attribute.type === "relation"
         && (attribute.name === "template" || attribute.name === "inherit");
 }
 
 /** `#template` marks a template, and the notes made from it do not take it. */
-function isTemplateMarker(attribute: WalkAttribute) {
+export function isTemplateMarker(attribute: Pick<WalkAttribute, "type" | "name">) {
     return attribute.type === "label"
         && (attribute.name === "template" || attribute.name === "workspaceTemplate");
 }
@@ -479,9 +480,4 @@ function withoutRepeats<A extends WalkAttribute>(attributes: A[]): A[] {
 
 function byBranchId(a: { branchId: string }, b: { branchId: string }) {
     return compareText(a.branchId, b.branchId);
-}
-
-/** Compares by UTF-16 code units, which every instance does alike, unlike `localeCompare()`. */
-function compareText(a: string, b: string) {
-    return Number(a > b) - Number(a < b);
 }

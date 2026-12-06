@@ -34,6 +34,8 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 | `apps/client/src/services/notifications.spec.ts` | the store, with `ws.js` mocked; both scopes of transient notifications, with `froca.getNote()` spied for the `window` scope |
 | `apps/client/src/services/notification_display.spec.ts` | handlers, results, the default action |
 | `apps/client/src/test/notification_channels.ts` | `makeChannel()`, `makeWebhook()`, `makeForwarding()`, `makeList()` for the channels card |
+| `apps/client/src/test/fake_backend.tsx` | `backend`, `mockServer()`, `mockI18n()` and `mockModal()` for the specs of the channels card and its dialogs, loaded in the factories of `vi.mock()` |
+| `packages/trilium-core/src/test/notification_fixtures.ts` | `clearTables()`, `deleteReminderNotes()`, `codeOf()`, `fillNotificationStore()`, `failOnCall()` |
 
 ## Core: a feature that raises
 
@@ -41,6 +43,7 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
+import { clearTables } from "../../test/notification_fixtures.js";
 import * as cls from "../context.js";
 import { getNotificationService } from "../notifications/index.js";
 import { getSql } from "../sql/index.js";
@@ -54,12 +57,7 @@ const TABLES = [
 
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
-    cls.init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
-    }));
+    cls.init(() => getSql().transactional(() => clearTables(TABLES)));
     becca.notifications = {};
     becca.notificationMarks = {};
     becca.notificationPrivateTexts = {};
@@ -107,8 +105,8 @@ event. `createNote()` stands for a helper that calls `noteService.createNewNote(
 - **Wrap every call in `cls.init()`.** A write outside a CLS context throws.
 - **Create the note** that `noteId` names. A note that the test database lacks makes the
   notification sensitive, and its text disappears without a protected session.
-- **Assert codes**, never messages: catch the error and compare `e.code`, as the `codeOf()` helper
-  of `service.spec.ts` does.
+- **Assert codes**, never messages: catch the error and compare `e.code`, as `codeOf()` of
+  `src/test/notification_fixtures.ts` does.
 - **A protected session**: `protectedSessionService.setDataKey(key)` with a 16-byte
   `Uint8Array`, and `protectedSessionService.resetDataKey()` in `afterEach`.
 - **A category turned off**: `optionService.setOption("notificationDisabledCategories",

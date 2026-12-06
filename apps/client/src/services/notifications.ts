@@ -8,7 +8,7 @@
  */
 import { computed, signal } from "@preact/signals";
 import type {
-    NotificationAction, NotificationActionHandler, NotificationApi, NotificationCounts,
+    NotificationActionHandler, NotificationApi, NotificationCounts,
     NotificationCreateResponse, NotificationDismissReason, NotificationErrorCode,
     NotificationInput, NotificationListResponse, NotificationMarkKind, NotificationMarkRow,
     NotificationMarkState, NotificationPatch, NotificationPrivateTextUpdate, NotificationRef,
@@ -17,14 +17,16 @@ import type {
     TriliumNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
-    checkTransientInput, type HeldTransientNotification, isNoteId, readTransientScope,
-    splitTransientText, toTransientView
+    checkTransientInput, getLinkPath, type HeldTransientNotification, isNoteId,
+    readTransientScope, splitTransientText, toTransientView, TransientNotificationSetters,
+    withoutCaptions
 } from "@triliumnext/commons/src/lib/notification_rules.js";
 import {
     getEtapiTokenIdOfProducer, NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE,
     NOTIFICATION_SCRIPT_HEADER, TRANSIENT_NOTIFICATION_REFRESH_MS,
     WINDOW_TRANSIENT_NOTIFICATION_LIMIT
 } from "@triliumnext/commons/src/lib/notifications.js";
+import { compareText, readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
 import type { EntityChange } from "../server_types.js";
 import froca from "./froca.js";
@@ -296,7 +298,7 @@ export class NotificationStore implements NotificationApi {
         const expected = typeof target === "string" ? undefined : target.revision;
         const request = () => server.patch<NotificationCreateResponse>(
             `notifications/${encodeURIComponent(id)}`, { patch, expected }, undefined,
-            { silentBadRequest: true, silentNotFound: true, silentConflict: true });
+            SILENT_REFUSALS);
         const response = await this.send(request, [ "stale-revision", "not-found" ]);
         return response?.notification ?? null;
     }
@@ -814,46 +816,16 @@ export class NotificationView {
  * The handle of a transient notification that this client created. It merges the changes of its
  * setters into one input, and a subclass shows that input in its scope.
  */
-export abstract class ClientTransientHandle implements TransientNotificationHandle {
+export abstract class ClientTransientHandle extends TransientNotificationSetters
+    implements TransientNotificationHandle {
 
     readonly id = randomString(TRANSIENT_ID_LENGTH);
     protected input: TransientNotificationInput;
     protected isDismissed = false;
 
     constructor(input: TransientNotificationInput, private readonly onEnd: (id: string) => void) {
+        super();
         this.input = { ...input };
-    }
-
-    setTitle(title: string) {
-        this.change({ title });
-    }
-
-    setDescription(description: string) {
-        this.change({ description });
-    }
-
-    setProtectedTitle(protectedTitle: string) {
-        this.change({ protectedTitle });
-    }
-
-    setProtectedDescription(protectedDescription: string) {
-        this.change({ protectedDescription });
-    }
-
-    setIcon(icon: string) {
-        this.change({ icon });
-    }
-
-    setProgress(progress: number) {
-        this.change({ progress });
-    }
-
-    setProgressLabel(progressLabel: string) {
-        this.change({ progressLabel });
-    }
-
-    setActions(actions: NotificationAction[]) {
-        this.change({ actions });
     }
 
     /** Makes the notification sensitive for good, for a handler result with `sensitive: true`. */
@@ -878,7 +850,7 @@ export abstract class ClientTransientHandle implements TransientNotificationHand
     /** Removes the notification from where `publish()` showed it. */
     protected abstract end(): void;
 
-    private change(patch: TransientNotificationInput) {
+    protected change(patch: TransientNotificationInput) {
         if (this.isDismissed) {
             return;
         }
@@ -1150,11 +1122,10 @@ function withoutPublicText(notification: TriliumNotification): TriliumNotificati
     const { title: _title, description: _text, progressLabel: _label, ...rest } = notification;
     const hidden: TriliumNotification = { ...rest, sensitive: true };
     if (notification.link) {
-        hidden.link = notification.link.split("?")[0];
+        hidden.link = getLinkPath(notification.link);
     }
     if (notification.actions) {
-        hidden.actions = notification.actions.map(({ id, icon }) =>
-            (icon === undefined ? { id, caption: "" } : { id, caption: "", icon }));
+        hidden.actions = withoutCaptions(notification.actions);
     }
     return hidden;
 }
@@ -1180,28 +1151,9 @@ function toRef({ id, raisedAt }: TriliumNotification): NotificationRef {
     return { id, raisedAt };
 }
 
-function compareText(a: string, b: string) {
-    if (a === b) {
-        return 0;
-    }
-    return a < b ? -1 : 1;
-}
-
 /** The code of a refused request: the body of every refusal of a notification route is its code. */
 export function getErrorCode(error: unknown): NotificationErrorCode {
-    let body: unknown = error;
-    if (typeof error === "string") {
-        try {
-            body = JSON.parse(error);
-        } catch {
-            return "internal";
-        }
-    }
-
-    const code = (body as { code?: unknown } | null)?.code;
-    return (NOTIFICATION_ERROR_CODES as readonly unknown[]).includes(code)
-        ? code as NotificationErrorCode
-        : "internal";
+    return readRefusalCode(error, NOTIFICATION_ERROR_CODES, "internal");
 }
 
 /** Logs a failure by a fixed text and its code: nothing of a row reaches the log. */

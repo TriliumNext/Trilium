@@ -25,7 +25,7 @@ import imageService from "./image.js";
 import { downloadImages, storeLinkPreviewPictures } from "./image_download.js";
 import noteTypesService from "./note_types.js";
 import { getNotificationService } from "./notifications/index.js";
-import { NotificationError } from "./notifications/model.js";
+import { getNotificationErrorCode } from "./notifications/model.js";
 import optionService from "./options.js";
 import revisionService from "./revisions.js";
 import { evaluateTemplateSafe } from "./safe_template.js";
@@ -541,7 +541,7 @@ function protectNotificationsAbout(noteId: string) {
     try {
         getNotificationService().protectNotificationsAbout(noteId);
     } catch (e) {
-        const code = e instanceof NotificationError ? e.code : "internal";
+        const code = getNotificationErrorCode(e);
         getLog().error(`Could not make the notifications of note '${noteId}' private: ${code}.`);
     }
 }

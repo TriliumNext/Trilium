@@ -246,20 +246,32 @@ function NotificationSource({ notification }: { notification: ShownNotification 
     return <span className="notification-card-source">{renderSource(notification)}</span>;
 }
 
+/**
+ * The translated text with a link to the note of a `script:<noteId>` producer as its `<script>`
+ * element, or `null` for another producer.
+ */
+export function renderScriptProducerText(i18nKey: string, producer: string) {
+    if (!producer.startsWith(SCRIPT_PRODUCER_PREFIX)) {
+        return null;
+    }
+    return (
+        <Trans
+            i18nKey={i18nKey}
+            components={{
+                script: <NoteLink
+                    notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
+                    noPreview
+                /> as React.ReactElement
+            }}
+        />
+    );
+}
+
 function renderSource(notification: ShownNotification): ComponentChild {
     const { producer } = notification;
-    if (producer.startsWith(SCRIPT_PRODUCER_PREFIX)) {
-        return (
-            <Trans
-                i18nKey="notifications.source-script"
-                components={{
-                    script: <NoteLink
-                        notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
-                        noPreview
-                    /> as React.ReactElement
-                }}
-            />
-        );
+    const scriptText = renderScriptProducerText("notifications.source-script", producer);
+    if (scriptText) {
+        return scriptText;
     }
     if (!isEtapiNotificationProducer(producer)) {
         return t("notifications.source-client");

@@ -10,11 +10,11 @@
 
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 
-import optionService from "../../options.js";
 import { collectReminderNotes } from "../../reminders/candidates.js";
 import {
     type DefinitionSettings,
     readAllDayTime,
+    readDefinitionSettings,
     readNoteReminders,
     type ReminderDefinition
 } from "../../reminders/definitions.js";
@@ -194,9 +194,7 @@ function readFirstOpen({ noteId, key }: ReminderDefinition) {
 
 /** Reads the options as `ReminderService` reads them. */
 function createReader(): ReminderReader {
-    const read = (name: "reminderTimeZone" | "reminderAllDayTime") =>
-        optionService.getOptionOrNull(name) ?? "";
-    const settings = { zone: read("reminderTimeZone"), allDayTime: read("reminderAllDayTime") };
+    const settings = readDefinitionSettings();
     return {
         settings, allDayTime: readAllDayTime(settings.allDayTime), pass: createLabelWalkPass()
     };

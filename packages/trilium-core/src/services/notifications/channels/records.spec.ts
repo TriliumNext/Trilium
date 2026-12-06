@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import becca from "../../../becca/becca.js";
 import BNotificationChannelRecord from "../../../becca/entities/bnotification_channel_record.js";
+import { codeOf } from "../../../test/notification_fixtures.js";
 import * as cls from "../../context.js";
 import { getSql } from "../../sql/index.js";
 import {
     type ActivationRecord,
     formatUtcDateTime,
     getActivationRecordId,
-    getRevocationRecordId,
-    NotificationError
+    getRevocationRecordId
 } from "../model.js";
 import {
     getActivatedChannelIds,
@@ -85,13 +85,4 @@ function activation(activationId: string | null): ActivationRecord {
         v: 1, activationId, sequence: 1, revision: null,
         settings: { graceTime: 60, protectedNotes: "none" }
     };
-}
-
-function codeOf(run: () => unknown) {
-    try {
-        run();
-        return null;
-    } catch (e) {
-        return e instanceof NotificationError ? e.code : `thrown: ${e}`;
-    }
 }

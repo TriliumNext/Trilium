@@ -59,6 +59,7 @@ import {
     describeRow,
     formatUtcDateTime,
     getLinkNoteId,
+    getNotificationErrorCode,
     getNotificationId,
     getReferencedNoteId,
     getTimeOfNotificationId,
@@ -1316,7 +1317,7 @@ export default class NotificationService {
         try {
             fn();
         } catch (e) {
-            const code = e instanceof NotificationError ? e.code : "internal";
+            const code = getNotificationErrorCode(e);
             getLog().error(`A notification listener failed for ${entityName} `
                 + `${JSON.stringify(String(entityId).substring(0, 40))}: ${code}.`);
         }
@@ -1327,7 +1328,7 @@ export default class NotificationService {
         try {
             return cls.init(fn);
         } catch (e) {
-            const code = e instanceof NotificationError ? e.code : "internal";
+            const code = getNotificationErrorCode(e);
             getLog().error(`Notification task ${task} failed: ${code}.`);
             return undefined;
         }

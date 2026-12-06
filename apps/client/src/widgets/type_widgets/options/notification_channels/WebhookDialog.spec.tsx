@@ -3,72 +3,18 @@ import type { NotificationChannelView } from "@triliumnext/commons";
 import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const backend = vi.hoisted(() => {
-    const state = {
-        calls: [] as { route: string; body?: unknown }[],
-        routes: {} as Record<string, unknown>
-    };
-    /** Looks a request up in `routes` by its method and URL. A function there can throw. */
-    const send = (method: string, url: string, body?: unknown) => {
-        const route = `${method} ${url}`;
-        state.calls.push({ route, body });
-        const answer = route in LOAD_ROUTES ? LOAD_ROUTES[route] : state.routes[route];
-        return typeof answer === "function" ? answer() : answer;
-    };
-    /** The requests that `keyboard_actions.ts` and `options.ts` send as they load. */
-    const LOAD_ROUTES: Record<string, unknown> = { "GET keyboard-actions": [], "GET options": {} };
-    return { state, send };
-});
-
-vi.mock("../../../../services/i18n", () => ({
-    t: (key: string, options?: object) => (options ? `${key} ${JSON.stringify(options)}` : key),
-    translationsInitializedPromise: Promise.resolve()
-}));
-vi.mock("../../../../services/server", () => ({
-    default: {
-        get: async (url: string) => backend.send("GET", url),
-        getWithSilentErrors: async (url: string) => backend.send("GET", url),
-        post: async (url: string, body?: unknown) => backend.send("POST", url, body),
-        postWithSilentErrors: async (url: string, body?: unknown) =>
-            backend.send("POST", url, body),
-        put: async (url: string, body?: unknown) => backend.send("PUT", url, body),
-        patch: async (url: string, body?: unknown) => backend.send("PATCH", url, body),
-        remove: async (url: string, _componentId?: string, body?: unknown) =>
-            backend.send("DELETE", url, body)
-    }
-}));
+vi.mock("../../../../services/i18n", async () =>
+    (await import("../../../../test/fake_backend")).mockI18n());
+vi.mock("../../../../services/server", async () =>
+    (await import("../../../../test/fake_backend")).mockServer());
 vi.mock("../../../../services/toast", () => ({
     default: { showError: vi.fn(), showMessage: vi.fn() }
 }));
-// Renders on `document.body` for `portal`, as the real one does.
-vi.mock("../../../react/Modal", async () => {
-    const { createPortal } = await import("preact");
-    return {
-        default: ({ className, show, portal, footer, onSubmit, children }: {
-            className?: string;
-            show?: boolean;
-            portal?: boolean;
-            footer?: preact.ComponentChildren;
-            onSubmit?: () => void;
-            children?: preact.ComponentChildren;
-        }) => {
-            if (!show) {
-                return null;
-            }
-            const dialog = (
-                <div className={`modal ${className ?? ""}`}>
-                    <form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
-                        <div className="modal-body">{children}</div>
-                        <div className="modal-footer">{footer}</div>
-                    </form>
-                </div>
-            );
-            return portal ? createPortal(dialog, document.body) : dialog;
-        }
-    };
-});
+vi.mock("../../../react/Modal", async () =>
+    (await import("../../../../test/fake_backend")).mockModal());
 
 import options from "../../../../services/options";
+import { backend } from "../../../../test/fake_backend";
 import {
     makeForwarding, makeSecret, makeWebhook
 } from "../../../../test/notification_channels";

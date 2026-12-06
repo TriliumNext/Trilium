@@ -15,6 +15,8 @@
  * ```
  */
 
+import { isPlainObject } from "@triliumnext/commons";
+
 import becca from "../../becca/becca.js";
 import { getSql } from "../sql/index.js";
 
@@ -53,7 +55,7 @@ export interface PushHold {
 export function readHeldSince(): Map<string, number> {
     const entries = new Map<string, number>();
     const parsed = parseJson(readRecord(HELD_SINCE_RECORD));
-    if (isObject(parsed)) {
+    if (isPlainObject(parsed)) {
         for (const [ notificationId, sinceMs ] of Object.entries(parsed)) {
             if (typeof sinceMs === "number" && Number.isFinite(sinceMs)) {
                 entries.set(notificationId, sinceMs);
@@ -96,8 +98,8 @@ export function clearPullHolds() {
 /** The last list of a sync server, or `null` without one. */
 export function readServerHolds(): ServerHolds | null {
     const parsed = parseJson(readRecord(SERVER_HOLDS_RECORD));
-    if (!isObject(parsed) || typeof parsed.server !== "string"
-        || typeof parsed.version !== "string" || !isObject(parsed.notes)) {
+    if (!isPlainObject(parsed) || typeof parsed.server !== "string"
+        || typeof parsed.version !== "string" || !isPlainObject(parsed.notes)) {
         return null;
     }
 
@@ -190,12 +192,8 @@ function parseJson(text: string | null): unknown {
     }
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isPushHold(value: unknown): value is PushHold {
-    return isObject(value)
+    return isPlainObject(value)
         && typeof value.instanceId === "string"
         && typeof value.position === "number"
         && typeof value.endMs === "number"

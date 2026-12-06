@@ -61,7 +61,6 @@ import {
 } from "../notifications/model.js";
 import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
-import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import {
     getAnswer,
@@ -74,7 +73,9 @@ import {
     isTakenAsTemplate,
     type NoteReminders,
     readAllDayTime,
+    readDefinitionSettings,
     readRemindersFrom,
+    readStoredOption,
     type ReminderDefinition,
     type ReminderRow,
     walkReminderNote
@@ -245,7 +246,7 @@ export function readCard(
         asksForReschedule: !!found && asksForReschedule(found),
         isEntryDate: found?.definition.shorthandAttributeId === null,
         ...(found ? { start: toAnswerStart(found.definition.start) } : {}),
-        zone: readOption("reminderTimeZone")
+        zone: readStoredOption("reminderTimeZone")
     };
 }
 
@@ -447,8 +448,8 @@ export function clearProgramAnswers() {
 export function readRaiseOutlook(
     definition: ReminderDefinition, { nowMs = Date.now() }: { nowMs?: number } = {}
 ): RaiseOutlook {
-    const zone = getReminderZone(readOption("reminderTimeZone"));
-    const allDayTime = readAllDayTime(readOption("reminderAllDayTime"));
+    const zone = getReminderZone(readStoredOption("reminderTimeZone"));
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
     const { newest, answer, schedule } = readScheduleFacts(toTarget(definition),
         { zone, allDayTime, nowMs });
     if (!zone || !schedule) {
@@ -481,18 +482,19 @@ export function readRaiseOutlook(
 export function listPendingSnoozes(
     { nowMs = Date.now() }: { nowMs?: number } = {}
 ): PendingSnooze[] {
-    const zone = getReminderZone(readOption("reminderTimeZone"));
+    const zone = getReminderZone(readStoredOption("reminderTimeZone"));
     if (!zone) {
         return [];
     }
-    const allDayTime = readAllDayTime(readOption("reminderAllDayTime"));
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
     const snoozes: PendingSnooze[] = [];
     for (const noteId of findSnoozedNotes(nowMs)) {
         const list = walkReminderNote(noteId);
         if (typeof list === "string") {
             continue;
         }
-        for (const definition of readRemindersFrom(noteId, list, readSettings()).reminders) {
+        const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
+        for (const definition of reminders) {
             const { answer, schedule } = readScheduleFacts(toTarget(definition),
                 { zone, allDayTime, nowMs });
             const untilMs = answer?.untilMs ?? null;
@@ -617,7 +619,9 @@ function planStart(found: FoundReminder, newStart: NewStart, nowMs: number) {
     if (toDefinitionStart(newStart) === found.definition.start) {
         return null;
     }
-    const allDayTime = newStart.startTime ? 0 : readAllDayTime(readOption("reminderAllDayTime"));
+    const allDayTime = newStart.startTime
+        ? 0
+        : readAllDayTime(readStoredOption("reminderAllDayTime"));
     if (readZone().toInstant(newStart.localMinutes + allDayTime) <= nowMs) {
         throw new ReminderAnswerError("date-passed");
     }
@@ -638,7 +642,7 @@ function planNewStart(found: FoundReminder, newStart: NewStart): PlannedStart {
         : planShorthandWrite(definition.shorthandAttributeId, start);
     const after = writes
         ? readRemindersFrom(definition.noteId, applyPlannedWrites(definition.noteId, list, writes),
-            readSettings())
+            readDefinitionSettings())
         : null;
     if (!writes || !after || !keepsReminders(found, after, toDefinitionStart(newStart))) {
         throw new ReminderAnswerError("date-unwritable");
@@ -782,7 +786,7 @@ function findReminder(noteId: string, id: string): FoundReminder | null {
     if (typeof list === "string") {
         return null;
     }
-    const note = readRemindersFrom(noteId, list, readSettings());
+    const note = readRemindersFrom(noteId, list, readDefinitionSettings());
     const definition = note.reminders.find(({ notificationId }) => notificationId === id);
     return definition ? { definition, note, list } : null;
 }
@@ -886,33 +890,19 @@ function toAnswerStart(start: string) {
 /** The duration of a Snooze without one: the reminder's own, else the option's, else 10 minutes. */
 function readSnooze(found: FoundReminder | null): ReminderDuration {
     return found?.definition.snooze
-        ?? parseReminderDuration(readOption("reminderDefaultSnooze"), "snooze")
+        ?? parseReminderDuration(readStoredOption("reminderDefaultSnooze"), "snooze")
         ?? TEN_MINUTES;
 }
 
 /** The reminder zone; UTC while it is empty or not known, in which nothing is raised. */
 function readZone() {
-    return getReminderZone(readOption("reminderTimeZone")) ?? new ReminderZone("UTC");
-}
-
-/** The synced options of a definition. */
-function readSettings() {
-    return {
-        zone: readOption("reminderTimeZone"),
-        allDayTime: readOption("reminderAllDayTime")
-    };
+    return getReminderZone(readStoredOption("reminderTimeZone")) ?? new ReminderZone("UTC");
 }
 
 /** The synced options that the text of a demoted card reads (design 6.3). */
 function readTextSettings() {
     return {
-        locale: readOption("formattingLocale") || readOption("locale"),
-        zone: readOption("reminderTimeZone")
+        locale: readStoredOption("formattingLocale") || readStoredOption("locale"),
+        zone: readStoredOption("reminderTimeZone")
     };
-}
-
-/** A synced option as stored, empty where this database has none. */
-function readOption(name: "reminderTimeZone" | "reminderAllDayTime" | "reminderDefaultSnooze"
-    | "formattingLocale" | "locale") {
-    return optionService.getOptionOrNull(name) ?? "";
 }

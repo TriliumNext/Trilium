@@ -100,7 +100,7 @@ export async function answerOnForwardingInstance<T>(
         if (e instanceof NotificationError) {
             return refuse(e.code);
         }
-        const frames = getStackFrames(e);
+        const frames = utils.getStackFrames(e);
         getLog().error(`A secret route of notification channels failed: internal.${frames}`);
         return refuse("internal");
     }
@@ -115,14 +115,6 @@ function getRefusal(): NotificationErrorCode | null {
 
 function refuse(code: NotificationErrorCode): [ number, NotificationErrorBody ] {
     return [ STATUS_OF_CODE[code] ?? 400, { code } ];
-}
-
-/** The frames of an error's stack, without its message. */
-function getStackFrames(error: unknown) {
-    const lines = String((error as Error).stack).split("\n");
-    return lines.filter((line) => line.trimStart().startsWith("at "))
-        .map((frame) => `\n${frame}`)
-        .join("");
 }
 
 export default {

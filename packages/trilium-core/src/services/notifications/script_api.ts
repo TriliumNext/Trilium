@@ -13,7 +13,10 @@ import type {
     TransientNotificationInput,
     TriliumNotification
 } from "@triliumnext/commons";
-import { readTransientScope } from "@triliumnext/commons/src/lib/notification_rules.js";
+import {
+    readTransientScope,
+    TransientNotificationSetters
+} from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import { randomString } from "../utils/index.js";
 import { getNotificationService } from "./index.js";
@@ -70,7 +73,8 @@ export function createScriptNotificationApi(noteId: string): NotificationApi {
  * A transient notification of a backend script, which lasts until it is dismissed or the process
  * ends. Each setter sends the change at once, and throws what the service refuses.
  */
-class ScriptTransientHandle implements TransientNotificationHandle {
+class ScriptTransientHandle extends TransientNotificationSetters
+    implements TransientNotificationHandle {
 
     readonly id = randomString(TRANSIENT_ID_LENGTH);
     private input: TransientNotificationInput;
@@ -82,40 +86,9 @@ class ScriptTransientHandle implements TransientNotificationHandle {
         input: TransientNotificationInput,
         private readonly producer: NotificationProducer
     ) {
+        super();
         this.input = { ...input };
         this.token = getNotificationService().putTransient(this.id, this.input, producer);
-    }
-
-    setTitle(title: string) {
-        this.change({ title });
-    }
-
-    setDescription(description: string) {
-        this.change({ description });
-    }
-
-    setProtectedTitle(protectedTitle: string) {
-        this.change({ protectedTitle });
-    }
-
-    setProtectedDescription(protectedDescription: string) {
-        this.change({ protectedDescription });
-    }
-
-    setIcon(icon: string) {
-        this.change({ icon });
-    }
-
-    setProgress(progress: number) {
-        this.change({ progress });
-    }
-
-    setProgressLabel(progressLabel: string) {
-        this.change({ progressLabel });
-    }
-
-    setActions(actions: TransientNotificationInput["actions"]) {
-        this.change({ actions });
     }
 
     dismiss() {
@@ -126,7 +99,7 @@ class ScriptTransientHandle implements TransientNotificationHandle {
         getNotificationService().dismissTransient(this.id, this.token);
     }
 
-    private change(patch: TransientNotificationInput) {
+    protected change(patch: TransientNotificationInput) {
         if (this.isDismissed) {
             return;
         }

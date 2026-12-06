@@ -384,6 +384,13 @@ export function safeExtractMessageAndStackFromError(err: unknown): [errMessage: 
     return ["Unknown Error", undefined] as const;
 }
 
+/** The frames of an error's stack, each on a new line, without its message. */
+export function getStackFrames(error: unknown) {
+    const stack = error instanceof Error ? error.stack ?? "" : "";
+    const frames = stack.split("\n").filter((line) => line.trimStart().startsWith("at "));
+    return frames.map((frame) => `\n${frame}`).join("");
+}
+
 export function isEmptyOrWhitespace(str: string | null | undefined) {
     if (!str) return true;
     return str.match(/^ *$/) !== null;

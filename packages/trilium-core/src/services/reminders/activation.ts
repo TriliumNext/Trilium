@@ -13,7 +13,7 @@
  * ```
  */
 
-import type { BranchRow } from "@triliumnext/commons";
+import { type BranchRow, compareText } from "@triliumnext/commons";
 import {
     walkAttributes,
     type WalkAttribute,
@@ -303,9 +303,4 @@ function toViewAttribute(row: StoredAttributeRow): ViewAttribute {
         position: row.position ?? 0,
         isInheritable: !!row.isInheritable
     };
-}
-
-/** Compares by UTF-16 code units, which every instance does alike. */
-function compareText(a: string, b: string) {
-    return Number(a > b) - Number(a < b);
 }

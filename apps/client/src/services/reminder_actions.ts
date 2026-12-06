@@ -12,13 +12,13 @@ import type {
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
 import dialog from "./dialog.js";
 import { t } from "./i18n.js";
+import { SILENT_REFUSALS } from "./notifications.js";
 import server from "./server.js";
 import toast from "./toast.js";
-
-const SILENT_REFUSALS = { silentBadRequest: true, silentNotFound: true, silentConflict: true };
 
 /** The message of each refusal of a reminder route. */
 const REFUSAL_MESSAGES: Record<ReminderErrorCode, string> = {
@@ -162,17 +162,6 @@ async function post<T = void>(url: string, body: object) {
 
 /** The code of a refusal, from the body that a request rejected with. */
 function getErrorCode(error: unknown): ReminderErrorCode {
-    let body: unknown = error;
-    if (typeof error === "string") {
-        try {
-            body = JSON.parse(error);
-        } catch {
-            return "internal";
-        }
-    }
-
-    const code = (body as { code?: unknown } | null | undefined)?.code;
-    return typeof code === "string" && Object.hasOwn(REFUSAL_MESSAGES, code)
-        ? code as ReminderErrorCode
-        : "internal";
+    const codes = Object.keys(REFUSAL_MESSAGES) as ReminderErrorCode[];
+    return readRefusalCode(error, codes, "internal");
 }

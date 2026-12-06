@@ -7,7 +7,6 @@ import {
 import clsx from "clsx";
 import { type ComponentChild, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Trans } from "react-i18next";
 
 import { t } from "../../services/i18n";
 import { playSound } from "../../services/notification_alerts";
@@ -21,9 +20,10 @@ import { useNotifications, useTransientNotifications } from "../react/hooks/noti
 import { useTriliumOptionBool } from "../react/hooks/options";
 import LoadingSpinner from "../react/LoadingSpinner";
 import NoItems from "../react/NoItems";
-import NoteLink from "../react/NoteLink";
 import BellIcon from "./BellIcon";
-import NotificationCard, { TransientNotificationCard } from "./NotificationCard";
+import NotificationCard, {
+    renderScriptProducerText, TransientNotificationCard
+} from "./NotificationCard";
 
 /** The cards drawn at first, and added by each click on "Show more". */
 const CARDS_PER_STEP = 50;
@@ -33,7 +33,6 @@ const TIME_TICK_MS = 60_000;
 const SEEN_AFTER_MS = 1000;
 const SEEN_CHECK_INTERVAL_MS = 250;
 const VISIBILITY_THRESHOLDS = Array.from({ length: 11 }, (_, index) => index / 10);
-const SCRIPT_PRODUCER_PREFIX = "script:";
 
 interface NotificationPanelProps {
     /** The dropdown of the panel, which closes once a card has opened its note. */
@@ -145,18 +144,9 @@ function PanelNotices({ counts }: { counts: NotificationCounts }) {
 
 /** Names a producer whose raises are dropped for the day: a script note, a token, or a client. */
 function renderDailyBudgetNotice(producer: string): ComponentChild {
-    if (producer.startsWith(SCRIPT_PRODUCER_PREFIX)) {
-        return (
-            <Trans
-                i18nKey="notifications.daily-budget-script"
-                components={{
-                    script: <NoteLink
-                        notePath={producer.substring(SCRIPT_PRODUCER_PREFIX.length)}
-                        noPreview
-                    /> as React.ReactElement
-                }}
-            />
-        );
+    const scriptText = renderScriptProducerText("notifications.daily-budget-script", producer);
+    if (scriptText) {
+        return scriptText;
     }
     return isEtapiNotificationProducer(producer)
         ? t("notifications.daily-budget-etapi")

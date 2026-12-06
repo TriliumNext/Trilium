@@ -15,7 +15,7 @@
  *   list drops waits on the client until a run converges, whatever its end.
  */
 
-import { REMINDER_GRANT_LABELS, REMINDER_SERVICE_LABELS } from "@triliumnext/commons";
+import { compareText, REMINDER_GRANT_LABELS, REMINDER_SERVICE_LABELS } from "@triliumnext/commons";
 import { EVENT_LABELS } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import becca from "../../becca/becca.js";
@@ -438,9 +438,4 @@ function getCounting(changes: TouchedChange[]) {
 function isRenamedEventLabel(name: string) {
     return EVENT_LABELS.some((label) => becca.findAttributes("label", `calendar:${label}`)
         .some((attribute) => attribute.value === name));
-}
-
-/** Compares by UTF-16 code units, which every instance does alike. */
-function compareText(a: string, b: string) {
-    return Number(a > b) - Number(a < b);
 }

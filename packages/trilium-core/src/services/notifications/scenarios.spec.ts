@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import BNotification from "../../becca/entities/bnotification.js";
 import becca from "../../becca/becca.js";
+import { codeOf } from "../../test/notification_fixtures.js";
 import SyncInstances, { type SyncInstance } from "../../test/sync_instances.js";
 import noteService from "../notes.js";
 import protectedSessionService from "../protected_session.js";
@@ -10,12 +11,7 @@ import { getSql } from "../sql/index.js";
 import { getLastSyncedBatchTime } from "../sync_update.js";
 import TaskContext from "../task_context.js";
 import { encodeUtf8 } from "../utils/binary.js";
-import {
-    checkPrivateTextRow,
-    formatUtcDateTime,
-    getNotificationId,
-    NotificationError
-} from "./model.js";
+import { checkPrivateTextRow, formatUtcDateTime, getNotificationId } from "./model.js";
 import NotificationService, { type NotificationProducer } from "./service.js";
 import * as store from "./store.js";
 
@@ -69,15 +65,6 @@ function listOf(instance: SyncInstance, isSessionOpen = false): TriliumNotificat
 
 function privateTextOf(instance: SyncInstance, notificationId: string) {
     return instances.run(instance, () => store.getPrivateText(notificationId)?.content ?? null);
-}
-
-function codeOf(run: () => unknown) {
-    try {
-        run();
-        return null;
-    } catch (e) {
-        return e instanceof NotificationError ? e.code : `thrown: ${e}`;
-    }
 }
 
 describe("sensitive notifications across instances", () => {

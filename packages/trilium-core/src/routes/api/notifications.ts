@@ -20,6 +20,7 @@ import {
     readCustomSound, resetCustomSound, saveCustomSound
 } from "../../services/notifications/sound.js";
 import sqlInit from "../../services/sql_init.js";
+import { getStackFrames } from "../../services/utils/index.js";
 import { serveContentWithRanges } from "../partial_content.js";
 
 /** The status of each refusal. Every other code is a malformed request, with status 400. */
@@ -206,13 +207,6 @@ export function refuse(code: NotificationErrorCode): [ number, NotificationError
 function sendRefusal(res: Response, [ status, body ]: [ number, NotificationErrorBody ]) {
     return res.setHeader("Content-Type", "application/json; charset=utf-8").status(status)
         .send(JSON.stringify(body));
-}
-
-/** The frames of an error's stack, without its message. */
-function getStackFrames(error: unknown) {
-    const stack = error instanceof Error ? error.stack ?? "" : "";
-    const frames = stack.split("\n").filter((line) => line.trimStart().startsWith("at "));
-    return frames.map((frame) => `\n${frame}`).join("");
 }
 
 export default {

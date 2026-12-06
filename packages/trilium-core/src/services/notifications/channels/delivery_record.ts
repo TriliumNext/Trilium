@@ -7,7 +7,9 @@
  * and the high-water mark of the entity changes. Every change goes through one queue, which
  * writes the whole record and keeps a switching whose write failed until a write carries it.
  */
-import { NOTIFICATION_PAUSE_CAUSES, type NotificationPauseCause } from "@triliumnext/commons";
+import {
+    isPlainObject, NOTIFICATION_PAUSE_CAUSES, type NotificationPauseCause
+} from "@triliumnext/commons";
 
 import { isSequence } from "../model.js";
 import type { DeliveryRecordPort } from "./types.js";
@@ -346,8 +348,9 @@ export function serializeState(state: RecordState) {
  */
 export function parseState(text: string): RecordState {
     const value: unknown = JSON.parse(text);
-    if (!isObject(value) || value.v !== 1 || !isSequence(value.mark) || !isSequence(value.floor)
-        || !isObject(value.channels) || !isObject(value.entries)) {
+    if (!isPlainObject(value) || value.v !== 1 || !isSequence(value.mark)
+        || !isSequence(value.floor) || !isPlainObject(value.channels)
+        || !isPlainObject(value.entries)) {
         throw new Error("record");
     }
 
@@ -357,7 +360,8 @@ export function parseState(text: string): RecordState {
     state.pause = parsePause(value.pause);
     state.confirmedCursor = parseConfirmedCursor(value.confirmedCursor);
     for (const [ channelId, entry ] of Object.entries(value.channels)) {
-        if (!isObject(entry) || !isSequence(entry.sequence) || typeof entry.isLive !== "boolean"
+        if (!isPlainObject(entry) || !isSequence(entry.sequence)
+            || typeof entry.isLive !== "boolean"
             || (entry.activationId !== null && typeof entry.activationId !== "string")) {
             throw new Error("record");
         }
@@ -377,7 +381,7 @@ function parsePause(value: unknown): RecordState["pause"] {
     if (value === null || value === undefined) {
         return null;
     }
-    if (!isObject(value) || !Array.isArray(value.causes) || !isSequence(value.sinceMs)
+    if (!isPlainObject(value) || !Array.isArray(value.causes) || !isSequence(value.sinceMs)
         || !value.causes.every((cause: unknown) =>
             (NOTIFICATION_PAUSE_CAUSES as readonly unknown[]).includes(cause))) {
         throw new Error("record");
@@ -389,14 +393,14 @@ function parseConfirmedCursor(value: unknown): RecordState["confirmedCursor"] {
     if (value === null || value === undefined) {
         return null;
     }
-    if (!isObject(value) || !isSequence(value.cursor) || !isSequence(value.untilMs)) {
+    if (!isPlainObject(value) || !isSequence(value.cursor) || !isSequence(value.untilMs)) {
         throw new Error("record");
     }
     return { cursor: value.cursor, untilMs: value.untilMs };
 }
 
 function parseEntry(value: unknown): DeliveryEntry {
-    if (!isObject(value) || !isSequence(value.firstAtMs) || !Array.isArray(value.grants)
+    if (!isPlainObject(value) || !isSequence(value.firstAtMs) || !Array.isArray(value.grants)
         || (value.publicAtMs !== undefined && !isSequence(value.publicAtMs))
         || (value.endedAtMs !== undefined && !isSequence(value.endedAtMs))) {
         throw new Error("record");
@@ -411,7 +415,7 @@ function parseEntry(value: unknown): DeliveryEntry {
         entry.endedAs = value.endedAs === "skipped" ? "skipped" : "sent";
     }
     for (const grant of value.grants) {
-        if (!isObject(grant) || typeof grant.profileId !== "string"
+        if (!isPlainObject(grant) || typeof grant.profileId !== "string"
             || typeof grant.claimId !== "string" || !isSequence(grant.atMs)
             || typeof grant.isPublic !== "boolean") {
             throw new Error("record");
@@ -453,8 +457,4 @@ function makeRoom(state: RecordState) {
 
 function cloneState(state: RecordState): RecordState {
     return parseState(serializeState(state));
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }

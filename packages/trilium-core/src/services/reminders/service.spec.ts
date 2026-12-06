@@ -7,6 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
 import BNotification from "../../becca/entities/bnotification.js";
+import {
+    clearTables,
+    deleteReminderNotes,
+    fillNotificationStore
+} from "../../test/notification_fixtures.js";
+import { getReminderGenerations } from "../../test/reminder_cards.js";
 import cloning from "../cloning.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
@@ -67,13 +73,8 @@ beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout" ] });
     getContext().init(() => getSql().transactional(() => {
         // The reminders of the tests before.
-        for (const label of becca.findAttributes("label", "reminder")) {
-            becca.notes[label.noteId]?.deleteNote();
-        }
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        deleteReminderNotes();
+        clearTables(TABLES);
         optionService.setOption("reminderTimeZone", ZONE);
         optionService.setOption("reminderAllDayTime", "09:00");
         optionService.setOption("notificationDisabledCategories", "[]");
@@ -583,7 +584,7 @@ describe("the limits", () => {
             vi.setSystemTime(DUE);
             const card = raiseCard(plain, NOW);
             heldSince.set(card.id, NOW - 2 * 60 * MINUTE);
-            fillStore(999);
+            fillNotificationStore(999, NOW);
             start();
             expect(cardsOf(plain)).toEqual([]);
             expect(cardsOf(due)).toHaveLength(1);
@@ -1378,10 +1379,7 @@ function setOption(name: "reminderTimeZone" | "reminderAllDayTime", value: strin
 }
 
 function cardsOf(note: BNote) {
-    return Object.values(becca.notifications)
-        .filter(({ noteId, producer }) => noteId === note.noteId
-            && producer === REMINDER_PRODUCER_NAME)
-        .sort((a, b) => a.notificationId.localeCompare(b.notificationId));
+    return getReminderGenerations(note);
 }
 
 /** The form of the tag of the newest generation of an ID of the note. */
@@ -1416,23 +1414,6 @@ function raiseCard(note: BNote, raisedAtMs: number) {
         category: "reminder", type: "persistent", attentionLevel: "high"
     }, REMINDER_PRODUCER));
     return becca.notifications[getNotificationId(id, raisedAtMs)];
-}
-
-/** Persistent notifications of a script, which the history never trims. */
-function fillStore(count: number) {
-    getContext().init(() => getSql().transactional(() => {
-        for (let index = 0; index < count; index++) {
-            const timeMs = NOW - 60 * MINUTE - index;
-            const raisedAt = formatUtcDateTime(timeMs);
-            new BNotification({
-                notificationId: getNotificationId(`filler${index}`, timeMs), id: `filler${index}`,
-                raisedAt, tag: null, noteId: null, category: "general", type: "persistent",
-                attentionLevel: "low", isSensitive: false, producer: "script:filler",
-                content: JSON.stringify({ v: 1, title: "Filler" }), utcDateCreated: raisedAt,
-                utcDateModified: raisedAt
-            }).save();
-        }
-    }));
 }
 
 /** The reasons of the reads of every note that the log reports, in their order. */

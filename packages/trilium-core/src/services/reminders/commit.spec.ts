@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
 import BNotification from "../../becca/entities/bnotification.js";
+import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures.js";
+import { getReminderGenerations } from "../../test/reminder_cards.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
 import {
@@ -40,13 +42,8 @@ let notificationService: NotificationService;
 beforeEach(() => {
     vi.useFakeTimers({ now: WRITTEN, toFake: [ "Date" ] });
     getContext().init(() => getSql().transactional(() => {
-        for (const label of becca.findAttributes("label", "reminder")) {
-            becca.notes[label.noteId]?.deleteNote();
-        }
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        deleteReminderNotes();
+        clearTables(TABLES);
     }));
     becca.notifications = {};
     becca.notificationMarks = {};
@@ -464,8 +461,5 @@ function raiseEntry(
 }
 
 function cardsOf(note: BNote) {
-    return Object.values(becca.notifications)
-        .filter(({ noteId, producer }) => noteId === note.noteId
-            && producer === REMINDER_PRODUCER_NAME)
-        .sort((a, b) => a.notificationId.localeCompare(b.notificationId));
+    return getReminderGenerations(note);
 }

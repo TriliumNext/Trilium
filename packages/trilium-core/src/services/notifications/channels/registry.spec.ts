@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { NotificationError } from "../model.js";
+import { codeOf } from "../../../test/notification_fixtures.js";
 import { clearChannelTypes, getChannelType, getChannelTypes } from "./registry.js";
 
 beforeEach(() => {
@@ -17,12 +17,3 @@ describe("the registry of channel types", () => {
         expect(getChannelType("spechook")).toBeNull();
     });
 });
-
-function codeOf(run: () => unknown) {
-    try {
-        run();
-        return null;
-    } catch (e) {
-        return e instanceof NotificationError ? e.code : `thrown: ${e}`;
-    }
-}

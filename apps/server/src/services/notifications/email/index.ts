@@ -11,7 +11,9 @@ import { getLog } from "@triliumnext/core";
 import {
     registerChannelTypeLoader
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
-import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
+import {
+    getNotificationErrorCode
+} from "@triliumnext/core/src/services/notifications/model.js";
 
 import config from "../../config.js";
 import { isReadable, loadItems, startItemReloads } from "../channel_secrets.js";
@@ -33,15 +35,11 @@ export function registerEmailChannelType() {
                 await loadItems();
             } catch (e) {
                 getLog().error("The addresses of the email channels are unknown: their settings "
-                    + `cannot be read from the keyring: ${describeError(e)}.`);
+                    + `cannot be read from the keyring: ${getNotificationErrorCode(e)}.`);
             }
         }
         const { emailChannelType, startEmailChannels } = await import("./email_channel.js");
         await startEmailChannels();
         return [ emailChannelType ];
     });
-}
-
-function describeError(error: unknown) {
-    return error instanceof NotificationError ? error.code : "internal";
 }

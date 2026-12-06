@@ -169,13 +169,7 @@ export async function getAccessToken(
     entry: EmailEntry,
     signal: AbortSignal
 ): Promise<AccessToken> {
-    const state = getState(toGrant(channelId, entry));
-    await savePending(state);
-    try {
-        return await state.provider.get(signal);
-    } catch (e) {
-        throw await toSendError(state.grant, e, signal);
-    }
+    return await requestToken(channelId, entry, signal, (provider) => provider.get(signal));
 }
 
 /**
@@ -189,10 +183,20 @@ export async function renewAccessToken(
     entry: EmailEntry,
     signal: AbortSignal
 ): Promise<AccessToken> {
+    return await requestToken(channelId, entry, signal, (provider) => provider.refresh(signal));
+}
+
+/** Writes the tokens of an earlier refresh first, then runs a request of the token provider. */
+async function requestToken(
+    channelId: string,
+    entry: EmailEntry,
+    signal: AbortSignal,
+    request: (provider: TokenProvider) => Promise<AccessToken>
+): Promise<AccessToken> {
     const state = getState(toGrant(channelId, entry));
     await savePending(state);
     try {
-        return await state.provider.refresh(signal);
+        return await request(state.provider);
     } catch (e) {
         throw await toSendError(state.grant, e, signal);
     }

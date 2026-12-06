@@ -9,6 +9,7 @@ import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import syncApiRoute from "../../routes/api/sync.js";
+import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures.js";
 import * as cls from "../context.js";
 import events from "../events.js";
 import { hashTemplate } from "../notifications/channels/body_template.js";
@@ -109,13 +110,8 @@ beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     cls.init(() => getSql().transactional(() => {
         // The entries of the tests before.
-        for (const label of becca.findAttributes("label", "reminder")) {
-            becca.notes[label.noteId]?.deleteNote();
-        }
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        deleteReminderNotes();
+        clearTables(TABLES);
         // This database forwards: it runs the backend channels.
         optionService.setOption("syncServerHost", "");
         optionService.setOption("reminderTimeZone", ZONE);

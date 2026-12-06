@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
+import { clearTables } from "../../test/notification_fixtures.js";
 import * as cls from "../context.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
@@ -21,10 +22,7 @@ const api = createScriptNotificationApi("spec0script");
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     cls.init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
     }));
     becca.notifications = {};
     becca.notificationMarks = {};

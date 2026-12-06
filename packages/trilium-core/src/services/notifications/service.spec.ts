@@ -5,6 +5,7 @@ import becca from "../../becca/becca.js";
 import BEtapiToken from "../../becca/entities/betapi_token.js";
 import BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
+import { clearTables, codeOf } from "../../test/notification_fixtures.js";
 import * as cls from "../context.js";
 import { addDeviceRecordEntries, readDeviceRecord } from "../device_records.js";
 import entityChangesService from "../entity_changes.js";
@@ -109,10 +110,7 @@ afterEach(() => {
 
 function clearNotifications() {
     cls.init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
     }));
     becca.notifications = {};
     becca.notificationMarks = {};
@@ -134,15 +132,6 @@ function createStored(input: Record<string, unknown>, producer: NotificationProd
 
 function update(id: string, patch: unknown, expected?: string, producer = CLIENT) {
     return cls.init(() => service.update(id, patch, producer, expected));
-}
-
-function codeOf(run: () => unknown) {
-    try {
-        run();
-        return null;
-    } catch (e) {
-        return e instanceof NotificationError ? e.code : `thrown: ${e}`;
-    }
 }
 
 function getById(id: string) {

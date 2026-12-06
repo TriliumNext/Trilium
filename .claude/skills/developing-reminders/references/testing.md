@@ -55,9 +55,13 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
   no note is hidden completely. Nothing is written to the database.
 - `src/test/reminder_cards.ts`: notes with a `#reminder`, written to the test database at a time
   a spec gives (`createReminderNote()`), and their cards, raised through `commitReminder()` as the
-  service does (`raiseReminderCards()`), under a faked `Date`. The answers spec and the ETAPI spec
-  (`raiseReminderCard()` of `spec/etapi/notification_utils.ts`) use them. A spec that answers as a
-  program empties the cap of programs first with `clearProgramAnswers()`.
+  service does (`raiseReminderCards()`), under a faked `Date`, and the cards of a note
+  (`getReminderGenerations()`). The answers spec and the ETAPI spec (`raiseReminderCard()` of
+  `spec/etapi/notification_utils.ts`) use them. A spec that answers as a program empties the cap
+  of programs first with `clearProgramAnswers()`.
+- `src/test/notification_fixtures.ts`: `clearTables()` and `deleteReminderNotes()` for the
+  `beforeEach` of a spec that writes, `fillNotificationStore()` to fill the store, `codeOf()` for
+  the code that a call throws, and `failOnCall()` to make one call of a method throw.
 - An ETAPI spec of the answers stops the reminder service that `buildApp()` starts and takes it out
   with `setReminderService(null)`: core exports `reminders` as a namespace, which a spy on
   `startReminders()` cannot reliably replace.

@@ -615,6 +615,23 @@ describe("#safeExtractMessageAndStackFromError", () => {
     });
 });
 
+describe("#getStackFrames", () => {
+    it("keeps the frames of a stack, each on a new line, and drops the message", () => {
+        const error = new Error("secret text");
+        const frames = "\n    at first (a.ts:1:1)\n    at second (b.ts:2:2)";
+        error.stack = `Error: secret text\nsecond line${frames}`;
+        expect(utils.getStackFrames(error)).toBe(frames);
+    });
+
+    it("is empty for an error without a stack and for a value that is no error", () => {
+        const error = new Error("no stack");
+        error.stack = undefined;
+        for (const value of [ error, "at text", { stack: "    at frame" }, null, undefined ]) {
+            expect(utils.getStackFrames(value)).toBe("");
+        }
+    });
+});
+
 describe("#formatDownloadTitle", () => {
     //prettier-ignore
     const testCases: [fnValue: Parameters<typeof utils.formatDownloadTitle>, expectedValue: ReturnType<typeof utils.formatDownloadTitle>][] = [

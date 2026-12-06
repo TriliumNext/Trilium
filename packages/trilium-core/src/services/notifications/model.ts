@@ -5,7 +5,9 @@
  * view, the history, and the checks that every row passes, written locally or brought by sync.
  */
 import {
+    compareText,
     getNotificationState,
+    isPlainObject,
     NOTIFICATION_ATTENTION_LEVELS,
     NOTIFICATION_CATEGORIES,
     NOTIFICATION_CHANNEL_RECORD_KINDS,
@@ -38,9 +40,11 @@ import {
     type FieldCheck,
     hasValidFields,
     isActionList,
+    isBoolean,
     isIcon,
     isLineText,
     isNoteId,
+    isOptional,
     isPathSafeId,
     isProgress,
     isReservedName,
@@ -113,6 +117,11 @@ export class NotificationError extends Error {
         this.name = "NotificationError";
     }
 
+}
+
+/** The code of a `NotificationError`, or `internal` for any other error. */
+export function getNotificationErrorCode(error: unknown): NotificationErrorCode {
+    return error instanceof NotificationError ? error.code : "internal";
 }
 
 /** The first 12 characters of a `notificationId`, shared by every generation of the ID. */
@@ -1105,10 +1114,6 @@ function isRowOf(row: unknown, columns: string[]): row is Record<string, unknown
         && columns.every((column) => Object.hasOwn(row, column));
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isDates(utcDateCreated: unknown, utcDateModified: unknown) {
     return parseUtcDateTime(utcDateCreated) !== null && parseUtcDateTime(utcDateModified) !== null;
 }
@@ -1117,23 +1122,12 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
     return (values as readonly unknown[]).includes(value);
 }
 
-function isOptional<T>(
-    value: unknown,
-    check: (value: unknown) => value is T
-): value is T | undefined {
-    return value === undefined || check(value);
-}
-
 function isNullOr<T>(value: unknown, check: (value: unknown) => value is T): value is T | null {
     return value === null || check(value);
 }
 
 function isString(value: unknown): value is string {
     return typeof value === "string";
-}
-
-function isBoolean(value: unknown): value is boolean {
-    return typeof value === "boolean";
 }
 
 function isBase64(value: unknown): value is string {
@@ -1150,8 +1144,4 @@ function splitOnce(text: string, separator: string): [ string, string | null ] {
     return index === -1
         ? [ text, null ]
         : [ text.substring(0, index), text.substring(index + separator.length) ];
-}
-
-function compareText(a: string, b: string) {
-    return Number(a > b) - Number(a < b);
 }

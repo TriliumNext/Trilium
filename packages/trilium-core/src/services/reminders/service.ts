@@ -20,7 +20,6 @@ import { getLog } from "../log.js";
 import type NotificationService from "../notifications/service.js";
 import type { ProducerGate } from "../notifications/service.js";
 import * as store from "../notifications/store.js";
-import optionService from "../options.js";
 import {
     CandidateQueue,
     collectMarkedNotes,
@@ -33,7 +32,9 @@ import { UNRESOLVED_HOLD_MS } from "./decide.js";
 import {
     type DefinitionFault,
     readAllDayTime,
+    readDefinitionSettings,
     readNoteReminders,
+    readStoredOption,
     type ReminderDefinition
 } from "./definitions.js";
 import type { StoredAttributeRow } from "./hooks.js";
@@ -998,18 +999,15 @@ export default class ReminderService {
     }
 
     private readSettings(): SliceSettings {
-        const read = (name: "reminderTimeZone" | "reminderAllDayTime" | "formattingLocale"
-            | "locale") => optionService.getOptionOrNull(name) ?? "";
-        const zoneName = read("reminderTimeZone");
-        const allDayText = read("reminderAllDayTime");
+        const definitions = readDefinitionSettings();
         // An empty or unknown locale formats in English (payload.ts).
-        const locale = read("formattingLocale") || read("locale");
+        const locale = readStoredOption("formattingLocale") || readStoredOption("locale");
         return {
-            definitions: { zone: zoneName, allDayTime: allDayText },
+            definitions,
             commit: {
-                zone: getReminderZone(zoneName),
-                allDayTime: readAllDayTime(allDayText),
-                text: { locale, zone: zoneName }
+                zone: getReminderZone(definitions.zone),
+                allDayTime: readAllDayTime(definitions.allDayTime),
+                text: { locale, zone: definitions.zone }
             },
             isCategoryOff: this.deps.isCategoryOff()
         };

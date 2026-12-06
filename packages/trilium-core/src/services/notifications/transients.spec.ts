@@ -1,7 +1,7 @@
 import type { TransientNotification, WebSocketMessage } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NotificationError } from "./model.js";
+import { codeOf } from "../../test/notification_fixtures.js";
 import TransientNotifications, { type TransientProducer } from "./transients.js";
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0, 0);
@@ -55,15 +55,6 @@ afterEach(() => {
     registry.stop();
     vi.useRealTimers();
 });
-
-function codeOf(run: () => unknown) {
-    try {
-        run();
-        return null;
-    } catch (e) {
-        return e instanceof NotificationError ? e.code : `thrown: ${e}`;
-    }
-}
 
 function byId(id: string): TransientNotification | undefined {
     return registry.list().find((transient) => transient.id === id);

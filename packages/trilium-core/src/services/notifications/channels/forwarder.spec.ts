@@ -9,6 +9,7 @@ import { t } from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../../becca/becca.js";
+import { clearTables } from "../../../test/notification_fixtures.js";
 import config from "../../config.js";
 import * as cls from "../../context.js";
 import { getLog } from "../../log.js";
@@ -159,10 +160,7 @@ async function handOff(request: ChannelSendRequest) {
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     cls.init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
         optionService.setOption("syncServerHost", "");
     }));
     becca.notifications = {};

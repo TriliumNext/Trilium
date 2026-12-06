@@ -2,6 +2,7 @@ import type { TriliumNotification, WebSocketMessage } from "@triliumnext/commons
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
+import { clearTables } from "../../test/notification_fixtures.js";
 import * as cls from "../context.js";
 import { getLog } from "../log.js";
 import { initMessaging, type MessagingProvider } from "../messaging/index.js";
@@ -46,10 +47,7 @@ beforeAll(() => {
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     cls.init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
         optionService.setOption("syncServerHost", "");
         optionService.setOption("notificationDisabledCategories", "[]");
     }));

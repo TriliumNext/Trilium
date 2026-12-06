@@ -27,6 +27,7 @@ import { getReminderZone } from "../../services/reminders/zone";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
 import { CoreApiTester } from "../../test/api_tester";
+import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures";
 
 const ZONE = "Europe/Bucharest";
 const MARKER = "Recognizable-5d1c";
@@ -46,13 +47,8 @@ beforeAll(() => {
 beforeEach(() => {
     vi.useFakeTimers({ now: WRITTEN, toFake: [ "Date" ] });
     getContext().init(() => getSql().transactional(() => {
-        for (const label of becca.findAttributes("label", "reminder")) {
-            becca.notes[label.noteId]?.deleteNote();
-        }
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        deleteReminderNotes();
+        clearTables(TABLES);
         optionService.setOption("reminderTimeZone", ZONE);
         optionService.setOption("reminderAllDayTime", "09:00");
         optionService.setOption("notificationDisabledCategories", "[]");

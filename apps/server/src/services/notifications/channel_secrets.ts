@@ -297,6 +297,25 @@ export function isVersion(value: unknown): value is string {
     return typeof value === "string" && VERSION.test(value);
 }
 
+/** The version that the page read: an opaque text of the keyring's installation and a number. */
+export function parseExpected(value: unknown): string {
+    if (!isVersion(value)) {
+        throw new NotificationError("invalid-input");
+    }
+    return value;
+}
+
+/** A string of at most `maxBytes` of UTF-8. */
+export function parseText(value: unknown, maxBytes: number): string {
+    if (typeof value !== "string") {
+        throw new NotificationError("invalid-input");
+    }
+    if (Buffer.byteLength(value, "utf-8") > maxBytes) {
+        throw new NotificationError("too-large");
+    }
+    return value;
+}
+
 /** Forgets the items in memory and the timers, for specs. */
 export function clearItems() {
     copy = { installation: "", items: new Map() };

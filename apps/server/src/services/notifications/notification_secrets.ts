@@ -6,6 +6,7 @@
  * `type` is a webhook's: earlier versions wrote their items so.
  */
 import {
+    isPlainObject,
     type NotificationChannelSecretView,
     type NotificationWebhookNetwork,
     WEBHOOK_MAX_HEADERS,
@@ -21,15 +22,19 @@ import {
     type AddressChange,
     registerChannelTypeLoader
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
-import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
+import {
+    getNotificationErrorCode,
+    NotificationError
+} from "@triliumnext/core/src/services/notifications/model.js";
 
 import config from "../config.js";
 import {
     changeItem,
     type ChannelItem,
     getItem,
-    isVersion,
     loadItems,
+    parseExpected,
+    parseText,
     readItem,
     registerItemType,
     startItemReloads
@@ -111,7 +116,7 @@ export function registerWebhookChannelType() {
             await loadItems();
         } catch (e) {
             getLog().error("The addresses of the webhooks are unknown: their secrets cannot be "
-                + `read from the keyring: ${describeError(e)}.`);
+                + `read from the keyring: ${getNotificationErrorCode(e)}.`);
         }
         const { webhookChannelType } = await import("./webhook.js");
         return [ webhookChannelType ];
@@ -357,22 +362,6 @@ function isOptionalString(value: unknown) {
     return value === undefined || typeof value === "string";
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function describeError(error: unknown) {
-    return error instanceof NotificationError ? error.code : "internal";
-}
-
-/** The version that the page read: an opaque text of the keyring's installation and a number. */
-function parseExpected(value: unknown): string {
-    if (!isVersion(value)) {
-        throw new NotificationError("invalid-input");
-    }
-    return value;
-}
-
 /** An `https` or `http` URL without a fragment or credentials, as `URL` writes it. */
 function parseUrl(value: unknown): string | undefined {
     if (value === undefined) {
@@ -479,17 +468,6 @@ function parseLabel(value: unknown): string | undefined {
 /** The hash of the template that the credentials go with; the text is never stored. */
 function parseTemplateHash(value: unknown): string | undefined {
     return value === undefined ? undefined : hashTemplate(checkTemplate(value));
-}
-
-/** A string of at most `maxBytes` of UTF-8. */
-function parseText(value: unknown, maxBytes: number): string {
-    if (typeof value !== "string") {
-        throw new NotificationError("invalid-input");
-    }
-    if (Buffer.byteLength(value, "utf-8") > maxBytes) {
-        throw new NotificationError("too-large");
-    }
-    return value;
 }
 
 /** The pairs that set a value, without those that remove one. */

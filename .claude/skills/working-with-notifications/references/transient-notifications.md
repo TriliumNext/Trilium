@@ -14,7 +14,9 @@ Both scopes apply the same rules, which are pure functions in
 and `toTransientView()`. The backend side is
 `packages/trilium-core/src/services/notifications/transients.ts`. The client side is in
 `apps/client/src/services/notifications.ts`: `SharedTransientHandle` and `WindowTransientHandle`,
-both a `ClientTransientHandle`, and the store's `windowTransients`.
+both a `ClientTransientHandle`, and the store's `windowTransients`. The client handles and the
+`ScriptTransientHandle` of core take their setters from `TransientNotificationSetters` in
+`notification_rules.ts`.
 
 ## Pick the scope
 

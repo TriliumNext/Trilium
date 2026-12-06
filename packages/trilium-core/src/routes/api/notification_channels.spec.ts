@@ -39,6 +39,7 @@ import sqlInit from "../../services/sql_init";
 import syncUpdateService from "../../services/sync_update";
 import { CoreApiTester } from "../../test/api_tester";
 import { MemoryKeyring } from "../../test/memory_keyring";
+import { clearTables } from "../../test/notification_fixtures";
 
 const TABLES = [ "notification_channel_records", "notification_deliveries" ];
 const SETTINGS = { graceTime: 120, protectedNotes: "none" };
@@ -63,10 +64,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     getContext().init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
     }));
     becca.notificationChannelRecords = {};
     clearChannelTypes();

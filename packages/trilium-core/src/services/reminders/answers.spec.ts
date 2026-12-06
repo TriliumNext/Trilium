@@ -6,6 +6,11 @@ import becca from "../../becca/becca.js";
 import BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
 import {
+    clearTables,
+    deleteReminderNotes,
+    fillNotificationStore
+} from "../../test/notification_fixtures.js";
+import {
     createReminderNote,
     getReminderGenerations,
     raiseReminderCards,
@@ -79,13 +84,8 @@ type TagForm =
 beforeEach(() => {
     vi.useFakeTimers({ now: WRITTEN, toFake: [ "Date" ] });
     getContext().init(() => getSql().transactional(() => {
-        for (const label of becca.findAttributes("label", "reminder")) {
-            becca.notes[label.noteId]?.deleteNote();
-        }
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        deleteReminderNotes();
+        clearTables(TABLES);
         setOptions({ reminderTimeZone: ZONE, reminderAllDayTime: "09:00",
             reminderDefaultSnooze: "10m", notificationDisabledCategories: "[]",
             formattingLocale: "" });
@@ -294,7 +294,7 @@ describe("Snooze", () => {
 
         const fullNote = createNote("2026-12-14 09:00 | Full");
         const [ fullCard ] = raise(fullNote);
-        fillStore(1000 - store.getStoredNotifications().length);
+        fillNotificationStore(1000 - store.getStoredNotifications().length, NOW);
         answer(() => dismissCard(refOf(fullCard), {}, user(NOW)));
         expect(cardsOf(fullNote).map(({ tag }) => parseReminderTag(tag ?? "")?.form))
             .toEqual([ "dismissed" ]);
@@ -1301,7 +1301,7 @@ describe("listPendingSnoozes", () => {
                 writeState(hidden.noteId, { key: "hiddenKey001", ...stateOf("snoozed", NOW,
                     NOW + HOUR) });
             });
-            fillStore(1);
+            fillNotificationStore(1, NOW);
 
             expect(pendingSnoozesAt(NOW + 11 * MINUTE)).toMatchObject([ { noteId: kept,
                 description: "Kept" } ]);
@@ -1568,21 +1568,4 @@ function setOptions(values: Record<string, string>) {
     for (const [ name, value ] of Object.entries(values)) {
         optionService.setOption(name as "reminderTimeZone", value);
     }
-}
-
-/** Persistent notifications of a script, which the history never trims. */
-function fillStore(count: number) {
-    getContext().init(() => getSql().transactional(() => {
-        for (let index = 0; index < count; index++) {
-            const timeMs = NOW - 60 * MINUTE - index;
-            const raisedAt = formatUtcDateTime(timeMs);
-            new BNotification({
-                notificationId: getNotificationId(`filler${index}`, timeMs), id: `filler${index}`,
-                raisedAt, tag: null, noteId: null, category: "general", type: "persistent",
-                attentionLevel: "low", isSensitive: false, producer: "script:filler",
-                content: JSON.stringify({ v: 1, title: "Filler" }), utcDateCreated: raisedAt,
-                utcDateModified: raisedAt
-            }).save();
-        }
-    }));
 }

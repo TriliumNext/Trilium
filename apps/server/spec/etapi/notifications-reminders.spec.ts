@@ -6,6 +6,7 @@ import type BNote from "@triliumnext/core/src/becca/entities/bnote.js";
 import { formatUtcDateTime } from "@triliumnext/core/src/services/notifications/model.js";
 import { clearProgramAnswers } from "@triliumnext/core/src/services/reminders/answers.js";
 import type ReminderService from "@triliumnext/core/src/services/reminders/service.js";
+import { deleteReminderNotes } from "@triliumnext/core/src/test/notification_fixtures.js";
 import type { Application } from "express";
 import supertest from "supertest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,9 +61,7 @@ describe("etapi/notifications, the answers to reminders", () => {
         clearNotifications();
         clearProgramAnswers();
         cls.init(() => sql.transactional(() => {
-            for (const label of becca.findAttributes("label", "reminder")) {
-                becca.notes[label.noteId]?.deleteNote();
-            }
+            deleteReminderNotes();
             options.setOption("reminderTimeZone", ZONE);
             options.setOption("reminderAllDayTime", "09:00");
             options.setOption("reminderDefaultSnooze", "10m");

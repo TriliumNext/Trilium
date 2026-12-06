@@ -17,6 +17,7 @@
  * reads one value alike and sync can merge two values by their order (plan 3.4).
  */
 
+import { compareText } from "@triliumnext/commons";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 
 import becca from "../../becca/becca.js";
@@ -272,9 +273,4 @@ function parseIsoTime(text: string, iso: string) {
 
 function formatWholeSecond(ms: number) {
     return new Date(ms).toISOString().replace(".000Z", "Z");
-}
-
-/** Compares by UTF-16 code units, which every instance does alike. */
-function compareText(a: string, b: string) {
-    return Number(a > b) - Number(a < b);
 }

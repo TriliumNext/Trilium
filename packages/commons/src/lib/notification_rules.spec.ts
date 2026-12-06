@@ -5,7 +5,7 @@ import {
     type HeldTransientNotification, isActionList, isIcon, isLineText, isNoteId, isPathSafeId,
     isProgress, isReservedName, isText, isToken, makeTextPrivate, matchesNotificationFilter,
     MAX_ACTIONS, readTransientScope, splitTransientText, toPrivateText, toTransientView,
-    TRANSIENT_NOTIFICATION_CHECKS
+    TRANSIENT_NOTIFICATION_CHECKS, TransientNotificationSetters
 } from "./notification_rules.js";
 import {
     TRANSIENT_NOTIFICATION_MAX_BYTES, type TransientNotificationInput
@@ -310,5 +310,31 @@ describe("readTransientScope", () => {
             { scope: 1 } ]) {
             expect(readTransientScope(options), JSON.stringify(options)).toBeNull();
         }
+    });
+});
+
+describe("TransientNotificationSetters", () => {
+    it("passes the field of each setter to change()", () => {
+        const patches: TransientNotificationInput[] = [];
+        const handle = new class extends TransientNotificationSetters {
+            protected change(patch: TransientNotificationInput) {
+                patches.push(patch);
+            }
+        }();
+        const actions = [ { id: "stop", caption: "Stop" } ];
+
+        handle.setTitle("Title");
+        handle.setDescription("Text");
+        handle.setProtectedTitle("Secret title");
+        handle.setProtectedDescription("Secret text");
+        handle.setIcon("bx bx-bell");
+        handle.setProgress(0.5);
+        handle.setProgressLabel("Half");
+        handle.setActions(actions);
+        expect(patches).toEqual([
+            { title: "Title" }, { description: "Text" }, { protectedTitle: "Secret title" },
+            { protectedDescription: "Secret text" }, { icon: "bx bx-bell" }, { progress: 0.5 },
+            { progressLabel: "Half" }, { actions }
+        ]);
     });
 });

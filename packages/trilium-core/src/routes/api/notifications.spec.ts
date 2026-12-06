@@ -27,6 +27,7 @@ import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
 import { encodeBase64, encodeUtf8 } from "../../services/utils/binary";
 import { CoreApiTester } from "../../test/api_tester";
+import { clearTables } from "../../test/notification_fixtures";
 
 const DATA_KEY = Uint8Array.from({ length: 16 }, (_, index) => 50 + index);
 const MARKER = "Recognizable-7f3a";
@@ -46,10 +47,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     getContext().init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
     }));
     becca.notifications = {};
     becca.notificationMarks = {};

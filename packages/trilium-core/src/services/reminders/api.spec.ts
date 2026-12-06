@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
 import BAttribute from "../../becca/entities/battribute.js";
+import { failOnCall } from "../../test/notification_fixtures.js";
 import cloningService from "../cloning.js";
 import config from "../config.js";
 import { getContext } from "../context.js";
@@ -1254,18 +1255,4 @@ function changeIdsOf(attributeIds: string[]) {
     return getSql().getManyRows<{ id: number }>(`SELECT id FROM entity_changes
         WHERE entityName = 'attributes' AND entityId IN (???) ORDER BY id`, attributeIds)
         .map(({ id }) => id);
-}
-
-/** Makes the `count`th call of a method throw, and lets the others through. */
-function failOnCall<T extends object>(target: T, method: keyof T & string, count: number) {
-    const original = target[method] as (...args: unknown[]) => unknown;
-    let calls = 0;
-    vi.spyOn(target, method as never).mockImplementation(function (this: unknown,
-        ...args: unknown[]) {
-        calls++;
-        if (calls === count) {
-            throw new Error("injected");
-        }
-        return original.apply(this, args);
-    } as never);
 }

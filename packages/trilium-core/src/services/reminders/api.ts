@@ -8,6 +8,7 @@
  * write, and the writes of a call go into one transaction.
  */
 
+import { compareText, isPlainObject } from "@triliumnext/commons";
 import {
     formatReminderDefinition,
     parseReminderDefinition,
@@ -44,7 +45,6 @@ import {
 import becca from "../../becca/becca.js";
 import config from "../config.js";
 import eventService from "../events.js";
-import optionService from "../options.js";
 import ReminderComparisonExp, {
     type QueriedReminder,
     ReminderQueryState
@@ -62,6 +62,7 @@ import {
     MAX_REMINDERS_PER_KIND,
     type NoteReminders,
     readAllDayTime,
+    readDefinitionSettings,
     readNoteReminders,
     readRemindersFrom,
     type ReminderDefinition,
@@ -326,7 +327,7 @@ export function listReminderEntries(noteId: unknown): ReminderEntry[] {
     if (typeof noteId !== "string") {
         throw new ReminderApiError("invalid-input");
     }
-    return readNoteReminders(noteId, readSettings()).reminders.map(toEntry);
+    return readNoteReminders(noteId, readDefinitionSettings()).reminders.map(toEntry);
 }
 
 /**
@@ -555,7 +556,7 @@ function readNote(noteId: string) {
     if (typeof list === "string") {
         throw new ReminderApiError(SKIP_CODES[list]);
     }
-    const settings = readSettings();
+    const settings = readDefinitionSettings();
     const note: NoteReminders = readRemindersFrom(noteId, list, settings);
     if (note.skipped) {
         throw new ReminderApiError(SKIP_CODES[note.skipped]);
@@ -614,7 +615,7 @@ function checkRaised(
 
 /** The reminder of a key as the note has it after a write, with the dates of the written rows. */
 function readWritten(noteId: string, planned: ReminderDefinition) {
-    const written = readNoteReminders(noteId, readSettings()).reminders
+    const written = readNoteReminders(noteId, readDefinitionSettings()).reminders
         .find(({ key }) => key === planned.key);
     /* v8 ignore next -- the write leaves the labels that were planned */
     return written ?? planned;
@@ -820,7 +821,7 @@ function removeLonghand(noteId: string) {
     if (typeof list === "string") {
         return false;
     }
-    const { reminders } = readRemindersFrom(noteId, list, readSettings());
+    const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
     if (!reminders.some(({ shorthandAttributeId }) => shorthandAttributeId === null)) {
         return false;
     }
@@ -1028,22 +1029,4 @@ function formatTime(localTime: number) {
 
 function isSameDuration(a: ReminderDuration | null, b: ReminderDuration | null) {
     return a?.days === b?.days && a?.minutes === b?.minutes;
-}
-
-function compareText(a: string, b: string) {
-    if (a === b) {
-        return 0;
-    }
-    return a < b ? -1 : 1;
-}
-
-/** The synced options that a definition reads, as stored. */
-function readSettings(): DefinitionSettings {
-    const read = (name: "reminderTimeZone" | "reminderAllDayTime") =>
-        optionService.getOptionOrNull(name) ?? "";
-    return { zone: read("reminderTimeZone"), allDayTime: read("reminderAllDayTime") };
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }

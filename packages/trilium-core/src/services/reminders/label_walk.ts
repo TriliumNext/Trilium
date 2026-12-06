@@ -11,6 +11,8 @@
 
 import {
     createWalkPass,
+    isTemplateMarker,
+    isTemplateRelation,
     walkAttributes,
     type WalkNote,
     type WalkPass
@@ -281,15 +283,4 @@ function getComputed<V>(map: Map<string, V>, key: string): V {
         throw new Error(`The walk of reminders found no entry ${key}.`);
     }
     return value;
-}
-
-function isTemplateRelation(attribute: BAttribute) {
-    return attribute.type === "relation"
-        && (attribute.name === "template" || attribute.name === "inherit");
-}
-
-/** `#template` marks a template, and the notes made from it do not take it. */
-function isTemplateMarker(attribute: BAttribute) {
-    return attribute.type === "label"
-        && (attribute.name === "template" || attribute.name === "workspaceTemplate");
 }

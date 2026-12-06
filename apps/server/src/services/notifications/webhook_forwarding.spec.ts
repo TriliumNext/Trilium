@@ -30,6 +30,7 @@ import {
 } from "@triliumnext/core/src/services/notifications/channels/registry.js";
 import { getNotificationService } from "@triliumnext/core/src/services/notifications/index.js";
 import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
+import { clearTables } from "@triliumnext/core/src/test/notification_fixtures.js";
 import http from "http";
 import type { AddressInfo } from "net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,10 +77,7 @@ beforeEach(async () => {
         toFake: [ "setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date" ]
     });
     cls.init(() => getSql().transactional(() => {
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        clearTables(TABLES);
         optionService.setOption("syncServerHost", "");
     }));
     becca.notifications = {};

@@ -20,6 +20,7 @@ import {
     type EmailRelay,
     type EmailServer,
     type EmailSignInView,
+    isPlainObject,
     type NotificationEmailHostView,
     type NotificationEmailView,
     type NotificationErrorCode
@@ -38,11 +39,13 @@ import {
     changeItem,
     type ChannelItem,
     getItem,
-    isVersion,
+    parseExpected,
+    parseText,
     readItem,
     registerItemType
 } from "../channel_secrets.js";
 import { getDomain, isPort, normalizeAddress, normalizeHost } from "./addresses.js";
+import { getEmailLimits } from "./email_limits.js";
 import { type DestinationSettings, isAllowedCombination } from "./policy.js";
 
 /** The type of the email channels, which their items name. */
@@ -151,6 +154,23 @@ registerItemType(EMAIL_TYPE, {
 export function getEmailEntry(channelId: string): EmailEntry | null | "unknown" {
     const item = getItem(channelId);
     return item === "unknown" ? item : toEntry(item);
+}
+
+/**
+ * The entry of a channel, once the entries and the counts of the limits are in memory.
+ *
+ * @throws NotificationError with the code of the keyring before that, and `not-found` for a
+ *         channel without an entry.
+ */
+export function getLoadedEmailEntry(channelId: string): EmailEntry {
+    const entry = getEmailEntry(channelId);
+    if (entry === "unknown" || !getEmailLimits().isLoaded()) {
+        throw new NotificationError(getKeyringCode());
+    }
+    if (!entry) {
+        throw new NotificationError("not-found");
+    }
+    return entry;
 }
 
 /**
@@ -480,14 +500,6 @@ function parseObject(value: unknown, allowed: string[]): Record<string, unknown>
     return value;
 }
 
-/** The version that the page read: an opaque text of the keyring's installation and a number. */
-function parseExpected(value: unknown): string {
-    if (!isVersion(value)) {
-        throw new NotificationError("invalid-input");
-    }
-    return value;
-}
-
 /** A host in its one form, a port, and one of the securities. */
 function parseServer(value: unknown): EmailServer {
     const { host, port, security } = parseObject(value, [ "host", "port", "security" ]);
@@ -686,19 +698,4 @@ function parseLine(value: unknown): string {
         throw new NotificationError("invalid-input");
     }
     return value;
-}
-
-/** A string of at most `maxBytes` of UTF-8. */
-function parseText(value: unknown, maxBytes: number): string {
-    if (typeof value !== "string") {
-        throw new NotificationError("invalid-input");
-    }
-    if (Buffer.byteLength(value, "utf-8") > maxBytes) {
-        throw new NotificationError("too-large");
-    }
-    return value;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }

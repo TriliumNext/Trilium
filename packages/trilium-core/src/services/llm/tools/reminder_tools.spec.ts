@@ -6,6 +6,11 @@ import BAttribute from "../../../becca/entities/battribute.js";
 import type BNote from "../../../becca/entities/bnote.js";
 import type BNotification from "../../../becca/entities/bnotification.js";
 import {
+    clearTables,
+    deleteReminderNotes,
+    failOnCall
+} from "../../../test/notification_fixtures.js";
+import {
     createReminderNote,
     raiseReminderCards
 } from "../../../test/reminder_cards.js";
@@ -58,13 +63,8 @@ let containerId: string;
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: [ "Date" ] });
     getContext().init(() => getSql().transactional(() => {
-        for (const label of becca.findAttributes("label", "reminder")) {
-            becca.notes[label.noteId]?.deleteNote();
-        }
-        for (const table of TABLES) {
-            getSql().execute(`DELETE FROM ${table}`);
-            getSql().execute("DELETE FROM entity_changes WHERE entityName = ?", [ table ]);
-        }
+        deleteReminderNotes();
+        clearTables(TABLES);
     }));
     setOptions({ reminderTimeZone: ZONE, reminderAllDayTime: "09:00",
         reminderDefaultSnooze: "10m", notificationDisabledCategories: "[]",
@@ -866,18 +866,4 @@ function tableState() {
         attributes: getSql().getValue("SELECT COUNT(*) FROM attributes WHERE isDeleted = 0"),
         notifications: getSql().getValue("SELECT COUNT(*) FROM notifications")
     };
-}
-
-/** Makes the `count`th call of a method throw, and lets the others through. */
-function failOnCall<T extends object>(target: T, method: keyof T & string, count: number) {
-    const original = target[method] as (...args: unknown[]) => unknown;
-    let calls = 0;
-    vi.spyOn(target, method as never).mockImplementation(function (this: unknown,
-        ...args: unknown[]) {
-        calls++;
-        if (calls === count) {
-            throw new Error("injected");
-        }
-        return original.apply(this, args);
-    } as never);
 }

@@ -37,13 +37,13 @@ import oauth, {
     type TokenResponse
 } from "../../oauth/oauth.js";
 import { updateItem } from "../channel_secrets.js";
-import { getEmailLimits } from "./email_limits.js";
 import {
     EMAIL_TYPE,
     type EmailEntry,
     type EmailOAuthSignIn,
     getEmailEntry,
     getKeyringCode,
+    getLoadedEmailEntry,
     toDestinationSettings,
     toEntry,
     toStoredEntry
@@ -178,13 +178,7 @@ export async function startSignIn(
     redirect: RedirectStart | null = null
 ): Promise<NotificationEmailOAuthState> {
     subscribe();
-    const entry = getEmailEntry(channelId);
-    if (entry === "unknown" || !getEmailLimits().isLoaded()) {
-        throw new NotificationError(getKeyringCode());
-    }
-    if (!entry) {
-        throw new NotificationError("not-found");
-    }
+    const entry = getLoadedEmailEntry(channelId);
     const { signIn } = entry;
     if (signIn.method !== "oauth2" || !isAllowedCombination(toDestinationSettings(entry), [])) {
         throw new NotificationError("invalid-input");

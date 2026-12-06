@@ -30,7 +30,6 @@ import config from "../../config.js";
 import { getLog } from "../../log.js";
 import { getNotificationService } from "../../notifications/index.js";
 import { parseUtcDateTime } from "../../notifications/model.js";
-import optionService from "../../options.js";
 import {
     type AnswerOutcome,
     dismissCard,
@@ -52,9 +51,10 @@ import {
     type ReminderEntry,
     removeReminder
 } from "../../reminders/api.js";
-import { readAllDayTime } from "../../reminders/definitions.js";
+import { readAllDayTime, readStoredOption } from "../../reminders/definitions.js";
 import { isReminderCategoryOff } from "../../reminders/index.js";
 import { getReminderZone, ReminderZone } from "../../reminders/zone.js";
+import { getStackFrames } from "../../utils/index.js";
 import { getLlmNote } from "./helpers.js";
 import { defineTools } from "./tool_registry.js";
 
@@ -170,7 +170,7 @@ export const reminderTools = defineTools({
             const snooze = parseReminderDuration(getDefaultSnooze(), "snooze");
             return {
                 ...readReminderClock(Date.now()),
-                allDayTime: formatTime(readAllDayTime(readOption("reminderAllDayTime"))),
+                allDayTime: formatTime(readAllDayTime(readStoredOption("reminderAllDayTime"))),
                 defaultSnoozeMinutes: snooze && reminderDurationToMinutes(snooze),
                 areRemindersOn: !isReminderCategoryOff()
             };
@@ -679,7 +679,7 @@ function toAnswer(outcome: AnswerOutcome, noteId: string) {
 
 /** The current minute in the reminder zone, in UTC while no zone is set or known. */
 function readReminderClock(nowMs: number) {
-    const name = readOption("reminderTimeZone");
+    const name = readStoredOption("reminderTimeZone");
     const zone = getReminderZone(name);
     const local = (zone ?? new ReminderZone("UTC")).toLocalMinutes(nowMs);
     const { date, time } = splitOccurrence(formatLocalDateTime(local, true));
@@ -694,7 +694,7 @@ function readReminderClock(nowMs: number) {
 
 /** An instant as `YYYY-MM-DD HH:mm` in the reminder zone. */
 function formatInZone(instantMs: number) {
-    const zone = getReminderZone(readOption("reminderTimeZone")) ?? new ReminderZone("UTC");
+    const zone = getReminderZone(readStoredOption("reminderTimeZone")) ?? new ReminderZone("UTC");
     return formatLocalDateTime(zone.toLocalMinutes(instantMs), true).replace("T", " ");
 }
 
@@ -713,15 +713,4 @@ function formatTime(minutes: number) {
 function readMinutes(text: string) {
     const duration = parseReminderDuration(text, "snooze");
     return duration && reminderDurationToMinutes(duration);
-}
-
-function readOption(name: "reminderTimeZone" | "reminderAllDayTime") {
-    return optionService.getOptionOrNull(name) ?? "";
-}
-
-/** The frames of an error's stack, without its message. */
-function getStackFrames(error: unknown) {
-    const stack = (error instanceof Error && error.stack) || "";
-    return stack.split("\n").filter((line) => line.trimStart().startsWith("at "))
-        .map((frame) => `\n${frame}`).join("");
 }
