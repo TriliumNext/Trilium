@@ -1,3 +1,5 @@
+import { spreadsheetAdapter } from "./spreadsheet_adapter.js";
+
 /** Contract for structured note types. Adapters work on stored text, never on database entities. */
 export interface StructuredNoteAdapter {
     readonly mime: string;
@@ -17,4 +19,16 @@ export interface StructuredNoteAdapter {
         content: string;
         result: Record<string, unknown>;
     };
+}
+
+const adapters = new Map<string, StructuredNoteAdapter>([
+    ["spreadsheet", spreadsheetAdapter]
+]);
+
+export function getStructuredNoteAdapter(type: string): StructuredNoteAdapter | undefined {
+    return adapters.get(type);
+}
+
+export function structuredNoteContentSummary(adapter: StructuredNoteAdapter): string {
+    return `[Structured note: load the "${adapter.skill}" skill, then use read_note_data to inspect it.]`;
 }

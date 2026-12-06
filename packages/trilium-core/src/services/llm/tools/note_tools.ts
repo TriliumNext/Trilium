@@ -10,7 +10,7 @@ import searchService from "../../../services/search/services/search.js";
 import SearchContext from "../../../services/search/search_context.js";
 import TaskContext from "../../../services/task_context.js";
 import { z } from "zod";
-import { getStructuredNoteAdapter } from "./structured_note_adapters.js";
+import { getStructuredNoteAdapter } from "./structured_note_adapter.js";
 
 import { applyTextEdits, getContentPreview, getLlmNote, getLlmParentNotes, getNoteContentForLlm, getNoteMeta, getSvgImageError, isExcludedFromLlm, LLM_NOTE_TYPES, PROTECTED_SYSTEM_NOTES, saveLlmRevision, scanWrittenContent, setNoteContentFromLlm, SVG_MIME, TOOL_LIMITS } from "./helpers.js";
 import { defineTools } from "./tool_registry.js";

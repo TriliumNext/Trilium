@@ -11,7 +11,7 @@ import markdownExport from "../../../services/export/markdown.js";
 import markdownImport from "../../../services/import/markdown.js";
 import { saveLinks } from "../../../services/notes.js";
 import { unwrapStringOrBuffer } from "../../../services/utils/binary.js";
-import { getStructuredNoteAdapter, structuredNoteContentSummary } from "./structured_note_adapters.js";
+import { getStructuredNoteAdapter, structuredNoteContentSummary } from "./structured_note_adapter.js";
 
 const CONTENT_PREVIEW_MAX_LENGTH = 500;
 const ATTACHMENT_PREVIEW_MAX_LENGTH = 200;

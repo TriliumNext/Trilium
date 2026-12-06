@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type BNote from "../../../becca/entities/bnote.js";
 import { getLlmNote, saveLlmRevision, scanWrittenContent } from "./helpers.js";
-import { getStructuredNoteAdapter } from "./structured_note_adapters.js";
+import { getStructuredNoteAdapter } from "./structured_note_adapter.js";
 import { defineTools } from "./tool_registry.js";
 
 const dataObject = z.record(z.string(), z.unknown());
