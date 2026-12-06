@@ -1,0 +1,214 @@
+import { isMobileApp } from "../../../services/utils";
+import type InkSurface from "./ink_surface";
+import type { PenStyle, SurfaceMode } from "./ink_surface";
+
+/** A rectangle in CSS pixels of the viewport. */
+export interface CssRect {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** What `BooxInkPlugin.configure()` takes. */
+export interface BooxInkConfig {
+    /** Whether the firmware draws the pen right now. */
+    enabled: boolean;
+    /** The paper, where the firmware draws. */
+    limit: CssRect;
+    /** The controls over the paper, where the pen presses instead of writing. */
+    exclude: CssRect[];
+    style: {
+        /** The width of the stroke at the current zoom, in CSS pixels. */
+        width: number;
+        /**
+         * The color as `#rrggbb`, opaque: the firmware draws a translucent one as nothing, and
+         * blends a highlighter's itself.
+         */
+        color: string;
+        highlighter: boolean;
+        /** Whether the width follows the pressure. */
+        pressure: boolean;
+    };
+    dpr: number;
+    /** How long after the pen lifts the firmware ink gives way to the page's stroke, in ms. */
+    refreshMs: number;
+}
+
+interface BooxInkPlugin {
+    configure(config: BooxInkConfig): Promise<void>;
+    refresh(options: { rect?: CssRect, dpr: number }): Promise<void>;
+    stop(): Promise<void>;
+}
+
+const PLUGIN_NAME = "BooxInk";
+const PEN_UP_REFRESH_MS = 600;
+/** The room kept around a control over the paper, in CSS pixels. */
+const EXCLUDE_MARGIN = 8;
+/** The controls over the paper that the pen operates rather than writes on. */
+const EXCLUDED_SELECTORS = ".handwriting-toolbar, .handwriting-rail, .handwriting-box-bar,"
+    + " .handwriting-bottom-start, .handwriting-zoom, .handwriting-technical-info";
+
+let plugin: BooxInkPlugin | undefined | null;
+
+/**
+ * The firmware ink plugin of the Boox build of the mobile app, which the shell registers on an Onyx
+ * device only, or `undefined` elsewhere.
+ */
+export function getBooxInkPlugin(): BooxInkPlugin | undefined {
+    if (plugin === undefined) {
+        const capacitor = window.Capacitor;
+        plugin = null;
+        if (capacitor && isMobileApp() && capacitor.isPluginAvailable?.(PLUGIN_NAME)) {
+            const registered = capacitor.Plugins?.[PLUGIN_NAME]
+                ?? capacitor.registerPlugin?.(PLUGIN_NAME);
+            plugin = (registered as BooxInkPlugin | undefined) ?? null;
+        }
+    }
+    return plugin ?? undefined;
+}
+
+/**
+ * Keeps `BooxInkPlugin` told where and how the pen writes on a handwriting note: the paper's place,
+ * the controls over it, the pen's look, and whether a stroke is what the pen does right now. Each
+ * change is sent once per animation frame, and only when something differs from the last one.
+ */
+export class BooxInkBridge {
+
+
+    private mode: SurfaceMode = "idle";
+    private active = false;
+    private frame: number | undefined;
+    private lastSent = "";
+    private readonly resizeObserver: ResizeObserver;
+    private readonly abort = new AbortController();
+
+    /**
+     * @param container the widget, which holds the controls over the paper.
+     * @param paper the element of `surface`, where the firmware draws.
+     */
+    constructor(
+        private plugin: BooxInkPlugin, private container: HTMLElement, private paper: HTMLElement,
+        private surface: InkSurface
+    ) {
+        this.resizeObserver = new ResizeObserver(() => this.schedule());
+        this.resizeObserver.observe(paper);
+        const { signal } = this.abort;
+        document.addEventListener("visibilitychange", () => this.schedule(), { signal });
+        window.addEventListener("scroll", () => this.schedule(), { signal, capture: true });
+    }
+
+    /** Sets whether the pen writes: the pen or highlighter is the tool and the note is editable. */
+    update(active: boolean) {
+        this.active = active;
+        this.schedule();
+    }
+
+    setMode(mode: SurfaceMode) {
+        this.mode = mode;
+        this.schedule();
+    }
+
+    destroy() {
+        if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+        this.resizeObserver.disconnect();
+        this.abort.abort();
+        this.plugin.stop().catch((e: unknown) => console.warn("Boox ink: stop failed", e));
+    }
+
+    private schedule() {
+        if (this.frame !== undefined) return;
+        this.frame = requestAnimationFrame(() => {
+            this.frame = undefined;
+            this.send();
+        });
+    }
+
+    private send() {
+        const config = buildBooxInkConfig({
+            active: this.active && document.visibilityState === "visible",
+            mode: this.mode,
+            paper: toCssRect(this.paper.getBoundingClientRect()),
+            excluded: collectExcludedRects(this.container, this.surface.boxHost),
+            style: this.surface.getPenStyle(),
+            dpr: window.devicePixelRatio || 1
+        });
+        const json = JSON.stringify(config);
+        if (json === this.lastSent) return;
+        this.lastSent = json;
+        this.plugin.configure(config)
+            .catch((e: unknown) => console.warn("Boox ink: configure failed", e));
+    }
+
+}
+
+interface BooxInkInput {
+    active: boolean;
+    mode: SurfaceMode;
+    paper: CssRect;
+    excluded: CssRect[];
+    style: PenStyle;
+    dpr: number;
+}
+
+/** The configuration the plugin takes for the state `input` of the surface. */
+export function buildBooxInkConfig(input: BooxInkInput): BooxInkConfig {
+    const { style } = input;
+    return {
+        enabled: input.active && (input.mode === "idle" || input.mode === "draw"),
+        limit: roundRect(input.paper),
+        exclude: input.excluded
+            .filter((rect) => rect.width > 0 && rect.height > 0)
+            .map((rect) => roundRect(inflateRect(rect, EXCLUDE_MARGIN))),
+        style: {
+            width: Math.round(style.width * 100) / 100,
+            color: toHexColor(style.color) ?? "#000000",
+            highlighter: style.highlighter,
+            pressure: style.pressure
+        },
+        dpr: input.dpr,
+        refreshMs: PEN_UP_REFRESH_MS
+    };
+}
+
+/** The rectangles of the controls over the paper in `container` and of the boxes in `boxHost`. */
+export function collectExcludedRects(container: HTMLElement, boxHost: HTMLElement): CssRect[] {
+    const controls = container.querySelectorAll<HTMLElement>(EXCLUDED_SELECTORS);
+    const elements = [ ...controls, ...boxHost.children ];
+    return elements
+        .map((element) => element.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map(toCssRect);
+}
+
+/** `color` as `#rrggbb`, from a hex or an `rgb()` CSS color, or `undefined` for another form. */
+export function toHexColor(color: string): string | undefined {
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+    if (hex) {
+        const digits = hex[1].length === 3 ? [ ...hex[1] ].map((d) => d + d).join("") : hex[1];
+        return `#${digits.toLowerCase()}`;
+    }
+    const rgb = /^rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)/i.exec(color.trim());
+    if (!rgb) return undefined;
+    const channels = rgb.slice(1, 4).map((channel) => Math.min(255, Number(channel)));
+    return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function toCssRect(rect: DOMRect): CssRect {
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+
+function inflateRect(rect: CssRect, margin: number): CssRect {
+    return {
+        x: rect.x - margin, y: rect.y - margin,
+        width: rect.width + 2 * margin, height: rect.height + 2 * margin
+    };
+}
+
+function roundRect(rect: CssRect): CssRect {
+    const x = Math.floor(rect.x);
+    const y = Math.floor(rect.y);
+    const width = Math.ceil(rect.x + rect.width) - x;
+    const height = Math.ceil(rect.y + rect.height) - y;
+    return { x, y, width, height };
+}

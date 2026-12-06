@@ -7,6 +7,9 @@ def isNightly = System.getenv("TRILIUM_NIGHTLY_BUILD") == "true"
 def ciKeystorePath = System.getenv("TRILIUM_ANDROID_KEYSTORE_PATH")
 def ciVersionCode = (System.getenv("TRILIUM_ANDROID_VERSION_CODE") ?: "1").toInteger()
 def ciVersionName = System.getenv("TRILIUM_ANDROID_VERSION_NAME") ?: "1.0"
+// Firmware ink on Boox e-ink tablets (BooxInkPlugin) needs the proprietary Onyx Pen SDK, served over
+// plain HTTP, so only `./gradlew ... -PbooxInk=true` links it; every other build compiles stubs.
+def booxInk = project.hasProperty("booxInk") && project.property("booxInk") != "false"
 
 android {
     namespace = "org.triliumnotes.trilium"
@@ -27,6 +30,24 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    sourceSets {
+        main {
+            java.srcDirs += booxInk ? "src/boox/java" : "src/boox_stub/java"
+        }
+        if (booxInk) {
+            test {
+                java.srcDirs += "src/testBoox/java"
+            }
+        }
+    }
+    if (booxInk) {
+        // Three Onyx artifacts each ship the same libc++_shared.so.
+        packaging {
+            jniLibs {
+                pickFirsts += ["**/libc++_shared.so"]
+            }
         }
     }
     if (ciKeystorePath) {
@@ -64,8 +85,18 @@ repositories {
     }
 }
 
+if (booxInk) {
+    base.archivesName = "app-boox"
+}
+
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    if (booxInk) {
+        // The SDK still depends on the pre-AndroidX support library, whose classes AndroidX also has.
+        implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.9") { exclude group: "com.android.support" }
+        implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7") { exclude group: "com.android.support" }
+        implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"
+    }
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"

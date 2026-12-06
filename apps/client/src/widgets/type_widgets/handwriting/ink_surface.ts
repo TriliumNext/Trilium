@@ -2,9 +2,10 @@ import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/c
 
 import { isIOS } from "../../../services/utils";
 import {
-    AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId, createStroke,
-    DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePath, getTurnedBounds, HIGHLIGHTER_ALPHA, type InkDocument,
-    type InkImage, type InkLayout, type InkNoteBox, type InkTextBox, type InkTool, type InkView, MAX_SHEETS,
+    applyStrokePaint, AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId,
+    createStroke, DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePaint, getStrokePath,
+    getTurnedBounds, type InkDocument, type InkImage, type InkLayout, type InkNoteBox,
+    type InkTextBox, type InkTool, type InkView, MAX_SHEETS, NORMAL_PAINT,
     type OpaqueObject, PageLayout, type PaperStyle, parseInkDocument, type SheetSpec,
     serializeInkDocument, serializeStroke, splitStroke, type Stroke, strokeHitsSegment, StrokeIndex
 } from "./ink_document";
@@ -70,6 +71,8 @@ interface InkSurfaceOptions {
      */
     onGesture(): void;
     onStateChange(state: InkSurfaceState): void;
+    /** Called when a gesture starts or ends. */
+    onModeChange?(mode: SurfaceMode): void;
     /** Loads the picture of an image of the note. Without it, images show as empty rectangles. */
     loadImage?(url: string): Promise<Picture | undefined>;
     /** Called after a pan, a zoom or a resize moves the paper in the container. */
@@ -136,7 +139,20 @@ export interface InkStats {
     strokeDrawTime: number | undefined;
 }
 
-type Mode = "idle" | "draw" | "erase" | "lasso" | "transform" | "crop" | "pan" | "pinch";
+/** What the pointer does on the surface, or `idle` between gestures. */
+export type SurfaceMode = "idle" | "draw" | "erase" | "lasso" | "transform" | "crop" | "pan" | "pinch";
+type Mode = SurfaceMode;
+
+/** The look of the stroke the pen draws next, at the current zoom. */
+export interface PenStyle {
+    /** The drawn color, as the theme shows it. */
+    color: string;
+    /** In CSS pixels. */
+    width: number;
+    highlighter: boolean;
+    /** Whether the width follows the pressure. */
+    pressure: boolean;
+}
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
@@ -347,7 +363,8 @@ export default class InkSurface {
             getZoom: () => this.zoom,
             applyWorldTransform: (ctx) => this.applyWorldTransform(ctx),
             getWorldTransform: () => ({ scale: this.zoom * this.dpr, x: this.tx, y: this.ty }),
-            getInkColor: (color) => this.getInkColor(color)
+            getInkColor: (color) => this.getInkColor(color),
+            isDarkPaper: () => this.isDark
         });
         this.eraserRing = document.createElement("div");
         this.eraserRing.className = "handwriting-eraser-ring";
@@ -463,6 +480,16 @@ export default class InkSurface {
             this.finishCrop();
             this.selection.clear();
         }
+    }
+
+    getPenStyle(): PenStyle {
+        const highlighter = this.tool === "highlighter";
+        return {
+            color: this.getInkColor(this.color),
+            width: (highlighter ? this.size * HIGHLIGHTER_WIDTH_FACTOR : this.size) * this.zoom,
+            highlighter,
+            pressure: !highlighter && this.sensitivity > 0
+        };
     }
 
     get readOnly() {
@@ -1151,7 +1178,7 @@ export default class InkSurface {
                 now - touch.downAt < TWO_FINGER_TAP_TIME && isWithinSlop(touch));
             this.twoFingerTapStart = isTap ? now : undefined;
             this.cancelGesture();
-            this.mode = "pinch";
+            this.setMode("pinch");
             this.activePointerType = "touch";
             const { x, y, distance } = this.getPinch();
             this.pinchStartDistance = distance;
@@ -1260,11 +1287,17 @@ export default class InkSurface {
         return this.tool === "eraser" || (e.pointerType === "pen" && isPenErasing(e)) ? "erase" : "draw";
     }
 
+    private setMode(mode: Mode) {
+        if (mode === this.mode) return;
+        this.mode = mode;
+        this.options.onModeChange?.(mode);
+    }
+
     private begin(mode: Mode, e: PointerEvent) {
         e.preventDefault();
         this.applyPendingPan();
         this.container.setPointerCapture(e.pointerId);
-        this.mode = mode;
+        this.setMode(mode);
         this.activePointerId = e.pointerId;
         this.activePointerType = e.pointerType;
         this.lastX = e.clientX;
@@ -1382,7 +1415,7 @@ export default class InkSurface {
 
         if (this.mode === "pinch") {
             if (this.touches.size < 2) {
-                this.mode = "idle";
+                this.setMode("idle");
                 this.activePointerType = undefined;
             }
             return;
@@ -1467,7 +1500,7 @@ export default class InkSurface {
         this.eraserRing.hidden = true;
         clearInterval(this.gestureTimer);
         this.gestureTimer = undefined;
-        this.mode = "idle";
+        this.setMode("idle");
         this.activePointerId = undefined;
         this.activePointerType = undefined;
         this.pdf.resume();
@@ -2030,10 +2063,10 @@ export default class InkSurface {
     }
 
     private fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
-        ctx.globalAlpha = stroke.tool === "highlighter" ? HIGHLIGHTER_ALPHA : 1;
+        applyStrokePaint(ctx, getStrokePaint(stroke.tool, this.isDark));
         ctx.fillStyle = this.getInkColor(stroke.color);
         ctx.fill(getStrokePath(stroke));
-        ctx.globalAlpha = 1;
+        applyStrokePaint(ctx, NORMAL_PAINT);
     }
 
     /**

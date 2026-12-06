@@ -141,6 +141,21 @@ describe("MobileLayout", () => {
         expect(root?.classList.contains("tablet")).toBe(false);
     });
 
+    it("holds the place of a tablet's tab bar while it loads", () => {
+        const layout = stubLayoutWidth("portrait");
+        let container: HTMLElement | undefined;
+        act(() => { container = renderLayout(); });
+        const root = container?.querySelector("#root-widget.mobile-layout");
+        const placeholder = root?.firstElementChild;
+        expect(placeholder?.classList.contains("tab-row-container")).toBe(true);
+        expect(placeholder?.classList.contains("full-width")).toBe(true);
+        expect(placeholder?.querySelector(".tab-row-widget")).toBeNull();
+
+        act(() => layout.turnTo("tablet"));
+        const restPane = root?.querySelector("#mobile-rest-pane");
+        expect(restPane?.firstElementChild?.classList.contains("tab-row-container")).toBe(true);
+    });
+
     it("turns into a tablet's layout as a foldable unfolds, and back as it folds", async () => {
         const layout = stubLayoutWidth("phone");
         let container: HTMLElement | undefined;
@@ -150,7 +165,7 @@ describe("MobileLayout", () => {
 
         act(() => layout.turnTo("portrait"));
         expect(root?.classList.contains("tablet")).toBe(true);
-        await vi.waitFor(() => expect(root?.firstElementChild?.classList.contains("tab-row-container")).toBe(true));
+        await vi.waitFor(() => expect(root?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget")).toBeInstanceOf(HTMLElement));
 
         act(() => layout.turnTo("phone"));
         expect(root?.classList.contains("tablet")).toBe(false);
@@ -173,8 +188,7 @@ describe("MobileLayout", () => {
         await vi.waitFor(() => expect(rail?.lastElementChild?.classList.contains("left-pane-toggle-button")).toBe(true));
         expect(rail?.nextElementSibling?.id).toBe("mobile-sidebar-wrapper");
         const restPane = root?.querySelector(":scope > #mobile-rest-container > #mobile-rest-pane");
-        await vi.waitFor(() => expect(restPane?.firstElementChild?.classList.contains("tab-row-container")).toBe(true));
-        expect(restPane?.querySelector(".tab-row-widget")).toBeInstanceOf(HTMLElement);
+        await vi.waitFor(() => expect(restPane?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget")).toBeInstanceOf(HTMLElement));
         expect(restPane?.querySelector(".right-pane-toggle-button")).toBeNull();
         const detail = restPane?.lastElementChild;
         expect(detail?.id).toBe("detail-container");
@@ -189,8 +203,7 @@ describe("MobileLayout", () => {
         expect(root?.classList.contains("tablet")).toBe(true);
         expect(root?.querySelector("#launcher-pane.vertical")).toBeNull();
         expect(restPane?.querySelector(".tab-row-container")).toBeNull();
-        await vi.waitFor(() => expect(root?.firstElementChild?.classList.contains("tab-row-container")).toBe(true));
-        expect(root?.querySelector(":scope > .tab-row-container .tab-row-widget.full-width")).toBeInstanceOf(HTMLElement);
+        await vi.waitFor(() => expect(root?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget.full-width")).toBeInstanceOf(HTMLElement));
         expect(root?.firstElementChild?.nextElementSibling?.id).toBe("mobile-rest-container");
         // The notes stay as they are, so turning the device does not rebuild them.
         expect(root?.querySelector("#detail-container")).toBe(detail);
