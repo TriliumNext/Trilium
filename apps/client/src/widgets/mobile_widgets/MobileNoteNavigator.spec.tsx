@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,10 +11,12 @@ import froca from "../../services/froca";
 import type LoadResults from "../../services/load_results";
 import note_create from "../../services/note_create";
 import search from "../../services/search";
+import utils from "../../services/utils";
 import { buildNote, buildNotes } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
-import { BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
+import MobileNoteNavigator, { BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
+import { forgetTabs, getTabNavigation } from "./tab_navigation";
 
 const treeContextMenu = vi.hoisted(() => ({ loaded: false }));
 vi.mock("../../menus/tree_context_menu", async (importOriginal) => {
@@ -44,8 +47,91 @@ function reloadingParent(extra: object = {}) {
 }
 
 describe("MobileNoteNavigator", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        forgetTabs([ "tab-back" ]);
+    });
+
     it("loads the tree's context menu only once a note is long pressed, not with the navigator", () => {
         expect(treeContextMenu.loaded).toBe(false);
+    });
+
+    it("keeps a folder's column when opening its note from the current tile on a phone", async () => {
+        buildNotes([
+            { id: "root", title: "root", children: [
+                { id: "navFolder", title: "Folder", children: [ { id: "navLeaf", title: "Leaf" } ] }
+            ] },
+            { id: "_lbBookmarks", title: "Bookmarks", children: [] }
+        ]);
+        vi.spyOn(search, "searchForNotes").mockResolvedValue([]);
+        vi.spyOn(utils, "isTreeStacked").mockReturnValue(true);
+        vi.spyOn(utils, "onTreeStackedChange").mockReturnValue(() => {});
+        vi.spyOn(froca, "loadSubTree").mockResolvedValue(undefined as any);
+        vi.spyOn(content_renderer, "getRenderedContent").mockResolvedValue({
+            $renderedContent: $("<div>preview</div>"),
+            type: "text"
+        });
+
+        const screenHandlers: ((data: { activeScreen: "tree" | "detail" }) => void)[] = [];
+        const noteChangeHandlers: (() => void)[] = [];
+        const triggerCommand = vi.fn();
+        const noteContext: any = {
+            ntxId: "tab-back",
+            notePath: "root/navFolder/navLeaf",
+            hoistedNoteId: "root",
+            getMainContext: () => noteContext,
+            setNote: vi.fn(async (nextPath: string) => {
+                noteContext.notePath = nextPath;
+                for (const h of noteChangeHandlers) h();
+            })
+        };
+        const originalTabManager = appContext.tabManager;
+        appContext.tabManager = { getActiveContext: () => noteContext } as unknown as typeof appContext.tabManager;
+        let container = document.body;
+
+        try {
+            const parent = {
+                componentId: "cid",
+                registerHandler: (name: string, callback: (data: any) => void) => {
+                    if (name === "activeScreenChanged") screenHandlers.push(callback);
+                    if (name === "activeNoteChanged" || name === "activeContextChanged") {
+                        noteChangeHandlers.push(() => callback({ noteContext }));
+                    }
+                },
+                removeHandler: () => {},
+                triggerCommand
+            } as unknown as Component;
+
+            await act(async () => {
+                container = renderInto(
+                    <ParentComponent.Provider value={parent}>
+                        <MobileNoteNavigator />
+                    </ParentComponent.Provider>
+                );
+            });
+            act(() => {
+                for (const h of screenHandlers) h({ activeScreen: "tree" });
+            });
+
+            const tile = await vi.waitFor(() => {
+                const el = container.querySelector<HTMLElement>(".mobile-navigator-current-tile");
+                if (!el) throw new Error("Expected current tile to render");
+                return el;
+            });
+
+            await act(async () => {
+                tile.click();
+            });
+            expect(triggerCommand).toHaveBeenCalledWith("setActiveScreen", { screen: "detail" });
+            act(() => {
+                for (const h of screenHandlers) h({ activeScreen: "detail" });
+            });
+
+            expect(getTabNavigation("tab-back")?.tree?.stack).toEqual([ "root", "root/navFolder" ]);
+        } finally {
+            act(() => render(null, container));
+            appContext.tabManager = originalTabManager;
+        }
     });
 });
 
