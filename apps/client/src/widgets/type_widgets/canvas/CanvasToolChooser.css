@@ -1,4 +1,8 @@
 .canvas-tool-chooser {
+    display: contents;
+}
+
+.canvas-tool-chooser-tools {
     position: absolute;
     top: 12px;
     left: 50%;
@@ -7,10 +11,14 @@
     gap: 8px;
     max-width: calc(100% - 24px);
     transform: translateX(-50%);
+}
 
-    &:empty {
-        display: none;
-    }
+.tn-overlay-control-group.canvas-zoom {
+    z-index: 3;
+}
+
+.canvas-render[data-canvas-tools] .excalidraw .layer-ui__wrapper__footer-left .zoom-actions {
+    display: none;
 }
 
 /* Matches `diamondIcon` in `CanvasEmbedTools.tsx`. */

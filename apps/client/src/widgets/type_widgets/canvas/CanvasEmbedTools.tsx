@@ -127,7 +127,7 @@ export const HISTORY_ACTIONS = [ "undo", "redo" ] as const;
 
 /** The zoom level, which opens a menu with {@link ZOOM_TO_FIT} and Reset zoom. */
 const ZOOM_MENU = "zoomMenu";
-const ZOOM_TO_FIT = "zoomToFit";
+export const ZOOM_TO_FIT = "zoomToFit";
 /** The zoom that each zoom command sets, from the current one. */
 export const ZOOMS: Record<string, (zoom: number) => number> = {
     zoomOut: (zoom) => zoom - ZOOM_STEP,

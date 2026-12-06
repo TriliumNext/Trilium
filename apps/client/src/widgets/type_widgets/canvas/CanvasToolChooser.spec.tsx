@@ -43,10 +43,14 @@ describe("CanvasToolChooser", () => {
     }
 
     const buttons = () => [
-        ...container.querySelectorAll<HTMLButtonElement>(".canvas-tool-chooser button")
+        ...container.querySelectorAll<HTMLButtonElement>(".canvas-tool-chooser-tools button")
+    ];
+    const zoomButtons = () => [
+        ...container.querySelectorAll<HTMLButtonElement>(".canvas-zoom button")
     ];
     const button = (icon: string) => {
-        const found = buttons().find((element) => element.classList.contains(icon));
+        const found = [ ...buttons(), ...zoomButtons() ]
+            .find((element) => element.classList.contains(icon));
         if (!found) throw new Error(`Expected the button ${icon}.`);
         return found;
     };
@@ -73,14 +77,43 @@ describe("CanvasToolChooser", () => {
         expect(button("bx-pointer").classList.contains("active")).toBe(false);
     });
 
-    it("leaves Excalidraw's toolbar to its phone layout and to a read-only drawing", () => {
+    it("leaves the toolbar and the zoom to Excalidraw's phone layout", () => {
         device.isMobile = true;
         expect(mount()?.hasAttribute("data-canvas-tools")).toBe(false);
         expect(buttons()).toHaveLength(0);
+        expect(zoomButtons()).toHaveLength(0);
+    });
 
-        device.isMobile = false;
-        expect(mount(false)?.hasAttribute("data-canvas-tools")).toBe(false);
+    it("offers only the zoom on a read-only drawing", () => {
+        expect(mount(false)?.hasAttribute("data-canvas-tools")).toBe(true);
         expect(buttons()).toHaveLength(0);
+        const labels = zoomButtons()
+            .map((element) => element.textContent || element.getAttribute("aria-label"));
+        expect(labels).toEqual([
+            "zoom_controls.zoom_out", "100%", "zoom_controls.zoom_in", "canvas.zoom_to_fit"
+        ]);
+    });
+
+    it("zooms the drawing from the zoom controls", () => {
+        mount();
+        expect(button("bx-target-lock").disabled).toBe(true);
+
+        act(() => button("bx-plus-circle").click());
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: expect.objectContaining({ zoom: { value: 1.1 } })
+        });
+        act(() => api.change({ zoom: { value: 1.1 } }));
+        const readout = zoomButtons().find((element) => element.textContent === "110%");
+        if (!readout) throw new Error("Expected the zoom readout to show 110%.");
+
+        act(() => readout.click());
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: expect.objectContaining({ zoom: { value: 1 } })
+        });
+
+        act(() => api.change({ zoom: { value: 0.1 } }));
+        expect(button("bx-minus-circle").disabled).toBe(true);
+        expect(button("bx-plus-circle").disabled).toBe(false);
     });
 
     it("offers the extra tools and Mermaid in its menu, shown by the tool in use", async () => {
@@ -111,6 +144,7 @@ function createApi() {
     let appState = { activeTool: { type: "selection", locked: false }, zoom: { value: 1 } };
     let onChange: (() => void) | undefined;
     const setActiveTool = vi.fn();
+    const updateScene = vi.fn();
     const getAppState = () => appState as unknown as AppState;
 
     return {
@@ -118,7 +152,7 @@ function createApi() {
             getAppState,
             getSceneElements: () => [],
             setActiveTool,
-            updateScene: vi.fn(),
+            updateScene,
             onChange: (callback: () => void) => {
                 onChange = callback;
                 return () => {
@@ -127,6 +161,7 @@ function createApi() {
             }
         } as unknown as ExcalidrawImperativeAPI,
         setActiveTool,
+        updateScene,
         change(next: Partial<typeof appState>) {
             appState = { ...appState, ...next };
             onChange?.();
