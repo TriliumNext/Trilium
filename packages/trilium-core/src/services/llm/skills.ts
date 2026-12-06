@@ -59,6 +59,12 @@ export const SKILLS: SkillDefinition[] = [
         description: "Presentation collections — creating a slide deck from notes, slide types, vertical slides, themes, backgrounds, and how to write good slides.",
         summary: "creating presentations (slide decks)",
         file: "presentations.md"
+    },
+    {
+        name: "spreadsheets",
+        description: "Spreadsheet notes — sheet discovery, A1 range reads and version-checked range writes.",
+        summary: "reading and editing spreadsheet notes",
+        file: "spreadsheets.md"
     }
 ];
 
