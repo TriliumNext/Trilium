@@ -78,10 +78,16 @@ Two blocks, and the split matters:
   the one thing the panel cannot draw; the two theme variables carry the button and menu
   opacities, and the components that fade a child rather than themselves (icon actions, menu
   actions, toggles, the note icon button, overlay chips) each have a rule.
-- **No shadow, blur or dim, anywhere.** Dropdown shadow opacity 0, backdrop filters `none`, the
-  dialog, dropdown and phone backdrops transparent, the peek pane's shadow and dim transparent.
-  The thing that was lifted by a shadow gets an edge instead: a peeked pane has a black line on
-  its inner side, a chip a frame on all four edges.
+- **No soft shadow, blur or dim, anywhere.** Dropdown shadow opacity 0, backdrop filters `none`,
+  the dialog, dropdown and phone backdrops transparent, the peek pane's shadow and dim
+  transparent. The thing that was lifted by a shadow gets an edge instead: a peeked pane has a
+  black line on its inner side, a chip a frame on all four edges.
+- **What floats over the page gets a hard shadow**: `3px 3px 0 #bfbfbf` (75% gray), solid, no
+  blur, which the panel draws as crisply as a border. Menus (`.dropdown-menu`), dialogs
+  (`.modal-content`) and the overlay chips and toolbars over a note's content
+  (`.tn-overlay-control-group`, `.tn-overlay-toolbar`); a surface in the layout (card, pane,
+  button) gets none, or nothing stands out. The rule is keyed `&#trilium-app` to outrank `shadows-disabled`, which the mode
+  keeps on so that every other shadow, literal ones included, stays off.
 - **Hover and held-down invert** to white on black on the overlay chips and toolbars; elsewhere
   the Next theme's gray hover stays, since a pointer pass is transient.
 - **Corners stay round.** A 6px radius is a short stair at this density, not a problem, and the
