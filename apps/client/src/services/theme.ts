@@ -206,7 +206,8 @@ export async function applyThemeFromOptions() {
     // Imported lazily because this module is loaded by the entry point before jQuery is initialized;
     // a static import would pull options -> server -> i18n into the boot graph and crash on `$`.
     const { default: options } = await import("./options.js");
-    const theme = options.is("eInkMode") ? "eink" : options.get("theme");
+    const getActiveTheme = () => options.is("eInkMode") ? "eink" : options.get("theme");
+    const theme = getActiveTheme();
     if (BUILTIN_THEMES.has(theme)) {
         applyTheme(theme);
         return;
@@ -216,9 +217,9 @@ export async function applyThemeFromOptions() {
     const { default: server } = await import("./server.js");
     const userThemes = await server.get<UserTheme[]>("options/user-themes");
 
-    // The theme may have changed again while the request was in flight; applying the stale
-    // one now would override the latest choice (whose own invocation may already have run).
-    if (options.get("theme") !== theme) {
+    // The theme or the E-ink mode might have changed while the request was in flight; applying
+    // the stale theme now would override the latest choice, whose own call might already have run.
+    if (getActiveTheme() !== theme) {
         return;
     }
 

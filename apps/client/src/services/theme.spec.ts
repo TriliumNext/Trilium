@@ -415,6 +415,19 @@ describe("applyThemeFromOptions", () => {
         expect(win.glob?.theme).toBe("dark");
         expect(themeStylesheetHrefs()).toEqual([]);
     });
+
+    it("drops a custom theme when the E-ink mode turns on while it is being looked up", async () => {
+        setTheme("dark");
+        optionsGet.mockReturnValue("mine");
+        optionsIs.mockReturnValueOnce(false).mockImplementation((name: string) => name === "eInkMode");
+        serverGet.mockResolvedValue([ { val: "mine", title: "Mine", noteId: "n1", icon: "" } ]);
+
+        await applyThemeFromOptions();
+
+        expect(serverGet).toHaveBeenCalledWith("options/user-themes");
+        expect(win.glob?.theme).toBe("dark");
+        expect(themeStylesheetHrefs()).toEqual([]);
+    });
 });
 
 describe("createStylesheetLink", () => {
