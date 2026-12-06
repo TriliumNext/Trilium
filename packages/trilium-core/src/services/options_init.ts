@@ -335,6 +335,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteContentHintsEnabled", value: "true", isSynced: true },
     { name: "textNoteScrollRailHighlightsEnabled", value: "true", isSynced: false },
     { name: "textNoteAutoLinkPreviewsEnabled", value: "true", isSynced: true },
+    { name: "textNoteAutoEmbedYouTubeLinks", value: "false", isSynced: true },
     { name: "textNoteLinkTitleRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteLinkDetailsRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteStickyTableHeadersEnabled", value: "true", isSynced: false },

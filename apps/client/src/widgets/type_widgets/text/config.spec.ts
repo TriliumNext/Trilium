@@ -187,6 +187,7 @@ function baseOpts(overrides: Partial<BuildEditorOptions> = {}): BuildEditorOptio
 interface DynamicConfig {
     renderShortcut(shortcut: string): string;
     autoLinkPreviewsEnabled(): boolean;
+    autoEmbedYouTubeLinks(): boolean;
     imageActions: {
         copyToClipboard(src: string): void;
         download(src: string): void;
@@ -962,6 +963,13 @@ describe("CK config - image actions", () => {
 
         optionsState.map["textNoteAutoLinkPreviewsEnabled"] = "true";
         expect(config.autoLinkPreviewsEnabled()).toBe(true);
+    });
+
+    it("defaults to inline YouTube previews and reads preference changes without reopening", async () => {
+        const config = await buildDynamicConfig();
+        expect(config.autoEmbedYouTubeLinks()).toBe(false);
+        optionsState.map["textNoteAutoEmbedYouTubeLinks"] = "true";
+        expect(config.autoEmbedYouTubeLinks()).toBe(true);
     });
 });
 

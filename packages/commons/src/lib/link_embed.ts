@@ -314,11 +314,13 @@ export interface LinkPreviewPlacement {
  * (text either side, a list/table/quote, or a caret still sitting in the block because the user is
  * still typing) yields an unobtrusive icon & text link.
  *
- * YouTube videos always default to icon & text; the user can still choose Embed explicitly.
+ * YouTube videos default to icon & text unless automatic YouTube embedding is enabled.
  * With the standalone gesture, direct media becomes a player and ordinary web links become cards.
  */
-export function chooseLinkPreviewKind(embedType: string, placement: LinkPreviewPlacement): LinkPreviewKind {
-    if (embedType === "youtube" || !placement.urlAloneInBlock
+export function chooseLinkPreviewKind(
+    embedType: string, placement: LinkPreviewPlacement, autoEmbedYouTubeLinks = false
+): LinkPreviewKind {
+    if ((embedType === "youtube" && !autoEmbedYouTubeLinks) || !placement.urlAloneInBlock
         || !placement.blockIsStandalone || !placement.caretLeftBlock) {
         return "iconAndTextLink";
     }
