@@ -89,6 +89,11 @@ overrides:
   "flatted@<=3.4.1": ">=3.4.2"
   "defu@<=6.1.4": ">=6.1.5"
   "tar@<7.5.11": ">=7.5.11"
+  # tar 8 dropped the Node stream API node-gyp pipes the Node headers tarball into
+  # (nodejs/node-gyp#3395), so building fs-xattr and macos-alias for the macOS DMG
+  # fails with "extract needs input or file". node-gyp only unpacks nodejs.org's own
+  # headers; every other consumer stays on tar 8. Drop once node-gyp ships tar 8.
+  "node-gyp>tar": "^7.5.24"
   "lodash@<4.18.0": ">=4.18.0"
   "lodash-es@<4.18.0": ">=4.18.0"
   "node-forge@<1.4.0": ">=1.4.0"
