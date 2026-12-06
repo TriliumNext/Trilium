@@ -77,8 +77,10 @@ export function parseSimpleRule(value: string): SimpleRule | null {
         return null;
     }
 
-    const weekdays = params.has("BYDAY") ? parseWeekdays(params.get("BYDAY"), frequency) : [];
-    const until = params.has("UNTIL") ? parseUntil(params.get("UNTIL")) : null;
+    const byDay = params.get("BYDAY");
+    const weekdays = byDay === undefined ? [] : parseWeekdays(byDay, frequency);
+    const untilText = params.get("UNTIL");
+    const until = untilText === undefined ? null : parseUntil(untilText);
     const count = params.has("COUNT") ? parseBoundedInt(params.get("COUNT"), RULE_MAX_COUNT) : null;
     if (weekdays === null
         || (params.has("UNTIL") && (until === null || params.has("COUNT")))
@@ -304,13 +306,13 @@ function getDayInMonth(monthIndex: number, dayOfMonth: number): number | null {
 }
 
 /** The weekdays of `BYDAY`, which only a weekly rule takes, and only without a position. */
-function parseWeekdays(value: string | undefined, frequency: Frequency): WeekdayCode[] | null {
+function parseWeekdays(value: string, frequency: Frequency): WeekdayCode[] | null {
     if (frequency !== "WEEKLY") {
         return null;
     }
 
     const weekdays: WeekdayCode[] = [];
-    for (const day of (value ?? "").toUpperCase().split(",")) {
+    for (const day of value.toUpperCase().split(",")) {
         const code = WEEKDAY_CODES.find((candidate) => candidate === day);
         if (!code) {
             return null;
@@ -321,8 +323,8 @@ function parseWeekdays(value: string | undefined, frequency: Frequency): Weekday
 }
 
 /** `UNTIL` as a local time in minutes: a date, or a date and a time, that exist. */
-function parseUntil(value: string | undefined): number | null {
-    const match = UNTIL_SHAPE.exec(value ?? "");
+function parseUntil(value: string): number | null {
+    const match = UNTIL_SHAPE.exec(value);
     if (!match) {
         return null;
     }

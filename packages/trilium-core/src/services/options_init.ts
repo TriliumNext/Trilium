@@ -487,9 +487,10 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "codeBlockThemeLight", "codeBlockThemeDark", "textNoteScrollRailHighlightsEnabled",
     "textNoteStickyTableHeadersEnabled", "textNoteVimModeEnabled", "textNoteVimModeNoticeShown",
     "layoutOrientation", "noteTitleStyle", "backgroundEffects", "mcpEnabled",
-    "notificationsSilent", "handwritingFingerDrawing", "handwritingPressureSensitivity",
-    "handwritingEraserMode", "handwritingInkSettings", "reminderHeldSince", "reminderPullHolds",
-    "reminderServerHolds", "reminderPushHolds", "reminderAnnounced"
+    "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
+    "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
+    "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
+    "reminderAnnounced"
 ] as const satisfies readonly OptionNames[];
 
 /**

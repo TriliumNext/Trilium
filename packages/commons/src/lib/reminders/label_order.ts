@@ -371,7 +371,6 @@ function findGroups<A extends WalkAttribute>(start: WalkNote<A>, pass: WalkPass<
         facts: NoteFacts<A>;
         index: number;
         low: number;
-        isOnStack: boolean;
         edges: WalkNote<A>[];
         nextEdge: number;
     }
@@ -385,7 +384,6 @@ function findGroups<A extends WalkAttribute>(start: WalkNote<A>, pass: WalkPass<
             facts,
             index: visits.size,
             low: visits.size,
-            isOnStack: true,
             edges: [ ...facts.parents, ...facts.templates ],
             nextEdge: 0
         };
@@ -406,7 +404,8 @@ function findGroups<A extends WalkAttribute>(start: WalkNote<A>, pass: WalkPass<
                 continue;
             } else if (!targetVisit) {
                 push(target);
-            } else if (targetVisit.isOnStack) {
+            } else {
+                // A visited note outside `pass.groups` is still on `stack`.
                 frame.low = Math.min(frame.low, targetVisit.index);
             }
             continue;
@@ -427,7 +426,6 @@ function findGroups<A extends WalkAttribute>(start: WalkNote<A>, pass: WalkPass<
         const notes = component.map((visit) => visit.facts).sort((a, b) =>
             compareText(a.note.noteId, b.note.noteId));
         for (const visit of component) {
-            visit.isOnStack = false;
             pass.groups.set(visit.facts.note.noteId, isCycle ? { notes } : null);
         }
     }
