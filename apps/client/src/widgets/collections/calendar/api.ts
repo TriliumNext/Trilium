@@ -1,5 +1,9 @@
 import type { AttributeRow } from "@triliumnext/commons";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
+import {
+    type EventDateLabelName,
+    planEventDateWrites
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import FNote from "../../../entities/fnote";
 import { setAttribute } from "../../../services/attributes";
@@ -10,7 +14,7 @@ import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import { type NoteTypeOption } from "../../../services/note_types";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
-import { EventLabelName, getCustomisableLabel } from "./utils";
+import { getEventLabelReaders } from "./utils";
 
 /** What the calendar stores in its view config. */
 export interface CalendarViewData extends TemplateChoiceConfig {
@@ -84,37 +88,13 @@ export async function newEvent(parentNote: FNote, {
         activate: false
     }, componentId);
 
+    // The draft goes over the dates and times that the note takes from its template.
     if (template?.options.templateNoteId && note) {
-        await overrideTemplateDates(note, { startDate, endDate, startTime, endTime }, componentId);
+        await writeEventDates(note, { startDate, endDate, startTime, endTime }, componentId,
+            { skipsUnchanged: true });
     }
 
     return note;
-}
-
-/**
- * Writes the draft over the dates and times `note` inherits from its template, including under a
- * label the template renames (`#calendar:startDate=due`). An empty draft field writes an empty
- * label, since an inherited label cannot be removed from the note.
- */
-async function overrideTemplateDates(
-    note: FNote,
-    draft: Record<"startDate" | "endDate" | "startTime" | "endTime", string | null | undefined>,
-    componentId?: string
-) {
-    for (const [ name, value ] of Object.entries(draft)) {
-        if ((getCustomisableLabel(note, name, `calendar:${name}`) ?? "") === (value ?? "")) {
-            continue;
-        }
-
-        const customName = note.getLabelValue(`calendar:${name}`);
-        if (value) {
-            await setAttribute(note, "label", customName || name, value, componentId);
-        } else {
-            for (const label of customName ? [ customName, name ] : [ name ]) {
-                await setAttribute(note, "label", label, "", componentId);
-            }
-        }
-    }
 }
 
 /**
@@ -149,9 +129,9 @@ export async function removeFromCalendar(note: FNote, calendarNote: FNote) {
         await deleteNoteOrBranch(note.noteId, branchId);
     } else {
         // Only the start date goes — the label the calendar draws the event by, under whatever
-        // name the note draws it by (see setEventLabel). Whatever else the note holds about its
+        // name the note draws it by (see writeEventDates). Whatever else the note holds about its
         // dates keeps: an end or a time without a start puts nothing on the calendar.
-        await setEventLabel(note, "startDate", null);
+        await writeEventDates(note, { startDate: null });
     }
 
     return true;
@@ -163,23 +143,22 @@ export async function changeEvent(note: FNote, { startDate, endDate, startTime, 
         endDate = undefined;
     }
 
-    await setEventLabel(note, "startDate", startDate, componentId);
-    await setEventLabel(note, "endDate", endDate ?? null, componentId);
-    await setEventLabel(note, "startTime", startTime ?? null, componentId);
-    await setEventLabel(note, "endTime", endTime ?? null, componentId);
+    await writeEventDates(note, {
+        startDate, endDate: endDate ?? null, startTime: startTime ?? null, endTime: endTime ?? null
+    }, componentId);
 }
 
 /**
- * Writes one of the labels the calendar draws an event by, honouring the note's own renaming of it
- * (`#calendar:startDate=$foo` and kin): where a renaming names a label, that label is the one
- * written, as it is the one the event builder reads (see getCustomisableLabel in utils.ts).
- * Clearing clears the stock label too — a value left there would put the event straight back
- * through the builder's fallback.
+ * Writes the dates of `draft` as `planEventDateWrites()` of commons plans them: under the names
+ * that the note renames them to, and as an empty label over one that the note inherits.
  */
-export async function setEventLabel(note: FNote, defaultName: EventLabelName, value: string | null, componentId?: string) {
-    const customName = note.getLabelValue(`calendar:${defaultName}`);
-    await setAttribute(note, "label", customName || defaultName, value, componentId);
-    if (customName && value === null) {
-        await setAttribute(note, "label", defaultName, null, componentId);
+async function writeEventDates(
+    note: FNote,
+    draft: Partial<Record<EventDateLabelName, string | null>>,
+    componentId?: string,
+    options?: { skipsUnchanged?: boolean }
+) {
+    for (const { name, value } of planEventDateWrites(getEventLabelReaders(note), draft, options)) {
+        await setAttribute(note, "label", name, value, componentId);
     }
 }

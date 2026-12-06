@@ -8,6 +8,9 @@ export interface AttrHelpEntry {
 
 type AttrHelpMap = Record<string, Record<string, string | AttrHelpEntry>>;
 
+/** The help page that the labels of reminders open. */
+const REMINDERS_HELP_PAGE = "xhLVfLVOrFRw";
+
 export const ATTR_HELP: AttrHelpMap = {
     label: {
         disableVersioning: t("attribute_detail.disable_versioning"),
@@ -35,6 +38,10 @@ export const ATTR_HELP: AttrHelpMap = {
         pageSize: t("attribute_detail.page_size"),
         customRequestHandler: { description: t("attribute_detail.custom_request_handler"), helpPage: "J5Ex1ZrMbyJ6" },
         customResourceProvider: { description: t("attribute_detail.custom_resource_provider"), helpPage: "J5Ex1ZrMbyJ6" },
+        notificationChannel: {
+            description: t("attribute_detail.notification_channel"), helpPage: "hEKnvzPYgJsx"
+        },
+        secret: { description: t("attribute_detail.secret"), helpPage: "e2SOG45X5ca2" },
         widget: t("attribute_detail.widget"),
         workspace: t("attribute_detail.workspace"),
         workspaceIconClass: t("attribute_detail.workspace_icon_class"),
@@ -205,6 +212,37 @@ export const ATTR_HELP: AttrHelpMap = {
         "map:cluster": t("attribute_detail.map_cluster"),
         "presentation:theme": t("attribute_detail.presentation_theme"),
         "slide:background": t("attribute_detail.slide_background"),
+        reminder: { description: t("attribute_detail.reminder"), helpPage: REMINDERS_HELP_PAGE },
+        "reminder:notifyInAdvance": {
+            description: t("attribute_detail.reminder_notify_in_advance"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:snooze": {
+            description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:askForReschedule": {
+            description: t("attribute_detail.reminder_ask_for_reschedule"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:trackOngoingProgress": {
+            description: t("attribute_detail.reminder_track_ongoing_progress"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:description": {
+            description: t("attribute_detail.reminder_description"), helpPage: REMINDERS_HELP_PAGE
+        },
+        notificationGroup: {
+            description: t("attribute_detail.notification_group"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:state": {
+            description: t("attribute_detail.reminder_state"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:activated": {
+            description: t("attribute_detail.reminder_activated"), helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:mark": {
+            description: t("attribute_detail.reminder_mark"), helpPage: REMINDERS_HELP_PAGE
+        },
         tabWidth: t("attribute_detail.tab_width"),
         indentWithTabs: t("attribute_detail.indent_with_tabs"),
         wrapLines: t("attribute_detail.wrap_lines"),
@@ -229,6 +267,7 @@ export const ATTR_HELP: AttrHelpMap = {
         inherit: t("attribute_detail.inherit"),
         renderNote: t("attribute_detail.render_note"),
         widget: t("attribute_detail.widget_relation"),
+        configWidget: t("attribute_detail.config_widget"),
         shareCss: t("attribute_detail.share_css"),
         shareJs: t("attribute_detail.share_js"),
         shareTemplate: t("attribute_detail.share_template"),

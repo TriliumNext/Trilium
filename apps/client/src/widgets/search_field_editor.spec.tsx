@@ -100,6 +100,13 @@ describe("createSearchFieldEditor", () => {
         await vi.waitFor(() => expect(text()).toBe("#book note.title"));
     });
 
+    it("reads a query laid out over several lines as the search does", async () => {
+        type("note.reminder = month\nand not(note.reminder = to");
+        const rows = () => menuRows(".note-autocomplete-menu")
+            .map((row) => row.split("search_completion.")[0]);
+        await vi.waitFor(() => expect(rows()).toContain("today+7"));
+    });
+
     function type(inserted: string) {
         const view = editor;
         if (!view) throw new Error("expected an editor");

@@ -1,7 +1,7 @@
 import { becca, cls, options as optionService } from "@triliumnext/core";
 import { Application } from "express";
 import supertest from "supertest";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import config from "../../src/services/config.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
@@ -256,6 +256,42 @@ describe("mcp", () => {
                 noteId: markdownNoteId, edits: [ { oldText: "No links yet.", newText: `See [it](#root/${noteId}).` } ]
             });
             expect(linkTargets(markdownNoteId)).toEqual([ noteId ]);
+        });
+
+        describe("on the labels of reminders", () => {
+            afterEach(() => vi.restoreAllMocks());
+
+            it("neither arm nor disarm one, also for a token without notifications:write",
+                async () => {
+                vi.spyOn(etapiTokenService, "getPermissions")
+                    .mockReturnValue(new Set([ "notifications:read" ]));
+                const remindedId = await createNote(app, token, "MCP reminders");
+                const labels = cls.init(() => {
+                    const note = becca.getNoteOrThrow(remindedId);
+                    return [
+                        note.addLabel("reminder", "2026-12-16 09:00"),
+                        note.addLabel("reminder", "off")
+                    ];
+                });
+                const callTool = async (name: string, args: Record<string, unknown>) => {
+                    const response = await mcpPost(app)
+                        .send(jsonRpc("tools/call", { name, arguments: args }))
+                        .expect(200);
+                    return JSON.parse(parseSseResponse(response.text).result.content[0].text);
+                };
+
+                expect(await callTool("set_attribute", {
+                    noteId: remindedId, type: "label", name: "reminder", value: "2026-12-17"
+                })).toMatchObject({ success: true, name: "disabled:reminder", disabled: true });
+                for (const label of labels) {
+                    expect((await callTool("delete_attribute", {
+                        noteId: remindedId, attributeId: label.attributeId
+                    })).error).toContain("reminder");
+                }
+
+                expect(becca.getNoteOrThrow(remindedId).getOwnedLabels("reminder")
+                    .map((label) => label.value)).toEqual([ "2026-12-16 09:00", "off" ]);
+            });
         });
     });
 });

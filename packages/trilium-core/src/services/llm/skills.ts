@@ -59,6 +59,13 @@ export const SKILLS: SkillDefinition[] = [
         description: "Presentation collections — creating a slide deck from notes, slide types, vertical slides, themes, backgrounds, and how to write good slides.",
         summary: "creating presentations (slide decks)",
         file: "presentations.md"
+    },
+    {
+        name: "reminders",
+        description: "Reminders: creating them at a date or for a calendar event, finding them by "
+            + "date, answering the pending ones, and how a reminder differs from moving an event.",
+        summary: "creating, finding and answering reminders",
+        file: "reminders.md"
     }
 ];
 

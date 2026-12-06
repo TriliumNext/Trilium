@@ -1,3 +1,5 @@
+import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+
 import bundleService from "../services/bundle.js";
 import { setupClipboardImageEmbed } from "../services/clipboard_image_embed.js";
 import froca from "../services/froca.js";
@@ -5,6 +7,8 @@ import glob from "../services/glob.js";
 import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
 import { setupLinkHandlers } from "../services/link.js";
+import notificationStore from "../services/notifications.js";
+import options from "../services/options.js";
 import { whenPluginsListed } from "../plugins/plugins.js";
 import toastService from "../services/toast.js";
 import utils from "../services/utils.js";
@@ -22,8 +26,9 @@ import zoomComponent from "./zoom.js";
 /**
  * Builds the application on top of `appContext` around `root`, a layout that Preact has already
  * rendered: sets up the globals, the components that execute commands and the handlers of links and
- * pasted images, restores the tabs once froca has the note tree, then preloads the common note
- * types. A failure to start shows a critical error. Resolves to whether the app started.
+ * pasted images, restores the tabs once froca has the note tree, then registers the handler of
+ * reminder cards, starts the notification store and preloads the common note types. A failure to
+ * start shows a critical error. Resolves to whether the app started.
  *
  * `mobile.ts` calls it after the first render, and `desktop_startup.ts`, which adds what only the
  * desktop layout has. Only an entry point imports this module. `app_context.ts` holds the command
@@ -51,9 +56,31 @@ export async function startAppAroundLayout(root: HTMLElement) {
         return false;
     }
 
+    registerReminderHandler();
+    notificationStore.start();
+    checkReminderZone();
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
     preloadCommonNoteTypes();
     return true;
+}
+
+/** Registers the handler of reminder cards. Its module loads at the first press. */
+function registerReminderHandler() {
+    notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
+        const { handleReminderAction } = await import("../services/reminder_actions.js");
+        await handleReminderAction(context);
+    });
+}
+
+/** Sets the zone of reminders when none is set. Loads `services/reminders.ts` only then. */
+function checkReminderZone() {
+    if (options.get("reminderTimeZone")) {
+        return;
+    }
+
+    import("../services/reminders.js")
+        .then(({ ensureReminderZone }) => ensureReminderZone())
+        .catch((e) => console.error("Could not set the time zone of reminders.", e));
 }
 
 function initComponents() {

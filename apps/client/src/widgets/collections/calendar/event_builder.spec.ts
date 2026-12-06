@@ -1,14 +1,18 @@
 import rrulePlugin from "@fullcalendar/rrule";
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
+import {
+    EVENT_DATE_FIXTURES,
+    EVENT_TREE_FIXTURES
+} from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import { Calendar, EventInput } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
 import themePlugin from "fullcalendar/themes/forma";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { buildNote, buildNotes } from "../../../test/easy-froca.js";
+import { buildEventTree, buildNote, buildNotes } from "../../../test/easy-froca.js";
 import { buildEvent, buildEvents, buildOccurrenceTitle, routineEventDisplay } from "./event_builder.js";
 import { LOCALE_MAPPINGS } from "./index.js";
-import { serializeRecurrence } from "./recurrence.js";
+import { serializeRecurrence } from "./recurrence_model.js";
 import { isValidDuration, parseDurationSeconds } from "./utils.js";
 
 describe("Building events", () => {
@@ -142,6 +146,37 @@ describe("Building events", () => {
             start: "2025-05-05T13:30:00",
             end: "2025-05-05"
         });
+    });
+
+    it("draws each date fixture at the start and the end that the shared rules give", async () => {
+        for (const fixture of EVENT_DATE_FIXTURES) {
+            const labels = Object.fromEntries(
+                Object.entries(fixture.labels).map(([ name, value ]) => [ `#${name}`, value ]));
+            const note = buildNote({ title: fixture.name, ...labels });
+            const [ event ] = await buildEvents([ note.noteId ]);
+            expect({ start: event?.start, end: event?.end ?? null }, fixture.name).toEqual({
+                start: withSeconds(fixture.start),
+                end: fixture.end === null ? null : withSeconds(fixture.end)
+            });
+        }
+    });
+
+    it("draws each tree fixture at one start, whatever order Froca loaded it in", async () => {
+        for (const [ index, fixture ] of EVENT_TREE_FIXTURES.entries()) {
+            for (const isReversed of [ false, true ]) {
+                const prefix = `tree${index}${isReversed ? "r" : "f"}`;
+                buildEventTree(fixture, prefix, isReversed);
+                const noteIds = Object.keys(fixture.startDates);
+                const events = await buildEvents(noteIds.map((noteId) => `${prefix}${noteId}`));
+                expect(events.map((event) => event.start), `${fixture.name}, ${prefix}`)
+                    .toEqual(noteIds.map((noteId) => fixture.startDates[noteId]));
+            }
+        }
+    });
+
+    it("draws nothing for a start date that is no date", async () => {
+        const noteIds = buildNotes([ { title: "Someday", "#startDate": "soon" } ]);
+        expect(await buildEvents(noteIds)).toEqual([]);
     });
 });
 
@@ -729,6 +764,11 @@ function untilRule(date: string) {
             ends: { type: "until", date }
         }
     }) ?? "";
+}
+
+/** A local time of `normalizeEventDates()` with seconds, as `buildEvent()` passes it on. */
+function withSeconds(localTime: string) {
+    return localTime.includes("T") ? `${localTime}:00` : localTime;
 }
 
 function formatLocal(date: Date | null) {

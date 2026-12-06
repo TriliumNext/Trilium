@@ -1,3 +1,7 @@
+:where(:root) {
+    --sticky-admonition-background-color: var(--modal-background-color);
+}
+
 /* Extended admonition: an icon + title header, a body and an optional details
    collapsible. Builds on the base `.admonition`, but swaps its accent border for a
    neutral hairline and shows the type accent as a clipped leading bar instead. */
@@ -52,4 +56,21 @@
     flex-shrink: 0;
     color: var(--accent-color);
     font-size: 1.2em;
+}
+
+.sticky-admonition {
+    position: sticky;
+    top: calc(-1 * var(--bs-modal-padding));
+    /* Above the 1 to 5 that Bootstrap gives a control to lift it over its neighbors. */
+    z-index: 10;
+    margin-top: calc(-1 * var(--bs-modal-padding));
+    margin-inline: calc(-1 * var(--bs-modal-padding));
+    margin-bottom: var(--bs-modal-padding);
+    background: var(--sticky-admonition-background-color);
+
+    > .admonition {
+        margin: 0;
+        border-width: 0 0 1px;
+        border-radius: 0;
+    }
 }

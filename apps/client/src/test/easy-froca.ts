@@ -1,4 +1,7 @@
 import { NoteType } from "@triliumnext/commons";
+import type {
+    EventTreeFixture
+} from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 
 import FAttribute from "../entities/fattribute.js";
 import FBlob from "../entities/fblob.js";
@@ -167,5 +170,40 @@ function spreadInheritableAttributes(note: FNote) {
         }
 
         spreadInheritableAttributes(childNote);
+    }
+}
+
+/**
+ * Builds the notes of a tree fixture in Froca with a prefix on every ID, which keeps their order.
+ * Attributes and parents arrive in the order of the fixture, or reversed.
+ */
+export function buildEventTree(fixture: EventTreeFixture, prefix: string, isReversed: boolean) {
+    const ordered = <T>(items: T[]) => (isReversed ? items.slice().reverse() : items);
+    const id = (value: string) => `${prefix}${value}`;
+    for (const entry of fixture.notes) {
+        froca.notes[id(entry.noteId)] = new FNote(froca, {
+            noteId: id(entry.noteId), title: entry.noteId, type: "text", mime: "text/html",
+            isProtected: false, blobId: ""
+        });
+    }
+
+    for (const entry of fixture.notes) {
+        const note = froca.notes[id(entry.noteId)];
+        for (const attribute of ordered(entry.attributes)) {
+            const value = attribute.type === "relation" ? id(attribute.value) : attribute.value;
+            froca.attributes[id(attribute.attributeId)] = new FAttribute(froca, {
+                ...attribute, attributeId: id(attribute.attributeId), noteId: note.noteId, value
+            });
+            note.attributes.push(id(attribute.attributeId));
+        }
+        for (const parent of ordered(entry.parents)) {
+            const branchId = id(parent.branchId);
+            froca.branches[branchId] = new FBranch(froca, {
+                branchId, noteId: note.noteId, parentNoteId: id(parent.noteId), notePosition: 0,
+                fromSearchNote: false
+            });
+            note.addParent(id(parent.noteId), branchId, false);
+            froca.notes[id(parent.noteId)].addChild(note.noteId, branchId, false);
+        }
     }
 }

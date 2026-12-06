@@ -1,5 +1,8 @@
 import { type EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
+import {
+    blankSearchQuotes, readSearchPath
+} from "@triliumnext/commons/src/lib/search_syntax.js";
 
 /**
  * Highlighter for Trilium's search syntax, as entered in the `#searchString` of a saved search.
@@ -12,9 +15,11 @@ import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
  * Recognised tokens:
  *  - `#label` and `~relation`, either optionally negated with `!`
  *  - `note` and the dotted path after it or after a relation (`~author.relations.son.title`)
- *  - the comparison operators, including the fuzzy `~=` and `~*` that look like a relation prefix
+ *  - the comparison operators, including the fuzzy `~=` and `~*` that look like a relation prefix,
+ *    and the arrows `->` and `→` of a range of dates
  *  - `and`, `or`, `not`, `orderBy`, `limit`, `asc`, `desc`
- *  - quoted operands, numbers, and the smart date values `now`, `today`, `month` and `year`
+ *  - quoted operands, numbers, dates, months, times, and the smart date values `now`, `today`,
+ *    `month` and `year`
  *
  * Words outside all of that are the full-text part of the query and stay unstyled.
  */
@@ -53,19 +58,36 @@ const ATTRIBUTE = new RegExp(`([#~])!?${NAME}+`, "y");
 // The segment is allowed to be empty so a trailing `note.` colours while it is being typed.
 const PATH_SEGMENT = new RegExp(`\\.${NAME}*`, "y");
 const NOTE_PREFIX = /note(?=\.)/iy;
-const OPERATOR = /\*=\*|~=|~\*|!=|>=|<=|%=|\*=|=\*|[=><]|[+\-](?=\d)/y;
+const OPERATOR = /->|→|\*=\*|~=|~\*|!=|>=|<=|%=|\*=|=\*|[=><]|[+\-](?=\d)/y;
 const BRACKET = /[()]/y;
+// A date, a month and a time, not followed by a word character, `:` or a `-` other than an arrow's.
+const DATE_LITERAL = /\d{4}-\d{2}-\d{2}(?:[Tt]\d{1,2}:\d{2})?(?![\w:]|-(?!>))/y;
+const MONTH_LITERAL = /\d{4}-\d{2}(?![\w:]|-(?!>))/y;
+const TIME_LITERAL = /\d{1,2}:\d{2}(?![\w:]|-(?!>))/y;
 const NUMBER = /\d+(?:\.\d+)?/y;
+/** Tried in this order, so a date is read before the numbers it starts with. */
+const LITERALS = [ DATE_LITERAL, MONTH_LITERAL, TIME_LITERAL, NUMBER ];
 const WORD = /[^\s#~().,=<>*!%+\-'"`]+/y;
 // Matches text that ends at the start of a word, or after grouping `(`s that open one.
 const WORD_START = /(?:^|\s)\(*$/;
+/** The segment `reminder` with an arrow written right after it, in place of the operator. */
+const REMINDER_SEGMENT = /\.reminder(?=→)/iy;
+/** A word of a reminder comparison, which ends before `→` as `parseReminderRange()` splits. */
+const REMINDER_WORD = /[^\s#~().,=<>*!%+\-'"`→]+/y;
+const QUOTES = new Set([ "\"", "'", "`" ]);
 
 /** Splits a search query into the tokens worth colouring, skipping over everything else. */
 export function tokenizeSearchQuery(text: string): SearchToken[] {
     const tokens: SearchToken[] = [];
+    // A quote that the lexer opens is blanked here; any other quote is a character of a word.
+    const { bare } = blankSearchQuotes(text);
     let pos = 0;
     // Set by `note` and by a relation, both of which a dotted property path can follow.
     let inPath = false;
+    // The segments of the path being read, from `note` or the relation on.
+    let segments: string[] = [];
+    // Set by a path that ends at `reminder`, until a keyword, an attribute, a path or a bracket.
+    let inReminder = false;
     // Set by the first attribute or `note.`, which end the full-text part as they do in `lex()`.
     let fulltextEnded = false;
 
@@ -85,14 +107,22 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
         }
 
         if (inPath) {
+            if (match(REMINDER_SEGMENT) && isReminderPath([ ...segments, "reminder" ])) {
+                take("property", REMINDER_SEGMENT);
+                inPath = false;
+                inReminder = true;
+                continue;
+            }
             if (match(PATH_SEGMENT)) {
+                segments.push(text.slice(pos + 1, PATH_SEGMENT.lastIndex));
                 take("property", PATH_SEGMENT);
+                inReminder = isReminderPath(segments);
                 continue;
             }
             inPath = false;
         }
 
-        if (match(STRING)) {
+        if (QUOTES.has(text[pos]) && bare[pos] !== text[pos] && match(STRING)) {
             take("string", STRING);
             continue;
         }
@@ -112,15 +142,19 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
 
         if (attribute) {
             const isLabel = attribute[1] === "#";
+            segments = [ attribute[0] ];
             take(isLabel ? "label" : "relation", ATTRIBUTE);
             inPath = !isLabel;
+            inReminder = false;
             fulltextEnded = true;
             continue;
         }
 
         if (match(NOTE_PREFIX)) {
+            segments = [ "note" ];
             take("property", NOTE_PREFIX);
             inPath = true;
+            inReminder = false;
             fulltextEnded = true;
             continue;
         }
@@ -132,23 +166,27 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
 
         if (match(BRACKET)) {
             take("bracket", BRACKET);
+            inReminder = false;
             continue;
         }
 
-        if (match(NUMBER)) {
-            take("literal", NUMBER);
+        const literal = LITERALS.find((pattern) => match(pattern));
+        if (literal) {
+            take("literal", literal);
             continue;
         }
 
-        const word = match(WORD);
+        const wordPattern = inReminder ? REMINDER_WORD : WORD;
+        const word = match(wordPattern);
         if (word) {
             const lowerCased = word[0].toLowerCase();
             if (KEYWORDS.has(lowerCased)) {
-                take("keyword", WORD);
+                take("keyword", wordPattern);
+                inReminder = false;
             } else if (DATE_VALUES.has(lowerCased)) {
-                take("literal", WORD);
+                take("literal", wordPattern);
             } else {
-                pos = WORD.lastIndex;
+                pos = wordPattern.lastIndex;
             }
             continue;
         }
@@ -158,6 +196,12 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
     }
 
     return tokens;
+}
+
+/** Whether a path, from `note` or a relation on, ends at the property `reminder`. */
+function isReminderPath(segments: string[]) {
+    const end = readSearchPath(segments);
+    return end.kind === "property" && end.name === "reminder";
 }
 
 const MARKS: Record<SearchTokenKind, Decoration> = {
