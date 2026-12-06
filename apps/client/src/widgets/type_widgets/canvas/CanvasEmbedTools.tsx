@@ -175,6 +175,8 @@ const ICONS: Record<string, ToolIcon> = {
     embeddable: { svg: embeddableIcon, className: "bx-globe" },
     laser: { svg: laserIcon, className: "bx-radio-circle-marked" },
     [MORE_TOOLS]: { svg: moreToolsIcon, className: "bx-category" },
+    undo: { svg: undoIcon, className: "bx-undo" },
+    redo: { svg: redoIcon, className: "bx-redo" },
     [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" }
 };
 
@@ -417,8 +419,8 @@ export class CanvasTools implements ContentEmbedToolProvider {
                     }))
                 ]
             },
-            this.getHistoryTool("undo", undoIcon),
-            this.getHistoryTool("redo", redoIcon)
+            this.getHistoryTool("undo"),
+            this.getHistoryTool("redo")
         ];
     }
 
@@ -506,12 +508,13 @@ export class CanvasTools implements ContentEmbedToolProvider {
      * Undo or redo, enabled while Excalidraw's button is. In a text note, the button undoes and
      * redoes the changes of the note (`DrawingHistory`).
      */
-    private getHistoryTool(id: HistoryAction, icon: string): ContentEmbedTool {
+    private getHistoryTool(id: HistoryAction): ContentEmbedTool {
         const button = this.getHistoryButton(id);
         return {
             id,
             label: this.t(`buttons.${id}`),
-            icon,
+            icon: ICONS[id].svg,
+            keystroke: id === "undo" ? "Ctrl+Z" : "Ctrl+Shift+Z",
             isEnabled: !!button && !button.disabled,
             group: "history"
         };

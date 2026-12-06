@@ -6,6 +6,7 @@ import { Fragment, type RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import { isMac } from "../../../services/utils";
 import { FormDropdownDivider, FormListItem } from "../../react/FormList";
 import OverlayControlGroup, {
     OverlayControlButton, OverlayControlDropdown, ZoomControls
@@ -16,8 +17,9 @@ import {
 } from "./CanvasEmbedTools";
 import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 
-/** The groups of `CanvasTools` that the chooser shows, which leaves out undo, redo and zoom. */
-const CHOOSER_GROUPS = new Set([ "lock", "tools", MORE_TOOLS ]);
+/** The groups of `CanvasTools` in the bar over the top of the drawing. */
+const TOP_GROUPS = new Set([ "lock", "tools", MORE_TOOLS ]);
+const HISTORY_GROUP = "history";
 
 interface CanvasToolChooserProps {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
@@ -32,10 +34,10 @@ interface ZoomState {
 }
 
 /**
- * The tools of a canvas note, as overlay controls over the top of the drawing, and its zoom, over
- * the bottom end, in place of the toolbar and the zoom buttons of Excalidraw's desktop layout.
- * `CanvasTools` gives them, as it gives the embed toolbar of a drawing in a text note. Renders
- * inside `<Excalidraw>`, for its translations and its layout.
+ * The tools of a canvas note, as overlay controls over the top of the drawing, undo and redo, over
+ * the bottom start, and the zoom, over the bottom end, in place of the toolbar and the footer
+ * buttons of Excalidraw's desktop layout. `CanvasTools` gives them, as it gives the embed toolbar
+ * of a drawing in a text note. Renders inside `<Excalidraw>`, for its translations and its layout.
  */
 export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChooserProps) {
     const { t: translate, langCode } = useExcalidrawTranslation();
@@ -59,9 +61,7 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
 
         rootRef.current = root;
         const show = () => {
-            setShownTools(tools.getTools().filter(
-                ({ group }) => group && CHOOSER_GROUPS.has(group)
-            ));
+            setShownTools(tools.getTools());
             setZoomState({
                 zoom: api.getAppState().zoom.value,
                 hasContent: api.getSceneElements().length > 0
@@ -70,8 +70,8 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
         const unsubscribe = tools.subscribe(show);
         const disconnect = tools.connect(api);
         show();
-        // `CanvasEmbedTools.css` and `CanvasToolChooser.css` hide Excalidraw's toolbar and zoom
-        // buttons while the chooser replaces them.
+        // `CanvasEmbedTools.css` and `CanvasToolChooser.css` hide Excalidraw's toolbar, history
+        // and zoom buttons while the chooser replaces them.
         root.setAttribute("data-canvas-tools", "");
         return () => {
             root.removeAttribute("data-canvas-tools");
@@ -81,27 +81,30 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
         };
     }, [ tools, apiRef, isDesktopLayout ]);
 
+    const isShown = isDesktopLayout && isEditable;
+    const topTools = shownTools.filter(({ group }) => group && TOP_GROUPS.has(group));
+    const historyTools = shownTools.filter(({ group }) => group === HISTORY_GROUP);
+
     return (
         <div ref={elementRef} className="canvas-tool-chooser">
-            {isDesktopLayout && isEditable && shownTools.length > 0 && (
+            {isShown && topTools.length > 0 && (
                 <div className="canvas-tool-chooser-tools">
-                    {groupTools(shownTools).map((group) => (
+                    {groupTools(topTools).map((group) => (
                         <OverlayControlGroup key={group[0].id} titlePosition="bottom">
                             {group.map((tool) => (tool.children
                                 ? <ToolMenu key={tool.id} tool={tool} tools={tools} />
-                                : <OverlayControlButton
-                                    key={tool.id}
-                                    title={tool.label}
-                                    icon={getToolIconClass(tool.id)}
-                                    shortcut={tool.keystroke}
-                                    active={tool.isOn}
-                                    disabled={tool.isEnabled === false}
-                                    onClick={() => tools.execute(tool.id)}
-                                />
+                                : <ToolButton key={tool.id} tool={tool} tools={tools} />
                             ))}
                         </OverlayControlGroup>
                     ))}
                 </div>
+            )}
+            {isShown && historyTools.length > 0 && (
+                <OverlayControlGroup placement="bottom-start" className="canvas-history" overCanvas>
+                    {historyTools.map((tool) => (
+                        <ToolButton key={tool.id} tool={tool} tools={tools} />
+                    ))}
+                </OverlayControlGroup>
             )}
             {isDesktopLayout && zoomState && (
                 <OverlayControlGroup placement="bottom-end" className="canvas-zoom" overCanvas>
@@ -125,6 +128,20 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
     );
 }
 
+/** A tool without `children`, as a button. */
+function ToolButton({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools }) {
+    return (
+        <OverlayControlButton
+            title={tool.label}
+            icon={getToolIconClass(tool.id)}
+            shortcut={toShortcut(tool.keystroke)}
+            active={tool.isOn}
+            disabled={tool.isEnabled === false}
+            onClick={() => tools.execute(tool.id)}
+        />
+    );
+}
+
 /** A tool with `children`, as a button that opens them as a menu, its groups apart. */
 function ToolMenu({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools }) {
     const children = tool.children ?? [];
@@ -144,7 +161,7 @@ function ToolMenu({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools 
                     <FormListItem
                         iconSvg={child.icon}
                         checked={child.isOn}
-                        shortcut={child.keystroke}
+                        shortcut={toShortcut(child.keystroke)}
                         disabled={child.isEnabled === false}
                         onClick={() => tools.execute(child.id)}
                     >
@@ -168,4 +185,12 @@ function groupTools(tools: ContentEmbedTool[]) {
         }
     }
     return groups;
+}
+
+/**
+ * A keystroke of `CanvasTools`, in CKEditor's notation, where `Ctrl` is Command on a Mac, as
+ * `formatShortcut()` reads it, where `Ctrl` is Control.
+ */
+function toShortcut(keystroke: string | undefined) {
+    return isMac() ? keystroke?.replace(/\bCtrl\b/, "Meta") : keystroke;
 }

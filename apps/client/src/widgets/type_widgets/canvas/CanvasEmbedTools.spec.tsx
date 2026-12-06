@@ -153,8 +153,14 @@ describe("CanvasEmbedTools", () => {
             ]
         });
         expect(tools.slice(count + 3)).toEqual([
-            { id: "undo", label: "t:buttons.undo", icon: ICON, isEnabled: true, group: "history" },
-            { id: "redo", label: "t:buttons.redo", icon: ICON, isEnabled: false, group: "history" },
+            {
+                id: "undo", label: "t:buttons.undo", icon: ICON, keystroke: "Ctrl+Z",
+                isEnabled: true, group: "history"
+            },
+            {
+                id: "redo", label: "t:buttons.redo", icon: ICON, keystroke: "Ctrl+Shift+Z",
+                isEnabled: false, group: "history"
+            },
             {
                 id: "zoomOut",
                 label: "t:buttons.zoomOut",

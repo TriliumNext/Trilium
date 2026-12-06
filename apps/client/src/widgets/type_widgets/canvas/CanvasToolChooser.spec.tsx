@@ -1,7 +1,7 @@
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 const device = vi.hoisted(() => ({ isMobile: false }));
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -18,10 +18,12 @@ const { default: CanvasToolChooser } = await import("./CanvasToolChooser");
 describe("CanvasToolChooser", () => {
     let container: HTMLElement;
     let api: ReturnType<typeof createApi>;
+    let undo: Mock<() => void>;
 
     beforeEach(() => {
         device.isMobile = false;
         api = createApi();
+        undo = vi.fn();
         container = document.createElement("div");
         document.body.append(container);
     });
@@ -36,6 +38,8 @@ describe("CanvasToolChooser", () => {
             <div className="canvas-render">
                 <div className="excalidraw-container" tabIndex={0}>
                     <CanvasToolChooser apiRef={{ current: api.api }} isEditable={isEditable} />
+                    <button data-testid="button-undo" onClick={undo} />
+                    <button data-testid="button-redo" disabled />
                 </div>
             </div>
         ), container));
@@ -48,8 +52,11 @@ describe("CanvasToolChooser", () => {
     const zoomButtons = () => [
         ...container.querySelectorAll<HTMLButtonElement>(".canvas-zoom button")
     ];
+    const historyButtons = () => [
+        ...container.querySelectorAll<HTMLButtonElement>(".canvas-history button")
+    ];
     const button = (icon: string) => {
-        const found = [ ...buttons(), ...zoomButtons() ]
+        const found = [ ...buttons(), ...zoomButtons(), ...historyButtons() ]
             .find((element) => element.classList.contains(icon));
         if (!found) throw new Error(`Expected the button ${icon}.`);
         return found;
@@ -77,16 +84,29 @@ describe("CanvasToolChooser", () => {
         expect(button("bx-pointer").classList.contains("active")).toBe(false);
     });
 
-    it("leaves the toolbar and the zoom to Excalidraw's phone layout", () => {
+    it("undoes and redoes through Excalidraw's buttons", () => {
+        mount();
+        expect(historyButtons().map((element) => element.getAttribute("aria-label")))
+            .toEqual([ "t:buttons.undo", "t:buttons.redo" ]);
+        expect(button("bx-undo").disabled).toBe(false);
+        expect(button("bx-redo").disabled).toBe(true);
+
+        act(() => button("bx-undo").click());
+        expect(undo).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the toolbar and the footer to Excalidraw's phone layout", () => {
         device.isMobile = true;
         expect(mount()?.hasAttribute("data-canvas-tools")).toBe(false);
         expect(buttons()).toHaveLength(0);
         expect(zoomButtons()).toHaveLength(0);
+        expect(historyButtons()).toHaveLength(0);
     });
 
     it("offers only the zoom on a read-only drawing", () => {
         expect(mount(false)?.hasAttribute("data-canvas-tools")).toBe(true);
         expect(buttons()).toHaveLength(0);
+        expect(historyButtons()).toHaveLength(0);
         const labels = zoomButtons()
             .map((element) => element.textContent || element.getAttribute("aria-label"));
         expect(labels).toEqual([

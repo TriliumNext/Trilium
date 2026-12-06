@@ -13,11 +13,12 @@
     transform: translateX(-50%);
 }
 
-.tn-overlay-control-group.canvas-zoom {
+.tn-overlay-control-group:is(.canvas-zoom, .canvas-history) {
     z-index: 3;
 }
 
-.canvas-render[data-canvas-tools] .excalidraw .layer-ui__wrapper__footer-left .zoom-actions {
+.canvas-render[data-canvas-tools] .excalidraw .layer-ui__wrapper__footer-left
+:is(.zoom-actions, .undo-redo-buttons) {
     display: none;
 }
 
