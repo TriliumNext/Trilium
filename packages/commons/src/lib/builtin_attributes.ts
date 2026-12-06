@@ -169,6 +169,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "top", valueType: "boolean" },
     { type: "label", name: "bottom", valueType: "boolean" },
     { type: "label", name: "fullContentWidth", valueType: "boolean" },
+    { type: "label", name: "alwaysLight", valueType: "boolean" },
     { type: "label", name: "subtreeHidden", valueType: "boolean", hasUserValue: true },
     { type: "label", name: "expanded", valueType: "text", hasUserValue: true },
 

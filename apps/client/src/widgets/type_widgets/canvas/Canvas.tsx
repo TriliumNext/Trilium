@@ -1,7 +1,9 @@
 import { Excalidraw } from "@excalidraw/excalidraw";
+import clsx from "clsx";
 import { TypeWidgetProps } from "../type_widget";
 import "@excalidraw/excalidraw/index.css";
 import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import type { ComponentChildren, RefObject } from "preact";
 import { useCallback, useRef } from "preact/hooks";
@@ -33,6 +35,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
     const apiRef = useRef<ExcalidrawImperativeAPI>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const colorScheme = useColorScheme();
+    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const persistence = useCanvasPersistence(note, noteContext, apiRef, colorScheme, isReadOnly);
 
     return (
@@ -40,6 +43,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
             apiRef={apiRef}
             isReadOnly={isReadOnly}
             colorScheme={colorScheme}
+            isAlwaysLight={isAlwaysLight}
             persistence={persistence}
         >
             <CanvasNoteMenu />
@@ -51,6 +55,8 @@ export interface CanvasEditorProps {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     isReadOnly: boolean;
     colorScheme: AppState["theme"];
+    /** Whether the drawing keeps its light colors in a dark theme, while Excalidraw's UI turns dark. */
+    isAlwaysLight?: boolean;
     persistence: Partial<ExcalidrawProps>;
     /** Whether the editor moves on the page, as inside a text note that scrolls. */
     isEmbedded?: boolean;
@@ -64,8 +70,8 @@ export interface CanvasEditorProps {
 
 /** The Excalidraw editor of a canvas note or drawing, loaded and saved by `persistence`. */
 export function CanvasEditor({
-    apiRef, isReadOnly, colorScheme, persistence, isEmbedded = false, isDesktopLayout = false,
-    constrainView, children
+    apiRef, isReadOnly, colorScheme, isAlwaysLight = false, persistence, isEmbedded = false,
+    isDesktopLayout = false, constrainView, children
 }: CanvasEditorProps) {
     const [ locale ] = useTriliumOption("locale");
     const [ isThinStroke ] = useTriliumOptionBool("canvasThinStroke");
@@ -124,7 +130,7 @@ export function CanvasEditor({
 
     return (
         <div
-            className="canvas-render"
+            className={clsx("canvas-render", isAlwaysLight && "always-light")}
             onWheel={onWheel}
             onPointerOverCapture={isEmbedded ? refreshPosition : undefined}
             onPointerMoveCapture={isEmbedded ? refreshPosition : undefined}

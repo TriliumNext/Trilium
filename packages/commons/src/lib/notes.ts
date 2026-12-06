@@ -353,6 +353,14 @@ export function isFullWidthNoteType(type: string, mime: string) {
 }
 
 /**
+ * Whether the content of a note of `type` adapts to a dark theme, and can therefore be kept light
+ * with the `#alwaysLight` label.
+ */
+export function isAlwaysLightNoteType(type: string) {
+    return type === "canvas";
+}
+
+/**
  * The media type of a handwriting note. A handwriting note is a `code` note of this media type, as
  * a Markdown note is a `code` note of a Markdown one: an instance that does not know handwriting
  * notes then shows the note as code, where its consistency check would turn a note of a type it

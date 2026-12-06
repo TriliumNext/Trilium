@@ -54,3 +54,23 @@
 .note-detail-canvas > .canvas-render {
   height: 100%;
 }
+
+.canvas-render.always-light .excalidraw.theme--dark {
+  &,
+  & canvas {
+    --theme-filter: none !important;
+  }
+
+  :is(canvas.excalidraw__canvas.static, .library-unit) {
+    background-color: #fff;
+  }
+
+  :is(.dropdown-menu-button, .sidebar-trigger, .help-icon):not(.active) {
+    background-color: var(--floating-button-background-color);
+
+    &:hover {
+      background-color: var(--floating-button-background-color);
+      background-image: linear-gradient(var(--hover-item-background-color), var(--hover-item-background-color));
+    }
+  }
+}
