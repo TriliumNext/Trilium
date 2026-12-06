@@ -94,6 +94,11 @@ Two blocks, and the split matters:
   keeps on so that every other shadow, literal ones included, stays off.
 - **Hover and held-down invert** to white on black on the overlay chips and toolbars; elsewhere
   the Next theme's gray hover stays, since a pointer pass is transient.
+- **The chosen button of a group is framed, not filled.** The Next theme lifts it on
+  `--button-group-active-button-background-color` with a shadow; with that white and the shadow
+  stripped, a 2px inset black outline marks it, in every `SegmentedChoice` and button group, the
+  CKEditor radio toolbars and a selected `.selectable-card`. Filling it black was tried and read
+  as too heavy for a choice in a form.
 - **Corners stay round.** A 6px radius is a short stair at this density, not a problem, and the
   chips' pill shape carries meaning. Only the rows of a framed menu group are square, because a
   frame drawn on rows has square corners: the group radius is zeroed on the menu.
