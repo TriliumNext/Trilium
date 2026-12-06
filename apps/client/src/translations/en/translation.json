@@ -2063,6 +2063,11 @@
     "note_title_style_large": "Large",
     "note_title_style_compact": "Compact"
   },
+  "eink_mode": {
+    "title": "E-ink display",
+    "label": "E-ink mode",
+    "description": "For e-paper screens, which refresh slowly and show no fine shading. Transitions and animations, shadows and background effects are turned off."
+  },
   "ui-performance": {
     "title": "Performance",
     "enable-motion": "Transitions and animations",
