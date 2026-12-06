@@ -72,7 +72,6 @@
 
     --modal-backdrop-color: transparent;
 
-    /* Secondary text is a solid dark gray, not black at half opacity, which the panel dithers. */
     --muted-text-color: #333;
     --input-placeholder-color: #333;
     --quick-search-color: black;
@@ -105,7 +104,6 @@
     --link-hover-color: black;
     --link-hover-background: transparent;
 
-    /* A disabled control is drawn in a solid mid gray at full opacity: a faded one dithers. */
     --cmd-button-disabled-opacity: 1;
     --menu-item-disabled-opacity: 1;
     --button-disabled-text-color: #777;
@@ -117,7 +115,6 @@
     --dropdown-backdrop-filter: none;
     --dropdown-shadow-opacity: 0;
 
-    /* The strip that peeks a pane is drawn, not hinted at. */
     --peek-button-arrow-color: black;
     --peek-pane-backdrop-color: transparent;
     --peek-pane-shadow-color: transparent;
@@ -128,11 +125,7 @@ body.eink {
     --mobile-backdrop-color: transparent;
     --handwriting-paper-color: #888;
 
-    /*
-     * A menu, a dialog or a control over a note's content floats on a hard shadow, solid light gray
-     * without a blur. The ID outranks the rule of `shadows-disabled` in style.css, which strips
-     * every other shadow.
-     */
+    /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
     &#trilium-app
         :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
         box-shadow: 3px 3px 0 #bfbfbf !important;
@@ -144,7 +137,7 @@ body.eink {
         --handwriting-page-edge-color: black;
     }
 
-    /* The paper previews of the handwriting menu, drawn with their colors as SVG attributes. */
+    /* `createPaperLines()` sets the previews' colors and opacity as SVG attributes. */
     .handwriting-paper-picker {
         svg,
         &.light-paper svg {
@@ -169,8 +162,8 @@ body.eink {
         }
     }
 
-    /* The setup, password and login pages: a white page, the card framed, the action in black. */
     &.setup {
+        /* setup.css draws its gradient under `body:not(.electron) &`. */
         &:not(.electron) > .setup-outer-wrapper {
             background: white;
 
@@ -201,7 +194,7 @@ body.eink {
         }
     }
 
-    /* A swatch is ringed in the color around it, so black ink shows on an active, black button. */
+    /* An outline, since `shadows-disabled` strips the swatch's `box-shadow` ring. */
     .handwriting-rail .handwriting-swatch {
         outline: 1px solid black;
     }
@@ -210,11 +203,7 @@ body.eink {
         outline: 2px solid white;
     }
 
-    /*
-     * Bootstrap frames a dropdown with its own translucent border variable, and the Next theme
-     * rounds the first and last rows of a mobile menu's groups with a radius of its own: both are
-     * set on the menu itself. The rows are framed below, and a frame has square corners.
-     */
+    /* Bootstrap and the Next theme set these variables on the menu element itself. */
     .dropdown-menu {
         --bs-dropdown-border-color: black;
         --mobile-menu-group-radius: 0;
@@ -225,7 +214,6 @@ body.eink {
         border-radius: 0;
     }
 
-    /* The resizer between two panes shows a hairline down its middle, at rest and on hover. */
     .gutter.gutter-horizontal,
     .mobile-sidebar-gutter {
         background: linear-gradient(to right,
@@ -243,13 +231,11 @@ body.eink {
         border-inline: 1px solid black;
     }
 
-    /* "Saved" is written at 40% opacity to stay out of the way; here it is written in gray. */
     .note-badges .save-status-badge {
         --default-opacity: 1;
         color: #333;
     }
 
-    /* The active note in the tree and the open settings page are framed, not lifted by a shadow. */
     :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active::before,
     .mobile-navigator-row.is-active::before {
         border: 1px solid black;
@@ -260,7 +246,6 @@ body.eink {
         outline-offset: -1px;
     }
 
-    /* A peeked pane is lifted off the content by a shadow; an edge does that here. */
     .peek-pane-host.peek > .peek-pane,
     #left-pane-host.peek > #left-pane,
     #mobile-sidebar-wrapper.peek {
@@ -275,13 +260,11 @@ body.eink {
         border-inline-start: 1px solid black;
     }
 
-    /* A chip or a bar over content is framed on all four edges, not lifted by two. */
     .tn-overlay-control-group,
     .tn-overlay-toolbar {
         border: 1px solid black;
     }
 
-    /* The tabs sit on a line under the tab bar, which the active tab opens onto its note. */
     &:not(.layout-horizontal) {
         .tab-row-container {
             background: linear-gradient(to top, black 1px, white 1px) !important;
@@ -332,11 +315,6 @@ body.eink {
         border: 1px dashed #777;
     }
 
-    /*
-     * A mobile menu draws its rows on cards, with lines between them. With the cards white, the
-     * menu is drawn as on desktop: rows edge to edge, and lines only at its dividers and headers,
-     * across the whole menu.
-     */
     &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
         padding-inline: 0 !important;
 
@@ -359,13 +337,11 @@ body.eink {
         }
     }
 
-    /* The rows of two half-width items at the head of a menu, such as the backlinks and the paths. */
     &.mobile .form-list-col > .dropdown-item {
         border: 1px solid black !important;
         border-radius: 6px;
     }
 
-    /* The cards keep their rounding: the group radius they share with the rows is zeroed above. */
     &.mobile .tn-menu-actions.tn-menu-actions-cards > .tn-menu-action {
         border: 1px solid black;
         border-radius: 6px;
