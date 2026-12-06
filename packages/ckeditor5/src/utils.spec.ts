@@ -1,4 +1,4 @@
-import { _getModelData as getData, _setModelData as setModelData, Bold, ClassicEditor, Essentials, Heading, List, Paragraph, TodoList, type DifferItemAttribute } from "ckeditor5";
+import { _getModelData as getData, _setModelData as setModelData, Bold, ClassicEditor, Essentials, Heading, List, Paragraph, Table, TodoList, type DifferItemAttribute } from "ckeditor5";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createTestEditor } from "../test/editor-kit.js";
@@ -43,6 +43,38 @@ describe("isRedrawOnly", () => {
         // The list feature reports these changes as elements drawn again.
         expect(differs.flat().every((action) => action === "refresh")).toBe(true);
         expect(results).toStrictEqual([ false, false, false ]);
+    });
+
+    it("tells a to-do checkbox toggled inside a table cell from a redraw (#13030)", async () => {
+        const editor = await createTestEditor([ Essentials, Paragraph, List, TodoList, Table ]);
+        editor.setData(
+            "<table><tbody><tr><td>"
+            + "<ul class=\"todo-list\"><li><label class=\"todo-list__label\">"
+            + "<input type=\"checkbox\"><span class=\"todo-list__label__description\">Task</span>"
+            + "</label></li></ul>"
+            + "</td></tr></tbody></table>"
+        );
+        const document = editor.model.document;
+        const results: boolean[] = [];
+        const differs: string[][] = [];
+        document.on("change:data", (_evt, batch) => {
+            results.push(isRedrawOnly(document, batch));
+            differs.push(document.differ.getChanges().map((change) =>
+                change.type === "attribute" ? change.type : change.action));
+        });
+
+        editor.model.change((writer) => {
+            const table = document.getRoot()?.getChild(0);
+            const row = table?.is("element") ? table.getChild(0) : null;
+            const cell = row?.is("element") ? row.getChild(0) : null;
+            const paragraph = cell?.is("element") ? cell.getChild(0) : null;
+            if (!paragraph?.is("element")) throw new Error("No todo paragraph in table cell");
+            writer.setSelection(paragraph, 0);
+        });
+        editor.execute("checkTodoList");
+
+        expect(differs[0]?.every((action) => action === "refresh")).toBe(true);
+        expect(results).toStrictEqual([ false ]);
     });
 });
 
