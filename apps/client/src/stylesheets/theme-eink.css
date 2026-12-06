@@ -193,8 +193,22 @@ body.eink {
         border: 1px solid black;
     }
 
-    &:not(.layout-horizontal) .tab-row-widget .note-tab[active] .note-tab-wrapper {
-        border: 1px solid black;
+    /* The tabs sit on a line under the tab bar, which the active tab opens onto its note. */
+    &:not(.layout-horizontal) {
+        .tab-row-container {
+            background: linear-gradient(to top, black 1px, white 1px) !important;
+        }
+
+        .tab-row-widget > .tab-row-widget-scrolling-container {
+            margin-top: calc(var(--tab-bar-height) - var(--tab-height));
+        }
+
+        .tab-row-widget .note-tab[active] .note-tab-wrapper {
+            border: 1px solid black;
+            border-bottom-color: transparent;
+            border-end-start-radius: 0;
+            border-end-end-radius: 0;
+        }
     }
 
     .tn-overlay-toolbar :where(.tn-tool-button):hover,
