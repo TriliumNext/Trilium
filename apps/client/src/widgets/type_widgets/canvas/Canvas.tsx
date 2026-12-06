@@ -5,6 +5,7 @@ import "@excalidraw/excalidraw/index.css";
 import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
 import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
+import { useTriliumEvent } from "../../react/hooks/events";
 import type { ComponentChildren, RefObject } from "preact";
 import { useCallback, useRef } from "preact/hooks";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@excalidraw/excalidraw/element/types";
 import { goToLinkExt } from "../../../services/link";
 import { CanvasNoteMenu } from "./CanvasDrawingMenu";
+import { DEFAULT_SIDEBAR, SEARCH_TAB } from "./CanvasEmbedTools";
 import CanvasToolChooser from "./CanvasToolChooser";
 import useCanvasPersistence from "./persistence";
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
@@ -38,6 +40,12 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
     const colorScheme = useColorScheme();
     const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const persistence = useCanvasPersistence(note, noteContext, apiRef, colorScheme, isReadOnly);
+
+    // "Search in note" opens Excalidraw's search, which finds the text of the drawing.
+    useTriliumEvent("findInText", ({ ntxId }) => {
+        if (!noteContext?.isCommandTarget(ntxId)) return;
+        apiRef.current?.toggleSidebar({ name: DEFAULT_SIDEBAR, tab: SEARCH_TAB, force: true });
+    });
 
     return (
         <CanvasEditor

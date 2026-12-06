@@ -72,7 +72,7 @@ describe("CanvasDrawingMenu", () => {
 });
 
 describe("CanvasNoteMenu", () => {
-    it("offers Excalidraw's default entries without its links", async () => {
+    it("offers Excalidraw's default entries without its links and its search", async () => {
         const container = document.createElement("div");
         await act(async () => {
             render(<CanvasNoteMenu />, container);
@@ -82,8 +82,7 @@ describe("CanvasNoteMenu", () => {
         render(null, container);
 
         expect(items).toEqual([
-            "LoadScene", "SaveAsImage", "SearchMenu", "Help", "ClearCanvas",
-            "ChangeCanvasBackground"
+            "LoadScene", "SaveAsImage", "Help", "ClearCanvas", "ChangeCanvasBackground"
         ]);
     });
 });

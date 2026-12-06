@@ -8,6 +8,7 @@ Canvas notes are whiteboards for diagrams and sketches on an infinite canvas, bu
 
 ## Interaction
 
+*   <kbd>Ctrl</kbd>+<kbd>F</kbd> or _Find_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> opens the search of the canvas in its sidebar, which finds the text of the drawing.
 *   The note can be togged [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>.
 
 ## Exporting
