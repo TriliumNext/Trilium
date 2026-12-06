@@ -38,6 +38,21 @@ describe("GeminiAutoLink", () => {
         editor.execute("shiftEnter");
         expect(getModelData(editor.model)).toBe(
             `<paragraph>${link("gemini://example.org")}<softBreak></softBreak>[]</paragraph>`);
+
+        setModelData(editor.model, "<paragraph>gemini://example.org/page.[]</paragraph>");
+        editor.execute("enter");
+        expect(getModelData(editor.model)).toBe(
+            `<paragraph>${link("gemini://example.org/page")}.</paragraph>`
+            + "<paragraph>[]</paragraph>");
+    });
+
+    it("keeps a link that covers part of the URL", () => {
+        const otherLink = `<$text linkHref="gemini://other">example.org</$text>`;
+        setModelData(editor.model, `<paragraph>gemini://${otherLink}[]</paragraph>`);
+        editor.execute("enter");
+        const data = getModelData(editor.model);
+        expect(data).toContain(otherLink);
+        expect(data).not.toContain(`linkHref="gemini://example.org"`);
     });
 
     it("leaves a URL without a host, other schemes' lookalikes and code blocks alone", () => {

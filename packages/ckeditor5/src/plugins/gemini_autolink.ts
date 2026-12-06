@@ -9,13 +9,7 @@ const GEMINI_URL_AT_END = /(?:^|\s)(gemini:\/\/[^\s/?#]+\S*)$/i;
 /** Punctuation that ends a sentence rather than the URL, as `AutoLink` treats it. */
 const TRAILING_PUNCTUATION = "!.:,;?";
 
-/**
- * Turns a typed `gemini://` URL into a link, as `AutoLink` does for `http(s)` and `www.` URLs.
- *
- * `AutoLink` matches URLs with a fixed regular expression that offers no way to add a scheme, so
- * this plugin applies the same three triggers to `gemini://` URLs: a space typed after the URL,
- * <kbd>Enter</kbd> and <kbd>Shift</kbd>+<kbd>Enter</kbd>.
- */
+/** Links typed `gemini://` URLs, which the fixed URL pattern of `AutoLink` does not match. */
 export default class GeminiAutoLink extends Plugin {
 
     static get requires() {
@@ -31,13 +25,8 @@ export default class GeminiAutoLink extends Plugin {
         const watcher = new TextWatcher(editor.model, (text) => {
             if (!text.endsWith(" ") || text.endsWith("  ")) return;
 
-            let candidate = text.slice(0, -1);
-            if (TRAILING_PUNCTUATION.includes(candidate.slice(-1))) {
-                candidate = candidate.slice(0, -1);
-            }
-
-            const url = getGeminiUrlAtEnd(candidate);
-            return url ? { url, trailingLength: text.length - candidate.length } : undefined;
+            const match = findGeminiUrlAtEnd(text.slice(0, -1));
+            return match ? { ...match, trailingLength: match.trailingLength + 1 } : undefined;
         });
 
         watcher.on<TextWatcherMatchedDataEvent<{ url: string; trailingLength: number }>>(
@@ -79,9 +68,11 @@ export default class GeminiAutoLink extends Plugin {
     private applyLinkAtRangeEnd(rangeToCheck: ModelRange) {
         const model = this.editor.model;
         const { text, range } = getLastTextLine(rangeToCheck, model);
-        const url = getGeminiUrlAtEnd(text);
-        if (url) {
-            this.applyLink(url, model.createRange(range.end.getShiftedBy(-url.length), range.end));
+        const match = findGeminiUrlAtEnd(text);
+        if (match) {
+            const linkEnd = range.end.getShiftedBy(-match.trailingLength);
+            this.applyLink(match.url,
+                model.createRange(linkEnd.getShiftedBy(-match.url.length), linkEnd));
         }
     }
 
@@ -89,8 +80,10 @@ export default class GeminiAutoLink extends Plugin {
         const model = this.editor.model;
         const isLinkAllowed = model.schema.checkAttributeInSelection(
             model.createSelection(range), "linkHref");
-        if (!isLinkAllowed || range.start.parent.is("element", "codeBlock")
-            || range.start.nodeAfter?.hasAttribute("linkHref")) return;
+        if (!isLinkAllowed || range.start.parent.is("element", "codeBlock")) return;
+        for (const item of range.getItems()) {
+            if (item.hasAttribute("linkHref")) return;
+        }
 
         model.enqueueChange((writer) => {
             writer.setAttribute("linkHref", url, range);
@@ -102,6 +95,9 @@ export default class GeminiAutoLink extends Plugin {
 
 }
 
-function getGeminiUrlAtEnd(text: string) {
-    return GEMINI_URL_AT_END.exec(text)?.[1] ?? null;
+/** Finds the URL at the end of `text`, and the length of the punctuation that follows it. */
+function findGeminiUrlAtEnd(text: string) {
+    const trailingLength = TRAILING_PUNCTUATION.includes(text.slice(-1)) ? 1 : 0;
+    const url = GEMINI_URL_AT_END.exec(text.slice(0, text.length - trailingLength))?.[1];
+    return url ? { url, trailingLength } : undefined;
 }
