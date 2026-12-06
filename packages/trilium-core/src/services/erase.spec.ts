@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
+import { MemoryKeyring } from "../test/memory_keyring.js";
 import { getContext } from "./context.js";
 import eraseService from "./erase.js";
+import { createUnavailableKeyring, initKeyring } from "./keyring/keyring.js";
+import { approvalStateName, pageOwnerOf, scriptOwnerOf } from "./keyring/script_secrets.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
 import { getSql } from "./sql/index.js";
@@ -40,6 +43,11 @@ function entityChangeFor(entityName: string, entityId: string) {
 }
 
 describe("erase service (real DB)", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        initKeyring(createUnavailableKeyring());
+    });
+
     describe("eraseNotesWithDeleteIds", () => {
         it("erases a soft-deleted note plus its dependent branch and attribute, marking entity_changes as erased", () => {
             const note = createNote();
@@ -148,6 +156,42 @@ describe("erase service (real DB)", () => {
             expect(rowCount("notes", "noteId", second.noteId)).toBe(0);
             expect(entityChangeFor("notes", first.noteId)?.isErased).toBe(1);
             expect(entityChangeFor("notes", second.noteId)?.isErased).toBe(1);
+        });
+
+        it("removes the secrets and the approval of an erased note from this device", async () => {
+            const keyring = await useMemoryKeyring();
+            const note = createNote();
+            const deleteId = `del-secrets-${counter}`;
+            await storeSecretsOf(keyring, note.noteId);
+            getContext().init(() => note.markAsDeleted(deleteId));
+
+            getContext().init(() => eraseService.eraseNotesWithDeleteIds([ deleteId ]));
+
+            const approval = approvalStateName(optionService.getOption("documentId"), note.noteId);
+            await vi.waitFor(async () => expect(await keyring.getDeviceState(approval)).toBeNull());
+            expect(await keyring.getNames(scriptOwnerOf(note.noteId))).toEqual([]);
+            expect(await keyring.getNames(pageOwnerOf(note.noteId))).toEqual([]);
+        });
+
+        it("keeps the secrets of a note whose erasure is rolled back", async () => {
+            const keyring = await useMemoryKeyring();
+            const note = createNote();
+            const deleteId = `del-rollback-${counter}`;
+            await storeSecretsOf(keyring, note.noteId);
+            getContext().init(() => note.markAsDeleted(deleteId));
+            vi.spyOn(console, "warn").mockImplementation(() => {});
+
+            expect(() => getContext().init(() => getSql().transactional(() => {
+                eraseService.eraseNotesWithDeleteIds([ deleteId ]);
+                throw new Error("the erasure fails");
+            }))).toThrow("the erasure fails");
+
+            expect(rowCount("notes", "noteId", note.noteId)).toBe(1);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(await keyring.getNames(scriptOwnerOf(note.noteId))).toEqual([ "token" ]);
+            expect(await keyring.getNames(pageOwnerOf(note.noteId))).toEqual([ "token" ]);
+            const approval = approvalStateName(optionService.getOption("documentId"), note.noteId);
+            expect(await keyring.getDeviceState(approval)).toBe("digest");
         });
     });
 
@@ -335,3 +379,18 @@ describe("erase service (real DB)", () => {
         });
     });
 });
+
+/** Makes a keyring in memory the keyring of this device, opened on the document of the fixture. */
+async function useMemoryKeyring() {
+    const keyring = new MemoryKeyring();
+    await keyring.setDocument(optionService.getOption("documentId"));
+    initKeyring(keyring);
+    return keyring;
+}
+
+async function storeSecretsOf(keyring: MemoryKeyring, noteId: string) {
+    await keyring.set(scriptOwnerOf(noteId), "token", "x");
+    await keyring.set(pageOwnerOf(noteId), "token", "y");
+    const approval = approvalStateName(optionService.getOption("documentId"), noteId);
+    await keyring.setDeviceState(approval, "digest");
+}

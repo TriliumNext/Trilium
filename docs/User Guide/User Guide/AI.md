@@ -165,7 +165,12 @@ Here are a few tools that Trilium provides for the LLM:
     *   Get the full list of attributes, or a specific attribute.
     *   Set the value of an attribute, or add another value next to the existing ones (such as a second `#tag`). When setting a value replaces an existing one, the AI is told which value it replaced.
         *   An attribute that runs code, such as `#run`, `#widget` or `~renderNote`, is saved with a `disabled:` prefix (for example `#disabled:widget`), the same way a safe import disables it (see <a class="reference-link" href="Basic%20Concepts%20and%20Features/Active%20content.md">Active content</a>). If the note already had that attribute enabled and the AI sets rather than adds the value, the AI removes the enabled one, so none of it runs until you enable the new value. The AI tells you which note it is on; review the code, then enable it with the toggle next to the active content badge beside the note's title or, for a <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>, the _Enable render note_ button in the note.
+        *   A reminder label (`#reminder`, the labels that start with `reminder:`, and `#notificationGroup`) that the AI sets as an attribute is also saved disabled, next to the enabled ones, which the AI leaves alone. The AI can't delete such a label as an attribute. To create or remove a reminder, the AI uses its reminder tools instead (see below).
     *   Delete an attribute.
+*   For <a class="reference-link" href="Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>:
+    *   Find the reminders of a date or of a range of dates, list the reminders of a note, and list the reminders that wait in the notification panel or are snoozed.
+    *   Create a reminder at a date of its own, or give a calendar event its own reminder, at its start or a set time before it. To change when you are reminded, the AI never moves the event.
+    *   Snooze or dismiss a reminder that waits, or remove a reminder.
 *   At tree level:
     *   Get the direct children of a note.
     *   Get the entire subtree of a note.
@@ -175,7 +180,7 @@ Here are a few tools that Trilium provides for the LLM:
     *   Get the content of an attachment.
 *   Skills (see the dedicated section).
 
-Each tool the AI uses appears in the chat as a single line naming the tool and the note or query it worked on; a renamed note shows its previous title struck through, a deleted note its title struck through, a moved note where it was moved from and to, an attribute the AI read, set, added or deleted as a pill (struck through once deleted), an attachment by its title, note and size, and a web page the AI read as a link. A line folds open only when there is something to read inline: the notes a search found, the pages a web search found, the icons an icon search found, the type, attributes or start of the content of a note the AI read, all the attributes of a note, the text of an attachment or of a web page, the User Guide pages the AI looked up or its table of contents (both open in the help panel), the children or the whole subtree of a note, what the AI wrote into a note it created, rewrote or added to, the changes of an edit, or the reason a tool failed. A search names on its line the part of the tree it is confined to, if any, and also shows how many notes it found and how many of the matches the AI asked for; each note it lists opens with a click. To see exactly what the AI sent to a tool and what it got back, hover the line and press the <span class="tn-icon bx bx-code-alt"></span> button next to it; on touch screens the button is always shown.
+Each tool the AI uses appears in the chat as a single line naming the tool and the note or query it worked on; a renamed note shows its previous title struck through, a deleted note its title struck through, a moved note where it was moved from and to, an attribute the AI read, set, added or deleted as a pill (struck through once deleted), an attachment by its title, note and size, and a web page the AI read as a link. A line folds open only when there is something to read inline: the notes a search found, the pages a web search found, the icons an icon search found, the type, attributes or start of the content of a note the AI read, all the attributes of a note, the text of an attachment or of a web page, the User Guide pages the AI looked up or its table of contents (both open in the help panel), the children or the whole subtree of a note, what the AI wrote into a note it created, rewrote or added to, the changes of an edit, the reminders the AI found or would create, or the reason a tool failed. A search names on its line the part of the tree it is confined to, if any, and also shows how many notes it found and how many of the matches the AI asked for; each note it lists opens with a click. To see exactly what the AI sent to a tool and what it got back, hover the line and press the <span class="tn-icon bx bx-code-alt"></span> button next to it; on touch screens the button is always shown.
 
 When the reply stops moving for a couple of seconds while the AI is still at work, for example while it reads what a tool returned, a _Still working…_ line appears under it until the next part of the reply arrives.
 
@@ -193,7 +198,7 @@ To make a chat ask about a tool again, open the <span class="tn-icon bx bx-shiel
 Which calls ask depends on the chat's permission mode, chosen in the <span class="tn-icon bx bx-shield-quarter"></span>_Tools_ menu under _Permissions_:
 
 *   _Always ask_: every call asks, including the ones that only read (searching notes, or reading a note or an attachment).
-*   _Ask before changes_: the calls that only read run on their own, and the ones that change your notes (creating, editing, renaming, moving or deleting a note, and setting, adding or deleting an attribute) ask.
+*   _Ask before changes_: the calls that only read run on their own, and the ones that change your notes (creating, editing, renaming, moving or deleting a note, setting, adding or deleting an attribute, and creating, removing, snoozing or dismissing a reminder) ask.
 *   _Don't ask_: every call runs without asking, changes included.
 
 A new chat starts in the mode you picked last, in any chat, or in _Ask before changes_ until you pick one. Picking _Don't ask_ therefore carries over to the next chat too.
@@ -260,6 +265,7 @@ The following skills are built-in:
 *   Frontend scripting: to be able to write proper [front-end scripts](Scripting/Frontend%20Basics.md) (basic scripts, widgets, <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>).
 *   Dashboards: to build a <a class="reference-link" href="Collections/Dashboard.md">Dashboard</a> and its widgets, including interactive ones made with a <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>.
 *   Presentations: to build a <a class="reference-link" href="Collections/Presentation.md">Presentation</a>, with one note per slide, vertical slides, diagrams, a theme and slide backgrounds.
+*   Reminders: to create, find and answer <a class="reference-link" href="Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>, and to tell the own reminder of a calendar event from a separate reminder.
 
 When _Note tools_ are enabled the skills will automatically be made available to the AI, so no user interaction is required.
 

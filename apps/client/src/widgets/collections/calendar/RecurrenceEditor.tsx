@@ -1,5 +1,11 @@
 import "./RecurrenceEditor.css";
 
+import {
+    FREQUENCIES,
+    type Frequency,
+    WEEKDAY_CODES,
+    type WeekdayCode
+} from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import clsx from "clsx";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
@@ -16,23 +22,19 @@ import SegmentedChoice from "../../react/SegmentedChoice";
 import { EventField, EventFieldControls, EventFieldList } from "./EventField";
 import { useEventLabel } from "./hooks";
 import {
-    FREQUENCIES,
-    Frequency,
     ParsedRecurrence,
     parseRecurrence,
     RecurrenceEnd,
     serializeRecurrence,
-    SimpleRecurrence,
-    WEEKDAY_CODES,
-    WeekdayCode
-} from "./recurrence";
+    SimpleRecurrence
+} from "./recurrence_model";
 
 /**
  * Edits how the event repeats, through the note's `#recurrence` label — or whatever label a
  * `#calendar:recurrence` renaming points at instead (see useEventLabel) — structured fields for
- * the everyday rules, the raw RRULE string for one saying more than they can (see recurrence.ts
- * for where that line runs). Renders a dropdown whose button names the rule; the rule's fields open
- * inside it.
+ * the everyday rules, the raw RRULE string for one saying more than they can (see
+ * recurrence_model.ts for where that line runs). Renders a dropdown whose button names the rule;
+ * the rule's fields open inside it.
  */
 export default function RecurrenceEditor({ note }: { note: FNote }) {
     const [ storedValue, setStoredValue ] = useEventLabel(note, "recurrence");
@@ -42,7 +44,7 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
     // but not where the label already says what the fields say: that is the editor's own write
     // echoing back, and re-parsing it would flatten a state the string spells more loosely than the
     // fields hold it — an "until" whose date is still being picked is stored as never ending (see
-    // recurrence.ts), and must not snap back to "never" under the user mid-pick.
+    // recurrence_model.ts), and must not snap back to "never" under the user mid-pick.
     useEffect(() => {
         setModel((current) =>
             serializeRecurrence(current) === (storedValue?.trim() || null)
@@ -252,7 +254,8 @@ function EndsField({ ends, onChange }: {
         if (key === ends.type) return;
 
         if (key === "until") {
-            // The date comes second: the rule stays unbounded until one is picked (see recurrence.ts).
+            // The date comes second: the rule stays unbounded until one is picked (see
+            // recurrence_model.ts).
             onChange({ type: "until", date: "" });
         } else if (key === "count") {
             onChange({ type: "count", count: DEFAULT_COUNT });
@@ -322,7 +325,7 @@ function YearCountField({ note }: { note: FNote }) {
     );
 }
 
-/** The raw RRULE string, for a rule the structured fields cannot say (see recurrence.ts). */
+/** The raw RRULE string, for a rule the structured fields cannot say (see recurrence_model.ts). */
 function CustomRuleField({ value, commit }: {
     value: string;
     commit(next: ParsedRecurrence): void;

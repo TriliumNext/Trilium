@@ -1,0 +1,24 @@
+:where(:root) {
+    --llm-chat-reminder-note-color: var(--muted-text-color);
+}
+
+.llm-chat-reminder-card {
+    .llm-chat-reminder-outlook {
+        color: var(--llm-chat-reminder-note-color);
+
+        > .tn-icon {
+            vertical-align: -0.1em;
+        }
+    }
+}
+
+.llm-chat-note-result .llm-chat-reminder-notifies {
+    margin-top: 0.1rem;
+    color: var(--llm-chat-reminder-note-color);
+    font-size: 0.75rem;
+
+    > .tn-icon {
+        margin-left: 0.25rem;
+        vertical-align: -0.1em;
+    }
+}

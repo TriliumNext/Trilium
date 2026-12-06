@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getContext } from "../services/context.js";
+import entityChangesService from "../services/entity_changes.js";
 import eventService from "../services/events.js";
 import { getLog } from "../services/log.js";
 import noteService from "../services/notes.js";
@@ -8,7 +9,7 @@ import { getSql } from "../services/sql/index.js";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../services/virtual_notes.js";
 import ws from "../services/ws.js";
 import becca from "./becca.js";
-import beccaLoader, { load, reload } from "./becca_loader.js";
+import beccaLoader, { load, recoverFromRollback, reload } from "./becca_loader.js";
 import BAttribute from "./entities/battribute.js";
 import BBranch from "./entities/bbranch.js";
 import BNote from "./entities/bnote.js";
@@ -428,6 +429,57 @@ describe("becca_loader", () => {
     it("exposes load and reload through the default export", () => {
         expect(typeof beccaLoader.load).toBe("function");
         expect(typeof beccaLoader.reload).toBe("function");
+        expect(typeof beccaLoader.recoverFromRollback).toBe("function");
         expect(beccaLoader.beccaLoaded).toBeInstanceOf(Promise);
+    });
+
+    describe("recoverFromRollback", () => {
+        it("keeps the entity changes whose rows survived, and loads Becca again", () => {
+            const { noteId } = createNote("root");
+            getContext().init(() => getSql().transactional(() =>
+                becca.getNoteOrThrow(noteId).addLabel("recoverStored", "stored")));
+
+            getContext().init(() => getSql().transactional(() => {
+                becca.getNoteOrThrow(noteId).addLabel("recoverFirst", "first");
+                const firstChanges = [ ...getContext().get("entityChangeIds") ];
+                // A savepoint that records a change, which goes with its rows.
+                expect(() => getSql().transactional(() => {
+                    becca.getNoteOrThrow(noteId).addLabel("recoverLost", "lost");
+                    throw new Error("injected");
+                })).toThrow("injected");
+                // A savepoint whose upsert throws after Becca took the value, before a change.
+                const stored = becca.getNoteOrThrow(noteId).getOwnedLabels("recoverStored")[0];
+                vi.spyOn(getSql(), "upsert").mockImplementationOnce(() => {
+                    throw new Error("injected");
+                });
+                stored.value = "changed";
+                expect(() => getSql().transactional(() => stored.save())).toThrow("injected");
+                expect(becca.getNoteOrThrow(noteId).getLabelValue("recoverStored"))
+                    .toBe("changed");
+
+                recoverFromRollback();
+
+                const note = becca.getNoteOrThrow(noteId);
+                expect([ "recoverStored", "recoverFirst", "recoverLost" ]
+                    .map((name) => note.getLabelValue(name))).toEqual([ "stored", "first", null ]);
+                expect(getContext().get("entityChangeIds")).toEqual(firstChanges);
+                expect(entityChangesService.getMaxEntityChangeId())
+                    .toBe(getSql().getValue("SELECT MAX(id) FROM entity_changes"));
+            }));
+        });
+
+        it("loads Becca without an entity change only when asked, as a failed write asks", () => {
+            const { noteId } = createNote("root");
+            const before = becca.getNoteOrThrow(noteId);
+            getContext().init(() => recoverFromRollback());
+            expect(becca.getNoteOrThrow(noteId)).toBe(before);
+
+            getContext().init(() => recoverFromRollback({ isReloadForced: true }));
+            const reloaded = becca.getNoteOrThrow(noteId);
+            expect(reloaded).not.toBe(before);
+
+            getContext().init(() => eventService.emit(eventService.WRITE_ROLLED_BACK));
+            expect(becca.getNoteOrThrow(noteId)).not.toBe(reloaded);
+        });
     });
 });
