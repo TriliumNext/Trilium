@@ -321,26 +321,29 @@ body.eink {
     }
 
     /*
-     * A mobile menu groups its rows on cards and leaves a gap between the groups; with the cards
-     * white, a frame around each group tells them apart. The selectors are those of the rounding
-     * in theme-next/menus.css, which say where a group starts and ends.
+     * A mobile menu draws its rows on cards, with lines between them. With the cards white, the
+     * menu is drawn as on desktop: rows edge to edge, and lines only at its dividers and headers,
+     * across the whole menu.
      */
     &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
+        padding-inline: 0 !important;
+
         .dropdown-item,
         .dropdown-custom-item {
-            border-inline: 1px solid black;
+            border-bottom: 0 !important;
         }
 
-        /* The menu's own edge closes the first and the last group; a line of their own there
-           would double it. */
-        :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-item,
-        :is(.dropdown-divider, li:has(> .dropdown-header)) + .dropdown-custom-item {
-            border-top: 1px solid black;
+        .dropdown-divider {
+            visibility: visible;
+
+            &::after {
+                inset-inline: 0;
+            }
         }
 
-        .dropdown-item:has(+ .dropdown-divider, + li > .dropdown-header),
-        .dropdown-custom-item:has(+ .dropdown-divider, + li > .dropdown-header) {
-            border-bottom: 1px solid black !important;
+        .tn-menu-actions,
+        .form-list-row {
+            padding-inline: var(--menu-padding-size);
         }
     }
 

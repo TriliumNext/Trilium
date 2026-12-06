@@ -93,12 +93,14 @@ Two blocks, and the split matters:
 - **Corners stay round.** A 6px radius is a short stair at this density, not a problem, and the
   chips' pill shape carries meaning. Only the rows of a framed menu group are square, because a
   frame drawn on rows has square corners: the group radius is zeroed on the menu.
-- **Menus**: in the mobile layout a menu draws its rows as groups on cards with gaps between
-  them, and the cards' gray was all that told the groups apart. Each group is framed in black,
-  with the Next theme's own selectors for a group's first and last row, except on the menu's
-  first and last group, which the menu's own edge closes (a line there doubled it). The
-  half-width rows at the head of a menu (backlinks and paths, attachments and attributes) and the
-  quick action cards are framed on their own.
+- **Menus are drawn as on desktop in the mobile layout too.** The Next theme draws a mobile
+  menu's rows as groups on gray cards inside the menu's padding, with a line between rows; with
+  the cards white, framing each group left boxes inset from the menu's edge. Instead the menu
+  loses its side padding, the rows their lines, and the dividers show again across the whole
+  menu (their `::after` at `inset-inline: 0`), so lines fall only at dividers and headers, edge
+  to edge. The quick action cards and the half-width rows at the head of a menu (backlinks and
+  paths, attachments and attributes) keep their own frames and get the side padding back on
+  their containers (`.tn-menu-actions`, `.form-list-row`).
 - **The resizer is a hairline** down the middle of the gutter, at rest and on hover, on desktop
   and in the mobile sidebar. A gutter painted solid is a black bar as wide as the grab area.
 - **The handwriting desk is white** and the page edges black, since the Boox firmware ink shows
