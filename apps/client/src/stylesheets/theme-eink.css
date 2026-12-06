@@ -249,6 +249,17 @@ body.eink {
         color: #333;
     }
 
+    /* The active note in the tree and the open settings page are framed, not lifted by a shadow. */
+    :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active::before,
+    .mobile-navigator-row.is-active::before {
+        border: 1px solid black;
+    }
+
+    .settings-navigation .settings-navigation-item.active {
+        outline: 1px solid black;
+        outline-offset: -1px;
+    }
+
     /* A peeked pane is lifted off the content by a shadow; an edge does that here. */
     .peek-pane-host.peek > .peek-pane,
     #left-pane-host.peek > #left-pane,

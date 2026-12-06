@@ -69,7 +69,10 @@ Two blocks, and the split matters:
 
 - **Surfaces white, edges black.** A gray surface dithers and a gray line vanishes, so a panel, a
   card or a dialog is told apart by a 1px black edge, never by a tint or a shadow. A surface the
-  light theme leaves without a border (the card, the active tree item) gets one.
+  light theme leaves without a border gets one: the card, and the selected row of a list that the
+  Next theme lifts on `--left-pane-item-selected-background` and a shadow, which E-ink turns
+  white and strips (the active row's `::before` in the desktop tree and in the mobile layout's
+  docked tree, `.mobile-navigator-row.is-active`, and the open page of `.settings-navigation`).
 - **Secondary text is solid `#333`, controls' text is black.** The Next theme writes placeholders,
   shortcuts and group headers as black at partial opacity, which dithers; a solid dark gray is a
   clean level on a 16-level panel and still reads as secondary. The "Saved" badge, at 40%
