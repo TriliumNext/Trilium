@@ -3,24 +3,39 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderInto } from "../../../test/render";
 import LibraryBrowser, {
-    type CatalogLibrary, filterLibraries, LIBRARIES_URL
+    type CatalogLibrary, filterLibraries, getStatsKey, LIBRARIES_URL
 } from "./LibraryBrowser";
 
-vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../../../services/i18n", () => ({
+    t: (key: string, options?: Record<string, unknown>) => (
+        options ? `${key} ${JSON.stringify(options)}` : key
+    ),
+    getCurrentLanguage: () => "en"
+}));
+// The real i18n is not initialized under test; the stub renders the components it wires in.
+vi.mock("react-i18next", () => ({
+    Trans: ({ i18nKey, components }: {
+        i18nKey: string;
+        components: Record<string, preact.VNode>;
+    }) => (
+        <span data-i18n-key={i18nKey}>{Object.values(components)}</span>
+    )
+}));
 // Raises the modal at once, so that it has the Bootstrap instance it closes through.
 vi.mock("../../../services/dialog", () => ({
     openDialog: async (dialog: JQuery<HTMLElement>) => dialog
 }));
 
 const SHAPES: CatalogLibrary = {
-    id: "shapes", name: "Basic shapes", description: "Squares and circles.",
-    authors: [ { name: "Ada" } ], source: "ada/shapes.excalidrawlib", preview: "ada/shapes.png",
-    updated: "2021-01-01"
+    name: "Basic shapes", description: "Squares and circles.",
+    authors: [ { name: "Ada", url: "https://ada.example" } ], source: "ada/shapes.excalidrawlib",
+    preview: "ada/shapes.png", created: "2021-01-01", updated: "2021-01-01"
 };
 const CLOUD: CatalogLibrary = {
-    id: "cloud", name: "Cloud icons", description: "Servers and storage.",
-    authors: [ { name: "Grace" }, { name: "Alan" } ], source: "grace/cloud.excalidrawlib",
-    preview: "grace/cloud.png", updated: "2023-05-01"
+    name: "Cloud icons", description: "Servers and storage.",
+    authors: [ { name: "Grace", url: "javascript:alert(1)" }, { name: "Alan" } ],
+    source: "grace/cloud.excalidrawlib", preview: "grace/cloud.png",
+    created: "2022-03-04", updated: "2023-05-01"
 };
 
 describe("filterLibraries", () => {
@@ -33,18 +48,37 @@ describe("filterLibraries", () => {
     });
 });
 
+describe("getStatsKey", () => {
+    it("names a library in stats.json by its path, with dashes and in lower case", () => {
+        expect(getStatsKey("youritjang/software-architecture.excalidrawlib"))
+            .toBe("youritjang-software-architecture");
+        expect(getStatsKey("BjoernKW/UML-ER-library.excalidrawlib"))
+            .toBe("bjoernkw-uml-er-library");
+    });
+});
+
 describe("LibraryBrowser", () => {
     let fetchMock: ReturnType<typeof vi.fn>;
     let catalogFails = false;
+    let statsFail = false;
+    let catalog: CatalogLibrary[] = [];
 
     beforeEach(() => {
         catalogFails = false;
+        statsFail = false;
+        catalog = [ SHAPES, CLOUD ];
         vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
         fetchMock = vi.fn(async (url: string) => {
+            if (url.endsWith("/stats.json")) {
+                return statsFail
+                    ? new Response("", { status: 500 })
+                    : Response.json({ "ada-shapes": { total: 12345, week: 3 } });
+            }
             if (url.endsWith("/libraries.json")) {
                 return catalogFails
                     ? new Response("", { status: 503 })
-                    : Response.json([ SHAPES, CLOUD ]);
+                    : Response.json(catalog);
             }
             return new Response(new Blob([ `{"library":"${url}"}` ]));
         });
@@ -86,6 +120,57 @@ describe("LibraryBrowser", () => {
                 .toContain("canvas.library_browser.added");
         });
         expect(rows()[1].querySelector("button")?.disabled).toBe(true);
+    });
+
+    it("shows the authors as links, the downloads and the dates of each library", async () => {
+        await open();
+        await vi.waitFor(() => expect(rows()).toHaveLength(2));
+        const [ cloud, shapes ] = rows();
+
+        // An author with a web page links to it; one without one, or with a script, does not.
+        const authorLinks = (row: HTMLElement) => [
+            ...row.querySelectorAll<HTMLAnchorElement>(".excalidraw-library-details a")
+        ].map((link) => [
+            link.textContent, link.getAttribute("href"), link.getAttribute("target")
+        ]);
+        expect(authorLinks(shapes)).toEqual([ [ "Ada", "https://ada.example", "_blank" ] ]);
+        expect(authorLinks(cloud)).toEqual([]);
+        expect(cloud.textContent).toContain("Grace, Alan");
+
+        // Only libraries that stats.json counts show their downloads.
+        expect(shapes.querySelector(".excalidraw-library-downloads")?.textContent)
+            .toContain("\"count\":12345");
+        expect(cloud.querySelector(".excalidraw-library-downloads")).toBeNull();
+
+        // The update shows only when it is not the day the library was published.
+        expect(shapes.textContent)
+            .toContain("canvas.library_browser.created {\"date\":\"Jan 1, 2021\"}");
+        expect(shapes.textContent).not.toContain("canvas.library_browser.updated");
+        expect(cloud.textContent)
+            .toContain("canvas.library_browser.updated {\"date\":\"May 1, 2023\"}");
+
+        const source = document.querySelector<HTMLAnchorElement>(".excalidraw-libraries-source a");
+        expect(source?.getAttribute("href")).toBe(LIBRARIES_URL);
+        expect(source?.getAttribute("target")).toBe("_blank");
+    });
+
+    it("tells apart the libraries that the catalog lists without an id", async () => {
+        await open();
+        await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+        await act(async () => rows()[1].querySelector("button")?.click());
+        await vi.waitFor(() => {
+            expect(rows()[1].querySelector("button")?.textContent).toContain("library_browser.added");
+        });
+        expect(rows()[0].querySelector("button")?.textContent).toContain("library_browser.add");
+        expect(rows()[0].querySelector("button")?.textContent).not.toContain("library_browser.added");
+    });
+
+    it("lists the libraries without their downloads when the counts cannot be loaded", async () => {
+        statsFail = true;
+        await open();
+        await vi.waitFor(() => expect(rows()).toHaveLength(2));
+        expect(document.querySelector(".excalidraw-library-downloads")).toBeNull();
     });
 
     it("keeps its clicks and Escape from closing Excalidraw's sidebar under it", async () => {

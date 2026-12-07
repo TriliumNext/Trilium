@@ -1,6 +1,6 @@
 .modal.excalidraw-libraries-dialog {
-    .excalidraw-libraries-search {
-        max-width: 260px;
+    .settings-search {
+        width: 260px;
     }
 
     .excalidraw-libraries-list {
@@ -45,9 +45,23 @@
         }
     }
 
-    .excalidraw-library-authors {
+    .excalidraw-library-details {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
         color: var(--muted-text-color);
         font-size: 0.9em;
+
+        > * + *::before {
+            content: "·";
+            margin-inline-end: 8px;
+        }
+    }
+
+    .excalidraw-library-downloads {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
     }
 
     .excalidraw-library-error {

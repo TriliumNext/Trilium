@@ -1,14 +1,15 @@
 import "./LibraryBrowser.css";
 
-import type { RefObject } from "preact";
+import { type ComponentChildren, Fragment, type RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { Trans } from "react-i18next";
 
-import { t } from "../../../services/i18n";
+import { getCurrentLanguage, t } from "../../../services/i18n";
 import Button from "../../react/Button";
-import FormTextBox from "../../react/FormTextBox";
 import LoadingSpinner from "../../react/LoadingSpinner";
 import Modal from "../../react/Modal";
 import NoItems from "../../react/NoItems";
+import SettingsSearch from "../options/components/SettingsSearch";
 
 /** Where Excalidraw's public libraries are published, with `libraries.json` as their catalog. */
 export const LIBRARIES_URL = "https://libraries.excalidraw.com";
@@ -22,15 +23,19 @@ interface LibraryBrowserProps {
 
 /** A library of the catalog, as `libraries.json` lists it. */
 export interface CatalogLibrary {
-    id: string;
     name: string;
     description: string;
     authors: { name: string; url?: string }[];
-    /** The path of the `.excalidrawlib` file, under `libraries/`. */
+    /** The path of the `.excalidrawlib` file, under `libraries/`, which tells libraries apart. */
     source: string;
     /** The path of the preview image, under `libraries/`. */
     preview: string;
+    /** The day the library was published, as `YYYY-MM-DD`. */
+    created: string;
+    /** The day the library was last updated, as `YYYY-MM-DD`. */
     updated: string;
+    /** How many times the library was downloaded, from `stats.json`, which lacks some libraries. */
+    downloads?: number;
 }
 
 type CatalogState =
@@ -85,18 +90,21 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
             modalRef={modalRef}
             portal
             header={catalog.status === "loaded" && (
-                <FormTextBox
-                    className="excalidraw-libraries-search"
-                    type="search"
+                <SettingsSearch
                     placeholder={t("canvas.library_browser.search")}
-                    currentValue={search}
+                    query={search}
                     onChange={setSearch}
-                    autoFocus
                 />
             )}
             footer={(
                 <span className="excalidraw-libraries-source">
-                    {t("canvas.library_browser.source")}
+                    <Trans
+                        i18nKey="canvas.library_browser.source"
+                        components={{
+                            // Not `link`, which `Trans`'s parser reads as the void element.
+                            Link: <ExternalLink href={LIBRARIES_URL} />
+                        }}
+                    />
                 </span>
             )}
         >
@@ -113,12 +121,12 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
                 <ul className="excalidraw-libraries-list">
                     {shownLibraries.map((library) => (
                         <LibraryRow
-                            key={library.id}
+                            key={library.source}
                             library={library}
-                            isAdded={added.has(library.id)}
+                            isAdded={added.has(library.source)}
                             onAdd={async () => {
                                 await downloadLibrary(library).then(addLibrary);
-                                setAdded((previous) => new Set(previous).add(library.id));
+                                setAdded((previous) => new Set(previous).add(library.source));
                             }}
                         />
                     ))}
@@ -165,10 +173,23 @@ function LibraryRow({ library, isAdded, onAdd }: {
             />
             <div className="excalidraw-library-info">
                 <strong>{library.name}</strong>
-                <span className="excalidraw-library-authors">
-                    {t("canvas.library_browser.by", {
-                        authors: library.authors.map(({ name }) => name).join(", ")
-                    })}
+                <span className="excalidraw-library-details">
+                    <span>
+                        <Trans
+                            i18nKey="canvas.library_browser.by"
+                            components={{ authors: <Authors authors={library.authors} /> }}
+                        />
+                    </span>
+                    {library.downloads !== undefined && (
+                        <span className="excalidraw-library-downloads">
+                            <span className="bx bx-download" aria-hidden="true" />
+                            {t("canvas.library_browser.downloads", {
+                                count: library.downloads,
+                                formatted: library.downloads.toLocaleString(getCurrentLanguage())
+                            })}
+                        </span>
+                    )}
+                    <LibraryDates library={library} />
                 </span>
                 <p>{library.description}</p>
                 {hasFailed && (
@@ -199,10 +220,80 @@ function LibraryRow({ library, isAdded, onAdd }: {
     );
 }
 
+/** The authors of a library, each a link to the page the catalog gives, as on the site. */
+function Authors({ authors }: { authors: CatalogLibrary["authors"] }) {
+    return (
+        <>
+            {authors.map(({ name, url }, index) => (
+                <Fragment key={index}>
+                    {index > 0 && ", "}
+                    {url && isWebUrl(url)
+                        ? <ExternalLink href={url}>{name}</ExternalLink>
+                        : name}
+                </Fragment>
+            ))}
+        </>
+    );
+}
+
+/** When the library was published, and updated if that is another day. */
+function LibraryDates({ library }: { library: CatalogLibrary }) {
+    const { created, updated } = library;
+    return (
+        <>
+            <span>{t("canvas.library_browser.created", { date: formatDay(created) })}</span>
+            {updated !== created && (
+                <span>{t("canvas.library_browser.updated", { date: formatDay(updated) })}</span>
+            )}
+        </>
+    );
+}
+
+/** A link to a page of another site, opened in a new tab. */
+function ExternalLink({ href, children }: { href: string; children?: ComponentChildren }) {
+    return (
+        <a className="tn-link external" href={href} target="_blank" rel="noopener noreferrer">
+            {children}
+        </a>
+    );
+}
+
+/** Whether `url` is a web page, which an author link can open, unlike a `javascript:` one. */
+function isWebUrl(url: string) {
+    try {
+        return [ "http:", "https:" ].includes(new URL(url).protocol);
+    } catch {
+        return false;
+    }
+}
+
+/** The day `day` (`YYYY-MM-DD`) in the language of the app, as that day wherever the user is. */
+function formatDay(day: string) {
+    return new Intl.DateTimeFormat(getCurrentLanguage(), { dateStyle: "medium", timeZone: "UTC" })
+        .format(new Date(day));
+}
+
 /** The catalog, the latest updated libraries first. */
 async function loadCatalog() {
-    const libraries = await fetchJson<CatalogLibrary[]>(`${LIBRARIES_URL}/libraries.json`);
-    return libraries.toSorted((a, b) => b.updated.localeCompare(a.updated));
+    const [ libraries, stats ] = await Promise.all([
+        fetchJson<CatalogLibrary[]>(`${LIBRARIES_URL}/libraries.json`),
+        // The counts are a detail: without them the list still shows.
+        fetchJson<LibraryStats>(`${LIBRARIES_URL}/stats.json`).catch((e: unknown) => {
+            console.warn("Could not load the download counts of Excalidraw libraries", e);
+            return {} as LibraryStats;
+        })
+    ]);
+    return libraries
+        .map((library) => ({ ...library, downloads: stats[getStatsKey(library.source)]?.total }))
+        .toSorted((a, b) => b.updated.localeCompare(a.updated));
+}
+
+/** The downloads of each library, by the key `getStatsKey()` gives its `source`. */
+type LibraryStats = Record<string, { total: number; week: number } | undefined>;
+
+/** The key of the library at `source` in `stats.json`, as `ada-shapes` for `ada/Shapes`. */
+export function getStatsKey(source: string) {
+    return source.replace(/\.excalidrawlib$/, "").replaceAll("/", "-").toLowerCase();
 }
 
 /** Downloads the `.excalidrawlib` file of `library`. */
