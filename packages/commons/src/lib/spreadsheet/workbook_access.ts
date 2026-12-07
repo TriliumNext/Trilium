@@ -7,9 +7,6 @@ import {
 
 /** Parse once, validating only the envelope shared by all spreadsheet operations. */
 export function parseSpreadsheetWorkbook(content: string): PersistedData {
-    if (content === "") {
-        throw new Error("Spreadsheet is empty. Edit it in the spreadsheet editor first.");
-    }
     const parsed = parseWorkbookData(content);
     if (!parsed.ok) {
         throw new Error("Spreadsheet content is not valid JSON");

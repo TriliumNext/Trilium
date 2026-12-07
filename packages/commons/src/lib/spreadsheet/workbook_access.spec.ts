@@ -104,10 +104,7 @@ describe("spreadsheet workbook access", () => {
         })).workbook)).toEqual([]);
     });
 
-    it("reports an untouched spreadsheet separately from invalid JSON", () => {
-        expect(() => parseSpreadsheetWorkbook("")).toThrow(
-            "Spreadsheet is empty. Edit it in the spreadsheet editor first."
-        );
+    it("rejects whitespace that is not workbook JSON", () => {
         expect(() => parseSpreadsheetWorkbook(" ")).toThrow("valid JSON");
     });
 
