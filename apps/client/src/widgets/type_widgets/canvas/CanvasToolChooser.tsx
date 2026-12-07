@@ -1,13 +1,17 @@
 import "./CanvasToolChooser.css";
 
-import { useDevice } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, useDevice } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import clsx from "clsx";
 import { Fragment, type RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import { isMac } from "../../../services/utils";
-import { FormDropdownDivider, FormListItem } from "../../react/FormList";
+import ColorPicker from "../../react/ColorPicker";
+import {
+    FormDropdownDivider, FormListCustomItem, FormListHeader, FormListItem
+} from "../../react/FormList";
 import OverlayControlGroup, {
     OverlayControlButton, OverlayControlDropdown, ZoomControls
 } from "../../react/OverlayControlGroup";
@@ -20,11 +24,17 @@ import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 /** The groups of `CanvasTools` in the bar over the top of the drawing. */
 const TOP_GROUPS = new Set([ "lock", "tools", MORE_TOOLS ]);
 const HISTORY_GROUP = "history";
+/** The backgrounds that Excalidraw offers first (`DEFAULT_CANVAS_BACKGROUND_PICKS`). */
+const CANVAS_BACKGROUNDS = [ "#ffffff", "#f8f9fa", "#f5faff", "#fffce8", "#fdf8f6" ];
+/** The background that Trilium gives a canvas, which shows the note through it. */
+const TRANSPARENT = "transparent";
 
 interface CanvasToolChooserProps {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     /** Whether the drawing can be edited, as Excalidraw shows no tools in its view mode. */
     isEditable: boolean;
+    /** Whether the dark theme inverts the colors of the drawing, which its swatches follow. */
+    isDarkCanvas: boolean;
 }
 
 /** The zoom of the drawing, for the zoom controls. */
@@ -34,13 +44,16 @@ interface ZoomState {
 }
 
 /**
- * The tools of a canvas note, as overlay controls over the top of the drawing, the library, over
- * the top end, undo and redo, over the bottom start, and the zoom, over the bottom end, in place of
- * the toolbar, the library button and the footer buttons of Excalidraw's desktop layout.
+ * The tools of a canvas note and the menu with its background, as overlay controls over the top
+ * of the drawing, the library, over the top end, undo and redo, over the bottom start, and the
+ * zoom, over the bottom end, in place of the toolbar, the library button, the background of the
+ * main menu and the footer buttons of Excalidraw's desktop layout.
  * `CanvasTools` gives them, as it gives the embed toolbar of a drawing in a text note. Renders
  * inside `<Excalidraw>`, for its translations and its layout.
  */
-export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChooserProps) {
+export default function CanvasToolChooser({
+    apiRef, isEditable, isDarkCanvas
+}: CanvasToolChooserProps) {
     const { t: translate, langCode } = useExcalidrawTranslation();
     const isDesktopLayout = !useDevice().editor.isMobile;
     const elementRef = useRef<HTMLDivElement>(null);
@@ -53,6 +66,7 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
     );
     const [ shownTools, setShownTools ] = useState<ContentEmbedTool[]>([]);
     const [ zoomState, setZoomState ] = useState<ZoomState | null>(null);
+    const [ background, setBackground ] = useState(TRANSPARENT);
 
     useEffect(() => tools.setTranslate(translate), [ tools, translate, langCode ]);
     useEffect(() => tools.setEditable(isEditable), [ tools, isEditable ]);
@@ -73,6 +87,10 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
         const unsubscribe = tools.subscribe(show);
         const disconnect = tools.connect(api);
         show();
+        setBackground(api.getAppState().viewBackgroundColor);
+        const unsubscribeBackground = api.onChange((_elements, appState) => {
+            setBackground(appState.viewBackgroundColor);
+        });
         // `CanvasEmbedTools.css` and `CanvasToolChooser.css` hide Excalidraw's toolbar, history
         // and zoom buttons while the chooser replaces them.
         root.setAttribute("data-canvas-tools", "");
@@ -80,6 +98,7 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
             root.removeAttribute("data-canvas-tools");
             disconnect();
             unsubscribe();
+            unsubscribeBackground();
             setZoomState(null);
         };
     }, [ tools, apiRef, isDesktopLayout ]);
@@ -101,6 +120,13 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
                             ))}
                         </OverlayControlGroup>
                     ))}
+                    <OverlayControlGroup titlePosition="bottom">
+                        <CanvasMenu
+                            apiRef={apiRef}
+                            background={background}
+                            isDarkCanvas={isDarkCanvas}
+                        />
+                    </OverlayControlGroup>
                 </div>
             )}
             {isShown && historyTools.length > 0 && (
@@ -134,6 +160,40 @@ export default function CanvasToolChooser({ apiRef, isEditable }: CanvasToolChoo
                 </OverlayControlGroup>
             )}
         </div>
+    );
+}
+
+/**
+ * The menu at the end of the bar, with the background of the canvas, as the menu of a handwriting
+ * note holds its paper.
+ */
+function CanvasMenu({ apiRef, background, isDarkCanvas }: {
+    apiRef: RefObject<ExcalidrawImperativeAPI | null>;
+    background: string;
+    isDarkCanvas: boolean;
+}) {
+    const { t: translate } = useExcalidrawTranslation();
+
+    return (
+        <OverlayControlDropdown
+            title={t("common.more_actions")}
+            icon="bx-dots-vertical-rounded"
+            menuIndicator
+        >
+            <FormListHeader text={translate("labels.canvasBackground")} />
+            <FormListCustomItem>
+                <ColorPicker
+                    className={clsx("canvas-background-picker", isDarkCanvas && "dark-canvas")}
+                    presets={CANVAS_BACKGROUNDS}
+                    currentValue={background === TRANSPARENT ? null : background}
+                    tooltips={{ clear: t("canvas.background_transparent") }}
+                    onChange={(color) => apiRef.current?.updateScene({
+                        appState: { viewBackgroundColor: color ?? TRANSPARENT },
+                        captureUpdate: CaptureUpdateAction.IMMEDIATELY
+                    })}
+                />
+            </FormListCustomItem>
+        </OverlayControlDropdown>
     );
 }
 

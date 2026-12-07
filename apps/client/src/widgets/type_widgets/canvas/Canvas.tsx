@@ -179,7 +179,11 @@ export function CanvasEditor({
                     {...persistence}
                 >
                     {hasToolChooser && (
-                        <CanvasToolChooser apiRef={apiRef} isEditable={!isViewMode} />
+                        <CanvasToolChooser
+                            apiRef={apiRef}
+                            isEditable={!isViewMode}
+                            isDarkCanvas={colorScheme === "dark" && !isAlwaysLight}
+                        />
                     )}
                     {children}
                 </Excalidraw>

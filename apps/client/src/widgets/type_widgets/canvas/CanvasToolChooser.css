@@ -29,3 +29,8 @@
     display: inline-block;
     transform: rotate(45deg) scale(0.8);
 }
+
+/* The background shows inverted on a dark canvas, as the filter of its canvas in `style.css` does. */
+.color-picker.canvas-background-picker.dark-canvas .color-cell:not(.color-cell-reset) {
+    filter: invert(100%) hue-rotate(180deg);
+}

@@ -1,4 +1,4 @@
-import { MainMenu } from "@excalidraw/excalidraw";
+import { MainMenu, useDevice } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { RefObject } from "preact";
 
@@ -40,13 +40,19 @@ export default function CanvasDrawingMenu({ apiRef, isEditable }: CanvasDrawingM
     );
 }
 
+/**
+ * The main menu of Excalidraw in a canvas note. On the desktop layout, the menu of
+ * `CanvasToolChooser` holds the background. Renders inside `<Excalidraw>`.
+ */
 export function CanvasNoteMenu() {
+    const isPhoneLayout = useDevice().editor.isMobile;
+
     return (
         <MainMenu>
             <MainMenu.DefaultItems.LoadScene />
             <MainMenu.DefaultItems.Help />
             <MainMenu.DefaultItems.ClearCanvas />
-            <MainMenu.DefaultItems.ChangeCanvasBackground />
+            {isPhoneLayout && <MainMenu.DefaultItems.ChangeCanvasBackground />}
         </MainMenu>
     );
 }

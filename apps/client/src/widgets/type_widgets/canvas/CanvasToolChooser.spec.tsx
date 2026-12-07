@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 const device = vi.hoisted(() => ({ isMobile: false }));
 vi.mock("@excalidraw/excalidraw", () => ({
+    CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY" },
     useI18n: () => ({ t: (key: string) => `t:${key}`, langCode: "en" }),
     useDevice: () => ({ editor: { isMobile: device.isMobile } }),
     getCommonBounds: () => [ 0, 0, 0, 0 ]
@@ -33,11 +34,15 @@ describe("CanvasToolChooser", () => {
         container.remove();
     });
 
-    function mount(isEditable = true) {
+    function mount(isEditable = true, isDarkCanvas = false) {
         act(() => render((
             <div className="canvas-render">
                 <div className="excalidraw-container" tabIndex={0}>
-                    <CanvasToolChooser apiRef={{ current: api.api }} isEditable={isEditable} />
+                    <CanvasToolChooser
+                        apiRef={{ current: api.api }}
+                        isEditable={isEditable}
+                        isDarkCanvas={isDarkCanvas}
+                    />
                     <button data-testid="button-undo" onClick={undo} />
                     <button data-testid="button-redo" disabled />
                 </div>
@@ -67,14 +72,16 @@ describe("CanvasToolChooser", () => {
     it("shows the tools of the desktop layout in place of Excalidraw's toolbar", () => {
         const root = mount();
         expect(root?.hasAttribute("data-canvas-tools")).toBe(true);
-        // The lock, the tools without "no tool" of a drawing in a text note, and "More tools".
+        // The lock, the tools without "no tool" of a drawing in a text note, "More tools" and the
+        // menu of the canvas.
         expect(buttons().map((element) => element.getAttribute("aria-label"))).toEqual([
             "t:toolBar.lock",
             ...[
                 "hand", "selection", "rectangle", "diamond", "ellipse", "arrow", "line",
                 "freedraw", "text", "image", "eraser"
             ].map((type) => `t:toolBar.${type}`),
-            "t:toolBar.extraTools"
+            "t:toolBar.extraTools",
+            "common.more_actions"
         ]);
         expect(button("bx-pointer").classList.contains("active")).toBe(true);
         expect(button("canvas-tool-diamond").classList.contains("bx-square")).toBe(true);
@@ -162,6 +169,50 @@ describe("CanvasToolChooser", () => {
         expect(button("bx-plus-circle").disabled).toBe(false);
     });
 
+    /** Opens the menu at the end of the bar, and returns its background picker. */
+    async function openPicker() {
+        const menuButton = buttons().find((element) => {
+            return element.getAttribute("aria-label") === "common.more_actions";
+        });
+        expect(menuButton).toBeDefined();
+        act(() => menuButton?.click());
+        return vi.waitFor(() => {
+            const picker = document.querySelector<HTMLElement>(
+                ".tn-popup .canvas-background-picker"
+            );
+            if (!picker) throw new Error("Expected the background picker.");
+            return picker;
+        });
+    }
+
+    it("sets the background of the canvas from its menu, transparent without a color", async () => {
+        mount();
+        let picker = await openPicker();
+        const reset = () => picker.querySelector<HTMLElement>(".color-cell-reset");
+        expect(reset()?.classList.contains("selected")).toBe(true);
+        expect(picker.classList.contains("dark-canvas")).toBe(false);
+
+        // Picking closes the menu, as picking a paper does in a handwriting note.
+        act(() => picker.querySelector<HTMLElement>('.color-cell[style*="#fffce8"]')?.click());
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { viewBackgroundColor: "#fffce8" }, captureUpdate: "IMMEDIATELY"
+        });
+        act(() => api.change({ viewBackgroundColor: "#fffce8" }));
+        picker = await openPicker();
+        const picked = picker.querySelector('.color-cell[style*="#fffce8"]');
+        expect(picked?.classList.contains("selected")).toBe(true);
+
+        act(() => reset()?.click());
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { viewBackgroundColor: "transparent" }, captureUpdate: "IMMEDIATELY"
+        });
+    });
+
+    it("shows the backgrounds inverted on a canvas that the dark theme inverts", async () => {
+        mount(true, true);
+        expect((await openPicker()).classList.contains("dark-canvas")).toBe(true);
+    });
+
     it("offers the extra tools and Mermaid in its menu, shown by the tool in use", async () => {
         mount();
         act(() => button("bx-category").click());
@@ -191,8 +242,14 @@ function createApi() {
         activeTool: { type: string, locked: boolean };
         zoom: { value: number };
         openSidebar?: { name: string, tab?: string } | null;
-    } = { activeTool: { type: "selection", locked: false }, zoom: { value: 1 } };
-    let onChange: (() => void) | undefined;
+        viewBackgroundColor: string;
+    } = {
+        activeTool: { type: "selection", locked: false },
+        zoom: { value: 1 },
+        viewBackgroundColor: "transparent"
+    };
+    type Listener = (elements: unknown[], state: AppState) => void;
+    const listeners = new Set<Listener>();
     const setActiveTool = vi.fn();
     const updateScene = vi.fn();
     const toggleSidebar = vi.fn();
@@ -205,10 +262,10 @@ function createApi() {
             setActiveTool,
             updateScene,
             toggleSidebar,
-            onChange: (callback: () => void) => {
-                onChange = callback;
+            onChange: (callback: Listener) => {
+                listeners.add(callback);
                 return () => {
-                    onChange = undefined;
+                    listeners.delete(callback);
                 };
             }
         } as unknown as ExcalidrawImperativeAPI,
@@ -217,7 +274,9 @@ function createApi() {
         toggleSidebar,
         change(next: Partial<typeof appState>) {
             appState = { ...appState, ...next };
-            onChange?.();
+            for (const listener of listeners) {
+                listener([], getAppState());
+            }
         }
     };
 }
