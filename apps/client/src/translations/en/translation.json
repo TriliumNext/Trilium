@@ -5597,7 +5597,10 @@
       "retry": "Try again",
       "source": "From libraries.excalidraw.com, where libraries are shared and published."
     },
-    "insert_image": "Image..."
+    "insert_image": "Image...",
+    "insert_note": "Note...",
+    "insert_note_title": "Show a note on the canvas",
+    "insert_note_self": "A canvas cannot show itself."
   },
   "youtube_video": {
     "title": "Insert media",

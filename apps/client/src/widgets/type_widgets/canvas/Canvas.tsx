@@ -61,6 +61,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
             onAlwaysLightChange={setIsAlwaysLight}
             persistence={persistence}
             hasToolChooser
+            noteId={note.noteId}
         >
             <CanvasNoteMenu />
         </CanvasEditor>
@@ -82,6 +83,8 @@ export interface CanvasEditorProps {
     isDesktopLayout?: boolean;
     /** Whether the tools are overlay controls, rather than Excalidraw's own toolbar. */
     hasToolChooser?: boolean;
+    /** The note of the drawing, which the tool chooser does not let it show in itself. */
+    noteId?: string;
     /** Limits the pans and zooms of the user. Excalidraw compares it by identity. */
     constrainView?: UIOptions["constrainView"];
     /** Rendered inside Excalidraw, where its hooks such as `useI18n()` work. */
@@ -92,7 +95,7 @@ export interface CanvasEditorProps {
 export function CanvasEditor({
     apiRef, isReadOnly, colorScheme, isAlwaysLight = false, onAlwaysLightChange, persistence,
     isEmbedded = false,
-    isDesktopLayout = false, hasToolChooser = false, constrainView, children
+    isDesktopLayout = false, hasToolChooser = false, noteId, constrainView, children
 }: CanvasEditorProps) {
     const isViewMode = isReadOnly || options.is("databaseReadonly");
     const [ locale ] = useTriliumOption("locale");
@@ -202,6 +205,7 @@ export function CanvasEditor({
                             isDarkCanvas={colorScheme === "dark" && !isAlwaysLight}
                             isAlwaysLight={isAlwaysLight}
                             onAlwaysLightChange={onAlwaysLightChange}
+                            noteId={noteId}
                         />
                     )}
                     {children}

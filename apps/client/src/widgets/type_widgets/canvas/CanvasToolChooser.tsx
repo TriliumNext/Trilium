@@ -43,6 +43,8 @@ interface CanvasToolChooserProps {
     isAlwaysLight: boolean;
     /** Sets `#alwaysLight`, from a switch of the menu that only shows with it. */
     onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
+    /** The note of the drawing, which "Note..." does not let it show in itself. */
+    noteId?: string;
 }
 
 /** The zoom of the drawing, for the zoom controls. */
@@ -60,7 +62,7 @@ interface ZoomState {
  * inside `<Excalidraw>`, for its translations and its layout.
  */
 export default function CanvasToolChooser({
-    apiRef, isEditable, isDarkCanvas, isAlwaysLight, onAlwaysLightChange
+    apiRef, isEditable, isDarkCanvas, isAlwaysLight, onAlwaysLightChange, noteId
 }: CanvasToolChooserProps) {
     const { t: translate, langCode } = useExcalidrawTranslation();
     const isDesktopLayout = !useDevice().editor.isMobile;
@@ -79,6 +81,7 @@ export default function CanvasToolChooser({
 
     useEffect(() => tools.setTranslate(translate), [ tools, translate, langCode ]);
     useEffect(() => tools.setEditable(isEditable), [ tools, isEditable ]);
+    useEffect(() => tools.setNoteId(noteId), [ tools, noteId ]);
 
     useEffect(() => {
         const root = elementRef.current?.closest<HTMLElement>(".canvas-render");

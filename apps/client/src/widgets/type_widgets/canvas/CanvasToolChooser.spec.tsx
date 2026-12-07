@@ -284,7 +284,7 @@ describe("CanvasToolChooser", () => {
         expect(onAlwaysLightChange).toHaveBeenCalledExactlyOnceWith(false);
     });
 
-    it("inserts an image, a frame, a web page or Mermaid, shown by the tool in use", async () => {
+    it("inserts an image, a note, a frame, a web page or Mermaid from +", async () => {
         mount();
         act(() => button("bx-plus").click());
         await vi.waitFor(() => {
@@ -294,12 +294,13 @@ describe("CanvasToolChooser", () => {
         // The commands of Excalidraw's main menu stay in that menu.
         expect(items.map((item) => item.textContent?.trim())).toEqual([
             expect.stringContaining("canvas.insert_image"),
+            "canvas.insert_note",
             expect.stringContaining("t:toolBar.frame"),
             "t:toolBar.embeddable",
             "t:toolBar.mermaidToExcalidraw"
         ]);
 
-        act(() => items[1].click());
+        act(() => items[2].click());
         expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "frame" });
         act(() => api.change({ activeTool: { type: "frame", locked: false } }));
         expect(button("bx-crop").getAttribute("aria-label")).toBe("canvas.insert");

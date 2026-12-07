@@ -1,6 +1,6 @@
 import "./CanvasEmbedTools.css";
 
-import { useI18n } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, useI18n } from "@excalidraw/excalidraw";
 import type {
     AppState, ExcalidrawImperativeAPI, NormalizedZoomValue, ToolType
 } from "@excalidraw/excalidraw/types";
@@ -16,6 +16,7 @@ import imageIcon from "boxicons/svg/regular/bx-image.svg?raw";
 import libraryIcon from "boxicons/svg/regular/bx-library.svg?raw";
 import lockIcon from "boxicons/svg/regular/bx-lock-open-alt.svg?raw";
 import lineIcon from "boxicons/svg/regular/bx-minus.svg?raw";
+import noteIcon from "boxicons/svg/regular/bx-note.svg?raw";
 import drawIcon from "boxicons/svg/regular/bx-pencil.svg?raw";
 import insertIcon from "boxicons/svg/regular/bx-plus.svg?raw";
 import selectionIcon from "boxicons/svg/regular/bx-pointer.svg?raw";
@@ -33,6 +34,7 @@ import type { RefObject } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import toast from "../../../services/toast";
 import {
     type ContentEmbedTool,
     type ContentEmbedToolbarItem,
@@ -44,6 +46,7 @@ import {
     type CoveredSides, type DrawingView, getBoundedView, getZoomToFitView, MAX_ZOOM, MIN_ZOOM,
     ZOOM_STEP
 } from "./drawing_view";
+import { createNoteEmbeddables, EMBEDDABLE_HEIGHT, EMBEDDABLE_WIDTH } from "./useCanvasNoteDrop";
 
 /** The tools with a button of their own, in the order of their buttons. */
 export const MAIN_TOOLS = [
@@ -67,6 +70,8 @@ export const NO_TOOL = {
 } as const satisfies AppState["activeTool"];
 /** The button that opens the "Insert" menu, as the + of a handwriting note does. */
 export const INSERT = "insert";
+/** The entry of the "Insert" menu that asks for a note and shows it in an embeddable. */
+export const INSERT_NOTE = "insertNote";
 /** The button that opens the commands of Excalidraw's main menu, in a drawing without one. */
 export const MORE_ACTIONS = "moreActions";
 /** The name of Excalidraw's default sidebar, whose tabs are the library and the search. */
@@ -196,7 +201,8 @@ const ICONS: Record<string, ToolIcon> = {
     [LIBRARY]: { svg: libraryIcon, className: "bx-library" },
     undo: { svg: undoIcon, className: "bx-undo" },
     redo: { svg: redoIcon, className: "bx-redo" },
-    [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" }
+    [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" },
+    [INSERT_NOTE]: { svg: noteIcon, className: "bx-note" }
 };
 
 /**
@@ -303,6 +309,8 @@ export class CanvasTools implements ContentEmbedToolProvider {
     private translate: Translate | null = null;
     /** Whether the drawing can be edited, which adds the drawing tools and the history. */
     private isEditable = true;
+    /** The note of the drawing, which it cannot show in itself. */
+    private noteId: string | undefined;
     private listeners = new Set<() => void>();
     /** The tools as last notified, to notify the listeners only when they change. */
     private shownTools = "";
@@ -345,6 +353,10 @@ export class CanvasTools implements ContentEmbedToolProvider {
     setEditable(isEditable: boolean) {
         this.isEditable = isEditable;
         this.update();
+    }
+
+    setNoteId(noteId: string | undefined) {
+        this.noteId = noteId;
     }
 
     getTools(): ContentEmbedTool[] {
@@ -442,7 +454,15 @@ export class CanvasTools implements ContentEmbedToolProvider {
                 isOn: INSERT_TOOLS.some((type) => activeTool.type === type),
                 group: INSERT,
                 children: [
-                    ...INSERT_TOOLS.map((type) => this.getTool(type, activeTool)),
+                    // What asks for something to insert comes first, as in a handwriting note.
+                    this.getTool("image", activeTool),
+                    {
+                        id: INSERT_NOTE,
+                        label: t("canvas.insert_note"),
+                        icon: ICONS[INSERT_NOTE].svg
+                    },
+                    ...INSERT_TOOLS.filter((type) => type !== "image")
+                        .map((type) => this.getTool(type, activeTool)),
                     this.getCommand(MERMAID_COMMAND)
                 ]
             },
@@ -548,11 +568,39 @@ export class CanvasTools implements ContentEmbedToolProvider {
         } else if (id === LOCK) {
             const locked = !appState.activeTool.locked;
             api.updateScene({ appState: { activeTool: { ...appState.activeTool, locked } } });
+        } else if (id === INSERT_NOTE) {
+            void this.insertNote(api);
         } else if (id === NO_TOOL_ID) {
             api.setActiveTool(NO_TOOL);
         } else if (isTool(id)) {
             api.setActiveTool({ type: id });
         }
+    }
+
+    /**
+     * Asks for a note and shows it in an embeddable at the middle of the view, selected, as a note
+     * dropped from the tree shows.
+     */
+    private async insertNote(api: ExcalidrawImperativeAPI) {
+        const { default: dialog } = await import("../../../services/dialog");
+        const noteId = await dialog.chooseNote({
+            title: t("canvas.insert_note_title"), okLabel: t("canvas.insert")
+        });
+        if (!noteId || this.api !== api || !this.isEditable) return;
+        if (noteId === this.noteId) {
+            toast.showMessage(t("canvas.insert_note_self"));
+            return;
+        }
+
+        const { width, height, scrollX, scrollY, zoom } = api.getAppState();
+        const [ element ] = createNoteEmbeddables([ noteId ],
+            width / 2 / zoom.value - scrollX - EMBEDDABLE_WIDTH / 2,
+            height / 2 / zoom.value - scrollY - EMBEDDABLE_HEIGHT / 2);
+        api.updateScene({
+            elements: [ ...api.getSceneElements(), element ],
+            appState: { selectedElementIds: { [element.id]: true } },
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY
+        });
     }
 
     /**

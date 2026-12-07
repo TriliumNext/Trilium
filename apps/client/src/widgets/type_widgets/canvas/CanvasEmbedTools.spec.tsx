@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 const translate = vi.hoisted(() => (key: string) => `t:${key}`);
 vi.mock("@excalidraw/excalidraw", () => ({
+    CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY" },
+    restoreElements: (elements: object[]) => elements.map((element, index) => ({
+        ...element, id: `element${index}`
+    })),
     useI18n: () => ({ t: translate, langCode: "en" }),
     getCommonBounds: (elements: FakeElement[]) => [
         Math.min(...elements.map(({ x }) => x)),
@@ -15,6 +19,10 @@ vi.mock("@excalidraw/excalidraw", () => ({
     ]
 }));
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+const chooseNote = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
+vi.mock("../../../services/dialog", () => ({ default: { chooseNote } }));
+const showMessage = vi.hoisted(() => vi.fn());
+vi.mock("../../../services/toast", () => ({ default: { showMessage } }));
 
 const { default: CanvasEmbedTools, CanvasTools, NO_TOOL } = await import("./CanvasEmbedTools");
 const {
@@ -128,10 +136,15 @@ describe("CanvasEmbedTools", () => {
             isOn: false,
             group: "insert",
             children: [
-                ...INSERT_TOOL_IDS.map((id) => ({
+                // What asks for something to insert comes first, as in a handwriting note.
+                {
+                    id: "image", label: "canvas.insert_image", icon: ICON, keystroke: "9",
+                    isOn: false
+                },
+                { id: "insertNote", label: "canvas.insert_note", icon: ICON },
+                ...INSERT_TOOL_IDS.filter((id) => id !== "image").map((id) => ({
                     id,
-                    // The image reads as an entry of the menu, as in a handwriting note.
-                    label: id === "image" ? "canvas.insert_image" : `t:toolBar.${id}`,
+                    label: `t:toolBar.${id}`,
                     icon: ICON,
                     keystroke: KEYSTROKES[id],
                     isOn: false
@@ -409,6 +422,33 @@ describe("CanvasEmbedTools", () => {
         expect(api.updateScene).toHaveBeenLastCalledWith({
             appState: { zoom: { value: 0.5 }, scrollX: 400, scrollY: 200 }
         });
+    });
+
+    it("shows a chosen note in the middle of the view, but not the drawing's own", async () => {
+        const { provider } = await mount();
+        // The provider is the `CanvasTools` of the drawing.
+        (provider as InstanceType<typeof CanvasTools>).setNoteId("self");
+
+        chooseNote.mockResolvedValueOnce("other");
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(api.updateScene).toHaveBeenCalled());
+        // The middle of the 800 × 400 view, scrolled by 10, 20, less half of the 480 × 320 embed.
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            elements: [ expect.objectContaining({
+                id: "element0", type: "embeddable", link: "root/other", x: 150, y: 20,
+                width: 480, height: 320
+            }) ],
+            appState: { selectedElementIds: { element0: true } },
+            captureUpdate: "IMMEDIATELY"
+        });
+
+        chooseNote.mockResolvedValueOnce("self");
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(showMessage).toHaveBeenCalledWith("canvas.insert_note_self"));
+        chooseNote.mockResolvedValueOnce(null);
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(chooseNote).toHaveBeenCalledTimes(3));
+        expect(api.updateScene).toHaveBeenCalledTimes(1);
     });
 
     it("opens Mermaid, the export, the search, the library and the help", async () => {
