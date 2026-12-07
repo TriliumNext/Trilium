@@ -13,20 +13,45 @@
     --color-surface-mid: transparent;
     --color-surface-low: transparent;
 
-    /* Slider colors */
-    --color-slider-track: var(--menu-item-delimiter-color);
-    --color-slider-thumb: var(--muted-text-color);
-
-    /* Selected button icon fill color */
-    --color-on-primary-container: var(--ck-editor-toolbar-button-on-color);
-    --color-primary: var(--ck-editor-toolbar-button-on-color);
-
-    /* Selected button icon background color */
-    --color-surface-primary-container: var(--ck-editor-toolbar-button-on-background);
-    --color-primary-light: var(--ck-editor-toolbar-button-on-background);
-
     --island-bg-color: var(--floating-button-background-color);
 
+}
+
+/* The colors of a selected button, as a toolbar button of the app that is on. Excalidraw's dark
+   theme sets its own on `.excalidraw.theme--dark`, which loads later. */
+:root .excalidraw,
+:root .excalidraw.theme--dark {
+    --color-on-primary-container: var(--ck-editor-toolbar-button-on-color);
+    --color-primary: var(--ck-editor-toolbar-button-on-color);
+    --color-surface-primary-container: var(--ck-editor-toolbar-button-on-background);
+    --color-primary-light: var(--ck-editor-toolbar-button-on-background);
+}
+
+/* Sliders, as the `Slider` of the app (`Slider.css`). Excalidraw fills the track up to the value
+   with `--color-slider-track` and paints the rest with `--button-bg`, in an inline gradient. */
+:root .excalidraw .range-input {
+    --color-slider-track: var(--cmd-button-text-color);
+    --button-bg: var(--cmd-button-background-color);
+    --color-slider-thumb: var(--main-text-color);
+
+    height: 6px;
+    border-radius: 3px;
+
+    &::-webkit-slider-thumb {
+        transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &::-moz-range-thumb {
+        transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:is(:hover, :active)::-webkit-slider-thumb {
+        transform: scale(1.15);
+    }
+
+    &:is(:hover, :active)::-moz-range-thumb {
+        transform: scale(1.15);
+    }
 }
 
 /* Dark theme tweaks */
