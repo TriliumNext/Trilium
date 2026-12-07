@@ -17,6 +17,7 @@ import { NewNoteLink } from "../../react/NoteLink.js";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText.js";
 import { renderMarkdown } from "./chat_markdown.js";
 import { isFailedToolCall, type ToolCall } from "./llm_chat_types.js";
+import { getReminderToolView, isReminderViewTool } from "./ReminderToolViews.js";
 
 const HELP_NOTE_PREFIX = "_help_";
 const CONTENT_PREVIEW_SOURCE_LENGTH = 1000;
@@ -38,6 +39,7 @@ export interface ToolCallView {
  */
 export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
     if (isFailedToolCall(toolCall) || toolCall.approval === "declined") return null;
+    if (isReminderViewTool(toolCall.toolName)) return getReminderToolView(toolCall);
 
     // What a writing tool writes is in its input, so it shows before the result arrives.
     if (toolCall.toolName === "create_note") {

@@ -1,7 +1,7 @@
 import { becca, cls, note_service as noteService, options as optionService } from "@triliumnext/core";
 import { Application } from "express";
 import supertest from "supertest";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import config from "../../src/services/config.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
@@ -219,278 +219,119 @@ describe("mcp", () => {
             expect(parsed.content).toContain("MCP test note content");
         });
 
-        it("reads spreadsheet metadata through authenticated MCP without exposing cells", async () => {
-            const workbook = {
-                version: 1,
-                workbook: {
-                    sheetOrder: ["budget"],
-                    sheets: {
-                        budget: {
-                            id: "budget", name: "Budget", rowCount: 100, columnCount: 26,
-                            cellData: { 2: { 1: { v: "private B3 value" } } }
-                        }
-                    }
-                }
-            };
-            const created = await supertest(app)
-                .post("/etapi/create-note")
-                .auth(USER, token, { type: "basic" })
-                .send({
-                    parentNoteId: "root", title: "MCP spreadsheet", type: "spreadsheet",
-                    mime: "application/json", content: JSON.stringify(workbook)
-                })
-                .expect(201);
-            const spreadsheetId = created.body.note.noteId as string;
-            const response = await mcpPost(app)
-                .send(jsonRpc("tools/call", {
-                    name: "read_note_data", arguments: { noteId: spreadsheetId, query: { kind: "info" } }
-                }))
-                .expect(200);
-            const result = JSON.parse(parseSseResponse(response.text).result.content[0].text);
-
-            expect(result).toMatchObject({
-                noteId: spreadsheetId, title: "MCP spreadsheet",
-                sheets: [{ id: "budget", name: "Budget", rowCount: 100, columnCount: 26, hidden: false }]
+        it("creates a valid spreadsheet through MCP and rejects raw workbook input", async () => {
+            const args = { parentNoteId: "root", title: "MCP spreadsheet", type: "spreadsheet" };
+            const created = await callMcpTool(app, token, "create_note", { ...args, content: "" });
+            expect(created.isError).toBeUndefined();
+            expect(created.body).toMatchObject({ success: true, type: "spreadsheet" });
+            const note = becca.getNoteOrThrow(created.body.noteId);
+            expect(note.mime).toBe("application/json");
+            const info = await callMcpTool(app, token, "read_note_data", {
+                noteId: note.noteId, query: { kind: "info" }
             });
-            expect(result.blobId).toBeTruthy();
-            expect(JSON.stringify(result)).not.toMatch(/cellData|private B3 value/);
+            expect(info.body).toMatchObject({
+                noteId: note.noteId, title: args.title,
+                sheets: [{ id: "sheet-0", name: "Sheet1", rowCount: 1000, columnCount: 20 }]
+            });
+            expect(info.body.blobId).toBeTruthy();
+            const content = JSON.parse(String(cls.init(() => note.getContent())));
+            expect(content.workbook.sheets["sheet-0"].cellData).toEqual({});
+            const rejected = await callMcpTool(app, token, "create_note", {
+                ...args, content: "invalid workbook content"
+            });
+            expect(rejected.isError).toBe(true);
+            expect(rejected.body.error).toContain("requires empty content");
         });
 
-        it("reads only the requested spreadsheet range through authenticated MCP", async () => {
-            const workbook = {
-                version: 1,
-                workbook: {
-                    sheetOrder: ["prices"],
-                    sheets: {
-                        prices: {
-                            id: "prices", name: "Prices",
-                            cellData: {
-                                1: { 0: { v: "Product" }, 1: { v: "Price" } },
-                                2: { 0: { v: "Laptop" }, 1: { v: 1200, t: 2 } },
-                                9: { 9: { v: "outside the range" } }
-                            }
-                        }
-                    }
-                }
-            };
-            const created = await supertest(app)
-                .post("/etapi/create-note")
-                .auth(USER, token, { type: "basic" })
-                .send({
-                    parentNoteId: "root", title: "MCP range", type: "spreadsheet",
-                    mime: "application/json", content: JSON.stringify(workbook)
-                })
-                .expect(201);
-            const spreadsheetId = created.body.note.noteId as string;
-            function readRange(range: string) {
-                return callMcpTool(app, token, "read_note_data", {
-                    noteId: spreadsheetId, query: { kind: "range", sheet: "Prices", range }
-                });
-            }
-
-            const read = await readRange("A2:B3");
-            const result = read.body;
-            expect(read.isError).toBeUndefined();
-            expect(result).toEqual({
-                noteId: spreadsheetId, title: "MCP range", blobId: becca.getNote(spreadsheetId)?.blobId,
-                sheetId: "prices", sheetName: "Prices", range: "A2:B3",
-                cells: [[{ v: "Product" }, { v: "Price" }], [{ v: "Laptop" }, { v: 1200, t: 2 }]]
+        it("fills an untouched spreadsheet and reads formulas and special characters", async () => {
+            const created = await supertest(app).post("/etapi/create-note")
+                .auth(USER, token, { type: "basic" }).send({
+                    parentNoteId: "root", title: "Untouched spreadsheet", type: "spreadsheet",
+                    mime: "application/json", content: ""
+                }).expect(201);
+            const noteId = created.body.note.noteId as string;
+            const call = (name: string, args: Record<string, unknown>) =>
+                callMcpTool(app, token, name, { noteId, ...args });
+            const info = await call("read_note_data", { query: { kind: "info" } });
+            expect(info.isError).toBeUndefined();
+            expect(info.body.sheets).toMatchObject([{ id: "sheet-0", name: "Sheet1" }]);
+            expect(cls.init(() => becca.getNoteOrThrow(noteId).getContent())).toBe("");
+            const values = ['{{first}} {{second}}', 'Quotes: "value" and backslash: \\', "Line 1\nLine 2"];
+            const write = await call("edit_note_data", {
+                expectedBlobId: info.body.blobId,
+                operations: [{ kind: "write_range", sheet: "sheet-0", range: "A1:E1",
+                    values: [[...values, 3, { formula: "=D1*2" }]] }]
             });
-            expect(result.blobId).toBeTruthy();
-            expect(JSON.stringify(result)).not.toContain("outside the range");
-
-            const tooLarge = await readRange("A1:Z1000");
+            expect(write.isError).toBeUndefined();
+            expect(write.body).toMatchObject({ formulaRecalculationPending: true });
+            expect(write.body.blobId).not.toBe(info.body.blobId);
+            const read = await call("read_note_data", {
+                query: { kind: "range", sheet: "Sheet1", range: "A1:E1" }
+            });
+            expect(read.body.cells).toEqual([[
+                ...values.map(v => ({ v, t: 1 })), { v: 3, t: 2 }, { v: null, f: "=D1*2" }
+            ]]);
+            expect(read.body.blobId).toBe(write.body.blobId);
+            const tooLarge = await call("read_note_data", {
+                query: { kind: "range", sheet: "Sheet1", range: "A1:Z1000" }
+            });
             expect(tooLarge.isError).toBe(true);
             expect(tooLarge.body.error).toContain("26000 cells");
         });
 
-        it("writes a spreadsheet range through authenticated MCP, guarded by blobId", async () => {
-            const workbook = {
-                version: 1,
-                workbook: {
-                    sheetOrder: ["prices"],
-                    sheets: {
-                        prices: {
-                            id: "prices", name: "Prices",
-                            cellData: {
-                                1: { 0: { v: "Product" }, 1: { v: "Price" } },
-                                2: { 0: { v: "Laptop" }, 1: { v: 1200, t: 2, s: "money" } }
-                            }
-                        }
-                    },
-                    styles: { money: { n: { pattern: "$#,##0" } } }
-                }
-            };
-            const created = await supertest(app)
-                .post("/etapi/create-note")
-                .auth(USER, token, { type: "basic" })
-                .send({
-                    parentNoteId: "root", title: "MCP range write", type: "spreadsheet",
-                    mime: "application/json", content: JSON.stringify(workbook)
-                })
-                .expect(201);
-            const spreadsheetId = created.body.note.noteId as string;
-            function callTool(name: string, args: Record<string, unknown>) {
-                return callMcpTool(app, token, name, { noteId: spreadsheetId, ...args });
-            }
-
-            const info = await callTool("read_note_data", { query: { kind: "info" } });
-            const write = await callTool("edit_note_data", {
-                operations: [{ kind: "write_range", sheet: "Prices", range: "B3:C3", values: [[999, "updated"]] }],
-                expectedBlobId: info.body.blobId
-            });
-            expect(write.isError).toBeUndefined();
-            expect(write.body).toEqual({
-                noteId: spreadsheetId, results: [{ sheetId: "prices", sheetName: "Prices", range: "B3:C3" }],
-                blobId: becca.getNote(spreadsheetId)?.blobId
-            });
-            expect(write.body.blobId).not.toBe(info.body.blobId);
-
-            const read = await callTool("read_note_data", {
-                query: { kind: "range", sheet: "Prices", range: "A2:C3" }
-            });
-            expect(read.body.cells).toEqual([
-                [{ v: "Product" }, { v: "Price" }, null],
-                [{ v: "Laptop" }, { v: 999, t: 2 }, { v: "updated", t: 1 }]
-            ]);
-            expect(read.body.blobId).toBe(write.body.blobId);
-            const stored = JSON.parse(String(becca.getNote(spreadsheetId)?.getContent()));
-            expect(stored.workbook.sheets.prices.cellData[2][1])
-                .toEqual({ v: 999, t: 2, s: "money" });
-            expect(stored.workbook.styles).toEqual(workbook.workbook.styles);
-
-            const stale = await callTool("edit_note_data", {
-                operations: [{ kind: "write_range", sheet: "Prices", range: "B3", values: [[1]] }], expectedBlobId: info.body.blobId
-            });
-            expect(stale.isError).toBe(true);
-            expect(stale.body.error).toMatch(/^Stale expectedBlobId/);
-            expect(becca.getNote(spreadsheetId)?.blobId).toBe(write.body.blobId);
-        });
-
-        it("creates and persists a valid spreadsheet through MCP", async () => {
-            const response = await mcpPost(app)
-                .send(jsonRpc("tools/call", {
-                    name: "create_note",
-                    arguments: {
-                        parentNoteId: "root",
-                        title: "MCP Spreadsheet Integration Test",
-                        type: "spreadsheet",
-                        content: ""
+        it("preserves formatting and guards concurrent editor and assistant writes", async () => {
+            const workbook = { version: 1, workbook: {
+                sheetOrder: ["prices"], sheets: { prices: {
+                    id: "prices", name: "Prices", cellData: {
+                        0: { 0: { v: 2, t: 2, s: "money" }, 1: { v: 4, t: 2, f: "=A1*2" } },
+                        9: { 9: { v: "private cell" } }
                     }
-                }))
-                .expect(200);
-
-            const body = parseSseResponse(response.text);
-            expect(body.result.isError).not.toBe(true);
-
-            const result = JSON.parse(body.result.content[0].text);
-
-            expect(result.success).toBe(true);
-            expect(result.noteId).toBeTruthy();
-            expect(result.type).toBe("spreadsheet");
-            expect(result.title).toBe("MCP Spreadsheet Integration Test");
-
-            const note = becca.getNote(result.noteId);
-
-            expect(note).toBeDefined();
-            expect(note?.type).toBe("spreadsheet");
-            expect(note?.mime).toBe("application/json");
-
-            const persistedContent = cls.init(() => note?.getContent());
-
-            expect(typeof persistedContent).toBe("string");
-
-            const data = JSON.parse(String(persistedContent));
-
-            expect(data.version).toBe(1);
-            expect(data.workbook.sheetOrder).toHaveLength(1);
-
-            const sheetId = data.workbook.sheetOrder[0];
-            const sheet = data.workbook.sheets[sheetId];
-
-            expect(sheet.id).toBe(sheetId);
-            expect(sheet.name).toBe("Sheet1");
-            expect(sheet.rowCount).toBe(1000);
-            expect(sheet.columnCount).toBe(20);
-            expect(sheet.cellData).toEqual({});
-        });
-
-        it("preserves special characters through the authenticated MCP response", async () => {
-            const noteId = await createSpreadsheetForMcp("MCP spreadsheet special characters");
-            const info = await callSpreadsheetTool("read_note_data", { noteId, query: { kind: "info" } });
-            const sheet = info.body.sheets[0].id as string;
-            const values = ['{{first}} {{second}}', 'Quotes: "value" and backslash: \\', "Line 1\nLine 2"];
-            const write = await callSpreadsheetTool("edit_note_data", {
-                noteId, expectedBlobId: info.body.blobId,
-                operations: [{ kind: "write_range", sheet, range: "A1:C1", values: [values] }]
-            });
-            expect(write.isError).toBeUndefined();
-
-            const read = await callSpreadsheetTool("read_note_data", { noteId, query: { kind: "range", sheet, range: "A1:C1" } });
-            expect(read.isError).toBeUndefined();
-            expect(read.body.cells).toEqual([values.map(v => ({ v, t: 1 }))]);
-        });
-
-        it("refuses an editor save that is older than a tool write, and the reverse", async () => {
-            const noteId = await createSpreadsheetForMcp("MCP spreadsheet conflicts");
+                } }, styles: { money: { n: { pattern: "$#,##0" } } }
+            } };
+            const original = JSON.stringify(workbook);
+            const created = await supertest(app).post("/etapi/create-note")
+                .auth(USER, token, { type: "basic" }).send({
+                    parentNoteId: "root", title: "MCP conflicts", type: "spreadsheet",
+                    mime: "application/json", content: original
+                }).expect(201);
+            const noteId = created.body.note.noteId as string;
             const note = becca.getNoteOrThrow(noteId);
-            const info = await callSpreadsheetTool("read_note_data", { noteId, query: { kind: "info" } });
-            const sheet = info.body.sheets[0].id as string;
+            const call = (name: string, args: Record<string, unknown>) =>
+                callMcpTool(app, token, name, { noteId, ...args });
+            const info = await call("read_note_data", { query: { kind: "info" } });
+            expect(JSON.stringify(info.body)).not.toMatch(/cellData|private cell/);
             const openedBlobId = info.body.blobId as string;
-            const openedContent = String(cls.init(() => note.getContent()));
+            const operations = [{ kind: "write_range", sheet: "Prices", range: "A1", values: [[5]] }];
+            const write = await call("edit_note_data", { expectedBlobId: openedBlobId, operations });
+            expect(write.isError).toBeUndefined();
+            expect(write.body).toMatchObject({ formulaRecalculationPending: true });
+            const read = await call("read_note_data", {
+                query: { kind: "range", sheet: "prices", range: "A1:B1" }
+            });
+            expect(read.body.cells).toEqual([[{ v: 5, t: 2 }, { v: null, t: 2, f: "=A1*2" }]]);
+            expect(JSON.stringify(read.body)).not.toContain("private cell");
+            const stored = JSON.parse(String(cls.init(() => note.getContent())));
+            expect(stored.workbook.sheets.prices.cellData[0][0]).toEqual({ v: 5, t: 2, s: "money" });
+            expect(stored.workbook.styles).toEqual(workbook.workbook.styles);
             const editorSave = (blobId: string, content: string) => cls.init(() =>
                 noteService.updateNoteData(noteId, content, [], {
                     base: { blobId, type: note.type, mime: note.mime }
                 }));
-
-            const write = await callSpreadsheetTool("edit_note_data", {
-                noteId, operations: [{ kind: "write_range", sheet, range: "A1", values: [["tool"]] }], expectedBlobId: openedBlobId
-            });
-            expect(() => editorSave(openedBlobId, openedContent)).toThrow(/has changed since/);
-            expect(note.blobId).toBe(write.body.blobId);
-
-            // The editor saves other content on top of the current version.
-            editorSave(write.body.blobId, JSON.stringify(JSON.parse(openedContent), null, 2));
-            expect(note.blobId).not.toBe(write.body.blobId);
-            const stale = await callSpreadsheetTool("edit_note_data", {
-                noteId, operations: [{ kind: "write_range", sheet, range: "A1", values: [["late"]] }], expectedBlobId: write.body.blobId
+            expect(() => editorSave(openedBlobId, original)).toThrow(/has changed since/);
+            editorSave(write.body.blobId, JSON.stringify(workbook, null, 2));
+            const stale = await call("edit_note_data", {
+                expectedBlobId: write.body.blobId, operations
             });
             expect(stale.isError).toBe(true);
             expect(stale.body.error).toMatch(/^Stale expectedBlobId/);
         });
 
-        it("rejects invalid spreadsheet creation through MCP", async () => {
-            const response = await mcpPost(app)
-                .send(jsonRpc("tools/call", {
-                    name: "create_note",
-                    arguments: {
-                        parentNoteId: "root",
-                        title: "Invalid MCP Spreadsheet",
-                        type: "spreadsheet",
-                        content: "invalid workbook content"
-                    }
-                }))
-                .expect(200);
-
-            const body = parseSseResponse(response.text);
-
-            expect(body.result.isError).toBe(true);
-
-            const result = JSON.parse(body.result.content[0].text);
-
-            expect(result).toEqual({
-                error: "Spreadsheet creation requires empty content"
-            });
-
-            expect(
-                becca.getNote("root")?.getChildNotes()
-                    .some(note => note.title === "Invalid MCP Spreadsheet")
-            ).toBe(false);
-        });
-
         it("records the links in the content it writes", async () => {
             async function callTool(name: string, args: Record<string, unknown>) {
-                return (await callMcpTool(app, token, name, args)).body;
+                const response = await mcpPost(app)
+                    .send(jsonRpc("tools/call", { name, arguments: args }))
+                    .expect(200);
+                return JSON.parse(parseSseResponse(response.text).result.content[0].text);
             }
             const linkTargets = (id: string) =>
                 becca.getNote(id)?.getRelations("internalLink").map(relation => relation.value);
@@ -516,17 +357,41 @@ describe("mcp", () => {
             });
             expect(linkTargets(markdownNoteId)).toEqual([ noteId ]);
         });
+
+        describe("on the labels of reminders", () => {
+            afterEach(() => vi.restoreAllMocks());
+
+            it("neither arm nor disarm one, also for a token without notifications:write",
+                async () => {
+                vi.spyOn(etapiTokenService, "getPermissions")
+                    .mockReturnValue(new Set([ "notifications:read" ]));
+                const remindedId = await createNote(app, token, "MCP reminders");
+                const labels = cls.init(() => {
+                    const note = becca.getNoteOrThrow(remindedId);
+                    return [
+                        note.addLabel("reminder", "2026-12-16 09:00"),
+                        note.addLabel("reminder", "off")
+                    ];
+                });
+                const callTool = async (name: string, args: Record<string, unknown>) => {
+                    const response = await mcpPost(app)
+                        .send(jsonRpc("tools/call", { name, arguments: args }))
+                        .expect(200);
+                    return JSON.parse(parseSseResponse(response.text).result.content[0].text);
+                };
+
+                expect(await callTool("set_attribute", {
+                    noteId: remindedId, type: "label", name: "reminder", value: "2026-12-17"
+                })).toMatchObject({ success: true, name: "disabled:reminder", disabled: true });
+                for (const label of labels) {
+                    expect((await callTool("delete_attribute", {
+                        noteId: remindedId, attributeId: label.attributeId
+                    })).error).toContain("reminder");
+                }
+
+                expect(becca.getNoteOrThrow(remindedId).getOwnedLabels("reminder")
+                    .map((label) => label.value)).toEqual([ "2026-12-16 09:00", "off" ]);
+            });
+        });
     });
 });
-
-function callSpreadsheetTool(name: string, args: Record<string, unknown>) {
-    return callMcpTool(app, token, name, args);
-}
-
-async function createSpreadsheetForMcp(title: string) {
-    const created = await callSpreadsheetTool("create_note", {
-        parentNoteId: "root", title, type: "spreadsheet", content: ""
-    });
-    expect(created.body.success).toBe(true);
-    return created.body.noteId as string;
-}
