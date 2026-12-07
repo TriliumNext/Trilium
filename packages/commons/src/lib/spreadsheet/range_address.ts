@@ -274,11 +274,7 @@ function getMergeError(sheet: IWorksheetData, range: IRange, values: unknown[][]
     return null;
 }
 
-/**
- * Univer drops the formula of every cell that shares one through `si` when the cell holding it is
- * gone (`buildSheetFormulaData` in `@univerjs/engine-formula`). Rebinding the group to another cell
- * means rewriting the formula's references, which needs Univer's formula lexer.
- */
+/** Preserve shared formula holders unless the write also replaces every dependent cell. */
 function getSharedFormulaError(sheet: IWorksheetData, range: IRange): string | null {
     const cellData = sheet.cellData ?? {};
     const holders = new Map<string, string>();

@@ -173,10 +173,7 @@ describe("readRange", () => {
     });
 });
 
-/**
- * A priced list with styles, a merged title, row and column metadata, a rich-text link, a plain
- * formula in B6 and a shared formula: C3 holds it and C4:C5 reuse it through `si`.
- */
+/** Formatted fixture with a formula in B6 and shared formula C3:C5. */
 function editableSheet(): IWorksheetData {
     return {
         id: "sheet-1",

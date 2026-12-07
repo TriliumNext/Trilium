@@ -14,9 +14,7 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
     const changeListener = useRef<IDisposable>(null);
     const initialCalculationListener = useRef<IDisposable>(null);
     const needsInitialCalculation = useRef(false);
-    // Set when a value edit has been made whose formula recalculation hasn't been
-    // applied yet. getData() waits for that pending recalc before serializing, so a
-    // save can't persist pre-recalc (stale) formula results.
+    // getData() waits for pending formula results before saving.
     const recalcPending = useRef(false);
     // Maps an inserted image's base64 source to the attachment URL it was uploaded to, so each image
     // is uploaded once and reused across the repeated saves of one editing session. Reset on load.
@@ -39,25 +37,23 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
             uploadedImageUrls.current = new Map();
         },
         loaded(workbook) {
-            if (changeListener.current) {
-                changeListener.current.dispose();
+            changeListener.current?.dispose();
+            changeListener.current = null;
+            if (!readOnly) {
+                changeListener.current = workbook.onCommandExecuted(command => {
+                    if (command.type !== CommandType.MUTATION) return;
+
+                    // Wait for recalculation after value edits; result writes have no trigger.
+                    const params = (command as { params?: { trigger?: string } }).params;
+                    if (command.id === "sheet.mutation.set-range-values" && params?.trigger) {
+                        recalcPending.current = true;
+                    }
+
+                    spacedUpdate.scheduleUpdate();
+                });
             }
-            changeListener.current = workbook.onCommandExecuted(command => {
-                if (command.type !== CommandType.MUTATION) return;
 
-                // A value write triggered by a command (a user edit, paste, fill, …) will be
-                // followed by a formula recalc. Mark it so the next save waits for that recalc
-                // to be applied before serializing. Recalc *result* writes carry no trigger,
-                // so they don't re-arm this (the completion handler below clears it).
-                const params = (command as { params?: { trigger?: string } }).params;
-                if (command.id === "sheet.mutation.set-range-values" && params?.trigger) {
-                    recalcPending.current = true;
-                }
-
-                spacedUpdate.scheduleUpdate();
-            });
-
-            if (!needsInitialCalculation.current || readOnly) return;
+            if (!needsInitialCalculation.current) return;
             const univerAPI = apiRef.current;
             if (!univerAPI) return;
 
@@ -66,7 +62,7 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
                 if (!needsInitialCalculation.current) return;
                 needsInitialCalculation.current = false;
                 try {
-                    recalcPending.current = true;
+                    recalcPending.current = !readOnly;
                     void Promise.resolve(univerAPI.getFormula().executeCalculation()).catch(error => {
                         if (univerAPI.getActiveWorkbook()?.getId() === workbook.getId()) {
                             recalcPending.current = false;
@@ -97,19 +93,13 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
         note,
         noteContext,
         async getData() {
+            if (readOnly) return undefined;
             const univerAPI = apiRef.current;
             if (!univerAPI) return undefined;
             const workbook = univerAPI.getActiveWorkbook();
             if (!workbook) return undefined;
 
-            // If a value edit's recalc hasn't been applied yet, wait for it before
-            // serializing — otherwise the save can persist stale (even garbage) formula
-            // results, since a save can be triggered by the edit mutation itself, ahead
-            // of Univer's debounced recalc. We wait for the *natural incremental* recalc
-            // (only the affected cells), not a forced full recalc, so this stays cheap on
-            // large sheets. onCalculationResultApplied resolves when results are written
-            // to the cells, falls through quickly if nothing computes, and has its own
-            // timeout, so it can't stall the save.
+            // Wait for incremental calculation results before serializing the workbook.
             if (recalcPending.current) {
                 try {
                     await univerAPI.getFormula?.()?.onCalculationResultApplied?.();
@@ -173,9 +163,7 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
         };
     }, []);
 
-    // Clear the pending flag as soon as a recalc's results are applied, so a debounced
-    // save that fires well after the recalc already settled serializes immediately
-    // instead of waiting on onCalculationResultApplied's idle timeout.
+    // Clear the pending flag when formula results are applied.
     useEffect(() => {
         const univerAPI = apiRef.current;
         if (!univerAPI) return;

@@ -480,10 +480,7 @@ describe("edit_note_data", () => {
     });
 });
 
-/**
- * A spreadsheet note holding `rangeContent` in memory: `setContent` stores the new content and
- * moves `blobId` from "blob-0" to "blob-1" and on, as a real save does. `saveRevision` is a stub.
- */
+/** In-memory note whose blobId increments on each save. */
 function buildWritableSheet(definition: Parameters<typeof buildNote>[0]) {
     const note = buildNote({ type: "spreadsheet", content: rangeContent, ...definition });
     let content = note.getContent();
