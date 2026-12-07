@@ -93,6 +93,117 @@ describe("tokenizeSearchQuery", () => {
     });
 });
 
+describe("reminder ranges", () => {
+    const range = [
+        "operator:=", "literal:TODAY", "operator:→", "literal:TODAY", "operator:+", "literal:6"
+    ];
+
+    it("reads a date, a time, a month and both arrows as one token each", () => {
+        expect(tokenize("note.reminder = 2026-12-01 12:00 -> TODAY+6")).toEqual([
+            "property:note", "property:.reminder", "operator:=", "literal:2026-12-01",
+            "literal:12:00", "operator:->", "literal:TODAY", "operator:+", "literal:6"
+        ]);
+        const path = [ "property:note", "property:.reminder", "operator:=" ];
+        expect(tokenize("note.reminder = 2026-12-01->2026-12-09")).toEqual(
+            [ ...path, "literal:2026-12-01", "operator:->", "literal:2026-12-09" ]);
+        expect(tokenize("note.reminder = 2026-12-01T12:00->18:00")).toEqual(
+            [ ...path, "literal:2026-12-01T12:00", "operator:->", "literal:18:00" ]);
+        expect(tokenize("note.reminder = 2026-12-01→2026-12-09")).toEqual(
+            [ ...path, "literal:2026-12-01", "operator:→", "literal:2026-12-09" ]);
+        expect(tokenize("note.reminder = 2026-12 -> 2027-01-05t9:05")).toEqual(
+            [ ...path, "literal:2026-12", "operator:->", "literal:2027-01-05t9:05" ]);
+        expect(tokenize("note.reminder = 9:05→18:00")).toEqual(
+            [ ...path, "literal:9:05", "operator:→", "literal:18:00" ]);
+        expect(tokenize("note.reminder = \"2026-12-01 -> 2026-12-09\"")).toEqual(
+            [ ...path, "string:\"2026-12-01 -> 2026-12-09\"" ]);
+    });
+
+    it("splits a compact range at →, along every path that reaches the property", () => {
+        const spaced = tokenize("note.reminder = TODAY → TODAY+6");
+        expect(spaced).toEqual([ "property:note", "property:.reminder", ...range ]);
+        expect(tokenize("note.reminder = TODAY→TODAY+6")).toEqual(spaced);
+
+        const paths: [ string, string[] ][] = [
+            [ "note.relations.labels.reminder", [ "property:note", "property:.relations",
+                "property:.labels", "property:.reminder" ] ],
+            [ "note.relations.relations.reminder", [ "property:note", "property:.relations",
+                "property:.relations", "property:.reminder" ] ],
+            [ "note.parents.reminder", [ "property:note", "property:.parents",
+                "property:.reminder" ] ],
+            [ "~event.reminder", [ "relation:~event", "property:.reminder" ] ],
+            [ "~!event.reminder", [ "relation:~!event", "property:.reminder" ] ]
+        ];
+        for (const [ path, tokens ] of paths) {
+            expect(tokenize(`${path} = TODAY→TODAY+6`), path).toEqual([ ...tokens, ...range ]);
+        }
+    });
+
+    it("reads an arrow written in place of the operator after the path", () => {
+        expect(tokenize("note.reminder→TODAY")).toEqual(
+            [ "property:note", "property:.reminder", "operator:→", "literal:TODAY" ]);
+        expect(tokenize("note.relations.labels.reminder→TODAY")).toEqual([
+            "property:note", "property:.relations", "property:.labels", "property:.reminder",
+            "operator:→", "literal:TODAY"
+        ]);
+    });
+
+    it("keeps → in a name and in a word outside a reminder comparison", () => {
+        expect(tokenize("#a→b")).toEqual([ "label:#a→b" ]);
+        expect(tokenize("note.labels.reminder→x = 1")).toEqual([
+            "property:note", "property:.labels", "property:.reminder→x", "operator:=", "literal:1"
+        ]);
+        expect(tokenize("note.relations.reminder→x.title = 1")).toEqual([
+            "property:note", "property:.relations", "property:.reminder→x", "property:.title",
+            "operator:=", "literal:1"
+        ]);
+        expect(tokenize("note.labels.reminder = TODAY→x")).toEqual(
+            [ "property:note", "property:.labels", "property:.reminder", "operator:=" ]);
+        expect(tokenize("today→today")).toEqual([]);
+        expect(tokenize("#x and today→today")).toEqual([ "label:#x", "keyword:and" ]);
+        // A keyword ends the comparison, a bracket and an attribute too.
+        expect(tokenize("note.reminder = TODAY and today→today")).toEqual([
+            "property:note", "property:.reminder", "operator:=", "literal:TODAY", "keyword:and"
+        ]);
+        expect(tokenize("(note.reminder = TODAY) today→today")).toEqual([
+            "bracket:(", "property:note", "property:.reminder", "operator:=", "literal:TODAY",
+            "bracket:)"
+        ]);
+        expect(tokenize("note.reminder = TODAY #a→b today→today")).toEqual([
+            "property:note", "property:.reminder", "operator:=", "literal:TODAY", "label:#a→b"
+        ]);
+    });
+
+    it("colours numbers and offsets as before", () => {
+        expect(tokenize("#year >= 1950")).toEqual([ "label:#year", "operator:>=", "literal:1950" ]);
+        expect(tokenize("2026-12-01x")).toEqual(
+            [ "literal:2026", "operator:-", "literal:12", "operator:-", "literal:01" ]);
+        expect(tokenize("2026-12-01-5")).toEqual([
+            "literal:2026", "operator:-", "literal:12", "operator:-", "literal:01", "operator:-",
+            "literal:5"
+        ]);
+        expect(tokenize("12:00:00")).toEqual([ "literal:12" ]);
+        expect(tokenize("#x = 2026-12-05")).toEqual(
+            [ "label:#x", "operator:=", "literal:2026-12-05" ]);
+    });
+});
+
+describe("strings", () => {
+    it("open only where the lexer opens a quote", () => {
+        expect(tokenize("d'Artagnan #book")).toEqual([ "label:#book" ]);
+        expect(tokenize("O'Connor note.reminder = TODAY→TODAY+6")).toEqual([
+            "property:note", "property:.reminder", "operator:=", "literal:TODAY", "operator:→",
+            "literal:TODAY", "operator:+", "literal:6"
+        ]);
+        expect(tokenize("#x = 'it' #y")).toEqual(
+            [ "label:#x", "operator:=", "string:'it'", "label:#y" ]);
+        expect(tokenize("note.title = \"a \\\" b\" #y")).toEqual([
+            "property:note", "property:.title", "operator:=", "string:\"a \\\" b\"", "label:#y"
+        ]);
+        expect(tokenize("\"full text\" #x")).toEqual([ "string:\"full text\"", "label:#x" ]);
+        expect(tokenize("#x = a\"b\" #y")).toEqual([ "label:#x", "operator:=", "label:#y" ]);
+    });
+});
+
 describe("negation in the token stream", () => {
     it("keeps a negated attribute one token, which the linter reads as the operand", () => {
         expect(tokenize("#!fiction ~!author = x")).toEqual([

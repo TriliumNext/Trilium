@@ -2422,3 +2422,93 @@ describe("edge cases of the archive's shape", () => {
         expect(onObsidianVault).toHaveBeenCalled();
     });
 });
+
+describe("the labels of reminders in an archive", () => {
+    const ENTRY_LABELS = [
+        { type: "label", name: "startDate", value: "2026-12-16", position: 10 },
+        { type: "label", name: "reminder", value: "2026-12-16 09:00", position: 20 },
+        { type: "label", name: "reminder:description", value: "Pay the bills", position: 30 },
+        { type: "label", name: "notificationGroup", value: "Bills", position: 40 },
+        { type: "label", name: "child:reminder:snooze", value: "5m", position: 50 },
+        { type: "label", name: "reminder:state", value: "k3Jd82LmQp0x 2026-12-16 dismissed "
+            + "2026-12-16T07:00:00.000Z 2026-12-16T07:20:04.512Z", position: 60 },
+        { type: "label", name: "reminder:activated", value: "all 2026-12-04T10:00:00.000Z",
+            position: 70 },
+        { type: "label", name: "reminder:mark", value: "x", position: 80 }
+    ];
+
+    function createArchive(attributes: Record<string, unknown>[]) {
+        return createZipBuffer({
+            "!!!meta.json": JSON.stringify({
+                formatVersion: 2, appVersion: "0.0.0", files: [ {
+                    noteId: "reminderEntry", title: "Entry", type: "text", mime: "text/html",
+                    format: "html", dataFileName: "Entry.html", attachments: [], attributes
+                } ]
+            }),
+            "Entry.html": "<p>entry</p>"
+        });
+    }
+
+    it.each([
+        [ "that can set reminders", {}, [
+            "child:reminder:snooze", "notificationGroup", "reminder", "reminder:description",
+            "startDate"
+        ] ],
+        [ "that cannot set reminders", { canSetReminders: false }, [
+            "disabled:child:reminder:snooze", "disabled:notificationGroup", "disabled:reminder",
+            "disabled:reminder:description", "startDate"
+        ] ],
+        [ "with Safe import", { safeImport: true }, [
+            "disabled:child:reminder:snooze", "disabled:notificationGroup", "disabled:reminder",
+            "disabled:reminder:description", "startDate"
+        ] ]
+    ])("are dropped for the service, and armed only by an importer %s", async (_, rules, names) => {
+        const { importedNote } = await testImportBuffer(await createArchive(ENTRY_LABELS),
+            `import-reminders-${Object.keys(rules).join("-") || "flag"}`,
+            { textImportedAsText: true, ...rules });
+
+        expect(importedNote.getOwnedAttributes().map((attribute) => attribute.name).sort())
+            .toEqual(names);
+    });
+
+    it("get IDs of their own, whatever attribute ID the metadata names", async () => {
+        const victim = getContext().init(() => noteService.createNewNote({
+            parentNoteId: "root", title: "Victim", content: "", type: "text"
+        }).note);
+        const label = getContext().init(() => victim.addLabel("victimLabel", "kept"));
+
+        const { importedNote } = await testImportBuffer(await createArchive([ {
+            attributeId: label.attributeId, type: "label", name: "imported", value: "x"
+        } ]), "import-reminders-attribute-id");
+
+        const imported = importedNote.getOwnedLabels("imported");
+        expect(imported).toHaveLength(1);
+        expect(imported[0].attributeId).not.toBe(label.attributeId);
+        expect([ label.noteId, label.name, label.value ]).toEqual([
+            victim.noteId, "victimLabel", "kept"
+        ]);
+    });
+
+    it("give an entry imported with Safe import into a calendar that reminds active dates, "
+        + "and its text disabled", async () => {
+        const calendar = getContext().init(() => {
+            const note = noteService.createNewNote({
+                parentNoteId: "root", title: "Calendar", content: "", type: "book"
+            }).note;
+            note.addLabel("reminder", "", true);
+            return note;
+        });
+        const taskContext = TaskContext.getInstance("import-reminders-calendar", "importNotes",
+            { textImportedAsText: true, safeImport: true });
+
+        const archive = await createArchive(ENTRY_LABELS.slice(0, 4));
+
+        const entry = await getContext().init(() => zip.importZip(taskContext, archive, calendar));
+
+        expect(entry.getOwnedAttributes().map((attribute) => attribute.name).sort()).toEqual([
+            "disabled:notificationGroup", "disabled:reminder", "disabled:reminder:description",
+            "startDate"
+        ]);
+        expect(entry.getLabel("reminder")?.noteId).toBe(calendar.noteId);
+    });
+});

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import BUILTIN_ATTRIBUTES, { type FilterLabelsByType, type LabelNames, type RelationNames } from "./builtin_attributes.js";
+import BUILTIN_ATTRIBUTES, {
+    type FilterLabelsByType, isReminderGrantLabel, isReminderServiceLabel, type LabelNames,
+    REMINDER_GRANT_LABELS, REMINDER_SERVICE_LABELS, type RelationNames
+} from "./builtin_attributes.js";
 import { LABEL_TYPES } from "./promoted_attribute_definition_parser.js";
 
 describe("BUILTIN_ATTRIBUTES", () => {
@@ -49,6 +52,44 @@ describe("BUILTIN_ATTRIBUTES", () => {
             .map((attr) => attr.name);
 
         expect(flaggedRelations).toEqual([]);
+    });
+});
+
+describe("the labels of reminders", () => {
+    it("marks the grant labels dangerous, and declares the labels of the service", () => {
+        const labels = new Map(BUILTIN_ATTRIBUTES
+            .filter((attr) => attr.type === "label")
+            .map((attr) => [ attr.name, attr ]));
+
+        expect(REMINDER_GRANT_LABELS).toHaveLength(7);
+        expect(REMINDER_SERVICE_LABELS).toHaveLength(3);
+        for (const name of REMINDER_GRANT_LABELS) {
+            expect(labels.get(name)?.isDangerous, name).toBe(true);
+        }
+        for (const name of REMINDER_SERVICE_LABELS) {
+            expect(labels.has(name), name).toBe(true);
+            expect(labels.get(name)?.isDangerous, name).toBeUndefined();
+        }
+        expect([ ...REMINDER_GRANT_LABELS, ...REMINDER_SERVICE_LABELS ]
+            .filter((name) => labels.get(name)?.hasUserValue))
+            .toEqual([ "reminder", "reminder:description", "notificationGroup" ]);
+    });
+
+    it("reads a name as isAttributeDangerous() does: trimmed, in any case, after child:", () => {
+        for (const name of [
+            "reminder", " Reminder:Description ", "child:child:notificationGroup"
+        ]) {
+            expect(isReminderGrantLabel(name), name).toBe(true);
+            expect(isReminderServiceLabel(name), name).toBe(false);
+        }
+        for (const name of [ "reminder:state", "CHILD:Reminder:Activated", " reminder:mark " ]) {
+            expect(isReminderServiceLabel(name), name).toBe(true);
+            expect(isReminderGrantLabel(name), name).toBe(false);
+        }
+        for (const name of [ "disabled:reminder", "disabled:reminder:state", "label:reminder",
+            "reminder:states", "reminders", "" ]) {
+            expect(isReminderGrantLabel(name) || isReminderServiceLabel(name), name).toBe(false);
+        }
     });
 });
 

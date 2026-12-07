@@ -12,6 +12,7 @@ import froca from "./froca.js";
 import linkService from "./link.js";
 import noteCreateService from "./note_create.js";
 import noteTooltipService from "./note_tooltip.js";
+import notificationStore from "./notifications.js";
 import options from "./options.js";
 import protectedSessionService from "./protected_session.js";
 import searchService from "./search.js";
@@ -471,6 +472,67 @@ describe("froca passthroughs", () => {
     });
 });
 
+describe("attributes", () => {
+    const waitForSync = vi.mocked(ws.waitForMaxKnownEntityChangeId);
+
+    it("sets an owned label or relation, and waits until froca holds the change", async () => {
+        const note = buildNote({ title: "Task", "#status": "To do" });
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined as never);
+        waitForSync.mockClear();
+        const api = makeApi();
+
+        await api.setLabel(note.noteId, "status", "Done");
+        await api.setLabel(note.noteId, "remind");
+        await api.setRelation(note.noteId, "template", "tpl1");
+
+        const url = `notes/${note.noteId}/set-attribute`;
+        expect(put).toHaveBeenNthCalledWith(1, url, expect.objectContaining(
+            { type: "label", name: "status", value: "Done", isInheritable: false }), undefined);
+        expect(put).toHaveBeenNthCalledWith(2, url, expect.objectContaining(
+            { type: "label", name: "remind", value: "" }), undefined);
+        expect(put).toHaveBeenNthCalledWith(3, url, expect.objectContaining(
+            { type: "relation", name: "template", value: "tpl1", isInheritable: false }));
+        expect(waitForSync).toHaveBeenCalledTimes(3);
+    });
+
+    it("removes owned attributes of a name, of any value or of the one given", async () => {
+        const note = buildNote({ title: "Task", "#tag": [ "a", "b" ], "~related": [ "n1", "n2" ] });
+        const remove = vi.spyOn(server, "remove").mockResolvedValue(undefined as never);
+        waitForSync.mockClear();
+        const api = makeApi();
+        const [ tagA, tagB ] = note.getOwnedLabels("tag").map((attr) => attr.attributeId);
+        const [ related1 ] = note.getOwnedRelations("related").map((attr) => attr.attributeId);
+        const urlOf = (attributeId: string | undefined) =>
+            [ `notes/${note.noteId}/attributes/${attributeId}` ];
+
+        await api.removeLabel(note.noteId, "tag", "b");
+        expect(remove.mock.calls).toEqual([ urlOf(tagB) ]);
+
+        remove.mockClear();
+        await api.removeLabel(note.noteId, "tag");
+        await api.removeRelation(note.noteId, "related", "n1");
+        expect(remove.mock.calls).toEqual([ urlOf(tagA), urlOf(tagB), urlOf(related1) ]);
+        expect(waitForSync).toHaveBeenCalledTimes(3);
+    });
+
+    it("refuses a prefixed name and a missing note before any request", async () => {
+        const note = buildNote({ title: "Task", "#status": "To do" });
+        const put = vi.spyOn(server, "put");
+        const remove = vi.spyOn(server, "remove");
+        const api = makeApi();
+        const prefixed = "without '#' or '~'";
+        const missing = "Note 'missing' not found.";
+
+        await expect(api.setLabel(note.noteId, "#status", "Done")).rejects.toThrow(prefixed);
+        await expect(api.removeRelation(note.noteId, "~template")).rejects.toThrow(prefixed);
+        vi.spyOn(froca, "getNote").mockResolvedValue(null);
+        await expect(api.setLabel("missing", "status")).rejects.toThrow(missing);
+        await expect(api.removeLabel("missing", "status")).rejects.toThrow(missing);
+        expect(put).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+    });
+});
+
 describe("commands and events", () => {
     it("triggerCommand / triggerEvent / addTextToActiveContextEditor / refreshIncludedNote dispatch via appContext", () => {
         const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined as never);
@@ -636,5 +698,139 @@ describe("log", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("notifications", () => {
+    afterEach(() => {
+        notificationStore.actionHandlers.value = new Map();
+    });
+
+    it("passes the API on to the store, naming the start note as the producer", async () => {
+        const startNote = buildNote({ title: "Start" });
+        const api = makeApi({ startNote });
+        const created = { id: "spec" } as never;
+        const handle = { id: "handle" } as never;
+        const create = vi.spyOn(notificationStore, "create").mockResolvedValue(created);
+        const update = vi.spyOn(notificationStore, "update").mockResolvedValue(null);
+        const dismiss = vi.spyOn(notificationStore, "dismiss").mockResolvedValue();
+        const getById = vi.spyOn(notificationStore, "getById").mockResolvedValue(null);
+        const getByTag = vi.spyOn(notificationStore, "getByTag").mockResolvedValue([]);
+        const createTransient = vi.spyOn(notificationStore, "createTransientNotification")
+            .mockReturnValue(handle);
+
+        expect(await api.notifications.create({ title: "T" })).toBe(created);
+        expect(create).toHaveBeenCalledWith({ title: "T" }, startNote.noteId);
+        expect(await api.notifications.update("spec", { title: "U" })).toBeNull();
+        expect(update).toHaveBeenCalledWith("spec", { title: "U" });
+        await api.notifications.dismiss({ id: "spec", raisedAt: "2026-11-27 10:00:00.000Z" });
+        expect(dismiss).toHaveBeenCalledWith({ id: "spec", raisedAt: "2026-11-27 10:00:00.000Z" });
+        await api.notifications.getById("spec");
+        await api.notifications.getByTag("tag");
+        expect(getById).toHaveBeenCalledWith("spec");
+        expect(getByTag).toHaveBeenCalledWith("tag");
+        expect(api.notifications.createTransientNotification({ title: "Run" })).toBe(handle);
+        expect(createTransient)
+            .toHaveBeenLastCalledWith({ title: "Run" }, undefined, startNote.noteId);
+        api.notifications.createTransientNotification({ title: "Run" }, { scope: "window" });
+        expect(createTransient)
+            .toHaveBeenLastCalledWith({ title: "Run" }, { scope: "window" }, startNote.noteId);
+    });
+
+    it("names the render note that runs the script instead of the script's note", async () => {
+        const startNote = buildNote({ title: "Dashboard script" });
+        const renderNote = buildNote({
+            "title": "Dashboard", "type": "render", "~renderNote": startNote.noteId
+        });
+        const otherRenderNote = buildNote({
+            "title": "Other", "type": "render", "~renderNote": "spec0elsewhere"
+        });
+        const create = vi.spyOn(notificationStore, "create").mockResolvedValue(null);
+        const createTransient = vi.spyOn(notificationStore, "createTransientNotification")
+            .mockReturnValue({ id: "handle" } as never);
+
+        const rendered = makeApi({ startNote, originEntity: renderNote });
+        await rendered.notifications.create({ title: "Rendered" });
+        rendered.notifications.createTransientNotification({ title: "Run" });
+        await makeApi({ startNote, originEntity: otherRenderNote })
+            .notifications.create({ title: "Elsewhere" });
+
+        expect(create.mock.calls).toEqual([
+            [ { title: "Rendered" }, renderNote.noteId ],
+            [ { title: "Elsewhere" }, startNote.noteId ]
+        ]);
+        expect(createTransient)
+            .toHaveBeenCalledWith({ title: "Run" }, undefined, renderNote.noteId);
+    });
+
+    it("registers handlers, but none under a built-in name or one no notification can give", () => {
+        const api = makeApi();
+        const handler = vi.fn();
+        api.notifications.registerActionHandler("myscript:demo", handler);
+        expect(api.notifications.getActionHandler("myscript:demo")).toBe(handler);
+
+        expect(() => api.notifications.registerActionHandler("trilium:update", handler))
+            .toThrow("reserved-name");
+        expect(() => api.notifications.registerActionHandler("has spaces", handler))
+            .toThrow("invalid-input");
+        expect(() => api.notifications.registerActionHandler("myscript:x", "no" as never))
+            .toThrow("invalid-input");
+        expect(api.notifications.getActionHandler("trilium:update")).toBeUndefined();
+    });
+});
+
+describe("reminders", () => {
+    const waitForSync = vi.mocked(ws.waitForMaxKnownEntityChangeId);
+    const reminder = {
+        noteId: "n1", definition: "reminder:n1@2027-03-16 | Call", startDate: "2027-03-16",
+        description: "Call"
+    };
+
+    it("sends each method to its route, and waits for the writes to reach froca", async () => {
+        const post = vi.spyOn(server, "postWithSilentErrors").mockImplementation(async (url) =>
+            (url === "reminders/remove" ? { isRemoved: true } : reminder) as never);
+        const get = vi.spyOn(server, "getWithSilentErrors")
+            .mockResolvedValue([ reminder ] as never);
+        const api = makeApi();
+
+        waitForSync.mockClear();
+        await expect(api.createReminder("n1", { startDate: "2027-03-16", description: "Call" }))
+            .resolves.toEqual(reminder);
+        expect(post).toHaveBeenLastCalledWith("reminders/create",
+            { noteId: "n1", reminder: { startDate: "2027-03-16", description: "Call" } });
+        expect(waitForSync).toHaveBeenCalledTimes(1);
+
+        await api.searchForReminders("TODAY -> TODAY+6", { includeDismissed: true });
+        expect(post).toHaveBeenLastCalledWith("reminders/search",
+            { range: "TODAY -> TODAY+6", params: { includeDismissed: true } });
+        await expect(api.getReminders("n/1")).resolves.toEqual([ reminder ]);
+        expect(get).toHaveBeenCalledWith("reminders/note/n%2F1");
+        expect(waitForSync).toHaveBeenCalledTimes(1);
+
+        await expect(api.removeReminder(reminder)).resolves.toBe(true);
+        await expect(api.removeReminder(reminder.definition)).resolves.toBe(true);
+        expect(post.mock.calls.slice(-2).map(([ url, body ]) => [ url, body ])).toEqual([
+            [ "reminders/remove", { definition: reminder.definition } ],
+            [ "reminders/remove", { definition: reminder.definition } ]
+        ]);
+        expect(waitForSync).toHaveBeenCalledTimes(3);
+    });
+
+    it("rejects with an error whose message is the code of the refusal", async () => {
+        const api = makeApi();
+        const post = vi.spyOn(server, "postWithSilentErrors");
+        post.mockRejectedValueOnce(JSON.stringify({ code: "invalid-date" }));
+        await expect(api.createReminder("n1", { startDate: "2027-3-16" }))
+            .rejects.toThrow(new Error("invalid-date"));
+        post.mockRejectedValueOnce(JSON.stringify({ code: "shared-labels" }));
+        await expect(api.removeReminder(null as never)).rejects.toThrow(new Error("shared-labels"));
+        // A failure without a known code, such as a status 500, is `internal`.
+        for (const failure of [ JSON.stringify({ message: "internal" }), "not json",
+            { code: "other" }, null ]) {
+            post.mockRejectedValueOnce(failure);
+            await expect(api.searchForReminders("TODAY")).rejects.toThrow(new Error("internal"));
+        }
+        vi.spyOn(server, "getWithSilentErrors").mockRejectedValueOnce({ code: "not-initialized" });
+        await expect(api.getReminders("n1")).rejects.toThrow(new Error("not-initialized"));
     });
 });

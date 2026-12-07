@@ -4700,6 +4700,152 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "Q2MCMjHbxohz",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "gh7bpGYxajRS",
+                                "Q2MCMjHbxohz"
+                            ],
+                            "title": "Notifications",
+                            "notePosition": 110,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "notifications",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-bell",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Notifications.md",
+                            "attachments": [],
+                            "dirFileName": "Notifications",
+                            "children": [
+                                {
+                                    "isClone": false,
+                                    "noteId": "hEKnvzPYgJsx",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "gh7bpGYxajRS",
+                                        "Q2MCMjHbxohz",
+                                        "hEKnvzPYgJsx"
+                                    ],
+                                    "title": "Notification channels",
+                                    "notePosition": 10,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "channels",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-broadcast",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notification channels.md",
+                                    "attachments": [],
+                                    "dirFileName": "Notification channels",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "gzVTUaahZ8bL",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "gh7bpGYxajRS",
+                                                "Q2MCMjHbxohz",
+                                                "hEKnvzPYgJsx",
+                                                "gzVTUaahZ8bL"
+                                            ],
+                                            "title": "Email channels",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "email",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-envelope",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Email channels.md",
+                                            "attachments": []
+                                        }
+                                    ]
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "xhLVfLVOrFRw",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "gh7bpGYxajRS",
+                                        "Q2MCMjHbxohz",
+                                        "xhLVfLVOrFRw"
+                                    ],
+                                    "title": "Reminders",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reminders",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-alarm",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reminders.md",
+                                    "attachments": []
+                                }
+                            ]
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "YzMcWlCVeW09",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -4707,7 +4853,7 @@
                                 "YzMcWlCVeW09"
                             ],
                             "title": "Active content",
-                            "notePosition": 110,
+                            "notePosition": 120,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -9944,6 +10090,41 @@
                                     "format": "markdown",
                                     "dataFileName": "API Reference.md",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "E4FREE4MQt7x",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "tC7s2alapj8V",
+                                        "pgxEVkzLl1OP",
+                                        "E4FREE4MQt7x"
+                                    ],
+                                    "title": "Notifications through ETAPI",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "notifications",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-bell",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notifications through ETAPI.md",
+                                    "attachments": []
                                 }
                             ]
                         },
@@ -10259,6 +10440,40 @@
                                     "attachments": []
                                 }
                             ]
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "d5QBXHlmyrSF",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "d5QBXHlmyrSF"
+                            ],
+                            "title": "Keyring",
+                            "notePosition": 210,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "keyring",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-key",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Keyring.md",
+                            "attachments": []
                         },
                         {
                             "isClone": false,
@@ -12247,6 +12462,74 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "cpyUatFJZklS",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "cpyUatFJZklS"
+                            ],
+                            "title": "Notifications in scripts",
+                            "notePosition": 130,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "notifications",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-bell",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Notifications in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "e2SOG45X5ca2",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "e2SOG45X5ca2"
+                            ],
+                            "title": "Secrets in scripts",
+                            "notePosition": 140,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "secrets",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-lock-alt",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Secrets in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "cNpC0ITcfX0N",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -12254,7 +12537,7 @@
                                 "cNpC0ITcfX0N"
                             ],
                             "title": "Breaking changes",
-                            "notePosition": 130,
+                            "notePosition": 150,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "book",
@@ -12485,7 +12768,7 @@
                                 "fiHicjpHjIRJ"
                             ],
                             "title": "Security",
-                            "notePosition": 140,
+                            "notePosition": 160,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

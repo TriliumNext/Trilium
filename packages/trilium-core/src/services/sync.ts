@@ -7,9 +7,11 @@ import consistency_checks from "./consistency_checks.js";
 import contentHashService, { type FailedCheck } from "./content_hash.js";
 import dateUtils from "./utils/date.js";
 import entityChangesService from "./entity_changes.js";
+import eventService from "./events.js";
 import { getLog } from "./log.js";
 import optionService from "./options.js";
 import { whenDatabaseFree } from "./platform.js";
+import reminderHooks, { type ReminderHolds } from "./reminders/hooks.js";
 import setupService from "./setup.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
@@ -19,6 +21,7 @@ import syncUpdateService from "./sync_update.js";
 import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
 import getInstanceId from "./instance_id.js";
+import { getNotificationForwarder } from "./notifications/index.js";
 import request, { CookieJar, ExecOpts, type RequestStatusError } from "./request.js";
 import entity_constructor from "../../src/becca/entity_constructor.js";
 import becca_loader from "../becca/becca_loader.js";
@@ -112,6 +115,8 @@ interface ChangesResponse {
     entityChanges: EntityChangeRecord[];
     lastEntityChangeId: number;
     outstandingPullCount: number;
+    /** The notes that the sync server holds back for its other clients (plan 3.8). */
+    reminderHolds?: ReminderHolds;
 }
 
 interface SyncContext {
@@ -140,6 +145,7 @@ async function sync() {
             // per-run: a fresh sync run gets to try the whole repair sequence again.
             const sectorAttempts = new Map<string, number>();
             const unresolvableChecks: FailedCheck[] = [];
+            let syncContext: SyncContext;
 
             do {
                 if (++rounds > MAX_SYNC_ROUNDS) {
@@ -150,7 +156,7 @@ async function sync() {
                     );
                 }
 
-                const syncContext = await login();
+                syncContext = await login();
                 lastSyncContext = syncContext;
 
                 await pushChanges(syncContext);
@@ -196,6 +202,10 @@ async function sync() {
 
                 getLog().info("Sync complete — consistency checks will run on next scheduled check.");
             }
+
+            // The notes that this run changed stop waiting, here and on the server for its pushes.
+            eventService.emit(eventService.SYNC_CONVERGED);
+            await sendCompletion(syncContext);
 
             return {
                 success: true
@@ -324,10 +334,12 @@ async function doLogin(): Promise<SyncContext> {
     const hash = getCrypto().hmac(documentSecret, timestamp);
 
     const syncContext: SyncContext = { cookieJar: {} };
+    // The pull cursor lets a sync server see that its data directory was rolled back.
     const resp = await syncRequest<SyncResponse>(syncContext, "POST", "/api/login/sync", {
         timestamp,
         syncVersion: appInfo.syncVersion,
-        hash
+        hash,
+        pullCursor: getLastSyncedPull()
     });
 
     if (!resp) {
@@ -382,6 +394,11 @@ async function pullChangeBatches(syncContext: SyncContext) {
 
         outstandingPullCount = resp.outstandingPullCount;
 
+        // A list that drops a hold is taken before the rows of its answer, which can come later.
+        if (resp.reminderHolds && syncContext.instanceId) {
+            reminderHooks.takeHeldList(syncContext.instanceId, resp.reminderHolds);
+        }
+
         // The server can skip past changes owned by this instance and return none, so the cursor
         // is persisted even for an empty response, and the skipped range isn't requested again.
         const cursor = resp.lastEntityChangeId;
@@ -422,17 +439,21 @@ async function pullChangeBatches(syncContext: SyncContext) {
             nextChunk = ahead.response;
         }
 
+        // The delivery record of the channels takes the changes before they are applied.
         const applyStart = Date.now();
+        const nowMs = Date.now();
 
-        getSql().transactional(() => {
-            if (syncContext.instanceId) {
-                syncUpdateService.updateEntities(resp.entityChanges, syncContext.instanceId);
-            }
+        await getNotificationForwarder().takeSyncBatch(resp.entityChanges, nowMs,
+            () => getSql().transactional(() => {
+                if (syncContext.instanceId) {
+                    syncUpdateService.applyPullBatch(
+                        resp.entityChanges, syncContext.instanceId, nowMs);
+                }
 
-            if (getLastSyncedPull() !== cursor) {
-                setLastSyncedPull(cursor);
-            }
-        });
+                if (getLastSyncedPull() !== cursor) {
+                    setLastSyncedPull(cursor);
+                }
+            }));
 
         if (changeCount === 0) {
             break;
@@ -684,9 +705,13 @@ function isFailureOfThisBlob(e: unknown): e is Error {
 
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number, onSent?: () => void): Promise<ChangesResponse> {
     const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
+    const holdsVersion = syncContext.instanceId
+        ? reminderHooks.getHeldListVersion(syncContext.instanceId)
+        : null;
     const changesUri = `/api/sync/changed?instanceId=${getInstanceId()}&lastEntityChangeId=${cursor}&logMarkerId=${logMarkerId}`
         + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : `&deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`)
-        + "&contentAsText=1";
+        + "&contentAsText=1"
+        + (holdsVersion ? `&reminderHoldsVersion=${encodeURIComponent(holdsVersion)}` : "");
 
     const resp = await syncRequest<ChangesResponse>(syncContext, "GET", changesUri, undefined, onSent);
     if (!resp) {
@@ -793,6 +818,22 @@ async function uploadBlobContents(syncContext: SyncContext, records: EntityChang
 
 async function syncFinished(syncContext: SyncContext) {
     await syncRequest(syncContext, "POST", "/api/sync/finished");
+}
+
+/**
+ * Tells the sync server, after the content check of a converged run, that the pushes of this
+ * instance are complete up to `lastSyncedPush`, which releases the notes that it held for them.
+ */
+async function sendCompletion(syncContext: SyncContext) {
+    try {
+        await syncRequest(syncContext, "POST", "/api/sync/converged", {
+            instanceId: getInstanceId(),
+            lastSyncedPush: getLastSyncedPush()
+        });
+    } catch (e) {
+        // An older sync server has no such route, and its holds end with their hour.
+        getLog().info(`Sync: the sync server did not take the completion of this run: ${e}`);
+    }
 }
 
 /** The blobs among `entityChanges` that are sync stubs: empty content under a `blobId` that is not `EMPTY_BLOB_ID`. */

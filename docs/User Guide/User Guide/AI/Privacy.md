@@ -70,6 +70,7 @@ Unlike a protected note, an excluded note stays hidden while your protected sess
 *   The <a class="reference-link" href="../Note%20Types/Text/In-editor%20AI%20assistant.md">In-editor AI assistant</a> when you run it inside the note.
 *   Text from the note that appears in other notes, such as a link with the note's title.
 *   What a search query can test. Search never returns an excluded note, but a query can still match a visible note through an excluded one: by its title in the note path, through a relation (`~link.title`), a parent or child (`note.parents.content`), or a label the visible note inherits from it. A model that guesses can learn whether an excluded note contains a given word.
+*   The reminder of a visible note, which can take its dates, its advance notice or its text from an excluded note that the visible note inherits from, such as the calendar of an event.
 
 ## What you control
 
