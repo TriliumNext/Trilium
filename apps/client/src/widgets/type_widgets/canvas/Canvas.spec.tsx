@@ -33,7 +33,7 @@ vi.mock("./LibraryBrowser", () => ({
 type LibraryBrowserProps = {
     show: boolean;
     onHidden(): void;
-    addLibrary(library: Blob): Promise<void>;
+    addLibrary(library: Promise<Blob>): Promise<void>;
 };
 
 const { CanvasEditor, getExcalidrawAssetPath } = await import("./Canvas");
@@ -142,13 +142,29 @@ describe("CanvasEditor", () => {
         expect(browser()?.show).toBe(true);
 
         const library = new Blob([ "{}" ]);
-        await browser()?.addLibrary(library);
+        await browser()?.addLibrary(Promise.resolve(library));
         expect(updateLibrary).toHaveBeenCalledExactlyOnceWith({
             libraryItems: library, merge: true, defaultStatus: "published", openLibraryMenu: true
         });
 
         await act(async () => browser()?.onHidden());
         expect(browser()?.show).toBe(false);
+    });
+
+    it("adds a library only to the note it was asked for from", async () => {
+        const updateLibrary = vi.fn(async () => []);
+        apiRef.current = { ...apiRef.current, updateLibrary } as unknown as ExcalidrawImperativeAPI;
+        await mount({ noteId: "canvasA" });
+        const addLibrary = libraryBrowserProps.mock.lastCall?.[0].addLibrary;
+        expect(addLibrary).toBeDefined();
+
+        let download: (library: Blob) => void = () => {};
+        const added = addLibrary?.(new Promise((resolve) => { download = resolve; }));
+        // The same editor shows another canvas note before the download ends.
+        await mount({ noteId: "canvasB" });
+        download(new Blob([ "{}" ]));
+        await added;
+        expect(updateLibrary).not.toHaveBeenCalled();
     });
 
     it("renders its children inside Excalidraw", async () => {

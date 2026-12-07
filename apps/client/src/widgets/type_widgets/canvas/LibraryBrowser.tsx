@@ -17,8 +17,8 @@ export const LIBRARIES_URL = "https://libraries.excalidraw.com";
 interface LibraryBrowserProps {
     show: boolean;
     onHidden(): void;
-    /** Adds the library file `library` to the canvas. */
-    addLibrary(library: Blob): Promise<void>;
+    /** Adds the library file that `library` downloads to the canvas it was asked for from. */
+    addLibrary(library: Promise<Blob>): Promise<void>;
 }
 
 /** A library of the catalog, as `libraries.json` lists it. */
@@ -125,7 +125,7 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
                             library={library}
                             isAdded={added.has(library.source)}
                             onAdd={async () => {
-                                await downloadLibrary(library).then(addLibrary);
+                                await addLibrary(downloadLibrary(library));
                                 setAdded((previous) => new Set(previous).add(library.source));
                             }}
                         />

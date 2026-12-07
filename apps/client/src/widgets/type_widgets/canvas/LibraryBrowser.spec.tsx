@@ -90,7 +90,7 @@ describe("LibraryBrowser", () => {
         document.body.replaceChildren();
     });
 
-    async function open(addLibrary = vi.fn(async (_library: Blob) => {})) {
+    async function open(addLibrary = vi.fn(async (_library: Promise<Blob>) => {})) {
         await act(async () => {
             renderInto(<LibraryBrowser show onHidden={() => {}} addLibrary={addLibrary} />);
         });
@@ -114,7 +114,7 @@ describe("LibraryBrowser", () => {
         await vi.waitFor(() => expect(addLibrary).toHaveBeenCalledOnce());
         expect(fetchMock)
             .toHaveBeenCalledWith(`${LIBRARIES_URL}/libraries/ada/shapes.excalidrawlib`);
-        expect(await addLibrary.mock.calls[0][0].text()).toContain("ada/shapes.excalidrawlib");
+        expect(await (await addLibrary.mock.calls[0][0]).text()).toContain("ada/shapes.excalidrawlib");
         await vi.waitFor(() => {
             expect(rows()[1].querySelector("button")?.textContent)
                 .toContain("canvas.library_browser.added");

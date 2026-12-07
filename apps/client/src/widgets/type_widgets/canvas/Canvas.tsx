@@ -110,9 +110,17 @@ export function CanvasEditor({
         hasToolChooser ? rootEl : null, noteId
     );
     const [ isLibraryBrowserShown, setLibraryBrowserShown ] = useState(false);
-    const addLibrary = useCallback(async (library: Blob) => {
-        await apiRef.current?.updateLibrary({
-            libraryItems: library,
+    // A canvas note loads the next note into the same Excalidraw editor, so a library that is
+    // still downloading is added only if the editor shows the note it was asked for from.
+    const noteIdRef = useRef(noteId);
+    noteIdRef.current = noteId;
+    const addLibrary = useCallback(async (library: Promise<Blob>) => {
+        const api = apiRef.current;
+        const libraryNoteId = noteIdRef.current;
+        const libraryItems = await library;
+        if (!api || apiRef.current !== api || noteIdRef.current !== libraryNoteId) return;
+        await api.updateLibrary({
+            libraryItems,
             merge: true,
             defaultStatus: "published",
             openLibraryMenu: true
