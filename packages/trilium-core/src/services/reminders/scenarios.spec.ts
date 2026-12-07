@@ -395,6 +395,19 @@ describe("cards raised offline", () => {
 });
 
 describe("an answer that sync brings in parts", () => {
+    it("sends nothing when there is nothing to send, or the selection takes none of it", () => {
+        const desktop = instances.create("desktop");
+        startWith([ desktop ]);
+        expect(instances.pushSelected(desktop, () => true)).toBe(0);
+
+        const desktopNoteId = createNote(desktop, "Optician", "2026-12-15 10:00");
+        const serverNoteId = createNote(server, "Barber", "2026-12-16 11:00");
+        expect(instances.pushSelected(desktop, () => false)).toBe(0);
+        expect(instances.pullSelected(desktop, () => false)).toBe(0);
+        expect(instances.run(server, () => becca.getNote(desktopNoteId))).toBeNull();
+        expect(instances.run(desktop, () => becca.getNote(serverNoteId))).toBeNull();
+    });
+
     it("lets the receiver demote its own card with the answer's generation, the label first (5)",
         () => {
             const desktop = instances.create("desktop");
