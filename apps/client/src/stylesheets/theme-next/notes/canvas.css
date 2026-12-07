@@ -459,3 +459,101 @@ body[dir=rtl] .excalidraw .exc-stats {
         }
     }
 }
+
+/* The dialog of a link to another shape, as a small modal of the app */
+
+:root .excalidraw .ElementLinkDialog {
+    border: 1px solid var(--modal-border-color);
+    border-radius: var(--bs-border-radius-lg, 0.5rem);
+    padding: 1rem;
+    background: var(--modal-background-color);
+    box-shadow: 0 .5em 3em .5em var(--modal-shadow-color);
+
+    .ElementLinkDialog__header {
+        margin-bottom: 1rem;
+
+        h2 {
+            font-size: 1.2em;
+            color: var(--modal-title-color);
+        }
+
+        p {
+            font-size: 0.9em;
+            color: var(--muted-text-color);
+        }
+    }
+
+    .ElementLinkDialog__actions {
+        margin-top: 1rem;
+    }
+}
+
+/* Text fields, as a field of the theme (`forms.css`) */
+:root .excalidraw .ExcTextField__input {
+    height: auto;
+    border: 0;
+    border-radius: var(--bs-border-radius);
+    padding: 4px 8px;
+    background: var(--input-background-color);
+
+    &:hover {
+        background: var(--input-hover-background);
+    }
+
+    &:focus-within {
+        outline: 3px solid var(--input-focus-outline-color);
+        background: var(--input-focus-background);
+    }
+
+    input {
+        font-family: var(--main-font-family);
+        color: var(--input-text-color);
+    }
+}
+
+/* The buttons of a dialog, as the command buttons of the theme (`buttons.css`) */
+:root .excalidraw .Dialog__action-button:not(.Dialog__action-button--danger) {
+    justify-content: center;
+    min-width: 120px;
+    height: auto;
+    border: 0;
+    border-radius: 6px;
+    padding: 4px 16px;
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color);
+    background: var(--cmd-button-background-color);
+    font-weight: normal;
+    color: var(--cmd-button-text-color);
+
+    &:hover {
+        background: var(--cmd-button-hover-background-color);
+        color: var(--cmd-button-hover-text-color);
+    }
+}
+
+/* The toolbar of the link of a shape, as a balloon toolbar of the text editor (`text.css`) */
+:root .excalidraw-hyperlinkContainer {
+    min-height: 0;
+    border: 1px solid var(--ck-editor-popup-border-color);
+    border-radius: var(--dropdown-border-radius);
+    padding: 4px;
+    background: var(--menu-background-color);
+    backdrop-filter: var(--dropdown-backdrop-filter);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, var(--dropdown-shadow-opacity));
+
+    .excalidraw-hyperlinkContainer-link {
+        font-weight: normal;
+        color: var(--link-color);
+    }
+
+    button:not(.excalidraw-hyperlinkContainer--remove) {
+        color: var(--menu-text-color);
+    }
+
+    .ToolIcon__icon {
+        border-radius: var(--bs-border-radius);
+    }
+
+    button:hover .ToolIcon__icon {
+        background: var(--hover-item-background-color);
+    }
+}
