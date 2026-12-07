@@ -20,13 +20,19 @@ import { useContextualShortcutHints } from "../../react/hooks/shortcuts";
 import { ShortcutHintOverlayButton } from "../../shortcut_hints/shortcut_hint_button";
 import type { ContentEmbedTool } from "../text/content_embed_tools";
 import {
-    CanvasTools, getToolIconClass, HELP_COMMAND, INSERT, LIBRARY, useExcalidrawTranslation,
+    CanvasTools, getToolIconClass, HELP_COMMAND, INSERT, LIBRARY, LOCK, useExcalidrawTranslation,
     ZOOM_TO_FIT
 } from "./CanvasEmbedTools";
 import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 
 /** The groups of `CanvasTools` in the bar over the top of the drawing. */
 const TOP_GROUPS = new Set([ "lock", "tools" ]);
+/** The width of the drawing under which the bar moves `FOLDED_TOOLS` into the menu of shapes. */
+export const COMPACT_WIDTH = 600;
+/** The tools of the menu of shapes on a narrow drawing, in its order, apart from the lock. */
+const FOLDED_TOOLS = [ "rectangle", "diamond", "ellipse", "arrow", "line", "laser" ];
+/** The tools of the menu of shapes that a divider sets apart from those before them. */
+const DIVIDED_TOOLS = new Set([ "laser", LOCK ]);
 const HISTORY_GROUP = "history";
 /** The backgrounds that Excalidraw offers first (`DEFAULT_CANVAS_BACKGROUND_PICKS`). */
 const CANVAS_BACKGROUNDS = [ "#ffffff", "#f8f9fa", "#f5faff", "#fffce8", "#fdf8f6" ];
@@ -79,6 +85,7 @@ export default function CanvasToolChooser({
     const [ shownTools, setShownTools ] = useState<ContentEmbedTool[]>([]);
     const [ zoomState, setZoomState ] = useState<ZoomState | null>(null);
     const [ background, setBackground ] = useState(TRANSPARENT);
+    const [ isCompact, setIsCompact ] = useState(false);
     useContextualShortcutHints(() => getShortcutHints(shownTools));
 
     useEffect(() => tools.setTranslate(translate), [ tools, translate, langCode ]);
@@ -106,10 +113,19 @@ export default function CanvasToolChooser({
             setBackground(appState.viewBackgroundColor);
         });
         // `CanvasEmbedTools.css` and `CanvasToolChooser.css` hide Excalidraw's toolbar, history
-        // and zoom buttons while the chooser replaces them.
+        // and zoom buttons while the chooser replaces them, and show the properties panel of a
+        // narrow drawing (`data-canvas-compact`) across its bottom.
         root.setAttribute("data-canvas-tools", "");
+        const resizeObserver = new ResizeObserver(() => {
+            const isNarrow = root.clientWidth < COMPACT_WIDTH;
+            root.toggleAttribute("data-canvas-compact", isNarrow);
+            setIsCompact(isNarrow);
+        });
+        resizeObserver.observe(root);
         return () => {
+            resizeObserver.disconnect();
             root.removeAttribute("data-canvas-tools");
+            root.removeAttribute("data-canvas-compact");
             disconnect();
             unsubscribe();
             unsubscribeBackground();
@@ -118,7 +134,9 @@ export default function CanvasToolChooser({
     }, [ tools, apiRef, isDesktopLayout ]);
 
     const isShown = isDesktopLayout && isEditable;
-    const topTools = shownTools.filter(({ group }) => group && TOP_GROUPS.has(group));
+    const allTopTools = shownTools.filter(({ group }) => group && TOP_GROUPS.has(group));
+    const foldedTools = isCompact ? getFoldedTools(allTopTools) : [];
+    const topTools = allTopTools.filter((tool) => !foldedTools.includes(tool));
     const historyTools = shownTools.filter(({ group }) => group === HISTORY_GROUP);
     const libraryTool = shownTools.find(({ id }) => id === LIBRARY);
     const insertTool = shownTools.find(({ id }) => id === INSERT);
@@ -132,6 +150,9 @@ export default function CanvasToolChooser({
                             {group.map((tool) => (
                                 <ToolButton key={tool.id} tool={tool} tools={tools} />
                             ))}
+                            {group[0].group === "tools" && foldedTools.length > 0 && (
+                                <ShapesMenu shownTools={foldedTools} tools={tools} />
+                            )}
                         </OverlayControlGroup>
                     ))}
                     {/* As the + and the menu of a handwriting note share a group. */}
@@ -163,15 +184,18 @@ export default function CanvasToolChooser({
             {isDesktopLayout && zoomState && (
                 <OverlayControlGroup placement="bottom-end" className="canvas-zoom" overCanvas>
                     {/* At the leading end of the group, as `SvgZoomControls` holds it. */}
-                    {!isMobile() && <ShortcutHintOverlayButton />}
-                    <ZoomControls
-                        percent={zoomState.zoom * 100}
-                        canZoomOut={zoomState.zoom > MIN_ZOOM}
-                        canZoomIn={zoomState.zoom < MAX_ZOOM}
-                        onZoomOut={() => tools.execute("zoomOut")}
-                        onZoomIn={() => tools.execute("zoomIn")}
-                        onReset={() => tools.execute("resetZoom")}
-                    />
+                    {!isMobile() && !isCompact && <ShortcutHintOverlayButton />}
+                    {/* The mobile layout zooms with a pinch. */}
+                    {!isMobile() && (
+                        <ZoomControls
+                            percent={zoomState.zoom * 100}
+                            canZoomOut={zoomState.zoom > MIN_ZOOM}
+                            canZoomIn={zoomState.zoom < MAX_ZOOM}
+                            onZoomOut={() => tools.execute("zoomOut")}
+                            onZoomIn={() => tools.execute("zoomIn")}
+                            onReset={() => tools.execute("resetZoom")}
+                        />
+                    )}
                     <OverlayControlButton
                         title={t("canvas.zoom_to_fit")}
                         icon="bx-target-lock"
@@ -261,6 +285,46 @@ function ToolButton({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTool
             onClick={() => tools.execute(tool.id)}
         />
     );
+}
+
+/**
+ * The menu of shapes of a narrow drawing, with `shownTools`, the tools that the bar has no room
+ * for. As in Excalidraw, the button shows the icon of the tool of the menu that is active.
+ */
+function ShapesMenu({ shownTools, tools }: { shownTools: ContentEmbedTool[], tools: CanvasTools }) {
+    const { t: translate } = useExcalidrawTranslation();
+    const activeTool = shownTools.find(({ id, isOn }) => isOn && id !== LOCK);
+
+    return (
+        <OverlayControlDropdown
+            title={translate("headings.shapes")}
+            icon={getToolIconClass(activeTool?.id ?? FOLDED_TOOLS[0]) ?? ""}
+            active={!!activeTool}
+            menuIndicator
+        >
+            {shownTools.map((tool, index) => (
+                <Fragment key={tool.id}>
+                    {index > 0 && DIVIDED_TOOLS.has(tool.id) && <FormDropdownDivider />}
+                    <FormListItem
+                        iconSvg={tool.icon}
+                        checked={tool.isOn}
+                        shortcut={toShortcut(tool.keystroke)}
+                        disabled={tool.isEnabled === false}
+                        onClick={() => tools.execute(tool.id)}
+                    >
+                        {tool.label}
+                    </FormListItem>
+                </Fragment>
+            ))}
+        </OverlayControlDropdown>
+    );
+}
+
+/** The tools among `topTools` that a narrow drawing moves into the menu of shapes, in its order. */
+function getFoldedTools(topTools: ContentEmbedTool[]) {
+    return [ ...FOLDED_TOOLS, LOCK ]
+        .map((id) => topTools.find((tool) => tool.id === id))
+        .filter((tool) => tool !== undefined);
 }
 
 /** The "Insert" menu of `tool`, as the + of a handwriting note, with its groups apart. */

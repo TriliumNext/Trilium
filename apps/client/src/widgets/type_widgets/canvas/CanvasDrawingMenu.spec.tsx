@@ -19,10 +19,8 @@ const MainMenu = vi.hoisted(() => Object.assign(
             .map((name) => [ name, () => <span>{name}</span> ]))
     }
 ));
-const device = vi.hoisted(() => ({ isMobile: false }));
 vi.mock("@excalidraw/excalidraw", () => ({
     MainMenu,
-    useDevice: () => ({ editor: { isMobile: device.isMobile } }),
     useI18n: () => ({ t: (key: string) => `t:${key}`, langCode: "en" })
 }));
 
@@ -74,21 +72,12 @@ describe("CanvasDrawingMenu", () => {
 });
 
 describe("CanvasNoteMenu", () => {
-    async function getItems(isPhoneLayout: boolean) {
-        device.isMobile = isPhoneLayout;
+    it("renders an empty menu, in place of Excalidraw's default one", async () => {
         const container = document.createElement("div");
         await act(async () => {
             render(<CanvasNoteMenu />, container);
         });
-        const items = [ ...container.querySelector(".menu")?.children ?? [] ]
-            .map((item) => item.tagName === "HR" ? "|" : item.textContent);
+        expect(container.querySelector(".menu")?.children.length).toBe(0);
         render(null, container);
-        return items;
-    }
-
-    it("offers the background on the phone layout only", async () => {
-        // The menu of `CanvasToolChooser` holds the background on the desktop layout.
-        expect(await getItems(false)).toEqual([]);
-        expect(await getItems(true)).toEqual([ "ChangeCanvasBackground" ]);
     });
 });

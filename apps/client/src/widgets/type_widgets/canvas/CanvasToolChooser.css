@@ -41,8 +41,38 @@
     }
 }
 
+/* The properties of a narrow drawing, as a sheet 8px above the history and zoom groups, placed as
+   `OverlayControlGroup.css` places them. The inline `max-height` of Excalidraw leaves no room for
+   it otherwise. */
+.canvas-render[data-canvas-tools][data-canvas-compact] .excalidraw .Island.App-menu__left {
+    top: auto;
+    right: 0;
+    bottom: calc(
+        var(--overlay-button-inset, 10px) + var(--note-bottom-inset, 0px)
+        + var(--overlay-button-height, 28px) + 1px + 8px - var(--editor-container-padding)
+    );
+    left: 0;
+    width: auto;
+    max-height: 40% !important;
+    padding-block: 0;
+
+    > .panelColumn {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 5px;
+
+        > * {
+            flex: 1 1 160px;
+        }
+
+        > div:empty {
+            display: none;
+        }
+    }
+}
+
 /* Matches `diamondIcon` in `CanvasEmbedTools.tsx`. */
-.tn-overlay-icon-button.canvas-tool-diamond::before {
+:is(.tn-overlay-icon-button, .tn-overlay-menu-button > .bx).canvas-tool-diamond::before {
     display: inline-block;
     transform: rotate(45deg) scale(0.8);
 }

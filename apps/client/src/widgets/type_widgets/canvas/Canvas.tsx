@@ -61,6 +61,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
             isAlwaysLight={isAlwaysLight}
             onAlwaysLightChange={setIsAlwaysLight}
             persistence={persistence}
+            isDesktopLayout
             hasToolChooser
             noteId={note.noteId}
         >

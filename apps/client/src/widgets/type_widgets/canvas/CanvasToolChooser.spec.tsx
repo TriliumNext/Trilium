@@ -11,6 +11,11 @@ vi.mock("@excalidraw/excalidraw", () => ({
     getCommonBounds: () => [ 0, 0, 0, 0 ]
 }));
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+const layout = vi.hoisted(() => ({ isMobile: false }));
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...await importOriginal<object>(),
+    isMobile: () => layout.isMobile
+}));
 // A dialog's focus trap would pull focus out of a menu portaled over it.
 vi.mock("../../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 const convertToHandwriting = vi.hoisted(() => vi.fn(async (_noteId: string) => {}));
@@ -28,6 +33,7 @@ describe("CanvasToolChooser", () => {
 
     beforeEach(() => {
         device.isMobile = false;
+        layout.isMobile = false;
         api = createApi();
         undo = vi.fn();
         container = document.createElement("div");
@@ -37,6 +43,7 @@ describe("CanvasToolChooser", () => {
     afterEach(() => {
         act(() => render(null, container));
         container.remove();
+        vi.unstubAllGlobals();
     });
 
     function mount({
@@ -123,6 +130,76 @@ describe("CanvasToolChooser", () => {
         act(() => api.change({ activeTool: { type: "rectangle", locked: false } }));
         expect(button("bx-rectangle").classList.contains("active")).toBe(true);
         expect(button("bx-pointer").classList.contains("active")).toBe(false);
+    });
+
+    it("folds the shapes, the laser and the lock into a menu on a narrow drawing", async () => {
+        const callbacks = new Map<Element, (entries: unknown[]) => void>();
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(private callback: (entries: unknown[]) => void) {}
+            observe(target: Element) {
+                callbacks.set(target, this.callback);
+            }
+            unobserve() {}
+            disconnect() {}
+        });
+        const root = mount();
+        if (!root) throw new Error("Expected the drawing.");
+        const resize = () => callbacks.get(root)?.([]);
+        const width = vi.spyOn(root, "clientWidth", "get").mockReturnValue(400);
+        act(() => resize());
+        const labels = () => buttons().map((element) => element.getAttribute("aria-label"));
+
+        expect(root.hasAttribute("data-canvas-compact")).toBe(true);
+        const hintButton = () => container.querySelector(
+            "button[aria-label=\"shortcut_hints.show_button\"]"
+        );
+        expect(hintButton()).toBeNull();
+        expect(labels()).toEqual([
+            ...[ "hand", "selection", "freedraw", "text", "eraser" ]
+                .map((type) => `t:toolBar.${type}`),
+            "t:headings.shapes",
+            "canvas.insert",
+            "common.more_actions"
+        ]);
+        // The menu shows the first shape until one of its tools is on, then that one, held down.
+        const shapes = () => button("bx-rectangle");
+        expect(shapes().classList.contains("active")).toBe(false);
+        act(() => api.change({ activeTool: { type: "ellipse", locked: false } }));
+        expect(button("bx-circle").getAttribute("aria-label")).toBe("t:headings.shapes");
+        expect(button("bx-circle").classList.contains("active")).toBe(true);
+
+        act(() => button("bx-circle").click());
+        await vi.waitFor(() => {
+            expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy();
+        });
+        const menu = document.querySelector(".tn-popup");
+        expect([ ...menu?.querySelectorAll("li.dropdown-item, .dropdown-divider") ?? [] ]
+            .map((item) => item.classList.contains("dropdown-divider")
+                ? "|"
+                : item.textContent?.replace(/[A-Z]$/, "").trim()))
+            .toEqual([
+                ...[ "rectangle", "diamond", "ellipse", "arrow", "line" ]
+                    .map((type) => `t:toolBar.${type}`),
+                "|", "t:toolBar.laser", "|", "t:toolBar.lock"
+            ]);
+        const laser = [ ...menu?.querySelectorAll<HTMLElement>("li.dropdown-item") ?? [] ]
+            .find((item) => item.textContent?.includes("t:toolBar.laser"));
+        act(() => laser?.click());
+        expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "laser" });
+
+        width.mockReturnValue(800);
+        act(() => resize());
+        expect(root.hasAttribute("data-canvas-compact")).toBe(false);
+        expect(labels()).toHaveLength(14);
+        expect(hintButton()).not.toBeNull();
+    });
+
+    it("leaves the zoom to a pinch on the mobile layout", () => {
+        layout.isMobile = true;
+        mount({ isEditable: false });
+        expect(zoomButtons().map((element) => element.getAttribute("aria-label")))
+            .toEqual([ "canvas.zoom_to_fit" ]);
+        layout.isMobile = false;
     });
 
     it("undoes and redoes through Excalidraw's buttons", () => {

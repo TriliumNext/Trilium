@@ -363,6 +363,23 @@ describe("OverlayControlDropdown", () => {
         expect(plain.querySelector(".bx-chevron-down")).toBeNull();
         expect(plain.classList.contains("bx-chevron-down")).toBe(true);
     });
+
+    it("holds the button down while its choice is in force", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlDropdown title="Shapes" icon="bx-square" menuIndicator active>
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+                <OverlayControlDropdown title="More" icon="bx-dots-vertical-rounded">
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        );
+
+        const [ held, plain ] = container.querySelectorAll(".tn-overlay-control-dropdown > button");
+        expect(held?.classList.contains("active")).toBe(true);
+        expect(plain?.classList.contains("active")).toBe(false);
+    });
 });
 
 describe("OverlayFullscreenButton", () => {
