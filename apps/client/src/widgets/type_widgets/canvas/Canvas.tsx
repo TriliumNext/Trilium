@@ -24,6 +24,7 @@ import { CanvasNoteMenu } from "./CanvasDrawingMenu";
 import { DEFAULT_SIDEBAR, SEARCH_TAB } from "./CanvasEmbedTools";
 import CanvasToolChooser from "./CanvasToolChooser";
 import useCanvasPersistence from "./persistence";
+import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import LibraryBrowser from "./LibraryBrowser";
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
 import { LANGUAGE_MAPPINGS } from "./i18n";
@@ -101,6 +102,12 @@ export function CanvasEditor({
     const [ locale ] = useTriliumOption("locale");
     const [ isThinStroke ] = useTriliumOptionBool("canvasThinStroke");
     const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly);
+    // A canvas note fills the screen from its overlay controls; a drawing in a text note, from
+    // the toolbar of its embed.
+    const [ rootEl, setRootEl ] = useState<HTMLDivElement | null>(null);
+    const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(
+        hasToolChooser ? rootEl : null, noteId
+    );
     const [ isLibraryBrowserShown, setLibraryBrowserShown ] = useState(false);
     const addLibrary = useCallback(async (library: Blob) => {
         await apiRef.current?.updateLibrary({
@@ -164,7 +171,9 @@ export function CanvasEditor({
 
     return (
         <div
-            className={clsx("canvas-render", isAlwaysLight && "always-light")}
+            ref={setRootEl}
+            className={clsx("canvas-render", isAlwaysLight && "always-light",
+                isPageFullscreen && "canvas-page-fullscreen")}
             onWheel={onWheel}
             onPointerOverCapture={isEmbedded ? refreshPosition : undefined}
             onPointerMoveCapture={isEmbedded ? refreshPosition : undefined}
@@ -206,6 +215,7 @@ export function CanvasEditor({
                             isAlwaysLight={isAlwaysLight}
                             onAlwaysLightChange={onAlwaysLightChange}
                             noteId={noteId}
+                            fullscreen={{ isFullscreen, onToggle: toggleFullscreen }}
                         />
                     )}
                     {children}

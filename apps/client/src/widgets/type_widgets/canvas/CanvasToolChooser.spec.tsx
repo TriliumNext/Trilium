@@ -38,8 +38,10 @@ describe("CanvasToolChooser", () => {
     });
 
     function mount({
-        isEditable = true, isDarkCanvas = false, isAlwaysLight = false, onAlwaysLightChange, host
+        isEditable = true, isDarkCanvas = false, isAlwaysLight = false, onAlwaysLightChange, host,
+        fullscreen
     }: {
+        fullscreen?: { isFullscreen: boolean; onToggle(): void };
         /** The component that hosts the chooser, which collects its shortcut hints. */
         host?: InstanceType<typeof Component>;
         isEditable?: boolean;
@@ -57,6 +59,7 @@ describe("CanvasToolChooser", () => {
                         isDarkCanvas={isDarkCanvas}
                         isAlwaysLight={isAlwaysLight}
                         onAlwaysLightChange={onAlwaysLightChange}
+                        fullscreen={fullscreen}
                     />
                     <button data-testid="button-undo" onClick={undo} />
                     <button data-testid="button-redo" disabled />
@@ -172,6 +175,22 @@ describe("CanvasToolChooser", () => {
         expect(labels.slice(1)).toEqual([
             "zoom_controls.zoom_out", "100%", "zoom_controls.zoom_in", "canvas.zoom_to_fit"
         ]);
+    });
+
+    it("ends the zoom controls with fullscreen, for a canvas note only", () => {
+        mount();
+        expect(container.querySelector(".canvas-zoom .bx-fullscreen")).toBeNull();
+
+        const onToggle = vi.fn();
+        mount({ fullscreen: { isFullscreen: false, onToggle } });
+        const button = [ ...container.querySelectorAll<HTMLButtonElement>(".canvas-zoom button") ]
+            .at(-1);
+        expect(button?.classList.contains("bx-fullscreen")).toBe(true);
+        act(() => button?.click());
+        expect(onToggle).toHaveBeenCalledOnce();
+
+        mount({ fullscreen: { isFullscreen: true, onToggle } });
+        expect(container.querySelector(".canvas-zoom .bx-exit-fullscreen")).not.toBeNull();
     });
 
     it("zooms the drawing from the zoom controls", () => {

@@ -55,6 +55,17 @@
   height: 100%;
 }
 
+.canvas-render:is(:fullscreen, .canvas-page-fullscreen) {
+  background: var(--main-background-color);
+}
+
+.canvas-render.canvas-page-fullscreen {
+  position: fixed;
+  inset: 0;
+  /* Above the panes of the app and below Bootstrap's modal backdrop (1050). */
+  z-index: 1040;
+}
+
 .canvas-render.always-light .excalidraw.theme--dark {
   &,
   & canvas {

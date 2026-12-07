@@ -14,7 +14,7 @@ import {
     FormDropdownDivider, FormListCustomItem, FormListHeader, FormListItem, FormListToggleableItem
 } from "../../react/FormList";
 import OverlayControlGroup, {
-    OverlayControlButton, OverlayControlDropdown, ZoomControls
+    OverlayControlButton, OverlayControlDropdown, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
 import { useContextualShortcutHints } from "../../react/hooks/shortcuts";
 import { ShortcutHintOverlayButton } from "../../shortcut_hints/shortcut_hint_button";
@@ -45,6 +45,8 @@ interface CanvasToolChooserProps {
     onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
     /** The note of the drawing, which "Note..." does not let it show in itself. */
     noteId?: string;
+    /** Whether the drawing fills the screen, and how to toggle it, for a button by the zoom. */
+    fullscreen?: { isFullscreen: boolean; onToggle(): void };
 }
 
 /** The zoom of the drawing, for the zoom controls. */
@@ -62,7 +64,7 @@ interface ZoomState {
  * inside `<Excalidraw>`, for its translations and its layout.
  */
 export default function CanvasToolChooser({
-    apiRef, isEditable, isDarkCanvas, isAlwaysLight, onAlwaysLightChange, noteId
+    apiRef, isEditable, isDarkCanvas, isAlwaysLight, onAlwaysLightChange, noteId, fullscreen
 }: CanvasToolChooserProps) {
     const { t: translate, langCode } = useExcalidrawTranslation();
     const isDesktopLayout = !useDevice().editor.isMobile;
@@ -175,6 +177,12 @@ export default function CanvasToolChooser({
                         disabled={!zoomState.hasContent}
                         onClick={() => tools.execute(ZOOM_TO_FIT)}
                     />
+                    {fullscreen && (
+                        <OverlayFullscreenButton
+                            isFullscreen={fullscreen.isFullscreen}
+                            onToggle={fullscreen.onToggle}
+                        />
+                    )}
                 </OverlayControlGroup>
             )}
         </div>
