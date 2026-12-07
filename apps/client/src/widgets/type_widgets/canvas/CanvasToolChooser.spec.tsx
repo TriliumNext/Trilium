@@ -251,7 +251,7 @@ describe("CanvasToolChooser", () => {
         ]);
         // The tools of the "Insert" menu that have a key follow, not its Mermaid command.
         expect(keys("canvas.hints.tools")?.slice(-3)).toEqual([
-            [ "K", "t:toolBar.laser" ], [ "9", "t:toolBar.image" ], [ "F", "t:toolBar.frame" ]
+            [ "K", "t:toolBar.laser" ], [ "9", "canvas.insert_image" ], [ "F", "t:toolBar.frame" ]
         ]);
         expect(keys("canvas.hints.history")).toEqual([
             [ "Ctrl+Z", "t:buttons.undo" ], [ "Ctrl+Shift+Z", "t:buttons.redo" ]
@@ -293,7 +293,7 @@ describe("CanvasToolChooser", () => {
         const items = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
         // The commands of Excalidraw's main menu stay in that menu.
         expect(items.map((item) => item.textContent?.trim())).toEqual([
-            expect.stringContaining("t:toolBar.image"),
+            expect.stringContaining("canvas.insert_image"),
             expect.stringContaining("t:toolBar.frame"),
             "t:toolBar.embeddable",
             "t:toolBar.mermaidToExcalidraw"

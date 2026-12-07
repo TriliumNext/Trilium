@@ -199,6 +199,14 @@ const ICONS: Record<string, ToolIcon> = {
     [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" }
 };
 
+/**
+ * The labels of the app for tools whose label from Excalidraw does not read as an entry of the
+ * "Insert" menu, which names what it inserts, as the + of a handwriting note does.
+ */
+const LABELS: Partial<Record<Tool, string>> = {
+    image: "canvas.insert_image"
+};
+
 /** The keys that Excalidraw binds to the tools (`SHAPES`, the lock, the hand, frame and laser). */
 const KEYSTROKES: Partial<Record<Tool | typeof LOCK, string>> = {
     [LOCK]: "Q",
@@ -468,7 +476,7 @@ export class CanvasTools implements ContentEmbedToolProvider {
     ): ContentEmbedTool {
         return {
             id: type,
-            label: this.t(`toolBar.${type}`),
+            label: LABELS[type] ? t(LABELS[type]) : this.t(`toolBar.${type}`),
             icon: ICONS[type].svg,
             keystroke: KEYSTROKES[type],
             isOn: activeTool.type === type,

@@ -130,7 +130,8 @@ describe("CanvasEmbedTools", () => {
             children: [
                 ...INSERT_TOOL_IDS.map((id) => ({
                     id,
-                    label: `t:toolBar.${id}`,
+                    // The image reads as an entry of the menu, as in a handwriting note.
+                    label: id === "image" ? "canvas.insert_image" : `t:toolBar.${id}`,
                     icon: ICON,
                     keystroke: KEYSTROKES[id],
                     isOn: false

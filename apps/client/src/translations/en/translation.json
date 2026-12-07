@@ -5596,7 +5596,8 @@
       "add_failed": "The library could not be added.",
       "retry": "Try again",
       "source": "From libraries.excalidraw.com, where libraries are shared and published."
-    }
+    },
+    "insert_image": "Image..."
   },
   "youtube_video": {
     "title": "Insert media",
