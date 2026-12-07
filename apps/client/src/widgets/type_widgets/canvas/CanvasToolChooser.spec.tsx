@@ -34,7 +34,14 @@ describe("CanvasToolChooser", () => {
         container.remove();
     });
 
-    function mount(isEditable = true, isDarkCanvas = false) {
+    function mount({
+        isEditable = true, isDarkCanvas = false, isAlwaysLight = false, onAlwaysLightChange
+    }: {
+        isEditable?: boolean;
+        isDarkCanvas?: boolean;
+        isAlwaysLight?: boolean;
+        onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
+    } = {}) {
         act(() => render((
             <div className="canvas-render">
                 <div className="excalidraw-container" tabIndex={0}>
@@ -42,6 +49,8 @@ describe("CanvasToolChooser", () => {
                         apiRef={{ current: api.api }}
                         isEditable={isEditable}
                         isDarkCanvas={isDarkCanvas}
+                        isAlwaysLight={isAlwaysLight}
+                        onAlwaysLightChange={onAlwaysLightChange}
                     />
                     <button data-testid="button-undo" onClick={undo} />
                     <button data-testid="button-redo" disabled />
@@ -136,7 +145,7 @@ describe("CanvasToolChooser", () => {
     });
 
     it("offers only the zoom on a read-only drawing", () => {
-        expect(mount(false)?.hasAttribute("data-canvas-tools")).toBe(true);
+        expect(mount({ isEditable: false })?.hasAttribute("data-canvas-tools")).toBe(true);
         expect(buttons()).toHaveLength(0);
         expect(historyButtons()).toHaveLength(0);
         expect(container.querySelector(".canvas-library")).toBeNull();
@@ -209,8 +218,22 @@ describe("CanvasToolChooser", () => {
     });
 
     it("shows the backgrounds inverted on a canvas that the dark theme inverts", async () => {
-        mount(true, true);
+        mount({ isDarkCanvas: true });
         expect((await openPicker()).classList.contains("dark-canvas")).toBe(true);
+    });
+
+    it("keeps the canvas light from its menu, below the background", async () => {
+        const onAlwaysLightChange = vi.fn();
+        mount({ isAlwaysLight: true, onAlwaysLightChange });
+        await openPicker();
+        const item = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+            .find((element) => element.querySelector(".bx-sun"));
+        expect(item).toBeDefined();
+        expect(item?.textContent).toContain("always_light_switch.title");
+        expect(item?.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
+
+        act(() => item?.click());
+        expect(onAlwaysLightChange).toHaveBeenCalledExactlyOnceWith(false);
     });
 
     it("offers the extra tools and Mermaid in its menu, shown by the tool in use", async () => {

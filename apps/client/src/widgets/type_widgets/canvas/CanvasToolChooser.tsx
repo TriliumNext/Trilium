@@ -10,7 +10,7 @@ import { t } from "../../../services/i18n";
 import { isMac } from "../../../services/utils";
 import ColorPicker from "../../react/ColorPicker";
 import {
-    FormDropdownDivider, FormListCustomItem, FormListHeader, FormListItem
+    FormDropdownDivider, FormListCustomItem, FormListHeader, FormListItem, FormListToggleableItem
 } from "../../react/FormList";
 import OverlayControlGroup, {
     OverlayControlButton, OverlayControlDropdown, ZoomControls
@@ -35,6 +35,10 @@ interface CanvasToolChooserProps {
     isEditable: boolean;
     /** Whether the dark theme inverts the colors of the drawing, which its swatches follow. */
     isDarkCanvas: boolean;
+    /** Whether the note has `#alwaysLight`, which keeps the drawing light in a dark theme. */
+    isAlwaysLight: boolean;
+    /** Sets `#alwaysLight`, from a switch of the menu that only shows with it. */
+    onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
 }
 
 /** The zoom of the drawing, for the zoom controls. */
@@ -52,7 +56,7 @@ interface ZoomState {
  * inside `<Excalidraw>`, for its translations and its layout.
  */
 export default function CanvasToolChooser({
-    apiRef, isEditable, isDarkCanvas
+    apiRef, isEditable, isDarkCanvas, isAlwaysLight, onAlwaysLightChange
 }: CanvasToolChooserProps) {
     const { t: translate, langCode } = useExcalidrawTranslation();
     const isDesktopLayout = !useDevice().editor.isMobile;
@@ -125,6 +129,8 @@ export default function CanvasToolChooser({
                             apiRef={apiRef}
                             background={background}
                             isDarkCanvas={isDarkCanvas}
+                            isAlwaysLight={isAlwaysLight}
+                            onAlwaysLightChange={onAlwaysLightChange}
                         />
                     </OverlayControlGroup>
                 </div>
@@ -164,13 +170,15 @@ export default function CanvasToolChooser({
 }
 
 /**
- * The menu at the end of the bar, with the background of the canvas, as the menu of a handwriting
- * note holds its paper.
+ * The menu at the end of the bar, with the background of the canvas and _Always light_, as the
+ * menu of a handwriting note holds its paper.
  */
-function CanvasMenu({ apiRef, background, isDarkCanvas }: {
+function CanvasMenu({ apiRef, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange }: {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     background: string;
     isDarkCanvas: boolean;
+    isAlwaysLight: boolean;
+    onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
 }) {
     const { t: translate } = useExcalidrawTranslation();
 
@@ -193,6 +201,14 @@ function CanvasMenu({ apiRef, background, isDarkCanvas }: {
                     })}
                 />
             </FormListCustomItem>
+            {onAlwaysLightChange && (
+                <FormListToggleableItem
+                    icon="bx bx-sun"
+                    title={t("always_light_switch.title")}
+                    currentValue={isAlwaysLight}
+                    onChange={(value) => onAlwaysLightChange(value)}
+                />
+            )}
         </OverlayControlDropdown>
     );
 }

@@ -38,7 +38,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
     const apiRef = useRef<ExcalidrawImperativeAPI>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const colorScheme = useColorScheme();
-    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
+    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const persistence = useCanvasPersistence(note, noteContext, apiRef, colorScheme, isReadOnly);
 
     // "Search in note" opens Excalidraw's search, which finds the text of the drawing.
@@ -57,6 +57,7 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
             isReadOnly={isReadOnly}
             colorScheme={colorScheme}
             isAlwaysLight={isAlwaysLight}
+            onAlwaysLightChange={setIsAlwaysLight}
             persistence={persistence}
             hasToolChooser
         >
@@ -71,6 +72,8 @@ export interface CanvasEditorProps {
     colorScheme: AppState["theme"];
     /** Whether the drawing keeps its light colors in a dark theme, while Excalidraw's UI turns dark. */
     isAlwaysLight?: boolean;
+    /** Sets `#alwaysLight`, which the menu of the tool chooser offers when given. */
+    onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
     persistence: Partial<ExcalidrawProps>;
     /** Whether the editor moves on the page, as inside a text note that scrolls. */
     isEmbedded?: boolean;
@@ -86,7 +89,8 @@ export interface CanvasEditorProps {
 
 /** The Excalidraw editor of a canvas note or drawing, loaded and saved by `persistence`. */
 export function CanvasEditor({
-    apiRef, isReadOnly, colorScheme, isAlwaysLight = false, persistence, isEmbedded = false,
+    apiRef, isReadOnly, colorScheme, isAlwaysLight = false, onAlwaysLightChange, persistence,
+    isEmbedded = false,
     isDesktopLayout = false, hasToolChooser = false, constrainView, children
 }: CanvasEditorProps) {
     const isViewMode = isReadOnly || options.is("databaseReadonly");
@@ -183,6 +187,8 @@ export function CanvasEditor({
                             apiRef={apiRef}
                             isEditable={!isViewMode}
                             isDarkCanvas={colorScheme === "dark" && !isAlwaysLight}
+                            isAlwaysLight={isAlwaysLight}
+                            onAlwaysLightChange={onAlwaysLightChange}
                         />
                     )}
                     {children}
