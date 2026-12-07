@@ -174,7 +174,12 @@ function HintRow({ hint }: { hint: ShortcutHint }) {
         return () => { cancelled = true; };
     }, [ hint ]);
 
-    const description = hint.labelKey ? t(hint.labelKey) : friendlyName ?? "";
+    let description = friendlyName ?? "";
+    if ("label" in hint) {
+        description = hint.label;
+    } else if (hint.labelKey) {
+        description = t(hint.labelKey);
+    }
 
     // `dt`/`dd` are direct children of the section's `dl`, so they align as the two grid columns:
     // action label (left) then shortcut keys (right).

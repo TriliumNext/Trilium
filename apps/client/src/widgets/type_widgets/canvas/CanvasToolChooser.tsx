@@ -7,7 +7,8 @@ import { Fragment, type RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
-import { isMac } from "../../../services/utils";
+import type { ShortcutHint, ShortcutHintDefinition } from "../../../services/shortcut_hints";
+import { isMac, isMobile } from "../../../services/utils";
 import ColorPicker from "../../react/ColorPicker";
 import {
     FormDropdownDivider, FormListCustomItem, FormListHeader, FormListItem, FormListToggleableItem
@@ -15,6 +16,8 @@ import {
 import OverlayControlGroup, {
     OverlayControlButton, OverlayControlDropdown, ZoomControls
 } from "../../react/OverlayControlGroup";
+import { useContextualShortcutHints } from "../../react/hooks/shortcuts";
+import { ShortcutHintOverlayButton } from "../../shortcut_hints/shortcut_hint_button";
 import type { ContentEmbedTool } from "../text/content_embed_tools";
 import {
     CanvasTools, getToolIconClass, HELP_COMMAND, LIBRARY, MORE_TOOLS, useExcalidrawTranslation,
@@ -72,6 +75,7 @@ export default function CanvasToolChooser({
     const [ shownTools, setShownTools ] = useState<ContentEmbedTool[]>([]);
     const [ zoomState, setZoomState ] = useState<ZoomState | null>(null);
     const [ background, setBackground ] = useState(TRANSPARENT);
+    useContextualShortcutHints(() => getShortcutHints(shownTools));
 
     useEffect(() => tools.setTranslate(translate), [ tools, translate, langCode ]);
     useEffect(() => tools.setEditable(isEditable), [ tools, isEditable ]);
@@ -128,7 +132,6 @@ export default function CanvasToolChooser({
                     <OverlayControlGroup titlePosition="bottom">
                         <CanvasMenu
                             apiRef={apiRef}
-                            tools={tools}
                             background={background}
                             isDarkCanvas={isDarkCanvas}
                             isAlwaysLight={isAlwaysLight}
@@ -151,6 +154,8 @@ export default function CanvasToolChooser({
             )}
             {isDesktopLayout && zoomState && (
                 <OverlayControlGroup placement="bottom-end" className="canvas-zoom" overCanvas>
+                    {/* At the leading end of the group, as `SvgZoomControls` holds it. */}
+                    {!isMobile() && <ShortcutHintOverlayButton />}
                     <ZoomControls
                         percent={zoomState.zoom * 100}
                         canZoomOut={zoomState.zoom > MIN_ZOOM}
@@ -173,13 +178,12 @@ export default function CanvasToolChooser({
 
 /**
  * The menu at the end of the bar, with the background of the canvas and _Always light_, as the
- * menu of a handwriting note holds its paper, and the help of Excalidraw.
+ * menu of a handwriting note holds its paper.
  */
 function CanvasMenu({
-    apiRef, tools, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange
+    apiRef, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange
 }: {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
-    tools: CanvasTools;
     background: string;
     isDarkCanvas: boolean;
     isAlwaysLight: boolean;
@@ -214,14 +218,6 @@ function CanvasMenu({
                     onChange={(value) => onAlwaysLightChange(value)}
                 />
             )}
-            <FormDropdownDivider />
-            <FormListItem
-                icon="bx bx-help-circle"
-                shortcut={HELP_COMMAND.keystroke}
-                onClick={() => tools.execute(HELP_COMMAND.id)}
-            >
-                {translate(HELP_COMMAND.label)}
-            </FormListItem>
         </OverlayControlDropdown>
     );
 }
@@ -270,6 +266,45 @@ function ToolMenu({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools 
         </OverlayControlDropdown>
     );
 }
+
+/**
+ * The shortcut hints of the canvas: the keys of `tools` and of the entries of their menus, in a
+ * section per kind, then the key of Excalidraw's own list of shortcuts, which holds the others.
+ */
+export function getShortcutHints(tools: ContentEmbedTool[]): ShortcutHintDefinition {
+    const sections = new Map<string, ShortcutHint[]>();
+    const add = (titleKey: string, tool: ContentEmbedTool) => {
+        const keys = toShortcut(tool.keystroke);
+        if (!keys) return;
+        const hints = sections.get(titleKey) ?? [];
+        hints.push({ keys: [ keys ], label: tool.label });
+        sections.set(titleKey, hints);
+    };
+    for (const tool of tools) {
+        const titleKey = HINT_SECTIONS[tool.group ?? ""];
+        if (!titleKey) continue;
+        add(titleKey, tool);
+        for (const child of tool.children ?? []) {
+            add(titleKey, child);
+        }
+    }
+
+    return [
+        ...[ ...sections ].map(([ titleKey, hints ]) => ({ titleKey, hints })),
+        ...(HELP_COMMAND.keystroke ? [ {
+            hints: [ { keys: [ HELP_COMMAND.keystroke ], labelKey: "canvas.hints.all_shortcuts" } ]
+        } ] : [])
+    ];
+}
+
+/** The section of the shortcut hints that each group of `CanvasTools` goes to, by its title. */
+const HINT_SECTIONS: Record<string, string> = {
+    lock: "canvas.hints.tools",
+    tools: "canvas.hints.tools",
+    [MORE_TOOLS]: "canvas.hints.tools",
+    [HISTORY_GROUP]: "canvas.hints.history",
+    zoom: "zoom_controls.hints.zoom"
+};
 
 /** Splits `tools` into runs of the same group, each run one group of buttons. */
 function groupTools(tools: ContentEmbedTool[]) {

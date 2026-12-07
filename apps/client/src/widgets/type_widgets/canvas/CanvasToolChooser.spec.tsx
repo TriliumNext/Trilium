@@ -15,6 +15,9 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 
 const { default: CanvasToolChooser } = await import("./CanvasToolChooser");
+const { default: Component } = await import("../../../components/component");
+const { collectShortcutHints } = await import("../../../services/shortcut_hints");
+const { ParentComponent } = await import("../../react/react_utils");
 
 describe("CanvasToolChooser", () => {
     let container: HTMLElement;
@@ -35,14 +38,17 @@ describe("CanvasToolChooser", () => {
     });
 
     function mount({
-        isEditable = true, isDarkCanvas = false, isAlwaysLight = false, onAlwaysLightChange
+        isEditable = true, isDarkCanvas = false, isAlwaysLight = false, onAlwaysLightChange, host
     }: {
+        /** The component that hosts the chooser, which collects its shortcut hints. */
+        host?: InstanceType<typeof Component>;
         isEditable?: boolean;
         isDarkCanvas?: boolean;
         isAlwaysLight?: boolean;
         onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
     } = {}) {
         act(() => render((
+            <ParentComponent.Provider value={host ?? null}>
             <div className="canvas-render">
                 <div className="excalidraw-container" tabIndex={0}>
                     <CanvasToolChooser
@@ -56,6 +62,7 @@ describe("CanvasToolChooser", () => {
                     <button data-testid="button-redo" disabled />
                 </div>
             </div>
+            </ParentComponent.Provider>
         ), container));
         return container.querySelector<HTMLElement>(".canvas-render");
     }
@@ -151,7 +158,9 @@ describe("CanvasToolChooser", () => {
         expect(container.querySelector(".canvas-library")).toBeNull();
         const labels = zoomButtons()
             .map((element) => element.textContent || element.getAttribute("aria-label"));
-        expect(labels).toEqual([
+        // The shortcut hints, first, show the keys of the zoom on a read-only drawing too.
+        expect(zoomButtons()[0]?.getAttribute("aria-label")).toBe("shortcut_hints.show_button");
+        expect(labels.slice(1)).toEqual([
             "zoom_controls.zoom_out", "100%", "zoom_controls.zoom_in", "canvas.zoom_to_fit"
         ]);
     });
@@ -217,17 +226,34 @@ describe("CanvasToolChooser", () => {
         });
     });
 
-    it("opens the help of Excalidraw from its menu", async () => {
-        mount();
-        await openPicker();
-        const help = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
-            .find((element) => element.textContent?.includes("t:helpDialog.title"));
-        expect(help).toBeDefined();
+    it("lists the keys of its tools, the history and the zoom as shortcut hints", () => {
+        const host = new Component();
+        mount({ host });
+        const sections = collectShortcutHints(host);
+        const keys = (titleKey?: string) => sections
+            .find((section) => section.titleKey === titleKey)
+            ?.hints.map((hint) => ("label" in hint ? [ hint.keys.join(" "), hint.label ] : []));
 
-        act(() => help?.click());
-        expect(api.updateScene).toHaveBeenLastCalledWith({
-            appState: { openDialog: { name: "help" } }
-        });
+        expect(sections.map(({ titleKey }) => titleKey)).toEqual([
+            "canvas.hints.tools", "canvas.hints.history", "zoom_controls.hints.zoom", undefined
+        ]);
+        expect(keys("canvas.hints.tools")?.slice(0, 3)).toEqual([
+            [ "Q", "t:toolBar.lock" ], [ "H", "t:toolBar.hand" ], [ "V", "t:toolBar.selection" ]
+        ]);
+        // The extra tools are listed, not the commands of the "More tools" menu.
+        expect(keys("canvas.hints.tools")?.slice(-2)).toEqual([
+            [ "F", "t:toolBar.frame" ], [ "K", "t:toolBar.laser" ]
+        ]);
+        expect(keys("canvas.hints.history")).toEqual([
+            [ "Ctrl+Z", "t:buttons.undo" ], [ "Ctrl+Shift+Z", "t:buttons.redo" ]
+        ]);
+        expect(keys("zoom_controls.hints.zoom")).toEqual([
+            [ "Ctrl+-", "t:buttons.zoomOut" ], [ "Shift+1", "canvas.zoom_to_fit" ],
+            [ "Ctrl+0", "t:buttons.resetZoom" ], [ "Ctrl++", "t:buttons.zoomIn" ]
+        ]);
+        expect(sections.at(-1)?.hints).toEqual([
+            { keys: [ "?" ], labelKey: "canvas.hints.all_shortcuts" }
+        ]);
     });
 
     it("shows the backgrounds inverted on a canvas that the dark theme inverts", async () => {

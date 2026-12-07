@@ -41,17 +41,16 @@ export default function CanvasDrawingMenu({ apiRef, isEditable }: CanvasDrawingM
 }
 
 /**
- * The main menu of Excalidraw in a canvas note, which the phone layout shows. On the desktop
- * layout, `CanvasToolChooser.css` hides it, as the menu of `CanvasToolChooser` holds the same
- * entries; it still renders, since without it Excalidraw shows its default menu. Renders inside
- * `<Excalidraw>`.
+ * The main menu of Excalidraw in a canvas note, with the background on the phone layout. On the
+ * desktop layout, the menu of `CanvasToolChooser` holds the background and `CanvasToolChooser.css`
+ * hides this one, which still renders, since without it Excalidraw shows its default menu. Renders
+ * inside `<Excalidraw>`.
  */
 export function CanvasNoteMenu() {
     const isPhoneLayout = useDevice().editor.isMobile;
 
     return (
         <MainMenu>
-            <MainMenu.DefaultItems.Help />
             {isPhoneLayout && <MainMenu.DefaultItems.ChangeCanvasBackground />}
         </MainMenu>
     );

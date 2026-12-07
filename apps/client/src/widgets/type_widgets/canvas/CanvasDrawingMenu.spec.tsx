@@ -86,9 +86,9 @@ describe("CanvasNoteMenu", () => {
         return items;
     }
 
-    it("offers the help, and the background on the phone layout", async () => {
+    it("offers the background on the phone layout only", async () => {
         // The menu of `CanvasToolChooser` holds the background on the desktop layout.
-        expect(await getItems(false)).toEqual([ "Help" ]);
-        expect(await getItems(true)).toEqual([ "Help", "ChangeCanvasBackground" ]);
+        expect(await getItems(false)).toEqual([]);
+        expect(await getItems(true)).toEqual([ "ChangeCanvasBackground" ]);
     });
 });

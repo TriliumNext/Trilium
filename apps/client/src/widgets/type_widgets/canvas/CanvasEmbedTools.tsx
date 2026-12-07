@@ -485,6 +485,7 @@ export class CanvasTools implements ContentEmbedToolProvider {
                 id: "zoomOut",
                 label: this.t("buttons.zoomOut"),
                 icon: zoomOutIcon,
+                keystroke: "Ctrl+-",
                 isEnabled: zoom > MIN_ZOOM,
                 group: "zoom"
             },
@@ -495,14 +496,18 @@ export class CanvasTools implements ContentEmbedToolProvider {
                 class: "canvas-drawing-zoom-level",
                 group: "zoom",
                 children: [
-                    { id: ZOOM_TO_FIT, label: t("canvas.zoom_to_fit"), isEnabled: hasContent },
-                    { id: "resetZoom", label: this.t("buttons.resetZoom") }
+                    {
+                        id: ZOOM_TO_FIT, label: t("canvas.zoom_to_fit"), keystroke: "Shift+1",
+                        isEnabled: hasContent
+                    },
+                    { id: "resetZoom", label: this.t("buttons.resetZoom"), keystroke: "Ctrl+0" }
                 ]
             },
             {
                 id: "zoomIn",
                 label: this.t("buttons.zoomIn"),
                 icon: zoomInIcon,
+                keystroke: "Ctrl++",
                 isEnabled: zoom < MAX_ZOOM,
                 group: "zoom"
             }

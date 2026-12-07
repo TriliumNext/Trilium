@@ -165,6 +165,7 @@ describe("CanvasEmbedTools", () => {
                 id: "zoomOut",
                 label: "t:buttons.zoomOut",
                 icon: ICON,
+                keystroke: "Ctrl+-",
                 isEnabled: true,
                 group: "zoom"
             },
@@ -175,11 +176,17 @@ describe("CanvasEmbedTools", () => {
                 class: "canvas-drawing-zoom-level",
                 group: "zoom",
                 children: [
-                    { id: "zoomToFit", label: "canvas.zoom_to_fit", isEnabled: false },
-                    { id: "resetZoom", label: "t:buttons.resetZoom" }
+                    {
+                        id: "zoomToFit", label: "canvas.zoom_to_fit", keystroke: "Shift+1",
+                        isEnabled: false
+                    },
+                    { id: "resetZoom", label: "t:buttons.resetZoom", keystroke: "Ctrl+0" }
                 ]
             },
-            { id: "zoomIn", label: "t:buttons.zoomIn", icon: ICON, isEnabled: true, group: "zoom" }
+            {
+                id: "zoomIn", label: "t:buttons.zoomIn", icon: ICON, keystroke: "Ctrl++",
+                isEnabled: true, group: "zoom"
+            }
         ]);
 
         await act(async () => render(null, container));

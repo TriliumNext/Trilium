@@ -5578,7 +5578,12 @@
     "no_tool": "No tool",
     "zoom": "Zoom",
     "zoom_to_fit": "Zoom to fit",
-    "background_transparent": "Transparent"
+    "background_transparent": "Transparent",
+    "hints": {
+      "tools": "Tools",
+      "history": "Undo and redo",
+      "all_shortcuts": "All of Excalidraw's shortcuts"
+    }
   },
   "youtube_video": {
     "title": "Insert media",
