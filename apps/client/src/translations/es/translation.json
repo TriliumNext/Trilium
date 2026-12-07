@@ -5670,8 +5670,7 @@
     "newer_version": "Esta nota se guardó con una versión más reciente de Trilium. Para editarla, actualice Trilium en este dispositivo.",
     "technical_info_stroke": "Dibujo de trazos: {{time}} ms",
     "technical_info_strokes": "Trazos: {{count}}",
-    "technical_info_tiles": "Teselas: {{count}}",
-    "paper_always_light": "Siempre claro"
+    "technical_info_tiles": "Teselas: {{count}}"
   },
   "technical_info": {
     "title": "Información técnica",

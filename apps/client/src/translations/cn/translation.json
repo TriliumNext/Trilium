@@ -5574,7 +5574,6 @@
     "technical_info_tiles": "图块数：{{count}}",
     "paper_isometric_grid": "等距网格",
     "paper_isometric_dots": "等距点阵",
-    "paper_always_light": "始终浅色",
     "two_finger_undo": "双指轻点撤销",
     "rotate_selection": "旋转",
     "crop_image": "裁剪",

@@ -5680,8 +5680,7 @@
     "technical_info_strokes": "Штрихи: {{count}}",
     "technical_info_tiles": "Плитки: {{count}}",
     "paper_isometric_grid": "Изометрическая сетка",
-    "paper_isometric_dots": "Изометрические точки",
-    "paper_always_light": "Всегда светлая"
+    "paper_isometric_dots": "Изометрические точки"
   },
   "technical_info": {
     "title": "Техническая информация",
