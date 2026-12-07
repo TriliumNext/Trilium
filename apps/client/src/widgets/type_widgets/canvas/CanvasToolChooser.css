@@ -1,10 +1,18 @@
+.canvas-render {
+    --canvas-tool-bar-top: 12px;
+    /* The height of an overlay group, as `OverlayControlGroup.css` reads it, and its bottom edge. */
+    --canvas-tool-bar-bottom: calc(
+        var(--canvas-tool-bar-top) + var(--overlay-button-height, 28px) + 1px
+    );
+}
+
 .canvas-tool-chooser {
     display: contents;
 }
 
 .canvas-tool-chooser-tools {
     position: absolute;
-    top: 12px;
+    top: var(--canvas-tool-bar-top);
     left: 50%;
     z-index: 3;
     display: flex;
@@ -22,6 +30,14 @@
     .sidebar-trigger,
     .main-menu-trigger {
         display: none;
+    }
+
+    /* Its cards start 8px below the tool bar. The panel is placed from inside the padding of
+       `.FixedSideContainer_side_top` (`--editor-container-padding`) and has a padding of its own. */
+    .App-menu__left {
+        top: calc(
+            var(--canvas-tool-bar-bottom) + 8px - var(--editor-container-padding) - 0.75rem
+        );
     }
 }
 
