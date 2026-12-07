@@ -159,7 +159,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
 
             initialData.resolve({
                 elements,
-                appState: { ...content.appState, theme },
+                appState: { ...getNoteAppState(content), theme },
                 files,
                 libraryItems: libraryResult.libraryItems
             });
@@ -175,7 +175,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
             // Resolve anyway so Excalidraw does not stay on its loading screen forever.
             initialData.resolve({
                 elements,
-                appState: { ...content.appState, theme },
+                appState: { ...getNoteAppState(content), theme },
                 files
             });
         }
@@ -1284,8 +1284,7 @@ function getImportantAppState(appState: ImportantAppState): ImportantAppState {
 
 function loadData(api: ExcalidrawImperativeAPI, content: CanvasContent, theme: AppState["theme"]) {
     const { elements, files } = content;
-    const appState: Partial<AppState> = content.appState ?? {};
-    appState.theme = theme;
+    const appState: Partial<AppState> = { ...getNoteAppState(content), theme };
 
     // files are expected in an array when loading. they are stored as a key-index object
     // see example for loading here:
@@ -1309,6 +1308,15 @@ function loadData(api: ExcalidrawImperativeAPI, content: CanvasContent, theme: A
     });
     api.addFiles(fileArray);
     api.history.clear();
+}
+
+/**
+ * The app state of the canvas note `content`, transparent without a saved background, as a
+ * drawing in a text note is: it shows the note through it, where Excalidraw's default white turns
+ * black in a dark theme. A canvas saved with a background keeps it.
+ */
+function getNoteAppState(content: CanvasContent): Partial<AppState> {
+    return { viewBackgroundColor: "transparent", ...content.appState };
 }
 
 async function loadLibrary(note: FNote) {

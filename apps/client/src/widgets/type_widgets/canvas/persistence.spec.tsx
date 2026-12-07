@@ -109,12 +109,12 @@ function Probe({ note, apiRef, isReadOnly = false }: {
     return null;
 }
 
-function buildCanvasNote(elementIds: string[]) {
+function buildCanvasNote(elementIds: string[], appState: Record<string, unknown> = {}) {
     const elements = elementIds.map((id, i) => ({ id, type: "rectangle", version: 10 + i }));
     const note = buildNote({
         title: "Canvas",
         type: "canvas",
-        content: JSON.stringify({ type: "excalidraw", version: 2, elements, files: {}, appState: {} })
+        content: JSON.stringify({ type: "excalidraw", version: 2, elements, files: {}, appState })
     });
     note.getAttachmentsByRole = async () => [];
     return { note, elements };
@@ -270,6 +270,22 @@ describe("useCanvasPersistence content loading (#10279)", () => {
         // A note-switch load is scene initialization: it must never enter the undo store,
         // or undoing the first stroke would restore the previous note's scene (#7148).
         expect(updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "NEVER" });
+    });
+
+    it("shows the note through a canvas saved without a background, keeping a saved one", async () => {
+        const { note: blank } = buildCanvasNote([ "a1" ]);
+        const { note: white } = buildCanvasNote([ "b1" ], { viewBackgroundColor: "#ffffff" });
+        const { api, updateScene } = buildApi(() => []);
+        const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+
+        await mount(blank, apiRef);
+        expect((await resolvedInitialData())?.appState?.viewBackgroundColor).toBe("transparent");
+
+        // A note shown after another in the same editor replaces its background too.
+        await mount(white, apiRef);
+        expect(updateScene.mock.lastCall?.[0].appState.viewBackgroundColor).toBe("#ffffff");
+        await mount(blank, apiRef);
+        expect(updateScene.mock.lastCall?.[0].appState.viewBackgroundColor).toBe("transparent");
     });
 
     it("stashes a subsequent note's content while the API is unavailable and replays it on arrival", async () => {
