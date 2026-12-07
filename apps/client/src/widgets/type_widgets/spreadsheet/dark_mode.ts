@@ -23,8 +23,9 @@ export const DARK_MODE_COLOR_MATRIX = [
  * Switches Univer to the dark mode of the app, keeping the cells light with `isAlwaysLight`. When
  * the cells darken, `Spreadsheet.css` passes the color swatches of Univer's pickers and toolbar
  * through the filter of `addDarkModeFilter()`, so they show a color as the cells show it. The
- * pickers open under `body`, so the `spreadsheet-dark-cells` class on the root follows the
- * spreadsheet that last received the focus.
+ * toolbar's swatches follow the `always-light` class of their spreadsheet. The pickers open under
+ * `body`, so for them the `spreadsheet-dark-cells` class on the root follows the spreadsheet that
+ * last received the focus.
  */
 export default function useDarkMode(
     apiRef: RefObject<FUniver | undefined>,
