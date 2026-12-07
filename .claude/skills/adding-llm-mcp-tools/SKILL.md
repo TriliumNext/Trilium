@@ -58,6 +58,16 @@ try {
 }
 ```
 
+**A tool over primitives that throw typed refusals** (`reminder_tools.ts` over `ReminderApiError`
+and `ReminderAnswerError`) converts only the refusals, to `{ error, code }`, and **rethrows any
+other error** after logging its stack: in a mutating tool, a returned `{ error }` would let the
+call's transaction commit after a failed write, while a throw rolls it back. The AI SDK and the
+MCP server both report a thrown error to the model as a failed call.
+
+**A read-only database**: `sql.ts` drops every write there silently, so a write tool reports
+success for nothing. A tool over a primitive that leaves the read-only check to its adapter (the
+answers of reminders do) checks `config.General.readOnly` itself, before the primitive.
+
 ## Footgun #5: protected / system-note guards are mandatory and ordered
 
 Skipping these lets the LLM corrupt protected or system notes. Apply in this order (see `note_tools.ts`):

@@ -24,6 +24,7 @@ export function applyAppearance() {
         document.body.classList.add("ios");
     }
     setMaxContentWidth();
+    setEInkMode();
     setMotion();
     setShadows();
     setBackdropEffects();
@@ -42,7 +43,8 @@ export function applyAppearance() {
 
 /** Applies the appearance options among those in `loadResults`; see {@link applyAppearance}. */
 export function applyReloadedAppearance(loadResults: LoadResults) {
-    if (loadResults.isOptionReloaded("theme")) {
+    const eInkReloaded = loadResults.isOptionReloaded("eInkMode");
+    if (eInkReloaded || loadResults.isOptionReloaded("theme")) {
         void applyThemeFromOptions();
     }
 
@@ -54,15 +56,19 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
         void applyCustomFontsFromOptions();
     }
 
-    if (loadResults.isOptionReloaded("motionEnabled")) {
+    if (eInkReloaded) {
+        setEInkMode();
+    }
+
+    if (eInkReloaded || loadResults.isOptionReloaded("motionEnabled")) {
         setMotion();
     }
 
-    if (loadResults.isOptionReloaded("shadowsEnabled")) {
+    if (eInkReloaded || loadResults.isOptionReloaded("shadowsEnabled")) {
         setShadows();
     }
 
-    if (loadResults.isOptionReloaded("backdropEffectsEnabled")) {
+    if (eInkReloaded || loadResults.isOptionReloaded("backdropEffectsEnabled")) {
         setBackdropEffects();
     }
 
@@ -100,18 +106,31 @@ function setMaxContentWidth() {
     document.body.classList.toggle("prefers-centered-content", options.is("centerContent"));
 }
 
+/**
+ * An e-ink screen refreshes too slowly for motion and renders shadows and translucency as smudges,
+ * so the mode turns them off and takes the window's background effects with them.
+ */
+function setEInkMode() {
+    const enabled = options.is("eInkMode");
+    document.body.classList.toggle("eink", enabled);
+    if (enabled) document.body.classList.remove("background-effects");
+    else if (window.glob?.hasBackgroundEffects) document.body.classList.add("background-effects");
+}
+
 function setMotion() {
-    const enabled = options.is("motionEnabled");
+    const enabled = options.is("motionEnabled") && !options.is("eInkMode");
     document.body.classList.toggle("motion-disabled", !enabled);
     jQuery.fx.off = !enabled;
 }
 
 function setShadows() {
-    document.body.classList.toggle("shadows-disabled", !options.is("shadowsEnabled"));
+    const enabled = options.is("shadowsEnabled") && !options.is("eInkMode");
+    document.body.classList.toggle("shadows-disabled", !enabled);
 }
 
 function setBackdropEffects() {
-    const enabled = options.is("backdropEffectsEnabled") && (!isMobile() || isIOS());
+    const enabled = options.is("backdropEffectsEnabled") && !options.is("eInkMode")
+        && (!isMobile() || isIOS());
     document.body.classList.toggle("backdrop-effects-disabled", !enabled);
 }
 

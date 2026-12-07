@@ -1,8 +1,33 @@
-import type { EntityChange, EntityChangeRecord, EntityRow } from "@triliumnext/commons";
+import type {
+    EntityChange,
+    EntityChangeRecord,
+    EntityRow,
+    OptionNames,
+    OptionRow
+} from "@triliumnext/commons";
 
 import blobService from "./blob.js";
 import entityChangesService from "./entity_changes.js";
+import { forgetErasedNotes } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
+import {
+    checkSyncedChange,
+    getOwnerNotificationId,
+    isNotificationEntityName
+} from "./notifications/model.js";
+import {
+    deleteParts as deleteNotificationParts,
+    isErased as isNotificationErased
+} from "./notifications/store.js";
+import {
+    getDefaultOptionSyncedFlag,
+    isDeviceOption as isDeviceOptionName
+} from "./options_init.js";
+import reminderHooks, {
+    type StoredAttributeRow,
+    type StoredBranchRow,
+    type TouchedChange
+} from "./reminders/hooks.js";
 import { getSql } from "./sql/index.js";
 import ws from "./ws.js";
 import { default as eventService } from "./events.js";
@@ -14,19 +39,40 @@ interface UpdateContext {
     alreadyErased: number;
     erased: number;
     updated: Record<string, string[]>;
+    /** The one reading of the clock that a batch compares and stores dates with. */
+    now: string;
 }
 
-function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string) {
+/** When this instance last applied a batch of sync, pushed to it or pulled by it. */
+let lastSyncedBatchTime = 0;
+/** The changes of attributes and branches that the batch in progress applied, while collected. */
+let appliedChanges: TouchedChange[] | null = null;
+
+export function getLastSyncedBatchTime() {
+    return lastSyncedBatchTime;
+}
+
+/**
+ * Applies a batch of sync. `nowMs` is the reading of the clock that the batch compares with, the
+ * one that the delivery record of the channels took it by.
+ */
+function updateEntities(
+    entityChanges: EntityChangeRecord[],
+    instanceId: string,
+    nowMs = Date.now()
+) {
     if (entityChanges.length === 0) {
         return;
     }
+    lastSyncedBatchTime = Date.now();
 
     let atLeastOnePullApplied = false;
     const updateContext = {
         updated: {},
         alreadyUpdated: 0,
         erased: 0,
-        alreadyErased: 0
+        alreadyErased: 0,
+        now: dateUtils.utcDateTimeStr(new Date(nowMs))
     };
 
     for (const { entityChange, entity, contentEncoding } of entityChanges) {
@@ -49,7 +95,8 @@ function updateEntities(entityChanges: EntityChangeRecord[], instanceId: string)
         updateEntity(entityChange, entity, localEC, instanceId, updateContext, contentEncoding);
     }
 
-    logUpdateContext(updateContext);
+    const { now: _now, ...counts } = updateContext;
+    logUpdateContext(counts);
 }
 
 function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
@@ -60,6 +107,22 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
     if (remoteEC.entityName !== "note_reordering" && !entity_constructor.isEntityName(remoteEC.entityName)) {
         getLog().error(`Skipping a synced change of unknown entity '${remoteEC.entityName}'.`);
         return;
+    }
+
+    if (remoteEC.entityName === "options" && remoteEntityRow
+        && !isOptionRowTaken(remoteEC, remoteEntityRow)) {
+        return;
+    }
+
+    if (isNotificationEntityName(remoteEC.entityName)) {
+        const code = checkSyncedChange(
+            remoteEC.entityName, remoteEC.entityId, !!remoteEC.isErased, remoteEntityRow);
+        if (code) {
+            // The key comes from the peer, so it is escaped and cut.
+            getLog().error(`Skipped a synced change of ${remoteEC.entityName} `
+                + `${JSON.stringify(remoteEC.entityId.substring(0, 40))}: ${code}.`);
+            return;
+        }
     }
 
     const updated = remoteEC.entityName === "note_reordering"
@@ -82,16 +145,79 @@ function updateEntity(remoteEC: EntityChange, remoteEntityRow: EntityRow | undef
     }
 }
 
+/**
+ * Whether a peer's row of an option is one this instance takes. One it keeps on its device is
+ * refused: one its code declares so, or, of a name its code does not know, one it holds local-only.
+ */
+function isOptionRowTaken(remoteEC: EntityChange, remoteEntityRow: EntityRow) {
+    const name = remoteEC.entityId;
+    if ((remoteEntityRow as OptionRow).name !== name) {
+        getLog().error("Refused a synced option whose row names another option than its change.");
+        return false;
+    }
+
+    const isDeviceOption = isDeviceOptionName(name)
+        || (getDefaultOptionSyncedFlag(name as OptionNames) === undefined
+            && getSql().getValue<number>(
+                "SELECT isSynced FROM options WHERE name = ?", [ name ]
+            ) === 0);
+    if (isDeviceOption) {
+        getLog().info(`Refused a synced row of option ${JSON.stringify(name)}, `
+            + "which this instance keeps on its device.");
+    }
+    return !isDeviceOption;
+}
+
 function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow | undefined, localEC: EntityChange | undefined, instanceId: string, updateContext: UpdateContext, contentEncoding?: EntityChangeRecord["contentEncoding"]) {
     // A change dated later than now was written while a clock ran ahead, so its real age is
-    // unknown: an incoming one is stored as now, and a local one loses the conflict.
-    const now = dateUtils.utcNowDateTime();
-    const remoteEC = incomingEC.utcDateChanged && incomingEC.utcDateChanged > now
-        ? { ...incomingEC, utcDateChanged: now }
-        : incomingEC;
-    const localECIsFromTheFuture = !!localEC?.utcDateChanged && localEC.utcDateChanged > now;
-    const localECIsOlderOrSameAsRemote = localEC && (localECIsFromTheFuture
-        || (localEC.utcDateChanged && remoteEC.utcDateChanged && localEC.utcDateChanged <= remoteEC.utcDateChanged));
+    // unknown: an incoming one is stored as now, and a local one loses the conflict. Whatever the
+    // sender says, what a peer sends is synced: a change it calls local stays on this instance, out
+    // of the hash check.
+    const { now } = updateContext;
+    const remoteEC = {
+        ...incomingEC,
+        isSynced: true,
+        utcDateChanged: clampDate(incomingEC.utcDateChanged, now)
+    };
+
+    if (localEC && ERASURE_WINS.has(remoteEC.entityName)) {
+        if (localEC.isErased && !remoteEC.isErased) {
+            // The sender still has the row, so the erasure is queued again to reach it.
+            entityChangesService.putEntityChangeForOtherInstances(localEC);
+            return false;
+        }
+        if (remoteEC.isErased && !localEC.isErased) {
+            eraseEntity(remoteEC);
+            entityChangesService.putEntityChangeWithInstanceId(remoteEC, instanceId);
+            updateContext.erased++;
+            return true;
+        }
+    }
+    if (NOTIFICATION_PARTS.has(remoteEC.entityName)
+        && isNotificationErased(getOwnerNotificationId(remoteEC.entityId))) {
+        // What belongs to an erased notification is not stored.
+        return false;
+    }
+
+    const localAttribute = remoteEC.entityName === "attributes"
+        ? getSql().getRowOrNull<StoredAttributeRow>(
+            "SELECT * FROM attributes WHERE attributeId = ?", [ remoteEC.entityId ])
+        : null;
+    const localBranch = remoteEC.entityName === "branches" && appliedChanges
+        ? getSql().getRowOrNull<StoredBranchRow>(
+            "SELECT * FROM branches WHERE branchId = ?", [ remoteEC.entityId ])
+        : null;
+    const merge = localEC && localAttribute && remoteEntityRow && !remoteEC.isErased
+        ? mergeServiceLabels(localEC, incomingEC, localAttribute,
+            remoteEntityRow as StoredAttributeRow, now)
+        : null;
+    if (localEC && localAttribute && merge?.winner === "local") {
+        keepLocalWinner(localEC, localAttribute, merge.date);
+        return false;
+    }
+
+    const localECIsOlderOrSameAsRemote = !!localEC
+        && (!!merge || isIncomingChangeTaken(localEC, incomingEC, now));
 
     if (!localEC || localECIsOlderOrSameAsRemote) {
         if (remoteEC.isErased) {
@@ -102,6 +228,8 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 eraseEntity(remoteEC);
                 updateContext.erased++;
             }
+            recordSyncedRemoval(localAttribute, null, incomingEC.utcDateChanged);
+            noteAppliedChange(remoteEC.entityName, localAttribute, localBranch, null);
         } else {
             if (!remoteEntityRow) {
                 throw new Error(`Empty entity row for: ${JSON.stringify(remoteEC)}`);
@@ -121,13 +249,33 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
 
             preProcessContent(remoteEC, remoteEntityRow, contentEncoding);
 
+            if (remoteEC.entityName === "options") {
+                (remoteEntityRow as { isSynced: number }).isSynced = 1;
+            }
+            if (merge?.date) {
+                (remoteEntityRow as StoredAttributeRow).utcDateModified = merge.date;
+            }
+
             getSql().replace(remoteEC.entityName, remoteEntityRow);
+            noteAppliedChange(remoteEC.entityName, localAttribute, localBranch, remoteEntityRow);
 
             updateContext.updated[remoteEC.entityName] = updateContext.updated[remoteEC.entityName] || [];
             updateContext.updated[remoteEC.entityName].push(remoteEC.entityId);
+
+            if (remoteEC.entityName === "attributes") {
+                recordSyncedRemoval(localAttribute, remoteEntityRow as StoredAttributeRow,
+                    incomingEC.utcDateChanged);
+            }
         }
 
-        entityChangesService.putEntityChangeWithInstanceId(remoteEC, instanceId);
+        if (merge?.date) {
+            // A winner saved again after the loser is a change of this instance, for a push.
+            entityChangesService.putEntityChange({
+                ...remoteEC, utcDateChanged: merge.date, changeId: null, instanceId: null
+            });
+        } else {
+            entityChangesService.putEntityChangeWithInstanceId(remoteEC, instanceId);
+        }
 
         return true;
     } else if ((localEC.hash !== remoteEC.hash || localEC.isErased !== remoteEC.isErased) && !localECIsOlderOrSameAsRemote) {
@@ -140,6 +288,158 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
 
     return false;
 }
+
+/** Keeps a change of an attribute or a branch that the batch applied, while they are collected. */
+function noteAppliedChange(
+    entityName: string,
+    localAttribute: StoredAttributeRow | null,
+    localBranch: StoredBranchRow | null,
+    row: EntityRow | null
+) {
+    if (!appliedChanges) {
+        return;
+    }
+    if (entityName === "attributes") {
+        appliedChanges.push({
+            entityName, before: localAttribute, after: row as StoredAttributeRow | null
+        });
+    } else if (entityName === "branches") {
+        appliedChanges.push({
+            entityName, before: localBranch, after: row as StoredBranchRow | null
+        });
+    }
+}
+
+/**
+ * Whether an incoming change wins over the local one by its date, as `updateNormalEntity()`
+ * decides: an incoming date later than `now` counts as `now`, and a local one later than `now`
+ * loses.
+ */
+export function isIncomingChangeTaken(
+    localEC: Pick<EntityChange, "utcDateChanged"> | null | undefined,
+    incomingEC: Pick<EntityChange, "utcDateChanged">,
+    now: string
+) {
+    if (!localEC) {
+        return true;
+    }
+    const remoteDate = clampDate(incomingEC.utcDateChanged, now);
+    const isLocalFromTheFuture = !!localEC.utcDateChanged && localEC.utcDateChanged > now;
+    return isLocalFromTheFuture
+        || (!!localEC.utcDateChanged && !!remoteDate && localEC.utcDateChanged <= remoteDate);
+}
+
+function clampDate(utcDateChanged: string | undefined, now: string) {
+    return utcDateChanged && utcDateChanged > now ? now : utcDateChanged;
+}
+
+/**
+ * Merges two rows of a state label or of an activation record by their values (plan 3.4). The
+ * winner keeps its date when that is later than the loser's, as carried by their entity changes.
+ * Otherwise it is saved again one millisecond after the loser, or at `now` if that is later, so
+ * that an instance which compares dates alone takes it too. `null` leaves the rows to the date
+ * rule, as for every deletion.
+ */
+function mergeServiceLabels(
+    localEC: EntityChange,
+    incomingEC: EntityChange,
+    local: StoredAttributeRow,
+    incoming: StoredAttributeRow,
+    now: string
+): { winner: "local" | "incoming"; date: string | null } | null {
+    const winner = !local.isDeleted && !incoming.isDeleted
+        ? reminderHooks.mergeServiceLabel(local, incoming)
+        : null;
+    if (!winner) {
+        return null;
+    }
+
+    const [ winnerDate, loserDate ] = winner === "local"
+        ? [ localEC.utcDateChanged, incomingEC.utcDateChanged ]
+        : [ incomingEC.utcDateChanged, localEC.utcDateChanged ];
+    if (winnerDate && loserDate && winnerDate > loserDate) {
+        return { winner, date: null };
+    }
+    const afterLoser = loserDate ? addMillisecond(loserDate) : null;
+    return { winner, date: afterLoser && afterLoser > now ? afterLoser : now };
+}
+
+/** Keeps a local row that won a merge, and queues it again for the other instances. */
+function keepLocalWinner(localEC: EntityChange, local: StoredAttributeRow, date: string | null) {
+    if (!date) {
+        entityChangesService.putEntityChangeForOtherInstances(localEC);
+        return;
+    }
+
+    getSql().execute("UPDATE attributes SET utcDateModified = ? WHERE attributeId = ?",
+        [ date, local.attributeId ]);
+    entityChangesService.putEntityChange({
+        ...localEC, utcDateChanged: date, changeId: null, instanceId: null
+    });
+    eventService.emit(eventService.ENTITY_CHANGE_SYNCED, {
+        entityName: "attributes",
+        entityRow: { ...local, utcDateModified: date } as EntityRow
+    });
+}
+
+/**
+ * Records a removal that a synced change of an attribute makes (plan 3.5). A deletion that finds
+ * no local row is compared with the deleted row, which keeps its name and value.
+ *
+ * @param incoming the synced row, `null` for an erasure.
+ * @param removedAt the date of the entity change as carried, which a row carries too.
+ */
+function recordSyncedRemoval(
+    local: StoredAttributeRow | null,
+    incoming: StoredAttributeRow | null,
+    removedAt: string | undefined
+) {
+    const isDeletion = !incoming || !!incoming.isDeleted;
+    const deleteId = incoming?.isDeleted ? incoming.deleteId ?? null : null;
+    const before = local ?? (incoming?.isDeleted ? { ...incoming, isDeleted: 0 } : null);
+    if (!before?.noteId) {
+        return;
+    }
+    const noteId = before.noteId;
+
+    reminderHooks.recordRemoval({
+        before,
+        after: isDeletion ? null : incoming,
+        removedAt,
+        deleteId,
+        isOwnerGoingAway: isDeletion
+            ? () => isOwnerGoingAway(noteId, deleteId, !incoming)
+            : undefined
+    });
+}
+
+/**
+ * Whether the owner of a deleted or erased row goes away with it, which only the rows can tell
+ * here. The deleting instance deletes the last branch of a note before its attributes, under the
+ * same `deleteId`.
+ */
+function isOwnerGoingAway(noteId: string, deleteId: string | null, isErasure: boolean) {
+    const sql = getSql();
+    const note = sql.getRowOrNull<{ isDeleted: number }>(
+        "SELECT isDeleted FROM notes WHERE noteId = ?", [ noteId ]);
+    if (isErasure || note?.isDeleted) {
+        return !note || !!note.isDeleted;
+    }
+    return !!deleteId
+        && !!sql.getValue(/*sql*/`SELECT 1 FROM branches
+            WHERE noteId = ? AND isDeleted = 1 AND deleteId = ?`, [ noteId, deleteId ])
+        && !sql.getValue("SELECT 1 FROM branches WHERE noteId = ? AND isDeleted = 0", [ noteId ]);
+}
+
+function addMillisecond(utcDate: string) {
+    const ms = Date.parse(utcDate.replace(" ", "T"));
+    return Number.isNaN(ms) ? null : dateUtils.utcDateTimeStr(new Date(ms + 1));
+}
+
+/** Entities whose erasure is final: it wins against every write, whatever the dates. */
+const ERASURE_WINS = new Set([ "notifications" ]);
+/** Rows that belong to a notification. Their ID starts with the ID of the notification. */
+const NOTIFICATION_PARTS = new Set([ "notification_marks", "notification_private_texts" ]);
 
 const columnsByTable = new Map<string, Set<string>>();
 
@@ -287,7 +587,7 @@ function updateNoteReordering(remoteEC: EntityChange, remoteEntityRow: EntityRow
         getSql().execute("UPDATE branches SET notePosition = ? WHERE branchId = ?", [remoteEntityRow[key as keyof EntityRow], key]);
     }
 
-    entityChangesService.putEntityChangeWithInstanceId(remoteEC, instanceId);
+    entityChangesService.putEntityChangeWithInstanceId({ ...remoteEC, isSynced: true }, instanceId);
 
     return true;
 }
@@ -296,7 +596,9 @@ function updateNoteReordering(remoteEC: EntityChange, remoteEntityRow: EntityRow
 function eraseEntity(entityChange: EntityChange) {
     const { entityName, entityId } = entityChange;
 
-    const entityNames = ["notes", "branches", "attributes", "revisions", "attachments", "blobs"];
+    const entityNames = [
+        "notes", "branches", "attributes", "revisions", "attachments", "blobs", "notifications"
+    ];
 
     if (!entityNames.includes(entityName)) {
         getLog().error(`Cannot erase ${entityName} '${entityId}'.`);
@@ -306,14 +608,65 @@ function eraseEntity(entityChange: EntityChange) {
     const primaryKeyName = entity_constructor.getEntityFromEntityName(entityName).primaryKeyName;
 
     getSql().execute(/*sql*/`DELETE FROM ${entityName} WHERE ${primaryKeyName} = ?`, [entityId]);
+
+    if (entityName === "notifications") {
+        deleteNotificationParts([ entityId ]);
+    } else if (entityName === "notes") {
+        forgetErasedNotes([ entityId ]);
+    }
 }
 
-function logUpdateContext(updateContext: UpdateContext) {
+function logUpdateContext(updateContext: Omit<UpdateContext, "now">) {
     const message = JSON.stringify(updateContext).replaceAll('"', "").replaceAll(":", ": ").replaceAll(",", ", ");
 
     getLog().info(message.substr(1, message.length - 2));
 }
 
-export default {
-    updateEntities
+/**
+ * Applies a pulled batch, and saves the notes that it changed for the wait of reminders (plan
+ * 3.8), in the transaction of the caller.
+ */
+function applyPullBatch(
+    entityChanges: EntityChangeRecord[], instanceId: string, nowMs = Date.now()
+) {
+    const changes = collectChanges(() =>
+        syncUpdate.updateEntities(entityChanges, instanceId, nowMs));
+    reminderHooks.takePullBatch(changes);
+}
+
+/**
+ * Applies a pushed batch, and holds the notes that it changed until the pusher completes its
+ * push up to the highest change ID of the batch (plan 3.8), in the transaction of the caller.
+ */
+function applyPushBatch(
+    entityChanges: EntityChangeRecord[], instanceId: string, nowMs = Date.now()
+) {
+    const changes = collectChanges(() =>
+        syncUpdate.updateEntities(entityChanges, instanceId, nowMs));
+    let position = 0;
+    for (const { entityChange } of entityChanges) {
+        position = Math.max(position, entityChange?.id ?? 0);
+    }
+    reminderHooks.takePushBatch(instanceId, position, changes);
+}
+
+/** The changes of attributes and branches that `apply` makes. */
+function collectChanges(apply: () => void): TouchedChange[] {
+    const outer = appliedChanges;
+    const changes: TouchedChange[] = [];
+    appliedChanges = changes;
+    try {
+        apply();
+    } finally {
+        appliedChanges = outer;
+    }
+    return changes;
+}
+
+const syncUpdate = {
+    updateEntities,
+    applyPullBatch,
+    applyPushBatch
 };
+
+export default syncUpdate;

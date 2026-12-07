@@ -1,0 +1,110 @@
+:where(:root) {
+    --notification-panel-min-width: 450px;
+    --notification-panel-max-width: 640px;
+    --notification-panel-list-max-height: min(70vh, 640px);
+    --notification-panel-transients-max-height: min(30vh, 240px);
+    --notification-panel-border-color: var(--main-border-color);
+}
+
+.notification-panel {
+    width: max-content;
+    min-width: min(var(--notification-panel-min-width), calc(100vw - 32px));
+    max-width: min(var(--notification-panel-max-width), calc(100vw - 32px));
+
+    .notification-panel-content {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .notification-panel-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-inline: calc(0px - var(--tn-popup-padding));
+        border-block-end: 1px solid var(--notification-panel-border-color);
+        padding-block: 2px 6px;
+        padding-inline: calc(12px + var(--tn-popup-padding)) calc(6px + var(--tn-popup-padding));
+    }
+
+    .notification-panel-title {
+        flex-grow: 1;
+        font-weight: 600;
+    }
+
+    .notification-panel-notices {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 10px 0;
+
+        .alert {
+            margin: 0;
+            padding: 6px 10px;
+            font-size: 0.9em;
+        }
+    }
+
+    .notification-panel-transients {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-inline: calc(0px - var(--tn-popup-padding));
+        border-block-end: 1px solid var(--notification-panel-border-color);
+        padding: 6px calc(6px + var(--tn-popup-padding));
+        max-height: var(--notification-panel-transients-max-height);
+        overflow-y: auto;
+
+        &.is-alone {
+            border-block-end: none;
+        }
+    }
+
+    .notification-panel-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px;
+        max-height: var(--notification-panel-list-max-height);
+        overflow-y: auto;
+    }
+
+    .notification-panel-more {
+        align-self: center;
+        margin-block: 6px;
+    }
+
+    .notification-panel-loading {
+        display: flex;
+        justify-content: center;
+        padding: 24px;
+    }
+
+    .notification-panel-empty .bell-icon {
+        cursor: pointer;
+    }
+}
+
+/* The breakpoint must match `NARROW_LAYOUT` in services/utils.ts. */
+@media (max-width: 991px) {
+    body.mobile .tn-dropdown-portal.right-dropdown-widget > .dropdown-menu.notification-panel.show {
+        display: flex;
+        flex-direction: column;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        overflow-y: hidden;
+
+        .notification-panel-content {
+            min-height: 0;
+        }
+
+        .notification-panel-transients {
+            flex-shrink: 0;
+        }
+
+        .notification-panel-list {
+            min-height: 0;
+            max-height: none;
+        }
+    }
+}

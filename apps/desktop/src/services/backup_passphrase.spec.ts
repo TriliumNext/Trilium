@@ -82,6 +82,7 @@ vi.mock("@triliumnext/core", () => ({
 type ConfirmCase = [string, [string, ...unknown[]]];
 
 const passphrase = await import("./backup_passphrase.js");
+const osKeyring = await import("./os_keyring.js");
 
 describe("backup passphrase storage", () => {
     beforeEach(() => {
@@ -180,7 +181,7 @@ describe("keyring availability", () => {
     ])("treats the keyring as unavailable when %s", async (_label, arrange) => {
         arrange();
 
-        expect(await passphrase.isKeyringAvailable()).toBe(false);
+        expect(await osKeyring.isKeyringAvailable()).toBe(false);
         expect(await passphrase.storeBackupPassphrase("hunter2")).toBe(false);
         expect(h.fileStore.size).toBe(0);
     });
@@ -188,7 +189,7 @@ describe("keyring availability", () => {
     it("accepts the Secret portal's key, which the Flatpak uses", async () => {
         h.keyTag = "v12";
 
-        expect(await passphrase.isKeyringAvailable()).toBe(true);
+        expect(await osKeyring.isKeyringAvailable()).toBe(true);
         expect(await passphrase.storeBackupPassphrase("hunter2")).toBe(true);
     });
 
@@ -196,7 +197,7 @@ describe("keyring availability", () => {
         Object.defineProperty(process, "platform", { value: "win32", configurable: true });
         h.keyTag = "v10";
 
-        expect(await passphrase.isKeyringAvailable()).toBe(true);
+        expect(await osKeyring.isKeyringAvailable()).toBe(true);
     });
 
     it("refuses an empty passphrase", async () => {
