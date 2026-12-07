@@ -1,20 +1,16 @@
-import { CaptureUpdateAction, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
-import { ExcalidrawEmbeddableElement } from "@excalidraw/excalidraw/element/types";
+import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { RefObject, TargetedDragEvent } from "preact";
 import { useCallback } from "preact/hooks";
 
-/** Default size of an embeddable that shows a note, dropped onto the canvas or inserted. */
-export const EMBEDDABLE_WIDTH = 480;
-export const EMBEDDABLE_HEIGHT = 320;
-/** Offset between successive embeddables when several notes are dropped at once. */
-const STACK_OFFSET = 24;
+import { addNoteElements, createNoteElements, getMaxImageSize } from "./note_elements";
 
 /**
- * Lets the user drag notes from the note tree onto the canvas to create note embeddables (rendered
- * by {@link NoteEmbeddable}). The note tree puts `[{ noteId, ... }]` JSON into the drag's
- * `text/plain` payload; we read it, translate the drop point into scene coordinates, and insert an
- * `embeddable` element linking to each note (`root/<noteId>`).
+ * Lets the user drag notes from the note tree onto the canvas, where `createNoteElements()` shows
+ * each one centered on the drop point: an image note as an image linking to it, any other note in
+ * an embeddable (rendered by {@link NoteEmbeddable}). The note tree puts `[{ noteId, ... }]` JSON
+ * into the drag's `text/plain` payload; we read it and translate the drop point into scene
+ * coordinates.
  *
  * The handlers run in the capture phase. During `dragover` the browser only exposes the available
  * data *types*, not the data, so we can't yet tell a note drag from any other `text/plain` drag — we
@@ -47,36 +43,14 @@ export default function useCanvasNoteDrop(apiRef: RefObject<ExcalidrawImperative
         e.stopPropagation();
 
         const { x, y } = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, api.getAppState());
-        const newElements = createNoteEmbeddables(noteIds, x, y);
-        // A drop is a user action and must be its own undo step; without IMMEDIATELY it would
-        // only be captured as part of the next action (#7148).
-        api.updateScene({ elements: [...api.getSceneElements(), ...newElements], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        // A drop is a user action and must be its own undo step; `addNoteElements()` makes it one,
+        // or it would only be captured as part of the next action (#7148).
+        void createNoteElements(noteIds, x, y, getMaxImageSize(api)).then((added) => {
+            if (apiRef.current === api) addNoteElements(api, added);
+        });
     }, [apiRef, isReadOnly]);
 
     return { onDragOverCapture, onDropCapture };
-}
-
-/**
- * Creates an embeddable element for each of `noteIds`, linking to the note (`root/<noteId>`), the
- * first with its top left corner at `x`, `y` in scene coordinates and each next one a step down
- * and to the right.
- */
-export function createNoteEmbeddables(noteIds: string[], x: number, y: number) {
-    // `restoreElements` (rather than `convertToExcalidrawElements`) normalizes these partial
-    // elements: Excalidraw's element factory is skipped for embeddables, so a bare skeleton
-    // would omit `backgroundColor`/`strokeColor`/`seed`/etc. and crash hit-testing. restore
-    // fills every default (and generates fresh ids). We assert to the concrete embeddable type
-    // (a superset of these literals); an embeddable array is a valid restoreElements input.
-    const partialElements = noteIds.map((noteId, i) => ({
-        type: "embeddable",
-        x: x + i * STACK_OFFSET,
-        y: y + i * STACK_OFFSET,
-        width: EMBEDDABLE_WIDTH,
-        height: EMBEDDABLE_HEIGHT,
-        link: `root/${noteId}`
-    })) as ExcalidrawEmbeddableElement[];
-
-    return restoreElements(partialElements, null);
 }
 
 /** Extracts note IDs from the note tree's drag payload, returning `[]` for anything unrecognized. */

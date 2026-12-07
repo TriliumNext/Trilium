@@ -1,6 +1,6 @@
 import "./CanvasEmbedTools.css";
 
-import { CaptureUpdateAction, useI18n } from "@excalidraw/excalidraw";
+import { useI18n } from "@excalidraw/excalidraw";
 import type {
     AppState, ExcalidrawImperativeAPI, NormalizedZoomValue, ToolType
 } from "@excalidraw/excalidraw/types";
@@ -46,7 +46,7 @@ import {
     type CoveredSides, type DrawingView, getBoundedView, getZoomToFitView, MAX_ZOOM, MIN_ZOOM,
     ZOOM_STEP
 } from "./drawing_view";
-import { createNoteEmbeddables, EMBEDDABLE_HEIGHT, EMBEDDABLE_WIDTH } from "./useCanvasNoteDrop";
+import { addNoteElements, createNoteElements, getMaxImageSize } from "./note_elements";
 
 /** The tools with a button of their own, in the order of their buttons. */
 export const MAIN_TOOLS = [
@@ -578,8 +578,8 @@ export class CanvasTools implements ContentEmbedToolProvider {
     }
 
     /**
-     * Asks for a note and shows it in an embeddable at the middle of the view, selected, as a note
-     * dropped from the tree shows.
+     * Asks for a note and shows it at the middle of the view, selected, as a note dropped from the
+     * tree shows: an image note as an image, any other note in an embeddable.
      */
     private async insertNote(api: ExcalidrawImperativeAPI) {
         const { default: dialog } = await import("../../../services/dialog");
@@ -593,14 +593,10 @@ export class CanvasTools implements ContentEmbedToolProvider {
         }
 
         const { width, height, scrollX, scrollY, zoom } = api.getAppState();
-        const [ element ] = createNoteEmbeddables([ noteId ],
-            width / 2 / zoom.value - scrollX - EMBEDDABLE_WIDTH / 2,
-            height / 2 / zoom.value - scrollY - EMBEDDABLE_HEIGHT / 2);
-        api.updateScene({
-            elements: [ ...api.getSceneElements(), element ],
-            appState: { selectedElementIds: { [element.id]: true } },
-            captureUpdate: CaptureUpdateAction.IMMEDIATELY
-        });
+        const added = await createNoteElements([ noteId ],
+            width / 2 / zoom.value - scrollX, height / 2 / zoom.value - scrollY,
+            getMaxImageSize(api));
+        if (this.api === api) addNoteElements(api, added);
     }
 
     /**

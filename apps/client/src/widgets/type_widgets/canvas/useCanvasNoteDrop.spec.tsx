@@ -5,13 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
 
-const restoreElements = vi.fn((elements: unknown[]) => elements.map((el, i) => ({ ...(el as object), id: `el${i}` })));
 const viewportCoordsToSceneCoords = vi.fn(() => ({ x: 100, y: 200 }));
 
 vi.mock("@excalidraw/excalidraw", () => ({
-    restoreElements: (...args: unknown[]) => restoreElements(...(args as [unknown[]])),
-    viewportCoordsToSceneCoords: () => viewportCoordsToSceneCoords(),
-    CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY", NEVER: "NEVER", EVENTUALLY: "EVENTUALLY" }
+    viewportCoordsToSceneCoords: () => viewportCoordsToSceneCoords()
+}));
+
+/** What `createNoteElements()` creates, which `note_elements.spec.ts` covers. */
+const added = vi.hoisted(() => ({ elements: [ { id: "el0" } ], files: [] }));
+const createNoteElements = vi.hoisted(() => vi.fn(async () => added));
+const addNoteElements = vi.hoisted(() => vi.fn());
+vi.mock("./note_elements", () => ({
+    createNoteElements, addNoteElements, getMaxImageSize: () => ({ width: 640, height: 320 })
 }));
 
 type Handlers = ReturnType<typeof useCanvasNoteDrop>;
@@ -33,8 +38,9 @@ describe("useCanvasNoteDrop", () => {
     let updateScene: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
-        restoreElements.mockClear();
         viewportCoordsToSceneCoords.mockClear();
+        createNoteElements.mockClear();
+        addNoteElements.mockClear();
         sceneElements = [{ id: "existing" }];
         updateScene = vi.fn();
         api = {
@@ -101,26 +107,30 @@ describe("useCanvasNoteDrop", () => {
     });
 
     describe("onDropCapture", () => {
-        it("inserts an embeddable per dropped note, stacked, appended to the existing scene", async () => {
+        it("adds the dropped notes at the drop point, while the drawing is shown", async () => {
             await mountHook(false);
             const e = dragEvent({ payload: JSON.stringify([{ noteId: "aaa" }, { noteId: "bbb" }]) });
             handlers?.onDropCapture(e as never);
 
             expect(e.preventDefault).toHaveBeenCalled();
             expect(e.stopPropagation).toHaveBeenCalled();
-            expect(viewportCoordsToSceneCoords).toHaveBeenCalled();
+            expect(createNoteElements).toHaveBeenCalledExactlyOnceWith(
+                [ "aaa", "bbb" ], 100, 200, { width: 640, height: 320 }
+            );
+            await vi.waitFor(() => {
+                expect(addNoteElements).toHaveBeenCalledExactlyOnceWith(api, added);
+            });
+        });
 
-            const partials = restoreElements.mock.calls[0][0] as Array<Record<string, unknown>>;
-            expect(partials).toHaveLength(2);
-            expect(partials[0]).toMatchObject({ type: "embeddable", x: 100, y: 200, link: "root/aaa" });
-            // The second note is offset by STACK_OFFSET (24) from the first on both axes.
-            expect(partials[1]).toMatchObject({ x: 124, y: 224, link: "root/bbb" });
-
-            const { elements, captureUpdate } = updateScene.mock.calls[0][0];
-            expect(elements).toHaveLength(3); // 1 existing + 2 new
-            expect(elements[0]).toEqual({ id: "existing" });
-            // The drop must be its own undo step (#7148).
-            expect(captureUpdate).toBe("IMMEDIATELY");
+        it("adds nothing once the drawing is gone, as the notes load", async () => {
+            const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+            await mountHook(false, apiRef);
+            const e = dragEvent({ payload: JSON.stringify([{ noteId: "aaa" }]) });
+            handlers?.onDropCapture(e as never);
+            apiRef.current = null;
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(addNoteElements).not.toHaveBeenCalled();
         });
 
         it("does nothing when read-only", async () => {
@@ -149,7 +159,7 @@ describe("useCanvasNoteDrop", () => {
 
     describe("dropped-payload parsing", () => {
         // Drives parseDroppedNoteIds through onDropCapture: a payload is "usable" only if it parses
-        // to an array whose entries carry a string noteId. updateScene firing is the proxy for that.
+        // to an array whose entries carry a string noteId. Creating elements is the proxy for that.
         const cases: Array<{ name: string; payload: string | undefined; usable: boolean }> = [
             { name: "missing payload", payload: undefined, usable: false },
             { name: "non-array JSON", payload: JSON.stringify({ noteId: "aaa" }), usable: false },
@@ -163,7 +173,7 @@ describe("useCanvasNoteDrop", () => {
                 await mountHook(false);
                 const e = dragEvent({ payload });
                 handlers?.onDropCapture(e as never);
-                expect(updateScene.mock.calls.length).toBe(usable ? 1 : 0);
+                expect(createNoteElements.mock.calls.length).toBe(usable ? 1 : 0);
             });
         }
     });

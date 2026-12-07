@@ -6,10 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 const translate = vi.hoisted(() => (key: string) => `t:${key}`);
 vi.mock("@excalidraw/excalidraw", () => ({
-    CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY" },
-    restoreElements: (elements: object[]) => elements.map((element, index) => ({
-        ...element, id: `element${index}`
-    })),
     useI18n: () => ({ t: translate, langCode: "en" }),
     getCommonBounds: (elements: FakeElement[]) => [
         Math.min(...elements.map(({ x }) => x)),
@@ -23,6 +19,13 @@ const chooseNote = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
 vi.mock("../../../services/dialog", () => ({ default: { chooseNote } }));
 const showMessage = vi.hoisted(() => vi.fn());
 vi.mock("../../../services/toast", () => ({ default: { showMessage } }));
+/** What `createNoteElements()` creates, which `note_elements.spec.ts` covers. */
+const added = vi.hoisted(() => ({ elements: [ { id: "element0" } ], files: [] }));
+const createNoteElements = vi.hoisted(() => vi.fn(async () => added));
+const addNoteElements = vi.hoisted(() => vi.fn());
+vi.mock("./note_elements", () => ({
+    createNoteElements, addNoteElements, getMaxImageSize: () => ({ width: 640, height: 320 })
+}));
 
 const { default: CanvasEmbedTools, CanvasTools, NO_TOOL } = await import("./CanvasEmbedTools");
 const {
@@ -431,16 +434,13 @@ describe("CanvasEmbedTools", () => {
 
         chooseNote.mockResolvedValueOnce("other");
         provider.execute("insertNote");
-        await vi.waitFor(() => expect(api.updateScene).toHaveBeenCalled());
-        // The middle of the 800 × 400 view, scrolled by 10, 20, less half of the 480 × 320 embed.
-        expect(api.updateScene).toHaveBeenLastCalledWith({
-            elements: [ expect.objectContaining({
-                id: "element0", type: "embeddable", link: "root/other", x: 150, y: 20,
-                width: 480, height: 320
-            }) ],
-            appState: { selectedElementIds: { element0: true } },
-            captureUpdate: "IMMEDIATELY"
+        await vi.waitFor(() => {
+            expect(addNoteElements).toHaveBeenCalledExactlyOnceWith(api.api, added);
         });
+        // The middle of the 800 × 400 view, scrolled by 10, 20.
+        expect(createNoteElements).toHaveBeenCalledExactlyOnceWith(
+            [ "other" ], 390, 180, { width: 640, height: 320 }
+        );
 
         chooseNote.mockResolvedValueOnce("self");
         provider.execute("insertNote");
@@ -448,7 +448,7 @@ describe("CanvasEmbedTools", () => {
         chooseNote.mockResolvedValueOnce(null);
         provider.execute("insertNote");
         await vi.waitFor(() => expect(chooseNote).toHaveBeenCalledTimes(3));
-        expect(api.updateScene).toHaveBeenCalledTimes(1);
+        expect(addNoteElements).toHaveBeenCalledOnce();
     });
 
     it("opens Mermaid, the export, the search, the library and the help", async () => {
