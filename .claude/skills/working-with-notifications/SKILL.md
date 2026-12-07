@@ -1,6 +1,6 @@
 ---
 name: working-with-notifications
-description: Use when code, a script or an ETAPI client raises, changes, reads or dismisses notifications, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer, `whenOverBudget`, a producer gate with `registerProducerGate()` and `releaseHeld()`), client code (`notificationStore`, `useNotifications()` and the other hooks), frontend and backend scripts (`api.notifications`), ETAPI clients (`/etapi/notifications` with its long poll, the answers to reminders under `/etapi/notifications/{id}/`, `/etapi/transient-notifications`, the two flags of a token), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
+description: Use when code, a script or an ETAPI client raises, changes, reads or dismisses notifications, as a consumer of the notification API. Covers built-in features in `packages/trilium-core` (`getNotificationService().create()` with a `trilium:<area>` producer, `whenOverBudget`, a producer gate with `registerProducerGate()` and `releaseHeld()`), client code (`notificationStore`, `useNotifications()` and the other hooks), core notification channels (a surface such as the panel or a system notification: `registerCoreChannel()`, the feed and its changes, the turns of an alert, presses by `ActionRef`, `trilium:panel` and `trilium:etapi`), frontend and backend scripts (`api.notifications`), ETAPI clients (`/etapi/notifications` with its long poll, the answers to reminders under `/etapi/notifications/{id}/`, `/etapi/transient-notifications`, the two flags of a token), progress cards (`createTransientNotification()`), buttons and their handlers (`registerActionHandler()`, `{ dismiss }` and `{ update }` results, built-in `trilium:` handlers), notifications about protected notes (sensitive notifications, `protectedTitle`), and custom notification channels, both script channels on the frontend or the backend (`#notificationChannel`, `api.notification`, `api.delivery`, `api.channelSettings`, `~configWidget`) and new built-in channel types (`NotificationChannelType`, `registerChannelType()`, the webhook and the email channel as the references). Explains every field check, IDs and generations (update in place, replace, one event on several devices, raise once), every refusal code, the budgets and limits, what a channel forwards and when, retries and duplicates, the edge cases of each surface, and the spec fixtures. Not for changing the notification system itself (sync rules, marks, the delivery record, the sequences of channel switchings).
 ---
 
 # Working with notifications
@@ -47,7 +47,8 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | Alerts and sends of a built-in producer that wait for the feature | `registerProducerGate()`, `releaseHeld()` | [producers](references/producers.md) |
 | A backend script | `api.notifications` | [producers](references/producers.md) |
 | A frontend script | `api.notifications`, with `registerActionHandler()` | [producers](references/producers.md), [action handlers](references/action-handlers.md) |
-| Client UI | `notificationStore` and the hooks of `widgets/react/hooks/notifications.ts` | [producers](references/producers.md) |
+| Client code that raises | `notificationStore` | [producers](references/producers.md) |
+| A surface that shows notifications and acts on them: the panel, a system notification, a badge | a core channel, `registerCoreChannel()` of the host of its runtime, and the hooks of `widgets/react/hooks/notifications.ts` for the panel | [core channels](references/core-channels.md) |
 | A program outside Trilium | the ETAPI routes `/etapi/notifications` and `/etapi/transient-notifications`; a reminder's card is answered with `/etapi/notifications/{id}/snooze` and `.../dismiss` | [producers](references/producers.md) |
 | Answering a reminder's card from code | `snoozeCard()`, `dismissCard()` and `readCard()` of `services/reminders/answers.ts` | [action handlers](references/action-handlers.md) |
 | An AI model, in the chat or through `/mcp` | `snooze_reminder`, `dismiss_reminder` and `get_pending_reminders` of `services/llm/tools/reminder_tools.ts`, which answer as a program, as ETAPI does, and count against the same 10 answers a minute | [action handlers](references/action-handlers.md) |
@@ -76,6 +77,10 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
   a refusal.
 - [references/action-handlers.md](references/action-handlers.md): when buttons show, registering
   a handler, the default action, results, built-in handlers.
+- [references/core-channels.md](references/core-channels.md): surfaces that show notifications
+  and act on them: the hosts and their ports, the feed and its changes, text scopes, the turns of
+  an alert, presses by place, marks, `trilium:panel` and `trilium:etapi`, and how to write and
+  test a new surface.
 - [references/channel-scripts.md](references/channel-scripts.md): writing a backend or a frontend
   channel script and its `~configWidget`: what qualifies, the payload, retries, budgets, duplicates,
   what stops a channel. Two complete examples.
@@ -138,6 +143,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | Path | Holds |
 | --- | --- |
 | `packages/commons/src/lib/notifications.ts` | types, constants, error codes, `NotificationApi`, `FrontendNotificationApi` |
+| `packages/commons/src/lib/notification_core_channels.ts` | the contract of core channels, and the rules both hosts share: `diffNotificationFeeds()`, `summarizeFeed()`, `readNotificationText()`, `checkPress()`, `canRunHandler()` |
 | `packages/commons/src/lib/notification_channels.ts` | payload, delivery, channel views, delivery codes, limits |
 | `packages/commons/src/lib/script_api.ts` | the `Script*` types of the script API reference, drift-guarded against the above |
 | `packages/trilium-core/src/services/notifications/index.ts` | `getNotificationService()`, the built-in notices |
@@ -154,8 +160,11 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `apps/server/src/etapi/notifications.ts` | the ETAPI routes: the flag of each route, the producer of a token, what a token reaches, `toEtapiError()`, the answers to reminders |
 | `apps/server/src/etapi/notification_waits.ts` | `NotificationWaits`, the long poll of the ETAPI list |
 | `apps/client/src/services/notifications.ts` | the client store, `NotificationRequestError` |
-| `apps/client/src/services/notification_display.ts` | text, icon, shown actions, `runNotificationAction()` (lazy) |
+| `apps/client/src/services/notification_core_channels.ts` | the host of core channels in a window: feeds, ports, the turns of an alert |
+| `apps/client/src/services/notification_presses.ts` | the run of a press in a window, `runPress()` (lazy) |
+| `apps/client/src/services/notification_display.ts` | text, icon, captions, `describeNotification()` (lazy) |
+| `apps/client/src/services/notification_alerts.ts` | the toasts and the sound of `trilium:panel` (lazy) |
 | `apps/client/src/services/notification_channels.ts` | the frontend channel runner and the card's requests (lazy) |
 | `apps/client/src/services/frontend_script_api.ts` | `api.notifications` of frontend scripts |
-| `apps/client/src/widgets/notifications/` | the bell, the panel, the card |
+| `apps/client/src/widgets/notifications/` | the bell, the panel, the card, and `panel_channel.ts`, the channel `trilium:panel` |
 | `apps/client/src/widgets/type_widgets/options/notification_channels/` | the channels card and its dialogs |

@@ -67,6 +67,7 @@
 /packages/commons/src/lib/link_embed.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
+/packages/commons/src/lib/notification_core_channels.ts
 /packages/commons/src/lib/notification_rules.ts
 /packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts
@@ -155,6 +156,7 @@
 /src/services/note_create.ts
 /src/services/note_presets.ts
 /src/services/note_tooltip.ts
+/src/services/notification_core_channels.ts
 /src/services/notifications.ts
 /src/services/oauth_status.ts
 /src/services/open.ts
@@ -296,6 +298,7 @@
 /src/widgets/notifications/BellIcon.tsx
 /src/widgets/notifications/NotificationBell.css
 /src/widgets/notifications/NotificationBell.tsx
+/src/widgets/notifications/panel_channel.ts
 /src/widgets/promoted_attribute_cells.ts
 /src/widgets/quick_search.css
 /src/widgets/quick_search.tsx

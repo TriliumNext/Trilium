@@ -86,6 +86,15 @@ describe("Options service", () => {
         expect(put).not.toHaveBeenCalled();
     });
 
+    it("tells each listener of the option that set() writes, until it unsubscribes", () => {
+        const listener = vi.fn();
+        const unsubscribe = options.subscribe(listener);
+        options.set(k("str"), "told");
+        unsubscribe();
+        options.set(k("str"), "untold");
+        expect(listener).toHaveBeenCalledExactlyOnceWith("str");
+    });
+
     it("save() updates locally and PUTs only the changed key", async () => {
         const put = (server.put = vi.fn(async () => ({})) as typeof server.put);
         await options.save(k("str"), "saved");

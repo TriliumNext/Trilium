@@ -2,8 +2,10 @@
 
 A notification gets buttons from its `actions` and the name of its `handler`. A handler is a
 function registered in a window of the client; it runs when a button, the card or the toast is
-pressed. The rules are in `apps/client/src/services/notification_display.ts`
-(`getRunnableHandler()`, `getShownActions()`, `runNotificationAction()`).
+pressed. A press goes through the port of a core channel ([core-channels.md](core-channels.md)):
+`getActions()` and `hasDefaultAction()` of the host in
+`apps/client/src/services/notification_core_channels.ts` decide what shows, and `runPress()` of
+`notification_presses.ts` runs it and applies the result.
 
 ## When buttons show
 

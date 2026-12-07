@@ -120,6 +120,8 @@ export interface CreateResult {
 export interface ViewOptions {
     /** Leaves the private text closed, also while a protected session is open. */
     isPublicOnly?: boolean;
+    /** Leaves `etapiTokenName` out, without reading the token. */
+    isTokenNameOmitted?: boolean;
     /**
      * The moment at which the current generation of an ID is found. The calls of one request pass
      * the same moment, so that each finds the generation that the others found.
@@ -240,6 +242,7 @@ export default class NotificationService {
     private lastDueFireMs = -Infinity;
     private lastDueCheckMs = 0;
     private readonly changeListeners = new Set<() => void>();
+    private readonly transientListeners = new Set<() => void>();
     /** Grows with each change of what the view depends on: see `getViewStamp()`. */
     private seq = 0;
     /** The `seq` of the last call of the change listeners. */
@@ -260,7 +263,8 @@ export default class NotificationService {
             transport: this.transport,
             isNoteSensitive: (noteId) => this.isNoteSensitive(noteId),
             isProtectedSessionOpen: () => isProtectedSessionAvailable(),
-            getEtapiTokenName: (producer) => this.getEtapiTokenName(producer)
+            getEtapiTokenName: (producer) => this.getEtapiTokenName(producer),
+            onBroadcast: () => this.notifyTransientListeners()
         });
     }
 
@@ -564,7 +568,42 @@ export default class NotificationService {
         const nowMs = options.nowMs ?? Date.now();
         const keys = this.getKeys(options);
         return this.selectEntries(checked, {}, nowMs)
-            .map((entry) => this.entryToView(entry, keys));
+            .map((entry) => this.entryToView(entry, keys, options.isTokenNameOmitted));
+    }
+
+    /** The stored generations, which the limits of admission count, whatever the view shows. */
+    getStoredCount() {
+        return this.store.getStoredNotifications().length;
+    }
+
+    /** The transient notifications as the clients get them, oldest first. */
+    listTransients() {
+        return this.transients.list();
+    }
+
+    /**
+     * Calls the listener beside each `transient-notifications` message: after a change, a
+     * dismissal or an expiry.
+     *
+     * @returns a function that ends the subscription.
+     */
+    subscribeToTransientChanges(listener: () => void): () => void {
+        const entry = () => listener();
+        this.transientListeners.add(entry);
+        return () => {
+            this.transientListeners.delete(entry);
+        };
+    }
+
+    /**
+     * The producers that have raised their daily budget, and the moment at which the first of them
+     * gets a raise back, `null` for none.
+     */
+    getDailyBudgets({ nowMs = Date.now() }: { nowMs?: number } = {}) {
+        return {
+            reached: this.budgets.getDailyBudgetReached(nowMs),
+            nextChangeMs: this.budgets.getDailyBudgetChangeMs(nowMs)
+        };
     }
 
     /**
@@ -863,6 +902,17 @@ export default class NotificationService {
                     () => this.eraseNotificationsAbout(entityId));
             }
         });
+    }
+
+    /** Calls the listeners of transient changes, beside the message to the clients. */
+    private notifyTransientListeners() {
+        for (const listener of [ ...this.transientListeners ]) {
+            try {
+                listener();
+            } catch {
+                getLog().error("A listener of transient notification changes failed: internal.");
+            }
+        }
     }
 
     /** Rewrites a synced version that meets the fact, and keeps a synced generation to alert. */
@@ -1248,7 +1298,8 @@ export default class NotificationService {
     /** The notification as a reader gets it, with its private text while a session is open. */
     private entryToView(
         entry: ViewEntry<BNotification>,
-        keys: NotificationKeys | null
+        keys: NotificationKeys | null,
+        isTokenNameOmitted = false
     ): TriliumNotification {
         const { row, state, isSensitive, content } = entry;
         const view: TriliumNotification = {
@@ -1269,7 +1320,7 @@ export default class NotificationService {
         if (row.noteId !== null) {
             view.noteId = row.noteId;
         }
-        const etapiTokenName = this.getEtapiTokenName(row.producer);
+        const etapiTokenName = isTokenNameOmitted ? null : this.getEtapiTokenName(row.producer);
         if (etapiTokenName !== null) {
             view.etapiTokenName = etapiTokenName;
         }
@@ -1389,6 +1440,23 @@ export class RaiseBudgets {
             }
         }
         return [ ...producers ];
+    }
+
+    /**
+     * The moment at which `getDailyBudgetReached()` next changes by time: the earliest moment at
+     * which a producer at its daily budget gets a raise back. `null` for no producer at it.
+     */
+    getDailyBudgetChangeMs(nowMs: number): number | null {
+        let earliestMs: number | null = null;
+        for (const { times } of this.dayDraws.values()) {
+            const counted = times.filter((timeMs) => timeMs > nowMs - DAY).sort((a, b) => a - b);
+            if (counted.length >= DAILY_BUDGET) {
+                // The count falls under the budget once this draw is a day old.
+                const freedMs = counted[counted.length - DAILY_BUDGET] + DAY;
+                earliestMs = Math.min(earliestMs ?? freedMs, freedMs);
+            }
+        }
+        return earliestMs;
     }
 
     clear() {

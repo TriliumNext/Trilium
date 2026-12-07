@@ -7,6 +7,7 @@ import glob from "../services/glob.js";
 import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
 import { setupLinkHandlers } from "../services/link.js";
+import { startCoreChannels } from "../services/notification_core_channels.js";
 import notificationStore from "../services/notifications.js";
 import options from "../services/options.js";
 import { whenPluginsListed } from "../plugins/plugins.js";
@@ -58,6 +59,7 @@ export async function startAppAroundLayout(root: HTMLElement) {
 
     registerReminderHandler();
     notificationStore.start();
+    startCoreChannels();
     checkReminderZone();
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
     preloadCommonNoteTypes();

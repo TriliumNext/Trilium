@@ -1,23 +1,22 @@
 import "./NotificationPanel.css";
 
-import type { NotificationCounts, TriliumNotification } from "@triliumnext/commons";
-import {
-    isEtapiNotificationProducer, NOTIFICATION_LIVE_LIMIT
-} from "@triliumnext/commons/src/lib/notifications.js";
+import type { NotificationFeedLimits, TriliumNotification } from "@triliumnext/commons";
+import { isEtapiNotificationProducer } from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
 import { type ComponentChild, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { playSound } from "../../services/notification_alerts";
-import notificationStore from "../../services/notifications";
+import type { FrontendNotificationPort } from "../../services/notification_core_channels";
 import ActionButton from "../react/ActionButton";
 import Alert from "../react/Alert";
 import Button from "../react/Button";
 import type { DropdownHandle } from "../react/Dropdown";
 import FormToggle from "../react/FormToggle";
-import { useNotifications, useTransientNotifications } from "../react/hooks/notifications";
-import { useTriliumOptionBool } from "../react/hooks/options";
+import {
+    useNotificationPort, useNotifications, useNotificationSilent, useTransientNotifications
+} from "../react/hooks/notifications";
 import LoadingSpinner from "../react/LoadingSpinner";
 import NoItems from "../react/NoItems";
 import BellIcon from "./BellIcon";
@@ -44,20 +43,21 @@ interface NotificationPanelProps {
  * the transient notifications pinned above the list, and the cards, newest first, 50 at a time.
  */
 export default function NotificationPanel({ dropdownRef }: NotificationPanelProps) {
-    const { notifications, counts, isLoaded } = useNotifications();
+    const { notifications, limits, isLoaded } = useNotifications();
     const transients = useTransientNotifications();
+    const port = useNotificationPort();
     const [ shownCount, setShownCount ] = useState(CARDS_PER_STEP);
     const listRef = useRef<HTMLDivElement>(null);
     useTimeTick(TIME_TICK_MS);
-    useSeenTracking(listRef, notifications);
+    useSeenTracking(listRef, notifications, port);
     // A load that failed is tried again when the panel opens.
-    useEffect(() => void notificationStore.whenLoaded(), []);
+    useEffect(() => void port.whenComplete(), []);
 
     const nowMs = Date.now();
     return (
         <div className="notification-panel-content">
-            <PanelHeader notifications={notifications} />
-            {counts && <PanelNotices counts={counts} />}
+            <PanelHeader notifications={notifications} port={port} />
+            <PanelNotices limits={limits} />
             {transients.length > 0 && (
                 <div className={clsx("notification-panel-transients",
                     notifications.length === 0 && "is-alone")}>
@@ -93,17 +93,21 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
     );
 }
 
-function PanelHeader({ notifications }: { notifications: readonly TriliumNotification[] }) {
-    const [ isSilent, setIsSilent ] = useTriliumOptionBool("notificationsSilent");
+function PanelHeader({ notifications, port }: {
+    notifications: readonly TriliumNotification[];
+    port: FrontendNotificationPort;
+}) {
+    const [ isSilent, setIsSilent ] = useNotificationSilent();
     const hasUnread = notifications.some(({ state }) => state !== "read");
     const hasStandard = notifications.some(({ type }) => type === "standard");
 
+    // The store reports a failure of either button, so the panel ignores the rejection.
     return (
         <div className="notification-panel-header">
             <span className="notification-panel-title">{t("notifications.title")}</span>
             <FormToggle
                 currentValue={isSilent}
-                onChange={(value) => void setIsSilent(value)}
+                onChange={setIsSilent}
                 switchOnName={t("notifications.silent")}
                 switchOffName={t("notifications.silent")}
                 switchOnTooltip={t("notifications.silent-on-tooltip")}
@@ -113,29 +117,28 @@ function PanelHeader({ notifications }: { notifications: readonly TriliumNotific
                 icon="bx bx-check-double"
                 text={t("notifications.mark-all-read")}
                 disabled={!hasUnread}
-                onClick={() => void notificationStore.markAllAsRead()}
+                onClick={() => void port.markMatching({}, "read").catch(() => {})}
             />
             <ActionButton
                 icon="bx bx-trash"
                 text={t("notifications.clear-all")}
                 disabled={!hasStandard}
-                onClick={() => void notificationStore.clearAll()}
+                onClick={() => void port.dismissMatching({}).catch(() => {})}
             />
         </div>
     );
 }
 
 /** Shows when this instance takes no new notifications, and whose it drops for the day. */
-function PanelNotices({ counts }: { counts: NotificationCounts }) {
-    const isFull = counts.live >= NOTIFICATION_LIVE_LIMIT;
-    if (!isFull && counts.dailyBudgetReached.length === 0) {
+function PanelNotices({ limits }: { limits: NotificationFeedLimits }) {
+    if (!limits.isFull && limits.dailyBudgetReached.length === 0) {
         return null;
     }
 
     return (
         <div className="notification-panel-notices">
-            {isFull && <Alert type="warning">{t("notifications.limit-reached")}</Alert>}
-            {counts.dailyBudgetReached.map((producer) => (
+            {limits.isFull && <Alert type="warning">{t("notifications.limit-reached")}</Alert>}
+            {limits.dailyBudgetReached.map((producer) => (
                 <Alert key={producer} type="warning">{renderDailyBudgetNotice(producer)}</Alert>
             ))}
         </div>
@@ -186,7 +189,8 @@ function useTimeTick(intervalMs: number) {
 /** Marks the pending cards seen that {@link SeenTracker} reports, while the panel is open. */
 function useSeenTracking(
     listRef: RefObject<HTMLElement | null>,
-    notifications: readonly TriliumNotification[]
+    notifications: readonly TriliumNotification[],
+    port: FrontendNotificationPort
 ) {
     const watchRef = useRef<{ tracker: SeenTracker; observer: IntersectionObserver } | null>(null);
     const notificationsRef = useRef(notifications);
@@ -201,8 +205,8 @@ function useSeenTracking(
 
         const tracker = new SeenTracker((notificationIds) => {
             const ids = new Set(notificationIds);
-            notificationStore.markSeen(notificationsRef.current
-                .filter(({ notificationId }) => ids.has(notificationId)));
+            void port.setState(notificationsRef.current
+                .filter(({ notificationId }) => ids.has(notificationId)), "seen");
         }, isPageAttentive());
         const observer = new IntersectionObserver((entries) => {
             const nowMs = Date.now();

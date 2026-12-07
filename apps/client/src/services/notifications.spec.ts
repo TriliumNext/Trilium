@@ -13,10 +13,6 @@ const ws = vi.hoisted(() => ({
     waitForMaxKnownEntityChangeId: vi.fn(async () => {}),
     logError: vi.fn()
 }));
-const alerts = vi.hoisted(() => ({
-    showAlert: vi.fn(async (_notificationId: string) => {}),
-    showSummary: vi.fn(async (_id: string, _count: number) => {})
-}));
 const channels = vi.hoisted(() => ({
     runForwardedDelivery: vi.fn(async (_message: unknown) => {})
 }));
@@ -35,14 +31,12 @@ vi.mock("./ws.js", () => {
         logError: ws.logError
     };
 });
-vi.mock("./notification_alerts.js", () => alerts);
 vi.mock("./notification_channels.js", () => channels);
 
 import froca from "./froca.js";
 import {
-    NotificationRequestError, NotificationStore, NotificationView
+    NotificationRequestError, NotificationStore, NotificationView, type StorePublication
 } from "./notifications.js";
-import options from "./options.js";
 import server from "./server.js";
 
 const BASE_MS = Date.UTC(2026, 10, 27, 10, 0, 0);
@@ -158,10 +152,15 @@ beforeEach(() => {
     ws.messageHandlers.length = 0;
     ws.reconnectListeners.length = 0;
     ws.logError.mockClear();
-    alerts.showAlert.mockClear();
-    alerts.showSummary.mockClear();
     server.postWithSilentErrors = vi.fn(async () => ({})) as typeof server.postWithSilentErrors;
 });
+
+/** The publications of a store, which a spec reads after the steps that it takes. */
+function recordPublications(store: NotificationStore) {
+    const publications: StorePublication[] = [];
+    store.subscribe((publication) => publications.push(publication));
+    return publications;
+}
 
 afterEach(() => {
     vi.useRealTimers();
@@ -333,13 +332,13 @@ describe("NotificationStore", () => {
         const pages = servePages(view, 50, true);
         const store = new NotificationStore();
 
+        const publications = recordPublications(store);
         const loading = store.reload();
         await vi.waitFor(() => expect(pages.waiting).toBe(1));
         pages.release();
         await vi.waitFor(() => expect(store.notifications.value).toHaveLength(200));
         expect(store.isLoaded.value).toBe(false);
-        expect(store.pendingCount.value).toBe(800);
-        expect(store.unreadCount.value).toBe(800);
+        expect(store.counts.value).toMatchObject({ pending: 800, unread: 800 });
 
         const oldest = store.getById("n0");
         for (let page = 2; page <= 6; page++) {
@@ -352,37 +351,12 @@ describe("NotificationStore", () => {
         expect(store.notifications.value).toHaveLength(1200);
         expect(store.notifications.value[0].id).toBe("n1199");
         expect(store.isLoaded.value).toBe(true);
-        expect(store.pendingCount.value).toBe(800);
         expect(pages.get).toHaveBeenCalledTimes(6);
         expect(pages.get).toHaveBeenLastCalledWith(
             `notifications?after=${encodeURIComponent(view[999].notificationId)}`);
-    });
-
-    it("takes the highest progress of the notifications and the transient ones", () => {
-        const store = new NotificationStore();
-        const transient = (progress: number): TransientNotification => ({
-            id: "import", type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", progress
-        });
-        expect(store.progress.value).toBe(-1);
-        expect(store.hasIndeterminateProgress.value).toBe(false);
-
-        store.notifications.value = [
-            makeNotification("quarter", 1, { progress: 0.25 }), makeNotification("plain", 2)
-        ];
-        store.transients.value = [ transient(0.5) ];
-        expect(store.progress.value).toBe(0.5);
-        expect(store.hasIndeterminateProgress.value).toBe(false);
-
-        // A negative progress sets the flag and does not count toward the highest progress.
-        store.notifications.value = [ makeNotification("started", 3, { progress: 0 }) ];
-        store.transients.value = [ transient(-0.5) ];
-        expect(store.progress.value).toBe(0);
-        expect(store.hasIndeterminateProgress.value).toBe(true);
-
-        store.notifications.value = [];
-        expect(store.progress.value).toBe(-1);
-        expect(store.hasIndeterminateProgress.value).toBe(true);
+        // The first load publishes each page and then its end, each as a load of the view.
+        expect(publications).toHaveLength(7);
+        expect(publications.every(({ cause, isView }) => cause === "load" && isView)).toBe(true);
     });
 
     it("keeps what a change told it over a page that was made before the change", async () => {
@@ -478,7 +452,7 @@ describe("NotificationStore", () => {
         const store = new NotificationStore();
         store.start();
         await store.whenLoaded();
-        expect(store.pendingCount.value).toBe(1);
+        const publications = recordPublications(store);
 
         const older = Array.from({ length: 200 },
             (_, index) => makeNotification(`older${index}`, -index, { state: "read" }));
@@ -495,8 +469,8 @@ describe("NotificationStore", () => {
         await store.whenLoaded();
         expect(store.notifications.value.slice(0, 2)).toEqual([ due, kept ]);
         expect(store.notifications.value).toHaveLength(202);
-        expect(store.pendingCount.value).toBe(1);
-        expect(store.unreadCount.value).toBe(2);
+        // A later load swaps the view once, in one publication.
+        expect(publications).toEqual([ { cause: "load", isView: true } ]);
 
         servePages([ due ], 10);
         for (const listener of ws.reconnectListeners) {
@@ -563,9 +537,10 @@ describe("NotificationStore", () => {
         server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
 
         const [ first, second, third ] = store.notifications.value;
-        store.markSeen([ first, second ]);
-        store.markRead([ second ]);
-        store.markSeen([ third ]);
+        store.setState([ first, second ], "seen");
+        store.setState([ second ], "read");
+        // A bare ref names the generation that the view shows.
+        store.setState([ { id: third.id, raisedAt: third.raisedAt } ], "seen");
         // The view shows them before the request ends.
         expect(store.notifications.value.slice(0, 3).map(({ state }) => state))
             .toEqual([ "seen", "read", "seen" ]);
@@ -580,12 +555,47 @@ describe("NotificationStore", () => {
             refs: [ { id: second.id, raisedAt: second.raisedAt } ], state: "read"
         });
 
-        // Marking all as read sends pages of 200, without the one already read.
+        // Marking all as read sends pages of 200, without the one already read, at once.
         post.mockClear();
-        await store.markAllAsRead();
+        expect(await store.markSelection({}, "read")).toBe(250);
         expect(post.mock.calls.map(([ , body ]) => body.refs.length)).toEqual([ 200, 49 ]);
-        expect(store.unreadCount.value).toBe(0);
+        expect(store.notifications.value.every(({ state }) => state === "read")).toBe(true);
+
+        // A ref of a generation that the store does not have is sent, and shows nothing.
+        post.mockClear();
+        const unknown = { id: "elsewhere", raisedAt: first.raisedAt };
+        store.setState([ unknown ], "read");
+        await store.flushStates();
+        expect(post).toHaveBeenCalledExactlyOnceWith("notifications/state",
+            { refs: [ unknown ], state: "read" });
     });
+
+    it("marks a selection by its filter and reach, and keeps the built-in ones for a reach",
+        async () => {
+            const tagged = makeNotification("tagged", 3, { tag: "build", producer: "client" });
+            const other = makeNotification("other", 2, { producer: "script:spec0front" });
+            const builtIn = makeNotification("trilium:notice", 1, { tag: "build" });
+            servePages([ tagged, other, builtIn ], 1);
+            const store = new NotificationStore();
+            await store.whenLoaded();
+            const post = vi.fn(async (_url: string, _body: { refs: unknown[] }) => ({}));
+            server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
+
+            expect(await store.markSelection({ tag: "build" }, "seen", { isBuiltInKept: true }))
+                .toBe(1);
+            expect(post).toHaveBeenCalledExactlyOnceWith("notifications/state",
+                { refs: [ { id: tagged.id, raisedAt: tagged.raisedAt } ], state: "seen" });
+            expect(await store.markSelection({}, "read", { producer: "script:spec0front" }))
+                .toBe(1);
+            expect(post).toHaveBeenLastCalledWith("notifications/state",
+                { refs: [ { id: other.id, raisedAt: other.raisedAt } ], state: "read" });
+
+            // A dismissal under the same reach leaves the built-in one, which it counts as kept.
+            expect(await store.dismissSelection({ tag: "build" }, { isBuiltInKept: true }))
+                .toEqual({ dismissed: 1, kept: 1 });
+            expect(post).toHaveBeenLastCalledWith("notifications/dismiss",
+                { refs: [ { id: tagged.id, raisedAt: tagged.raisedAt } ], reason: "user" });
+        });
 
     it("takes back the marks it showed when the backend refuses them", async () => {
         servePages([ makeNotification("refused", 1) ], 1);
@@ -595,7 +605,7 @@ describe("NotificationStore", () => {
             throw JSON.stringify({ code: "invalid-input" });
         }) as typeof server.postWithSilentErrors;
 
-        store.markRead(store.notifications.value);
+        store.setState(store.notifications.value, "read");
         expect(store.notifications.value[0].state).toBe("read");
         await store.flushStates();
 
@@ -613,8 +623,8 @@ describe("NotificationStore", () => {
         await store.whenLoaded();
         const shown = store.notifications.value;
 
-        store.markSeen(shown);
-        store.markRead([ read ]);
+        store.setState(shown, "seen");
+        store.setState([ read ], "read");
         expect(store.notifications.value).toBe(shown);
         expect(vi.getTimerCount()).toBe(0);
         await store.flushStates();
@@ -632,10 +642,10 @@ describe("NotificationStore", () => {
         const states = () => store.notifications.value.map(({ state }) => state);
 
         // One mark comes just before a load and one during it, both after its page was made.
-        store.markSeen([ before ]);
+        store.setState([ before ], "seen");
         const pages = servePages([ before, during ], 1, true);
         const loading = store.reload();
-        store.markRead([ during ]);
+        store.setState([ during ], "read");
         pages.release();
         await loading;
         expect(states()).toEqual([ "seen", "read" ]);
@@ -647,7 +657,7 @@ describe("NotificationStore", () => {
                 confirm = resolve;
             }));
         await store.flushStates();
-        store.markRead(store.notifications.value);
+        store.setState(store.notifications.value, "read");
         servePages([ before, during ], 1);
         await store.reload();
         expect(states()).toEqual([ "read", "read" ]);
@@ -672,22 +682,24 @@ describe("NotificationStore", () => {
         const post = vi.fn(async () => ({ refused: 0 }));
         server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
 
-        const clearing = store.clearAll();
-        servePages([ persistent ], 3);
-        await clearing;
+        const clearing = store.dismissSelection({});
+        const reloaded = servePages([ persistent ], 3);
+        expect(await clearing).toEqual({ dismissed: 1, kept: 1 });
 
         expect(post).toHaveBeenCalledWith("notifications/dismiss", {
             refs: [ { id: standard.id, raisedAt: standard.raisedAt } ], reason: "user"
         });
         expect(store.notifications.value).toEqual([ persistent ]);
         expect(pages.get).toHaveBeenCalledTimes(1);
+        expect(reloaded.get).toHaveBeenCalledOnce();
 
         post.mockClear();
-        await store.clearAll();
+        expect(await store.dismissSelection({})).toEqual({ dismissed: 0, kept: 1 });
         expect(post).not.toHaveBeenCalled();
+        expect(reloaded.get).toHaveBeenCalledOnce();
     });
 
-    it("puts back what the backend refused to dismiss, and logs the refusal by its code",
+    it("puts back what the backend refused to dismiss, logs the refusal and rejects by its code",
         async () => {
             const standard = makeNotification("standard", 2);
             const other = makeNotification("other", 1);
@@ -700,19 +712,138 @@ describe("NotificationStore", () => {
             const refusal = "A notification request failed: dismiss, not-found.";
 
             const reloaded = servePages([ standard, other ], 2);
-            const removing = store.remove(standard);
+            const removing = store.dismissRefs([ standard ], "user");
             expect(store.notifications.value).toEqual([ other ]);
-            await removing;
+            await expect(removing).rejects.toMatchObject({ code: "not-found" });
             expect(ws.logError).toHaveBeenCalledExactlyOnceWith(refusal);
             expect(reloaded.get).toHaveBeenCalledOnce();
             expect(store.notifications.value).toEqual([ standard, other ]);
 
             const cleared = servePages([ standard, other ], 3);
-            await store.clearAll();
+            await expect(store.dismissSelection({})).rejects
+                .toBeInstanceOf(NotificationRequestError);
             expect(ws.logError).toHaveBeenCalledTimes(2);
             expect(ws.logError).toHaveBeenLastCalledWith(refusal);
             expect(cleared.get).toHaveBeenCalledOnce();
             expect(store.notifications.value).toEqual([ standard, other ]);
+        });
+
+    it("dismisses refs: a persistent one stays shown for the user, and refusals are summed",
+        async () => {
+            const standards = Array.from({ length: 500 },
+                (_, index) => makeNotification(`d${index}`, index + 10));
+            const persistent = makeNotification("persistent", 1, { type: "persistent" });
+            servePages(newestFirst([ ...standards, persistent ]), 1);
+            const store = new NotificationStore();
+            await store.whenLoaded();
+            const post = vi.fn(async (_url: string, body: { refs: { id: string }[] }) =>
+                ({ refused: body.refs.some(({ id }) => id === "persistent") ? 1 : 0 }));
+            server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
+
+            // 501 refs read once from a `Set`, which a later change does not reach.
+            const refs = new Set<{ id: string; raisedAt: string }>([ persistent, ...standards ]);
+            const dismissing = store.dismissRefs(refs, "user");
+            refs.clear();
+            expect(store.notifications.value).toEqual([ persistent ]);
+            expect(await dismissing).toEqual({ refused: 1 });
+            expect(post.mock.calls.map(([ , body ]) => body.refs.length))
+                .toEqual([ 200, 200, 101 ]);
+            expect(post.mock.calls[0][1]).toMatchObject({ reason: "user" });
+
+            // A ref of a generation that the view does not show changes nothing it shows.
+            const shown = store.notifications.value;
+            expect(await store.dismissRefs([ { id: "missing", raisedAt: persistent.raisedAt } ],
+                "user")).toEqual({ refused: 0 });
+            expect(store.notifications.value).toBe(shown);
+
+            // Dismissed anyway, every generation that the view shows leaves it.
+            post.mockResolvedValue({ refused: 0 });
+            expect(await store.dismissRefs([ { id: "persistent", raisedAt: persistent.raisedAt } ],
+                "force")).toEqual({ refused: 0 });
+            expect(store.notifications.value).toEqual([]);
+            expect(post).toHaveBeenLastCalledWith("notifications/dismiss", {
+                refs: [ { id: "persistent", raisedAt: persistent.raisedAt } ], reason: "force"
+            });
+        });
+
+    it("stops a dismissal at a request that fails, and keeps what the requests before did",
+        async () => {
+            const view = newestFirst(Array.from({ length: 250 },
+                (_, index) => makeNotification(`h${index}`, index)));
+            servePages(view, 1);
+            const store = new NotificationStore();
+            await store.whenLoaded();
+            const post = vi.fn(async () => ({ refused: 0 }));
+            post.mockResolvedValueOnce({ refused: 0 })
+                .mockRejectedValueOnce(JSON.stringify({ code: "invalid-input" }));
+            server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
+
+            const kept = view.slice(200);
+            const reloaded = servePages(kept, 2);
+            await expect(store.dismissRefs(view, "force")).rejects
+                .toMatchObject({ code: "invalid-input" });
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(reloaded.get).toHaveBeenCalledOnce();
+            expect(store.notifications.value).toEqual(kept);
+        });
+
+    it("waits for the whole view before a selection, and writes nothing when it fails to load",
+        async () => {
+            vi.useFakeTimers();
+            const view = newestFirst(Array.from({ length: 250 },
+                (_, index) => makeNotification(`w${index}`, index)));
+            const post = vi.fn(async (_url: string, _body: { refs: unknown[] }) =>
+                ({ refused: 0 }));
+            server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
+
+            // A click while the second page is held acts on both pages, and the marks go at once.
+            let pages = servePages(view, 1, true);
+            let store = new NotificationStore();
+            void store.reload();
+            await vi.waitFor(() => expect(pages.waiting).toBe(1));
+            pages.release();
+            await vi.waitFor(() => expect(pages.waiting).toBe(1));
+            const marking = store.markSelection({}, "read");
+            await settle();
+            expect(post).not.toHaveBeenCalled();
+            pages.release();
+            expect(await marking).toBe(250);
+            expect(post.mock.calls.map(([ , body ]) => body.refs.length)).toEqual([ 200, 50 ]);
+            expect(vi.getTimerCount()).toBe(0);
+
+            post.mockClear();
+            pages = servePages(view, 1, true);
+            store = new NotificationStore();
+            void store.reload();
+            await vi.waitFor(() => expect(pages.waiting).toBe(1));
+            pages.release();
+            await vi.waitFor(() => expect(pages.waiting).toBe(1));
+            const clearing = store.dismissSelection({});
+            const reloaded = servePages([], 2);
+            pages.release();
+            expect(await clearing).toEqual({ dismissed: 250, kept: 0 });
+            expect(post.mock.calls.map(([ , body ]) => body.refs.length)).toEqual([ 200, 50 ]);
+            expect(reloaded.get).toHaveBeenCalledOnce();
+
+            // A second page that fails leaves the view partial: both calls write nothing.
+            post.mockClear();
+            const failing = vi.fn(async (url: string) => {
+                if (url.includes("after=")) {
+                    throw JSON.stringify({ code: "not-initialized" });
+                }
+                return {
+                    notifications: view.slice(0, 200), changeId: 1, counts: countsOf(view),
+                    next: view[199].notificationId
+                } satisfies NotificationListResponse;
+            });
+            server.getWithSilentErrors = failing as typeof server.getWithSilentErrors;
+            store = new NotificationStore();
+            await expect(store.markSelection({}, "read")).rejects
+                .toMatchObject({ code: "not-initialized" });
+            await expect(store.dismissSelection({})).rejects
+                .toMatchObject({ code: "not-initialized" });
+            expect(store.notifications.value).toHaveLength(200);
+            expect(post).not.toHaveBeenCalled();
         });
 
     it("implements the notification API over the routes, by their codes", async () => {
@@ -781,7 +912,7 @@ describe("NotificationStore", () => {
             .rejects.toMatchObject({ code: "internal" });
     });
 
-    it("hands each alert to the alerts module, and ignores changes before it starts", async () => {
+    it("subscribes once, and ignores changes before it starts", () => {
         const store = new NotificationStore();
         store.applyEntityChanges([ rowChange(makeNotification("early", 1), 1) ]);
         expect(store.notifications.value).toEqual([]);
@@ -790,12 +921,38 @@ describe("NotificationStore", () => {
         store.start();
         store.start();
         expect(ws.messageHandlers).toHaveLength(1);
+    });
 
-        // A silent device shows no toast, but still shakes its bell.
-        vi.spyOn(options, "is").mockReturnValue(true);
-        ws.messageHandlers[0]({ type: "notification-alert", notificationId: "a" });
-        await vi.waitFor(() => expect(alerts.showAlert).toHaveBeenCalledOnce());
-        expect(alerts.showAlert).toHaveBeenCalledWith("a");
+    it("tells its listeners of each publication, with its cause", async () => {
+        const shown = makeNotification("shown", 1);
+        server.getWithSilentErrors = vi.fn(async (): Promise<NotificationListResponse> => ({
+            notifications: [ shown ], changeId: 1, counts: countsOf([ shown ]),
+            transients: [], transientSeq: 0
+        })) as typeof server.getWithSilentErrors;
+        const store = new NotificationStore();
+        store.start();
+        await store.whenLoaded();
+        const publications = recordPublications(store);
+        const remove = store.subscribe(() => {});
+
+        store.applyEntityChanges([ markChange(shown, "seen", 2) ]);
+        store.registerActionHandler("spec:handler", () => {});
+        ws.messageHandlers[0]({
+            type: "transient-notifications", seq: 1, changed: [], removed: [ "gone" ]
+        });
+        const failure = JSON.stringify({ code: "not-initialized" });
+        server.getWithSilentErrors = vi.fn(async () => {
+            throw failure;
+        }) as typeof server.getWithSilentErrors;
+        await store.reload();
+        remove();
+
+        expect(publications).toEqual([
+            { cause: "live", isView: true },
+            { cause: "live", isView: false },
+            { cause: "live", isView: false },
+            { cause: "failed", isView: true, error: failure }
+        ]);
     });
 
     it("hands an announced delivery to the channel runner, and nothing else", async () => {
@@ -814,19 +971,15 @@ describe("NotificationStore", () => {
         expect(channels.runForwardedDelivery).toHaveBeenCalledWith(forward);
     });
 
-    it("logs a failed alert or delivery by its code", async () => {
+    it("logs a failed delivery by its code", async () => {
         servePages([], 1);
         const store = new NotificationStore();
         store.start();
-        alerts.showAlert.mockRejectedValueOnce(new Error("The toast failed."));
         channels.runForwardedDelivery.mockRejectedValueOnce(JSON.stringify({ code: "not-found" }));
-        ws.messageHandlers[0]({ type: "notification-alert", notificationId: "a" });
         ws.messageHandlers[0]({ type: "notification-forward", deliveryKey: "k1", channelId: "c1" });
 
-        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledTimes(2));
-        expect(ws.logError).toHaveBeenCalledWith("A notification request failed: alert, internal.");
-        expect(ws.logError).toHaveBeenCalledWith(
-            "A notification request failed: forward, not-found.");
+        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledExactlyOnceWith(
+            "A notification request failed: forward, not-found."));
     });
 
     it("asks for the summary of reminders after its first load and after each reconnect",
@@ -857,7 +1010,7 @@ describe("NotificationStore", () => {
             expect(post).toHaveBeenLastCalledWith("reminders/summary");
         });
 
-    it("hands a summary to the alerts module, and logs a failed request or summary", async () => {
+    it("logs a failed request for the summary of reminders", async () => {
         servePages([], 1);
         server.postWithSilentErrors = vi.fn(async () => {
             throw new Error("The backend stopped.");
@@ -865,20 +1018,8 @@ describe("NotificationStore", () => {
         const store = new NotificationStore();
         store.start();
         await store.whenLoaded();
-        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledOnce());
-        expect(ws.logError).toHaveBeenCalledWith(
-            "A notification request failed: summary, internal.");
-
-        ws.messageHandlers[0]({ type: "reminder-summary", id: "summary1", count: 3 });
-        await vi.waitFor(() => expect(alerts.showSummary).toHaveBeenCalledOnce());
-        expect(alerts.showSummary).toHaveBeenCalledWith("summary1", 3);
-
-        alerts.showSummary.mockRejectedValueOnce(new Error("The toast failed."));
-        ws.messageHandlers[0]({ type: "reminder-summary", id: "summary2", count: 1 });
-        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledTimes(2));
-        expect(ws.logError).toHaveBeenLastCalledWith(
-            "A notification request failed: alert, internal.");
-        expect(alerts.showAlert).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(ws.logError).toHaveBeenCalledExactlyOnceWith(
+            "A notification request failed: summary, internal."));
     });
 
     it("ignores the messages of other features, and the tokens of no notification it shows",
@@ -896,7 +1037,6 @@ describe("NotificationStore", () => {
             store.applyEtapiTokenChanges([ "tokenA" ]);
             await settle();
             expect(pages.get).toHaveBeenCalledOnce();
-            expect(alerts.showAlert).not.toHaveBeenCalled();
         });
 
     it("waits for a notification to reach it, or gives up", async () => {
@@ -976,7 +1116,6 @@ describe("NotificationStore", () => {
         })) as typeof server.getWithSilentErrors;
         await store.reload();
         expect(store.counts.value).toBeNull();
-        expect(store.pendingCount.value).toBe(1);
     });
 });
 
@@ -1334,7 +1473,6 @@ describe("transient notifications and handlers", () => {
             icon: "bx bx-run", progress: 0.5, progressLabel: "Half",
             actions: [ { id: "stop", caption: "Stop" } ]
         } ]);
-        expect(store.progress.value).toBe(0.5);
         expect(published).toEqual([ 0, 1, 1 ]);
 
         // A second dismissal and a later setter do nothing.
@@ -1622,28 +1760,11 @@ describe("transient notifications and handlers", () => {
                 "A transient notification of the window scope was refused: invalid-input.");
         });
 
-    it("register handlers, and dismiss a notification for the user or anyway", async () => {
+    it("register handlers", () => {
         const store = new NotificationStore();
         const handler = vi.fn();
         store.registerActionHandler("spec:handler", handler);
         expect(store.getActionHandler("spec:handler")).toBe(handler);
         expect(store.actionHandlers.value.get("spec:handler")).toBe(handler);
-
-        const standard = makeNotification("standard", 2);
-        const persistent = makeNotification("persistent", 1, { type: "persistent" });
-        servePages(newestFirst([ standard, persistent ]), 5);
-        await store.reload();
-        const post = vi.fn(async () => ({ refused: 0 }));
-        server.postWithSilentErrors = post as typeof server.postWithSilentErrors;
-
-        await store.remove(standard);
-        expect(post).toHaveBeenCalledWith("notifications/dismiss",
-            { refs: [ { id: "standard", raisedAt: standard.raisedAt } ], reason: "user" });
-        expect(store.notifications.value).toEqual([ persistent ]);
-
-        await store.dismissAnyway(persistent);
-        expect(post).toHaveBeenLastCalledWith("notifications/dismiss",
-            { refs: [ { id: "persistent", raisedAt: persistent.raisedAt } ], reason: "force" });
-        expect(store.notifications.value).toEqual([]);
     });
 });

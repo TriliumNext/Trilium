@@ -1,10 +1,12 @@
-import type { NotificationCounts, TriliumNotification } from "@triliumnext/commons";
+import type { NotificationFeedLimits, TriliumNotification } from "@triliumnext/commons";
 import type { RefObject } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const alerts = vi.hoisted(() => ({ playSound: vi.fn() }));
 
+vi.mock("../../services/notification_core_channels", () =>
+    import("../../test/fake_notification_host"));
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("react-i18next", () => ({
     Trans: ({ i18nKey, components }: {
@@ -15,10 +17,8 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("../../services/notification_alerts", () => ({ playSound: alerts.playSound }));
 
-import appContext from "../../components/app_context";
-import notificationStore from "../../services/notifications";
-import options from "../../services/options";
 import { buildNote } from "../../test/easy-froca";
+import { fakeHost, fakePort } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
 import type { DropdownHandle } from "../react/Dropdown";
 import NotificationPanel, { SeenTracker } from "./NotificationPanel";
@@ -86,14 +86,12 @@ function makeNotifications(count: number, overrides: Partial<TriliumNotification
     }));
 }
 
-function counts(overrides: Partial<NotificationCounts> = {}): NotificationCounts {
-    return { total: 0, pending: 0, unread: 0, live: 0, dailyBudgetReached: [], ...overrides };
+function limits(overrides: Partial<NotificationFeedLimits> = {}): NotificationFeedLimits {
+    return { isFull: false, dailyBudgetReached: [], ...overrides };
 }
 
-function setStore(notifications: TriliumNotification[], isLoaded = true, storeCounts = counts()) {
-    notificationStore.notifications.value = notifications;
-    notificationStore.isLoaded.value = isLoaded;
-    notificationStore.counts.value = storeCounts;
+function setFeed(notifications: TriliumNotification[], isComplete = true, feedLimits = limits()) {
+    fakeHost.setFeed({ notifications, isComplete, limits: feedLimits });
 }
 
 async function renderPanel(dropdownRef: RefObject<DropdownHandle | null> = { current: null }) {
@@ -110,20 +108,17 @@ async function renderPanel(dropdownRef: RefObject<DropdownHandle | null> = { cur
 beforeEach(() => {
     vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    vi.spyOn(notificationStore, "whenLoaded").mockResolvedValue();
 });
 
 afterEach(() => {
-    setStore([], false, counts());
-    notificationStore.transients.value = [];
-    notificationStore.actionHandlers.value = new Map();
+    fakeHost.reset();
     vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
 describe("NotificationPanel", () => {
     it("draws 50 cards at a time, down to the last one", async () => {
-        setStore(makeNotifications(120));
+        setFeed(makeNotifications(120));
         const panel = await renderPanel();
         const cards = () => panel.querySelectorAll(".notification-card");
         const showMore = () => panel.querySelector<HTMLButtonElement>(".notification-panel-more");
@@ -135,16 +130,15 @@ describe("NotificationPanel", () => {
         expect(cards()).toHaveLength(120);
         expect(showMore()).toBeNull();
         // Opening the panel tries a load that failed again.
-        expect(notificationStore.whenLoaded).toHaveBeenCalled();
+        expect(fakePort.whenComplete).toHaveBeenCalled();
     });
 
     it("resolves the oldest of 101 persistent notifications through its action", async () => {
         const action = { id: "resolve", caption: "Resolve" };
         const persistent = makeNotifications(101,
             { type: "persistent", handler: "spec:resolve", actions: [ action ] });
-        setStore(persistent);
-        const dismiss = vi.spyOn(notificationStore, "dismiss").mockResolvedValue();
-        notificationStore.registerActionHandler("spec:resolve", () => ({ dismiss: true }));
+        setFeed(persistent);
+        fakeHost.registerHandler("spec:resolve");
         const panel = await renderPanel();
         for (let click = 0; click < 2; click++) {
             await act(async () => panel.querySelector<HTMLButtonElement>(
@@ -156,16 +150,18 @@ describe("NotificationPanel", () => {
         const button = card?.querySelector<HTMLButtonElement>(".notification-card-actions button");
         expect(button?.textContent?.trim()).toBe("Resolve");
         await act(async () => button?.click());
-        await vi.waitFor(() => expect(dismiss)
-            .toHaveBeenCalledExactlyOnceWith({ id: oldest.id, raisedAt: oldest.raisedAt }));
+        expect(fakePort.invoke)
+            .toHaveBeenCalledExactlyOnceWith(oldest, { index: 0, id: "resolve" });
     });
 
     it("pins the transient notifications above the cards", async () => {
-        notificationStore.transients.value = [ {
-            id: "spec-transient", type: "transient", producer: "trilium:test",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Importing", progress: 0.5
-        } ];
-        setStore(makeNotifications(1));
+        fakeHost.setFeed({
+            notifications: makeNotifications(1),
+            transients: [ {
+                id: "spec-transient", type: "transient", producer: "trilium:test",
+                createdAt: "2026-11-27 10:00:00.000Z", title: "Importing", progress: 0.5
+            } ]
+        });
         const panel = await renderPanel();
         const pinned = panel.querySelector(".notification-panel-transients");
         const list = panel.querySelector(".notification-panel-list");
@@ -177,7 +173,7 @@ describe("NotificationPanel", () => {
         expect(pinned?.classList.contains("is-alone")).toBe(false);
 
         // An operation alone is no empty panel, and draws no delimiter under it.
-        setStore([]);
+        fakeHost.setFeed({ notifications: [], transients: fakeHost.getFeed().transients });
         const alone = await renderPanel();
         const alonePinned = alone.querySelector(".notification-panel-transients");
         expect(alonePinned).not.toBeNull();
@@ -186,12 +182,12 @@ describe("NotificationPanel", () => {
     });
 
     it("shows a spinner until it loads, then says that it holds none under a bell", async () => {
-        setStore([], false);
+        setFeed([], false);
         const loading = await renderPanel();
         expect(loading.querySelector(".notification-panel-loading .bx-spin")).not.toBeNull();
         expect(loading.querySelector(".no-items")).toBeNull();
 
-        setStore([], true);
+        setFeed([], true);
         const empty = await renderPanel();
         expect(empty.querySelector(".no-items")?.textContent).toBe("notifications.empty");
 
@@ -209,10 +205,7 @@ describe("NotificationPanel", () => {
     });
 
     it("marks all as read, clears all, and turns the sound and the toasts off", async () => {
-        const markAllAsRead = vi.spyOn(notificationStore, "markAllAsRead").mockResolvedValue();
-        const clearAll = vi.spyOn(notificationStore, "clearAll").mockResolvedValue();
-        const save = vi.spyOn(options, "save").mockResolvedValue();
-        setStore([ ...makeNotifications(1, { state: "seen" }) ]);
+        setFeed([ ...makeNotifications(1, { state: "seen" }) ]);
         const panel = await renderPanel();
         const [ markAll, clear ] = panel.querySelectorAll<HTMLButtonElement>(
             ".notification-panel-header button.icon-action");
@@ -220,18 +213,24 @@ describe("NotificationPanel", () => {
         expect(markAll.className).toContain("bx-check-double");
         await act(async () => markAll.click());
         await act(async () => clear.click());
-        expect(markAllAsRead).toHaveBeenCalledOnce();
-        expect(clearAll).toHaveBeenCalledOnce();
+        expect(fakePort.markMatching).toHaveBeenCalledExactlyOnceWith({}, "read");
+        expect(fakePort.dismissMatching).toHaveBeenCalledExactlyOnceWith({});
+
+        // The panel ignores a refusal, which the store reported.
+        fakePort.markMatching.mockRejectedValueOnce(new Error("not-initialized"));
+        fakePort.dismissMatching.mockRejectedValueOnce(new Error("not-initialized"));
+        await act(async () => markAll.click());
+        await act(async () => clear.click());
 
         const toggle = panel.querySelector<HTMLInputElement>(".notification-panel-header input");
         await act(async () => {
             toggle?.dispatchEvent(new Event("input", { bubbles: true }));
         });
-        expect(save).toHaveBeenCalledWith("notificationsSilent", "true");
+        expect(fakePort.setSilent).toHaveBeenCalledExactlyOnceWith(true);
     });
 
     it("disables the actions that have nothing to act on", async () => {
-        setStore(makeNotifications(2, { type: "persistent" }));
+        setFeed(makeNotifications(2, { type: "persistent" }));
         const panel = await renderPanel();
         const [ markAll, clear ] = panel.querySelectorAll<HTMLButtonElement>(
             ".notification-panel-header button.icon-action");
@@ -241,8 +240,8 @@ describe("NotificationPanel", () => {
 
     it("says when the device takes no new ones, and which producers are dropped", async () => {
         const script = buildNote({ title: "Flooding script" });
-        setStore(makeNotifications(1), true, counts({
-            live: 1000,
+        setFeed(makeNotifications(1), true, limits({
+            isFull: true,
             dailyBudgetReached: [ `script:${script.noteId}`, "client", "etapi:aBcD1234EfGh" ]
         }));
         const panel = await renderPanel();
@@ -257,20 +256,20 @@ describe("NotificationPanel", () => {
         expect(notices[2].textContent).toBe("notifications.daily-budget-client");
         expect(notices[3].textContent).toBe("notifications.daily-budget-etapi");
 
-        setStore(makeNotifications(1), true, counts({ live: 999 }));
+        setFeed(makeNotifications(1), true, limits());
         const calm = await renderPanel();
         expect(calm.querySelector(".notification-panel-notices")).toBeNull();
     });
 
     it("marks the pending cards seen that stay in view for a second", async () => {
         vi.useFakeTimers();
-        const markSeen = vi.spyOn(notificationStore, "markSeen").mockImplementation(() => {});
+        const markSeen = fakePort.setState;
         const notifications = [
             ...makeNotifications(3, { state: "pending" }),
             ...makeNotifications(1)
                 .map((read) => ({ ...read, notificationId: "panelHashRead00000001" }))
         ];
-        setStore(notifications);
+        setFeed(notifications);
         await renderPanel();
         const observer = FakeIntersectionObserver.current;
         const [ first, second ] = notifications;
@@ -285,15 +284,15 @@ describe("NotificationPanel", () => {
         expect(markSeen).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(500);
         expect(markSeen).toHaveBeenCalledOnce();
-        expect(markSeen).toHaveBeenCalledWith([ first, second ]);
+        expect(markSeen).toHaveBeenCalledWith([ first, second ], "seen");
     });
 
     it("counts a card in view once half of it shows, or once it fills half the list", async () => {
         vi.useFakeTimers();
-        const markSeen = vi.spyOn(notificationStore, "markSeen").mockImplementation(() => {});
+        const markSeen = fakePort.setState;
         const notifications = makeNotifications(4, { state: "pending" });
         const [ tall, short, unbounded, gone ] = notifications;
-        setStore(notifications);
+        setFeed(notifications);
         await renderPanel();
         const observer = FakeIntersectionObserver.current;
 
@@ -314,14 +313,14 @@ describe("NotificationPanel", () => {
         });
         await vi.advanceTimersByTimeAsync(1000);
 
-        expect(markSeen).toHaveBeenCalledExactlyOnceWith([ tall ]);
+        expect(markSeen).toHaveBeenCalledExactlyOnceWith([ tall ], "seen");
     });
 
     it("counts the second only while the page is visible and has the focus", async () => {
         vi.useFakeTimers();
-        const markSeen = vi.spyOn(notificationStore, "markSeen").mockImplementation(() => {});
+        const markSeen = fakePort.setState;
         const [ pending ] = makeNotifications(1, { state: "pending" });
-        setStore([ pending ]);
+        setFeed([ pending ]);
         await renderPanel();
         const hasFocus = vi.mocked(document.hasFocus);
         const visibility = vi.spyOn(document, "visibilityState", "get");
@@ -344,12 +343,12 @@ describe("NotificationPanel", () => {
         await vi.advanceTimersByTimeAsync(750);
         expect(markSeen).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(500);
-        expect(markSeen).toHaveBeenCalledExactlyOnceWith([ pending ]);
+        expect(markSeen).toHaveBeenCalledExactlyOnceWith([ pending ], "seen");
     });
 
     it("draws the times of the cards again every minute", async () => {
         vi.useFakeTimers({ now: Date.UTC(2026, 10, 27, 10, 5, 0) });
-        setStore(makeNotifications(1));
+        setFeed(makeNotifications(1));
         const panel = await renderPanel();
         const time = () => panel.querySelector(".notification-card-time")?.textContent;
 
@@ -362,25 +361,20 @@ describe("NotificationPanel", () => {
 
     it("closes once a card has opened its note", async () => {
         const note = buildNote({ title: "Dentist" });
-        vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
-        const openTab = vi.fn(async () => {});
-        const { tabManager } = appContext;
-        appContext.tabManager = {
-            getNoteContexts: () => [], openTabWithNoteWithHoisting: openTab
-        } as never;
         const dropdown = { show: vi.fn(), hide: vi.fn(), toggle: vi.fn() };
-        try {
-            setStore(makeNotifications(1, { noteId: note.noteId }));
-            const panel = await renderPanel({ current: dropdown });
-            await act(async () => panel.querySelector<HTMLElement>(".notification-card-main")
-                ?.click());
+        const [ notification ] = makeNotifications(1, { noteId: note.noteId });
+        setFeed([ notification ]);
+        const panel = await renderPanel({ current: dropdown });
+        const card = () => panel.querySelector<HTMLElement>(".notification-card-main");
 
-            await vi.waitFor(() => expect(dropdown.hide).toHaveBeenCalledOnce());
-            expect(openTab).toHaveBeenCalledWith(note.noteId,
-                expect.objectContaining({ activate: true }));
-        } finally {
-            appContext.tabManager = tabManager;
-        }
+        // A press that opened nothing keeps the panel open.
+        await act(async () => card()?.click());
+        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification, null);
+        expect(dropdown.hide).not.toHaveBeenCalled();
+
+        fakePort.invoke.mockResolvedValueOnce({ outcome: "opened" });
+        await act(async () => card()?.click());
+        await vi.waitFor(() => expect(dropdown.hide).toHaveBeenCalledOnce());
     });
 });
 

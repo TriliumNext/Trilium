@@ -52,6 +52,9 @@ import {
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
+import type {
+    BackendActionHandler, BackendActionRequest
+} from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
 import {
     formatUtcDateTime,
@@ -355,6 +358,32 @@ export function dismissCard(
             isEntryDate: definition.shorthandAttributeId === null
         }
     };
+}
+
+/**
+ * The backend handler of `trilium:reminders`: answers a card for a press of its button through a
+ * backend port, `snooze` with `input.duration` and `dismiss` with `input.start`, as the actor of
+ * the press. A press and the routes share this command path, so they never disagree on a card.
+ *
+ * @throws ReminderAnswerError `invalid-input` for another action, or an input that is no text.
+ */
+export function answerPress(request: BackendActionRequest): ReturnType<BackendActionHandler> {
+    const { notification, action, input, actor, nowMs } = request;
+    const ref = toCardRef(notification.id, notification.raisedAt);
+    const context: AnswerContext = { nowMs, source: actor };
+    let outcome: AnswerOutcome;
+    if (action.id === "snooze") {
+        outcome = snoozeCard(ref, { duration: readTextInput(input.duration) }, context);
+    } else if (action.id === "dismiss") {
+        outcome = dismissCard(ref, { start: readTextInput(input.start) }, context);
+    } else {
+        throw new ReminderAnswerError("invalid-input");
+    }
+
+    if (outcome.outcome === "answered") {
+        return { outcome: "handled", result: outcome.result };
+    }
+    return outcome.outcome === "not-waiting" ? { outcome: "stale" } : { outcome: "not-found" };
 }
 
 /**
@@ -905,4 +934,12 @@ function readTextSettings() {
         locale: readStoredOption("formattingLocale") || readStoredOption("locale"),
         zone: readStoredOption("reminderTimeZone")
     };
+}
+
+/** An input of a press as text. @throws ReminderAnswerError `invalid-input` for another type. */
+function readTextInput(value: unknown): string | undefined {
+    if (value === undefined || typeof value === "string") {
+        return value;
+    }
+    throw new ReminderAnswerError("invalid-input");
 }

@@ -44,8 +44,8 @@ class ReminderRequestError extends Error {
 }
 
 /**
- * Runs a press on an action of a reminder card. `runNotificationAction()` opens the note of a
- * click on the card itself, which answers nothing (R22).
+ * Runs a press on an action of a reminder card. `runPress()` opens the note of a click on the card
+ * itself, which answers nothing (R22).
  */
 export async function handleReminderAction({ action, notification }: NotificationActionContext) {
     if (action === null || notification.type === "transient") {

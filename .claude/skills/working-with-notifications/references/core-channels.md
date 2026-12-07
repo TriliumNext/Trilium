@@ -1,0 +1,253 @@
+# Core channels: surfaces that show notifications and act on them
+
+A **core channel** has the notifications of an instance as they are now: the view, the transient
+notifications, the counts and the progress. It follows every change, and it marks, dismisses and
+presses. A **plain channel** (webhook, email, script) forwards one `high` notification once, to a
+receiver outside Trilium. The two kinds stay side by side; this file is the first kind. The
+Developer Guide page _Core notification channels_ is the overview.
+
+Built in today: `trilium:panel` (the bell, the panel, the card, the toasts and the sound of a
+window) and `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals). A native surface
+(the desktop's system notifications, a browser's, the phone's) would be a third.
+
+## The pieces
+
+| Piece | File |
+| --- | --- |
+| Contract and shared rules | `packages/commons/src/lib/notification_core_channels.ts` |
+| Host of a window | `apps/client/src/services/notification_core_channels.ts` (`registerCoreChannel()`, `CoreChannelHost`) |
+| Run of a press in a window (lazy) | `apps/client/src/services/notification_presses.ts` (`runPress()`, `openNotification()`) |
+| `describe()` of a window (lazy) | `apps/client/src/services/notification_display.ts` (`describeNotification()`) |
+| `trilium:panel` | `apps/client/src/widgets/notifications/panel_channel.ts`, read by the hooks of `widgets/react/hooks/notifications.ts` |
+| Host of a backend | `packages/trilium-core/src/services/notifications/core_channels.ts` (`BackendNotificationHost`), registered through `registerCoreChannel()` of `services/notifications/index.ts` |
+| Feed of a backend | `packages/trilium-core/src/services/notifications/feed_watcher.ts` (`FeedWatcher`) |
+| Backend handlers | `packages/trilium-core/src/services/notifications/actions.ts` (`registerActionHandler()`) |
+| `trilium:etapi` | `apps/server/src/etapi/notifications.ts`, with `notification_waits.ts` |
+
+Only built-in code registers a channel. Scripts and plugins have no API for it, on purpose: the
+contract is not script API.
+
+## The channel
+
+```ts
+const channel: FrontendNotificationChannel = {
+    id: "trilium:<surface>",       // unique per host; a second registration of it throws
+    actor: "user",                 // "program" for a program, such as ETAPI
+    text: "public",                // "session" only for a surface drawn inside the window
+    alertRank: 100,                // above the panel's 0 to be offered an alert before it
+    connect(port) {
+        const feed = port.getFeed();
+        // ...draw from the feed...
+        return port.subscribe((change) => { /* ...update from change.feed... */ });
+    },
+    presentAlert(alert, offer) { /* see "Alerts" */ }
+};
+const remove = registerCoreChannel(channel);
+```
+
+- `connect()` runs at once, inside `registerCoreChannel()`. What it returns runs at the removal.
+- A backend host throws for a channel with `text: "session"`: a backend never gives private text.
+- The panel registers when `panel_channel.ts` loads, which the bell's hooks cause at the first
+  render. A surface whose code only some shells need loads behind `import()`; a module that
+  becomes eager fails `pnpm dev:check-startup` (measure-startup-requests skill) until it is lazy
+  or the allowlists are updated with `--update` after reading the failure.
+
+## Text scopes
+
+- `public`: no `protectedTitle`, no `protectedDescription`, and no title of a protected note,
+  **also while a protected session is open**. The feed holds copies without the private fields
+  (`toPublicNotification()`), and an alert and `describe()` read from that feed.
+- `session`: the window's own objects, with the private text while the window has it. Only the
+  panel uses it.
+
+`readNotificationText()` of commons is the text rule of both scopes. `public` shows the title of a
+note only for a notification that is not sensitive and a note that is known to be plain
+(`isNoteProtected === false`); a sensitive notification gives its public text and
+`isPrivateTextHidden`, and the surface adds its own hint (the panel's is
+`notifications.enter-protected-session`, through `withPrivateTextHint()`).
+
+## The port
+
+| Member | Window | Backend |
+| --- | --- | --- |
+| `getFeed()` | the feed of the channel's scope | `getFeed({ nowMs })`, read at that moment |
+| `subscribe(listener)` | every wake of the host | the same, while the watcher runs |
+| `setState(refs, state)` | shows the marks at once, sends them 500 ms later with the others of that time | in batches of 500, in the caller's transaction |
+| `dismiss(refs, reason)` | `user` drops only standard ones from the view; requests of 200; `refused` summed; a failed request stops, reloads the view and rejects | batches of 500, one transaction, `refused` summed |
+| `markMatching(filter, state, reach?)` | waits for the whole view, sends at once, resolves after the posts | the service's `markMatching()` |
+| `dismissMatching(filter, reach?)` | waits for the whole view, reloads after a dismissal (for the full warning) | the service's `dismissMatching()` |
+| `getActions(n)` | the notification's own actions while a window handler runs them | the same for a backend handler |
+| `invoke(target, action, options?)` | promise of an `ActionOutcome` | the outcome at once; `nowMs` in the options |
+| more | `whenComplete()`, `describe()`, `hasDefaultAction()`, `hasHandler()`, `setSilent()` | `getView({ nowMs })`, `find(id, { nowMs })`, `wakeIfDue({ nowMs, monotonicMs })` |
+
+- **Refs are read once.** A `Set` or a generator serves; a later change of it does not count.
+- **Any number of refs.** Each host splits them into the batches of its transport.
+- **A selection call that waits for the view** rejects with the code of the failed load, and
+  writes nothing, when the window could not load the whole view (`NotificationRequestError`).
+- **A backend call** throws `NotificationError` for a refusal, as the service does, and
+  `find()` refuses an ID of another form with `invalid-input`.
+
+## The feed and its changes
+
+```ts
+interface NotificationFeed {
+    notifications;              // the view, newest first
+    transients;                 // oldest first
+    pendingCount; unreadCount;  // the bell's number and its dot
+    progress; hasIndeterminateProgress;
+    isComplete;                 // a window: false until its first load finished
+    limits;                     // { isFull, dailyBudgetReached }
+    isSilent;
+}
+```
+
+- Frozen, with every object in it. A notification whose fields did not change keeps its object,
+  also across a reload, and so does a list where nothing changed: compare by reference.
+- Until a window's feed is complete, `pendingCount` and `unreadCount` are the counts that the
+  backend gave with the first page, as the bell has always shown them.
+- `NotificationFeedChange`: `feed`, `cause` (`load`: a load published a page or swapped the view;
+  `live`; `failed`: the read of the view threw, with `error`, and the feed is the last one),
+  `isViewWake` (the stored view woke the host, rather than the transient notifications, a budget,
+  Silent, a token's name or a handler), `areHandlersChanged`, and the entries by `id`: `added`,
+  `replaced` (a new generation; never for a transient notification), `updated`, `removed`.
+- A wake that found nothing different gives two empty lists. A listener is not called when it
+  subscribes; it reads `getFeed()` first. A listener that throws is logged by the channel's ID
+  and the next one is called.
+- A port call made inside a listener runs at once, but the change it causes reaches the listeners
+  only after every listener had the current change.
+
+### The backend feed
+
+The watcher keeps one read of the stored view per stamp (`getViewStamp()`), read with
+`isTokenNameOmitted`, and reads every other input at each read of the feed:
+
+| Input | Read | Wakes a listener | `isViewWake` |
+| --- | --- | --- | --- |
+| the view, `limits.isFull` | when `seq` grew or the clock left the span | 100 ms after the first change of a burst; at `validUntilMs` | yes |
+| `etapiTokenName` | once per token among the producers, at each read | a token's entity event | no |
+| transient notifications | at each read (`listTransients()` sweeps the expired) | beside each `transient-notifications` message | no |
+| `limits.dailyBudgetReached` | at each read | when a counted raise turns a day old | no |
+| `isSilent` | at each read | the option's entity event | no |
+
+- A read of the view that throws keeps the old read and gives every listener `failed`; the
+  watcher logs nothing, the listener reports it. Another input that throws keeps its last value
+  and is logged by a code; it never fails a read.
+- Nothing is armed without a listener. A read through `getFeed()` or `getView()` never calls a
+  listener.
+- `wakeIfDue({ nowMs, monotonicMs })` runs a wake of the view that is due at that one sample (a
+  burst that ended, or a wall clock past the span) at once, and consumes it: the long poll calls it
+  at each deadline so that one comparison serves the wake and the deadline.
+- A spec that deletes rows without an entity change calls `watcher.dropKeptView()`
+  (`clearNotifications()` of `apps/server/spec/etapi/notification_utils.ts` does).
+
+## Alerts
+
+The backend still decides which generation gets an alert (`isAlertDue()`), and sends
+`notification-alert` and `reminder-summary` to every window. A window's host waits up to 5 s for
+the generation to reach its store, drops it when not pending, then offers the alert to its
+channels one turn each, by `alertRank`, highest first (registration order within a rank). Alerts
+are not offered to backend channels yet.
+
+```ts
+presentAlert(alert, offer) {
+    if (alert.isSilent || offer.earlier.isShown || !this.isWanted()) {
+        return;                                    // no claim: the panel stands in
+    }
+    if (!offer.claim({ isShown: true })) {         // claim before any side effect
+        return;
+    }
+    return this.display(alert.key);                // at the channel's pace
+}
+```
+
+- A turn ends at the first of: the claim, the end of `presentAlert()` (return, promise or throw),
+  one second. After it, `claim()` returns false and `offer.signal` aborts.
+- A claim is final, and it is all the channel does for the alert. A display that fails after it is
+  logged by the channel's ID; the alert is not offered again.
+- `offer.earlier` is what the channels before claimed, merged.
+- Before displaying, read the generation from the feed again and display nothing once it left or
+  is no longer pending; read `isSilent` again right before a sound.
+- `isSilent` and `isSoundOn` bind every channel.
+- A surface that several windows share (the system's notification center) asks one arbiter (the
+  main process, a service worker) during its turn, claims what the arbiter answered, and tells the
+  arbiter once the claim was accepted. The arbiter displays at the first accepted claim of a `key`,
+  never without one; a window whose answer came late shows the panel's toast.
+
+The panel claims at the start of its turn: the toast unless an earlier channel claimed `isShown`,
+the ring unless one claimed `isSounded` (`AlertClaims` then picks the tab that rings, which reads
+Silent again before it plays and shakes the bell either way).
+
+## Presses
+
+```ts
+const outcome = await port.invoke(notification, { index: 1, id: "apply" });  // a shown object
+const later = await port.invoke({ id, raisedAt }, { index: 1, id: "apply", revision });  // a ref
+```
+
+- **A button is named by its place**, `{ index, id }`: two actions can share an ID.
+- **A ref needs the `revision`** of the notification that showed the button; another revision is
+  `stale`, since the producer can reorder the buttons within a generation. A shown object needs
+  none: its handler gets that object and its own action at the index.
+- Outcomes: `opened` (the default action opened the link or the note, and marked it read),
+  `handled` (with the handler's `result`), `no-handler`, `not-found` (no generation of the ID),
+  `stale` (another generation, another revision, or the button left its place), `failed` (with a
+  code: the handler threw, or its result was refused). The host reports; the channel tells the
+  user its own way (the panel's toast `notifications.handler-failed`).
+- A window looks a ref up once `whenComplete()` settled, and a transient notification by its ID.
+- A host runs the handlers of its own runtime, and a press never crosses runtimes: a window runs
+  `registerActionHandler()` of its store; a backend runs backend handlers:
+
+```ts
+registerActionHandler("trilium:reminders", (request) => {
+    // request: { notification, action, index, input, actor, channelId, nowMs }
+    return { outcome: "handled", result };       // or "stale" / "not-found"; throws its refusals
+});
+```
+
+- The `trilium:` rule (`canRunHandler()`) holds on both: a built-in handler runs only for a
+  notification with a `trilium:` ID from a built-in producer.
+- The reminders' backend handler is `answerPress()` of `services/reminders/answers.ts`: `snooze`
+  with `input.duration`, `dismiss` with `input.start`, the actor as the source. ETAPI's answer
+  routes and the AI tools keep calling `snoozeCard()` and `dismissCard()` directly; an answer names
+  a card, not a button.
+
+## Marks
+
+A mark syncs and holds back a plain channel with a grace time, so it means the same everywhere:
+showing marks nothing; `seen` is for a notification the user had in front of them and put away
+(a card in view for a second, a toast or a system notification they closed); `read` is for one
+they opened or answered. The default action marks read itself.
+
+## `describe()` (window)
+
+`port.describe(notification)` resolves the text of the channel's scope (loading the note
+through froca), the icon, the buttons that a press runs with their `ActionRef` (revision
+included) and the caption each shows, and `isClickable`. The toast uses it; a surface not drawn
+by the panel's components does too.
+
+## Testing
+
+- **A window's host**: a `CoreChannelHost` over a `NotificationStore` of the spec, with channels
+  that record their changes (`notification_core_channels.spec.ts`: `createHost()`, `connect()`,
+  `presenter()`). Two hosts in one spec stand for two windows, and a fake arbiter between them.
+- **The panel's components and toasts**: `vi.mock()` the host module with
+  `apps/client/src/test/fake_notification_host.ts`, then drive `fakeHost.setFeed()`,
+  `fakeHost.registerHandler()` and `fakeHost.offer(alert, earlier)`, and assert the spies of
+  `fakePort`. After `vi.resetModules()`, take the fake through the mocked path, or the spec holds
+  another instance than the panel.
+- **A backend**: `feed_watcher.spec.ts` builds a `FeedWatcher` on a fake service (`createWatcher()`
+  with `commit()`, `changeTransients()`, `emitEntityEvent()`); `core_channels.spec.ts` registers
+  channels with a `BackendNotificationHost` over the real service. Both run on the server and the
+  standalone runners.
+- **The long poll**: `notification_waits.spec.ts` runs the real host and watcher on the fake
+  service it builds, so the access checks, the 500 of a failed read and the deadlines run through
+  the port.
+
+## Traps
+
+- `Omit<NotificationAlert, …>` collapses the union to its common keys; spell the two bodies out.
+- `as const` makes an `actions` array readonly, which `TriliumNotification` refuses.
+- The Silent switch reaches a window's host through `options.subscribe()`, which fires on every
+  `options.set()`: a local save, its revert, and the entity change that `froca_updater.ts` applies.
+- A window's store keeps the code of a failed load from `internal` on; it is read only while the
+  view is not whole.

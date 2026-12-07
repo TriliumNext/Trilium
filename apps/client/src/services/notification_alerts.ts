@@ -1,28 +1,27 @@
 /**
  * @module
  *
- * The alert of a notification, and the summary of the reminders that wait. Every tab of this
- * backend shows a toast. While sound alerts are on, the one tab of this browser profile that claims
- * the alert also rings the bell: it plays the sound and shakes the bell icon. A silent device shows
- * no toast and plays no sound, but still shakes the bell. Loaded on the first alert or summary, or
- * with the notification panel.
+ * The toasts and the sound of the channel `trilium:panel`: the toast of a notification, the toast
+ * of the summary of the reminders that wait, and the ring of the bell. While sound alerts are on,
+ * the one tab of this browser profile that claims the alert rings the bell: it plays the sound,
+ * unless the device is silent, and shakes the bell icon. Loaded at the first alert, or with the
+ * notification panel.
  */
-import { effect } from "@preact/signals";
-import type { TriliumNotification } from "@triliumnext/commons";
+import type {
+    NotificationAlert, NotificationFeedChange, TriliumNotification
+} from "@triliumnext/commons";
 
-import froca from "./froca.js";
+import {
+    getPanelPort, pressNotification, shakeBell
+} from "../widgets/notifications/panel_channel.js";
 import { t } from "./i18n.js";
 import {
-    getActionCaption, getCategoryIcon, getNotificationIcon, getNotificationText,
-    getReferencedNoteId, getShownActions, isClickable, markBidiControls, runNotificationAction
+    getCategoryIcon, markBidiControls, type NotificationDescription, withPrivateTextHint
 } from "./notification_display.js";
 import { defaultSoundUrl, getAlertSoundUrl } from "./notification_sound.js";
-import notificationStore from "./notifications.js";
 import options from "./options.js";
 import toastService from "./toast.js";
 
-/** How long an alert waits for its notification to reach the store. */
-const NOTIFICATION_WAIT_MS = 5000;
 /** How long a tab waits before it claims an alert, by its state: a focused tab claims first. */
 const CLAIM_WAIT_MS: Record<TabState, number> = { focused: 0, visible: 150, hidden: 300 };
 /** A random part of the wait, so that two tabs in the same state rarely claim at once. */
@@ -45,32 +44,47 @@ export interface ClaimChannel {
     addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
 }
 
-/** Shows the toast of a notification, and rings the bell in the tab that claims the alert. */
-export async function showAlert(notificationId: string) {
-    const notification = await notificationStore.waitFor(notificationId, NOTIFICATION_WAIT_MS);
-    if (!notification || notification.state !== "pending") {
-        return;
-    }
-
-    if (!options.is("notificationsSilent")) {
-        await showToast(notification);
-    }
-    await ringIfClaimed(notificationId);
+/** What the panel does with an alert, as it claimed it. */
+export interface PanelPresentation {
+    /** Whether the panel shows the toast. */
+    isShown: boolean;
+    /** Whether the panel rings the bell: the sound, unless the device is silent, and the shake. */
+    isRung: boolean;
 }
 
-/**
- * Shows the toast of the reminders that wait unannounced, and rings the bell in the tab that claims
- * the summary by its `id`, as for an alert.
- */
-export async function showSummary(id: string, count: number) {
-    if (!options.is("notificationsSilent")) {
-        toastService.showPersistent({
-            id: SUMMARY_TOAST_ID,
-            icon: getCategoryIcon("reminder"),
-            message: t("notifications.reminder-summary", { count })
-        });
+/** Shows the toast of an alert and rings the bell, as the panel claimed. */
+export async function presentPanelAlert(
+    alert: NotificationAlert,
+    { isShown, isRung }: PanelPresentation
+) {
+    if (isShown) {
+        if (alert.kind === "notification") {
+            await showToast(alert.notification);
+        } else {
+            toastService.showPersistent({
+                id: SUMMARY_TOAST_ID,
+                icon: getCategoryIcon("reminder"),
+                message: t("notifications.reminder-summary", { count: alert.count })
+            });
+        }
     }
-    await ringIfClaimed(id);
+    if (isRung) {
+        await ring(alert.key);
+    }
+}
+
+/** Draws a toast again when its notification changed, and closes it once it is read or gone. */
+export function followFeed(change: NotificationFeedChange) {
+    for (const entry of change.notifications) {
+        if (entry.kind === "added" || !shownToasts.has(entry.previous.notificationId)) {
+            continue;
+        }
+        if (entry.kind === "updated" && entry.current.state !== "read") {
+            void redrawToast(entry.current);
+        } else {
+            toastService.closePersistent(toastIdOf(entry.previous.notificationId));
+        }
+    }
 }
 
 /**
@@ -117,93 +131,95 @@ export class AlertClaims {
 }
 
 let claims: AlertClaims | null = null;
-/** The copy of each notification that its toast shows, by `notificationId`, oldest first. */
+/** The object of each notification that its toast shows, by `notificationId`, oldest first. */
 const shownToasts = new Map<string, TriliumNotification>();
 let audio: HTMLAudioElement | null = null;
 /** The URL that `audio` plays, as it was set: `src` reads back as an absolute URL. */
 let audioUrl = defaultSoundUrl;
 let lastRingMs = -Infinity;
 
-// Updates the toast of a notification that changed, and closes it once the notification is read
-// or dismissed, here or elsewhere.
-effect(() => {
-    const unread = new Map(notificationStore.notifications.value
-        .filter(({ state }) => state !== "read")
-        .map((notification) => [ notification.notificationId, notification ]));
-    for (const [ notificationId, shown ] of [ ...shownToasts ]) {
-        const current = unread.get(notificationId);
-        if (!current) {
-            toastService.closePersistent(toastIdOf(notificationId));
-        } else if (current !== shown) {
-            renderToast(current);
-        }
-    }
-});
 unlockSoundOnFirstGesture();
 
+/**
+ * Shows the toast of a notification. `describe()` loads the note of the notification, so the
+ * generation is read from the feed again before the toast shows, and nothing shows once the
+ * generation left the feed or is no longer pending.
+ */
 async function showToast(notification: TriliumNotification) {
-    const noteId = getReferencedNoteId(notification);
-    if (noteId) {
-        // Loads the note into froca, where `renderToast()` reads its title.
-        await froca.getNote(noteId, true);
-    }
-    // The store's copy can change during the lookup.
-    const current = notificationStore.notifications.value
-        .find(({ notificationId }) => notificationId === notification.notificationId);
-    if (current?.state !== "pending") {
-        return;
-    }
-
-    renderToast(current);
-    const excess = Math.max(0, shownToasts.size - TOAST_LIMIT);
-    for (const oldest of [ ...shownToasts.keys() ].slice(0, excess)) {
-        toastService.closePersistent(toastIdOf(oldest));
+    let current = findPending(notification.notificationId);
+    while (current) {
+        const description = await getPanelPort().describe(current);
+        const again = findPending(notification.notificationId);
+        if (again === current) {
+            renderToast(current, description);
+            const excess = Math.max(0, shownToasts.size - TOAST_LIMIT);
+            for (const oldest of [ ...shownToasts.keys() ].slice(0, excess)) {
+                toastService.closePersistent(toastIdOf(oldest));
+            }
+            return;
+        }
+        current = again;
     }
 }
 
-/** Shows the toast of a notification, or updates the one shown, from this copy of it. */
-function renderToast(notification: TriliumNotification) {
+/** Draws a shown toast again, unless the notification changed once more or the toast closed. */
+async function redrawToast(notification: TriliumNotification) {
+    const description = await getPanelPort().describe(notification);
+    const current = getPanelPort().getFeed().notifications
+        .find(({ notificationId }) => notificationId === notification.notificationId);
+    if (current === notification && shownToasts.has(notification.notificationId)) {
+        renderToast(notification, description);
+    }
+}
+
+/** Shows the toast of a notification, or updates the one shown. */
+function renderToast(notification: TriliumNotification, description: NotificationDescription) {
     const { notificationId } = notification;
-    const noteId = getReferencedNoteId(notification);
-    const noteTitle = noteId ? froca.getNoteFromCache(noteId)?.title : undefined;
-    const { title, description } = getNotificationText(notification, noteTitle);
-    const actions = getShownActions(notification);
+    const text = withPrivateTextHint(description.description, description.isPrivateTextHidden);
 
     shownToasts.set(notificationId, notification);
     toastService.showPersistent({
         id: toastIdOf(notificationId),
-        icon: getNotificationIcon(notification),
-        title: description ? markBidiControls(title) : undefined,
-        message: markBidiControls(description ?? title),
+        icon: description.icon,
+        title: text ? markBidiControls(description.title) : undefined,
+        message: markBidiControls(text ?? description.title),
         timeout: notification.attentionLevel === "high" ? undefined : MEDIUM_TOAST_TIMEOUT_MS,
-        onClick: isClickable(notification) ? ({ dismissToast }) => {
+        onClick: description.isClickable ? ({ dismissToast }) => {
             dismissToast();
-            void runNotificationAction(notification, null);
+            void pressNotification(notification, null);
         } : undefined,
-        buttons: actions.length > 0 ? actions.map((action, index) => ({
-            text: markBidiControls(getActionCaption(action, index)),
-            onClick: ({ dismissToast }) => {
-                dismissToast();
-                void runNotificationAction(notification, action);
-            }
-        })) : undefined,
-        onDismiss: () => notificationStore.markSeen([ notification ]),
+        buttons: description.actions.length > 0
+            ? description.actions.map(({ ref, caption }) => ({
+                text: markBidiControls(caption),
+                onClick: ({ dismissToast }) => {
+                    dismissToast();
+                    void pressNotification(notification, ref);
+                }
+            }))
+            : undefined,
+        onDismiss: () => void getPanelPort().setState([ notification ], "seen"),
         onRemove: () => shownToasts.delete(notificationId)
     });
 }
 
-/** Rings the bell while sound alerts are on, in the one tab that claims `id`. */
-async function ringIfClaimed(id: string) {
+/** The pending generation that the feed of the panel shows under this key. */
+function findPending(notificationId: string) {
+    return getPanelPort().getFeed().notifications.find((notification) =>
+        notification.notificationId === notificationId && notification.state === "pending");
+}
+
+/** Rings the bell while sound alerts are on, in the one tab that claims `key`. */
+async function ring(key: string) {
     if (!options.is("notificationSoundEnabled")) {
         return;
     }
     claims ??= new AlertClaims(openClaimChannel());
-    if (await claims.claim(id)) {
+    if (await claims.claim(key)) {
         await ringBell();
     }
 }
 
-/** Plays the sound unless the device is silent, and shakes the bell as the sound starts. */
+/** Plays the sound unless the device is silent now, and shakes the bell as the sound starts. */
 async function ringBell() {
     const nowMs = Date.now();
     if (nowMs - lastRingMs < RING_INTERVAL_MS) {
@@ -211,10 +227,10 @@ async function ringBell() {
     }
 
     lastRingMs = nowMs;
-    if (!options.is("notificationsSilent")) {
+    if (!getPanelPort().getFeed().isSilent) {
         await playSound();
     }
-    notificationStore.shakeBell();
+    shakeBell();
 }
 
 /** Plays the custom sound, or the default one where the custom one is not set or does not play. */
