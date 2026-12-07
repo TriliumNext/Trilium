@@ -229,7 +229,9 @@ export function needsFormulaRecalculation(workbook: Partial<IWorkbookData>): boo
     for (const sheet of Object.values(workbook.sheets ?? {})) {
         for (const row of Object.values(sheet?.cellData ?? {})) {
             for (const cell of Object.values(row ?? {})) {
-                if ((cell?.f || cell?.si) && cell.v === undefined) return true;
+                if (!cell || typeof cell !== "object") continue;
+                if ((("f" in cell && cell.f) || ("si" in cell && cell.si))
+                    && (!("v" in cell) || cell.v === undefined)) return true;
             }
         }
     }
