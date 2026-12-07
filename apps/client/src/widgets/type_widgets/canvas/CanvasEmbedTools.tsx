@@ -93,6 +93,15 @@ export const MERMAID_COMMAND: MenuCommand = {
     run: (api) => api.updateScene({ appState: { openDialog: { name: "ttd", tab: "mermaid" } } })
 };
 
+/** The help of Excalidraw, with its keyboard shortcuts, which a canvas note offers in its menu. */
+export const HELP_COMMAND: MenuCommand = {
+    id: "help",
+    label: "helpDialog.title",
+    keystroke: "?",
+    group: "canvas",
+    run: (api) => api.updateScene({ appState: { openDialog: { name: "help" } } })
+};
+
 /**
  * The commands of Excalidraw's main menu, after the tools in the "More tools" menu of a drawing in
  * a text note, which has no main menu.
@@ -121,13 +130,7 @@ export const MENU_COMMANDS: readonly MenuCommand[] = [
             force: !isLibraryOpen(api.getAppState())
         })
     },
-    {
-        id: "help",
-        label: "helpDialog.title",
-        keystroke: "?",
-        group: "canvas",
-        run: (api) => api.updateScene({ appState: { openDialog: { name: "help" } } })
-    }
+    HELP_COMMAND
 ];
 /** Shows the embed in fullscreen, as the button of its title row does while the title is hidden. */
 const FULLSCREEN = "fullscreen";

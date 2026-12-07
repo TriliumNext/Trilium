@@ -19,7 +19,8 @@
 
 .canvas-render[data-canvas-tools] .excalidraw {
     .layer-ui__wrapper__footer-left :is(.zoom-actions, .undo-redo-buttons),
-    .sidebar-trigger {
+    .sidebar-trigger,
+    .main-menu-trigger {
         display: none;
     }
 }

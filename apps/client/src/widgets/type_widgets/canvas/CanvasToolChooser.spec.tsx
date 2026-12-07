@@ -217,6 +217,19 @@ describe("CanvasToolChooser", () => {
         });
     });
 
+    it("opens the help of Excalidraw from its menu", async () => {
+        mount();
+        await openPicker();
+        const help = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+            .find((element) => element.textContent?.includes("t:helpDialog.title"));
+        expect(help).toBeDefined();
+
+        act(() => help?.click());
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: { openDialog: { name: "help" } }
+        });
+    });
+
     it("shows the backgrounds inverted on a canvas that the dark theme inverts", async () => {
         mount({ isDarkCanvas: true });
         expect((await openPicker()).classList.contains("dark-canvas")).toBe(true);

@@ -17,7 +17,8 @@ import OverlayControlGroup, {
 } from "../../react/OverlayControlGroup";
 import type { ContentEmbedTool } from "../text/content_embed_tools";
 import {
-    CanvasTools, getToolIconClass, LIBRARY, MORE_TOOLS, useExcalidrawTranslation, ZOOM_TO_FIT
+    CanvasTools, getToolIconClass, HELP_COMMAND, LIBRARY, MORE_TOOLS, useExcalidrawTranslation,
+    ZOOM_TO_FIT
 } from "./CanvasEmbedTools";
 import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 
@@ -127,6 +128,7 @@ export default function CanvasToolChooser({
                     <OverlayControlGroup titlePosition="bottom">
                         <CanvasMenu
                             apiRef={apiRef}
+                            tools={tools}
                             background={background}
                             isDarkCanvas={isDarkCanvas}
                             isAlwaysLight={isAlwaysLight}
@@ -171,10 +173,13 @@ export default function CanvasToolChooser({
 
 /**
  * The menu at the end of the bar, with the background of the canvas and _Always light_, as the
- * menu of a handwriting note holds its paper.
+ * menu of a handwriting note holds its paper, and the help of Excalidraw.
  */
-function CanvasMenu({ apiRef, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange }: {
+function CanvasMenu({
+    apiRef, tools, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange
+}: {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
+    tools: CanvasTools;
     background: string;
     isDarkCanvas: boolean;
     isAlwaysLight: boolean;
@@ -209,6 +214,14 @@ function CanvasMenu({ apiRef, background, isDarkCanvas, isAlwaysLight, onAlwaysL
                     onChange={(value) => onAlwaysLightChange(value)}
                 />
             )}
+            <FormDropdownDivider />
+            <FormListItem
+                icon="bx bx-help-circle"
+                shortcut={HELP_COMMAND.keystroke}
+                onClick={() => tools.execute(HELP_COMMAND.id)}
+            >
+                {translate(HELP_COMMAND.label)}
+            </FormListItem>
         </OverlayControlDropdown>
     );
 }

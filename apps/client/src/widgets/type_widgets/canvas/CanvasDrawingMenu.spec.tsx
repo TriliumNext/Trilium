@@ -86,11 +86,9 @@ describe("CanvasNoteMenu", () => {
         return items;
     }
 
-    it("offers Excalidraw's default entries without its links, search and export", async () => {
+    it("offers the help, and the background on the phone layout", async () => {
         // The menu of `CanvasToolChooser` holds the background on the desktop layout.
-        expect(await getItems(false)).toEqual([ "LoadScene", "Help", "ClearCanvas" ]);
-        expect(await getItems(true)).toEqual([
-            "LoadScene", "Help", "ClearCanvas", "ChangeCanvasBackground"
-        ]);
+        expect(await getItems(false)).toEqual([ "Help" ]);
+        expect(await getItems(true)).toEqual([ "Help", "ChangeCanvasBackground" ]);
     });
 });
