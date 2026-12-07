@@ -12,6 +12,8 @@ import { useWorkbookDisplay } from "./loading";
 
 export default function usePersistence(note: FNote, noteContext: NoteContext | null | undefined, apiRef: RefObject<FUniver | undefined>, containerRef: RefObject<HTMLDivElement | null>, readOnly: boolean) {
     const changeListener = useRef<IDisposable>(null);
+    const initialCalculationListener = useRef<IDisposable>(null);
+    const needsInitialCalculation = useRef(false);
     // Set when a value edit has been made whose formula recalculation hasn't been
     // applied yet. getData() waits for that pending recalc before serializing, so a
     // save can't persist pre-recalc (stale) formula results.
@@ -26,6 +28,10 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
     const display = useWorkbookDisplay(apiRef, containerRef, {
         readOnly,
         prepare(workbookData) {
+            initialCalculationListener.current?.dispose();
+            initialCalculationListener.current = null;
+            recalcPending.current = false;
+            needsInitialCalculation.current = needsFormulaRecalculation(workbookData);
             // Snapshot the base64 images already in the loaded content so the save-time upload
             // leaves them untouched (only newly inserted images become attachments), and start
             // the per-session base64 -> attachment-URL map fresh for this workbook.
@@ -50,6 +56,39 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
 
                 spacedUpdate.scheduleUpdate();
             });
+
+            if (!needsInitialCalculation.current || readOnly) return;
+            const univerAPI = apiRef.current;
+            if (!univerAPI) return;
+
+            const calculate = () => {
+                if (univerAPI.getActiveWorkbook()?.getId() !== workbook.getId()) return;
+                if (!needsInitialCalculation.current) return;
+                needsInitialCalculation.current = false;
+                try {
+                    recalcPending.current = true;
+                    void Promise.resolve(univerAPI.getFormula().executeCalculation()).catch(error => {
+                        if (univerAPI.getActiveWorkbook()?.getId() === workbook.getId()) {
+                            recalcPending.current = false;
+                        }
+                        console.error("Failed to calculate spreadsheet formulas", error);
+                    });
+                } catch (error) {
+                    recalcPending.current = false;
+                    console.error("Failed to calculate spreadsheet formulas", error);
+                }
+            };
+            const { Rendered } = univerAPI.Enum.LifecycleStages;
+            if (univerAPI.getCurrentLifecycleStage() >= Rendered) {
+                calculate();
+            } else {
+                initialCalculationListener.current = univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, ({ stage }) => {
+                    if (stage < Rendered) return;
+                    initialCalculationListener.current?.dispose();
+                    initialCalculationListener.current = null;
+                    calculate();
+                });
+            }
         }
     });
 
@@ -125,6 +164,8 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
 
     useEffect(() => {
         return () => {
+            initialCalculationListener.current?.dispose();
+            initialCalculationListener.current = null;
             if (changeListener.current) {
                 changeListener.current.dispose();
                 changeListener.current = null;
@@ -181,6 +222,18 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
 
     // Returned so the export can flush a pending save before the backend reads the note's content.
     return spacedUpdate;
+}
+
+/** Detect formulas without a cached value; zero, false and empty strings are cached values. */
+export function needsFormulaRecalculation(workbook: Partial<IWorkbookData>): boolean {
+    for (const sheet of Object.values(workbook.sheets ?? {})) {
+        for (const row of Object.values(sheet?.cellData ?? {})) {
+            for (const cell of Object.values(row ?? {})) {
+                if ((cell?.f || cell?.si) && cell.v === undefined) return true;
+            }
+        }
+    }
+    return false;
 }
 
 /**

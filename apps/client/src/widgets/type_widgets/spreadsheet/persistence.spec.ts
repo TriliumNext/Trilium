@@ -1,7 +1,7 @@
 import { IWorkbookData, LocaleType } from "@univerjs/presets";
 import { describe, expect, it } from "vitest";
 
-import { collectBase64DrawingSources, slimWorkbookData, uploadNewDrawingImages } from "./persistence";
+import { collectBase64DrawingSources, needsFormulaRecalculation, slimWorkbookData, uploadNewDrawingImages } from "./persistence";
 
 function makeWorkbook(workbook: Partial<IWorkbookData>): IWorkbookData {
     return workbook as IWorkbookData;
@@ -39,6 +39,24 @@ function readCellDrawings(workbook: IWorkbookData) {
     const sheet = workbook.sheets?.["sheet-1"] as { cellData?: Record<string, Record<string, { p?: { drawings?: Record<string, { imageSourceType: string; source: string }> } }>> } | undefined;
     return sheet?.cellData?.["2"]?.["1"]?.p?.drawings ?? {};
 }
+
+describe("needsFormulaRecalculation", () => {
+    it("recalculates only formulas without cached values, including shared formulas", () => {
+        const workbook = (cells: Record<number, unknown>) => makeWorkbook({
+            sheets: { "sheet-1": { cellData: { 0: cells } } } as unknown as IWorkbookData["sheets"]
+        });
+        expect(needsFormulaRecalculation(makeWorkbook({}))).toBe(false);
+        expect(needsFormulaRecalculation(workbook({
+            0: { f: "=1-1", v: 0 },
+            1: { f: '=IF(TRUE,"","x")', v: "" },
+            2: { f: "=FALSE", v: false },
+            3: { si: "shared", v: 1 },
+            4: { s: "style" }
+        }))).toBe(false);
+        expect(needsFormulaRecalculation(workbook({ 0: { f: "=1+1" } }))).toBe(true);
+        expect(needsFormulaRecalculation(workbook({ 0: { si: "shared" } }))).toBe(true);
+    });
+});
 
 describe("slimWorkbookData", () => {
     it("drops the top-level workbook id and locale (both reassigned on load)", () => {
