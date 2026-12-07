@@ -450,6 +450,28 @@ describe("SqlService (real DB)", () => {
         });
     });
 
+    describe("setting a database aside", () => {
+        it("keeps each database apart and takes it back as it was left", () => {
+            const sql = getSql();
+            const hasTable = () => sql.getValue<number>(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = 'set_aside_marker'") === 1;
+            const bytes = sql.serialize();
+            const spec = sql.setAside();
+            sql.restore({ bytes });
+            sql.execute("CREATE TABLE set_aside_marker (id INTEGER)");
+
+            const copy = sql.setAside();
+            sql.restore(spec);
+            expect(hasTable()).toBe(false);
+
+            sql.restore(copy);
+            expect(hasTable()).toBe(true);
+
+            sql.restore(spec);
+            expect(hasTable()).toBe(false);
+        });
+    });
+
     describe("with a stand-in provider", () => {
         afterEach(() => {
             vi.restoreAllMocks();
@@ -459,6 +481,26 @@ describe("SqlService (real DB)", () => {
             const bytes = Uint8Array.of(1, 2, 3);
             expect(buildService({ serialize: () => bytes }).serialize()).toBe(bytes);
             expect(() => buildService({}).serialize()).toThrow("does not support serialization");
+        });
+
+        it("sets the connection aside where the provider hands it over, and copies it otherwise", () => {
+            const connection = { name: "open" };
+            const adoptConnection = vi.fn();
+            const sql = buildService({ releaseConnection: () => connection, adoptConnection });
+            const aside = sql.setAside();
+            expect(aside).toEqual({ connection });
+            sql.restore(aside);
+            expect(adoptConnection).toHaveBeenCalledExactlyOnceWith(connection);
+
+            const bytes = Uint8Array.of(1, 2, 3);
+            const loadFromBuffer = vi.fn();
+            const copying = buildService({ serialize: () => bytes, loadFromBuffer });
+            const copy = copying.setAside();
+            expect(copy).toEqual({ bytes });
+            copying.restore(copy);
+            expect(loadFromBuffer).toHaveBeenCalledExactlyOnceWith(bytes);
+
+            expect(() => copying.restore({ connection })).toThrow("cannot adopt a connection");
         });
 
         it("refuses to detach where the provider cannot, or while a transaction is open", () => {
