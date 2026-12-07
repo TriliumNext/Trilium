@@ -88,6 +88,22 @@ describe("LibraryBrowser", () => {
         expect(rows()[1].querySelector("button")?.disabled).toBe(true);
     });
 
+    it("keeps its clicks and Escape from closing Excalidraw's sidebar under it", async () => {
+        await open();
+        const modal = document.querySelector<HTMLElement>(".modal.excalidraw-libraries-dialog");
+        expect(modal).not.toBeNull();
+        // Excalidraw's `useOutsideClick()` leaves alone a click in such an element.
+        expect(modal?.hasAttribute("data-prevent-outside-click")).toBe(true);
+
+        const onDocumentKeyDown = vi.fn();
+        document.addEventListener("keydown", onDocumentKeyDown);
+        modal?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        modal?.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+        document.removeEventListener("keydown", onDocumentKeyDown);
+        const keys = onDocumentKeyDown.mock.calls.map(([ e ]) => (e as KeyboardEvent).key);
+        expect(keys).toEqual([ "a" ]);
+    });
+
     it("offers to try again when the catalog cannot be loaded", async () => {
         catalogFails = true;
         await open();

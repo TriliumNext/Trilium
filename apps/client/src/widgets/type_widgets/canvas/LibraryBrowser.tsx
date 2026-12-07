@@ -1,6 +1,7 @@
 import "./LibraryBrowser.css";
 
-import { useEffect, useMemo, useState } from "preact/hooks";
+import type { RefObject } from "preact";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import Button from "../../react/Button";
@@ -46,6 +47,8 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
     const [ catalog, setCatalog ] = useState<CatalogState>({ status: "loading" });
     const [ search, setSearch ] = useState("");
     const [ added, setAdded ] = useState<ReadonlySet<string>>(new Set());
+    const modalRef = useRef<HTMLDivElement>(null);
+    useKeepSidebarOpen(modalRef);
 
     useEffect(() => {
         if (!show) return;
@@ -79,6 +82,7 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
             scrollable
             show={show}
             onHidden={onHidden}
+            modalRef={modalRef}
             portal
             header={catalog.status === "loaded" && (
                 <FormTextBox
@@ -122,6 +126,25 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
             )}
         </Modal>
     );
+}
+
+/**
+ * Keeps the library sidebar, which the dialog is opened from, open while the dialog is used: the
+ * sidebar closes on a click outside it, which Excalidraw's `useOutsideClick()` skips inside
+ * `[data-prevent-outside-click]`, and on Escape, which reaches its listener on `document`.
+ */
+function useKeepSidebarOpen(modalRef: RefObject<HTMLDivElement | null>) {
+    useEffect(() => {
+        const modal = modalRef.current;
+        if (!modal) return;
+
+        modal.setAttribute("data-prevent-outside-click", "");
+        const stopEscape = (e: KeyboardEvent) => {
+            if (e.key === "Escape") e.stopPropagation();
+        };
+        modal.addEventListener("keydown", stopEscape);
+        return () => modal.removeEventListener("keydown", stopEscape);
+    }, [ modalRef ]);
 }
 
 function LibraryRow({ library, isAdded, onAdd }: {
