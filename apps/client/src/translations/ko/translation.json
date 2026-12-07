@@ -921,7 +921,8 @@
     "reminder_notify_in_advance": "미리 알림을 얼마나 일찍 받을지 지정합니다. 예: <code>1d</code> 또는 <code>1h30m</code>. 이 이름의 레이블을 추가할 때마다 미리 알림이 하나씩 추가됩니다.",
     "reminder_snooze": "나중에 알림을 선택할 때 첫 번째로 제안할 지연 시간입니다. 예: <code>10m</code>. 지정하지 않으면 알림 옵션의 지연 시간을 사용합니다.",
     "reminder_ask_for_reschedule": "미리 알림을 닫을 때 새 날짜를 묻습니다. 반복되는 미리 알림에는 영향이 없으며, <code>false</code> 값은 노트가 상속받은 이 동작을 끕니다.",
-    "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>."
+    "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>.",
+    "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -6162,5 +6163,8 @@
     "not_ready": "Trilium이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
     "answer_failed": "미리 알림에 응답할 수 없습니다.",
     "date_unwritable": "이 날짜로 미리 알림을 옮길 수 없습니다. 다른 날짜를 입력하세요."
+  },
+  "always_light_switch": {
+    "title": "항상 밝게"
   }
 }
