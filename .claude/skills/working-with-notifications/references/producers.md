@@ -258,30 +258,35 @@ notification send that note in the header
 
 ## Client code
 
-Built-in UI goes through the store, `apps/client/src/services/notifications.ts`:
+Code that raises goes through the store, `apps/client/src/services/notifications.ts`. UI that shows
+notifications is a core channel instead ([core-channels.md](core-channels.md)): the bell, the panel,
+the card and the toasts are the channel `trilium:panel`, which reads the feed of its port and never
+imports the store.
 
 ```ts
 import notificationStore from "../services/notifications";
-import { useNotificationCount, useNotifications } from "./react/hooks/notifications";
 ```
 
 - The store module loads at startup. The store starts after the tabs load, loads the view in pages
-  of 200 and follows the entity changes that `froca_updater.ts` hands it.
-- Signals: `notifications` (newest first), `counts`, `isLoaded`, `pendingCount`, `unreadCount`,
-  `transients`, `progress` (the highest progress from 0 to 1 of the stored and transient
-  notifications, or -1), `hasIndeterminateProgress`, `actionHandlers`. Hooks:
-  `useNotifications()`, `useNotificationCount()`, `useNotificationProgress()`,
-  `useTransientNotifications()`, `useNotificationActionHandler(name)`.
-- Beyond `NotificationApi`: `markSeen()` and `markRead()` (the view shows the mark at once, the
-  requests go out after 500 ms, and a failure reloads the view), `markAllAsRead()`, `clearAll()`
-  (standard notifications only), `remove()` (reason `user`), `dismissAnyway()` (reason `force`),
-  `whenLoaded()`, `waitFor(notificationId, timeoutMs)`, `reload()` and `getOwnTransient(id)`.
+  of 200, follows the entity changes that `froca_updater.ts` hands it, and tells the host of core
+  channels (`notification_core_channels.ts`) of each publication, with its cause.
+- Signals: `notifications` (newest first), `counts`, `isLoaded`, `transients`, `actionHandlers`.
+  The counts and the progress of the bell are the feed's (`summarizeFeed()` of commons).
+- Beyond `NotificationApi`: `setState(refs, state)` (the view shows the mark at once, the requests
+  go out after 500 ms, and a failure reloads the view), `markSelection()` and `dismissSelection()`
+  (both wait for the whole view and write nothing when it failed to load), `dismissRefs(refs,
+  reason)`, `whenLoaded()`, `waitFor(notificationId, timeoutMs)`, `reload()`, `subscribe()` and
+  `getOwnTransient(id)`. A surface reaches them through its port.
+- The hooks of `widgets/react/hooks/notifications.ts` read `trilium:panel`: `useNotifications()`,
+  `useNotificationCount()`, `useNotificationProgress()`, `useBellShakes()`,
+  `useTransientNotifications()`, `useNotificationSilent()` and `useNotificationPort()`.
 - Imports follow the Shared Types Policy of `CLAUDE.md`: types through `import type` from
-  `@triliumnext/commons`, values from `@triliumnext/commons/src/lib/notifications.js` and
-  `@triliumnext/commons/src/lib/notification_channels.js`.
-- `notification_display.ts`, `notification_alerts.ts` and `notification_channels.ts` load on first
-  use. A static import of one of them from a module that loads at startup adds requests that
-  `pnpm dev:check-startup` reports (measure-startup-requests skill); import them with `import()`.
+  `@triliumnext/commons`, values from `@triliumnext/commons/src/lib/notifications.js`,
+  `notification_core_channels.js` and `notification_channels.js`.
+- `notification_display.ts`, `notification_presses.ts`, `notification_alerts.ts` and
+  `notification_channels.ts` load on first use. A static import of one of them from a module that
+  loads at startup adds requests that `pnpm dev:check-startup` reports (measure-startup-requests
+  skill); import them with `import()`.
 - **Client code raises as `client`**, unless it passes the note of the script that calls it:
   `create(input, scriptNoteId)` and `createTransientNotification(input, options, scriptNoteId)`.
   It cannot use `trilium:` IDs, and its notifications never run a built-in handler. When the user

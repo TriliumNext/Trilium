@@ -2,9 +2,10 @@ import type { TransientNotification, TriliumNotification } from "@triliumnext/co
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const opened = vi.hoisted(() => ({ result: true, runNotificationAction: vi.fn() }));
 const copyTextWithToast = vi.hoisted(() => vi.fn());
 
+vi.mock("../../services/notification_core_channels", () =>
+    import("../../test/fake_notification_host"));
 vi.mock("../../services/i18n", () => ({
     t: (key: string, options?: { name?: string }) =>
         (options?.name === undefined ? key : `${key}: ${options.name}`)
@@ -18,14 +19,10 @@ vi.mock("react-i18next", () => ({
         <span data-i18n-key={i18nKey}>{Object.values(components)}</span>
     )
 }));
-vi.mock("../../services/notification_display", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../services/notification_display")>(),
-    runNotificationAction: opened.runNotificationAction
-}));
 
 import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
-import notificationStore from "../../services/notifications";
 import { buildNote } from "../../test/easy-froca";
+import { fakeHost, fakePort } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
 import { formatDateTime } from "../../utils/formatters";
 import NotificationCard, { TransientNotificationCard } from "./NotificationCard";
@@ -81,13 +78,11 @@ async function renderTransientCard(overrides: Partial<TransientNotification> = {
 }
 
 beforeEach(() => {
-    opened.result = true;
-    opened.runNotificationAction.mockReset();
-    opened.runNotificationAction.mockImplementation(async () => opened.result);
+    fakePort.invoke.mockResolvedValue({ outcome: "opened" });
 });
 
 afterEach(() => {
-    notificationStore.actionHandlers.value = new Map();
+    fakeHost.reset();
     vi.restoreAllMocks();
 });
 
@@ -142,7 +137,6 @@ describe("NotificationCard", () => {
     });
 
     it("opens its place on a click, and its dot marks it read", async () => {
-        const markRead = vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
         const onOpened = vi.fn();
         const note = buildNote({ title: "Linked" });
         const notification = makeNotification({ link: `#root/${note.noteId}` });
@@ -151,25 +145,24 @@ describe("NotificationCard", () => {
         expect(main?.getAttribute("role")).toBe("button");
 
         await act(async () => main?.click());
-        expect(opened.runNotificationAction).toHaveBeenCalledWith(notification, null);
+        expect(fakePort.invoke).toHaveBeenCalledWith(notification, null);
         expect(onOpened).toHaveBeenCalledOnce();
 
         await act(async () => {
             main?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         });
-        expect(opened.runNotificationAction).toHaveBeenCalledTimes(2);
+        expect(fakePort.invoke).toHaveBeenCalledTimes(2);
 
         // A card whose place cannot be opened keeps the panel open.
-        opened.result = false;
+        fakePort.invoke.mockResolvedValue({ outcome: "no-handler" });
         await act(async () => main?.click());
         expect(onOpened).toHaveBeenCalledTimes(2);
 
         const dot = card.querySelector<HTMLButtonElement>("button.notification-read-dot");
         expect(dot?.className).toContain("bx-check");
         await act(async () => dot?.click());
-        expect(markRead).toHaveBeenCalledWith([ notification ]);
-        expect(opened.runNotificationAction).toHaveBeenCalledTimes(3);
-        markRead.mockRestore();
+        expect(fakePort.setState).toHaveBeenCalledWith([ notification ], "read");
+        expect(fakePort.invoke).toHaveBeenCalledTimes(3);
     });
 
     it("opens its place with Enter or Space on itself, not from a button it holds", async () => {
@@ -188,7 +181,7 @@ describe("NotificationCard", () => {
             main?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
             offer?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         });
-        expect(opened.runNotificationAction).toHaveBeenCalledExactlyOnceWith(notification, null);
+        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification, null);
     });
 
     it("has no click and no dot when it has no place and is read", async () => {
@@ -198,7 +191,7 @@ describe("NotificationCard", () => {
         expect(main?.getAttribute("role")).toBeNull();
         expect(main?.classList).not.toContain("is-clickable");
         await act(async () => main?.click());
-        expect(opened.runNotificationAction).not.toHaveBeenCalled();
+        expect(fakePort.invoke).not.toHaveBeenCalled();
         expect(card.querySelector(".notification-read-dot")).toBeNull();
         expect(card.querySelector(".notification-read-dot-slot")).not.toBeNull();
     });
@@ -258,20 +251,35 @@ describe("NotificationCard", () => {
         expect(buttonsOf(card)).toEqual([]);
         expect(card.querySelector(".notification-card-main")?.getAttribute("role")).toBeNull();
 
-        await act(async () => notificationStore.registerActionHandler("spec:card", () => {}));
+        await act(async () => fakeHost.registerHandler("spec:card"));
         const buttons = buttonsOf(card);
         expect(buttons.map((button) => button.textContent?.trim()))
             .toEqual([ "Snooze", "notifications.action-generic" ]);
         expect(buttons.every((button) => button.classList.contains("tn-low-profile"))).toBe(true);
         // A handler makes the card itself clickable, for its default action.
         expect(card.querySelector(".notification-card-main")?.getAttribute("role")).toBe("button");
-        await act(async () => buttons[0].click());
-        expect(opened.runNotificationAction).toHaveBeenCalledWith(notification, actions[0]);
-        expect(opened.runNotificationAction).toHaveBeenCalledOnce();
+        await act(async () => buttons[1].click());
+        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification,
+            { index: 1, id: "done" });
+    });
+
+    it("names each of two buttons with one ID by its place", async () => {
+        const actions = [
+            { id: "apply", caption: "Apply all" }, { id: "apply", caption: "Apply one" }
+        ];
+        fakeHost.registerHandler("spec:card");
+        const notification = makeNotification({ actions, handler: "spec:card" });
+        const buttons = buttonsOf(await renderCard(notification));
+        expect(buttons.map((button) => button.textContent?.trim()))
+            .toEqual([ "Apply all", "Apply one" ]);
+
+        await act(async () => buttons[1].click());
+        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification,
+            { index: 1, id: "apply" });
     });
 
     it("shows no buttons of a built-in handler on a notification not built in", async () => {
-        notificationStore.registerActionHandler("trilium:spec", () => {});
+        fakeHost.registerHandler("trilium:spec");
         const actions = [ { id: "install", caption: "Install" } ];
         const script = buildNote({ title: "Impostor" });
         const foreign = await renderCard(makeNotification({
@@ -288,7 +296,7 @@ describe("NotificationCard", () => {
     });
 
     it("offers a persistent one without a handler to dismiss anyway, once confirmed", async () => {
-        const dismissAnyway = vi.spyOn(notificationStore, "dismissAnyway").mockResolvedValue();
+        const dismiss = fakePort.dismiss;
         const note = buildNote({ title: "Linked" });
         const notification = makeNotification({
             type: "persistent", handler: "spec:missing", link: `#root/${note.noteId}`
@@ -302,30 +310,32 @@ describe("NotificationCard", () => {
         expect(confirmation?.textContent).toContain("notifications.dismiss-anyway-confirm");
         // A click on its text opens nothing.
         await act(async () => confirmation?.querySelector("span")?.click());
-        expect(opened.runNotificationAction).not.toHaveBeenCalled();
+        expect(fakePort.invoke).not.toHaveBeenCalled();
         const cancel = card.querySelector<HTMLButtonElement>(
             ".notification-card-confirmation .btn-secondary");
         expect(cancel?.textContent).toContain("confirm.cancel");
         await act(async () => cancel?.click());
         expect(card.querySelector(".notification-card-confirmation")).toBeNull();
-        expect(dismissAnyway).not.toHaveBeenCalled();
+        expect(dismiss).not.toHaveBeenCalled();
 
         await act(async () => offer()?.click());
-        const dismiss = card.querySelector<HTMLButtonElement>(
+        const confirm = card.querySelector<HTMLButtonElement>(
             ".notification-card-confirmation .btn-primary");
-        expect(dismiss?.textContent).toContain("notifications.dismiss");
-        await act(async () => dismiss?.click());
-        expect(dismissAnyway).toHaveBeenCalledWith(notification);
+        expect(confirm?.textContent).toContain("notifications.dismiss");
+        // The card ignores a refusal, which the store reported.
+        dismiss.mockRejectedValueOnce(new Error("not-found"));
+        await act(async () => confirm?.click());
+        expect(dismiss).toHaveBeenCalledExactlyOnceWith([ notification ], "force");
 
         // With its handler on this client, the offer stays in the context menu only.
         await act(async () => card.querySelector<HTMLButtonElement>(
             ".notification-card-confirmation .btn-secondary")?.click());
-        await act(async () => notificationStore.registerActionHandler("spec:missing", () => {}));
+        await act(async () => fakeHost.registerHandler("spec:missing"));
         expect(offer()).toBeUndefined();
     });
 
     it("copies its message, and removes or dismisses it anyway, from its menu", async () => {
-        const remove = vi.spyOn(notificationStore, "remove").mockResolvedValue();
+        const remove = fakePort.dismiss;
         const note = buildNote({ title: "Dentist" });
         const standard = makeNotification({
             title: undefined, noteId: note.noteId, description: "At 10"
@@ -340,8 +350,9 @@ describe("NotificationCard", () => {
         expect(copyTextWithToast).toHaveBeenCalledExactlyOnceWith("Dentist\n\nAt 10");
         expect(separator).toEqual({ kind: "separator" });
         expect(removeItem.title).toBe("notifications.remove");
+        remove.mockRejectedValueOnce(new Error("not-found"));
         pick(removeItem);
-        expect(remove).toHaveBeenCalledExactlyOnceWith(standard);
+        expect(remove).toHaveBeenCalledExactlyOnceWith([ standard ], "user");
 
         const persistent = await renderCard(makeNotification({ type: "persistent" }));
         const items = openMenu(persistent);

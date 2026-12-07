@@ -6,11 +6,12 @@
  * service runs or not.
  */
 
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { REMINDER_HANDLER, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import events from "../events.js";
+import { registerActionHandler } from "../notifications/actions.js";
 import { countClients, getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
 import syncOptions from "../sync_options.js";
@@ -18,6 +19,7 @@ import ws from "../ws.js";
 import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
 } from "./activation.js";
+import { answerPress } from "./answers.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     readAnnounced, readHeldSince, writeAnnounced, writeHeldSince
@@ -47,6 +49,7 @@ export function initReminders() {
         isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
         onAlerted: (notification) => service?.onAlerted(notification)
     });
+    registerActionHandler(REMINDER_HANDLER, answerPress);
 }
 
 /** Starts the reminder service of this database, unless it runs or the database is read-only. */

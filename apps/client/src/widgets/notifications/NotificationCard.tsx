@@ -1,6 +1,8 @@
 import "./NotificationCard.css";
 
-import type { TransientNotification, TriliumNotification } from "@triliumnext/commons";
+import type {
+    ShownNotification, TransientNotification, TriliumNotification
+} from "@triliumnext/commons";
 import {
     isBuiltInNotificationProducer, isEtapiNotificationProducer
 } from "@triliumnext/commons/src/lib/notifications.js";
@@ -14,20 +16,21 @@ import { copyTextWithToast } from "../../services/clipboard_ext";
 import { dayjs } from "../../services/dayjs";
 import froca from "../../services/froca";
 import { t } from "../../services/i18n";
+import type { FrontendNotificationPort } from "../../services/notification_core_channels";
 import {
     getActionCaption, getNotificationIcon, getNotificationMessage, getNotificationText,
-    getReferencedNoteId, getRunnableHandler, getShownActions, isClickable, markBidiControls,
-    runNotificationAction, type ShownNotification
+    getReferencedNoteId, markBidiControls
 } from "../../services/notification_display";
-import notificationStore from "../../services/notifications";
 import { formatDateTime } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
 import { useNote, useNoteProperty } from "../react/hooks/note";
+import { useNotificationPort } from "../react/hooks/notifications";
 import Icon from "../react/Icon";
 import NoteLink from "../react/NoteLink";
 import ProgressBar from "../react/ProgressBar";
 import { joinElements } from "../react/react_utils";
+import { pressNotification } from "./panel_channel";
 
 const SCRIPT_PRODUCER_PREFIX = "script:";
 
@@ -46,9 +49,9 @@ interface NotificationCardProps {
  * card asks to confirm. A persistent one without a handler on this client offers that at once.
  */
 export default function NotificationCard({ notification, nowMs, onOpened }: NotificationCardProps) {
+    const port = useNotificationPort();
     const [ isConfirmingDismissal, setConfirmingDismissal ] = useState(false);
-    const isWithoutHandler = notification.type === "persistent"
-        && !getRunnableHandler(notification);
+    const isWithoutHandler = notification.type === "persistent" && !port.hasHandler(notification);
 
     return (
         <div
@@ -57,7 +60,7 @@ export default function NotificationCard({ notification, nowMs, onOpened }: Noti
                 `attention-${notification.attentionLevel}`
             )}
             data-notification-id={notification.notificationId}
-            onContextMenu={(e) => openCardMenu(e, notification,
+            onContextMenu={(e) => openCardMenu(e, notification, port,
                 () => setConfirmingDismissal(true))}
         >
             <CardMain
@@ -67,7 +70,8 @@ export default function NotificationCard({ notification, nowMs, onOpened }: Noti
             >
                 {isConfirmingDismissal
                     ? <DismissalConfirmation
-                        onConfirm={() => void notificationStore.dismissAnyway(notification)}
+                        onConfirm={() => void port.dismiss([ notification ], "force")
+                            .catch(() => {})}
                         onCancel={() => setConfirmingDismissal(false)}
                     />
                     : isWithoutHandler && (
@@ -107,10 +111,11 @@ interface CardMainProps {
 
 /** What a stored and a transient card share: a click on it runs its handler or opens its place. */
 function CardMain({ notification, time, onOpened, children }: CardMainProps) {
+    const port = useNotificationPort();
     const note = useNote(getReferencedNoteId(notification), true);
     const noteTitle = useNoteProperty(note, "title");
     const { title, description } = getNotificationText(notification, noteTitle);
-    const canClick = isClickable(notification);
+    const canClick = port.hasDefaultAction(notification);
 
     async function click(e: Event) {
         // Leaves a click on a link, a button or the confirmation inside the card to that element.
@@ -118,7 +123,7 @@ function CardMain({ notification, time, onOpened, children }: CardMainProps) {
             return;
         }
         e.preventDefault();
-        if (await runNotificationAction(notification, null)) {
+        if ((await pressNotification(notification, null)).outcome === "opened") {
             onOpened?.();
         }
     }
@@ -189,21 +194,22 @@ function NotificationActions({ notification, children }: {
     notification: ShownNotification;
     children?: ComponentChildren;
 }) {
-    const actions = getShownActions(notification);
+    const actions = useNotificationPort().getActions(notification);
     if (actions.length === 0 && !children) {
         return null;
     }
 
+    // Two actions can share an ID, so a button is named by its place.
     return (
         <div className="notification-card-actions">
             {actions.map((action, index) => (
                 <Button
-                    key={action.id}
+                    key={`${index}:${action.id}`}
                     text={markBidiControls(getActionCaption(action, index))}
                     icon={action.icon}
                     kind="lowProfile"
                     size="small"
-                    onClick={() => void runNotificationAction(notification, action)}
+                    onClick={() => void pressNotification(notification, { index, id: action.id })}
                 />
             ))}
             {children}
@@ -286,6 +292,7 @@ function renderSource(notification: ShownNotification): ComponentChild {
 
 /** The dot of an unread notification: a check on hover, focus or press, which marks it read. */
 function ReadDot({ notification }: { notification: TriliumNotification }) {
+    const port = useNotificationPort();
     if (notification.state === "read") {
         return <span className="notification-read-dot-slot" />;
     }
@@ -296,7 +303,7 @@ function ReadDot({ notification }: { notification: TriliumNotification }) {
             icon="bx bx-check"
             text={t("notifications.mark-read")}
             titlePosition="left"
-            onClick={() => notificationStore.markRead([ notification ])}
+            onClick={() => void port.setState([ notification ], "read")}
         />
     );
 }
@@ -324,6 +331,7 @@ function DismissalConfirmation({ onConfirm, onCancel }: {
 function openCardMenu(
     e: MouseEvent,
     notification: TriliumNotification,
+    port: FrontendNotificationPort,
     confirmDismissal: () => void
 ) {
     e.preventDefault();
@@ -345,7 +353,7 @@ function openCardMenu(
         : {
             title: t("notifications.remove"),
             uiIcon: "bx bx-trash",
-            handler: () => void notificationStore.remove(notification)
+            handler: () => void port.dismiss([ notification ], "user").catch(() => {})
         };
     contextMenu.show({
         x: e.pageX,

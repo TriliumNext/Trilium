@@ -1,26 +1,26 @@
 /**
  * @module
  *
- * Hooks over the notification store. A component that calls one renders again when the store
- * changes, since it reads the store's signals while it renders.
+ * Hooks over the channel `trilium:panel`. A component that calls one renders again when the feed
+ * of the channel changes, since it reads the channel's signals while it renders.
  */
-import notificationStore from "../../../services/notifications";
+import {
+    bellShakes, getPanelPort, handlersVersion, hasIndeterminateProgress, isSilent, panelFeed,
+    pendingCount, progress, unreadCount
+} from "../../notifications/panel_channel";
 
-/** The notifications of the view, newest first, with the counts of the last load. */
+/**
+ * The notifications of the view, newest first, the limits of the instance, and whether the feed
+ * has the whole view.
+ */
 export function useNotifications() {
-    return {
-        notifications: notificationStore.notifications.value,
-        counts: notificationStore.counts.value,
-        isLoaded: notificationStore.isLoaded.value
-    };
+    const feed = panelFeed.value;
+    return { notifications: feed.notifications, limits: feed.limits, isLoaded: feed.isComplete };
 }
 
 /** What the bell shows: the number of pending notifications, and of unread ones. */
 export function useNotificationCount() {
-    return {
-        pending: notificationStore.pendingCount.value,
-        unread: notificationStore.unreadCount.value
-    };
+    return { pending: pendingCount.value, unread: unreadCount.value };
 }
 
 /**
@@ -28,24 +28,29 @@ export function useNotificationCount() {
  * has one, and whether one has an indeterminate progress.
  */
 export function useNotificationProgress() {
-    return {
-        progress: notificationStore.progress.value,
-        hasIndeterminateProgress: notificationStore.hasIndeterminateProgress.value
-    };
+    return { progress: progress.value, hasIndeterminateProgress: hasIndeterminateProgress.value };
 }
 
 /** Counts the shakes of the bell in this tab. The bell icon shakes each time the count grows. */
 export function useBellShakes() {
-    return notificationStore.bellShakes.value;
+    return bellShakes.value;
 }
 
 /** The transient notifications of the backend and of this window, oldest first. */
 export function useTransientNotifications() {
-    return notificationStore.transients.value;
+    return panelFeed.value.transients;
 }
 
-/** The handler registered under a name, which a startup script can register at any time. */
-export function useNotificationActionHandler(name: string | undefined) {
-    const handlers = notificationStore.actionHandlers.value;
-    return name === undefined ? undefined : handlers.get(name);
+/** The Silent switch of this device, and its setter. */
+export function useNotificationSilent(): [ boolean, (isSilent: boolean) => void ] {
+    return [ isSilent.value, (value) => getPanelPort().setSilent(value) ];
+}
+
+/**
+ * The port of the panel. A component that calls it renders again when a handler is registered,
+ * so that its buttons follow the handlers.
+ */
+export function useNotificationPort() {
+    void handlersVersion.value;
+    return getPanelPort();
 }

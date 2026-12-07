@@ -1,12 +1,15 @@
 /**
  * @module
  *
- * The notification service of this database with its adapters, and the built-in notices of the
- * security records.
+ * The notification service of this database with its adapters, the host of its core channels, and
+ * the built-in notices of the security records.
  */
-import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@triliumnext/commons";
+import {
+    type CoreNotificationChannel, NOTIFICATION_CATEGORIES, type NotificationCategory
+} from "@triliumnext/commons";
 import { t } from "i18next";
 
+import events from "../events.js";
 import { getLog } from "../log.js";
 import { getMessagingProvider, isMessagingInitialized } from "../messaging/index.js";
 import optionService from "../options.js";
@@ -17,6 +20,7 @@ import NotificationForwarder, {
     type ChannelNotice, getEntityChangeMark
 } from "./channels/forwarder.js";
 import type { DeliveryRecordPort } from "./channels/types.js";
+import { BackendNotificationHost, type BackendNotificationPort } from "./core_channels.js";
 import { getNotificationErrorCode } from "./model.js";
 import NotificationService, { type NotificationProducer } from "./service.js";
 import * as store from "./store.js";
@@ -31,6 +35,7 @@ const WRONG_CODES_INTERVAL_MS = 60 * 60 * 1000;
 
 let service: NotificationService | null = null;
 let forwarder: NotificationForwarder | null = null;
+let host: BackendNotificationHost | null = null;
 let recordPort: DeliveryRecordPort = new MemoryRecordPort();
 
 /** The service of this database, made at its first use: its modules import in a cycle. */
@@ -46,6 +51,26 @@ export function getNotificationService() {
         onReleased: () => getNotificationForwarder().onReleased()
     });
     return service;
+}
+
+/** The host of the core channels of this database, made at its first use. */
+export function getBackendNotificationHost() {
+    host ??= new BackendNotificationHost({
+        getService: () => getNotificationService(),
+        isSilent: () => optionService.getOption("notificationsSilent") === "true",
+        getEtapiTokenName: (etapiTokenId) => store.getEtapiTokenName(etapiTokenId),
+        subscribeToEntityEvents: subscribeToFeedEvents
+    });
+    return host;
+}
+
+/**
+ * Registers a core channel with the host of this database, and connects it at once.
+ *
+ * @returns the function that removes the channel.
+ */
+export function registerCoreChannel(channel: CoreNotificationChannel<BackendNotificationPort>) {
+    return getBackendNotificationHost().register(channel);
 }
 
 /** The clients connected to this backend. Without a messaging provider, none is. */
@@ -139,6 +164,26 @@ function raiseChannelNotice({ category = "general", ...notice }: ChannelNotice) 
         const code = getNotificationErrorCode(e);
         getLog().error(`Could not raise the notice ${notice.id}: ${code}.`);
     }
+}
+
+/**
+ * Calls the listener after each change of an ETAPI token, here or by sync, and of the option
+ * `notificationsSilent`, which does not sync.
+ */
+function subscribeToFeedEvents(listener: () => void) {
+    events.subscribe([ events.ENTITY_CHANGED, events.ENTITY_DELETED ],
+        ({ entityName, entity }: { entityName: string; entity: { name?: unknown } }) => {
+            if (entityName === "etapi_tokens"
+                || (entityName === "options" && entity.name === "notificationsSilent")) {
+                listener();
+            }
+        });
+    events.subscribe([ events.ENTITY_CHANGE_SYNCED, events.ENTITY_DELETE_SYNCED ],
+        ({ entityName }: { entityName: string }) => {
+            if (entityName === "etapi_tokens") {
+                listener();
+            }
+        });
 }
 
 /** The categories that the synced option turns off. A value that does not parse turns none off. */

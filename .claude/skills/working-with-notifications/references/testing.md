@@ -150,15 +150,23 @@ event. `createNote()` stands for a helper that calls `noteService.createNewNote(
 
 - Mock `./ws.js` with `subscribeToMessages`, `subscribeToReconnect`,
   `waitForMaxKnownEntityChangeId` and `logError`, as `notifications.spec.ts` does, and mock the lazy
-  modules by path (`./notification_alerts.js`, `./notification_channels.js`).
+  modules by path (`./notification_channels.js`).
 - Answer the pages of `GET notifications` through a spy on `server.getWithSilentErrors`, and build
   notifications with a helper like `makeNotification()` of that spec: a `notificationId` of 12
   characters and the time in nine digits of base 36, a `raisedAt` with a space.
 - A refusal of the backend reaches the store as the body `{ code }`; `getErrorCode()` reads it, and
   the API throws `NotificationRequestError`.
 - A handler: register it with `notificationStore.registerActionHandler()`, call
-  `runNotificationAction(notification, action)` of `notification_display.ts`, and assert the
-  store's `update()` or `dismiss()` calls.
+  `runPress(notificationStore, notification, notification, { index, id })` of
+  `notification_presses.ts`, and assert the outcome and the store's `update()` or `dismiss()` calls.
+- The host of a window: a `CoreChannelHost` over a `NotificationStore` of the spec, with channels
+  that record the changes they get (`notification_core_channels.spec.ts`). Two hosts in one spec
+  stand for two windows.
+- The bell, the panel, the card and the toasts: mock `services/notification_core_channels` with
+  `apps/client/src/test/fake_notification_host.ts`. `fakeHost.setFeed()` sets the feed,
+  `fakeHost.registerHandler()` a handler name, `fakeHost.offer()` offers an alert to the panel, and
+  `fakePort` is the port, a spy per call. A spec that loads the modules again takes the fake host
+  through the mocked path, as `notification_alerts.spec.ts` does.
 - The channels card and its dialogs: the fixtures of `apps/client/src/test/notification_channels.ts`.
 
 ## ETAPI

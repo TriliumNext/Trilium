@@ -467,6 +467,33 @@ describe("transient notifications", () => {
         expect(codeOf(() => service.dismissTransient("spec-script", token))).toBe("not-owner");
     });
 
+    it("tell their listeners beside each message, of a change and of an expiry", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        const listener = vi.fn(() => expect(countOf("transient-notifications")).toBe(
+            listener.mock.calls.length));
+        const unsubscribe = service.subscribeToTransientChanges(listener);
+        service.subscribeToTransientChanges(() => {
+            throw new Error("specListenerFailure");
+        });
+        service.putTransient("spec-client", { title: "Import" }, CLIENT);
+        expect(service.listTransients()).toEqual(service.getPage().transients);
+        expect(listener).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(300);
+        expect(listener).toHaveBeenCalledOnce();
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+            "A listener of transient notification changes failed: internal.");
+        // The client's notification expires a minute later.
+        vi.advanceTimersByTime(MINUTE);
+        expect(listener).toHaveBeenCalledTimes(2);
+        expect(service.listTransients()).toEqual([]);
+
+        unsubscribe();
+        service.putTransient("spec-script", { title: "Script" }, SCRIPT);
+        vi.advanceTimersByTime(300);
+        expect(listener).toHaveBeenCalledTimes(2);
+    });
+
     it("of an ETAPI request end a minute after their last change", () => {
         const owner = service.putTransient("spec-etapi", { title: "Backup" }, ETAPI_A);
         service.putTransient("spec-none", { title: "Without a token" }, { kind: "etapi" });
@@ -677,6 +704,34 @@ describe("budgets", () => {
         // A draw forgets the producers whose draws have all left the day.
         budgets.draw("script:f", "script", false, NOW + DAY + 17 * MINUTE);
         expect([ ...getDayDraws(budgets).keys() ]).toEqual([ "script:f" ]);
+    });
+
+    it("gives the moment at which the first producer at its daily budget gets a raise back", () => {
+        const budgets = new RaiseBudgets();
+        expect(budgets.getDailyBudgetChangeMs(NOW)).toBeNull();
+        // 500 raises of each of two producers, one a minute apart, the later one in reverse order.
+        for (let index = 0; index < 500; index++) {
+            budgets.draw("script:a", "script:a", false, NOW + index * SECOND);
+            budgets.draw("client:b", "client", false, NOW + MINUTE + (499 - index) * SECOND);
+        }
+        budgets.draw("script:c", "script:c", false, NOW);
+        const atMs = NOW + 600 * SECOND;
+        expect(budgets.getDailyBudgetChangeMs(atMs)).toBe(NOW + DAY);
+        expect(budgets.getDailyBudgetChangeMs(NOW + DAY)).toBe(NOW + MINUTE + DAY);
+        expect(budgets.getDailyBudgetReached(NOW + DAY)).toEqual([ "client" ]);
+        expect(budgets.getDailyBudgetChangeMs(NOW + MINUTE + DAY)).toBeNull();
+
+        // The service gives both from its own budgets.
+        const ofService = (service as unknown as { budgets: RaiseBudgets }).budgets;
+        for (let index = 0; index < 500; index++) {
+            ofService.draw("script:spec0script", "script:spec0script", false, NOW - index);
+        }
+        expect(service.getDailyBudgets()).toEqual({
+            reached: [ "script:spec0script" ], nextChangeMs: NOW - 499 + DAY
+        });
+        expect(service.getDailyBudgets({ nowMs: NOW + DAY })).toEqual({
+            reached: [], nextChangeMs: null
+        });
     });
 
     it("drops a raise over the budget, with one log line and one toast a minute", () => {
@@ -1495,6 +1550,22 @@ describe("the producer of an ETAPI request", () => {
             "etapiTokenName");
         expect(createStored({ id: "spec:name:script" }, SCRIPT)).not.toHaveProperty(
             "etapiTokenName");
+    });
+
+    it("leaves the name out of a list that omits it, without reading the token", () => {
+        const token = makeToken("Backup job");
+        const getEtapiTokenName = vi.fn(store.getEtapiTokenName);
+        const counted = makeService({ getEtapiTokenName });
+        cls.init(() => counted.create({ id: "spec:omitted", title: "Title" },
+            { kind: "etapi", tokenId: token.etapiTokenId ?? "" }));
+        getEtapiTokenName.mockClear();
+
+        const [ omitted ] = cls.init(() => counted.list(undefined, { isTokenNameOmitted: true }));
+        expect(omitted).toMatchObject({ id: "spec:omitted" });
+        expect(omitted).not.toHaveProperty("etapiTokenName");
+        expect(getEtapiTokenName).not.toHaveBeenCalled();
+        expect(cls.init(() => counted.list())[0].etapiTokenName).toBe("Backup job");
+        expect(counted.getStoredCount()).toBe(1);
     });
 
     it("gives a name only as a line of text of 200 characters at most", () => {
