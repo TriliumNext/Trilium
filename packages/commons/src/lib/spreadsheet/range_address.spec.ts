@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
     columnIndex,
     columnLetters,
-    countFormulaCells,
     formatA1Range,
+    invalidateFormulaResults,
     MAX_RANGE_CELLS,
     parseA1Range,
     rangeCellCount,
@@ -347,8 +347,8 @@ describe("writeRange", () => {
     });
 });
 
-describe("countFormulaCells", () => {
-    it("counts own and shared formula cells on every sheet, skipping empty entries", () => {
+describe("invalidateFormulaResults", () => {
+    it("clears cached values for own and shared formulas, preserving source across sheets", () => {
         const second = {
             id: "sheet-2", name: "Sheet2",
             cellData: { 0: { 0: { v: 3, f: "=Sheet1!B2" }, 1: null }, 1: null }
@@ -361,7 +361,13 @@ describe("countFormulaCells", () => {
 
         const withoutFormulas = { sheetOrder: ["sheet-3"], sheets: { "sheet-3": bare } };
 
-        expect(countFormulaCells(workbook)).toBe(5);
-        expect(countFormulaCells(withoutFormulas as unknown as IWorkbookData)).toBe(0);
+        expect(invalidateFormulaResults(workbook)).toBe(true);
+        expect(second.cellData?.[0]?.[0]).toEqual({ f: "=Sheet1!B2" });
+        const formulaCells = Object.values(workbook.sheets["sheet-1"].cellData ?? {})
+            .flatMap(row => Object.values(row ?? {}))
+            .filter(cell => cell?.f || cell?.si);
+        expect(formulaCells).toHaveLength(4);
+        expect(formulaCells.every(cell => cell.v === undefined)).toBe(true);
+        expect(invalidateFormulaResults(withoutFormulas as unknown as IWorkbookData)).toBe(false);
     });
 });

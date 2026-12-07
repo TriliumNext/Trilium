@@ -8,7 +8,7 @@ Spreadsheets provide a familiar experience to Microsoft Excel or LibreOffice Cal
 
 ## AI assistants
 
-The built-in AI chat and external assistants connected through <a class="reference-link" href="../AI/MCP.md">MCP</a> can create blank spreadsheets, inspect their sheets, read ranges of cells and edit selected cells or formulas while keeping their formatting. If the spreadsheet changed since the assistant last read it, Trilium refuses the write to protect newer edits. Formulas are not recalculated by the assistant's tools: results can be missing or out of date until a cell they depend on is edited in the spreadsheet editor.
+The built-in AI chat and external assistants connected through <a class="reference-link" href="../AI/MCP.md">MCP</a> can create blank spreadsheets, inspect their sheets, read ranges of cells and edit selected cells or formulas while keeping their formatting. If the spreadsheet changed since the assistant last read it, Trilium refuses the write to protect newer edits. The assistant can also fill a spreadsheet created in the editor before its first save. Formula results are recalculated when the spreadsheet opens in the editor; until then the assistant might see missing results.
 
 ## Spreadsheets vs. collections
 

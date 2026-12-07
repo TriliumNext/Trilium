@@ -479,7 +479,7 @@ describe("note_tools — write tools return post-write content", () => {
                 });
 
                 expect(result).toEqual({
-                    error: "Spreadsheet creation requires empty content"
+                    error: "Structured note creation requires empty content"
                 });
 
                 expect(noteService.createNewNote).not.toHaveBeenCalled();

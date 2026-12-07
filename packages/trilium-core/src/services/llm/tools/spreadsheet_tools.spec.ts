@@ -26,7 +26,7 @@ if (!tool) {
     throw new Error("Spreadsheet metadata tool is not registered");
 }
 
-describe("get_spreadsheet_info", () => {
+describe("read_note_data (info)", () => {
     beforeEach(() => becca.reset());
 
     it("returns ordered compact metadata, including hidden sheets and missing dimensions", () => {
@@ -144,7 +144,7 @@ const rangeContent = JSON.stringify({
     }
 });
 
-describe("get_spreadsheet_range", () => {
+describe("read_note_data (range)", () => {
     beforeEach(() => becca.reset());
 
     it("reads a single cell, so B3 returns 1200, with the note's blobId", () => {
@@ -153,7 +153,7 @@ describe("get_spreadsheet_range", () => {
         const result = readCells({ noteId: "book", sheet: "Products", range: "B3" });
 
         expect(result).toEqual({
-            noteId: "book", blobId: "current-version",
+            noteId: "book", title: expect.any(String), blobId: "current-version",
             sheetId: "products", sheetName: "Products", range: "B3",
             cells: [[{ v: 1200, t: 2 }]]
         });
@@ -164,7 +164,7 @@ describe("get_spreadsheet_range", () => {
     it("returns only the requested rectangle, with empty cells as null", () => {
         const { blobId } = buildNote({ id: "book", type: "spreadsheet", content: rangeContent });
         const expected = {
-            noteId: "book", blobId, sheetId: "products", sheetName: "Products", range: "A2:B5",
+            noteId: "book", title: expect.any(String), blobId, sheetId: "products", sheetName: "Products", range: "A2:B5",
             cells: [
                 [{ v: "Product", t: 1 }, { v: "Price", t: 1 }],
                 [{ v: "Laptop", t: 1 }, { v: 1200, t: 2 }],
@@ -199,7 +199,7 @@ describe("get_spreadsheet_range", () => {
 
         for (const sheet of ["notes", "Notes"]) {
             expect(readCells({ noteId: "book", sheet, range: "B3" })).toEqual({
-                noteId: "book", blobId, sheetId: "notes", sheetName: "Notes", range: "B3",
+                noteId: "book", title: expect.any(String), blobId, sheetId: "notes", sheetName: "Notes", range: "B3",
                 cells: [[{ v: "other sheet" }]]
             });
         }
@@ -266,8 +266,27 @@ describe("get_spreadsheet_range", () => {
     });
 });
 
-describe("set_spreadsheet_range", () => {
+describe("edit_note_data", () => {
     beforeEach(() => becca.reset());
+
+    it("reads and fills a spreadsheet created in the UI without an initial editor save", () => {
+        const note = buildWritableSheet({ id: "blank", title: "Blank", content: "" });
+        const info = tool.execute({ noteId: "blank", query: { kind: "info" } });
+        expect(info).toMatchObject({
+            title: "Blank", blobId: "blob-0",
+            sheets: [{ id: "sheet-0", name: "Sheet1", rowCount: 1000, columnCount: 20 }]
+        });
+        expect(note.getContent()).toBe("");
+        expect(readCells({ noteId: "blank", sheet: "sheet-0", range: "A1" }))
+            .toMatchObject({ cells: [[null]] });
+        expect(writeCells({
+            noteId: "blank", sheet: "sheet-0", range: "A1:B1",
+            values: [[2, { formula: "=A1*3" }]], expectedBlobId: "blob-0"
+        })).toMatchObject({ blobId: "blob-1", formulaRecalculationPending: true });
+        expect(readCells({ noteId: "blank", sheet: "Sheet1", range: "A1:B1" }))
+            .toMatchObject({ cells: [[{ v: 2, t: 2 }, { v: null, f: "=A1*3" }]] });
+        expect(note.saveRevision).toHaveBeenCalledTimes(1);
+    });
 
     it("writes only the range, keeps styles, and reads back with the new blobId", () => {
         const note = buildWritableSheet({ id: "book" });
@@ -278,7 +297,7 @@ describe("set_spreadsheet_range", () => {
 
         expect(result).toEqual({
             noteId: "book", results: [{ sheetId: "products", sheetName: "Products", range: "A3:B4" }],
-            blobId: "blob-1", formulasNotRecalculated: 1
+            blobId: "blob-1", formulaRecalculationPending: true
         });
         expect(result).not.toBeInstanceOf(Promise);
         expect(getSpreadsheetTool("edit_note_data").mutates).toBe(true);
@@ -290,7 +309,7 @@ describe("set_spreadsheet_range", () => {
                 [{ v: "Tablet", t: 1 }, { v: 300, t: 2 }, null],
                 [{ v: "Pen", t: 1 }, { v: 2, t: 2 }, null],
                 [{ v: "Keyboard", t: 1 }, { v: 100, t: 2 }, null],
-                [{ v: "Total", t: 1 }, { v: 1300, f: "=SUM(B3:B5)", t: 2 }, { v: true, t: 3 }]
+                [{ v: "Total", t: 1 }, { v: null, f: "=SUM(B3:B5)", t: 2 }, { v: true, t: 3 }]
             ]
         });
         expect(readCells({ noteId: "book", sheet: "notes", range: "B3" }))
@@ -311,7 +330,7 @@ describe("set_spreadsheet_range", () => {
             noteId: "book", sheet: "Products", range: "B6:C6",
             values: [[1500, null]], expectedBlobId: "blob-0"
         }) as { blobId: string };
-        expect(first).not.toHaveProperty("formulasNotRecalculated");
+        expect(first).not.toHaveProperty("formulaRecalculationPending");
         const second = writeCells({
             noteId: "book", sheet: "Products", range: "A1",
             values: [[null]], expectedBlobId: first.blobId
@@ -328,7 +347,7 @@ describe("set_spreadsheet_range", () => {
         expect(cells[5][1]).toEqual({ v: 1500, t: 2 });
     });
 
-    it("reports formulas it does not recalculate, which keep their stored result", () => {
+    it("invalidates cached formula results after a write", () => {
         const content = JSON.stringify({
             version: 1,
             workbook: {
@@ -345,9 +364,9 @@ describe("set_spreadsheet_range", () => {
 
         expect(writeCells({
             noteId: "calc", sheet: "Calc", range: "A1", values: [[50]], expectedBlobId: "blob-0"
-        })).toMatchObject({ results: [{ range: "A1" }], blobId: "blob-1", formulasNotRecalculated: 1 });
+        })).toMatchObject({ results: [{ range: "A1" }], blobId: "blob-1", formulaRecalculationPending: true });
         expect(readCells({ noteId: "calc", sheet: "Calc", range: "A1:B1" })).toMatchObject({
-            blobId: "blob-1", cells: [[{ v: 50, t: 2 }, { v: 20, t: 2, f: "=A1*2" }]]
+            blobId: "blob-1", cells: [[{ v: 50, t: 2 }, { v: null, t: 2, f: "=A1*2" }]]
         });
     });
 
@@ -357,7 +376,7 @@ describe("set_spreadsheet_range", () => {
         const note = buildWritableSheet({ id: "book", content: JSON.stringify(stored) });
         expect(writeCells({
             noteId: "book", sheet: "Products", range: "B6", values: [[{ formula: "=SUM(B3:B5)*2" }]], expectedBlobId: "blob-0"
-        })).toMatchObject({ formulasNotRecalculated: 1 });
+        })).toMatchObject({ formulaRecalculationPending: true });
         expect(readCells({ noteId: "book", sheet: "Products", range: "B6" }))
             .toMatchObject({ cells: [[{ v: null, f: "=SUM(B3:B5)*2" }]] });
         expect(JSON.parse(String(note.getContent())).workbook.sheets.notes).toEqual(stored.workbook.sheets.notes);
@@ -434,7 +453,7 @@ describe("set_spreadsheet_range", () => {
         const first = { kind: "write_range", sheet: "Products", range: "A1", values: [["first"]] };
         const second = { kind: "write_range", sheet: "Products", range: "B1", values: [[2]] };
         const execute = (operations: unknown[]) => edit.execute({ noteId: "book", expectedBlobId: "blob-0", operations });
-        expect(execute([])).toHaveProperty("error");
+        expect(edit.inputSchema.safeParse({ noteId: "book", expectedBlobId: "blob-0", operations: [] }).success).toBe(false);
         expect(execute([first, { kind: "unknown" }])).toHaveProperty("error");
         expect(execute([first, { ...second, range: "A1:B1" }])).toHaveProperty("error");
         expect(execute(Array.from({ length: 2 }, () => ({ ...first, range: "A1:J1000" })))).toHaveProperty("error");

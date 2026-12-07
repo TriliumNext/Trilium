@@ -1,4 +1,4 @@
-import { becca, cls, options as optionService } from "@triliumnext/core";
+import { becca, cls, note_service as noteService, options as optionService } from "@triliumnext/core";
 import { Application } from "express";
 import supertest from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -161,9 +161,6 @@ describe("mcp", () => {
             expect(toolNames).toContain("create_note");
             expect(toolNames).toContain("read_note_data");
             expect(toolNames).toContain("edit_note_data");
-            expect(toolNames).not.toContain("get_spreadsheet_info");
-            expect(toolNames).not.toContain("get_spreadsheet_range");
-            expect(toolNames).not.toContain("set_spreadsheet_range");
             expect(toolNames).not.toContain("get_current_note");
         });
     });
@@ -295,7 +292,7 @@ describe("mcp", () => {
             const result = read.body;
             expect(read.isError).toBeUndefined();
             expect(result).toEqual({
-                noteId: spreadsheetId, blobId: becca.getNote(spreadsheetId)?.blobId,
+                noteId: spreadsheetId, title: "MCP range", blobId: becca.getNote(spreadsheetId)?.blobId,
                 sheetId: "prices", sheetName: "Prices", range: "A2:B3",
                 cells: [[{ v: "Product" }, { v: "Price" }], [{ v: "Laptop" }, { v: 1200, t: 2 }]]
             });
@@ -418,6 +415,50 @@ describe("mcp", () => {
             expect(sheet.cellData).toEqual({});
         });
 
+        it("preserves special characters through the authenticated MCP response", async () => {
+            const noteId = await createSpreadsheetForMcp("MCP spreadsheet special characters");
+            const info = await callSpreadsheetTool("read_note_data", { noteId, query: { kind: "info" } });
+            const sheet = info.body.sheets[0].id as string;
+            const values = ['{{first}} {{second}}', 'Quotes: "value" and backslash: \\', "Line 1\nLine 2"];
+            const write = await callSpreadsheetTool("edit_note_data", {
+                noteId, expectedBlobId: info.body.blobId,
+                operations: [{ kind: "write_range", sheet, range: "A1:C1", values: [values] }]
+            });
+            expect(write.isError).toBeUndefined();
+
+            const read = await callSpreadsheetTool("read_note_data", { noteId, query: { kind: "range", sheet, range: "A1:C1" } });
+            expect(read.isError).toBeUndefined();
+            expect(read.body.cells).toEqual([values.map(v => ({ v, t: 1 }))]);
+        });
+
+        it("refuses an editor save that is older than a tool write, and the reverse", async () => {
+            const noteId = await createSpreadsheetForMcp("MCP spreadsheet conflicts");
+            const note = becca.getNoteOrThrow(noteId);
+            const info = await callSpreadsheetTool("read_note_data", { noteId, query: { kind: "info" } });
+            const sheet = info.body.sheets[0].id as string;
+            const openedBlobId = info.body.blobId as string;
+            const openedContent = String(cls.init(() => note.getContent()));
+            const editorSave = (blobId: string, content: string) => cls.init(() =>
+                noteService.updateNoteData(noteId, content, [], {
+                    base: { blobId, type: note.type, mime: note.mime }
+                }));
+
+            const write = await callSpreadsheetTool("edit_note_data", {
+                noteId, operations: [{ kind: "write_range", sheet, range: "A1", values: [["tool"]] }], expectedBlobId: openedBlobId
+            });
+            expect(() => editorSave(openedBlobId, openedContent)).toThrow(/has changed since/);
+            expect(note.blobId).toBe(write.body.blobId);
+
+            // The editor saves other content on top of the current version.
+            editorSave(write.body.blobId, JSON.stringify(JSON.parse(openedContent), null, 2));
+            expect(note.blobId).not.toBe(write.body.blobId);
+            const stale = await callSpreadsheetTool("edit_note_data", {
+                noteId, operations: [{ kind: "write_range", sheet, range: "A1", values: [["late"]] }], expectedBlobId: write.body.blobId
+            });
+            expect(stale.isError).toBe(true);
+            expect(stale.body.error).toMatch(/^Stale expectedBlobId/);
+        });
+
         it("rejects invalid spreadsheet creation through MCP", async () => {
             const response = await mcpPost(app)
                 .send(jsonRpc("tools/call", {
@@ -477,3 +518,15 @@ describe("mcp", () => {
         });
     });
 });
+
+function callSpreadsheetTool(name: string, args: Record<string, unknown>) {
+    return callMcpTool(app, token, name, args);
+}
+
+async function createSpreadsheetForMcp(title: string) {
+    const created = await callSpreadsheetTool("create_note", {
+        parentNoteId: "root", title, type: "spreadsheet", content: ""
+    });
+    expect(created.body.success).toBe(true);
+    return created.body.noteId as string;
+}
