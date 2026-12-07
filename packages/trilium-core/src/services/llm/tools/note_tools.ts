@@ -350,7 +350,7 @@ export const noteTools = defineTools({
                 const adapter = getStructuredNoteAdapter(type);
                 if (adapter) {
                     if (content !== "") {
-                        return { error: `${type.charAt(0).toUpperCase() + type.slice(1)} creation requires empty content` };
+                        return { error: "Structured note creation requires empty content" };
                     }
                     mime = adapter.mime;
                     noteContent = adapter.createBlank();

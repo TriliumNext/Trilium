@@ -21,8 +21,8 @@ export const noteDataTools = defineTools({
             const adapter = getStructuredNoteAdapter(note.type);
             if (!adapter) return { error: "Note type does not support structured data tools" };
             try {
-                const result = adapter.read(query, () => loadText(note), () => note.getTitleOrProtected());
-                return { ...result, noteId: note.noteId, blobId: note.blobId };
+                const result = adapter.read(query, () => loadText(note));
+                return { ...result, noteId: note.noteId, title: note.getTitleOrProtected(), blobId: note.blobId };
             } catch (error) {
                 return { error: error instanceof Error ? error.message : adapter.invalidDataMessage };
             }

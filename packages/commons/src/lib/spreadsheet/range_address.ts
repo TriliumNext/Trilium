@@ -1,11 +1,4 @@
-/**
- * A1-style range addressing ("B3", "A2:B5") and bounded range reads and writes over the shared
- * workbook model.
- *
- * Used by the MCP spreadsheet tools so an assistant can read or write a few cells without handling
- * the whole workbook JSON. Everything here is synchronous and pure: callers load, parse and save
- * the note themselves.
- */
+/** Bounded A1 range operations over the shared workbook model. */
 
 import {
     type CellMatrix,
@@ -52,11 +45,7 @@ export interface RangeCell {
 
 const CELL_PATTERN = /^\$?([A-Z]{1,3})\$?([0-9]{1,7})$/;
 
-/**
- * Parses "B3" or "A2:B5" (case-insensitive, `$` markers allowed) into a 0-based inclusive range.
- * A reversed range such as "B5:A2" is normalized, as in Excel. Whole-column or whole-row ranges
- * ("A:A", "2:2") are not supported, so a read is always a bounded rectangle.
- */
+/** Parse a bounded A1 address into a normalized, zero-based inclusive range. */
 export function parseA1Range(input: string, maxCells = MAX_RANGE_CELLS): RangeParseResult {
     const parts = input.trim().toUpperCase().split(":").map((part) => part.trim());
     if (parts.length > 2) {
@@ -114,11 +103,7 @@ export function rangeCellCount(range: IRange): number {
     return (range.endRow - range.startRow + 1) * (range.endColumn - range.startColumn + 1);
 }
 
-/**
- * Reads a rectangle of cells from a sheet, row by row. The grid always has the range's exact shape,
- * so `rows[i][j]` is the cell at (startRow + i, startColumn + j). Cells that hold nothing (missing,
- * or only a style) are `null`. Cells outside the sheet's stored data read as `null`, not as an error.
- */
+/** Read a rectangle with its exact shape, returning null for empty cells. */
 export function readRange(sheet: IWorksheetData, range: IRange): (RangeCell | null)[][] {
     const rows: (RangeCell | null)[][] = [];
     for (let row = range.startRow; row <= range.endRow; row++) {
@@ -131,18 +116,7 @@ export function readRange(sheet: IWorksheetData, range: IRange): (RangeCell | nu
     return rows;
 }
 
-/**
- * Writes a grid of values into a rectangle of a sheet and returns the updated sheet, leaving the
- * input untouched. `values[i][j]` goes to the cell at (startRow + i, startColumn + j), so the grid
- * must have the range's exact shape. A written cell loses its old value, rich text and formula and
- * keeps its style and other fields; `null` clears the value and drops a cell left with nothing.
- * Cells outside the range, merges and row and column metadata stay as they are.
- *
- * Returns an error instead when the range exceeds the cell limit or the sheet's grid, a value is a
- * malformed formula or unsupported value, a value would land in a cell hidden by a merge, or the range covers
- * the cell holding a shared formula but not every cell that uses it, since those cells lose their
- * formula once it is gone.
- */
+/** Validate and copy a range of cells, preserving styles and unrelated data. */
 export function writeRange(
     sheet: IWorksheetData,
     range: IRange,
@@ -194,22 +168,20 @@ export function writeRange(
     return { ok: true, sheet: { ...sheet, cellData } };
 }
 
-/**
- * The number of cells in the workbook that hold a formula, their own (`f`) or a shared one
- * (`si`). A write does not recalculate formulas, so these cells keep their last stored result.
- */
-export function countFormulaCells(workbook: IWorkbookData): number {
-    let count = 0;
+/** Invalidate cached results across sheets because formulas can reference other sheets. */
+export function invalidateFormulaResults(workbook: IWorkbookData): boolean {
+    let pending = false;
     for (const sheet of Object.values(workbook.sheets)) {
         for (const cells of Object.values(sheet?.cellData ?? {})) {
             for (const cell of Object.values(cells ?? {})) {
                 if (cell?.f || cell?.si) {
-                    count++;
+                    delete cell.v;
+                    pending = true;
                 }
             }
         }
     }
-    return count;
+    return pending;
 }
 
 function parseCell(text: string): { row: number; column: number } | null {

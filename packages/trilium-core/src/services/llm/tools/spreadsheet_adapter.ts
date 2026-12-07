@@ -1,7 +1,8 @@
-import {
-    countFormulaCells, formatA1Range, MAX_RANGE_CELLS, parseA1Range, rangeCellCount, readRange, writeRange
-} from "@triliumnext/commons/src/lib/spreadsheet/range_address.js";
 import { parseCsvToWorkbook } from "@triliumnext/commons/src/lib/spreadsheet/parse_from_csv.js";
+import {
+    formatA1Range, invalidateFormulaResults, MAX_RANGE_CELLS, parseA1Range, rangeCellCount, readRange,
+    writeRange
+} from "@triliumnext/commons/src/lib/spreadsheet/range_address.js";
 import {
     findSpreadsheetSheet, getSpreadsheetSheets, parseSpreadsheetWorkbook
 } from "@triliumnext/commons/src/lib/spreadsheet/workbook_access.js";
@@ -26,18 +27,18 @@ export const spreadsheetAdapter: StructuredNoteAdapter = {
 
     createBlank: () => JSON.stringify(parseCsvToWorkbook("")),
 
-    read(query, loadContent, title) {
+    read(query, loadContent) {
         const parsed = readQuery.safeParse(query);
         if (!parsed.success) {
             throw new Error("Invalid spreadsheet query; load the spreadsheets skill for the supported queries.");
         }
         const request = parsed.data;
         if (request.kind === "info") {
-            const { workbook } = parseSpreadsheetWorkbook(loadContent());
-            return { title: title(), sheets: getSpreadsheetSheets(workbook) };
+            const { workbook } = loadWorkbook(loadContent());
+            return { sheets: getSpreadsheetSheets(workbook) };
         }
         const range = checkedRange(request.range);
-        const { workbook } = parseSpreadsheetWorkbook(loadContent());
+        const { workbook } = loadWorkbook(loadContent());
         const sheet = findSpreadsheetSheet(workbook, request.sheet);
         return {
             sheetId: sheet.id, sheetName: sheet.name,
@@ -46,9 +47,6 @@ export const spreadsheetAdapter: StructuredNoteAdapter = {
     },
 
     edit(operations, loadContent) {
-        if (operations.length === 0) {
-            throw new Error("At least one operation is required.");
-        }
         let total = 0;
         const requests = operations.map((operation) => {
             const parsed = writeOperation.safeParse(operation);
@@ -62,7 +60,7 @@ export const spreadsheetAdapter: StructuredNoteAdapter = {
         if (total > MAX_RANGE_CELLS) {
             throw new Error(`Operations cover ${total} cells; the limit is ${MAX_RANGE_CELLS}. Request a smaller edit.`);
         }
-        const stored = parseSpreadsheetWorkbook(loadContent());
+        const stored = loadWorkbook(loadContent());
         const results = requests.map((request) => {
             const sheet = findSpreadsheetSheet(stored.workbook, request.sheet, true);
             const result = writeRange(sheet, request.range, request.values);
@@ -72,10 +70,10 @@ export const spreadsheetAdapter: StructuredNoteAdapter = {
             stored.workbook.sheets[sheet.id] = result.sheet;
             return { sheetId: sheet.id, sheetName: sheet.name, range: formatA1Range(request.range) };
         });
-        const formulaCells = countFormulaCells(stored.workbook);
+        const formulaRecalculationPending = invalidateFormulaResults(stored.workbook);
         return {
             content: JSON.stringify(stored),
-            result: { results, ...(formulaCells > 0 ? { formulasNotRecalculated: formulaCells } : {}) }
+            result: { results, ...(formulaRecalculationPending ? { formulaRecalculationPending } : {}) }
         };
     }
 };
@@ -86,4 +84,8 @@ function checkedRange(address: string) {
         throw new Error(parsed.error);
     }
     return parsed.range;
+}
+
+function loadWorkbook(content: string) {
+    return parseSpreadsheetWorkbook(content === "" ? spreadsheetAdapter.createBlank() : content);
 }
