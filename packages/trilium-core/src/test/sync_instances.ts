@@ -13,12 +13,14 @@ import becca_loader from "../becca/becca_loader.js";
 import * as cls from "../services/context.js";
 import entityChangesService from "../services/entity_changes.js";
 import { getSql } from "../services/sql/index.js";
+import type { SetAsideDatabase } from "../services/sql/types.js";
 import syncService from "../services/sync.js";
 import syncUpdateService from "../services/sync_update.js";
 
 export interface SyncInstance {
     readonly name: string;
-    database: Uint8Array;
+    /** The database of the instance while another one runs. */
+    database: SetAsideDatabase;
     clockOffsetMs: number;
     lastSyncedPush: number;
     lastSyncedPull: number;
@@ -42,6 +44,7 @@ export default class SyncInstances {
     private readonly original: Uint8Array;
     private readonly originalMaxId: number;
     protected active: SyncInstance | null = null;
+    private readonly instances: SyncInstance[] = [];
     private timeMs: number;
 
     /**
@@ -59,22 +62,24 @@ export default class SyncInstances {
 
     /** A new instance: a copy of the database of the spec, with nothing to push or pull. */
     create(name: string): SyncInstance {
-        return {
+        const instance: SyncInstance = {
             name,
-            database: this.original,
+            database: { bytes: this.original },
             clockOffsetMs: 0,
             lastSyncedPush: this.originalMaxId,
             lastSyncedPull: this.originalMaxId
         };
+        this.instances.push(instance);
+        return instance;
     }
 
     /** Runs `fn` on the instance, in a CLS context, at the instance's time. */
     run<T>(instance: SyncInstance, fn: () => T): T {
         if (this.active !== instance) {
             if (this.active) {
-                this.active.database = getSql().serialize();
+                this.active.database = getSql().setAside();
             }
-            getSql().rebuildFromBuffer(instance.database);
+            getSql().restore(instance.database);
             this.active = instance;
             cls.init(() => becca_loader.load());
             entityChangesService.recalculateMaxEntityChangeId();
@@ -114,8 +119,14 @@ export default class SyncInstances {
         }
     }
 
-    /** Puts the database of the spec back and stops the fake clock. */
+    /** Closes the databases of the instances, puts the database of the spec back and stops the fake clock. */
     dispose() {
+        for (const instance of this.instances) {
+            // Each restore closes the database that was open, and the rebuild below the last one.
+            if (instance !== this.active && "connection" in instance.database) {
+                getSql().restore(instance.database);
+            }
+        }
         getSql().rebuildFromBuffer(this.original);
         this.active = null;
         cls.init(() => becca_loader.load());
