@@ -13,6 +13,8 @@ vi.mock("@excalidraw/excalidraw", () => ({
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // A dialog's focus trap would pull focus out of a menu portaled over it.
 vi.mock("../../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
+const convertToHandwriting = vi.hoisted(() => vi.fn(async (_noteId: string) => {}));
+vi.mock("../handwriting/handwriting_files", () => ({ convertToHandwriting }));
 
 const { default: CanvasToolChooser } = await import("./CanvasToolChooser");
 const { default: Component } = await import("../../../components/component");
@@ -39,8 +41,9 @@ describe("CanvasToolChooser", () => {
 
     function mount({
         isEditable = true, isDarkCanvas = false, isAlwaysLight = false, onAlwaysLightChange, host,
-        fullscreen
+        fullscreen, noteId
     }: {
+        noteId?: string;
         fullscreen?: { isFullscreen: boolean; onToggle(): void };
         /** The component that hosts the chooser, which collects its shortcut hints. */
         host?: InstanceType<typeof Component>;
@@ -60,6 +63,7 @@ describe("CanvasToolChooser", () => {
                         isAlwaysLight={isAlwaysLight}
                         onAlwaysLightChange={onAlwaysLightChange}
                         fullscreen={fullscreen}
+                        noteId={noteId}
                     />
                     <button data-testid="button-undo" onClick={undo} />
                     <button data-testid="button-redo" disabled />
@@ -289,6 +293,21 @@ describe("CanvasToolChooser", () => {
         expect((await openPicker()).classList.contains("dark-canvas")).toBe(true);
     });
 
+    const convertItem = () => [
+        ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item")
+    ].find((element) => element.textContent?.includes("note_actions.convert_to_handwriting"));
+
+    it("converts a canvas note into a handwriting note from its menu", async () => {
+        mount({ noteId: "canvasNote" });
+        await openPicker();
+        const item = convertItem();
+        expect(item).toBeDefined();
+        await act(async () => item?.click());
+        await vi.waitFor(() => {
+            expect(convertToHandwriting).toHaveBeenCalledExactlyOnceWith("canvasNote");
+        });
+    });
+
     it("keeps the canvas light from its menu, below the background", async () => {
         const onAlwaysLightChange = vi.fn();
         mount({ isAlwaysLight: true, onAlwaysLightChange });
@@ -298,6 +317,8 @@ describe("CanvasToolChooser", () => {
         expect(item).toBeDefined();
         expect(item?.textContent).toContain("always_light_switch.title");
         expect(item?.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
+        // A drawing in a text note has no note of its own to convert.
+        expect(convertItem()).toBeUndefined();
 
         act(() => item?.click());
         expect(onAlwaysLightChange).toHaveBeenCalledExactlyOnceWith(false);
@@ -314,12 +335,13 @@ describe("CanvasToolChooser", () => {
         expect(items.map((item) => item.textContent?.trim())).toEqual([
             expect.stringContaining("canvas.insert_image"),
             "canvas.insert_note",
+            "canvas.insert_note_link",
             expect.stringContaining("t:toolBar.frame"),
             "t:toolBar.embeddable",
             "t:toolBar.mermaidToExcalidraw"
         ]);
 
-        act(() => items[2].click());
+        act(() => items[3].click());
         expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "frame" });
         act(() => api.change({ activeTool: { type: "frame", locked: false } }));
         expect(button("bx-crop").getAttribute("aria-label")).toBe("canvas.insert");

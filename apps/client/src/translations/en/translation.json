@@ -5604,7 +5604,10 @@
     "insert_image": "Image...",
     "insert_note": "Note...",
     "insert_note_title": "Show a note on the canvas",
-    "insert_note_self": "A canvas cannot show itself."
+    "insert_note_self": "A canvas cannot show itself.",
+    "insert_note_link": "Link to note...",
+    "insert_note_link_title": "Link to a note",
+    "insert_note_link_ok": "Link"
   },
   "youtube_video": {
     "title": "Insert media",

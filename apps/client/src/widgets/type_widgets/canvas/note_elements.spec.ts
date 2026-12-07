@@ -1,16 +1,20 @@
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { NoteType } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../../../test/easy-froca";
 import {
-    addNoteElements, createNoteElements, getMaxImageSize, isImageNote
+    addNoteElements, createNoteElements, createNoteLinkElement, getMaxImageSize, getViewCenter,
+    isImageNote, linkElements
 } from "./note_elements";
 
 vi.mock("@excalidraw/excalidraw", () => ({
     CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY" },
-    convertToExcalidrawElements: (skeletons: object[]) =>
-        skeletons.map((skeleton) => ({ id: "image", ...skeleton })),
+    // Measures a text 100 by 20, as Excalidraw measures it on the canvas.
+    convertToExcalidrawElements: (skeletons: { type: string }[]) => skeletons.map((skeleton) => ({
+        id: skeleton.type, ...(skeleton.type === "text" && { width: 100, height: 20 }), ...skeleton
+    })),
+    newElementWith: (element: object, updates: object) => ({ ...element, ...updates, version: 2 }),
     restoreElements: (elements: object[]) =>
         elements.map((element, index) => ({ id: `embeddable${index}`, ...element }))
 }));
@@ -116,6 +120,45 @@ describe("note elements", () => {
             appState: { selectedElementIds: { a: true, b: true } },
             captureUpdate: "IMMEDIATELY"
         });
+    });
+
+    it("writes the title of a note as a centered text that links to it", async () => {
+        const note = buildNote({ title: "Plans", type: "text", content: "" });
+        const appState = {
+            currentItemFontSize: 28, currentItemFontFamily: 5, currentItemStrokeColor: "#e03131"
+        } as unknown as AppState;
+
+        expect(await createNoteLinkElement(note.noteId, 500, 400, appState)).toMatchObject({
+            type: "text", text: "Plans", link: `root/${note.noteId}`, x: 450, y: 390,
+            fontSize: 28, fontFamily: 5, strokeColor: "#e03131"
+        });
+    });
+
+    it("links the chosen elements to a note, and only them, in one step of the history", () => {
+        const updateScene = vi.fn();
+        const api = {
+            updateScene, getSceneElements: () => [ { id: "a" }, { id: "b" }, { id: "c" } ]
+        } as unknown as ExcalidrawImperativeAPI;
+
+        linkElements(api, new Set([ "a", "c" ]), "target");
+
+        expect(updateScene).toHaveBeenCalledExactlyOnceWith({
+            elements: [
+                { id: "a", link: "root/target", version: 2 },
+                { id: "b" },
+                { id: "c", link: "root/target", version: 2 }
+            ],
+            captureUpdate: "IMMEDIATELY"
+        });
+    });
+
+    it("finds the middle of the view, in scene coordinates", () => {
+        const api = {
+            getAppState: () => ({
+                width: 800, height: 400, scrollX: 10, scrollY: 20, zoom: { value: 2 }
+            })
+        } as unknown as ExcalidrawImperativeAPI;
+        expect(getViewCenter(api)).toEqual({ x: 190, y: 80 });
     });
 
     it("fits an image in most of the view, at its zoom", () => {

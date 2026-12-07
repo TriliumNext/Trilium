@@ -14,6 +14,7 @@ import fullscreenIcon from "boxicons/svg/regular/bx-fullscreen.svg?raw";
 import embeddableIcon from "boxicons/svg/regular/bx-globe.svg?raw";
 import imageIcon from "boxicons/svg/regular/bx-image.svg?raw";
 import libraryIcon from "boxicons/svg/regular/bx-library.svg?raw";
+import linkIcon from "boxicons/svg/regular/bx-link.svg?raw";
 import lockIcon from "boxicons/svg/regular/bx-lock-open-alt.svg?raw";
 import lineIcon from "boxicons/svg/regular/bx-minus.svg?raw";
 import noteIcon from "boxicons/svg/regular/bx-note.svg?raw";
@@ -46,7 +47,10 @@ import {
     type CoveredSides, type DrawingView, getBoundedView, getZoomToFitView, MAX_ZOOM, MIN_ZOOM,
     ZOOM_STEP
 } from "./drawing_view";
-import { addNoteElements, createNoteElements, getMaxImageSize } from "./note_elements";
+import {
+    addNoteElements, createNoteElements, createNoteLinkElement, getMaxImageSize, getViewCenter,
+    linkElements
+} from "./note_elements";
 
 /** The tools with a button of their own, in the order of their buttons. */
 export const MAIN_TOOLS = [
@@ -72,6 +76,11 @@ export const NO_TOOL = {
 export const INSERT = "insert";
 /** The entry of the "Insert" menu that asks for a note and shows it in an embeddable. */
 export const INSERT_NOTE = "insertNote";
+/**
+ * The entry of the "Insert" menu that asks for a note and links the selected elements to it, or
+ * without a selection, adds its title as a text linking to it.
+ */
+export const INSERT_NOTE_LINK = "insertNoteLink";
 /** The button that opens the commands of Excalidraw's main menu, in a drawing without one. */
 export const MORE_ACTIONS = "moreActions";
 /** The name of Excalidraw's default sidebar, whose tabs are the library and the search. */
@@ -202,7 +211,8 @@ const ICONS: Record<string, ToolIcon> = {
     undo: { svg: undoIcon, className: "bx-undo" },
     redo: { svg: redoIcon, className: "bx-redo" },
     [MERMAID_COMMAND.id]: { svg: mermaidIcon, className: "bx-selection" },
-    [INSERT_NOTE]: { svg: noteIcon, className: "bx-note" }
+    [INSERT_NOTE]: { svg: noteIcon, className: "bx-note" },
+    [INSERT_NOTE_LINK]: { svg: linkIcon, className: "bx-link" }
 };
 
 /**
@@ -461,6 +471,11 @@ export class CanvasTools implements ContentEmbedToolProvider {
                         label: t("canvas.insert_note"),
                         icon: ICONS[INSERT_NOTE].svg
                     },
+                    {
+                        id: INSERT_NOTE_LINK,
+                        label: t("canvas.insert_note_link"),
+                        icon: ICONS[INSERT_NOTE_LINK].svg
+                    },
                     ...INSERT_TOOLS.filter((type) => type !== "image")
                         .map((type) => this.getTool(type, activeTool)),
                     this.getCommand(MERMAID_COMMAND)
@@ -570,6 +585,8 @@ export class CanvasTools implements ContentEmbedToolProvider {
             api.updateScene({ appState: { activeTool: { ...appState.activeTool, locked } } });
         } else if (id === INSERT_NOTE) {
             void this.insertNote(api);
+        } else if (id === INSERT_NOTE_LINK) {
+            void this.linkToNote(api);
         } else if (id === NO_TOOL_ID) {
             api.setActiveTool(NO_TOOL);
         } else if (isTool(id)) {
@@ -592,11 +609,32 @@ export class CanvasTools implements ContentEmbedToolProvider {
             return;
         }
 
-        const { width, height, scrollX, scrollY, zoom } = api.getAppState();
-        const added = await createNoteElements([ noteId ],
-            width / 2 / zoom.value - scrollX, height / 2 / zoom.value - scrollY,
-            getMaxImageSize(api));
+        const { x, y } = getViewCenter(api);
+        const added = await createNoteElements([ noteId ], x, y, getMaxImageSize(api));
         if (this.api === api) addNoteElements(api, added);
+    }
+
+    /**
+     * Asks for a note and links the elements selected when asked to it, or without a selection,
+     * adds its title at the middle of the view as a text that links to it, selected.
+     */
+    private async linkToNote(api: ExcalidrawImperativeAPI) {
+        const selectedIds = new Set(Object.entries(api.getAppState().selectedElementIds)
+            .filter(([ , isSelected ]) => isSelected)
+            .map(([ id ]) => id));
+        const { default: dialog } = await import("../../../services/dialog");
+        const noteId = await dialog.chooseNote({
+            title: t("canvas.insert_note_link_title"), okLabel: t("canvas.insert_note_link_ok")
+        });
+        if (!noteId || this.api !== api || !this.isEditable) return;
+        if (selectedIds.size) {
+            linkElements(api, selectedIds, noteId);
+            return;
+        }
+
+        const { x, y } = getViewCenter(api);
+        const element = await createNoteLinkElement(noteId, x, y, api.getAppState());
+        if (this.api === api) addNoteElements(api, { elements: [ element ], files: [] });
     }
 
     /**

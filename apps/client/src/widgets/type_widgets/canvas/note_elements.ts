@@ -1,11 +1,11 @@
 import {
-    CaptureUpdateAction, convertToExcalidrawElements, restoreElements
+    CaptureUpdateAction, convertToExcalidrawElements, newElementWith, restoreElements
 } from "@excalidraw/excalidraw";
 import type {
     ExcalidrawElement, ExcalidrawEmbeddableElement, FileId
 } from "@excalidraw/excalidraw/element/types";
 import type {
-    BinaryFileData, DataURL, ExcalidrawImperativeAPI
+    AppState, BinaryFileData, DataURL, ExcalidrawImperativeAPI
 } from "@excalidraw/excalidraw/types";
 import {
     imageExtensionForMime, isAcceptedImageMime
@@ -63,6 +63,45 @@ export async function createNoteElements(
         }
     }
     return result;
+}
+
+/**
+ * Creates a text element with the title of the note `noteId`, linking to it, centered on `x`, `y`
+ * in scene coordinates and in the text style of `appState`, as the text tool writes.
+ */
+export async function createNoteLinkElement(
+    noteId: string, x: number, y: number, appState: AppState
+) {
+    const note = await froca.getNote(noteId);
+    const [ element ] = convertToExcalidrawElements([ {
+        type: "text",
+        text: note?.title ?? noteId,
+        x,
+        y,
+        fontSize: appState.currentItemFontSize,
+        fontFamily: appState.currentItemFontFamily,
+        strokeColor: appState.currentItemStrokeColor,
+        link: `root/${noteId}`
+    } ]);
+    return { ...element, x: x - element.width / 2, y: y - element.height / 2 } as ExcalidrawElement;
+}
+
+/** Links the elements `elementIds` of the drawing of `api` to the note `noteId`, in one step. */
+export function linkElements(
+    api: ExcalidrawImperativeAPI, elementIds: ReadonlySet<string>, noteId: string
+) {
+    api.updateScene({
+        elements: api.getSceneElements().map((element) => (elementIds.has(element.id)
+            ? newElementWith(element, { link: `root/${noteId}` })
+            : element)),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY
+    });
+}
+
+/** The middle of the view of the drawing of `api`, in scene coordinates. */
+export function getViewCenter(api: ExcalidrawImperativeAPI) {
+    const { width, height, scrollX, scrollY, zoom } = api.getAppState();
+    return { x: width / 2 / zoom.value - scrollX, y: height / 2 / zoom.value - scrollY };
 }
 
 /** The largest size of an image added to the drawing of `api`, most of its view. */

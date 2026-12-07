@@ -23,8 +23,14 @@ vi.mock("../../../services/toast", () => ({ default: { showMessage } }));
 const added = vi.hoisted(() => ({ elements: [ { id: "element0" } ], files: [] }));
 const createNoteElements = vi.hoisted(() => vi.fn(async () => added));
 const addNoteElements = vi.hoisted(() => vi.fn());
+const linkText = vi.hoisted(() => ({ id: "link" }));
+const createNoteLinkElement = vi.hoisted(() => vi.fn(async () => linkText));
+const linkElements = vi.hoisted(() => vi.fn());
 vi.mock("./note_elements", () => ({
-    createNoteElements, addNoteElements, getMaxImageSize: () => ({ width: 640, height: 320 })
+    createNoteElements, addNoteElements, createNoteLinkElement, linkElements,
+    getMaxImageSize: () => ({ width: 640, height: 320 }),
+    // The middle of the 800 × 400 view, scrolled by 10, 20.
+    getViewCenter: () => ({ x: 390, y: 180 })
 }));
 
 const { default: CanvasEmbedTools, CanvasTools, NO_TOOL } = await import("./CanvasEmbedTools");
@@ -145,6 +151,7 @@ describe("CanvasEmbedTools", () => {
                     isOn: false
                 },
                 { id: "insertNote", label: "canvas.insert_note", icon: ICON },
+                { id: "insertNoteLink", label: "canvas.insert_note_link", icon: ICON },
                 ...INSERT_TOOL_IDS.filter((id) => id !== "image").map((id) => ({
                     id,
                     label: `t:toolBar.${id}`,
@@ -437,7 +444,6 @@ describe("CanvasEmbedTools", () => {
         await vi.waitFor(() => {
             expect(addNoteElements).toHaveBeenCalledExactlyOnceWith(api.api, added);
         });
-        // The middle of the 800 × 400 view, scrolled by 10, 20.
         expect(createNoteElements).toHaveBeenCalledExactlyOnceWith(
             [ "other" ], 390, 180, { width: 640, height: 320 }
         );
@@ -448,6 +454,38 @@ describe("CanvasEmbedTools", () => {
         chooseNote.mockResolvedValueOnce(null);
         provider.execute("insertNote");
         await vi.waitFor(() => expect(chooseNote).toHaveBeenCalledTimes(3));
+        expect(addNoteElements).toHaveBeenCalledOnce();
+    });
+
+    it("links the selection to a chosen note, or adds a title that links to it", async () => {
+        const { provider } = await mount();
+        addNoteElements.mockClear();
+
+        api.change({ selectedElementIds: { a: true, b: false } });
+        chooseNote.mockResolvedValueOnce("target");
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => {
+            expect(linkElements)
+                .toHaveBeenCalledExactlyOnceWith(api.api, new Set([ "a" ]), "target");
+        });
+        expect(createNoteLinkElement).not.toHaveBeenCalled();
+
+        api.change({ selectedElementIds: {} });
+        chooseNote.mockResolvedValueOnce("target");
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => {
+            expect(addNoteElements).toHaveBeenCalledExactlyOnceWith(api.api, {
+                elements: [ linkText ], files: []
+            });
+        });
+        expect(createNoteLinkElement).toHaveBeenCalledExactlyOnceWith(
+            "target", 390, 180, expect.objectContaining({ selectedElementIds: {} })
+        );
+
+        chooseNote.mockResolvedValueOnce(null);
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => expect(chooseNote).toHaveBeenCalledTimes(3));
+        expect(linkElements).toHaveBeenCalledOnce();
         expect(addNoteElements).toHaveBeenCalledOnce();
     });
 
@@ -551,6 +589,7 @@ interface FakeAppState {
     scrollY: number;
     width: number;
     height: number;
+    selectedElementIds?: Record<string, boolean>;
 }
 
 /** An Excalidraw API whose app state the spec changes. */
