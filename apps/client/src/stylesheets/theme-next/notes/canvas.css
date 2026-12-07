@@ -299,3 +299,138 @@ body[dir=rtl] .excalidraw .exc-stats {
     --popup-bg-color: var(--floating-button-background-color);
     --sidebar-bg-color: var(--floating-button-background-color);
 }
+
+/* Dialogs, in the look of the app's modals (`dialogs.css`, the modal rules of `style.css`) */
+
+:root .excalidraw {
+    .Modal__background {
+        background-color: color-mix(in srgb, var(--modal-backdrop-color) 50%, transparent);
+    }
+
+    .Modal__content {
+        /* The `.Island` inside paints the panel with it. */
+        --island-bg-color: var(--modal-background-color);
+
+        border: 1px solid var(--modal-border-color);
+        border-radius: var(--bs-border-radius-lg, 0.5rem);
+        background: var(--modal-background-color);
+        box-shadow: 0 .5em 3em .5em var(--modal-shadow-color);
+    }
+
+    .Dialog__title {
+        border-bottom: 0;
+        font-size: 1.2em;
+        color: var(--modal-title-color);
+    }
+
+    :is(.Modal__close, .Dialog__close) {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border-radius: 50%;
+        padding: 0;
+        width: var(--modal-control-button-size);
+        height: var(--modal-control-button-size);
+        background: var(--modal-control-button-background);
+        color: var(--modal-control-button-color);
+
+        &:hover {
+            background: var(--modal-close-button-hover-background);
+            color: var(--modal-control-button-hover-color);
+        }
+
+        svg {
+            width: 70%;
+            height: 70%;
+        }
+    }
+}
+
+/* Mermaid to Excalidraw. `.Modal` outranks `.excalidraw.theme--dark.excalidraw` on its button. */
+
+:root .excalidraw .Modal.ttd-dialog {
+    .ttd-dialog-desc {
+        font-size: 0.9em;
+        font-style: normal;
+        font-weight: normal;
+        color: var(--muted-text-color);
+    }
+
+    /* A text field of the theme (`forms.css`), which the field rule of Excalidraw outranks. */
+    .ttd-dialog-panel textarea {
+        border: 0;
+        border-radius: var(--bs-border-radius);
+        background: var(--input-background-color);
+        font-family: var(--monospace-font-family);
+        color: var(--input-text-color);
+
+        &:hover {
+            background: var(--input-hover-background);
+            color: var(--input-hover-color);
+        }
+
+        &:focus {
+            outline: 3px solid var(--input-focus-outline-color);
+            outline-offset: 0;
+            background: var(--input-focus-background);
+            color: var(--input-focus-color);
+        }
+    }
+
+    .ttd-dialog-output-wrapper {
+        border-radius: var(--bs-border-radius);
+    }
+
+    .ttd-dialog-panel-button.excalidraw-button {
+        min-width: 120px;
+        height: auto;
+        border-radius: 6px;
+        padding: 4px 16px;
+        box-shadow: 1px 1px 1px var(--cmd-button-shadow-color);
+        background: var(--cmd-button-background-color);
+        font-size: inherit;
+        font-weight: normal;
+        color: var(--cmd-button-text-color);
+
+        &:not(:disabled):hover {
+            background: var(--cmd-button-hover-background-color);
+            color: var(--cmd-button-hover-text-color);
+        }
+
+        div.Spinner {
+            --spinner-color: var(--cmd-button-text-color);
+        }
+    }
+
+    /* Ctrl+Enter in the keycaps of the shortcut hints (`shortcut_hints_kbd.css`), joined by a
+       "+" as `renderShortcutKbds()` joins them. `order` puts the "+" between the two keys. */
+    .ttd-dialog-submit-shortcut {
+        align-items: center;
+        gap: 2px;
+        margin-inline-start: 0.75rem;
+        opacity: 1;
+        font-size: 0.7rem;
+        color: var(--muted-text-color);
+
+        &::after {
+            content: "+";
+            order: 1;
+        }
+    }
+
+    .ttd-dialog-submit-shortcut__key {
+        border: 1px solid var(--help-kbd-shortcut-border);
+        border-radius: 5px;
+        padding: 0 5px;
+        background: var(--help-kbd-shortcut-background);
+        font-family: var(--main-font-family);
+        font-weight: 500;
+        line-height: 1.4;
+        letter-spacing: 0.5pt;
+        color: var(--help-kbd-shortcut-color);
+
+        &:last-child {
+            order: 2;
+        }
+    }
+}
