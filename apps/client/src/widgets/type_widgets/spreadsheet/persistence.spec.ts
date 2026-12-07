@@ -46,7 +46,7 @@ describe("formula calculation on load", () => {
             const hooks = vi.mocked(useWorkbookDisplay).mock.lastCall?.[2] as WorkbookDisplayHooks;
             const sheets = { sheet: { cellData: { 0: { 0: { f: "=1+1" } } } } };
             hooks.prepare?.(makeWorkbook({ sheets: sheets as unknown as IWorkbookData["sheets"] }));
-            hooks.loaded?.(workbook as unknown as ReturnType<FUniver["createWorkbook"]>);
+            hooks.loaded?.(workbook as unknown as Parameters<NonNullable<WorkbookDisplayHooks["loaded"]>>[0]);
             expect(executeCalculation).toHaveBeenCalledTimes(1);
             if (readOnly) {
                 expect(onCommandExecuted).not.toHaveBeenCalled();
