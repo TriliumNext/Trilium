@@ -161,7 +161,10 @@
     "transcription-title": "전사",
     "resources-title": "다운로드된 리소스",
     "plugins-title": "플러그인",
-    "handwriting-title": "손글씨"
+    "handwriting-title": "손글씨",
+    "notifications-title": "알림",
+    "resources-folder-title": "리소스",
+    "notification-sound-title": "알림 소리"
   },
   "keyboard_action_names": {
     "back-in-note-history": "노트 기록에서 뒤로 이동",
@@ -297,7 +300,10 @@
     "button": "비밀번호 설정"
   },
   "password": {
-    "incorrect": "입력한 비밀번호가 올바르지 않습니다."
+    "incorrect": "입력한 비밀번호가 올바르지 않습니다.",
+    "change-data-key-unreadable": "보호된 노트의 키를 읽을 수 없어 비밀번호가 변경되지 않았습니다.",
+    "restore-refused": "이 지식 베이스의 비밀번호가 제거되었습니다. 이전 비밀번호를 입력하세요.",
+    "session-data-key-unreadable": "비밀번호는 맞지만 보호된 노트의 키를 읽을 수 없습니다."
   },
   "share_404": {
     "title": "찾을 수 없음",
@@ -522,7 +528,13 @@
       "misplaced-expression": "잘못 배치되었거나 불완전한 표현식 ‘{{- token}}’",
       "fulltext-after-expression": "\"{{- token}}\"은(는) 올바른 표현식이 아닙니다. 텍스트를 검색하려면 속성 필터 앞에 배치하세요(예: \"#label {{- token}}\" 대신 \"{{- token}} #label\").",
       "unrecognized-expression": "인식할 수 없는 표현식 ‘{{- token}}’",
-      "regex-not-allowed": "정규 표현식 연산자 \"%=\"는 여기에서 사용할 수 없습니다."
+      "regex-not-allowed": "정규 표현식 연산자 \"%=\"는 여기에서 사용할 수 없습니다.",
+      "reminder-operator": "\"note.reminder\"는 \"=\"로만 비교할 수 있습니다. 예: note.reminder = TODAY",
+      "reminder-date-missing": "\"note.reminder =\" 뒤에 날짜 또는 날짜 범위를 추가하세요. 예: note.reminder = TODAY",
+      "reminder-range": "\"{{- value}}\"은(는) 날짜나 날짜 범위가 아닙니다. 예: note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "\"{{- value}}\" 범위의 종료 날짜가 시작 날짜보다 앞섭니다.",
+      "reminder-not-available": "여기서는 알림을 검색할 수 없습니다.",
+      "not-empty": "\"not()\"의 괄호 안에는 조건이 필요합니다. 예: #book and not(#read)"
     }
   },
   "security-dialog": {
@@ -633,5 +645,109 @@
   },
   "samsung_notes_import": {
     "not-a-note": "이 파일은 삼성 노트에서 만든 노트가 아닙니다. 삼성 노트에서 노트를 \"삼성 노트 파일\" (.sdocx)로 내보낸 뒤 해당 파일을 가져오세요."
+  },
+  "oauth_loopback": {
+    "page-title": "Trilium 로그인",
+    "signed-in": "로그인했습니다. 이 창을 닫고 Trilium으로 돌아가도 됩니다.",
+    "declined": "로그인이 거부되었습니다. 이 창을 닫고 Trilium으로 돌아가도 됩니다.",
+    "failed": "로그인을 완료할 수 없습니다. 이 창을 닫고 Trilium에서 다시 시도하세요.",
+    "declined-error": "로그인이 거부되었습니다.",
+    "failed-error": "로그인을 완료할 수 없습니다.",
+    "expired-error": "10분 안에 로그인을 완료하지 않았습니다. 다시 시도해 주세요.",
+    "cancelled-error": "로그인이 취소되었습니다."
+  },
+  "second_factor": {
+    "refused-wait": "잘못된 코드를 너무 많이 입력했습니다. {{time}} 후에 다시 시도하세요.",
+    "refused-step-ahead": "서버 시계가 앞선 상태에서 코드가 사용되었습니다. {{time}} 후에 코드를 다시 사용할 수 있습니다.",
+    "refused-unreadable": "두 번째 인증 수단을 확인할 수 없습니다. 제거하려면 TRILIUM_RESET_SECOND_FACTOR를 설정하고 서버를 다시 시작하세요.",
+    "refused-removed": "두 번째 인증 수단이 제거되었습니다. TRILIUM_RESET_SECOND_FACTOR를 설정하고 서버를 다시 시작한 뒤, 변수에 지정한 단어를 코드로 보내세요.",
+    "download-refused": "두 번째 인증 수단을 다시 설정하기 전까지는 다운로드 시 비밀번호와 현재 코드가 필요합니다."
+  },
+  "notifications": {
+    "budget-toast": "스크립트 또는 클라이언트에서 짧은 시간에 너무 많은 알림을 생성해 일부 알림이 누락되었습니다.",
+    "full-toast": "이 기기의 알림이 가득 차 새 알림을 만들 수 없습니다. 일부 알림을 닫아 공간을 확보하세요.",
+    "startup-repair-title": "이 기기의 설정이 복원되었습니다",
+    "startup-repair-description": "동기화 상대가 이 기기에만 저장되는 설정을 변경하여 복원했습니다: {{- names}}. 로그인 설정에서 기록을 확인할 수 있습니다.",
+    "wrong-codes-title": "두 번째 인증 코드 입력 오류",
+    "channel-type-webhook": "웹훅",
+    "channel-type-email": "이메일",
+    "email-body": "Trilium에 새 알림이 있습니다:\n\n제목: {{title}}\n설명: {{description}}\n날짜: {{date}}",
+    "email-body-without-description": "Trilium에 새 알림이 있습니다:\n\n제목: {{title}}\n날짜: {{date}}",
+    "email-sign-in-page-title": "Trilium 로그인",
+    "email-sign-in-page": "로그인 성공 여부는 Trilium에서 확인하세요. 이 탭은 닫아도 됩니다.",
+    "payload-title-general": "알림",
+    "payload-title-reminder": "미리 알림",
+    "payload-title-security": "보안 알림",
+    "payload-title-softwareUpdate": "소프트웨어 업데이트",
+    "channel-stopped-title": "알림 채널이 중지되었습니다",
+    "channel-disabled-description": "\"{{- title}}\" 채널이 비활성화되었습니다. 다시 활성화할 때까지 알림을 전달하지 않습니다.",
+    "channel-changed-description": "\"{{- title}}\" 채널이 활성화된 뒤 변경되었습니다. 다시 활성화할 때까지 알림을 전달하지 않습니다.",
+    "channel-record-description": "이 기기의 전송 기록에 채널 활성화 내역이 없습니다. 알림 설정에서 채널을 다시 활성화하거나 비활성화하세요.",
+    "channel-scripting-description": "\"{{- title}}\" 채널은 백엔드에서 실행됩니다. 이 서버에서 백엔드 스크립팅이 꺼져 있어 알림을 전달하지 않습니다.",
+    "forwarding-paused-title": "알림 전달이 일시 중지되었습니다",
+    "forwarding-paused-description": "데이터베이스가 복원되었거나 이동 또는 롤백되었습니다. 알림 설정에서 확인하기 전까지는 알림이 전달되지 않습니다.",
+    "forwarding-record-title": "알림 전달이 중지되었습니다",
+    "forwarding-record-description": "전송 기록을 읽을 수 없습니다. 기록을 읽을 수 있을 때까지 알림을 전달하지 않습니다. 파일 이름은 알림 설정에서 확인할 수 있습니다.",
+    "channel-address-description": "\"{{- title}}\" 채널이 활성화되어 있지만 이 기기에 전송 주소가 없어 알림을 전달할 수 없습니다. 알림 설정에서 주소를 입력하세요.",
+    "channel-failing-title": "알림 채널에서 전송 오류가 발생하고 있습니다",
+    "channel-failing-description": "로그인이 거부되었거나 보안 연결에 실패했거나 한 시간 동안 모든 시도가 실패해 채널에서 알림이 전달되지 않습니다. 알림 설정에서 마지막 오류를 확인할 수 있습니다.",
+    "channel-replaced-title": "알림 채널의 전송 대상이 변경되었습니다",
+    "channel-replaced-description": "\"{{- title}}\" 채널은 이제 새 대상으로 알림을 전달합니다. 본인이 변경하지 않았다면 알림 설정에서 채널을 확인하세요.",
+    "wrong-codes-description_one": "{{count}} wrong code was entered after the right password. If it wasn't you, change the password.",
+    "wrong-codes-description_other": "올바른 비밀번호를 입력한 뒤 잘못된 코드를 연속으로 {{count}}회 입력하여 코드 확인이 지연됩니다. 본인이 아니라면 비밀번호를 변경하세요."
+  },
+  "keyring": {
+    "locked-title": "저장된 비밀 정보를 사용할 수 없습니다",
+    "locked-description": "{{- device}}의 키링이 잠겨 있어 웹훅과 스크립트에서 비밀 정보를 사용할 수 없습니다. {{- reason}} 키링은 고급 옵션에 있습니다.",
+    "device-server": "서버",
+    "device-server-named": "서버 {{- name}}",
+    "device-desktop": "데스크톱 앱",
+    "device-desktop-named": "데스크톱 앱 {{- name}}",
+    "reason-key-missing": "keyring.json 키 파일이 없지만 데이터베이스에 비밀 정보가 있습니다.",
+    "reason-key-unreadable": "keyring.json 키 파일을 읽을 수 없습니다.",
+    "reason-version-unsupported": "더 최신 버전의 Trilium에서 만든 키 파일입니다.",
+    "reason-kdf-unsupported": "이 Trilium 버전에서 지원하지 않는 설정을 사용하는 키 파일입니다.",
+    "reason-password-missing": "키가 비밀번호로 보호되어 있지만 TRILIUM_KEYRING_PASSWORD가 설정되어 있지 않습니다.",
+    "reason-password-wrong": "TRILIUM_KEYRING_PASSWORD에 지정된 비밀번호가 올바르지 않습니다.",
+    "reason-password-weak": "TRILIUM_KEYRING_PASSWORD에 지정된 비밀번호가 8자 미만입니다.",
+    "reason-os-keyring": "운영체제 키링에서 키를 열 수 없습니다.",
+    "reason-configuration": "키링 환경 변수가 서로 충돌합니다.",
+    "approval-title": "스크립트가 비밀 정보를 사용하려면 승인이 필요합니다",
+    "approval-description": "현재 스크립트 코드가 {{- device}}에서 승인되지 않았습니다. 고급 옵션에서 코드를 검토하고 승인할 수 있습니다.",
+    "confirm-ticket": "요청 번호 {{ticketId}}",
+    "confirm-approve-heading": "{{- owner}}의 코드가 이 기기에서 비밀 정보를 사용하도록 승인합니다.",
+    "confirm-note": "노트: {{- title}} ({{noteId}})",
+    "confirm-secrets": "비밀 정보: {{- names}}",
+    "confirm-no-secrets": "#secret 레이블로 지정된 항목 없음",
+    "confirm-digest": "다이제스트: {{digest}}",
+    "confirm-reset-heading": "이 기기의 키링을 초기화합니다.",
+    "confirm-reset-counts": "삭제할 비밀 정보: {{items}}. 삭제할 승인: {{approvals}}. 키도 삭제됩니다.",
+    "confirm-reset-locked": "키와 모든 비밀 정보 및 승인을 삭제합니다.",
+    "confirm-summary-approve": "{{- owner}}의 코드 승인",
+    "confirm-summary-reset": "키링 초기화",
+    "confirm-console-heading": "키링: 확인을 기다리는 변경 사항이 있습니다.",
+    "confirm-console-change": "변경 사항:  {{- summary}}",
+    "confirm-console-review": "검토:  {{- fileName}}",
+    "confirm-console-code": "코드:    {{code}}",
+    "native-title": "키링 변경 확인",
+    "native-cancel": "취소",
+    "native-approve": "승인",
+    "native-reset": "초기화",
+    "native-approve-message": "이 코드가 이 기기에서 비밀 정보를 사용하도록 승인할까요?",
+    "native-reset-message": "이 기기의 키링을 초기화할까요?",
+    "native-detail": "이 대화 상자 뒤의 창에서 변경 내용(요청 번호 {{ticketId}})을 확인할 수 있습니다.\n\n본인이 요청하지 않았다면 취소를 누르세요."
+  },
+  "reminders": {
+    "snooze": "나중에 알림",
+    "dismiss": "닫기",
+    "default-text": "미리 알림이 {{- start}}로 설정됨",
+    "default-text-with-end": "{{- start}}부터 {{- end}}까지 미리 알림이 설정됨",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "{{- until}}까지 미리 알림 연기됨",
+    "dismissed": "미리 알림이 닫혔습니다",
+    "withdrawn": "이 미리 알림이 변경되었습니다",
+    "fault-unreadable": "이 노트의 미리 알림을 읽을 수 없습니다",
+    "fault-unsupported": "이 미리 알림의 반복 설정은 아직 지원되지 않습니다",
+    "more-due": "예정 시간이 된 미리 알림이 더 있습니다"
   }
 }
