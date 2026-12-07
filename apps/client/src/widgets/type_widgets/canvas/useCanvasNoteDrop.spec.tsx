@@ -23,11 +23,12 @@ type Handlers = ReturnType<typeof useCanvasNoteDrop>;
 
 let handlers: Handlers | undefined;
 
-function Probe({ apiRef, isReadOnly }: {
+function Probe({ apiRef, isReadOnly, noteId }: {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     isReadOnly: boolean;
+    noteId?: string;
 }) {
-    handlers = useCanvasNoteDrop(apiRef, isReadOnly);
+    handlers = useCanvasNoteDrop(apiRef, isReadOnly, noteId);
     return null;
 }
 
@@ -60,11 +61,12 @@ describe("useCanvasNoteDrop", () => {
 
     async function mountHook(
         isReadOnly: boolean,
-        apiRef?: RefObject<ExcalidrawImperativeAPI | null>
+        apiRef?: RefObject<ExcalidrawImperativeAPI | null>,
+        noteId?: string
     ) {
         const ref = apiRef ?? ({ current: api } as RefObject<ExcalidrawImperativeAPI | null>);
         await act(async () => {
-            render(<Probe apiRef={ref} isReadOnly={isReadOnly} />, container);
+            render(<Probe apiRef={ref} isReadOnly={isReadOnly} noteId={noteId} />, container);
         });
     }
 
@@ -130,6 +132,20 @@ describe("useCanvasNoteDrop", () => {
             apiRef.current = null;
             await Promise.resolve();
             await Promise.resolve();
+            expect(addNoteElements).not.toHaveBeenCalled();
+        });
+
+        it("adds nothing once the editor shows another note, as the notes load", async () => {
+            const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+            let resolve: (value: typeof added) => void = () => {};
+            createNoteElements.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+            await mountHook(false, apiRef, "canvasA");
+            const e = dragEvent({ payload: JSON.stringify([{ noteId: "aaa" }]) });
+            handlers?.onDropCapture(e as never);
+            expect(createNoteElements).toHaveBeenCalledOnce();
+
+            await mountHook(false, apiRef, "canvasB");
+            await act(async () => resolve(added));
             expect(addNoteElements).not.toHaveBeenCalled();
         });
 

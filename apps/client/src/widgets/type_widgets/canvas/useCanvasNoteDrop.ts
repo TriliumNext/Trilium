@@ -1,7 +1,7 @@
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { RefObject, TargetedDragEvent } from "preact";
-import { useCallback } from "preact/hooks";
+import { useCallback, useRef } from "preact/hooks";
 
 import { addNoteElements, createNoteElements, getMaxImageSize } from "./note_elements";
 
@@ -18,7 +18,14 @@ import { addNoteElements, createNoteElements, getMaxImageSize } from "./note_ele
  * payload is readable: a recognized note payload is handled here and kept from Excalidraw, while any
  * other `text/plain` drop falls through to Excalidraw's own handling.
  */
-export default function useCanvasNoteDrop(apiRef: RefObject<ExcalidrawImperativeAPI | null>, isReadOnly: boolean) {
+export default function useCanvasNoteDrop(
+    apiRef: RefObject<ExcalidrawImperativeAPI | null>, isReadOnly: boolean, noteId?: string
+) {
+    // A canvas note loads the next note into the same Excalidraw editor, so the drop checks that
+    // the drawing still shows the note it was dropped on once the notes load.
+    const noteIdRef = useRef(noteId);
+    noteIdRef.current = noteId;
+
     const onDragOverCapture = useCallback((e: TargetedDragEvent<HTMLElement>) => {
         if (isReadOnly || !e.dataTransfer?.types.includes("text/plain")) {
             return;
@@ -45,8 +52,11 @@ export default function useCanvasNoteDrop(apiRef: RefObject<ExcalidrawImperative
         const { x, y } = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, api.getAppState());
         // A drop is a user action and must be its own undo step; `addNoteElements()` makes it one,
         // or it would only be captured as part of the next action (#7148).
+        const drawingNoteId = noteIdRef.current;
         void createNoteElements(noteIds, x, y, getMaxImageSize(api)).then((added) => {
-            if (apiRef.current === api) addNoteElements(api, added);
+            if (apiRef.current === api && noteIdRef.current === drawingNoteId) {
+                addNoteElements(api, added);
+            }
         });
     }, [apiRef, isReadOnly]);
 

@@ -102,7 +102,7 @@ export function CanvasEditor({
     const isViewMode = isReadOnly || options.is("databaseReadonly");
     const [ locale ] = useTriliumOption("locale");
     const [ isThinStroke ] = useTriliumOptionBool("canvasThinStroke");
-    const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly);
+    const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly, noteId);
     // A canvas note fills the screen from its overlay controls; a drawing in a text note, from
     // the toolbar of its embed.
     const [ rootEl, setRootEl ] = useState<HTMLDivElement | null>(null);

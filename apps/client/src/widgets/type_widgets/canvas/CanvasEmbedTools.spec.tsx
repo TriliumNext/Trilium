@@ -489,6 +489,51 @@ describe("CanvasEmbedTools", () => {
         expect(addNoteElements).toHaveBeenCalledOnce();
     });
 
+    it("adds nothing once the editor shows another note", async () => {
+        const { provider } = await mount();
+        const tools = provider as InstanceType<typeof CanvasTools>;
+        const settle = () => new Promise((r) => setTimeout(r));
+        addNoteElements.mockClear();
+        createNoteElements.mockClear();
+        createNoteLinkElement.mockClear();
+
+        // Switched while the note chooser is open.
+        tools.setNoteId("canvasA");
+        let choose: (noteId: string) => void = () => {};
+        chooseNote.mockImplementationOnce(() => new Promise((r) => { choose = r; }));
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(chooseNote).toHaveBeenCalled());
+        tools.setNoteId("canvasB");
+        choose("other");
+        await settle();
+        expect(createNoteElements).not.toHaveBeenCalled();
+
+        // Switched while the chosen note loads.
+        tools.setNoteId("canvasA");
+        let load: (value: typeof added) => void = () => {};
+        createNoteElements.mockImplementationOnce(() => new Promise((r) => { load = r; }));
+        chooseNote.mockResolvedValueOnce("other");
+        provider.execute("insertNote");
+        await vi.waitFor(() => expect(createNoteElements).toHaveBeenCalledOnce());
+        tools.setNoteId("canvasB");
+        load(added);
+        await settle();
+
+        // Switched while the title of a linked note loads.
+        tools.setNoteId("canvasA");
+        api.change({ selectedElementIds: {} });
+        let loadLink: (value: typeof linkText) => void = () => {};
+        createNoteLinkElement.mockImplementationOnce(() => new Promise((r) => { loadLink = r; }));
+        chooseNote.mockResolvedValueOnce("target");
+        provider.execute("insertNoteLink");
+        await vi.waitFor(() => expect(createNoteLinkElement).toHaveBeenCalledOnce());
+        tools.setNoteId("canvasB");
+        loadLink(linkText);
+        await settle();
+
+        expect(addNoteElements).not.toHaveBeenCalled();
+    });
+
     it("opens Mermaid, the export, the search, the library and the help", async () => {
         const { provider } = await mount();
 

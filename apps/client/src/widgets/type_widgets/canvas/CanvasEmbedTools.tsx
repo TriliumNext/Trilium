@@ -599,19 +599,20 @@ export class CanvasTools implements ContentEmbedToolProvider {
      * tree shows: an image note as an image, any other note in an embeddable.
      */
     private async insertNote(api: ExcalidrawImperativeAPI) {
+        const drawingNoteId = this.noteId;
         const { default: dialog } = await import("../../../services/dialog");
         const noteId = await dialog.chooseNote({
             title: t("canvas.insert_note_title"), okLabel: t("canvas.insert")
         });
-        if (!noteId || this.api !== api || !this.isEditable) return;
-        if (noteId === this.noteId) {
+        if (!noteId || !this.isShowing(api, drawingNoteId) || !this.isEditable) return;
+        if (noteId === drawingNoteId) {
             toast.showMessage(t("canvas.insert_note_self"));
             return;
         }
 
         const { x, y } = getViewCenter(api);
         const added = await createNoteElements([ noteId ], x, y, getMaxImageSize(api));
-        if (this.api === api) addNoteElements(api, added);
+        if (this.isShowing(api, drawingNoteId)) addNoteElements(api, added);
     }
 
     /**
@@ -619,6 +620,7 @@ export class CanvasTools implements ContentEmbedToolProvider {
      * adds its title at the middle of the view as a text that links to it, selected.
      */
     private async linkToNote(api: ExcalidrawImperativeAPI) {
+        const drawingNoteId = this.noteId;
         const selectedIds = new Set(Object.entries(api.getAppState().selectedElementIds)
             .filter(([ , isSelected ]) => isSelected)
             .map(([ id ]) => id));
@@ -626,7 +628,7 @@ export class CanvasTools implements ContentEmbedToolProvider {
         const noteId = await dialog.chooseNote({
             title: t("canvas.insert_note_link_title"), okLabel: t("canvas.insert_note_link_ok")
         });
-        if (!noteId || this.api !== api || !this.isEditable) return;
+        if (!noteId || !this.isShowing(api, drawingNoteId) || !this.isEditable) return;
         if (selectedIds.size) {
             linkElements(api, selectedIds, noteId);
             return;
@@ -634,7 +636,17 @@ export class CanvasTools implements ContentEmbedToolProvider {
 
         const { x, y } = getViewCenter(api);
         const element = await createNoteLinkElement(noteId, x, y, api.getAppState());
-        if (this.api === api) addNoteElements(api, { elements: [ element ], files: [] });
+        if (this.isShowing(api, drawingNoteId)) {
+            addNoteElements(api, { elements: [ element ], files: [] });
+        }
+    }
+
+    /**
+     * Whether the drawing still shows the note it showed when an insertion started. A canvas note
+     * loads the next note into the same Excalidraw editor, so the same `api` is not enough.
+     */
+    private isShowing(api: ExcalidrawImperativeAPI, drawingNoteId: string | undefined) {
+        return this.api === api && this.noteId === drawingNoteId;
     }
 
     /**
