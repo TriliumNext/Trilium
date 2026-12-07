@@ -7,7 +7,7 @@ import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { useTriliumEvent } from "../../react/hooks/events";
 import type { ComponentChildren, RefObject } from "preact";
-import { useCallback, useRef } from "preact/hooks";
+import { useCallback, useRef, useState } from "preact/hooks";
 import {
     type AppState,
     type ExcalidrawImperativeAPI,
@@ -24,6 +24,7 @@ import { CanvasNoteMenu } from "./CanvasDrawingMenu";
 import { DEFAULT_SIDEBAR, SEARCH_TAB } from "./CanvasEmbedTools";
 import CanvasToolChooser from "./CanvasToolChooser";
 import useCanvasPersistence from "./persistence";
+import LibraryBrowser from "./LibraryBrowser";
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
 import { LANGUAGE_MAPPINGS } from "./i18n";
 import { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
@@ -70,7 +71,7 @@ export interface CanvasEditorProps {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     isReadOnly: boolean;
     colorScheme: AppState["theme"];
-    /** Whether the drawing keeps its light colors in a dark theme, while Excalidraw's UI turns dark. */
+    /** Whether the drawing stays light in a dark theme, while Excalidraw's UI is dark. */
     isAlwaysLight?: boolean;
     /** Sets `#alwaysLight`, which the menu of the tool chooser offers when given. */
     onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
@@ -97,6 +98,15 @@ export function CanvasEditor({
     const [ locale ] = useTriliumOption("locale");
     const [ isThinStroke ] = useTriliumOptionBool("canvasThinStroke");
     const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly);
+    const [ isLibraryBrowserShown, setLibraryBrowserShown ] = useState(false);
+    const addLibrary = useCallback(async (library: Blob) => {
+        await apiRef.current?.updateLibrary({
+            libraryItems: library,
+            merge: true,
+            defaultStatus: "published",
+            openLibraryMenu: true
+        });
+    }, [ apiRef ]);
 
     // Excalidraw maps the pointer with the container position it read last. An embedded editor
     // moves with the note, so it reads the position again before the pointer acts or something
@@ -157,6 +167,9 @@ export function CanvasEditor({
             onPointerMoveCapture={isEmbedded ? refreshPosition : undefined}
             onPointerDownCapture={isEmbedded ? refreshPosition : undefined}
             onDragOverCapture={isEmbedded ? refreshPosition : undefined}
+            onClickCapture={(e) => {
+                if (interceptLibraryLink(e)) setLibraryBrowserShown(true);
+            }}
         >
             <div className="excalidraw-wrapper" {...noteDrop}>
                 <Excalidraw
@@ -194,8 +207,27 @@ export function CanvasEditor({
                     {children}
                 </Excalidraw>
             </div>
+            <LibraryBrowser
+                show={isLibraryBrowserShown}
+                onHidden={() => setLibraryBrowserShown(false)}
+                addLibrary={addLibrary}
+            />
         </div>
     )
+}
+
+/**
+ * Cancels a click on the link of the library sidebar, which would take the user to
+ * libraries.excalidraw.com and back through a new window, and returns whether it was one, for
+ * `LibraryBrowser` to open in its place.
+ */
+function interceptLibraryLink(e: MouseEvent) {
+    if (!(e.target instanceof Element) || !e.target.closest(".library-menu-browse-button")) {
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
 }
 
 /**

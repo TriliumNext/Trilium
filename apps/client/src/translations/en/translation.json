@@ -5584,7 +5584,19 @@
       "history": "Undo and redo",
       "all_shortcuts": "All of Excalidraw's shortcuts"
     },
-    "insert": "Insert"
+    "insert": "Insert",
+    "library_browser": {
+      "title": "Libraries",
+      "search": "Search libraries",
+      "add": "Add",
+      "added": "Added",
+      "by": "by {{authors}}",
+      "no_results": "No library matches the search.",
+      "load_failed": "The libraries could not be loaded. Check the connection to libraries.excalidraw.com, then try again.",
+      "add_failed": "The library could not be added.",
+      "retry": "Try again",
+      "source": "From libraries.excalidraw.com, where libraries are shared and published."
+    }
   },
   "youtube_video": {
     "title": "Insert media",

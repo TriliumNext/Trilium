@@ -23,6 +23,19 @@ vi.mock("../../react/hooks/options", async (importOriginal) => ({
     useTriliumOptionBool: (name: keyof typeof options) => [ options[name] ]
 }));
 
+const libraryBrowserProps = vi.fn((_props: LibraryBrowserProps) => undefined);
+vi.mock("./LibraryBrowser", () => ({
+    default: (props: LibraryBrowserProps) => {
+        libraryBrowserProps(props);
+        return null;
+    }
+}));
+type LibraryBrowserProps = {
+    show: boolean;
+    onHidden(): void;
+    addLibrary(library: Blob): Promise<void>;
+};
+
 const { CanvasEditor, getExcalidrawAssetPath } = await import("./Canvas");
 
 describe("CanvasEditor", () => {
@@ -98,6 +111,44 @@ describe("CanvasEditor", () => {
 
         expect(refresh).not.toHaveBeenCalled();
         expect(excalidrawProps).toHaveBeenLastCalledWith(expect.objectContaining({ detectScroll: false }));
+    });
+
+    it("opens Trilium's list of libraries in place of libraries.excalidraw.com", async () => {
+        const updateLibrary = vi.fn(async () => []);
+        apiRef.current = { ...apiRef.current, updateLibrary } as unknown as ExcalidrawImperativeAPI;
+        const excalidraw = await mount({
+            children: (
+                <a className="library-menu-browse-button" href="https://libraries.excalidraw.com">
+                    <span>Browse</span>
+                </a>
+            )
+        });
+        const browser = () => libraryBrowserProps.mock.lastCall?.[0];
+        expect(browser()?.show).toBe(false);
+
+        // Other clicks in the drawing are Excalidraw's.
+        await act(async () => {
+            excalidraw?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        });
+        expect(browser()?.show).toBe(false);
+
+        const link = excalidraw?.querySelector(".library-menu-browse-button span");
+        expect(link).not.toBeNull();
+        const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+        await act(async () => {
+            link?.dispatchEvent(click);
+        });
+        expect(click.defaultPrevented).toBe(true);
+        expect(browser()?.show).toBe(true);
+
+        const library = new Blob([ "{}" ]);
+        await browser()?.addLibrary(library);
+        expect(updateLibrary).toHaveBeenCalledExactlyOnceWith({
+            libraryItems: library, merge: true, defaultStatus: "published", openLibraryMenu: true
+        });
+
+        await act(async () => browser()?.onHidden());
+        expect(browser()?.show).toBe(false);
     });
 
     it("renders its children inside Excalidraw", async () => {

@@ -1,0 +1,62 @@
+.modal.excalidraw-libraries-dialog {
+    .excalidraw-libraries-search {
+        max-width: 260px;
+    }
+
+    .excalidraw-libraries-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .excalidraw-library {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 8px;
+        border-radius: 8px;
+
+        &:hover {
+            background: var(--hover-item-background-color);
+        }
+    }
+
+    .excalidraw-library-preview {
+        flex: none;
+        width: 160px;
+        height: 90px;
+        object-fit: contain;
+        border-radius: 6px;
+        background: #fff;
+    }
+
+    .excalidraw-library-info {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+
+        p {
+            margin: 4px 0 0;
+        }
+    }
+
+    .excalidraw-library-authors {
+        color: var(--muted-text-color);
+        font-size: 0.9em;
+    }
+
+    .excalidraw-library-error {
+        color: var(--dropdown-item-icon-destructive-color, var(--bs-danger));
+        font-size: 0.9em;
+    }
+
+    .excalidraw-libraries-source {
+        color: var(--muted-text-color);
+        font-size: 0.9em;
+    }
+}
