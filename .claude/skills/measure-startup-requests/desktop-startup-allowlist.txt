@@ -396,11 +396,14 @@ ws://*/
 ? /api/branches/*/expanded/*
 ? /api/notes/*/blob
 ? /api/notes/download/*
+? /api/options
 ? /api/recent-notes
 ? /api/search-templates
 ? /api/tree/load
 ? /api/tree?subTreeNoteId=*
+? /packages/commons/src/lib/font_css.ts
 ? /packages/commons/src/lib/note_type_ids.ts
+? /packages/commons/src/lib/options_interface.ts
 ? /repos/TriliumNext/Trilium/releases/latest
 ? /src/fonts/JetBrainsMono/JetBrainsMono-VariableFont_wght.woff2
 ? /src/fonts/brand-icons.woff2

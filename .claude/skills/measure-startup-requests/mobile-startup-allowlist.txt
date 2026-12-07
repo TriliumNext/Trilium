@@ -410,10 +410,13 @@ ws://*/
 ? /api/attachments/*/image/*
 ? /api/branches/*/expanded/*
 ? /api/notes/download/*
+? /api/options
 ? /api/search?searchString=%23workspace%20%23!template
 ? /api/tree?subTreeNoteId=*
 ? /api/tree?subTreeNoteId=root
+? /packages/commons/src/lib/font_css.ts
 ? /packages/commons/src/lib/note_type_ids.ts
+? /packages/commons/src/lib/options_interface.ts
 ? /repos/TriliumNext/Trilium/releases/latest
 ? /src/fonts/JetBrainsMono/JetBrainsMono-VariableFont_wght.woff2
 ? /src/services/note_save.ts
