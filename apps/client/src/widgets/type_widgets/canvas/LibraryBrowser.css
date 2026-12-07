@@ -52,7 +52,7 @@
         color: var(--muted-text-color);
         font-size: 0.9em;
 
-        > * + *::before {
+        > span:not(:first-child)::before {
             content: "·";
             margin-inline-end: 8px;
         }
