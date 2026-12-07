@@ -5583,7 +5583,8 @@
       "tools": "Tools",
       "history": "Undo and redo",
       "all_shortcuts": "All of Excalidraw's shortcuts"
-    }
+    },
+    "insert": "Insert"
   },
   "youtube_video": {
     "title": "Insert media",

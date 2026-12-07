@@ -23,9 +23,9 @@ const {
 
 const MAIN_TOOL_IDS = [
     "hand", "selection", "rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text",
-    "image", "eraser"
+    "eraser", "laser"
 ];
-const EXTRA_TOOL_IDS = [ "frame", "embeddable", "laser" ];
+const INSERT_TOOL_IDS = [ "image", "frame", "embeddable" ];
 /** The keys that Excalidraw binds to the tools, which their buttons and menu entries show. */
 const KEYSTROKES: Record<string, string> = {
     lock: "Q", hand: "H", selection: "V", rectangle: "R", diamond: "D", ellipse: "O", arrow: "A",
@@ -122,13 +122,13 @@ describe("CanvasEmbedTools", () => {
         })));
         expect(tools.find((tool) => tool.id === "diamond")?.icon).toContain("rotate(45)");
         expect(tools[count + 2]).toEqual({
-            id: "moreTools",
-            label: "t:toolBar.extraTools",
+            id: "insert",
+            label: "canvas.insert",
             icon: ICON,
             isOn: false,
-            group: "moreTools",
+            group: "insert",
             children: [
-                ...EXTRA_TOOL_IDS.map((id) => ({
+                ...INSERT_TOOL_IDS.map((id) => ({
                     id,
                     label: `t:toolBar.${id}`,
                     icon: ICON,
@@ -140,7 +140,16 @@ describe("CanvasEmbedTools", () => {
                     label: "t:toolBar.mermaidToExcalidraw",
                     icon: ICON,
                     group: "generate"
-                },
+                }
+            ]
+        });
+        // The commands of Excalidraw's main menu, which a drawing in a text note does not have.
+        expect(tools[count + 3]).toEqual({
+            id: "moreActions",
+            label: "common.more_actions",
+            icon: ICON,
+            group: "moreActions",
+            children: [
                 {
                     id: "exportImage",
                     label: "t:buttons.exportImage",
@@ -152,7 +161,7 @@ describe("CanvasEmbedTools", () => {
                 { id: "help", label: "t:helpDialog.title", keystroke: "?", group: "canvas" }
             ]
         });
-        expect(tools.slice(count + 3)).toEqual([
+        expect(tools.slice(count + 4)).toEqual([
             {
                 id: "undo", label: "t:buttons.undo", icon: ICON, keystroke: "Ctrl+Z",
                 isEnabled: true, group: "history"
@@ -239,7 +248,7 @@ describe("CanvasEmbedTools", () => {
 
         api.change({ activeTool: { type: "frame", locked: true } });
         expect(listener).toHaveBeenCalledTimes(3);
-        expect(getOn()).toEqual([ "lock", "moreTools", "frame" ]);
+        expect(getOn()).toEqual([ "lock", "insert", "frame" ]);
 
         api.change({ activeTool: { type: "custom", customType: "none", locked: false } });
         expect(listener).toHaveBeenCalledTimes(4);
@@ -368,7 +377,8 @@ describe("CanvasEmbedTools", () => {
         expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "laser" });
 
         provider.execute("magicframe");
-        provider.execute("moreTools");
+        provider.execute("insert");
+        provider.execute("moreActions");
         provider.execute("zoomMenu");
         expect(api.setActiveTool).toHaveBeenCalledTimes(4);
         expect(api.updateScene).toHaveBeenCalledTimes(4);
@@ -477,8 +487,8 @@ describe("CanvasEmbedTools", () => {
         await mount(true);
         expect(listener).toHaveBeenCalledTimes(1);
         expect(getIds()).toEqual([
-            "lock", "noTool", ...MAIN_TOOL_IDS, "moreTools", "undo", "redo", "zoomOut", "zoomMenu",
-            "zoomIn"
+            "lock", "noTool", ...MAIN_TOOL_IDS, "insert", "moreActions", "undo", "redo", "zoomOut",
+            "zoomMenu", "zoomIn"
         ]);
     });
 });

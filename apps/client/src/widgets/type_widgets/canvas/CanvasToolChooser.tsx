@@ -20,13 +20,13 @@ import { useContextualShortcutHints } from "../../react/hooks/shortcuts";
 import { ShortcutHintOverlayButton } from "../../shortcut_hints/shortcut_hint_button";
 import type { ContentEmbedTool } from "../text/content_embed_tools";
 import {
-    CanvasTools, getToolIconClass, HELP_COMMAND, LIBRARY, MORE_TOOLS, useExcalidrawTranslation,
+    CanvasTools, getToolIconClass, HELP_COMMAND, INSERT, LIBRARY, useExcalidrawTranslation,
     ZOOM_TO_FIT
 } from "./CanvasEmbedTools";
 import { MAX_ZOOM, MIN_ZOOM } from "./drawing_view";
 
 /** The groups of `CanvasTools` in the bar over the top of the drawing. */
-const TOP_GROUPS = new Set([ "lock", "tools", MORE_TOOLS ]);
+const TOP_GROUPS = new Set([ "lock", "tools" ]);
 const HISTORY_GROUP = "history";
 /** The backgrounds that Excalidraw offers first (`DEFAULT_CANVAS_BACKGROUND_PICKS`). */
 const CANVAS_BACKGROUNDS = [ "#ffffff", "#f8f9fa", "#f5faff", "#fffce8", "#fdf8f6" ];
@@ -116,6 +116,7 @@ export default function CanvasToolChooser({
     const topTools = shownTools.filter(({ group }) => group && TOP_GROUPS.has(group));
     const historyTools = shownTools.filter(({ group }) => group === HISTORY_GROUP);
     const libraryTool = shownTools.find(({ id }) => id === LIBRARY);
+    const insertTool = shownTools.find(({ id }) => id === INSERT);
 
     return (
         <div ref={elementRef} className="canvas-tool-chooser">
@@ -123,13 +124,14 @@ export default function CanvasToolChooser({
                 <div className="canvas-tool-chooser-tools">
                     {groupTools(topTools).map((group) => (
                         <OverlayControlGroup key={group[0].id} titlePosition="bottom">
-                            {group.map((tool) => (tool.children
-                                ? <ToolMenu key={tool.id} tool={tool} tools={tools} />
-                                : <ToolButton key={tool.id} tool={tool} tools={tools} />
+                            {group.map((tool) => (
+                                <ToolButton key={tool.id} tool={tool} tools={tools} />
                             ))}
                         </OverlayControlGroup>
                     ))}
+                    {/* As the + and the menu of a handwriting note share a group. */}
                     <OverlayControlGroup titlePosition="bottom">
+                        {insertTool && <InsertMenu tool={insertTool} tools={tools} />}
                         <CanvasMenu
                             apiRef={apiRef}
                             background={background}
@@ -236,8 +238,8 @@ function ToolButton({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTool
     );
 }
 
-/** A tool with `children`, as a button that opens them as a menu, its groups apart. */
-function ToolMenu({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools }) {
+/** The "Insert" menu of `tool`, as the + of a handwriting note, with its groups apart. */
+function InsertMenu({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools }) {
     const children = tool.children ?? [];
     // As in Excalidraw, the button shows the icon of the tool of the menu that is active.
     const activeChild = children.find(({ isOn }) => isOn);
@@ -246,6 +248,7 @@ function ToolMenu({ tool, tools }: { tool: ContentEmbedTool, tools: CanvasTools 
         <OverlayControlDropdown
             title={tool.label}
             icon={getToolIconClass(activeChild?.id ?? tool.id) ?? ""}
+            menuIndicator
         >
             {children.map((child, index) => (
                 <Fragment key={child.id}>
@@ -301,7 +304,7 @@ export function getShortcutHints(tools: ContentEmbedTool[]): ShortcutHintDefinit
 const HINT_SECTIONS: Record<string, string> = {
     lock: "canvas.hints.tools",
     tools: "canvas.hints.tools",
-    [MORE_TOOLS]: "canvas.hints.tools",
+    [INSERT]: "canvas.hints.tools",
     [HISTORY_GROUP]: "canvas.hints.history",
     zoom: "zoom_controls.hints.zoom"
 };

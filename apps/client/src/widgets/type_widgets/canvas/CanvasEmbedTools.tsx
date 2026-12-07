@@ -5,9 +5,9 @@ import type {
     AppState, ExcalidrawImperativeAPI, NormalizedZoomValue, ToolType
 } from "@excalidraw/excalidraw/types";
 import noToolIcon from "boxicons/svg/regular/bx-block.svg?raw";
-import moreToolsIcon from "boxicons/svg/regular/bx-category.svg?raw";
 import ellipseIcon from "boxicons/svg/regular/bx-circle.svg?raw";
 import frameIcon from "boxicons/svg/regular/bx-crop.svg?raw";
+import moreActionsIcon from "boxicons/svg/regular/bx-dots-vertical-rounded.svg?raw";
 import eraserIcon from "boxicons/svg/regular/bx-eraser.svg?raw";
 import textIcon from "boxicons/svg/regular/bx-font.svg?raw";
 import fullscreenIcon from "boxicons/svg/regular/bx-fullscreen.svg?raw";
@@ -17,6 +17,7 @@ import libraryIcon from "boxicons/svg/regular/bx-library.svg?raw";
 import lockIcon from "boxicons/svg/regular/bx-lock-open-alt.svg?raw";
 import lineIcon from "boxicons/svg/regular/bx-minus.svg?raw";
 import drawIcon from "boxicons/svg/regular/bx-pencil.svg?raw";
+import insertIcon from "boxicons/svg/regular/bx-plus.svg?raw";
 import selectionIcon from "boxicons/svg/regular/bx-pointer.svg?raw";
 import laserIcon from "boxicons/svg/regular/bx-radio-circle-marked.svg?raw";
 import rectangleIcon from "boxicons/svg/regular/bx-rectangle.svg?raw";
@@ -47,13 +48,13 @@ import {
 /** The tools with a button of their own, in the order of their buttons. */
 export const MAIN_TOOLS = [
     "hand", "selection", "rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text",
-    "image", "eraser"
+    "eraser", "laser"
 ] as const satisfies readonly ToolType[];
-/** The tools in the "More tools" menu. */
-export const EXTRA_TOOLS = [
-    "frame", "embeddable", "laser"
+/** The tools in the "Insert" menu, which add something to the drawing rather than draw. */
+export const INSERT_TOOLS = [
+    "image", "frame", "embeddable"
 ] as const satisfies readonly ToolType[];
-const TOOLS = [ ...MAIN_TOOLS, ...EXTRA_TOOLS ];
+const TOOLS = [ ...MAIN_TOOLS, ...INSERT_TOOLS ];
 export const LOCK = "lock";
 /** The button of {@link NO_TOOL}. */
 export const NO_TOOL_ID = "noTool";
@@ -64,8 +65,10 @@ export const NO_TOOL_ID = "noTool";
 export const NO_TOOL = {
     type: "custom", customType: "none", locked: false, lastActiveTool: null
 } as const satisfies AppState["activeTool"];
-/** The button that opens the "More tools" menu, named by Excalidraw's `toolBar.extraTools`. */
-export const MORE_TOOLS = "moreTools";
+/** The button that opens the "Insert" menu, as the + of a handwriting note does. */
+export const INSERT = "insert";
+/** The button that opens the commands of Excalidraw's main menu, in a drawing without one. */
+export const MORE_ACTIONS = "moreActions";
 /** The name of Excalidraw's default sidebar, whose tabs are the library and the search. */
 export const DEFAULT_SIDEBAR = "default";
 export const SEARCH_TAB = "search";
@@ -74,7 +77,9 @@ const LIBRARY_TAB = "library";
 /** The library, a command of the main menu and a button of its own in a canvas note. */
 export const LIBRARY = "library";
 
-/** A command after the tools in the "More tools" menu. */
+/**
+ * A command of the "Insert" menu, or of the {@link MORE_ACTIONS} menu of a drawing in a text note.
+ */
 interface MenuCommand {
     id: string;
     /** The key of Excalidraw's translation of the label, such as `search.title`. */
@@ -85,7 +90,7 @@ interface MenuCommand {
     run(api: ExcalidrawImperativeAPI): void;
 }
 
-/** The command that converts a Mermaid diagram, after the tools in the "More tools" menu. */
+/** The command that converts a Mermaid diagram, after the tools in the "Insert" menu. */
 export const MERMAID_COMMAND: MenuCommand = {
     id: "mermaidToExcalidraw",
     label: "toolBar.mermaidToExcalidraw",
@@ -103,8 +108,8 @@ export const HELP_COMMAND: MenuCommand = {
 };
 
 /**
- * The commands of Excalidraw's main menu, after the tools in the "More tools" menu of a drawing in
- * a text note, which has no main menu.
+ * The commands of Excalidraw's main menu, in the {@link MORE_ACTIONS} menu of a drawing in a text
+ * note, which has no main menu.
  */
 export const MENU_COMMANDS: readonly MenuCommand[] = [
     {
@@ -167,7 +172,7 @@ interface ToolIcon {
     className: string;
 }
 
-/** The icons of the tools, for their buttons and their entries in the "More tools" menu. */
+/** The icons of the tools and commands, for their buttons and their entries in a menu. */
 const ICONS: Record<string, ToolIcon> = {
     [LOCK]: { svg: lockIcon, className: "bx-lock-open-alt" },
     [NO_TOOL_ID]: { svg: noToolIcon, className: "bx-block" },
@@ -186,7 +191,8 @@ const ICONS: Record<string, ToolIcon> = {
     frame: { svg: frameIcon, className: "bx-crop" },
     embeddable: { svg: embeddableIcon, className: "bx-globe" },
     laser: { svg: laserIcon, className: "bx-radio-circle-marked" },
-    [MORE_TOOLS]: { svg: moreToolsIcon, className: "bx-category" },
+    [INSERT]: { svg: insertIcon, className: "bx-plus" },
+    [MORE_ACTIONS]: { svg: moreActionsIcon, className: "bx-dots-vertical-rounded" },
     [LIBRARY]: { svg: libraryIcon, className: "bx-library" },
     undo: { svg: undoIcon, className: "bx-undo" },
     redo: { svg: redoIcon, className: "bx-redo" },
@@ -400,11 +406,10 @@ export class CanvasTools implements ContentEmbedToolProvider {
         return this.translate?.(key) ?? key;
     }
 
-    /** The lock, no tool, the drawing tools with the menu commands, undo and redo. */
+    /** The lock, no tool, the drawing tools, the "Insert" menu, the commands, undo and redo. */
     private getEditingTools(appState: AppState): ContentEmbedTool[] {
         const { activeTool } = appState;
         const { hasNoTool = true, hasMenuCommands = true, hasLibraryButton = false } = this.options;
-        const commands = [ MERMAID_COMMAND, ...(hasMenuCommands ? MENU_COMMANDS : []) ];
         return [
             {
                 id: LOCK,
@@ -423,18 +428,23 @@ export class CanvasTools implements ContentEmbedToolProvider {
             } ] : []),
             ...MAIN_TOOLS.map((type) => this.getTool(type, activeTool, "tools")),
             {
-                id: MORE_TOOLS,
-                label: this.t("toolBar.extraTools"),
-                icon: ICONS[MORE_TOOLS].svg,
-                isOn: EXTRA_TOOLS.some((type) => activeTool.type === type),
-                group: MORE_TOOLS,
+                id: INSERT,
+                label: t("canvas.insert"),
+                icon: ICONS[INSERT].svg,
+                isOn: INSERT_TOOLS.some((type) => activeTool.type === type),
+                group: INSERT,
                 children: [
-                    ...EXTRA_TOOLS.map((type) => this.getTool(type, activeTool)),
-                    ...commands.map(({ id, label, keystroke, group }) => ({
-                        id, label: this.t(label), icon: ICONS[id]?.svg, keystroke, group
-                    }))
+                    ...INSERT_TOOLS.map((type) => this.getTool(type, activeTool)),
+                    this.getCommand(MERMAID_COMMAND)
                 ]
             },
+            ...(hasMenuCommands ? [ {
+                id: MORE_ACTIONS,
+                label: t("common.more_actions"),
+                icon: ICONS[MORE_ACTIONS].svg,
+                group: MORE_ACTIONS,
+                children: MENU_COMMANDS.map((command) => this.getCommand(command))
+            } ] : []),
             this.getHistoryTool("undo"),
             this.getHistoryTool("redo"),
             ...(hasLibraryButton ? [ {
@@ -445,6 +455,11 @@ export class CanvasTools implements ContentEmbedToolProvider {
                 group: LIBRARY
             } ] : [])
         ];
+    }
+
+    /** The menu entry of `command`. */
+    private getCommand({ id, label, keystroke, group }: MenuCommand): ContentEmbedTool {
+        return { id, label: this.t(label), icon: ICONS[id]?.svg, keystroke, group };
     }
 
     /** The button or the menu entry of the tool `type`, which is on while it is the active tool. */

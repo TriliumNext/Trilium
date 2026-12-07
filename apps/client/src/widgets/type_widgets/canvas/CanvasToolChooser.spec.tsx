@@ -80,7 +80,10 @@ describe("CanvasToolChooser", () => {
         const found = [
             ...container.querySelectorAll<HTMLButtonElement>(".canvas-tool-chooser button")
         ]
-            .find((element) => element.classList.contains(icon));
+            // A button with a menu arrow wears its icon on a span inside.
+            .find((element) => (
+                element.classList.contains(icon) || element.querySelector(`.${icon}`)
+            ));
         if (!found) throw new Error(`Expected the button ${icon}.`);
         return found;
     };
@@ -88,17 +91,23 @@ describe("CanvasToolChooser", () => {
     it("shows the tools of the desktop layout in place of Excalidraw's toolbar", () => {
         const root = mount();
         expect(root?.hasAttribute("data-canvas-tools")).toBe(true);
-        // The lock, the tools without "no tool" of a drawing in a text note, "More tools" and the
-        // menu of the canvas.
+        // The lock, the tools without "no tool" of a drawing in a text note, "Insert" and the menu
+        // of the canvas.
         expect(buttons().map((element) => element.getAttribute("aria-label"))).toEqual([
             "t:toolBar.lock",
             ...[
                 "hand", "selection", "rectangle", "diamond", "ellipse", "arrow", "line",
-                "freedraw", "text", "image", "eraser"
+                "freedraw", "text", "eraser", "laser"
             ].map((type) => `t:toolBar.${type}`),
-            "t:toolBar.extraTools",
+            "canvas.insert",
             "common.more_actions"
         ]);
+        // As in a handwriting note, + opens a menu and shares a group with the menu of the canvas.
+        const insert = button("bx-plus");
+        expect(insert.querySelector(".tn-overlay-menu-arrow")).not.toBeNull();
+        expect(insert.closest(".tn-overlay-control-group")?.querySelector(
+            "button[aria-label=\"common.more_actions\"]"
+        )).not.toBeNull();
         expect(button("bx-pointer").classList.contains("active")).toBe(true);
         expect(button("canvas-tool-diamond").classList.contains("bx-square")).toBe(true);
 
@@ -240,9 +249,9 @@ describe("CanvasToolChooser", () => {
         expect(keys("canvas.hints.tools")?.slice(0, 3)).toEqual([
             [ "Q", "t:toolBar.lock" ], [ "H", "t:toolBar.hand" ], [ "V", "t:toolBar.selection" ]
         ]);
-        // The extra tools are listed, not the commands of the "More tools" menu.
-        expect(keys("canvas.hints.tools")?.slice(-2)).toEqual([
-            [ "F", "t:toolBar.frame" ], [ "K", "t:toolBar.laser" ]
+        // The tools of the "Insert" menu that have a key follow, not its Mermaid command.
+        expect(keys("canvas.hints.tools")?.slice(-3)).toEqual([
+            [ "K", "t:toolBar.laser" ], [ "9", "t:toolBar.image" ], [ "F", "t:toolBar.frame" ]
         ]);
         expect(keys("canvas.hints.history")).toEqual([
             [ "Ctrl+Z", "t:buttons.undo" ], [ "Ctrl+Shift+Z", "t:buttons.redo" ]
@@ -275,26 +284,25 @@ describe("CanvasToolChooser", () => {
         expect(onAlwaysLightChange).toHaveBeenCalledExactlyOnceWith(false);
     });
 
-    it("offers the extra tools and Mermaid in its menu, shown by the tool in use", async () => {
+    it("inserts an image, a frame, a web page or Mermaid, shown by the tool in use", async () => {
         mount();
-        act(() => button("bx-category").click());
+        act(() => button("bx-plus").click());
         await vi.waitFor(() => {
             expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy();
         });
         const items = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
         // The commands of Excalidraw's main menu stay in that menu.
         expect(items.map((item) => item.textContent?.trim())).toEqual([
+            expect.stringContaining("t:toolBar.image"),
             expect.stringContaining("t:toolBar.frame"),
-            expect.stringContaining("t:toolBar.embeddable"),
-            expect.stringContaining("t:toolBar.laser"),
+            "t:toolBar.embeddable",
             "t:toolBar.mermaidToExcalidraw"
         ]);
 
-        act(() => items[2].click());
-        expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "laser" });
-        act(() => api.change({ activeTool: { type: "laser", locked: false } }));
-        expect(button("bx-radio-circle-marked").getAttribute("aria-label"))
-            .toBe("t:toolBar.extraTools");
+        act(() => items[1].click());
+        expect(api.setActiveTool).toHaveBeenLastCalledWith({ type: "frame" });
+        act(() => api.change({ activeTool: { type: "frame", locked: false } }));
+        expect(button("bx-crop").getAttribute("aria-label")).toBe("canvas.insert");
     });
 });
 
