@@ -162,10 +162,7 @@ export function setNoteContentFromLlm(note: BNote, content: string) {
     }
 }
 
-/**
- * Snapshots the note before a tool overwrites it, unless the note has `#disableVersioning`, own or
- * inherited, as `saveRevisionIfNeeded()` does for the editor.
- */
+/** Save a revision unless the note has an owned or inherited #disableVersioning label. */
 export function saveLlmRevision(note: BNote) {
     if (note.isLabelTruthy("disableVersioning")) {
         return;
