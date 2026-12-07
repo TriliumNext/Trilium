@@ -33,11 +33,11 @@
     }
 
     /* Its cards start 8px below the tool bar. The panel is placed from inside the padding of
-       `.FixedSideContainer_side_top` (`--editor-container-padding`) and has a padding of its own. */
+       `.FixedSideContainer_side_top` (`--editor-container-padding`). Without a block padding, the
+       cards scroll up to the edge of the panel rather than into it. */
     .App-menu__left {
-        top: calc(
-            var(--canvas-tool-bar-bottom) + 8px - var(--editor-container-padding) - 0.75rem
-        );
+        top: calc(var(--canvas-tool-bar-bottom) + 8px - var(--editor-container-padding));
+        padding-block: 0;
     }
 }
 
