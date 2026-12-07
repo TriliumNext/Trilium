@@ -132,7 +132,6 @@
             white-space: nowrap;
         }
 
-        /* At this size on the text's baseline, the clock spans exactly the height of the capitals. */
         .notification-card-date .tn-icon {
             margin-inline-end: 0.25em;
             font-size: 0.875em;
