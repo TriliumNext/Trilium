@@ -4,6 +4,7 @@ import dashboards from "@triliumnext/core/src/assets/llm/skills/dashboards.md?ra
 import frontendScripting from "@triliumnext/core/src/assets/llm/skills/frontend_scripting.md?raw";
 import frontendScriptingApi from "@triliumnext/core/src/assets/llm/skills/frontend_scripting_api.md?raw";
 import presentations from "@triliumnext/core/src/assets/llm/skills/presentations.md?raw";
+import reminders from "@triliumnext/core/src/assets/llm/skills/reminders.md?raw";
 import searchSyntax from "@triliumnext/core/src/assets/llm/skills/search_syntax.md?raw";
 import spreadsheets from "@triliumnext/core/src/assets/llm/skills/spreadsheets.md?raw";
 import { registerSkillReader } from "@triliumnext/core/src/services/llm/skills.js";
@@ -27,6 +28,7 @@ const SKILL_SHEETS: Record<string, string> = {
     "frontend_scripting_api.md": frontendScriptingApi,
     "dashboards.md": dashboards,
     "presentations.md": presentations,
+    "reminders.md": reminders,
     "spreadsheets.md": spreadsheets
 };
 

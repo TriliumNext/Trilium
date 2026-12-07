@@ -61,8 +61,15 @@ export const SKILLS: SkillDefinition[] = [
         file: "presentations.md"
     },
     {
+        name: "reminders",
+        description: "Reminders: creating them at a date or for a calendar event, finding them by "
+            + "date, answering the pending ones, and how a reminder differs from moving an event.",
+        summary: "creating, finding and answering reminders",
+        file: "reminders.md"
+    },
+    {
         name: "spreadsheets",
-        description: "Spreadsheet notes — sheet discovery, A1 range reads and version-checked range writes.",
+        description: "Spreadsheet notes: sheet discovery, A1 range reads and version-checked range writes.",
         summary: "reading and editing spreadsheet notes",
         file: "spreadsheets.md"
     }
