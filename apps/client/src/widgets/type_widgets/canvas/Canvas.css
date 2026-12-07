@@ -74,3 +74,75 @@
     }
   }
 }
+
+/* The Next themes define the button group and command button colors; other themes keep
+   Excalidraw's own. */
+:root body .excalidraw .default-sidebar {
+  .sidebar-triggers {
+    gap: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--button-group-background-color, var(--default-bg-color));
+  }
+
+  .sidebar-triggers .sidebar-tab-trigger {
+    --button-bg: transparent;
+    --button-hover-bg: var(--hover-item-background-color);
+    --button-active-bg: var(--hover-item-background-color);
+    --button-border: transparent;
+    --button-hover-border: transparent;
+    --button-active-border: transparent;
+    --button-color: var(--cmd-button-text-color, var(--color-on-surface));
+    --button-hover-color: var(--main-text-color);
+
+    border-radius: 8px;
+
+    &[data-state=active] {
+      --button-bg: var(--button-group-active-button-background-color, var(--color-primary));
+      --button-hover-bg: var(--button-group-active-button-background-color, var(--color-primary));
+      --button-color: var(--button-group-active-button-color, var(--color-icon-white));
+      --button-hover-color: var(--button-group-active-button-color, var(--color-icon-white));
+
+      color: var(--button-group-active-button-color, var(--color-icon-white));
+      box-shadow: 1px 1px 1px var(--button-group-active-button-shadow-color, transparent);
+    }
+  }
+
+  .library-menu-browse-button {
+    border-radius: 6px;
+    background: var(--cmd-button-background-color, var(--color-primary));
+    color: var(--cmd-button-text-color, #fff);
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color, transparent);
+
+    &:hover {
+      background: var(--cmd-button-hover-background-color, var(--color-brand-hover));
+      color: var(--cmd-button-hover-text-color, #fff);
+    }
+  }
+
+  .library-menu-dropdown-container .dropdown-menu-button {
+    --background: var(--cmd-button-background-color, var(--island-bg-color));
+
+    border-color: transparent;
+    border-radius: 6px;
+    background: var(--background);
+    color: var(--cmd-button-text-color, var(--color-on-surface));
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color, transparent);
+
+    &:is(:hover, :active) {
+      --background: var(--cmd-button-hover-background-color, var(--island-bg-color));
+
+      border-color: transparent;
+      color: var(--cmd-button-hover-text-color, var(--color-on-surface));
+    }
+  }
+
+  :is(.library-menu-items__no-items__label, .library-menu-items-container__header) {
+    color: var(--main-text-color);
+  }
+
+  .library-menu-items__no-items {
+    color: var(--muted-text-color);
+  }
+}
