@@ -5,10 +5,11 @@ import { type ComponentChildren, createContext, type HTMLAttributes } from "prea
 import { useContext, useMemo, useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
-import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
+import { escapeHtml } from "../../services/utils";
 import type { ActionButtonProps } from "./ActionButton";
 import Dropdown, { DropdownPanel, type DropdownProps } from "./Dropdown";
 import { useStaticTooltip } from "./hooks/tooltip";
+import { renderShortcutKbdsHtml } from "./shortcut_kbd";
 
 /**
  * Where a group stands over what it is put on: which edge of it, and where along that edge. A group
@@ -130,15 +131,18 @@ export function OverlayControlButton(props: OverlayControlButtonProps) {
     const groupDirection = useContext(TooltipDirection);
     const placement = titlePosition ?? groupDirection;
     const hasText = "text" in props;
-    const tooltip = title && shortcut ? `${title} (${joinShortcut(formatShortcut(shortcut))})` : title;
+    // The keycaps of a shortcut are markup, which the tooltip shows unsanitized as it builds all of it.
+    const hasShortcut = !!title && !!shortcut;
+    const tooltip = hasShortcut ? `${escapeHtml(title)} ${renderShortcutKbdsHtml(shortcut)}` : title;
 
     // Memoized so the tooltip is only rebuilt when what it says (or where it opens) actually changes,
     // rather than on every render of the group.
     const tooltipConfig = useMemo(
         () => ({
-            title: tooltip, placement, fallbackPlacements: placement && [ placement ], animation: false
+            title: tooltip, placement, fallbackPlacements: placement && [ placement ], animation: false,
+            ...(hasShortcut && { html: true, sanitize: false })
         }),
-        [ tooltip, placement ]
+        [ tooltip, placement, hasShortcut ]
     );
     useStaticTooltip(buttonRef, tooltipConfig);
 

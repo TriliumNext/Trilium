@@ -194,8 +194,21 @@ describe("OverlayControlGroup", () => {
             </OverlayControlGroup>
         );
 
-        expect(tooltipFor("Overview")?.title).toBe("Overview (O)");
-        expect(tooltipFor("Next slide")?.title).toMatch(/^Next slide \(.+\)$/);
+        // As keycaps, which the tooltip shows as markup it builds itself.
+        expect(tooltipFor("Overview")).toMatchObject({
+            title: "Overview <kbd>O</kbd>", html: true, sanitize: false
+        });
+        expect(tooltipFor("Next slide")?.title).toMatch(/^Next slide <kbd>.+<\/kbd>$/);
+    });
+
+    it("escapes a title shown beside the keycaps of its shortcut", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlButton title="Insert <hr>" icon="bx-minus" shortcut="H" />
+            </OverlayControlGroup>
+        );
+
+        expect(tooltipFor("Insert <hr>")?.title).toBe("Insert &lt;hr&gt; <kbd>H</kbd>");
     });
 
     it("opens tooltips away from the bottom edge unless told otherwise", () => {
