@@ -11,6 +11,15 @@ const ENTITY_DELETE_SYNCED = "ENTITY_DELETE_SYNCED";
 const CHILD_NOTE_CREATED = "CHILD_NOTE_CREATED";
 const NOTE_CONTENT_CHANGE = "NOTE_CONTENT_CHANGED";
 const DB_INITIALIZED = "DB_INITIALIZED";
+/** The keyring started another installation while the database stayed open, as a reset does. */
+const KEYRING_INSTALLATION_CHANGED = "KEYRING_INSTALLATION_CHANGED";
+/** A sync run converged: everything pushed, everything pulled and the content hashes checked. */
+const SYNC_CONVERGED = "SYNC_CONVERGED";
+/**
+ * The writes of a call rolled back, and Becca and the entity changes of the context must be mended
+ * at once. `becca_loader.ts` subscribes to it, so that a writer does not import the loader.
+ */
+const WRITE_ROLLED_BACK = "WRITE_ROLLED_BACK";
 
 type EventType = string | string[];
 type EventListener = (data: any) => void;
@@ -74,5 +83,8 @@ export default {
     ENTITY_DELETE_SYNCED,
     CHILD_NOTE_CREATED,
     NOTE_CONTENT_CHANGE,
-    DB_INITIALIZED
+    DB_INITIALIZED,
+    KEYRING_INSTALLATION_CHANGED,
+    SYNC_CONVERGED,
+    WRITE_ROLLED_BACK
 };

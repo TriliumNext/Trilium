@@ -327,7 +327,10 @@ function InAppHelpButton({ note, ntxId }: NoteActionsCustomInnerProps) {
 //#endregion
 
 /** A toolbar action: a button on desktop and a menu row on mobile, where the toolbar is a menu. */
-export function NoteAction({ text, active, ...props }: Pick<ActionButtonProps, "text" | "icon" | "disabled" | "triggerCommand" | "active"> & {
+export function NoteAction({ text, active, ...props }: Pick<
+    ActionButtonProps, "text" | "disabled" | "triggerCommand" | "active"
+> & {
+    icon: string;
     onClick?: ((e: MouseEvent) => void) | undefined;
 }) {
     return (cachedIsMobile
@@ -336,7 +339,9 @@ export function NoteAction({ text, active, ...props }: Pick<ActionButtonProps, "
     );
 }
 
-function NoteActionWithFileUpload({ text, ...props }: Pick<ActionButtonProps, "text" | "icon" | "disabled" | "triggerCommand"> & Pick<FormFileUploadProps, "onChange">) {
+function NoteActionWithFileUpload({ text, ...props }: Pick<
+    ActionButtonProps, "text" | "disabled" | "triggerCommand"
+> & Pick<FormFileUploadProps, "onChange"> & { icon: string }) {
     return (cachedIsMobile
         ? <FormFileUploadFormListItem {...props}>{text}</FormFileUploadFormListItem>
         : <FormFileUploadActionButton text={text} {...props} />

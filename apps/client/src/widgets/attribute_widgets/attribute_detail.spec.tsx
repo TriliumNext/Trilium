@@ -214,6 +214,10 @@ describe("attribute detail popup naming", () => {
         const { lookupAttributeHelp } = await import("./attribute_detail");
 
         expect(lookupAttributeHelp("label", "customRequestHandler")).toMatchObject({ helpPage: "J5Ex1ZrMbyJ6" });
+        for (const name of [ "reminder", "reminder:snooze", "notificationGroup" ]) {
+            expect(lookupAttributeHelp("label", name), name)
+                .toMatchObject({ helpPage: "xhLVfLVOrFRw" });
+        }
         expect(lookupAttributeHelp("label", "somethingInvented")).toBeUndefined();
         expect(lookupAttributeHelp(undefined, "customRequestHandler")).toBeUndefined();
     });

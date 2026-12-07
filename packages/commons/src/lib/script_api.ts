@@ -1014,6 +1014,356 @@ export interface ScriptLinkOptions {
     titleSuffix?: string;
 }
 
+/** A button of a notification. Pressing it runs the notification's handler. */
+export interface ScriptNotificationAction {
+    /** Tells the handler which button was pressed. */
+    id: string;
+    /** The text of the button. */
+    caption: string;
+    /** An icon class, `bx` prefix included. */
+    icon?: string;
+}
+
+/**
+ * What a script passes to `api.notifications.create()`.
+ *
+ * Every text is plain text: no HTML is rendered from it. `id` and `tag` are stored in plain text
+ * on every device, also for a notification about a protected note, so build them from note IDs and
+ * times, never from what a note says. IDs, tags and handlers that start with `trilium:` belong to
+ * built-in features, and a script's are refused.
+ */
+export interface ScriptNotificationInput {
+    /**
+     * Identifies the notification: ASCII letters, digits and `_ . : -`, at most 100 characters.
+     * Devices that raise the same event pass the same `id` and `raisedAt`, and show one
+     * notification. Raising an `id` again with a later time replaces the earlier one. Without an
+     * `id`, every call adds a notification.
+     */
+    id?: string;
+    /**
+     * The public text. `title` is required unless `noteId`, `link` or a private text is given; the
+     * note's own title is shown then.
+     */
+    title?: string;
+    description?: string;
+    /**
+     * The private text of a sensitive notification. It is stored encrypted where a protected
+     * session is open, and shown only while one is. A `title` and a `description` passed beside it
+     * stay public as written, so they must not repeat it; passed alone for a sensitive
+     * notification, they become the private text.
+     */
+    protectedTitle?: string;
+    protectedDescription?: string;
+    /** An icon class, `bx` prefix included. Without one, the icon of the category shows. */
+    icon?: string;
+    /**
+     * The note that the notification is about. A notification about a protected note is
+     * sensitive, and the notification is erased when its note is deleted.
+     */
+    noteId?: string;
+    /**
+     * Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is
+     * `#`, a note path and the parameters of an internal link. Anything else is refused.
+     */
+    link?: string;
+    /** Groups notifications for `getByTag()`. Several notifications can share a tag. */
+    tag?: string;
+    /** `general` by default. The user can turn a category off, and then nothing is stored. */
+    category?: "general" | "reminder" | "security" | "softwareUpdate";
+    /**
+     * `standard` by default. A `persistent` notification leaves only when its handler dismisses it,
+     * or when the user confirms "Dismiss anyway".
+     */
+    type?: "standard" | "persistent";
+    /**
+     * `medium` by default. A fresh `medium` or `high` notification shows a toast and plays a sound;
+     * the toast of a `high` one stays until it is closed. A `low` one only counts in the bell.
+     */
+    attentionLevel?: "low" | "medium" | "high";
+    /**
+     * From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to
+     * transient notifications: each change of a stored notification syncs to every device.
+     */
+    progress?: number;
+    progressLabel?: string;
+    /**
+     * At most five buttons. They show only where the frontend has registered the `handler`, and
+     * nowhere without one.
+     */
+    actions?: ScriptNotificationAction[];
+    /**
+     * The name under which a frontend script registers the handler of the actions, with
+     * `api.notifications.registerActionHandler()`.
+     */
+    handler?: string;
+    /**
+     * When the event happened, in UTC, as `YYYY-MM-DD HH:mm:ss.SSSZ`, at most an hour ahead.
+     * Without it, the current time.
+     */
+    raisedAt?: string;
+    /** `true` makes the notification sensitive. Nothing makes a sensitive one plain again. */
+    sensitive?: boolean;
+}
+
+/** A stored notification, as `api.notifications` gives it. */
+export interface ScriptNotification extends ScriptNotificationInput {
+    /** The key of this generation of the `id`, which a raise again with a later time replaces. */
+    notificationId: string;
+    id: string;
+    raisedAt: string;
+    updatedAt: string;
+    /** Changes whenever the stored text changes. `update()` with a notification compares it. */
+    revision: string;
+    category: "general" | "reminder" | "security" | "softwareUpdate";
+    type: "standard" | "persistent";
+    attentionLevel: "low" | "medium" | "high";
+    state: "pending" | "seen" | "read";
+    /**
+     * What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI
+     * token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token.
+     */
+    producer: string;
+    /** The current name of the ETAPI token that raised the notification, if known. */
+    etapiTokenName?: string;
+}
+
+/** One generation of a notification: what a handler was given. */
+export interface ScriptNotificationRef {
+    id: string;
+    raisedAt: string;
+}
+
+/**
+ * What `api.notifications.update()` changes. An empty text clears its field, and `sensitive: true`
+ * or a private text makes the notification sensitive.
+ */
+export type ScriptNotificationPatch = Partial<Pick<ScriptNotificationInput,
+    "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "progress"
+    | "progressLabel" | "actions" | "sensitive">>;
+
+/**
+ * A notification of an ongoing operation, which is never stored or synced. It shows pinned at the
+ * top of the panel, without a toast, in the windows of one server or desktop app. At most 2 KiB.
+ */
+export type ScriptTransientNotificationInput = Pick<ScriptNotificationInput,
+    "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId"
+    | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
+
+/** Where a transient notification of a frontend script shows. */
+export interface ScriptTransientNotificationOptions {
+    /**
+     * `shared` by default: every window connected to the same server or desktop app shows the
+     * notification. `window`: only the window that runs the script shows it, and it ends with
+     * `dismiss()` or when that window reloads or closes.
+     */
+    scope?: "shared" | "window";
+}
+
+/** A transient notification, as an action handler gets it. */
+export interface ScriptTransientNotification extends ScriptTransientNotificationInput {
+    id: string;
+    /** Tells a transient notification apart from a stored one. */
+    type: "transient";
+    /**
+     * What created the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI
+     * token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token.
+     */
+    producer: string;
+    /** The current name of the ETAPI token that created the notification, if known. */
+    etapiTokenName?: string;
+    createdAt: string;
+}
+
+/** Changes a transient notification. Each setter replaces its field; an empty text clears it. */
+export interface ScriptTransientNotificationHandle {
+    readonly id: string;
+    setTitle(title: string): void;
+    setDescription(description: string): void;
+    setProtectedTitle(title: string): void;
+    setProtectedDescription(description: string): void;
+    setIcon(icon: string): void;
+    setProgress(progress: number): void;
+    setProgressLabel(label: string): void;
+    setActions(actions: ScriptNotificationAction[]): void;
+    /** Ends the notification. */
+    dismiss(): void;
+}
+
+/**
+ * What an action handler asks for: nothing, which marks a standard notification read; the
+ * dismissal of the notification that it was given; or an update of it. An update is dropped when
+ * the notification changed while the handler ran, and a dismissal when it was raised again.
+ */
+export type ScriptNotificationActionResult =
+    | void
+    | { dismiss: true }
+    | { update: ScriptNotificationPatch };
+
+/** What an action handler is called with. */
+export interface ScriptNotificationActionContext {
+    /** The pressed action, or `null` for a click on the notification itself. */
+    action: ScriptNotificationAction | null;
+    notification: ScriptNotification | ScriptTransientNotification;
+}
+
+export type ScriptNotificationActionHandler = (
+    context: ScriptNotificationActionContext
+) => ScriptNotificationActionResult | Promise<ScriptNotificationActionResult>;
+
+/**
+ * What a notification channel script receives as `api.notification`. A sensitive notification
+ * comes with its public text and without `noteId`.
+ */
+export interface ScriptChannelPayload {
+    /** The delivery key, the same for every attempt of a delivery: a receiver drops a repeat. */
+    key: string;
+    title: string;
+    description?: string;
+    category: "general" | "reminder" | "security" | "softwareUpdate";
+    attentionLevel: "low" | "medium" | "high";
+    raisedAt: string;
+    noteId?: string;
+}
+
+/** `api.delivery` of a notification channel script: one attempt. */
+export interface ScriptChannelDelivery {
+    key: string;
+    /** 1 for the first attempt. */
+    attempt: number;
+    /**
+     * Aborts when the attempt times out, after 30 seconds. Pass it to what the script waits for,
+     * such as `fetch(url, { signal })`: the channel takes no other attempt until the script's
+     * promise settles.
+     */
+    signal: AbortSignal;
+}
+
+/** `api.notifications`: raises and changes the notifications that the bell shows. */
+export interface ScriptNotificationApi {
+    /**
+     * Raises a notification. Resolves to `null` when none is stored: its category is turned off,
+     * it was dismissed, or a later one of its `id` exists. Rejects with an error whose message is
+     * a code, such as `invalid-input`, `reserved-name`, `budget` or `full`.
+     */
+    create(input: ScriptNotificationInput): Promise<ScriptNotification | null>;
+    /**
+     * With an ID, changes the current notification of that ID. With a notification, changes it
+     * only while its `revision` is still the stored one, and resolves to `null` otherwise.
+     */
+    update(
+        target: string | ScriptNotification, patch: ScriptNotificationPatch
+    ): Promise<ScriptNotification | null>;
+    /**
+     * With an ID, dismisses the current notification of that ID, persistent ones included. With a
+     * ref, dismisses that generation only: one raised again in the meantime stays.
+     */
+    dismiss(target: string | ScriptNotificationRef): Promise<void>;
+    getById(id: string): Promise<ScriptNotification | null>;
+    /** Every notification with the tag, newest first. */
+    getByTag(tag: string): Promise<ScriptNotification[]>;
+    /** Shows a transient notification, and returns its handle at once. */
+    createTransientNotification(
+        input: ScriptTransientNotificationInput
+    ): ScriptTransientNotificationHandle;
+}
+
+/**
+ * Where `api.secrets.fetch()` sends a secret, fixed when the secret is set: a new destination needs
+ * the secret to be set again.
+ */
+export interface ScriptSecretBinding {
+    /** The origin that the secret goes to, such as `https://api.example.com`. */
+    origin: string;
+    /**
+     * Where the credential goes: a header, with a `prefix` such as `Bearer `, or a query
+     * parameter.
+     */
+    placement: { header: string; prefix?: string } | { query: string };
+    /** The path that every request stays under, `/` when absent. */
+    pathPrefix?: string;
+    /**
+     * The methods that a request can use: `GET`, `HEAD`, `POST`, `PUT`, `PATCH` and `DELETE`
+     * when absent.
+     */
+    methods?: string[];
+    /**
+     * Whether the destination can be a private or a loopback address, where the server allows
+     * the local network.
+     */
+    network?: { allowPrivate: boolean; allowLoopback: boolean };
+}
+
+/** A request of `api.secrets.fetch()`, sent to the origin of the secret's binding. */
+export interface ScriptSecretRequest {
+    /** The path below the binding's prefix, with a query of its own if needed. */
+    path: string;
+    /** `GET` when absent. */
+    method?: string;
+    /**
+     * Headers other than the one of the credential, `Authorization`, `Cookie` and transport
+     * headers.
+     */
+    headers?: Record<string, string>;
+    body?: string;
+    /** `text` when absent; `base64` for a binary answer. */
+    responseType?: "text" | "base64";
+}
+
+/** The answer of `api.secrets.fetch()`. A redirect is not followed and has no body. */
+export interface ScriptSecretResponse {
+    status: number;
+    /** Without `Location` and `Set-Cookie`. */
+    headers: Record<string, string>;
+    body: string;
+}
+
+/**
+ * `api.secrets` of a backend script: secrets that only this device's keyring holds, owned by the
+ * script's note. A call works only for code that the user approved on this device, in the
+ * _Secrets of scripts_ options; one of changed code rejects with `not-approved`. Code that a
+ * frontend script sends with `api.runOnBackend()` gets `not-allowed`. Every refusal rejects with
+ * an error whose message is its code.
+ *
+ * Approved code is trusted with each value it reads: what it returns, logs or stores is its own
+ * doing. A value typed into a page served over plain HTTP crosses the network in clear text.
+ */
+export interface ScriptSecretsApi {
+    /** The value, or `null` for a secret that is not set. */
+    get(name: string): Promise<string | null>;
+    /**
+     * Sets or replaces a secret. With a binding, `fetch()` can send it to that destination
+     * alone.
+     */
+    set(name: string, value: string, binding?: ScriptSecretBinding): Promise<void>;
+    has(name: string): Promise<boolean>;
+    /** Removes a secret. Resolves to whether one was set. */
+    delete(name: string): Promise<boolean>;
+    getNames(): Promise<string[]>;
+    /**
+     * Sends a request to the destination of a secret with a binding, with the credential in the
+     * place that the binding names. At most 60 calls a minute, 30 seconds each.
+     */
+    fetch(name: string, request: ScriptSecretRequest): Promise<ScriptSecretResponse>;
+}
+
+/** `api.notifications` of frontend scripts, with the handlers of actions. */
+export interface ScriptFrontendNotificationApi extends ScriptNotificationApi {
+    /**
+     * Shows a transient notification, and returns its handle at once. With `{ scope: "window" }`,
+     * only the window that runs the script shows it. Throws `invalid-input` for another scope.
+     */
+    createTransientNotification(
+        input: ScriptTransientNotificationInput, options?: ScriptTransientNotificationOptions
+    ): ScriptTransientNotificationHandle;
+    /**
+     * Registers the handler of the notifications whose `handler` is `name`, such as
+     * `myscript:reminder`. The cards of the panel show their buttons as soon as it is registered.
+     * A name that starts with `trilium:` is refused.
+     */
+    registerActionHandler(name: string, handler: ScriptNotificationActionHandler): void;
+    getActionHandler(name: string): ScriptNotificationActionHandler | undefined;
+}
+
 /**
  * The `api` global available inside **frontend** script notes
  * (`application/javascript;env=frontend`).
@@ -1147,6 +1497,46 @@ export interface FrontendApi {
      */
     searchForNote(searchString: string): Promise<ScriptFNote | null>;
     /**
+     * Gives a note a reminder, as a `#reminder` label, and returns it once the change has reached
+     * this window. A reminder with the same date, time, repetition and advance notice replaces the
+     * one that the note has.
+     *
+     * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
+     *     `note-not-found`, `note-archived`, or `shared-labels` for a note whose labels another
+     *     note takes through a `template` or `inherit` relation.
+     */
+    createReminder(noteId: string, reminder: ScriptReminderInput): Promise<ScriptReminder>;
+    /**
+     * Returns the reminders that have a date in a range, each with the occurrence that was found:
+     * the earliest one, which can be still going on. For a later start, use `params.startsAfter`.
+     *
+     * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
+     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search. `TODAY` and
+     *     `NOW` follow the clock of the server.
+     * @throws Error `invalid-range` for a range that cannot be read.
+     */
+    searchForReminders(
+        range: string, params?: ScriptReminderSearchParams
+    ): Promise<ScriptReminder[]>;
+    /**
+     * Returns the reminders of a note, or an empty array if it has none. Of two labels with the
+     * same date, time, repetition and advance notice, only the first gives a reminder.
+     */
+    getReminders(noteId: string): Promise<ScriptReminder[]>;
+    /**
+     * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
+     * or by its definition, and resolves once the change has reached this window. The reminder of
+     * a calendar entry is removed without changing the dates of the entry; an entry that takes its
+     * reminder from its calendar gets `#reminder=off`. A removal can bring another label of the
+     * note into effect, so to clear a note, read its reminders again after each removal.
+     *
+     * @returns whether a reminder was removed.
+     * @throws Error `shared-labels` where the removal changes a label that another note takes,
+     *     through a `template` or `inherit` relation or as a child, and `calendar-labels` where a
+     *     `#calendar:` label reads a date of the entry from such a label.
+     */
+    removeReminder(target: ScriptReminder | string): Promise<boolean>;
+    /**
      * Returns note by given noteId. If note is missing from the cache, it's loaded.
      */
     getNote(noteId: string): Promise<ScriptFNote | null>;
@@ -1174,6 +1564,43 @@ export interface FrontendApi {
      * @returns the created note and its branch, resolved from the frontend cache
      */
     createNote(parentNotePath: string, opts?: ScriptCreateNoteOpts): Promise<{ note: ScriptFNote | null; branch: ScriptFBranch | undefined }>;
+    /**
+     * Sets the value of the first label of that name that the note owns, or adds a label that is
+     * not inheritable when the note owns none. Works on the frontend, without backend scripting,
+     * and resolves once the frontend cache holds the change.
+     *
+     * @param noteId the note to change
+     * @param name the name of the label, without `#`
+     * @param value the value; an empty string when omitted
+     */
+    setLabel(noteId: string, name: string, value?: string): Promise<void>;
+    /**
+     * Removes the labels of that name that the note owns. Inherited labels stay. Works like
+     * `setLabel()`.
+     *
+     * @param noteId the note to change
+     * @param name the name of the label, without `#`
+     * @param value the value to match; when omitted, labels of any value are removed
+     */
+    removeLabel(noteId: string, name: string, value?: string): Promise<void>;
+    /**
+     * Sets the target of the first relation of that name that the note owns, or adds a relation
+     * that is not inheritable when the note owns none. Works like `setLabel()`.
+     *
+     * @param noteId the note to change
+     * @param name the name of the relation, without `~`
+     * @param targetNoteId the ID of the note that the relation points to
+     */
+    setRelation(noteId: string, name: string, targetNoteId: string): Promise<void>;
+    /**
+     * Removes the relations of that name that the note owns. Inherited relations stay. Works like
+     * `setLabel()`.
+     *
+     * @param noteId the note to change
+     * @param name the name of the relation, without `~`
+     * @param targetNoteId the target to match; when omitted, relations to any note are removed
+     */
+    removeRelation(noteId: string, name: string, targetNoteId?: string): Promise<void>;
     /**
      * Instance name identifies particular Trilium instance. It can be useful for scripts
      * if some action needs to happen on only one specific instance.
@@ -1447,6 +1874,27 @@ export interface FrontendApi {
 
     /** The Preact API surface (components, hooks) for render scripts. */
     preact: ScriptPreact;
+
+    /**
+     * Notifications: raise, change and dismiss them, show transient notifications of an
+     * operation, and register the handlers of their actions. A notification raised here
+     * stores what it says on every device that syncs.
+     */
+    notifications: ScriptFrontendNotificationApi;
+
+    /**
+     * In a notification channel script, the notification that the attempt forwards. Absent in
+     * other scripts.
+     */
+    notification?: ScriptChannelPayload;
+    /** In a notification channel script, the attempt. Absent in other scripts. */
+    delivery?: ScriptChannelDelivery;
+    /**
+     * In a notification channel script, the owned labels of the channel note as its enabling
+     * reviewed them. Read a destination from here: `getLabelValue()` also answers with inherited
+     * labels, which no review covers.
+     */
+    channelSettings?: Record<string, string>;
 }
 
 /** A branch (note→parent placement) as seen by backend scripts (subset of `BBranch`). */
@@ -1673,6 +2121,125 @@ export interface ScriptSearchParams {
      * `done`, and `#stat` matches attributes whose name starts with `stat`. Defaults to `false`.
      */
     fuzzyAttributeSearch?: boolean;
+}
+
+/** The fields of a reminder, as `api.createReminder()` takes them. */
+export interface ScriptReminderInput {
+    /** The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. */
+    startDate: string;
+    /**
+     * The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the
+     * _All-day reminders_ setting.
+     */
+    startTime?: string;
+    /** The last day of the event, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /**
+     * The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the
+     * start, or on the next day when it comes before `startTime`.
+     */
+    endTime?: string;
+    /**
+     * The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The
+     * `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the
+     * calendar can write.
+     */
+    recurrence?: string;
+    /**
+     * The text of the notification. It is stored in a label, which is not encrypted, also on a
+     * protected note.
+     */
+    description?: string;
+    /**
+     * How many minutes before the start the notification comes. Each 1,440 minutes count as one
+     * calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366
+     * days.
+     */
+    notifyInAdvanceMinutes?: number;
+    /**
+     * How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button
+     * suggests the _Default snooze_ setting.
+     */
+    snoozeMinutes?: number;
+    /** Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. */
+    askForReschedule?: boolean;
+    /**
+     * Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later
+     * version of Trilium uses it.
+     */
+    trackOngoingProgress?: boolean;
+}
+
+/** What `api.searchForReminders()` found of a reminder. */
+export interface ScriptReminderOccurrence {
+    /**
+     * The start date of the occurrence, as `YYYY-MM-DD`. A year outside 0000 to 9999 has a sign
+     * and six digits, such as `+010000-01-01`.
+     */
+    date: string;
+    /** The start time of the occurrence, as `HH:mm`. Absent for a reminder without a time. */
+    time?: string;
+    /**
+     * The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed
+     * year as `date` has it.
+     */
+    notifyDate: string;
+    /** The time at which the notification is calculated to come, as `HH:mm`. */
+    notifyTime: string;
+    /**
+     * Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier
+     * one, or it comes before a snoozed one.
+     */
+    isDismissed: boolean;
+}
+
+/**
+ * A reminder of a note. A field that the reminder does not set is absent, and `endDate` and
+ * `endTime` are present only where the label writes them.
+ */
+export interface ScriptReminder extends ScriptReminderInput {
+    /** The ID of the note that reminds. */
+    noteId: string;
+    /**
+     * The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar
+     * entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value.
+     * `api.removeReminder()` takes it. It changes when the label changes, so do not store it.
+     */
+    definition: string;
+    /** The occurrence that `api.searchForReminders()` found. Absent in every other result. */
+    occurrence?: ScriptReminderOccurrence;
+}
+
+/** Options of `api.searchForReminders()`. */
+export interface ScriptReminderSearchParams {
+    /** Whether to return dismissed occurrences. Defaults to `false`. */
+    includeDismissed?: boolean;
+    /**
+     * Whether to also find a reminder at the time at which its notification comes, which is
+     * earlier than its date for a reminder with `notifyInAdvanceMinutes`. Defaults to `false`.
+     */
+    includeAdvanceNotification?: boolean;
+    /** The ID of a note to search under. */
+    ancestorNoteId?: string;
+    /** How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. */
+    ancestorDepth?: string;
+    /** Whether to search the whole tree while a note is hoisted. Defaults to `true`. */
+    ignoreHoistedNote?: boolean;
+    /**
+     * A property of the note to order by, such as `title` or `dateCreated`. Without it, the
+     * results are ordered by the date and time of their occurrence.
+     */
+    orderBy?: string;
+    /** `asc` or `desc`. Defaults to `asc`. */
+    orderDirection?: string;
+    /** The largest number of reminders to return. */
+    limit?: number | null;
+    /**
+     * Only an occurrence that starts after this time counts, such as `NOW` for the next start of
+     * each reminder. It takes a date, a time or a relative date as the range does, and a date
+     * counts until its end.
+     */
+    startsAfter?: string;
 }
 
 /** Information about the running Trilium, as `api.getAppInfo()` returns it. */
@@ -2881,6 +3448,45 @@ export interface BackendApi {
      */
     searchForNote(query: string, searchParams?: ScriptSearchParams): ScriptBNote | null;
     /**
+     * Gives a note a reminder, as a `#reminder` label, and returns it. A reminder with the same
+     * date, time, repetition and advance notice replaces the one that the note has.
+     *
+     * A custom request handler that creates reminders lets whoever can reach its URL put
+     * notifications on every device.
+     *
+     * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
+     *     `note-not-found`, `note-archived`, or `shared-labels` for a note whose labels another
+     *     note takes through a `template` or `inherit` relation.
+     */
+    createReminder(noteId: string, reminder: ScriptReminderInput): ScriptReminder;
+    /**
+     * Returns the reminders that have a date in a range, each with the occurrence that was found:
+     * the earliest one, which can be still going on. For a later start, use `params.startsAfter`.
+     *
+     * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
+     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search.
+     * @throws Error `invalid-range` for a range that cannot be read.
+     */
+    searchForReminders(range: string, params?: ScriptReminderSearchParams): ScriptReminder[];
+    /**
+     * Returns the reminders of a note, or an empty array if it has none. Of two labels with the
+     * same date, time, repetition and advance notice, only the first gives a reminder.
+     */
+    getReminders(noteId: string): ScriptReminder[];
+    /**
+     * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
+     * or by its definition. The reminder of a calendar entry is removed without changing the dates
+     * of the entry; an entry that takes its reminder from its calendar gets `#reminder=off`.
+     * A removal can bring another label of the note into effect, so to clear a note, read its
+     * reminders again after each removal.
+     *
+     * @returns whether a reminder was removed.
+     * @throws Error `shared-labels` where the removal changes a label that another note takes,
+     *     through a `template` or `inherit` relation or as a child, and `calendar-labels` where a
+     *     `#calendar:` label reads a date of the entry from such a label.
+     */
+    removeReminder(target: ScriptReminder | string): boolean;
+    /**
      * Retrieves notes with given label name & value
      *
      * @param name - attribute name
@@ -3119,4 +3725,36 @@ export interface BackendApi {
      * @returns the note and the branch of the newly created note.
      */
     duplicateSubtree(origNoteId: string, newParentNoteId: string): ScriptNoteAndBranch;
+
+    /**
+     * Notifications: raise, change and dismiss them, and show transient notifications of an
+     * operation, with the script's note as their source. Each call works at
+     * once, inside the script's transaction. A script raises at most 30 notifications a minute and
+     * 500 a day, updates included. The handlers of actions run in the frontend only.
+     *
+     * A custom request handler that raises notifications lets whoever can reach its URL put text
+     * into the bell and into the channels that forward notifications.
+     */
+    notifications: ScriptNotificationApi;
+
+    /**
+     * The secrets of the script's note in this device's keyring, for code that the user approved
+     * on this device. Name the secrets that the script uses with owned `#secret` labels, so that
+     * the options show a field for each.
+     */
+    secrets: ScriptSecretsApi;
+
+    /**
+     * In a notification channel script, the notification that the attempt forwards. Absent in
+     * other scripts.
+     */
+    notification?: ScriptChannelPayload;
+    /** In a notification channel script, the attempt. Absent in other scripts. */
+    delivery?: ScriptChannelDelivery;
+    /**
+     * In a notification channel script, the owned labels of the channel note as its enabling
+     * reviewed them. Read a destination from here: `getLabelValue()` also answers with inherited
+     * labels, which no review covers.
+     */
+    channelSettings?: Record<string, string>;
 }

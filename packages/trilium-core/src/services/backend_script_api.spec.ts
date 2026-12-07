@@ -11,6 +11,7 @@ import config from "./config.js";
 import { getContext } from "./context.js";
 import zipExportService from "./export/zip.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
+import { getNotificationService } from "./notifications/index.js";
 import sql_init from "./sql_init.js";
 import treeService from "./tree.js";
 import ws from "./ws.js";
@@ -138,6 +139,32 @@ describe("BackendScriptApi against the database", () => {
         expect(api.getAppInfo()).toBe(appInfo);
     });
 
+    it("creates, finds, lists and removes reminders, refusing with the code as the message", () => {
+        const api = makeApi();
+        const { note } = getContext().init(() =>
+            api.createTextNote("root", "Reminder methods", "<p>x</p>"));
+        try {
+            const created = getContext().init(() => api.createReminder(note.noteId,
+                { startDate: "2027-03-16", startTime: "14:30", description: "Dentist" }));
+            expect(created).toMatchObject({ noteId: note.noteId,
+                definition: `reminder:${note.noteId}@2027-03-16 14:30 | Dentist` });
+            expect(api.getReminders(note.noteId)).toEqual([ created ]);
+            expect(api.searchForReminders("2027-03-16")
+                .filter(({ noteId }) => noteId === note.noteId)).toHaveLength(1);
+            expect(api.searchForReminders("2027-03-16", { startsAfter: "2027-03-16" })
+                .filter(({ noteId }) => noteId === note.noteId)).toEqual([]);
+            expect(() => getContext().init(() => api.createReminder(note.noteId,
+                { startDate: "2027-3-16" }))).toThrow(/^invalid-date$/);
+
+            // The reminder object and its definition both name the labels.
+            expect(getContext().init(() => api.removeReminder(created))).toBe(true);
+            expect(getContext().init(() => api.removeReminder(created.definition))).toBe(false);
+            expect(() => api.removeReminder(null as never)).toThrow(/^invalid-input$/);
+        } finally {
+            getContext().init(() => note.deleteNote());
+        }
+    });
+
     it("searches including archived notes and outside the hoisted note unless told otherwise", () => {
         const api = makeApi();
         const { note } = getContext().init(() => api.createTextNote("root", "Searchable zebracorn", "<p>x</p>"));
@@ -233,6 +260,93 @@ describe("BackendScriptApi against the database", () => {
             originEntityId: "root"
         });
         expect(send.mock.calls[1][0]).toMatchObject({ script: "() => 1", params: null, originEntityId: null });
+    });
+
+    it("raises, changes and dismisses notifications, naming the script's note", async () => {
+        const api = makeApi();
+        const inContext = <T>(fn: () => T) => getContext().init(fn);
+        try {
+            const raised = await inContext(() => api.notifications.create({
+                id: "spec:script", title: "From a script", type: "persistent", tag: "spec:tag"
+            }));
+            expect(raised).toMatchObject({ id: "spec:script", producer: "script:root" });
+            if (!raised) {
+                throw new Error("Nothing was raised.");
+            }
+            await expect(inContext(() => api.notifications.create({ id: "trilium:x", title: "T" })))
+                .rejects.toThrow("reserved-name");
+
+            const updated = await inContext(
+                () => api.notifications.update(raised, { title: "Changed" }));
+            expect(updated?.title).toBe("Changed");
+            // A notification whose revision changed, or an ID without one, resolves to null.
+            expect(await inContext(() => api.notifications.update(raised, { title: "Stale" })))
+                .toBeNull();
+            expect(await inContext(() => api.notifications.update("spec:missing", {}))).toBeNull();
+            expect((await api.notifications.getByTag("spec:tag")).map(({ title }) => title))
+                .toEqual([ "Changed" ]);
+
+            // A script dismisses a persistent notification as its handler does.
+            await inContext(() => api.notifications.dismiss("spec:script"));
+            expect(await api.notifications.getById("spec:script")).toBeNull();
+
+            const handle = api.notifications.createTransientNotification(
+                { title: "Working", progress: 0 });
+            handle.setProgress(0.5);
+            expect(getNotificationService().getPage().transients).toEqual([
+                expect.objectContaining({ id: handle.id, producer: "script:root", progress: 0.5 })
+            ]);
+            handle.dismiss();
+            expect(getNotificationService().getPage().transients).toEqual([]);
+
+            // A backend has no window: it takes the shared scope, and refuses any other options.
+            const createWithOptions = api.notifications.createTransientNotification as (
+                input: { title: string }, options: unknown
+            ) => { dismiss(): void };
+            createWithOptions({ title: "Shared" }, { scope: "shared" }).dismiss();
+            for (const options of [ { scope: "window" }, { scope: "tab" }, "window" ]) {
+                expect(() => createWithOptions({ title: "Refused" }, options))
+                    .toThrow("invalid-input");
+            }
+            expect(getNotificationService().getPage().transients).toEqual([]);
+
+            for (let index = 0; index < 10; index++) {
+                api.notifications.createTransientNotification({ title: `Operation ${index}` });
+            }
+            expect(() => api.notifications.createTransientNotification({ title: "One more" }))
+                .toThrow("transient-limit");
+        } finally {
+            getNotificationService().stop();
+        }
+    });
+
+    it("names the render note that runs the script, as runOnBackend() passes it", async () => {
+        const inContext = <T>(fn: () => T) => getContext().init(fn);
+        const { script, renderNote } = inContext(() => {
+            const api = makeApi();
+            const created = api.createNewNote({
+                parentNoteId: "root", title: "Dashboard script", type: "code", mime: "text/jsx",
+                content: ""
+            }).note;
+            const render = api.createNewNote({
+                parentNoteId: "root", title: "Dashboard", type: "render", content: ""
+            }).note;
+            render.setRelation("renderNote", created.noteId);
+            return { script: created, renderNote: render };
+        });
+        const raise = (originEntity: BNote, id: string) => inContext(() =>
+            new BackendScriptApi(script, { startNote: script, originEntity })
+                .notifications.create({ id, title: "From a render note" }));
+
+        try {
+            expect(await raise(renderNote, "spec:rendered"))
+                .toMatchObject({ producer: `script:${renderNote.noteId}` });
+            // A note that the script runs for without rendering it leaves the script's note.
+            expect(await raise(becca.getNoteOrThrow("root"), "spec:not-rendered"))
+                .toMatchObject({ producer: `script:${script.noteId}` });
+        } finally {
+            getNotificationService().stop();
+        }
     });
 
     describe("createOrUpdateLauncher", () => {

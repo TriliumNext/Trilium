@@ -3,7 +3,7 @@ import { MIME_TYPES_DICT } from "@triliumnext/commons/src/lib/mime_type.js";
 import { getMimeIcon, NOTE_TYPE_ICONS } from "@triliumnext/commons/src/lib/notes.js";
 import { ALLOWED_NOTE_TYPES } from "@triliumnext/commons/src/lib/rows.js";
 import {
-    allowedSearchOperators, SEARCH_NOTE_PATH
+    allowedSearchOperators, blankSearchQuotes, readSearchPath, SEARCH_NOTE_PATH, type SearchPathEnd
 } from "@triliumnext/commons/src/lib/search_syntax.js";
 
 import { t } from "../../services/i18n";
@@ -42,8 +42,11 @@ export interface SearchEntry extends CommandEntry {
  * or off a relation, the comparison operators — whose spellings (`*=*`, `=*`, `~=`) are the part of
  * the syntax hardest to recall — the label and relation names in the database, and the values a
  * label or a property is compared against. `explicit` is set where the user asked with Ctrl-Space.
+ * `query` is the whole query up to the cursor, which the lexer reads across lines.
  */
-export function searchCompletionAt(before: string, explicit: boolean): SearchCompletion | null {
+export function searchCompletionAt(
+    before: string, explicit: boolean, query = before
+): SearchCompletion | null {
     const context = { before, pos: before.length, explicit };
 
     // Read before the rest: `@` is a name character to the lexer, so the branches below would answer
@@ -69,16 +72,12 @@ export function searchCompletionAt(before: string, explicit: boolean): SearchCom
         return { kind: "attributes", type: attribute.text[0] === "#" ? "label" : "relation", from, query: before.slice(from) };
     }
 
-    const value = labelValueBeingTyped(context);
-    if (value) {
-        const { name, quote } = value;
-
-        return entries(context, `values:${name}`, context.pos - value.typed.length, () => labelValues(name, quote));
-    }
-
-    const property = propertyValueBeingTyped(context);
-    if (property) {
-        return entries(context, `property:${property.property}`, context.pos - property.typed.length, property.entries);
+    // A path decides by what it ends at; a `#label` operand is read on its own.
+    const comparison = comparisonBefore(query);
+    const value = comparison ? comparisonValues(comparison) : labelValueBeingTyped(query);
+    // A value that started on an earlier line cannot be replaced from this one.
+    if (value && !value.typed.includes("\n")) {
+        return entries(context, value.key, context.pos - value.typed.length, value.entries);
     }
 
     // An ordering names a key and sorts on it, comparing nothing.
@@ -128,20 +127,27 @@ const ATTRIBUTE_PREFIX = new RegExp(`[#~]!?${SEGMENT}*`);
  */
 const COMPARISON_OPERAND = new RegExp(`((?:[#~]!?)?${SEGMENT}+(?:\\.${SEGMENT}+)*)\\s*[=!*<>%~]*`);
 /**
- * A label compared with an operator, and whatever stands between that operator and the cursor. The
- * tail stops at the characters that open another clause, so in a query holding several comparisons
+ * A `#label` compared with an operator, and the text between that operator and the cursor. The
+ * tail stops at the characters that open another clause, so in a query with several comparisons
  * the one being typed is the one that matches.
  */
-const LABEL_COMPARISON = new RegExp(`(?:#|\\.labels\\.)(${SEGMENT}+)\\s*[=!*<>%~]+([^#~()]*)`);
+const LABEL_COMPARISON = new RegExp(`#(${SEGMENT}+)\\s*[=!*<>%~]+([^#~()]*)$`);
 /**
- * The same for a note property, which is the last segment of the path walked to it. Its tail runs
- * to the whitespace after the value rather than to the next clause: `note.` opens a comparison but
- * does not close the one before it, so a tail that ran on would let the first comparison in a query
- * swallow the one being typed. Every property completed below holds values spelled without spaces.
+ * The last comparison along a path up to the cursor, read on the text with its quotes blanked: what
+ * comes before it, its path, which starts a word, its operator, and its operand so far.
  */
-const PROPERTY_COMPARISON = new RegExp(
-    `(?:note|~${SEGMENT}+)(?:\\.${SEGMENT}+)*\\.(${SEGMENT}+)\\s*[=!*<>%~]+(\\s*[^\\s#~()]*)`
+const COMPARISON_BEFORE = new RegExp(
+    // The lexer drops a `=` that starts the query, the prefix of an exact match.
+    `^([^]*)(?:(?<![^\\s(])|(?<=^=))((?:note|~${SEGMENT}+)(?:\\.${SEGMENT}+)*)\\s*([=!*<>%~]+)`
+        + "([^=#~()]*)$",
+    "i"
 );
+/** A word that ends an operand of `note.reminder`, as `joinOperandTokens()` ends it. */
+const OPERAND_END_WORD = /(?:^|\s)(?:and|or|not|orderby|limit|note)(?![^\s.])/i;
+/** The arrows of a range of reminder dates. */
+const ARROW = /->|→/;
+/** `orderBy` or `limit` as a word; right after an operator it is a value, after `.` a segment. */
+const SORT_WORD = /(?<![^\s()]|[=!*<>%~.]\s*)(?:orderby|limit)(?![^\s()])/iy;
 const QUOTES = [ "\"", "'", "`" ];
 /** What the lexer reads as structure, so a value holding one of these only survives in quotes. */
 const VALUE_NEEDS_QUOTES = /[\s"'`\\#~().=*<>!%+,-]/;
@@ -170,62 +176,189 @@ function entries(context: Context, key: string, from: number, list: () => Search
     return { kind: "entries", key, from, query: context.before.slice(from), entries: list, preselect: context.explicit };
 }
 
-/**
- * Reads the label name and the part of its value typed so far out of the text before the cursor,
- * and answers nothing where the cursor does not stand in a value.
- */
-function labelValueBeingTyped(context: Context) {
-    const comparison = matchBefore(context, LABEL_COMPARISON);
-    const match = comparison && LABEL_COMPARISON.exec(comparison.text);
-    if (!match) {
-        return null;
-    }
+/** The comparison along a path that the cursor is in, read as the lexer reads it. */
+interface Comparison {
+    /** The path as written, from `note` or a relation. */
+    path: string;
+    operator: string;
+    /** What the path ends at, read as `parseNoteProperty()` reads it. */
+    end: SearchPathEnd;
+    /** The operand up to the cursor, as written. */
+    operand: string;
+    /** The operand with what the lexer reads as quoted blanked out, at the same length. */
+    bareOperand: string;
+}
 
-    const [ , name, tail ] = match;
-    const value = valueBeingTyped(tail);
-
-    return value ? { name, ...value } : null;
+/** A list of values and the part of a value typed so far, which a pick replaces. */
+interface ValueBeingTyped {
+    key: string;
+    typed: string;
+    quote: string;
+    entries: () => SearchEntry[] | Promise<SearchEntry[]>;
 }
 
 /**
- * The values a note property is compared against, for the properties holding a closed set of them.
- * The rest — a title, a date, a count — are the user's to type.
+ * The last comparison along a path up to the cursor. It is a comparison only where the lexer reads
+ * one: outside a quoted value, in the expression part and before the sort keys of the top level.
  */
-function propertyValueBeingTyped(context: Context) {
-    const comparison = matchBefore(context, PROPERTY_COMPARISON);
-    const match = comparison && PROPERTY_COMPARISON.exec(comparison.text);
+function comparisonBefore(before: string): Comparison | null {
+    const { bare, expressionStart } = blankSearchQuotes(before);
+    const match = COMPARISON_BEFORE.exec(bare);
     if (!match) {
         return null;
     }
+    // Before `expressionStart` the lexer reads full text, as in `not(note.type = te`; after the
+    // sort start `parse()` reads sort keys, as in `orderBy note.type = te`.
+    const pathStart = match[1].length;
+    if (pathStart < expressionStart || pathStart > sortStart(before, bare, expressionStart)) {
+        return null;
+    }
+    const [ , , path, operator, bareOperand ] = match;
+    return {
+        path,
+        operator,
+        end: readSearchPath(path.split(".")),
+        operand: before.slice(before.length - bareOperand.length),
+        bareOperand
+    };
+}
 
-    const [ , property, tail ] = match;
-    const key = property.toLowerCase();
-    const fetched = FETCHED_PROPERTY_VALUES.get(key);
-    const values = PROPERTY_VALUES.get(key);
-    const value = (fetched || values) && valueBeingTyped(tail);
+/** Where the sort keys of the top level start, as `parse()` reads them, or the text's length. */
+function sortStart(before: string, bare: string, expressionStart: number) {
+    let depth = 0;
+    for (let at = expressionStart; at < bare.length; at++) {
+        // As `handleParens()`: a `)` closes a group only while one is open.
+        if (bare[at] === "(") {
+            depth++;
+        } else if (bare[at] === ")" && depth > 0) {
+            depth--;
+        }
+        // `bare` tells whether the word is quoted; `before` keeps a quoted value before it.
+        SORT_WORD.lastIndex = at;
+        if (depth === 0 && bare[at] !== " " && SORT_WORD.test(before)) {
+            return at;
+        }
+    }
+    return bare.length;
+}
+
+/** The values that the end of a path offers: a label's, a property's, or none for a relation. */
+function comparisonValues(comparison: Comparison): ValueBeingTyped | null {
+    const { path, operator, end, operand } = comparison;
+    // Values follow only an operator that the path takes: `=` alone for a reminder.
+    if (allowedSearchOperators(path)?.has(operator) === false) {
+        return null;
+    }
+    if (end.kind === "property") {
+        return propertyValueBeingTyped(end.name, comparison);
+    }
+    const value = end.kind === "label" ? valueBeingTyped(operand) : null;
     if (!value) {
         return null;
     }
+    const { name } = end;
+    return { ...value, key: `values:${name}`, entries: () => labelValues(name, value.quote) };
+}
+
+/**
+ * Reads the name of a `#label` and the part of its value typed so far out of the query before the
+ * cursor, or `null` where the cursor is not in a value. Read on the text with its quotes blanked,
+ * and only in the expression part, as the lexer reads it.
+ */
+function labelValueBeingTyped(query: string): ValueBeingTyped | null {
+    const { bare, expressionStart } = blankSearchQuotes(query);
+    const match = LABEL_COMPARISON.exec(bare);
+    if (!match || match.index < expressionStart) {
+        return null;
+    }
+
+    const [ , name, bareTail ] = match;
+    const value = valueBeingTyped(query.slice(query.length - bareTail.length));
+
+    if (!value) {
+        return null;
+    }
+    return { ...value, key: `values:${name}`, entries: () => labelValues(name, value.quote) };
+}
+
+/**
+ * The values a note property is compared against, for the properties holding a closed set of them,
+ * and the dates of a reminder. The rest (a title, a count) are the user's to type.
+ */
+function propertyValueBeingTyped(property: string, comparison: Comparison): ValueBeingTyped | null {
+    if (property === "reminder") {
+        return reminderValueBeingTyped(comparison);
+    }
+
+    const fetched = FETCHED_PROPERTY_VALUES.get(property);
+    const values = PROPERTY_VALUES.get(property);
+    const value = (fetched || values) && valueBeingTyped(comparison.operand);
+    if (!value) {
+        return null;
+    }
+    const key = `property:${property}`;
     if (fetched) {
-        return { ...value, property: key, entries: () => fetched(value.quote) };
+        return { ...value, key, entries: () => fetched(value.quote) };
     }
     if (!values) {
         return null;
     }
 
-    // A quote the user opened is a value they are spelling out, so the ones that mean anything
-    // only bare are dropped. For a date property that leaves nothing to offer.
-    const offered = values()
-        .filter(({ verbatim }) => !(verbatim && value.quote))
+    const offered = toEntries(values(), value.quote);
+    return offered.length ? { ...value, key, entries: () => offered } : null;
+}
+
+/** The dates offered for the start of a reminder's range, or for its end after an arrow. */
+function reminderValueBeingTyped(comparison: Comparison): ValueBeingTyped | null {
+    const side = reminderSide(comparison);
+    if (!side) {
+        return null;
+    }
+    const isEnd = side.side === "end";
+    // An arrow is a finished operator, so the end opens right after it.
+    const value = isEnd && side.tail === "" ? { typed: "", quote: "" } : valueBeingTyped(side.tail);
+    if (!value) {
+        return null;
+    }
+
+    const values = reminderValues().filter(({ label }) => !isEnd || label !== REMINDER_RANGE);
+    const offered = toEntries(values, value.quote);
+    const key = isEnd ? "property:reminder:end" : "property:reminder";
+    return offered.length ? { ...value, key, entries: () => offered } : null;
+}
+
+/** The tail of a reminder's operand that values are offered for, and which side of its range. */
+function reminderSide({ operand, bareOperand }: Comparison) {
+    if (OPERAND_END_WORD.test(bareOperand)) {
+        return null;
+    }
+    const unicode = bareOperand.lastIndexOf("→");
+    const ascii = bareOperand.lastIndexOf("->");
+    if (unicode < 0 && ascii < 0) {
+        return { side: "start", tail: operand };
+    }
+    // A range has one arrow, with a start before it.
+    const arrowAt = Math.max(unicode, ascii);
+    if (operand.slice(0, arrowAt).trim() === "" || ARROW.test(bareOperand.slice(0, arrowAt))) {
+        return null;
+    }
+    return { side: "end", tail: operand.slice(unicode > ascii ? unicode + 1 : ascii + 2) };
+}
+
+/**
+ * The entries of a property's values. A quote the user opened is a value they are spelling out, so
+ * the values that mean anything only bare are dropped. For a date that leaves nothing to offer.
+ */
+function toEntries(values: PropertyValue[], quote: string): SearchEntry[] {
+    return values
+        .filter(({ verbatim }) => !(verbatim && quote))
         .map(({ label, detail, icon, verbatim }) => ({
             id: label,
             title: label,
             description: detail,
             icon,
-            insert: verbatim ? label : applyValue(label, value.quote)
+            insert: verbatim ? label : applyValue(label, quote)
         }));
-
-    return offered.length ? { ...value, property: key, entries: () => offered } : null;
 }
 
 /**
@@ -333,6 +466,25 @@ function dateValues(): PropertyValue[] {
         { label: "month-1", detail: t("search_completion.date_month_offset") },
         { label: "year", detail: t("search_completion.date_year") },
         { label: "year-1", detail: t("search_completion.date_year_offset") }
+    ].map((value) => ({ ...value, icon: "bx bx-calendar", verbatim: true }));
+}
+
+/** The range that `reminderValues()` offers for the start of a reminder's range alone. */
+const REMINDER_RANGE = "today -> today+6";
+
+/**
+ * The dates a reminder is searched by. Reminders lie ahead, so the offsets count forward, where
+ * those of `dateValues()` count back.
+ */
+function reminderValues(): PropertyValue[] {
+    return [
+        { label: "now", detail: t("search_completion.date_now") },
+        { label: "today", detail: t("search_completion.date_today") },
+        { label: "today+7", detail: t("search_completion.date_today_ahead") },
+        { label: REMINDER_RANGE, detail: t("search_completion.reminder_range") },
+        { label: "month", detail: t("search_completion.date_month") },
+        { label: "month+1", detail: t("search_completion.date_month_ahead") },
+        { label: "year", detail: t("search_completion.date_year") }
     ].map((value) => ({ ...value, icon: "bx bx-calendar", verbatim: true }));
 }
 
@@ -542,6 +694,7 @@ const SEGMENTS: Record<NotePathSegment, { icon: string; detail?: string }> = {
     content: { icon: "bx-file", detail: "search_completion.property_content" },
     rawContent: { icon: "bx-code", detail: "search_completion.property_raw_content" },
     text: { icon: "bx-text", detail: "search_completion.property_text" },
+    reminder: { icon: "bx-alarm", detail: "search_completion.property_reminder" },
     parents: { icon: "bx-up-arrow-alt", detail: "search_completion.property_parents" },
     children: { icon: "bx-sitemap", detail: "search_completion.property_children" },
     ancestors: { icon: "bx-git-branch", detail: "search_completion.property_ancestors" },

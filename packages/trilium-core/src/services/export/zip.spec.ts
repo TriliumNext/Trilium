@@ -14,6 +14,7 @@ import type { ExportFormat, NoteMetaFile } from "../../meta.js";
 import { getContext } from "../context.js";
 import noteService from "../notes.js";
 import protectedSessionService from "../protected_session.js";
+import { parseReminderState, writeState } from "../reminders/state.js";
 import sql_init from "../sql_init.js";
 import { decodeUtf8, encodeUtf8 } from "../utils/binary.js";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../virtual_notes.js";
@@ -287,6 +288,28 @@ describe.skipIf(isBrowserRuntime)("zip export (real DB)", () => {
             expect(names).toContain("includeNoteLink");
             expect(names).toContain("relationMapLink");
             expect(names).toContain("userRelation");
+        });
+
+        it("leaves out the labels of the reminder service", async () => {
+            const { note: parent } = createNote("root", { title: "ReminderExport", content: "" });
+            const { note } = createNote(parent.noteId, { title: "Reminded", content: "<p>r</p>" });
+            const state = parseReminderState("k3Jd82LmQp0x 2026-12-14 dismissed "
+                + "2026-12-13T07:00:00.000Z 2026-12-13T07:20:04.512Z");
+            if (!state) {
+                throw new Error("The state of the spec does not parse.");
+            }
+            getContext().init(() => {
+                writeState(note.noteId, state);
+                note.addLabel("reminder", "off").markAsDeleted();
+                note.addLabel("reminder", "2026-12-16");
+            });
+
+            const { entries } = await exportSubtree(parent.getParentBranches()[0], "html");
+            const children = parseMeta(entries).files[0].children ?? [];
+            const names = (children.find((child) => child.title === "Reminded")?.attributes ?? [])
+                .map((attribute) => attribute.name);
+
+            expect(names).toEqual([ "reminder" ]);
         });
 
         it("comes back with those relations anyway, rebuilt from content and pointing at the new notes", async () => {

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 interface MockAgent {
     options: { connect?: { lookup?: unknown } };
     closed: boolean;
+    destroyed: boolean;
     close(): void;
+    destroy(): Promise<void>;
 }
 
 const { agentInstances, MockAgent, undiciFetch } = vi.hoisted(() => {
@@ -14,6 +16,7 @@ const { agentInstances, MockAgent, undiciFetch } = vi.hoisted(() => {
     class MockAgent {
         options: { connect?: { lookup?: unknown } };
         closed = false;
+        destroyed = false;
 
         constructor(options: { connect?: { lookup?: unknown } } = {}) {
             this.options = options;
@@ -22,6 +25,11 @@ const { agentInstances, MockAgent, undiciFetch } = vi.hoisted(() => {
 
         close() {
             this.closed = true;
+        }
+
+        destroy() {
+            this.destroyed = true;
+            return Promise.resolve();
         }
     }
 
@@ -38,7 +46,12 @@ vi.mock("undici", () => ({
     fetch: undiciFetch
 }));
 
-import { safeFetch, validateHostResolution, validateUrl } from "./safe_fetch.js";
+import { ValidationError } from "@triliumnext/core";
+
+import {
+    isPublicAddress, type LocalRanges, resolveDestination, safeFetch, SafeFetchRefusal,
+    validateHostResolution, validateUrl
+} from "./safe_fetch.js";
 
 describe("validateUrl", () => {
     it("accepts http URLs", () => {
@@ -217,6 +230,74 @@ describe("validateHostResolution, for a destination the operator configured", ()
     });
 });
 
+describe("resolveDestination, under the policy of a caller", () => {
+    const PUBLIC_ONLY = { localRanges: { allowPrivate: false, allowLoopback: false } };
+    const LOOPBACK = { localRanges: { allowPrivate: false, allowLoopback: true } };
+    const PRIVATE = { localRanges: { allowPrivate: true, allowLoopback: false } };
+
+    it("takes public addresses and the local ranges that the policy allows, each alone",
+        async () => {
+            await expect(resolveDestination("8.8.8.8", PUBLIC_ONLY))
+                .resolves.toEqual([ { address: "8.8.8.8", family: 4 } ]);
+            for (const address of [ "127.0.0.1", "::1", "10.0.0.1", "fd12::1", "100.64.0.1" ]) {
+                await expect(resolveDestination(address, PUBLIC_ONLY), address)
+                    .rejects.toBeInstanceOf(SafeFetchRefusal);
+            }
+            await expect(resolveDestination("127.0.0.1", LOOPBACK))
+                .resolves.toEqual([ { address: "127.0.0.1", family: 4 } ]);
+            await expect(resolveDestination("10.0.0.1", LOOPBACK))
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+            await expect(resolveDestination("[fd12::1]", PRIVATE))
+                .resolves.toEqual([ { address: "fd12::1", family: 6 } ]);
+            await expect(resolveDestination("::1", PRIVATE))
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+        });
+
+    it("resolves a name once for all its addresses, and refuses one with a local address",
+        async () => {
+            const lookup = vi.spyOn(dns.promises, "lookup")
+                .mockResolvedValueOnce([
+                    { address: "93.184.216.34", family: 4 },
+                    { address: "192.168.1.20", family: 4 }
+                ] as unknown as dns.LookupAddress)
+                .mockResolvedValueOnce([
+                    { address: "93.184.216.34", family: 4 },
+                    { address: "2606:2800:220:1::1", family: 6 }
+                ] as unknown as dns.LookupAddress);
+
+            await expect(resolveDestination("mixed.example.com", PUBLIC_ONLY))
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+            await expect(resolveDestination("mail.example.com", PUBLIC_ONLY)).resolves.toEqual([
+                { address: "93.184.216.34", family: 4 },
+                { address: "2606:2800:220:1::1", family: 6 }
+            ]);
+            expect(lookup.mock.calls).toEqual([
+                [ "mixed.example.com", { all: true } ], [ "mail.example.com", { all: true } ]
+            ]);
+        });
+
+    it("refuses link-local and metadata addresses under every policy", async () => {
+        const everyRange = { localRanges: { allowPrivate: true, allowLoopback: true } };
+        const addresses = [ "169.254.169.254", "fe80::1", "100.100.100.200", "fd00:ec2::254" ];
+        for (const address of addresses) {
+            await expect(resolveDestination(address, everyRange), address)
+                .rejects.toBeInstanceOf(SafeFetchRefusal);
+        }
+    });
+
+    it("tells a public address from one of a local range", () => {
+        for (const address of [ "8.8.8.8", "::ffff:8.8.8.8", "2606:4700:4700::1111" ]) {
+            expect(isPublicAddress({ address, family: address.includes(":") ? 6 : 4 }), address)
+                .toBe(true);
+        }
+        for (const address of [ "10.0.0.1", "127.0.0.1", "::ffff:10.0.0.1", "fd12::1",
+            "100.64.0.1", "::1" ]) {
+            expect(isPublicAddress({ address, family: address.includes(":") ? 6 : 4 }), address)
+                .toBe(false);
+        }
+    });
+});
+
 describe("safeFetch", () => {
     let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -382,10 +463,26 @@ describe("safeFetch", () => {
             makeResponse(null, { status: 302, headers: { location: "https://8.8.4.4/collect" } })
         );
 
-        await expect(safeFetch("https://8.8.8.8/v1/chat", {}, { maxRedirects: 0 }))
-            .rejects.toThrow("Refusing to follow a redirect");
+        const refusal = await safeFetch("https://8.8.8.8/v1/chat", {}, { maxRedirects: 0 })
+            .then(() => null, (e: unknown) => e);
+        expect(refusal).toBeInstanceOf(SafeFetchRefusal);
+        expect(refusal).toBeInstanceOf(ValidationError);
+        expect(refusal).toMatchObject({
+            reason: "redirect", status: 302,
+            message: expect.stringContaining("Refusing to follow a redirect")
+        });
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(agentInstances[0].closed).toBe(true);
+        // The body of the redirect is never read, so its connection is closed at once.
+        expect(agentInstances[0].destroyed).toBe(true);
+    });
+
+    it("closes the connection of a request that fails or is aborted, and throws on", async () => {
+        const abort = new DOMException("This operation was aborted", "AbortError");
+        fetchMock.mockRejectedValueOnce(abort);
+
+        await expect(safeFetch("https://8.8.8.8/hook", { signal: AbortSignal.abort() }))
+            .rejects.toBe(abort);
+        expect(agentInstances[0].destroyed).toBe(true);
     });
 
     it("imposes no deadline of its own on a caller that asked for none", async () => {
@@ -414,6 +511,101 @@ describe("safeFetch", () => {
         await safeFetch("http://8.8.8.8/signal", { signal: controller.signal });
         const fetchOptions = fetchMock.mock.calls[0][1] as { signal: unknown };
         expect(fetchOptions.signal).toBe(controller.signal);
+    });
+
+    describe("for a destination that the user configured, each local range on its own", () => {
+        const PUBLIC_ONLY: LocalRanges = { allowPrivate: false, allowLoopback: false };
+        const PRIVATE: LocalRanges = { allowPrivate: true, allowLoopback: false };
+        const LOOPBACK: LocalRanges = { allowPrivate: false, allowLoopback: true };
+
+        beforeEach(() => fetchMock.mockResolvedValue(makeResponse(null, { status: 204 })));
+
+        async function refusalOf(url: string, localRanges: LocalRanges) {
+            return await safeFetch(url, {}, { localRanges, isPlainHttpLocalOnly: true })
+                .then(() => null, (e: unknown) => e);
+        }
+
+        it("allows private networks and loopback apart, never a metadata endpoint", async () => {
+            const privateUrls = [
+                "https://10.0.0.1/", "https://100.64.0.1/", "https://[fd12::1]/"
+            ];
+            for (const url of privateUrls) {
+                await expect(safeFetch(url, {}, { localRanges: PRIVATE }), url)
+                    .resolves.toBeDefined();
+                expect(await refusalOf(url, LOOPBACK), url).toMatchObject({
+                    name: "SafeFetchRefusal", reason: "destination",
+                    message: expect.stringContaining("private/internal")
+                });
+            }
+            for (const url of [ "https://127.0.0.1:8443/", "https://[::1]/" ]) {
+                await expect(safeFetch(url, {}, { localRanges: LOOPBACK }), url)
+                    .resolves.toBeDefined();
+                expect(await refusalOf(url, PRIVATE), url).toMatchObject({ reason: "destination" });
+            }
+            for (const url of [ "https://10.0.0.1/", "https://127.0.0.1/" ]) {
+                expect(await refusalOf(url, PUBLIC_ONLY), url).toBeInstanceOf(SafeFetchRefusal);
+            }
+            const both = { allowPrivate: true, allowLoopback: true };
+            expect(await refusalOf("https://100.100.100.200/", both)).toMatchObject({
+                reason: "destination", message: expect.stringContaining("metadata endpoint")
+            });
+            expect(await refusalOf("https://169.254.169.254/", both))
+                .toBeInstanceOf(ValidationError);
+            await expect(safeFetch("https://8.8.8.8/", {}, { localRanges: PUBLIC_ONLY }))
+                .resolves.toBeDefined();
+        });
+
+        it("sends plain HTTP only when every pinned address is local", async () => {
+            await expect(safeFetch("http://10.0.0.1/hook", {}, {
+                localRanges: PRIVATE, isPlainHttpLocalOnly: true
+            })).resolves.toBeDefined();
+            await expect(safeFetch("https://8.8.8.8/hook", {}, {
+                localRanges: PRIVATE, isPlainHttpLocalOnly: true
+            })).resolves.toBeDefined();
+            // Without the rule, plain HTTP reaches a public address as before.
+            await expect(safeFetch("http://8.8.8.8/hook", {}, { localRanges: PRIVATE }))
+                .resolves.toBeDefined();
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+
+            fetchMock.mockClear();
+            vi.spyOn(dns.promises, "lookup")
+                .mockResolvedValueOnce(addresses("10.0.0.5", "93.184.216.34"));
+            const publicUrls = [
+                "http://8.8.8.8/hook", "http://[::ffff:8.8.8.8]/hook", "http://mixed.example/"
+            ];
+            for (const url of publicUrls) {
+                expect(await refusalOf(url, PRIVATE), url).toMatchObject({
+                    name: "SafeFetchRefusal", reason: "destination",
+                    message: expect.stringContaining("Plain HTTP")
+                });
+            }
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it("pins a name that resolves private and then public to the private address", async () => {
+            // The request goes to the address of the first lookup, the one that was checked.
+            const lookup = vi.spyOn(dns.promises, "lookup")
+                .mockResolvedValueOnce(addresses("10.0.0.5"))
+                .mockResolvedValue(addresses("93.184.216.34"));
+
+            await safeFetch("http://rebinding.example/hook", {}, {
+                localRanges: PRIVATE, isPlainHttpLocalOnly: true
+            });
+
+            expect(lookup).toHaveBeenCalledOnce();
+            const pinnedLookup = agentInstances[0].options.connect?.lookup as (
+                hostname: string, options: object, callback: (...args: unknown[]) => void) => void;
+            const answer = vi.fn();
+            pinnedLookup("rebinding.example", { all: true }, answer);
+            expect(answer).toHaveBeenCalledWith(null, [ { address: "10.0.0.5", family: 4 } ]);
+
+            // In the other order, the first answer is public, and nothing is sent.
+            lookup.mockReset().mockResolvedValueOnce(addresses("93.184.216.34"));
+            fetchMock.mockClear();
+            expect(await refusalOf("http://rebinding.example/hook", PRIVATE))
+                .toMatchObject({ reason: "destination" });
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
     });
 
     describe("pinned DNS lookup", () => {
@@ -477,6 +669,11 @@ describe("safeFetch", () => {
 
 function nextTask() {
     return new Promise((resolve) => setTimeout(resolve));
+}
+
+/** What `dns.promises.lookup()` answers with `all` for these IPv4 addresses. */
+function addresses(...ips: string[]) {
+    return ips.map((address) => ({ address, family: 4 })) as unknown as dns.LookupAddress;
 }
 
 describe("safeFetch with an undici module that carries no default export", () => {
