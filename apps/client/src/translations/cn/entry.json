@@ -138,7 +138,8 @@
         "sync-from-server-failed": "同步失败",
         "server-totp-token": "一次性密码或恢复码（可选）",
         "totp-required": "此服务器要求提供一次性密码或恢复码。",
-        "wrong-totp": "一次性密码或恢复码不正确，请重试。"
+        "wrong-totp": "一次性密码或恢复码不正确，请重试。",
+        "unlock-no-password": "此知识库没有密码，因此无法通过网络解锁设置。请重启 Trilium 以返回应用。"
     },
     "login": {
         "heading": "登录 Trilium Notes",
