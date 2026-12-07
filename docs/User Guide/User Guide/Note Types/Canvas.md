@@ -10,6 +10,10 @@ Canvas notes are whiteboards for diagrams and sketches on an infinite canvas, bu
 
 *   The note can be togged [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) from the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>.
 
+## Dark theme
+
+In a dark theme, a canvas shows its drawing with dark and light colors swapped, so that a diagram drawn in dark ink stays readable. To keep a drawing in the colors it was drawn in, turn on _Always light_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>. It sets the `#alwaysLight` label, so it can also be inherited by every canvas under a note. Images added to the drawing keep their colors in a dark theme, but show darkened while _Always light_ is on.
+
 ## Exporting
 
 Select _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> to download the canvas as _SVG_ (vector) or _PNG_ (raster), drawn on its background in light colors, or as its own _Canvas_ file (`.excalidraw`). A canvas that is not open is drawn as it was last saved. For more options, such as a dark or transparent picture, use _Export image_ in the canvas toolbar's <span class="tn-icon bx bx-category"></span> _More tools_ menu.

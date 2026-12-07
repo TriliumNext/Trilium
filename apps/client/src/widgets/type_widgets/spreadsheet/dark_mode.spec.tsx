@@ -1,11 +1,19 @@
-import { invertColorByMatrix } from "@univerjs/core";
+import { invertColorByMatrix, ThemeService } from "@univerjs/core";
 import { ColorPicker } from "@univerjs/design";
 import { FontColorDoubleIcon, PaintBucketDoubleIcon } from "@univerjs/icons";
+import { ICanvasColorService } from "@univerjs/preset-sheets-core";
+import { defaultTheme, type FUniver } from "@univerjs/presets";
 import { render } from "preact";
+import { useRef } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addDarkModeFilter, DARK_MODE_COLOR_MATRIX, DARK_MODE_FILTER_ID } from "./dark_mode";
+vi.mock("../../react/hooks/options", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/options")>()),
+    useColorScheme: () => "dark"
+}));
+
+const { addDarkModeFilter, DARK_MODE_COLOR_MATRIX, DARK_MODE_FILTER_ID, default: useDarkMode } = await import("./dark_mode");
 
 describe("dark mode color filter", () => {
     afterEach(() => {
@@ -69,3 +77,49 @@ function applyColorMatrix(color: [number, number, number]) {
         return Math.round(Math.min(1, Math.max(0, value)) * 255);
     });
 }
+
+describe("useDarkMode", () => {
+    afterEach(() => {
+        act(() => render(null, document.body));
+        document.body.replaceChildren();
+        document.documentElement.classList.remove("spreadsheet-dark-cells");
+    });
+
+    it("keeps the cells light with `isAlwaysLight`, and gives them back to Univer without it", () => {
+        const colorService = { getRenderColor: (color: string) => `dark:${color}` };
+        const themeService = {
+            isValidThemeColor: (color: string) => color.includes("."),
+            getColorFromTheme: (color: string) => `theme:${color}`
+        };
+        const toggleDarkMode = vi.fn();
+        const univerAPI = {
+            toggleDarkMode,
+            _injector: { get: (token: unknown) => token === ThemeService ? themeService
+                : token === ICanvasColorService ? colorService : undefined }
+        } as unknown as FUniver;
+
+        function Sheet({ isAlwaysLight }: { isAlwaysLight: boolean }) {
+            const apiRef = useRef<FUniver | undefined>(univerAPI);
+            const containerRef = useRef<HTMLDivElement>(null);
+            useDarkMode(apiRef, containerRef, isAlwaysLight);
+            return <div ref={containerRef} />;
+        }
+        const root = document.createElement("div");
+        document.body.append(root);
+
+        act(() => render(<Sheet isAlwaysLight />, root));
+        expect(colorService.getRenderColor("#FFE699")).toBe("#FFE699");
+        expect(colorService.getRenderColor("gray.50")).toBe("dark:gray.50");
+        expect(themeService.getColorFromTheme("gray.800")).toBe(defaultTheme.gray[0]);
+        expect(themeService.getColorFromTheme("gray.900")).toBe("theme:gray.900");
+        expect(document.documentElement.classList.contains("spreadsheet-dark-cells")).toBe(false);
+        expect(toggleDarkMode).toHaveBeenLastCalledWith(true);
+
+        act(() => render(<Sheet isAlwaysLight={false} />, root));
+        expect(colorService.getRenderColor("#FFE699")).toBe("dark:#FFE699");
+        expect(themeService.getColorFromTheme("gray.800")).toBe("theme:gray.800");
+        expect(document.documentElement.classList.contains("spreadsheet-dark-cells")).toBe(true);
+        expect(document.getElementById(DARK_MODE_FILTER_ID)).not.toBeNull();
+        expect(toggleDarkMode).toHaveBeenLastCalledWith(true);
+    });
+});

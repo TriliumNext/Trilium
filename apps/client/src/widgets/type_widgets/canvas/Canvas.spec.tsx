@@ -124,6 +124,15 @@ describe("CanvasEditor", () => {
         expect(getFormFactor()).toBeUndefined();
     });
 
+    it("marks the drawing as always light only with `isAlwaysLight`", async () => {
+        await mount({ colorScheme: "dark" });
+        expect(container.querySelector(".canvas-render")?.classList.contains("always-light")).toBe(false);
+
+        await mount({ colorScheme: "dark", isAlwaysLight: true });
+        expect(container.querySelector(".canvas-render")?.classList.contains("always-light")).toBe(true);
+        expect(excalidrawProps).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
+    });
+
     it("passes the limits of the view to Excalidraw", async () => {
         const constrainView = vi.fn();
         await mount({ constrainView });

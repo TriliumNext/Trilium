@@ -4,6 +4,7 @@ import type {
     ConvertNoteFormatResponse, ConvertToAttachmentResponse, ConvertToHandwritingResponse,
     ToggleInParentResponse
 } from "@triliumnext/commons";
+import { isAlwaysLightNoteType } from "@triliumnext/commons/src/lib/notes.js";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -281,6 +282,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     const [ isShared, switchShareState ] = useShareState(note);
     const [ isTemplate, setIsTemplate ] = useNoteLabelBoolean(note, "template");
     const [ isFullContentWidth, setIsFullContentWidth ] = useNoteLabelBoolean(note, "fullContentWidth");
+    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const isProtected = useNoteProperty(note, "isProtected");
 
     useEffect(() => {
@@ -307,6 +309,13 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
                 icon="bx bx-expand-horizontal"
                 title={t("full_content_width_switch.title")}
                 currentValue={isFullContentWidth} onChange={setIsFullContentWidth}
+            />
+        }
+        {isAlwaysLightNoteType(note.type, note.mime) &&
+            <FormListToggleableItem
+                icon="bx bx-sun"
+                title={t("always_light_switch.title")}
+                currentValue={isAlwaysLight} onChange={setIsAlwaysLight}
             />
         }
         {isMobile && <>

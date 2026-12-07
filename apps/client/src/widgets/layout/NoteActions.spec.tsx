@@ -1,3 +1,4 @@
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -144,6 +145,45 @@ describe("NoteContextMenu", () => {
             expect((await shownIn("ntx-tab", image)).paperclips).toBe(2);
             expect((await shownIn("_popup-editor", image)).paperclips).toBe(1);
         }
+    });
+
+    it("offers to keep a canvas light, and sets the label when turned on", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        onTestFinished(() => put.mockRestore());
+
+        const alwaysLightItem = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-tab");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            return [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+                .find((li) => li.querySelector(".bx-sun"));
+        };
+
+        expect(await alwaysLightItem(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBeUndefined();
+        render(null, host);
+        const ink = buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" });
+        expect(await alwaysLightItem(ink)).toBeDefined();
+        render(null, host);
+
+        const canvas = buildNote({ title: "Drawing", type: "canvas", content: "{}" });
+        const item = await alwaysLightItem(canvas);
+        expect(item).toBeDefined();
+        expect(item?.textContent).toContain("always_light_switch.title");
+        await act(async () => item?.click());
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(
+            `notes/${canvas.noteId}/set-attribute`,
+            expect.objectContaining({ type: "label", name: "alwaysLight", value: "" }),
+            undefined
+        ));
     });
 
     it("offers the properties dialog of the collections that have one", async () => {
