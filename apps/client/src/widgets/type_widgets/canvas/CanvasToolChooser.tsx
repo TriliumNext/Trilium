@@ -143,6 +143,7 @@ export default function CanvasToolChooser({
                             isDarkCanvas={isDarkCanvas}
                             isAlwaysLight={isAlwaysLight}
                             onAlwaysLightChange={onAlwaysLightChange}
+                            noteId={noteId}
                         />
                     </OverlayControlGroup>
                 </div>
@@ -191,11 +192,12 @@ export default function CanvasToolChooser({
 
 /**
  * The menu at the end of the bar, with the background of the canvas and _Always light_, as the
- * menu of a handwriting note holds its paper.
+ * menu of a handwriting note holds its paper, and the conversion of a canvas note into one.
  */
 function CanvasMenu({
-    apiRef, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange
+    apiRef, background, isDarkCanvas, isAlwaysLight, onAlwaysLightChange, noteId
 }: {
+    noteId?: string;
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     background: string;
     isDarkCanvas: boolean;
@@ -231,6 +233,18 @@ function CanvasMenu({
                     onChange={(value) => onAlwaysLightChange(value)}
                 />
             )}
+            {noteId && <>
+                <FormDropdownDivider />
+                <FormListItem
+                    icon="bx bx-pencil"
+                    onClick={async () => {
+                        const files = await import("../handwriting/handwriting_files");
+                        await files.convertToHandwriting(noteId);
+                    }}
+                >
+                    {t("note_actions.convert_to_handwriting")}
+                </FormListItem>
+            </>}
         </OverlayControlDropdown>
     );
 }
