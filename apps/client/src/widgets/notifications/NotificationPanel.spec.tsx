@@ -154,7 +154,7 @@ describe("NotificationPanel", () => {
             .toHaveBeenCalledExactlyOnceWith(oldest, { index: 0, id: "resolve" });
     });
 
-    it("pins the transient notifications above the cards", async () => {
+    it("pins the transient notifications above the cards, whose list fades its edges", async () => {
         fakeHost.setFeed({
             notifications: makeNotifications(1),
             transients: [ {
@@ -168,6 +168,7 @@ describe("NotificationPanel", () => {
         expect(pinned?.querySelector(".notification-card.is-transient .notification-card-title")
             ?.textContent).toBe("Importing");
         expect(list?.querySelector(".is-transient")).toBeNull();
+        expect(list?.classList.contains("scroll-fade-vertical")).toBe(true);
         expect(list && pinned?.compareDocumentPosition(list))
             .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         expect(pinned?.classList.contains("is-alone")).toBe(false);

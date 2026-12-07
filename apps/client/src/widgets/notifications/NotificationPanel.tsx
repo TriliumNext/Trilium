@@ -19,6 +19,7 @@ import {
 } from "../react/hooks/notifications";
 import LoadingSpinner from "../react/LoadingSpinner";
 import NoItems from "../react/NoItems";
+import { useScrollFade } from "../react/scroll_fade";
 import BellIcon from "./BellIcon";
 import NotificationCard, {
     renderScriptProducerText, TransientNotificationCard
@@ -48,6 +49,7 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
     const port = useNotificationPort();
     const [ shownCount, setShownCount ] = useState(CARDS_PER_STEP);
     const listRef = useRef<HTMLDivElement>(null);
+    const listFade = useScrollFade(listRef);
     useTimeTick(TIME_TICK_MS);
     useSeenTracking(listRef, notifications, port);
     // A load that failed is tried again when the panel opens.
@@ -66,7 +68,11 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
                     ))}
                 </div>
             )}
-            <div ref={listRef} className="notification-panel-list">
+            <div
+                ref={listRef}
+                className={clsx("notification-panel-list", listFade.className)}
+                style={listFade.style}
+            >
                 {notifications.slice(0, shownCount).map((notification) => (
                     <NotificationCard
                         key={notification.notificationId}
