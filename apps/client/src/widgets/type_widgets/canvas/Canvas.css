@@ -146,3 +146,61 @@
     color: var(--muted-text-color);
   }
 }
+
+/* The sidebar takes the look of the right pane when peeked, docked or not: Excalidraw docks it on
+   the search tab only, which would change its look with the tab. */
+:root body .excalidraw .sidebar {
+  border: 0;
+  border-radius: var(--right-pane-peek-border-radius, 8px 0 0 8px);
+  background: var(--right-pane-peek-background, var(--island-bg-color));
+  backdrop-filter: var(--right-pane-peek-backdrop-filter, blur(12px) saturate(1.5));
+  box-shadow: calc(-1 * var(--peek-pane-shadow-depth, 42px)) 0 var(--peek-pane-shadow-depth, 42px)
+    calc(-1 * var(--peek-pane-shadow-depth, 42px)) var(--peek-pane-shadow-color, transparent);
+
+  &::before {
+    display: none;
+  }
+
+  .layer-ui__search-header .ExcTextField__input {
+    border: 0;
+    border-radius: 6px;
+    background: var(--input-background-color);
+
+    &:hover {
+      background: var(--input-hover-background, var(--input-background-color));
+    }
+
+    &:focus-within {
+      outline: 3px solid var(--input-focus-outline-color);
+      background: var(--input-focus-background, var(--input-background-color));
+    }
+
+    input {
+      color: var(--input-text-color);
+      font-family: var(--main-font-family);
+
+      &::placeholder {
+        color: var(--input-placeholder-color, var(--muted-text-color));
+      }
+    }
+  }
+
+  .layer-ui__search-count .result-nav .result-nav-btn {
+    --button-bg: transparent;
+    --button-hover-bg: var(--hover-item-background-color);
+    --button-active-bg: var(--hover-item-background-color);
+    --button-color: var(--main-text-color);
+    --button-hover-color: var(--main-text-color);
+
+    border-radius: 6px;
+
+    &:active {
+      background-color: var(--hover-item-background-color);
+    }
+  }
+}
+
+body.backdrop-effects-disabled .excalidraw .sidebar.sidebar {
+  background: var(--right-pane-background-color, var(--island-bg-color));
+  backdrop-filter: none;
+}
