@@ -208,6 +208,33 @@ describe("the wakes", () => {
             expect(changes).toHaveLength(1);
         });
 
+    it("tell a listener of a moment that a read of a route passed first", async () => {
+        const { watcher, commit } = createWatcher();
+        const first = notification();
+        const second = notification();
+        commit([
+            { notification: second, fromMs: START + 30 * SECOND },
+            { notification: first, fromMs: START + 10 * SECOND }
+        ]);
+        watcher.getFeed({ nowMs: START });
+        const { changes } = listen(watcher);
+
+        vi.setSystemTime(START + 20 * SECOND);
+        expect(watcher.getView({ nowMs: Date.now() })).toEqual([ first ]);
+        expect(changes).toEqual([]);
+        watcher.wakeIfDue({ nowMs: Date.now(), monotonicMs: performance.now() });
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ isViewWake: true });
+        expect(changes[0].notifications).toEqual([ { kind: "added", current: first } ]);
+
+        vi.setSystemTime(START + 40 * SECOND);
+        expect(watcher.getView({ nowMs: Date.now() })).toEqual([ second, first ]);
+        expect(changes).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(changes).toHaveLength(2);
+        expect(changes[1].notifications).toEqual([ { kind: "added", current: second } ]);
+    });
+
     it("tell a listener of transient notifications, Silent, tokens and budgets as no wake of the "
         + "view, with the array of the view kept", async () => {
         const { watcher, inputs, commit, changeTransients, emitEntityEvent } = createWatcher();

@@ -89,6 +89,8 @@ const EMPTY_FEED: NotificationFeed = Object.freeze({
 export default class FeedWatcher {
 
     private kept: KeptView | null = null;
+    /** The stamp of the view that the listeners got last. A wake is due outside its span. */
+    private wakeStamp: ViewStamp | null = null;
     /** Whether the last read of the view in a wake threw. The span then wakes no one. */
     private isViewReadFailing = false;
     /** The feed that the last read built. */
@@ -148,7 +150,8 @@ export default class FeedWatcher {
 
     /**
      * Runs a wake of the stored view that is due at the sample, at once, and consumes it: a burst
-     * whose 100 ms ended by the monotonic clock, or a wall clock outside the span of the kept read.
+     * whose 100 ms ended by the monotonic clock, or a wall clock outside the span of the view that
+     * the listeners got last.
      */
     wakeIfDue(sample: ClockSample) {
         if (this.subscriptions.size === 0 || this.isDelivering || !this.isViewWakeDue(sample)) {
@@ -173,6 +176,7 @@ export default class FeedWatcher {
             this.isSubscribedToEntityEvents = true;
             this.dependencies.subscribeToEntityEvents(() => this.onInputChange());
         }
+        this.wakeStamp = this.kept?.stamp ?? null;
         this.arm();
     }
 
@@ -217,7 +221,7 @@ export default class FeedWatcher {
         if (this.burstEndsAt !== null) {
             delays.push(this.burstEndsAt - performance.now());
         }
-        const momentMs = this.kept?.stamp.validUntilMs ?? null;
+        const momentMs = this.wakeStamp?.validUntilMs ?? null;
         if (momentMs !== null && !this.isViewReadFailing) {
             delays.push(momentMs - nowMs);
         }
@@ -244,8 +248,8 @@ export default class FeedWatcher {
 
     private isViewWakeDue({ nowMs, monotonicMs }: ClockSample) {
         const isBurstEnded = this.burstEndsAt !== null && monotonicMs >= this.burstEndsAt;
-        const isSpanLeft = this.kept !== null && !this.isViewReadFailing
-            && !isWithinSpan(this.kept.stamp, nowMs);
+        const isSpanLeft = this.wakeStamp !== null && !this.isViewReadFailing
+            && !isWithinSpan(this.wakeStamp, nowMs);
         return isBurstEnded || isSpanLeft;
     }
 
@@ -261,7 +265,11 @@ export default class FeedWatcher {
 
         let feed: NotificationFeed;
         try {
-            feed = this.getFeed({ nowMs });
+            feed = cls.init(() => {
+                const view = this.readView(nowMs);
+                this.wakeStamp = view.stamp;
+                return this.buildFeed(view, nowMs);
+            });
         } catch (error) {
             this.isViewReadFailing = true;
             this.deliver(() => ({
@@ -321,6 +329,8 @@ export default class FeedWatcher {
             isFull: service.getStoredCount() >= NOTIFICATION_LIVE_LIMIT
         };
         this.isViewReadFailing = false;
+        // Listeners that subscribed before the first read take the span of this one.
+        this.wakeStamp ??= stamp;
         this.arm();
         return this.kept;
     }

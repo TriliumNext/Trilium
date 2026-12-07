@@ -133,10 +133,11 @@ The watcher keeps one read of the stored view per stamp (`getViewStamp()`), read
   watcher logs nothing, the listener reports it. Another input that throws keeps its last value
   and is logged by a code; it never fails a read.
 - Nothing is armed without a listener. A read through `getFeed()` or `getView()` never calls a
-  listener.
+  listener and never cancels a wake: the span of a wake is the one of the view that the listeners
+  got last (`wakeStamp`), not the one of the kept read that serves the reads.
 - `wakeIfDue({ nowMs, monotonicMs })` runs a wake of the view that is due at that one sample (a
-  burst that ended, or a wall clock past the span) at once, and consumes it: the long poll calls it
-  at each deadline so that one comparison serves the wake and the deadline.
+  burst that ended, or a wall clock past the `wakeStamp` span) at once, and consumes it: the long
+  poll calls it at each deadline so that one comparison serves the wake and the deadline.
 - A spec that deletes rows without an entity change calls `watcher.dropKeptView()`
   (`clearNotifications()` of `apps/server/spec/etapi/notification_utils.ts` does).
 
