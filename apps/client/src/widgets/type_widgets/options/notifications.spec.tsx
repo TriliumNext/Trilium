@@ -266,9 +266,9 @@ describe("the alerts card", () => {
 });
 
 describe("the channels card", () => {
-    it("loads below the other cards", async () => {
+    it("loads below the other cards, as a section of the page that takes their width", async () => {
         const page = await open();
-        expect(page.lastElementChild?.querySelector(".channels-card-stub")).not.toBeNull();
+        expect(page.lastElementChild?.classList.contains("channels-card-stub")).toBe(true);
     });
 });
 

@@ -1,15 +1,12 @@
 :where(:root) {
-    --notification-panel-min-width: 450px;
-    --notification-panel-max-width: 640px;
+    --notification-panel-width: 450px;
     --notification-panel-list-max-height: min(70vh, 640px);
     --notification-panel-transients-max-height: min(30vh, 240px);
     --notification-panel-border-color: var(--main-border-color);
 }
 
 .notification-panel {
-    width: max-content;
-    min-width: min(var(--notification-panel-min-width), calc(100vw - 32px));
-    max-width: min(var(--notification-panel-max-width), calc(100vw - 32px));
+    width: min(var(--notification-panel-width), calc(100vw - 32px));
 
     .notification-panel-content {
         display: flex;
@@ -91,7 +88,6 @@
         flex-direction: column;
         width: auto;
         min-width: 0;
-        max-width: none;
         overflow-y: hidden;
 
         .notification-panel-content {

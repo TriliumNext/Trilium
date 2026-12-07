@@ -45,3 +45,7 @@
         pointer-events: none;
     }
 }
+
+body.electron .notification-bell-button .notification-bell-count {
+    inset-block-start: 0;
+}
