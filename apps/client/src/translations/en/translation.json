@@ -929,7 +929,8 @@
     "notification_group": "Shows a group before the note's title in its reminders, as in <i>Birthday: John Smith</i>.",
     "reminder_state": "Records whether you snoozed or dismissed a reminder of the note. Kept by Trilium.",
     "reminder_activated": "Records when something that kept the note's reminders off was removed, so that dates already past don't notify you. Kept by Trilium.",
-    "reminder_mark": "Remembers that you saw a reminder of the note before it changed, so it doesn't notify you again if it comes back. Kept by Trilium."
+    "reminder_mark": "Remembers that you saw a reminder of the note before it changed, so it doesn't notify you again if it comes back. Kept by Trilium.",
+    "always_light": "Keeps the note's content in light colors in a dark theme too, while the rest of the window stays dark. Applies to canvas, spreadsheet and handwriting notes."
   },
   "attribute_editor": {
     "help_text_body1": "To add label, just type e.g. <code>#rock</code> or if you want to add also value then e.g. <code>#year = 2020</code>",
@@ -4492,7 +4493,6 @@
     "paper_isometric_grid": "Isometric grid",
     "paper_isometric_dots": "Isometric dots",
     "paper_blank": "Blank",
-    "paper_always_light": "Always light",
     "thicker": "Thicker",
     "thinner": "Thinner",
     "reset_thickness": "Reset thickness",
@@ -6253,5 +6253,8 @@
     "not_ready": "Trilium is not ready yet. Try again in a moment.",
     "answer_failed": "The reminder could not be answered.",
     "date_unwritable": "This reminder can't be moved to this date. Enter another one."
+  },
+  "always_light_switch": {
+    "title": "Always light"
   }
 }
