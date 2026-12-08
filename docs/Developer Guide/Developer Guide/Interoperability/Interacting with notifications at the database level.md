@@ -1,16 +1,16 @@
 # Interacting with notifications at the database level
-Trilium stores its notifications in the SQLite database, in tables of their own. The notifications are synchronized: they are meant to stay consistent across devices, even when a device loses its connection for a while. This adds some complexity to how they are stored, and a program that writes them must follow the same rules as Trilium.
+Trilium stores its notifications in the SQLite database, in dedicated tables. The notifications are synchronized: they are meant to stay consistent across devices, even when a device loses its connection for a while. Synchronization adds some complexity to how they are stored. A program that writes them must follow the same rules as Trilium.
 
-This page shows how a program that opens the database can read the notifications, raise new ones and change them. The example program is written in TypeScript, Kotlin, Swift and Python, and each code example has a tab for each language.
+This page shows how a program that opens the database can read the notifications, raise new ones and change them. The example program is written in TypeScript, Kotlin, Swift and Python. Each code example has a tab for each language.
 
 | Prerequisites | Objective |
 | --- | --- |
 | Basic knowledge of SQL, and of TypeScript, Kotlin, Swift or Python. | To read and write notifications directly in the database, in a way that Trilium and synchronization accept. |
 
-The database holds the notifications that Trilium keeps: the standard and the persistent ones. The notifications that show the progress of an operation, at the top of the panel, are kept in memory only, so a program that reads the database never sees them. For what the user sees, see [Notifications](https://docs.triliumnotes.org/user-guide/concepts/notifications) in the User Guide.
+Only the standard and the persistent notifications are in the database. The notifications that show the progress of an operation appear at the top of the panel. Trilium keeps them in memory only, so a program that reads the database never sees them. For what the user sees, see [Notifications](https://docs.triliumnotes.org/user-guide/concepts/notifications) in the User Guide.
 
 > [!TIP]
-> This page is for developers who need to work directly with the database. To interact with Trilium from a program, it is recommended to use ETAPI instead. ETAPI checks every request and takes care of the details described on this page. For more information, see [Notifications through ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi/notifications) in the User Guide.
+> This page is for developers who need to work directly with the database. To interact with Trilium from a program, it is recommended to use ETAPI, the REST API of Trilium, instead. ETAPI checks every request and handles the details described on this page. For more information, see [Notifications through ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi/notifications) in the User Guide.
 
 ## Before you start
 
@@ -19,8 +19,9 @@ The database holds the notifications that Trilium keeps: the standard and the pe
 It is recommended to follow this page on a practice database, and not on the database you use every day:
 
 1.  Create an empty folder, such as `C:/trilium-practice` on Windows, or `/Users/me/trilium-practice` on macOS.
-2.  Start Trilium with this folder as its data directory, and create a new document. Don't set up synchronization. To start Trilium with another data directory, see [Changing the location of data directory](https://docs.triliumnotes.org/user-guide/setup/data-directory#changing-the-location-of-data-directory), in the User Guide.
-3.  Close Trilium.
+2.  Start Trilium with this folder as its data directory. To start Trilium with another data directory, see [Changing the location of data directory](https://docs.triliumnotes.org/user-guide/setup/data-directory#changing-the-location-of-data-directory), in the User Guide.
+3.  Create a new document. Don't configure synchronization.
+4.  Close Trilium.
 
 The practice database is the file `document.db` in this folder. To see what the program writes, start Trilium with this folder again.
 
@@ -40,7 +41,7 @@ The walkthrough uses the program from [The complete program](#the-complete-progr
     const DATABASE = "C:/trilium-practice/document.db";
     ```
 
-    The program needs Node.js 24 or later, and no other package: it uses `node:sqlite`, the SQLite module of Node.js. Node.js runs the TypeScript file as it is, without a build step.
+    Node.js 24 or later runs the program as it is, without a build step. No other package is needed: the program uses `node:sqlite`, the SQLite module of Node.js.
 
 === "Kotlin"
 
@@ -51,9 +52,9 @@ The walkthrough uses the program from [The complete program](#the-complete-progr
     val DATABASE = "C:/trilium-practice/document.db"
     ```
 
-    The program is a Kotlin script. It needs Java 17 or later, and the `kotlin` command of Kotlin 2.1 or later, which comes with the Kotlin compiler. At its first run, it downloads two libraries from Maven Central: the SQLite driver for JDBC, and kotlinx.serialization for JSON. This first run takes longer.
+    This Kotlin script needs Java 17 or later, and the `kotlin` command of Kotlin 2.1 or later, which comes with the Kotlin compiler. The first run takes longer, because the script downloads two libraries from Maven Central: the SQLite driver for JDBC, and kotlinx.serialization for JSON.
 
-    The program runs on the JVM, such as on a computer or a server. On Android, open the database with `SQLiteDatabase` instead of JDBC. The queries stay the same.
+    It runs on the JVM, such as on a computer or a server. On Android, open the database with `SQLiteDatabase` instead of JDBC. The queries stay the same.
 
 === "Swift"
 
@@ -66,7 +67,7 @@ The walkthrough uses the program from [The complete program](#the-complete-progr
 
     Replace `me` with your user name.
 
-    The program runs on macOS 13 or later, with the Swift of Xcode or of the Command Line Tools. It uses the SQLite library of macOS, and no other package.
+    To run the program, you need macOS 13 or later, and the Swift of Xcode or of the Command Line Tools. The program uses the SQLite library of macOS, and no other package.
 
 === "Python"
 
@@ -77,7 +78,7 @@ The walkthrough uses the program from [The complete program](#the-complete-progr
     DATABASE = "C:/trilium-practice/document.db"
     ```
 
-    The program needs Python 3, and no other package.
+    Python 3 is enough: the program uses no other package.
 
     On Windows, the command can be `py` instead of `python`.
 
@@ -86,13 +87,13 @@ This page names the functions as TypeScript, Kotlin and Swift write them, such a
 ### Reading and writing safely
 
 *   A program can read the database while Trilium is running. It is recommended to open the database in read-only mode, and to read everything in a single transaction, as the program does.
-*   A program must write to the database only while Trilium is closed. For a server installation, stop the server first. While Trilium is running, it keeps the notifications in memory, so it doesn't see what another program writes, and it can overwrite it.
-*   What a program writes reaches the other devices at the next synchronization, the same as the changes made in Trilium. For this, the program also records each change, as described in [Entity changes](#entity-changes).
-*   For a database in use, the file is `document.db` in the data directory of Trilium. The standalone and mobile apps keep their database inside the browser, where other programs can't open it.
+*   A program must write to the database only while Trilium is closed. For a server installation, stop the server first. While Trilium is running, it keeps the notifications in memory. It doesn't see what another program writes, and it can overwrite these changes.
+*   What a program writes reaches the other devices at the next synchronization, the same as the changes made in Trilium. For synchronization, the program also records each change, as described in [Entity changes](#entity-changes).
+*   The file of a database in use is `document.db`, in the data directory of Trilium. The standalone and mobile apps keep their database inside the browser, where other programs can't open it.
 
 ## Walkthrough
 
-Run the commands in a terminal, in the folder of the program. The program prints the same text in every language.
+Run the commands in a terminal, in the folder of the program. The output is the same in every language.
 
 Keep Trilium closed during the walkthrough.
 
@@ -130,7 +131,7 @@ Stored notifications: 0
 ```
 
 *   The version can be a higher number. The notification tables were added in version 248, so the databases of Trilium v0.108.0 and earlier have none. For such a database, the program prints `This database has no notification tables.`
-*   `Stored notifications` counts the rows of the `notifications` table. On a new database, it is usually 0. On a database in use, it is usually the number of notifications in the panel.
+*   `Stored notifications` counts the rows of the `notifications` table. It is usually 0 on a new database, and the number of notifications in the panel on a database in use.
 *   If `DATABASE` is wrong, the program prints `There is no file at`, followed by the path.
 
 ### Step 2: Raising a notification
@@ -165,7 +166,7 @@ It prints:
 Raised.
 ```
 
-The program wrote a notification about a failed backup, with the ID `myapp:backup`. The time that the command takes is the time of the event, in UTC: here, when the backup failed. For how this works, see [Raising a notification](#raising-a-notification).
+The command [raised a notification](#raising-a-notification) about a failed backup, with the ID `myapp:backup`. The time passed to the command is the time of the event, in UTC: here, when the backup failed.
 
 ### Step 3: Listing the notifications
 
@@ -201,9 +202,8 @@ It prints:
 ```
 
 *   `pending` means that the user hasn't seen the notification yet.
-*   If the database holds other notifications, the program lists them too, newest first. If it holds none, the program prints `No notifications.`
-
-For how this works, see [Reading notifications](#reading-notifications).
+*   Other notifications in the database are listed too, newest first. When there are none, the program prints `No notifications.`
+*   [Reading notifications](#reading-notifications) shows how the program finds the rows and their state.
 
 ### Step 4: Changing the description
 
@@ -243,7 +243,7 @@ Changed.
     The disk is full. The next try is at 22:00.
 ```
 
-The notification keeps its time and its state: a change doesn't make it new again. For how this works, see [Changing a notification](#changing-a-notification).
+Only the description changed. The time and the state of the notification stay the same: a change doesn't make a notification new again. The code of the command is in [Changing a notification](#changing-a-notification).
 
 ### Step 5: Marking the notification as read
 
@@ -283,12 +283,12 @@ Marked as read: 1
     The disk is full. The next try is at 22:00.
 ```
 
-In the panel, the dot beside the notification disappears. Between `pending` and `read`, a notification can also be `seen`: the panel marks a new notification as seen once it has been visible for a second. For the difference, see [Marks: seen and read](#marks-seen-and-read). For how the command works, see [Marking a notification as seen or read](#marking-a-notification-as-seen-or-read).
+In the panel, the dot beside the notification disappears. Between `pending` and `read`, a notification can also be [`seen`](#marks-seen-and-read). The panel marks a new notification as seen after it has been visible for one second. [Marking a notification as seen or read](#marking-a-notification-as-seen-or-read) shows the code of the command.
 
 > [!TIP]
 > To see the notification in Trilium, start Trilium with the practice folder, and press the bell. The panel lists _The backup failed_, already read. Close Trilium again before the next step.
 > 
-> Opening the panel before this step would change the walkthrough: the panel would mark the new notification as seen, and the next listing would print `seen` instead of `pending`.
+> If you open the panel before this step, the panel marks the new notification as seen. The next listing then prints `seen` instead of `pending`.
 
 ### Step 6: Raising the same event again
 
@@ -328,7 +328,7 @@ Nothing to raise: this event, or a newer one, was already raised.
     The disk is full. The next try is at 22:00.
 ```
 
-Nothing changes, and the notification stays read. This way, a program can repeat a raise safely, for example after an error, as long as it passes the time of the event.
+Nothing changes, and the notification stays read. A program can therefore repeat a raise safely, for example after an error, if it passes the time of the event.
 
 ### Step 7: Raising a new event
 
@@ -407,13 +407,13 @@ Removed: 1
 No notifications.
 ```
 
-The removal is recorded in the database, so it reaches the other devices too. For how this works, see [Removing a notification](#removing-a-notification).
+The command [removed the notification](#removing-a-notification) and recorded the removal in the database, so the other devices remove it too at their next synchronization.
 
 ## How Trilium stores notifications
 
 ### The tables
 
-| Table | What it holds | Synchronized |
+| Table | Content | Synchronized |
 | --- | --- | --- |
 | `notifications` | The notifications, one row each, with their text in JSON. | Yes |
 | `notification_marks` | Whether a notification was seen or read. Each fact is a row of its own. | Yes |
@@ -421,23 +421,23 @@ The removal is recorded in the database, so it reaches the other devices too. Fo
 | `notification_channel_records` | The notification channels and their settings. | Yes |
 | `notification_deliveries` | What the notification channels sent, or will send. | No |
 
-Next to them, the `entity_changes` table records the changes of every synchronized table, the notes included.
+Trilium also records the changes of every synchronized table, the notes included, in the `entity_changes` table.
 
 To read and write notifications, a program needs the first three tables and `entity_changes`. The tables of the notification channels are described in [The tables of the notification channels](#the-tables-of-the-notification-channels), at the end of this page.
 
 ### Generations of a notification
 
-Each notification has an ID, in the `id` column. The ID is chosen by what raises the notification, such as `myapp:backup` for the backup program of the walkthrough.
+Each notification has an ID, in the `id` column. The code that raises the notification chooses its ID, such as `myapp:backup` for the backup program of the walkthrough.
 
 When a notification is raised again with the same ID, Trilium doesn't change the stored row. Instead, it writes a new row and removes the older one. Each of these rows is a _generation_ of the notification. For example, in [step 7](#step-7-raising-a-new-event) of the walkthrough, the generation of 2 December replaced the generation of 1 December.
 
-A generation is identified by its ID and by the time of its event, in the `raisedAt` column. From these two values, Trilium computes the _key_ of the generation, in the `notificationId` column. The other tables refer to a generation by its key.
+The ID and the time of the event, in the `raisedAt` column, identify a generation. From these two values, Trilium computes the _key_ of the generation, in the `notificationId` column. The other tables refer to a generation by its key.
 
 ### Dates
 
-All the dates in these tables are in UTC, written in this form: `2026-12-01 09:30:00.000Z`. The date and the time are separated by a space, the time has milliseconds, and the date ends with `Z`. Synchronization refuses a row with a date written in any other form.
+All the dates in these tables are in UTC, written in this format: `2026-12-01 09:30:00.000Z`. The date and the time are separated by a space, the time has milliseconds, and the date ends with `Z`. Synchronization refuses a row with a date written in any other format.
 
-The functions below convert these dates to milliseconds since 1970, and back, and check that a text is such a date:
+The functions below convert these dates to milliseconds since 1970, and back, and check that a string is a date in this format:
 
 === "TypeScript"
 
@@ -460,7 +460,7 @@ The functions below convert these dates to milliseconds since 1970, and back, an
         return new Date(milliseconds).toISOString().replace("T", " ");
     }
 
-    /** Whether a text is a date in the form that Trilium stores, within the range of a key. */
+    /** Whether a string is a date in the format that Trilium uses, within the range of a key. */
     function isDateText(text: string): boolean {
         if (!DATE_PATTERN.test(text)) {
             return false;
@@ -476,8 +476,8 @@ The functions below convert these dates to milliseconds since 1970, and back, an
     }
     ```
 
-    *   `DATE_PATTERN` starts with `^` and ends with `$`, so `test()` checks the whole text.
-    *   `Date.parse()` reads the date once its space is replaced with `T`. For a text that isn't a date, it returns `NaN`, short for _not a number_.
+    *   `DATE_PATTERN` starts with `^` and ends with `$`, so `test()` checks the whole string.
+    *   `Date.parse()` reads the date after the code replaces its space with `T`. For a string that isn't a date, it returns `NaN`, short for _not a number_.
     *   `toISOString()` writes a `T` between the date and the time, which `toDateText()` replaces with a space.
 
 === "Kotlin"
@@ -508,7 +508,7 @@ The functions below convert these dates to milliseconds since 1970, and back, an
         return DATE_FORMAT.format(Instant.ofEpochMilli(milliseconds))
     }
 
-    /** Whether a text is a date in the form that Trilium stores, within the range of a key. */
+    /** Whether a string is a date in the format that Trilium uses, within the range of a key. */
     fun isDateText(text: String): Boolean {
         if (!DATE_PATTERN.matches(text)) {
             return false
@@ -526,8 +526,8 @@ The functions below convert these dates to milliseconds since 1970, and back, an
     }
     ```
 
-    *   `matches()` checks the whole text against `DATE_PATTERN`. Without this check, `Instant.parse()` would accept a year such as `+999999999`, and `toEpochMilli()` would stop the program: the milliseconds of such a year don't fit in a `Long`.
-    *   `Instant.parse()` reads the date once its space is replaced with `T`. For a text that isn't a date, it throws a `DateTimeParseException`.
+    *   `matches()` checks the whole string against `DATE_PATTERN`. Without this check, `Instant.parse()` accepts a year such as `+999999999`. `toEpochMilli()` then stops the program, because the milliseconds of such a year don't fit in a `Long`.
+    *   `Instant.parse()` reads the date after the code replaces its space with `T`. For a string that isn't a date, it throws a `DateTimeParseException`.
     *   `DATE_FORMAT` writes the dates in UTC, with three digits for the milliseconds.
 
 === "Swift"
@@ -549,7 +549,7 @@ The functions below convert these dates to milliseconds since 1970, and back, an
 
     let SECONDS_FORMAT = makeSecondsFormat()
 
-    /// Adds zeros in front of a text, up to a length.
+    /// Adds zeros in front of a string, up to a length.
     func addZeros(_ text: String, _ length: Int) -> String {
         var result = text
         while result.count < length {
@@ -585,7 +585,7 @@ The functions below convert these dates to milliseconds since 1970, and back, an
             + "Z"
     }
 
-    /// Whether a text is a date in the form that Trilium stores, within the range of a key.
+    /// Whether a string is a date in the format that Trilium uses, within the range of a key.
     func isDateText(_ text: String) -> Bool {
         if text.wholeMatch(of: DATE_PATTERN) == nil {
             return false
@@ -600,9 +600,9 @@ The functions below convert these dates to milliseconds since 1970, and back, an
     }
     ```
 
-    *   `#/.../#` writes a regular expression, and `wholeMatch(of:)` checks the whole text against it. Without this check, a text that ends with `.9223372036854775807Z` would stop the program: its milliseconds, added to the seconds, don't fit in an `Int`.
-    *   `SECONDS_FORMAT` reads and writes the date and the time in whole seconds. The milliseconds are read and written apart, as a whole number, so that no rounding can change them.
-    *   `toMilliseconds()` returns `nil` for a text that isn't a date.
+    *   `#/.../#` writes a regular expression, and `wholeMatch(of:)` checks the whole string against it. Without this check, a string that ends with `.9223372036854775807Z` stops the program, because its milliseconds, added to the seconds, don't fit in an `Int`.
+    *   `SECONDS_FORMAT` reads and writes the date and the time in whole seconds. The code reads and writes the milliseconds separately, as a whole number, so that no rounding can change them.
+    *   `toMilliseconds()` returns `nil` for a string that isn't a date.
 
 === "Python"
 
@@ -634,7 +634,7 @@ The functions below convert these dates to milliseconds since 1970, and back, an
 
 
     def is_date_text(text):
-        """Whether a text is a date in the form that Trilium stores, within the range of a key."""
+        """Whether a string is a date in the format that Trilium uses, within the range of a key."""
         if not DATE_PATTERN.fullmatch(text):
             return False
         try:
@@ -646,26 +646,28 @@ The functions below convert these dates to milliseconds since 1970, and back, an
         return to_date_text(milliseconds) == text
     ```
 
-    *   `fullmatch()` checks the whole text against `DATE_PATTERN`.
+    *   `fullmatch()` checks the whole string against `DATE_PATTERN`.
     *   Dividing one duration by another with `//` gives a whole number, here the number of milliseconds.
 
-*   `isDateText()` first checks the form of the text with `DATE_PATTERN`. The pattern accepts only digits and separators, in the places they have in `2026-12-01 09:30:00.000Z`. The date functions of a language can accept other forms, such as `+999999999-01-01 00:00:00.000Z`, and some of them stop the program with an error on such a text, instead of refusing it.
-*   A text of the right form can still name a day that doesn't exist, such as 30 February. Some date functions move it to 2 March instead of refusing it. For this reason, `isDateText()` also converts the time back with `toDateText()`, and accepts the text only if it comes back the same.
-*   The time must also fit in a key, as described below: from 1970 to the year 5188.
+*   `isDateText()` first checks the format of the string with `DATE_PATTERN`. The pattern accepts only digits and separators, in the places they have in `2026-12-01 09:30:00.000Z`. The date functions of a language can accept other formats, such as `+999999999-01-01 00:00:00.000Z`. Some of them stop the program with an error on such a string, instead of refusing it.
+*   A string in this format can still name a day that doesn't exist, such as 30 February. Some date functions move it to 2 March instead of refusing it. For this reason, `isDateText()` also converts the time back with `toDateText()`. It accepts the string only if the result is the same string.
+*   The time must also fit in a [key](#how-the-key-is-computed): from 1970 to the year 5188.
 
-The program checks every date that comes from outside with `isDateText()`, such as the time that the `raise` command takes. For any other form, the command prints `The time must be written as 2026-12-01 09:30:00.000Z, in UTC.` and writes nothing.
+Every date that comes from outside, such as the time passed to the `raise` command, is checked with `isDateText()`. For any other format, the command prints `The time must be written as 2026-12-01 09:30:00.000Z, in UTC.` and writes nothing.
 
 ### How the key is computed
 
-A key has 21 characters. Trilium computes it in five steps:
+A key has 21 characters. Trilium computes it in seven steps:
 
 1.  Compute the SHA-512 hash of the ID, written in UTF-8.
-2.  Encode the first 15 bytes of the hash in Base64, then replace `+` with `X` and `/` with `Y`.
-3.  Keep the first 12 characters. All the generations of an ID start with these 12 characters.
-4.  Write the time of `raisedAt` in milliseconds since 1970, in base 36: with the digits `0` to `9`, then the lowercase letters `a` to `z`. Add zeros in front, up to 9 characters.
-5.  Add these 9 characters after the first 12 characters.
+2.  Encode the first 15 bytes of the hash in Base64.
+3.  Replace `+` with `X` and `/` with `Y`.
+4.  Keep the first 12 characters. All the generations of an ID start with these 12 characters.
+5.  Write the time of `raisedAt` in milliseconds since 1970, in base 36. Base 36 uses the digits `0` to `9`, then the lowercase letters `a` to `z`.
+6.  Add zeros in front, up to 9 characters.
+7.  Append these 9 characters to the first 12 characters.
 
-A hash is a short value computed from a text: the same text always gives the same hash. Base64 and base 36 write bytes and numbers with letters and digits.
+A hash is a short value computed from a string: the same string always gives the same hash. Base64 and base 36 write bytes and numbers with letters and digits.
 
 === "TypeScript"
 
@@ -800,7 +802,7 @@ A hash is a short value computed from a text: the same text always gives the sam
 
     *   Python has no function that writes a number in base 36, so `to_base36()` computes the digits one by one.
 
-For example, `getKey("myapp:backup", "2026-12-01 09:30:00.000Z")` gives the key of the notification of step 2:
+`getKey("myapp:backup", "2026-12-01 09:30:00.000Z")` gives the key of the notification of step 2:
 
 ```
 YvyXuAX8TzMM0mx4hxbk0
@@ -808,7 +810,7 @@ YvyXuAX8TzMM0mx4hxbk0
 
 In the code, `idValue` is the value of the `id` column, and `key` is the value of the `notificationId` column.
 
-All the times in the keys have 9 characters, so the keys of an ID sort in the order of their times, from the oldest generation to the newest. The program uses this to find the generations of an ID with a single query.
+All the times in the keys have 9 characters, so the keys of an ID sort in the order of their times. The oldest generation comes first, and the newest comes last. Because of this order, a single query can find all the generations of an ID.
 
 ### The notifications table
 
@@ -821,16 +823,16 @@ Each row of the `notifications` table is a generation.
 | `raisedAt` | Text | When the event happened. |
 | `tag` | Text or `NULL` | A name shared by a group of notifications, with the same characters as the ID. |
 | `noteId` | Text or `NULL` | The note that the notification is about. Clicking the notification opens this note. |
-| `category` | Text | `general`, `reminder`, `security` or `softwareUpdate`. The user can turn off each category in the settings. |
+| `category` | Text | `general`, `reminder`, `security` or `softwareUpdate`. The user can disable each category in the settings. |
 | `type` | Text | `standard`, or `persistent` for a notification that stays until one of its buttons, or _Dismiss anyway_, removes it. |
 | `attentionLevel` | Text | `low`, `medium` or `high`. |
-| `isSensitive` | Integer | `1` if the notification is sensitive and its `content` holds only text that anyone can see. Otherwise `0`. See [Sensitive notifications](#sensitive-notifications). |
+| `isSensitive` | Integer | `1` if the notification is sensitive and the text in its `content` is public. Otherwise `0`. See [Sensitive notifications](#sensitive-notifications). |
 | `producer` | Text | What raised the notification. See [The producer column](#the-producer-column). |
 | `content` | Text | The title, the description and the other fields that the panel shows, in JSON. See [The content column](#the-content-column). |
 | `utcDateCreated` | Text | The same as `raisedAt`. |
 | `utcDateModified` | Text | When the row last changed. At first, the same as `raisedAt`. |
 
-For example, step 2 of the walkthrough wrote this row:
+Step 2 of the walkthrough wrote this row:
 
 | Column | Value |
 | --- | --- |
@@ -848,23 +850,23 @@ For example, step 2 of the walkthrough wrote this row:
 | `utcDateCreated` | `2026-12-01 09:30:00.000Z` |
 | `utcDateModified` | `2026-12-01 09:30:00.000Z` |
 
-The Swift program writes the fields of `content` in alphabetical order, so its row has another `content`, and another hash. The order of the fields doesn't matter to Trilium.
+The Swift program writes the fields of `content` in alphabetical order, so its row has a different `content`, and a different hash. The order of the fields doesn't matter to Trilium.
 
 ### The content column
 
-The `content` column holds a JSON object. The `v` field is required, and the other fields are optional. A reader ignores the fields it doesn't know.
+The `content` column is a JSON object. The `v` field is required, and the other fields are optional. A reader ignores the fields it doesn't know.
 
 | Field | Description |
 | --- | --- |
 | `v` | The version of the format: `1`. Required. |
 | `title` | The title, on a single line. |
-| `description` | A longer text, shown under the title. It can contain line feeds (`\n`). |
+| `description` | Longer text, shown under the title. It can contain line feeds (`\n`). |
 | `icon` | The icon, as the class name of a [Boxicons](https://boxicons.com/) icon, such as `bx bx-hdd`. |
 | `link` | What clicking the notification opens: `#`, followed by a note path, such as `#root/aBcDeFgHiJkL`. |
 | `progress` | A progress bar, from `0` to `1`. A negative value shows an animated bar. |
-| `progressLabel` | A text shown next to the progress bar. |
+| `progressLabel` | Text shown next to the progress bar. |
 | `actions` | Up to 5 buttons. Each button has an `id`, a `caption` and an optional `icon`. |
-| `handler` | The name of the handler that runs the buttons. The buttons are shown only if a frontend script has registered this handler. |
+| `handler` | The name of the handler that runs the buttons. Trilium shows the buttons only if a frontend script registers this handler. |
 
 For example, this content has only the version and a title:
 
@@ -872,9 +874,9 @@ For example, this content has only the version and a title:
 {"v":1,"title":"Backup finished"}
 ```
 
-*   Without `"v": 1`, synchronization refuses the row. For example, `{"title":"Backup finished"}` is refused.
-*   The `content` column can hold up to 8 KiB, counted in bytes of UTF-8. A change can make a valid content too large, for example with a longer description.
-*   The texts can't contain control characters, except the line feeds of `description`.
+*   Without `"v": 1`, synchronization refuses the row. For example, synchronization refuses `{"title":"Backup finished"}`.
+*   The `content` column is limited to 8 KiB, counted in bytes of UTF-8. A change can make valid content too large, for example with a longer description.
+*   The text fields can't contain control characters, except the line feeds of `description`.
 *   A notification needs a `title`, unless it has a `noteId` or a `link`. The panel then shows the title of the note.
 *   If `noteId` and `link` are both set, they must point to the same note.
 
@@ -882,21 +884,21 @@ Before every write, the program checks the fields that it writes and the size, a
 
 ### The producer column
 
-The `producer` column indicates what raised the notification:
+The value of the `producer` column depends on what raised the notification:
 
 | Value | Raised by |
 | --- | --- |
 | `trilium:` followed by a name | Trilium itself. For example, `trilium:reminders` for the reminders. |
-| `script:` followed by a note ID | A script. The note is the note of the script, or the render note that runs it. |
-| `etapi:` followed by an ID | A program that uses ETAPI. The ID is the one of its ETAPI token. |
+| `script:` followed by a note ID | A script, with the ID of its note, or of the render note that runs it. |
+| `etapi:` followed by an ID | A program that uses ETAPI, with the ID of its ETAPI token. |
 | `etapi` | A program that uses ETAPI without a token. |
 | `client` | Code that runs in Trilium's window, such as a frontend script. |
 
-A program that writes to the database uses its own name as its producer, such as `myapp`. The name can contain the same characters as an ID, but it must not have one of the forms above. In the panel, Trilium shows _From a frontend script_ under such a notification.
+A program that writes to the database uses its own name as its producer, such as `myapp`. The name can contain the same characters as an ID, but it must not match one of the values above. In the panel, Trilium shows _From a frontend script_ under such a notification.
 
 ### Marks: seen and read
 
-The state of a generation is stored in the `notification_marks` table. Each row is a _mark_: a fact about a generation, such as "the user has seen it". A mark is written once and never changed. When a generation is removed, its marks are removed with it.
+The state of a generation is in the `notification_marks` table. Each row is a _mark_: a fact about a generation, such as "the user has seen it". A mark is written once and never changed. When a generation is removed, its marks are removed with it.
 
 | Column | Type | Description |
 | --- | --- | --- |
@@ -905,7 +907,7 @@ The state of a generation is stored in the `notification_marks` table. Each row 
 | `kind` | Text | `seen`, `read` or `sensitive`. |
 | `utcDateCreated` | Text | When the mark was written. |
 
-The marks of a generation give its state:
+The state of a generation depends on its marks:
 
 | Marks | State | In the panel |
 | --- | --- | --- |
@@ -913,37 +915,37 @@ The marks of a generation give its state:
 | `seen` | `seen` | The number on the bell no longer counts the notification, but it is still unread. |
 | `read` | `read` | The notification is read. |
 
-A generation with both marks is `read`. The `sensitive` mark doesn't change the state. It is described in the next section.
+A generation with both marks is `read`. The [`sensitive` mark](#sensitive-notifications) doesn't change the state.
 
-A mark stays until its generation is removed, so a notification never goes back to an earlier state. For example, a read notification can't become unread again.
+A mark stays until its generation is removed, so a notification never returns to an earlier state. For example, a read notification can't become unread again.
 
 ### Sensitive notifications
 
-A notification about a [protected note](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes) keeps its details private. Trilium calls such a notification _sensitive_. A generation is sensitive when at least one of these is true:
+A notification about a [protected note](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes) has private details. Trilium calls such a notification _sensitive_. A generation is sensitive when at least one of these is true:
 
 *   Its `isSensitive` column is `1`.
 *   It has a `sensitive` mark.
-*   Its note is protected, or the database doesn't hold the note: the note was deleted, or it hasn't arrived by synchronization yet. The note is the one of `noteId`, or else the last note of the path in `link`.
+*   Its note is protected, or isn't in the database: the note was deleted, or it hasn't arrived by synchronization yet. This note is given by `noteId`, or else by the last note of the path in `link`.
 
 The text of a sensitive notification can be stored in two places:
 
-*   The `content` column holds the public text, which anyone can see. It is used only when `isSensitive` is `1`. When `isSensitive` is `0`, the text was written before the notification became sensitive, so Trilium doesn't show the title, the description, the progress label or the captions of the buttons.
-*   The `notification_private_texts` table holds the private text, encrypted. Only Trilium can read it, while the protected session is open.
+*   The public text, which anyone can see, is in the `content` column. It is used only when `isSensitive` is `1`. When `isSensitive` is `0`, the text was written before the notification became sensitive. Trilium then doesn't show the title, the description, the progress label or the captions of the buttons.
+*   The private text is in the `notification_private_texts` table, encrypted. Only Trilium can read it, while the protected session is open.
 
 | Column | Type | Description |
 | --- | --- | --- |
 | `notificationId` | Text | The key of the generation. |
-| `content` | Text | A JSON object with the fields `v`, `title` and `description`. Each text is encrypted, and written in Base64. |
+| `content` | Text | A JSON object with the fields `v`, `title` and `description`. Each value is encrypted, and written in Base64. |
 | `utcDateCreated` | Text | When the row was written. |
 | `utcDateModified` | Text | When the row last changed. |
 
 A program can't read the private text without the user's password, and it can't write it either. For a sensitive notification, it is recommended to show only its public text, or the name of its category when there is no public title. Trilium does the same, and adds _Enter the protected session to see the details._
 
-To raise a notification about a protected note, set `noteId`, and leave out the title and the description. While the protected session is open, Trilium then shows the title of the note. To also show a text outside the protected session, write a text that anyone can see, such as _A protected note changed_, and set `isSensitive` to `1`.
+To raise a notification about a protected note, set `noteId`, and don't set the title and the description. While the protected session is open, Trilium then shows the title of the note. To also show a message outside the protected session, write a title that anyone can see, such as _A protected note changed_, and set `isSensitive` to `1`.
 
 ### Entity changes
 
-Synchronization doesn't compare the tables themselves. Instead, the `entity_changes` table has a row for each row of the synchronized tables, called an _entity change_. It records which row changed, when, and a hash of its values. At each synchronization, Trilium sends the entity changes that it hasn't sent yet, together with their rows.
+Synchronization doesn't compare the tables themselves. Instead, the `entity_changes` table has a row for each row of the synchronized tables, called an _entity change_. An entity change has the table and the ID of the changed row, the time of the change and a hash of the row's values. At each synchronization, Trilium sends the entity changes that it hasn't sent yet, together with their rows.
 
 For this reason, a program that writes a row must also write its entity change, in the same transaction.
 
@@ -951,7 +953,7 @@ For a notification and for a mark, the columns of the entity change are:
 
 | Column | Value |
 | --- | --- |
-| `id` | Left out. SQLite numbers the rows, and a higher number tells synchronization that the row changed. |
+| `id` | Not set by the program. SQLite numbers the rows, and synchronization sends the rows whose number is higher than the last one it sent. |
 | `entityName` | The name of the table: `notifications` or `notification_marks`. |
 | `entityId` | The key of the row: `notificationId` for a notification, `markId` for a mark. |
 | `hash` | The hash of the row, as described in [How the hash is computed](#how-the-hash-is-computed). |
@@ -962,21 +964,21 @@ For a notification and for a mark, the columns of the entity change are:
 | `isSynced` | `1`. |
 | `utcDateChanged` | When the row changed: `utcDateModified` for a notification, `utcDateCreated` for a mark, or the time of the removal for a removed notification. |
 
-Each row has a single entity change, since the pair of `entityName` and `entityId` is unique. Writing it with `INSERT OR REPLACE` replaces the old one, and gives it a new `id`.
+Each row has a single entity change, because the pair of `entityName` and `entityId` is unique. Writing it with `INSERT OR REPLACE` replaces the old one, and gives it a new `id`.
 
 When two devices change the same row, synchronization usually keeps the change with the later `utcDateChanged`. The removal of a notification always wins, whatever its date.
 
-The dates come from the clocks of the devices, so a clock that is ahead changes the result. A device that receives a change dated after its current time counts it as dated now. If its own change is dated after its current time, the change that it receives wins. For example, on a device whose clock says 12:00, a change dated 11:59 that arrives replaces the device's own change, dated 12:05.
+The dates come from the clocks of the devices, so a clock that is ahead changes the result. A device that receives a change dated after its current time counts it as dated now. If its own change is dated after its current time, the change that it receives wins. For example, on a device whose clock shows 12:00, a change dated 11:59 that arrives replaces the device's own change, dated 12:05.
 
 For more information, see <a class="reference-link" href="../Architecture/Database/Database%20structure/entity_changes.md">entity_changes</a> and <a class="reference-link" href="../Concepts/Synchronisation/Entity%20change%20tombstones.md">Entity change tombstones</a>.
 
 ## Reading notifications
 
-The code in this section and in the next ones comes from [The complete program](#the-complete-program). Its functions use each other, so run the complete program rather than a single excerpt.
+The code examples below are excerpts of [The complete program](#the-complete-program). Their functions use each other, so run the complete program rather than a single excerpt.
 
 ### Opening the database
 
-The program opens the database in read-only mode, and starts a read transaction with `BEGIN`. Until the connection closes, every query sees the database as it was at the first query, even if Trilium writes in the meantime. This way, the text, the marks and the notes that the program reads always belong together.
+`openForReading()` opens the database in read-only mode, and starts a read transaction with `BEGIN`. Until the connection closes, every query sees the database as it was at the first query, even if Trilium writes to it during that time. The text, the marks and the notes that the program reads therefore always belong together.
 
 === "TypeScript"
 
@@ -996,7 +998,7 @@ The program opens the database in read-only mode, and starts a read transaction 
     }
     ```
 
-    *   `pathToFileURL()` turns the path into a `file:` URL. `mode=ro` opens the database in read-only mode.
+    *   `pathToFileURL()` converts the path to a `file:` URL. `mode=ro` opens the database in read-only mode.
     *   `timeout: 5000` makes a query wait up to 5 seconds while another program holds a lock.
     *   Each row of a query is an object, so the code reads a column by its name, such as `row.content`.
 
@@ -1061,7 +1063,7 @@ The program opens the database in read-only mode, and starts a read transaction 
     }
     ```
 
-    *   `toURI()` turns the path into a `file:` URI, and `jdbc:sqlite:` selects the SQLite driver. `mode=ro` opens the database in read-only mode.
+    *   `toURI()` converts the path to a `file:` URI, and `jdbc:sqlite:` selects the SQLite driver. `mode=ro` opens the database in read-only mode.
     *   `queryRows()` returns each row as a map, so the code reads a column by its name, such as `row["content"]`. `queryRow()` returns the first row, and `execute()` runs a statement that writes.
     *   `use` closes the statement at the end of its block.
 
@@ -1176,7 +1178,7 @@ The program opens the database in read-only mode, and starts a read transaction 
     }
     ```
 
-    *   The program calls the functions of the SQLite library, such as `sqlite3_open_v2()`. `SQLITE_OPEN_READONLY` opens the database in read-only mode, without creating a missing file.
+    *   Swift calls the C functions of the SQLite library, such as `sqlite3_open_v2()`. `SQLITE_OPEN_READONLY` opens the database in read-only mode, without creating a missing file.
     *   `queryRows()` returns each row as a dictionary, so the code reads a column by its name, such as `row["content"]`. `queryRow()` returns the first row, and `execute()` runs a statement that writes.
     *   `defer` finalizes each statement when the function returns. If SQLite reports an error, `stop()` prints it and stops the program.
     *   `sqlite3_busy_timeout()` makes a query wait up to 5 seconds while another program holds a lock.
@@ -1199,12 +1201,12 @@ The program opens the database in read-only mode, and starts a read transaction 
         return connection
     ```
 
-    *   `resolve()` turns a path relative to the current folder into a full path, which `as_uri()` needs.
+    *   `resolve()` converts a path relative to the current folder to a full path, which `as_uri()` needs.
     *   `?mode=ro` opens the database in read-only mode.
     *   `isolation_level=None` lets the program start its transactions itself, with `BEGIN`.
     *   `sqlite3.Row` lets the code read a column by its name, such as `row["content"]`.
 
-The `check` command of step 1 reads the version of the database from the `dbVersion` option:
+To check the database in step 1, the program reads its version from the `dbVersion` option:
 
 === "TypeScript"
 
@@ -1234,7 +1236,7 @@ The `check` command of step 1 reads the version of the database from the `dbVers
             return;
         }
 
-        const connection = openForReading();
+        const connection = openForReading(); // See "Opening the database"
         try {
             const version = getDatabaseVersion(connection);
             if (version === null) {
@@ -1279,7 +1281,7 @@ The `check` command of step 1 reads the version of the database from the `dbVers
             return
         }
 
-        val connection = openForReading()
+        val connection = openForReading() // See "Opening the database"
         try {
             val version = getDatabaseVersion(connection)
             if (version == null) {
@@ -1323,7 +1325,7 @@ The `check` command of step 1 reads the version of the database from the `dbVers
             return
         }
 
-        let connection = openForReading()
+        let connection = openForReading() // See "Opening the database"
         defer {
             sqlite3_close(connection)
         }
@@ -1367,7 +1369,7 @@ The `check` command of step 1 reads the version of the database from the `dbVers
             print(f"There is no file at {DATABASE}.")
             return
 
-        connection = open_for_reading()
+        connection = open_for_reading()  # See "Opening the database"
         try:
             version = get_database_version(connection)
             if version is None:
@@ -1389,10 +1391,10 @@ In TypeScript, Kotlin and Python, `finally` closes the connection, even when a q
 
 The panel shows a single generation of each ID: the newest one that counts. A generation doesn't count in these cases:
 
-*   Its `raisedAt` is more than one hour after the current time. It counts once that time is less than an hour away.
+*   Its `raisedAt` is more than one hour after the current time. It counts when that time is less than one hour away.
 *   A newer generation of the same ID was removed. The removal covers the older generation, even if its row is still in the table.
 
-A removed generation has no row in `notifications` any more, but its entity change stays, with `isErased` set to `1`. The function `isCovered()` looks for such entity changes. Since the keys of an ID sort by time, the newer generations of the same ID have keys between `key` and `lastKey`.
+A removed generation has no row in `notifications` any more, but its entity change stays, with `isErased` set to `1`. The function `isCovered()` searches for such entity changes. Because the keys of an ID sort by time, the newer generations of the same ID have keys between `key` and `lastKey`.
 
 === "TypeScript"
 
@@ -1554,7 +1556,7 @@ A removed generation has no row in `notifications` any more, but its entity chan
     }
     ```
 
-    *   `NotificationRow` holds a row of the `notifications` table, and `queryNotificationRows()` reads the rows of a query into it.
+    *   `NotificationRow` is a row of the `notifications` table, and `queryNotificationRows()` returns the rows of a query as a list of them.
 
 === "Swift"
 
@@ -1647,7 +1649,7 @@ A removed generation has no row in `notifications` any more, but its entity chan
     }
     ```
 
-    *   `NotificationRow` holds a row of the `notifications` table, and `queryNotificationRows()` reads the rows of a query into it.
+    *   `NotificationRow` is a row of the `notifications` table, and `queryNotificationRows()` returns the rows of a query as a list of them.
 
 === "Python"
 
@@ -1814,7 +1816,7 @@ The functions below read the title and the description the way the panel shows t
         return content as Content;
     }
 
-    /** A text field of the content, or an empty text when it has none. */
+    /** A string field of the content, or an empty string when it has none. */
     function getTextField(content: Content, field: string): string {
         const value = content[field];
         if (typeof value === "string") {
@@ -1929,7 +1931,7 @@ The functions below read the title and the description the way the panel shows t
         return content
     }
 
-    /** A text field of the content, or an empty text when it has none. */
+    /** A string field of the content, or an empty string when it has none. */
     fun getTextField(content: JsonObject, field: String): String {
         val value = content[field]
         if (value is JsonPrimitive && value.isString) {
@@ -2009,7 +2011,7 @@ The functions below read the title and the description the way the panel shows t
     }
     ```
 
-    *   The content is a `JsonObject` of kotlinx.serialization. `getTextField()` returns a field only when it is a text.
+    *   The content is a `JsonObject` of kotlinx.serialization. `getTextField()` returns a field only when it is a string.
 
 === "Swift"
 
@@ -2107,7 +2109,7 @@ The functions below read the title and the description the way the panel shows t
     }
     ```
 
-    *   `Content` has the fields that the program reads or writes, and `JSONDecoder` reads them. It ignores the other fields. A content that doesn't match, such as one whose title isn't a text, is read as an empty content.
+    *   `Content` has the fields that the program reads or writes, and `JSONDecoder` reads them. It ignores the other fields. When the content doesn't match, for example when its title isn't a string, the program reads it as empty content.
 
 === "Python"
 
@@ -2197,13 +2199,13 @@ When a sensitive notification has `isSensitive` set to `0`, also hide its `progr
 
 ### Listing the notifications
 
-The `list` command of step 3 puts these functions together:
+The `list` command of step 3 combines these functions:
 
 === "TypeScript"
 
     ```typescript
     function listNotifications(): void {
-        const connection = openForReading();
+        const connection = openForReading(); // See "Opening the database"
         try {
             const rows = getCurrentRows(connection);
             if (rows.length === 0) {
@@ -2230,7 +2232,7 @@ The `list` command of step 3 puts these functions together:
 
     ```kotlin
     fun listNotifications() {
-        val connection = openForReading()
+        val connection = openForReading() // See "Opening the database"
         try {
             val rows = getCurrentRows(connection)
             if (rows.isEmpty()) {
@@ -2257,7 +2259,7 @@ The `list` command of step 3 puts these functions together:
 
     ```swift
     func listNotifications() {
-        let connection = openForReading()
+        let connection = openForReading() // See "Opening the database"
         defer {
             sqlite3_close(connection)
         }
@@ -2284,7 +2286,7 @@ The `list` command of step 3 puts these functions together:
 
     ```python
     def list_notifications():
-        connection = open_for_reading()
+        connection = open_for_reading()  # See "Opening the database"
         try:
             rows = get_current_rows(connection)
             if len(rows) == 0:
@@ -2306,9 +2308,9 @@ The `list` command of step 3 puts these functions together:
 These rules apply to every write:
 
 *   Close Trilium first.
-*   Start a write transaction before reading what the program changes. `openForWriting()` starts one with `BEGIN IMMEDIATE`: from then on, another program that wants to write waits until this one commits or closes. This way, nothing changes between the moment the program checks a row and the moment it writes it.
-*   Write all the rows of the operation and their entity changes, then commit the transaction with `COMMIT`. If something fails before, closing the connection discards the whole operation.
-*   Leave Trilium's own notifications unchanged: the ones whose `id` or `producer` starts with `trilium:`. For example, a reminder is answered with its _Snooze_ or _Dismiss_ button, in Trilium or through ETAPI.
+*   Start a write transaction before reading what the program changes. `openForWriting()` starts one with `BEGIN IMMEDIATE`. After that, another program that wants to write waits until this one commits or closes. Nothing can then change between the moment the program checks a row and the moment it writes it.
+*   Write all the rows of the operation and their entity changes, then commit the transaction with `COMMIT`. If something fails before the commit, closing the connection discards the whole operation.
+*   Leave Trilium's own notifications unchanged: the ones whose `id` or `producer` starts with `trilium:`. For example, the user answers a reminder with its _Snooze_ or _Dismiss_ button, in Trilium or through ETAPI.
 *   Change, remove or raise again only the notifications that the program raised, unless the user asked for it.
 
 === "TypeScript"
@@ -2434,16 +2436,16 @@ To create a notification, a program raises it: it writes a new generation, and r
 
 ### Choosing the ID and the time
 
-*   The IDs are shared by all the producers. If two producers use the same ID, they raise the same notification, and a raise of one can replace the notification of the other. For this reason, it is recommended to start the ID with the name of the program, such as `myapp:backup`. Before a raise, the program also checks that no other producer uses the ID, as described in [Checks before writing](#checks-before-writing).
-*   For `raisedAt`, it is recommended to use the time of the event, such as the time when the backup failed, as the `raise` command does. If the program raises the same event twice, for example after an error, the second time writes nothing, and the notification keeps its marks. [Step 6](#step-6-raising-the-same-event-again) of the walkthrough shows this.
-*   `raisedAt` must be written exactly in the form described in [Dates](#dates), and must not be more than one hour after the current time.
+*   All the producers share the same IDs. If two producers use the same ID, they raise the same notification. A raise of one producer can then replace the notification of the other. For this reason, it is recommended to start the ID with the name of the program, such as `myapp:backup`. Before a raise, the program also checks that no other producer uses the ID, as described in [Checks before writing](#checks-before-writing).
+*   For `raisedAt`, it is recommended to use the time of the event, such as the time when the backup failed, as the `raise` command does. If the program raises the same event twice, for example after an error, the second raise writes nothing, and the notification keeps its marks. [Step 6](#step-6-raising-the-same-event-again) of the walkthrough shows this case.
+*   `raisedAt` must be written exactly in the format described in [Dates](#dates), and must not be more than one hour after the current time.
 
 ### Checks before writing
 
 Trilium doesn't store a new generation in these cases, and a program must do the same:
 
-*   The user has turned off its category. The categories that are off are in the `notificationDisabledCategories` option, as a JSON array such as `["softwareUpdate"]`.
-*   The `notifications` table already holds 800 rows or more.
+*   The user disabled its category. The disabled categories are in the `notificationDisabledCategories` option, as a JSON array such as `["softwareUpdate"]`.
+*   The `notifications` table already has 800 rows or more.
 *   The generation isn't new:
     *   The same generation is stored: the event was already raised.
     *   A newer generation of the same ID is stored: the event is older than the one shown.
@@ -2678,12 +2680,12 @@ For the last three checks, the generations that are more than one hour ahead don
 
 The keys from `000000000` to `zzzzzzzzz` after the first 12 characters cover every generation of the ID.
 
-A program must also leave the notifications of other producers alone. A raise would remove their generations, or hide them behind the new one. For this reason, if the table holds a generation of the ID that another producer raised, the program raises nothing.
+A program must not change the notifications of other producers either. A raise removes their generations, or hides them behind the new one. For this reason, the program raises nothing when the table has a generation of the ID that another producer raised.
 
 === "TypeScript"
 
     ```typescript
-    /** Whether the table holds a generation of the ID that another producer raised. */
+    /** Whether the table has a generation of the ID that another producer raised. */
     function isUsedByAnother(connection: DatabaseSync, idValue: string): boolean {
         const row = connection.prepare(
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?").get(idValue, PRODUCER);
@@ -2694,7 +2696,7 @@ A program must also leave the notifications of other producers alone. A raise wo
 === "Kotlin"
 
     ```kotlin
-    /** Whether the table holds a generation of the ID that another producer raised. */
+    /** Whether the table has a generation of the ID that another producer raised. */
     fun isUsedByAnother(connection: Connection, idValue: String): Boolean {
         val row = queryRow(connection,
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?", listOf(idValue, PRODUCER))
@@ -2705,7 +2707,7 @@ A program must also leave the notifications of other producers alone. A raise wo
 === "Swift"
 
     ```swift
-    /// Whether the table holds a generation of the ID that another producer raised.
+    /// Whether the table has a generation of the ID that another producer raised.
     func isUsedByAnother(_ connection: Connection, _ idValue: String) -> Bool {
         let row = queryRow(connection,
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?", [idValue, PRODUCER])
@@ -2717,14 +2719,14 @@ A program must also leave the notifications of other producers alone. A raise wo
 
     ```python
     def is_used_by_another(connection, id_value):
-        """Whether the table holds a generation of the ID that another producer raised."""
+        """Whether the table has a generation of the ID that another producer raised."""
         row = connection.execute(
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?",
             [id_value, PRODUCER]).fetchone()
         return row is not None
     ```
 
-The check also counts an older generation that the program's own notification already replaced, for example one that synchronization brought from another device. Trilium removes such a generation when it starts. After that, the program can raise again.
+The check also counts an older generation that the program's own notification already replaced, for example a generation that synchronization brought from another device. Trilium removes such a generation when it starts. After that, the program can raise again.
 
 ### Writing the generation
 
@@ -2745,7 +2747,7 @@ The check also counts an older generation that the program's own notification al
         return JSON.stringify(content);
     }
 
-    /** Whether a text contains a control character, which Trilium refuses. */
+    /** Whether a string contains a control character, which Trilium refuses. */
     function hasControlCharacters(text: string, isLineFeedAllowed: boolean): boolean {
         for (let i = 0; i < text.length; i++) {
             const code = text.charCodeAt(i);
@@ -2759,7 +2761,7 @@ The check also counts an older generation that the program's own notification al
         return false;
     }
 
-    /** Whether a text is the class name of an icon, such as bx bx-hdd. */
+    /** Whether a string is the class name of an icon, such as bx bx-hdd. */
     function isIcon(text: string): boolean {
         if (text.length === 0 || text.length > 100) {
             return false;
@@ -2841,7 +2843,7 @@ The check also counts an older generation that the program's own notification al
     ```
 
     *   `content.v !== 1` refuses any other value, `true` included.
-    *   `Buffer.byteLength()` counts the bytes of the text in UTF-8, which can be more than its characters.
+    *   `Buffer.byteLength()` counts the bytes of the text in UTF-8. There can be more bytes than characters.
 
 === "Kotlin"
 
@@ -2855,7 +2857,7 @@ The check also counts an older generation that the program's own notification al
         return content.toString()
     }
 
-    /** Whether a text contains a control character, which Trilium refuses. */
+    /** Whether a string contains a control character, which Trilium refuses. */
     fun hasControlCharacters(text: String, isLineFeedAllowed: Boolean): Boolean {
         for (character in text) {
             val code = character.code
@@ -2869,7 +2871,7 @@ The check also counts an older generation that the program's own notification al
         return false
     }
 
-    /** Whether a text is the class name of an icon, such as bx bx-hdd. */
+    /** Whether a string is the class name of an icon, such as bx bx-hdd. */
     fun isIcon(text: String): Boolean {
         if (text.length == 0 || text.length > 100) {
             return false
@@ -2952,8 +2954,8 @@ The check also counts an older generation that the program's own notification al
     }
     ```
 
-    *   `version.content` is the JSON text of `v`, so `true`, `"1"` and `1.0` are all refused.
-    *   `toByteArray()` gives the bytes of the text in UTF-8, which can be more than its characters.
+    *   `version.content` is the JSON text of `v`, so the check refuses `true`, `"1"` and `1.0`.
+    *   `toByteArray()` gives the bytes of the text in UTF-8. There can be more bytes than characters.
 
 === "Swift"
 
@@ -2976,7 +2978,7 @@ The check also counts an older generation that the program's own notification al
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Whether a text contains a control character, which Trilium refuses.
+    /// Whether a string contains a control character, which Trilium refuses.
     func hasControlCharacters(_ text: String, _ isLineFeedAllowed: Bool) -> Bool {
         for scalar in text.unicodeScalars {
             let code = scalar.value
@@ -2990,7 +2992,7 @@ The check also counts an older generation that the program's own notification al
         return false
     }
 
-    /// Whether a text is the class name of an icon, such as bx bx-hdd.
+    /// Whether a string is the class name of an icon, such as bx bx-hdd.
     func isIcon(_ text: String) -> Bool {
         if text.isEmpty || text.count > 100 {
             return false
@@ -3067,8 +3069,8 @@ The check also counts an older generation that the program's own notification al
     }
     ```
 
-    *   `checkContent()` checks the JSON text that the program writes. It first reads the text into a `Content`. If a field has the wrong type, such as a title that isn't a text, the reading fails, and the check refuses the content.
-    *   `JSONEncoder` writes the fields in alphabetical order, with `.sortedKeys`. `.withoutEscapingSlashes` keeps `/` as it is.
+    *   `checkContent()` checks the JSON text that the program writes. It first reads the text into a `Content`. If a field has the wrong type, such as a title that isn't a string, the reading fails, and the check refuses the content.
+    *   `JSONEncoder` writes the fields in alphabetical order, with `.sortedKeys`. With `.withoutEscapingSlashes`, `/` stays as it is.
     *   Each check throws a `CheckError`, with a message for the user.
 
 === "Python"
@@ -3085,7 +3087,7 @@ The check also counts an older generation that the program's own notification al
 
 
     def has_control_characters(text, is_line_feed_allowed):
-        """Whether a text contains a control character, which Trilium refuses."""
+        """Whether a string contains a control character, which Trilium refuses."""
         for character in text:
             code = ord(character)
             if code == 10 and is_line_feed_allowed:
@@ -3096,7 +3098,7 @@ The check also counts an older generation that the program's own notification al
 
 
     def is_icon(text):
-        """Whether a text is the class name of an icon, such as bx bx-hdd."""
+        """Whether a string is the class name of an icon, such as bx bx-hdd."""
         if len(text) == 0 or len(text) > 100:
             return False
         for character in text:
@@ -3161,7 +3163,7 @@ The check also counts an older generation that the program's own notification al
             remove_notification(connection, older_row)
     ```
 
-    *   `type(version) is not int` also refuses `True`. In Python, `True == 1`, but the JSON would then hold `"v":true`, which Trilium refuses.
+    *   `type(version) is not int` also refuses `True`. In Python, `True == 1`, but `json.dumps()` writes `True` as `true`, which Trilium refuses.
 
 *   `toJson()` writes the JSON without spaces, and keeps the characters as they are, so the content takes as little of its 8 KiB as possible.
 *   `checkContent()` checks only the fields that this program writes: `v`, `title`, `description` and `icon`, with the rules of [The content column](#the-content-column). A program that writes other fields, such as `link` or `actions`, must check them too.
@@ -3171,7 +3173,7 @@ The check also counts an older generation that the program's own notification al
 
 ### The raise command
 
-The `raise` command of steps 2, 6 and 7 runs the checks, then writes the generation:
+Steps 2, 6 and 7 used the `raise` command. It runs the checks, then writes the generation:
 
 === "TypeScript"
 
@@ -3191,7 +3193,7 @@ The `raise` command of steps 2, 6 and 7 runs the checks, then writes the generat
             icon: "bx bx-hdd"
         };
 
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             if (toMilliseconds(raisedAt) > nowInMilliseconds() + HOUR) {
                 console.log("The time of the event is more than one hour ahead.");
@@ -3232,7 +3234,7 @@ The `raise` command of steps 2, 6 and 7 runs the checks, then writes the generat
             "icon" to JsonPrimitive("bx bx-hdd")
         ))
 
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             if (toMilliseconds(raisedAt) > nowInMilliseconds() + HOUR) {
                 println("The time of the event is more than one hour ahead.")
@@ -3269,7 +3271,7 @@ The `raise` command of steps 2, 6 and 7 runs the checks, then writes the generat
         let content = Content(v: 1, title: "The backup failed", description: "The disk is full.",
                               icon: "bx bx-hdd")
 
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -3317,7 +3319,7 @@ The `raise` command of steps 2, 6 and 7 runs the checks, then writes the generat
             "icon": "bx bx-hdd"
         }
 
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             if to_milliseconds(raised_at) > now_in_milliseconds() + HOUR:
                 print("The time of the event is more than one hour ahead.")
@@ -3343,11 +3345,13 @@ Use `high` only for what really needs attention. The enabled [notification chann
 
 Trilium changes a generation in place when only its content changes: the title, the description, the icon, the progress, the progress label or the buttons. To change another column, such as `attentionLevel`, raise a new generation instead.
 
-1.  Find the current generation of the ID, and check that the program raised it.
-2.  Check the new content, then write it. Set `utcDateModified` to the current time, or to one millisecond after its stored value if that is later.
-3.  Write its entity change, with the new hash, and with `utcDateChanged` set to the new `utcDateModified`.
+1.  Find the current generation of the ID.
+2.  Check that the program raised this generation.
+3.  Check the new content.
+4.  Write the new content, and set `utcDateModified` to the current time. If the current time isn't later than the stored value, use one millisecond after the stored value instead.
+5.  Write its entity change, with the new hash, and with `utcDateChanged` set to the new `utcDateModified`.
 
-The new date must be later than the stored one. Synchronization usually keeps the later of two changes, so with an earlier date, the other devices could keep the old content. For the cases where the later date doesn't win, see [Entity changes](#entity-changes).
+The new date must be later than the stored one. Synchronization usually keeps the later of two changes. With an earlier date, the other devices might keep the old content. For the cases where the later date doesn't win, see [Entity changes](#entity-changes).
 
 === "TypeScript"
 
@@ -3448,15 +3452,15 @@ The new date must be later than the stored one. Synchronization usually keeps th
                             get_notification_hash(changed_row), 0, changed_row["utcDateModified"])
     ```
 
-If the `UPDATE` changed no row, because the row is gone, the function stops before it writes the entity change: an entity change without its row would undo the record of the removal.
+If the `UPDATE` changed no row, the row is gone, and the function stops before it writes the entity change. An entity change without its row replaces the record of the removal.
 
-The `change` command of step 4 finds the generation and changes its description:
+In step 4, the `change` command finds the generation and changes its description:
 
 === "TypeScript"
 
     ```typescript
     function changeBackupFailure(description: string): void {
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             const row = getCurrentRow(connection, BACKUP_ID);
             if (row === null || row.producer !== PRODUCER) {
@@ -3480,7 +3484,7 @@ The `change` command of step 4 finds the generation and changes its description:
 
     ```kotlin
     fun changeBackupFailure(description: String) {
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             val row = getCurrentRow(connection, BACKUP_ID)
             if (row == null || row.producer != PRODUCER) {
@@ -3519,7 +3523,7 @@ The `change` command of step 4 finds the generation and changes its description:
     }
 
     func changeBackupFailure(_ description: String) {
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -3540,14 +3544,14 @@ The `change` command of step 4 finds the generation and changes its description:
     }
     ```
 
-    *   `Content` has only some of the fields, so writing it back would lose the others, such as the buttons. For this reason, `replaceDescription()` changes the stored JSON itself, with `JSONSerialization`, and keeps the other fields as they are.
+    *   `Content` has only some of the fields, so writing it back loses the others, such as the buttons. For this reason, `replaceDescription()` changes the stored JSON itself, with `JSONSerialization`, and leaves the other fields as they are.
     *   `replaceDescription()` writes the fields in alphabetical order too, with the same options as `toJson()`.
 
 === "Python"
 
     ```python
     def change_backup_failure(description):
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             row = get_current_row(connection, BACKUP_ID)
             if row is None or row["producer"] != PRODUCER:
@@ -3564,7 +3568,7 @@ The `change` command of step 4 finds the generation and changes its description:
             connection.close()
     ```
 
-*   The command changes only the description. The other fields of the stored content stay as they are, including the ones that the program doesn't know, such as the fields that a newer version of the program wrote.
+*   The command changes only the description. The other fields of the stored content stay as they are. The fields that the program doesn't know stay too, such as the fields that a newer version of the program wrote.
 *   If the new content fails a check of `checkContent()`, the command prints why, for example `The description contains a control character, such as a tab.`, and changes nothing.
 *   Changing a notification doesn't show a toast, and its marks stay: a read notification stays read.
 *   If the notification is sensitive, write only text that anyone can see.
@@ -3693,7 +3697,7 @@ The `read` command of step 5 marks the notifications of the program as read:
 
     ```typescript
     function markAllRead(): void {
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             let count = 0;
             for (const row of getCurrentRows(connection)) {
@@ -3715,7 +3719,7 @@ The `read` command of step 5 marks the notifications of the program as read:
 
     ```kotlin
     fun markAllRead() {
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             var count = 0
             for (row in getCurrentRows(connection)) {
@@ -3737,7 +3741,7 @@ The `read` command of step 5 marks the notifications of the program as read:
 
     ```swift
     func markAllRead() {
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -3758,7 +3762,7 @@ The `read` command of step 5 marks the notifications of the program as read:
 
     ```python
     def mark_all_read():
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             count = 0
             for row in get_current_rows(connection):
@@ -3772,16 +3776,14 @@ The `read` command of step 5 marks the notifications of the program as read:
             connection.close()
     ```
 
-*   `seen` takes the notification out of the number on the bell. `read` marks it as read, the same as clicking the dot beside it in the panel.
+*   With `seen`, the number on the bell no longer counts the notification. With `read`, the notification is read, the same as after clicking the dot beside it in the panel.
 *   Trilium writes the `sensitive` mark itself. A program writes only `seen` and `read`.
-
-> [!NOTE]
-> A notification channel waits a few minutes before it forwards a notification. If a program marks or removes the notification during this time, the channel doesn't forward it. For this reason, mark only the notifications that the user no longer needs to see.
+*   A notification channel waits for its grace time, 5 minutes by default, before it forwards a notification. It doesn't forward a notification that a program marks or removes during this time. For this reason, it is recommended to mark only the notifications that the user no longer needs to see.
 
 ## Removing a notification
 
 1.  Delete the row from `notifications`.
-2.  Write its entity change with `isErased` set to `1`. The hash is the one of the deleted row, and `utcDateChanged` is the current time.
+2.  Write its entity change with `isErased` set to `1`, the hash of the deleted row, and the current time as `utcDateChanged`.
 3.  Delete its marks and its private text, together with their entity changes.
 
 === "TypeScript"
@@ -3891,13 +3893,13 @@ The `read` command of step 5 marks the notifications of the program as read:
             " AND entityId = ?", [key])
     ```
 
-The `remove` command of step 8 removes the notifications of the program:
+The last command of the walkthrough, `remove`, removes the notifications of the program:
 
 === "TypeScript"
 
     ```typescript
     function removeAll(): void {
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             let count = 0;
             for (const row of getCurrentRows(connection)) {
@@ -3918,7 +3920,7 @@ The `remove` command of step 8 removes the notifications of the program:
 
     ```kotlin
     fun removeAll() {
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             var count = 0
             for (row in getCurrentRows(connection)) {
@@ -3939,7 +3941,7 @@ The `remove` command of step 8 removes the notifications of the program:
 
     ```swift
     func removeAll() {
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -3959,7 +3961,7 @@ The `remove` command of step 8 removes the notifications of the program:
 
     ```python
     def remove_all():
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             count = 0
             for row in get_current_rows(connection):
@@ -3972,16 +3974,16 @@ The `remove` command of step 8 removes the notifications of the program:
             connection.close()
     ```
 
-*   The entity change of a removed notification is never deleted. It tells the other devices to remove the notification too, and it stops a device that still has the row from sending it back.
+*   The entity change of a removed notification is never deleted. Through it, the other devices remove the notification too, and a device that still has the row doesn't send it back.
 *   The marks and the private text don't need entity changes of their own: each device deletes them when it removes the notification.
-*   A removed generation never comes back. Raising it again with the same `id` and `raisedAt` writes nothing, as described in [Checks before writing](#checks-before-writing).
+*   A removed generation is final: raising it again with the same `id` and `raisedAt` writes nothing, as described in [Checks before writing](#checks-before-writing).
 *   Remove a persistent notification only when the user asks for it, as _Dismiss anyway_ does.
 
 ## What Trilium does when it starts
 
 When Trilium starts after a program wrote to the database:
 
-*   The panel shows the new notifications. Trilium shows no toast for them, since they were not raised while it was running.
+*   The panel shows the new notifications. Trilium shows no toast for them, because they were not raised while it was running.
 *   Trilium removes the generations that a newer or a removed generation covers, and the notifications whose note was deleted.
 *   Trilium keeps at most 200 standard notifications. When there are more, it removes the oldest ones, starting with the read ones. It doesn't remove a `high` notification during the 24 hours after its `raisedAt`, so more than 200 can remain. Persistent notifications don't count toward this limit.
 *   The enabled notification channels can forward a `high` notification, up to 23 hours after its `raisedAt`.
@@ -3994,15 +3996,16 @@ When Trilium starts after a program wrote to the database:
 1.  Take the values of the row, in the order of the table below.
 2.  Write each value after a `|` character, one after another. Write `NULL` as `null`, and `isSensitive` as `true` or `false`.
 3.  Normalize the text to the Unicode form NFC.
-4.  Compute the SHA-1 hash of the text, written in UTF-8, and encode it in Base64.
-5.  Keep the first 10 characters.
+4.  Compute the SHA-1 hash of the text, written in UTF-8.
+5.  Encode the hash in Base64.
+6.  Keep the first 10 characters.
 
 | Table | Values, in order |
 | --- | --- |
 | `notifications` | `notificationId`, `id`, `raisedAt`, `tag`, `noteId`, `category`, `type`, `attentionLevel`, `isSensitive`, `producer`, `content` |
 | `notification_marks` | `markId`, `notificationId`, `kind` |
 
-The dates are not part of the hash, so two devices that hold the same values compute the same hash.
+The dates are not part of the hash, so two devices with the same values compute the same hash.
 
 === "TypeScript"
 
@@ -4034,7 +4037,7 @@ The dates are not part of the hash, so two devices that hold the same values com
     }
     ```
 
-    *   `row.isSensitive === 1` is `true` or `false`, which `String()` writes as a text.
+    *   `row.isSensitive === 1` is `true` or `false`, which `String()` writes as text.
 
 === "Kotlin"
 
@@ -4066,7 +4069,7 @@ The dates are not part of the hash, so two devices that hold the same values com
     }
     ```
 
-    *   `row.isSensitive == 1` is `true` or `false`, which `toString()` writes as a text.
+    *   `row.isSensitive == 1` is `true` or `false`, which `toString()` writes as text.
 
 === "Swift"
 
@@ -4098,7 +4101,7 @@ The dates are not part of the hash, so two devices that hold the same values com
     ```
 
     *   `getNotificationHash()` passes `isSensitive` as the text `true` or `false`.
-    *   `precomposedStringWithCanonicalMapping` is the text in the form NFC.
+    *   `precomposedStringWithCanonicalMapping` is the string, normalized to NFC.
 
 === "Python"
 
@@ -4131,7 +4134,7 @@ The dates are not part of the hash, so two devices that hold the same values com
         ])
     ```
 
-For example, the row of step 2 that [The notifications table](#the-notifications-table) shows has the hash `K6pB9wrhxd`.
+The row of step 2, shown in [The notifications table](#the-notifications-table), has the hash `K6pB9wrhxd`.
 
 ### Writing an entity change
 
@@ -4267,10 +4270,10 @@ This table is synchronized. Each row is a record about a channel.
 | `utcDateCreated` | When the record was written. |
 | `utcDateModified` | When the record last changed. |
 
-| Kind | What the record holds |
+| Kind | Content of the record |
 | --- | --- |
 | `channel` | The definition of a built-in channel: its type, such as `webhook`, and its title. |
-| `activation` | The enabling of the channel, with the settings that the user confirmed. Its `activationId` is `null` once the channel is disabled. |
+| `activation` | The enabling of the channel, with the settings that the user confirmed. Its `activationId` is `null` after the channel is disabled. |
 | `revocation` | A disabling of the channel. |
 | `settings` | A later change of the settings. |
 | `status` | The counts of the deliveries and the last error, as the settings show them. |
@@ -4284,7 +4287,7 @@ This table is local: it isn't synchronized, and it has no entity changes. Each r
 | `notificationId` | The key of the generation. |
 | `channelId` | The channel. |
 | `dueAt` | When the delivery is due: `raisedAt`, plus the grace time of the channel. |
-| `status` | `waiting`, `announced` (handed to the windows that run a frontend channel), `sent`, `skipped`, `failed` or `expired`. |
+| `status` | `waiting`, `announced` (given to the windows that run a frontend channel), `sent`, `skipped`, `failed` or `expired`. |
 | `reason` | Why the delivery was skipped or failed. For example, `marked` means that the notification was marked during the grace time, and `timeout` that the destination didn't answer in time. |
 | `attempts` | The number of tries. |
 | `isPublicOnly` | `1` if the notification was sent with its public text only. |
@@ -4295,7 +4298,7 @@ Trilium uses the other columns to check a delivery before it sends it.
 
 ### The complete program
 
-The program puts together all the functions of this page, in each language. The walkthrough shows each of its commands:
+This program has all the functions of this page, in each language. The walkthrough runs each of its commands:
 
 | Command | What it does |
 | --- | --- |
@@ -4366,7 +4369,7 @@ The program puts together all the functions of this page, in each language. The 
         return new Date(milliseconds).toISOString().replace("T", " ");
     }
 
-    /** Whether a text is a date in the form that Trilium stores, within the range of a key. */
+    /** Whether a string is a date in the format that Trilium uses, within the range of a key. */
     function isDateText(text: string): boolean {
         if (!DATE_PATTERN.test(text)) {
             return false;
@@ -4593,7 +4596,7 @@ The program puts together all the functions of this page, in each language. The 
         return content as Content;
     }
 
-    /** A text field of the content, or an empty text when it has none. */
+    /** A string field of the content, or an empty string when it has none. */
     function getTextField(content: Content, field: string): string {
         const value = content[field];
         if (typeof value === "string") {
@@ -4681,7 +4684,7 @@ The program puts together all the functions of this page, in each language. The 
         return JSON.stringify(content);
     }
 
-    /** Whether a text contains a control character, which Trilium refuses. */
+    /** Whether a string contains a control character, which Trilium refuses. */
     function hasControlCharacters(text: string, isLineFeedAllowed: boolean): boolean {
         for (let i = 0; i < text.length; i++) {
             const code = text.charCodeAt(i);
@@ -4695,7 +4698,7 @@ The program puts together all the functions of this page, in each language. The 
         return false;
     }
 
-    /** Whether a text is the class name of an icon, such as bx bx-hdd. */
+    /** Whether a string is the class name of an icon, such as bx bx-hdd. */
     function isIcon(text: string): boolean {
         if (text.length === 0 || text.length > 100) {
             return false;
@@ -4785,7 +4788,7 @@ The program puts together all the functions of this page, in each language. The 
         return true;
     }
 
-    /** Whether the table holds a generation of the ID that another producer raised. */
+    /** Whether the table has a generation of the ID that another producer raised. */
     function isUsedByAnother(connection: DatabaseSync, idValue: string): boolean {
         const row = connection.prepare(
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?").get(idValue, PRODUCER);
@@ -4910,7 +4913,7 @@ The program puts together all the functions of this page, in each language. The 
             return;
         }
 
-        const connection = openForReading();
+        const connection = openForReading(); // See "Opening the database"
         try {
             const version = getDatabaseVersion(connection);
             if (version === null) {
@@ -4930,7 +4933,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     function listNotifications(): void {
-        const connection = openForReading();
+        const connection = openForReading(); // See "Opening the database"
         try {
             const rows = getCurrentRows(connection);
             if (rows.length === 0) {
@@ -4965,7 +4968,7 @@ The program puts together all the functions of this page, in each language. The 
             icon: "bx bx-hdd"
         };
 
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             if (toMilliseconds(raisedAt) > nowInMilliseconds() + HOUR) {
                 console.log("The time of the event is more than one hour ahead.");
@@ -4988,7 +4991,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     function changeBackupFailure(description: string): void {
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             const row = getCurrentRow(connection, BACKUP_ID);
             if (row === null || row.producer !== PRODUCER) {
@@ -5008,7 +5011,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     function markAllRead(): void {
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             let count = 0;
             for (const row of getCurrentRows(connection)) {
@@ -5026,7 +5029,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     function removeAll(): void {
-        const connection = openForWriting();
+        const connection = openForWriting(); // See "Writing to the database"
         try {
             let count = 0;
             for (const row of getCurrentRows(connection)) {
@@ -5140,7 +5143,7 @@ The program puts together all the functions of this page, in each language. The 
         return DATE_FORMAT.format(Instant.ofEpochMilli(milliseconds))
     }
 
-    /** Whether a text is a date in the form that Trilium stores, within the range of a key. */
+    /** Whether a string is a date in the format that Trilium uses, within the range of a key. */
     fun isDateText(text: String): Boolean {
         if (!DATE_PATTERN.matches(text)) {
             return false
@@ -5424,7 +5427,7 @@ The program puts together all the functions of this page, in each language. The 
         return content
     }
 
-    /** A text field of the content, or an empty text when it has none. */
+    /** A string field of the content, or an empty string when it has none. */
     fun getTextField(content: JsonObject, field: String): String {
         val value = content[field]
         if (value is JsonPrimitive && value.isString) {
@@ -5511,7 +5514,7 @@ The program puts together all the functions of this page, in each language. The 
         return content.toString()
     }
 
-    /** Whether a text contains a control character, which Trilium refuses. */
+    /** Whether a string contains a control character, which Trilium refuses. */
     fun hasControlCharacters(text: String, isLineFeedAllowed: Boolean): Boolean {
         for (character in text) {
             val code = character.code
@@ -5525,7 +5528,7 @@ The program puts together all the functions of this page, in each language. The 
         return false
     }
 
-    /** Whether a text is the class name of an icon, such as bx bx-hdd. */
+    /** Whether a string is the class name of an icon, such as bx bx-hdd. */
     fun isIcon(text: String): Boolean {
         if (text.length == 0 || text.length > 100) {
             return false
@@ -5623,7 +5626,7 @@ The program puts together all the functions of this page, in each language. The 
         return true
     }
 
-    /** Whether the table holds a generation of the ID that another producer raised. */
+    /** Whether the table has a generation of the ID that another producer raised. */
     fun isUsedByAnother(connection: Connection, idValue: String): Boolean {
         val row = queryRow(connection,
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?", listOf(idValue, PRODUCER))
@@ -5746,7 +5749,7 @@ The program puts together all the functions of this page, in each language. The 
             return
         }
 
-        val connection = openForReading()
+        val connection = openForReading() // See "Opening the database"
         try {
             val version = getDatabaseVersion(connection)
             if (version == null) {
@@ -5765,7 +5768,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     fun listNotifications() {
-        val connection = openForReading()
+        val connection = openForReading() // See "Opening the database"
         try {
             val rows = getCurrentRows(connection)
             if (rows.isEmpty()) {
@@ -5800,7 +5803,7 @@ The program puts together all the functions of this page, in each language. The 
             "icon" to JsonPrimitive("bx bx-hdd")
         ))
 
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             if (toMilliseconds(raisedAt) > nowInMilliseconds() + HOUR) {
                 println("The time of the event is more than one hour ahead.")
@@ -5823,7 +5826,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     fun changeBackupFailure(description: String) {
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             val row = getCurrentRow(connection, BACKUP_ID)
             if (row == null || row.producer != PRODUCER) {
@@ -5843,7 +5846,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     fun markAllRead() {
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             var count = 0
             for (row in getCurrentRows(connection)) {
@@ -5861,7 +5864,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     fun removeAll() {
-        val connection = openForWriting()
+        val connection = openForWriting() // See "Writing to the database"
         try {
             var count = 0
             for (row in getCurrentRows(connection)) {
@@ -5954,7 +5957,7 @@ The program puts together all the functions of this page, in each language. The 
 
     let SECONDS_FORMAT = makeSecondsFormat()
 
-    /// Adds zeros in front of a text, up to a length.
+    /// Adds zeros in front of a string, up to a length.
     func addZeros(_ text: String, _ length: Int) -> String {
         var result = text
         while result.count < length {
@@ -5990,7 +5993,7 @@ The program puts together all the functions of this page, in each language. The 
             + "Z"
     }
 
-    /// Whether a text is a date in the form that Trilium stores, within the range of a key.
+    /// Whether a string is a date in the format that Trilium uses, within the range of a key.
     func isDateText(_ text: String) -> Bool {
         if text.wholeMatch(of: DATE_PATTERN) == nil {
             return false
@@ -6411,7 +6414,7 @@ The program puts together all the functions of this page, in each language. The 
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Whether a text contains a control character, which Trilium refuses.
+    /// Whether a string contains a control character, which Trilium refuses.
     func hasControlCharacters(_ text: String, _ isLineFeedAllowed: Bool) -> Bool {
         for scalar in text.unicodeScalars {
             let code = scalar.value
@@ -6425,7 +6428,7 @@ The program puts together all the functions of this page, in each language. The 
         return false
     }
 
-    /// Whether a text is the class name of an icon, such as bx bx-hdd.
+    /// Whether a string is the class name of an icon, such as bx bx-hdd.
     func isIcon(_ text: String) -> Bool {
         if text.isEmpty || text.count > 100 {
             return false
@@ -6525,7 +6528,7 @@ The program puts together all the functions of this page, in each language. The 
         return true
     }
 
-    /// Whether the table holds a generation of the ID that another producer raised.
+    /// Whether the table has a generation of the ID that another producer raised.
     func isUsedByAnother(_ connection: Connection, _ idValue: String) -> Bool {
         let row = queryRow(connection,
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?", [idValue, PRODUCER])
@@ -6650,7 +6653,7 @@ The program puts together all the functions of this page, in each language. The 
             return
         }
 
-        let connection = openForReading()
+        let connection = openForReading() // See "Opening the database"
         defer {
             sqlite3_close(connection)
         }
@@ -6670,7 +6673,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     func listNotifications() {
-        let connection = openForReading()
+        let connection = openForReading() // See "Opening the database"
         defer {
             sqlite3_close(connection)
         }
@@ -6701,7 +6704,7 @@ The program puts together all the functions of this page, in each language. The 
         let content = Content(v: 1, title: "The backup failed", description: "The disk is full.",
                               icon: "bx bx-hdd")
 
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -6729,7 +6732,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     func changeBackupFailure(_ description: String) {
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -6750,7 +6753,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     func markAllRead() {
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -6767,7 +6770,7 @@ The program puts together all the functions of this page, in each language. The 
     }
 
     func removeAll() {
-        let connection = openForWriting()
+        let connection = openForWriting() // See "Writing to the database"
         defer {
             sqlite3_close(connection)
         }
@@ -6873,7 +6876,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def is_date_text(text):
-        """Whether a text is a date in the form that Trilium stores, within the range of a key."""
+        """Whether a string is a date in the format that Trilium uses, within the range of a key."""
         if not DATE_PATTERN.fullmatch(text):
             return False
         try:
@@ -7128,7 +7131,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def has_control_characters(text, is_line_feed_allowed):
-        """Whether a text contains a control character, which Trilium refuses."""
+        """Whether a string contains a control character, which Trilium refuses."""
         for character in text:
             code = ord(character)
             if code == 10 and is_line_feed_allowed:
@@ -7139,7 +7142,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def is_icon(text):
-        """Whether a text is the class name of an icon, such as bx bx-hdd."""
+        """Whether a string is the class name of an icon, such as bx bx-hdd."""
         if len(text) == 0 or len(text) > 100:
             return False
         for character in text:
@@ -7210,7 +7213,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def is_used_by_another(connection, id_value):
-        """Whether the table holds a generation of the ID that another producer raised."""
+        """Whether the table has a generation of the ID that another producer raised."""
         row = connection.execute(
             "SELECT 1 FROM notifications WHERE id = ? AND producer != ?",
             [id_value, PRODUCER]).fetchone()
@@ -7320,7 +7323,7 @@ The program puts together all the functions of this page, in each language. The 
             print(f"There is no file at {DATABASE}.")
             return
 
-        connection = open_for_reading()
+        connection = open_for_reading()  # See "Opening the database"
         try:
             version = get_database_version(connection)
             if version is None:
@@ -7337,7 +7340,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def list_notifications():
-        connection = open_for_reading()
+        connection = open_for_reading()  # See "Opening the database"
         try:
             rows = get_current_rows(connection)
             if len(rows) == 0:
@@ -7366,7 +7369,7 @@ The program puts together all the functions of this page, in each language. The 
             "icon": "bx bx-hdd"
         }
 
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             if to_milliseconds(raised_at) > now_in_milliseconds() + HOUR:
                 print("The time of the event is more than one hour ahead.")
@@ -7387,7 +7390,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def change_backup_failure(description):
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             row = get_current_row(connection, BACKUP_ID)
             if row is None or row["producer"] != PRODUCER:
@@ -7405,7 +7408,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def mark_all_read():
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             count = 0
             for row in get_current_rows(connection):
@@ -7420,7 +7423,7 @@ The program puts together all the functions of this page, in each language. The 
 
 
     def remove_all():
-        connection = open_for_writing()
+        connection = open_for_writing()  # See "Writing to the database"
         try:
             count = 0
             for row in get_current_rows(connection):
