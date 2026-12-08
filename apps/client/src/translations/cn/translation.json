@@ -50,7 +50,7 @@
       "title": "后台任务执行失败",
       "details-button": "查看更多详情...",
       "details-intro": "应用程序仍在运行，你的笔记未受影响。如果此问题反复出现，可以考虑将以下信息粘贴到 GitHub 上进行反馈。",
-      "details-title": "技术信息"
+      "details-title": "渲染信息"
     }
   },
   "add_link": {
@@ -729,7 +729,8 @@
     "notification_group": "在笔记的提醒中把分组显示在标题之前，例如 <i>生日：张三</i> 。",
     "reminder_state": "记录你是否对笔记的提醒执行了「稍后提醒」或「忽略」。由 Trilium 保存。",
     "reminder_activated": "记录关闭该笔记提醒的来源何时被移除，使已经过去的日期不再提醒你。由 Trilium 保存。",
-    "reminder_mark": "记住你在笔记的某条提醒改动之前已经看过它，因此它再次出现时不会再次提醒。由 Trilium 保存。"
+    "reminder_mark": "记住你在笔记的某条提醒改动之前已经看过它，因此它再次出现时不会再次提醒。由 Trilium 保存。",
+    "always_light": "即使在深色主题下也保持笔记内容为浅色，而窗口其余部分保持深色。适用于画布、电子表格和手写笔记。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -1344,7 +1345,7 @@
     "auto-detect-language": "自动检测",
     "editor_crashed_details_button": "浏览更多明细...",
     "editor_crashed_details_intro": "如果你多次遇到此错误，请考虑通过粘贴以下信息在 GitHub 上报告。",
-    "editor_crashed_details_title": "技术信息",
+    "editor_crashed_details_title": "渲染信息",
     "nothing_selected_to_cut": "请先选中一些文本，再将其剪切为子笔记。",
     "uploading_attachment": "正在上传附件",
     "editor_error_title": "文本编辑器出现错误",
@@ -5584,7 +5585,7 @@
     "settings": "手写设置"
   },
   "technical_info": {
-    "title": "技术信息",
+    "title": "渲染信息",
     "fps": "每秒 {{fps}} 帧",
     "slowest_frame": "最慢一帧：{{time}} 毫秒",
     "surface": "绘图面：{{width}}×{{height}}，倍率 {{ratio}}×"
@@ -6162,5 +6163,8 @@
     "not_ready": "Trilium 尚未就绪。请稍后再试。",
     "answer_failed": "无法回应提醒。",
     "date_unwritable": "无法将这条提醒移到该日期。请输入其他日期。"
+  },
+  "always_light_switch": {
+    "title": "始终浅色"
   }
 }
