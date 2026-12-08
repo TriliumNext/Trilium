@@ -7,7 +7,7 @@ import Split from "@triliumnext/split.js";
 // on the options passed and exercise the onDragEnd callbacks without needing
 // real layout (happy-dom has none).
 vi.mock("@triliumnext/split.js", () => ({
-    default: vi.fn(() => ({ destroy: vi.fn() }))
+    default: vi.fn(() => ({ destroy: vi.fn(), setSizes: vi.fn() }))
 }));
 
 const SplitMock = Split as unknown as ReturnType<typeof vi.fn>;
@@ -73,7 +73,7 @@ beforeEach(() => {
         rafCallbacks.delete(id);
     }) as typeof globalThis.cancelAnimationFrame;
     SplitMock.mockClear();
-    SplitMock.mockImplementation(() => ({ destroy: vi.fn() }));
+    SplitMock.mockImplementation(() => ({ destroy: vi.fn(), setSizes: vi.fn() }));
     document.body.innerHTML = `
         <div id="launcher-pane"></div>
         <div id="left-pane-host">
@@ -139,7 +139,7 @@ describe("setupLeftPaneResizer", () => {
 
     it("when left pane is visible, creates a Split via requestAnimationFrame and persists drag results", async () => {
         const destroy = vi.fn();
-        SplitMock.mockImplementation(() => ({ destroy }));
+        SplitMock.mockImplementation(() => ({ destroy, setSizes: vi.fn() }));
         const { resizer, options } = await loadResizer({ layoutOrientation: "horizontal", leftPaneWidth: 30 });
 
         resizer.setupLeftPaneResizer("docked");
@@ -166,6 +166,31 @@ describe("setupLeftPaneResizer", () => {
         expect(SplitMock.mock.calls[1][1].sizes).toEqual([43, 57]);
     });
 
+    it("applies the saved width again when the window resizes, until the pane closes (#12920)", async () => {
+        const setSizes = vi.fn();
+        SplitMock.mockImplementation(() => ({ destroy: vi.fn(), setSizes }));
+        const { resizer } = await loadResizer({ layoutOrientation: "horizontal", leftPaneWidth: 30 });
+
+        resizer.setupLeftPaneResizer("docked");
+        flushRaf();
+
+        // Split.js works `minSize` out as a percentage of the width at hand, so a resize must put the
+        // saved width back for the new size, as when the desktop app maximizes a window laid out hidden.
+        window.dispatchEvent(new Event("resize"));
+        expect(setSizes).toHaveBeenLastCalledWith([ 30, 70 ]);
+
+        // After a drag, a resize keeps the dragged width.
+        SplitMock.mock.calls[0][1].onDragEnd([ 42.6, 57.4 ]);
+        window.dispatchEvent(new Event("resize"));
+        expect(setSizes).toHaveBeenLastCalledWith([ 43, 57 ]);
+
+        // A closed pane stops following the window.
+        resizer.setupLeftPaneResizer("closed");
+        setSizes.mockClear();
+        window.dispatchEvent(new Event("resize"));
+        expect(setSizes).not.toHaveBeenCalled();
+    });
+
     it("clamps a missing stored width (getInt -> null) up to the minimum of 5", async () => {
         const { resizer } = await loadResizer({ layoutOrientation: "horizontal", leftPaneWidth: null });
 
@@ -187,7 +212,7 @@ describe("setupLeftPaneResizer", () => {
 
     it("destroys the previous Split instance when re-invoked", async () => {
         const destroy = vi.fn();
-        SplitMock.mockImplementation(() => ({ destroy }));
+        SplitMock.mockImplementation(() => ({ destroy, setSizes: vi.fn() }));
         const { resizer } = await loadResizer({ layoutOrientation: "horizontal", leftPaneWidth: 30 });
 
         resizer.setupLeftPaneResizer("docked");
@@ -319,7 +344,7 @@ describe("note split resizers", () => {
 
     it("setupNoteSplitResizer merges new ntx ids into an existing matching group and rebuilds", async () => {
         const destroy = vi.fn();
-        SplitMock.mockImplementation(() => ({ destroy }));
+        SplitMock.mockImplementation(() => ({ destroy, setSizes: vi.fn() }));
         const { resizer } = await loadResizer();
         const container = document.querySelector(".split-note-container-widget")!;
         seedPanels(container, "b1", "b2", "b3");
@@ -354,7 +379,7 @@ describe("note split resizers", () => {
 
     it("moveNoteSplitResizer rebuilds an existing group and is a no-op for an unknown ntx id", async () => {
         const destroy = vi.fn();
-        SplitMock.mockImplementation(() => ({ destroy }));
+        SplitMock.mockImplementation(() => ({ destroy, setSizes: vi.fn() }));
         const { resizer } = await loadResizer();
         const container = document.querySelector(".split-note-container-widget")!;
         seedPanels(container, "d1", "d2");
@@ -376,7 +401,7 @@ describe("note split resizers", () => {
 
     it("delNoteSplitResizer removes ids, rebuilds when >= 2 remain, drops the group otherwise, and ignores unknown ids", async () => {
         const destroy = vi.fn();
-        SplitMock.mockImplementation(() => ({ destroy }));
+        SplitMock.mockImplementation(() => ({ destroy, setSizes: vi.fn() }));
         const { resizer } = await loadResizer();
         const container = document.querySelector(".split-note-container-widget")!;
         seedPanels(container, "e1", "e2", "e3");
