@@ -734,6 +734,20 @@
     "native-approve": "承認",
     "native-reset": "リセット",
     "native-approve-message": "このデバイスでシークレットを使用できるよう、このコードを承認しますか？",
-    "native-reset-message": "このデバイスのキーリングをリセットしますか？"
+    "native-reset-message": "このデバイスのキーリングをリセットしますか？",
+    "native-detail": "このダイアログの背後にあるウィンドウに、この変更の内容が表示されています（チケット {{ticketId}}）。\n\n心当たりがない場合は キャンセル を押してください。"
+  },
+  "reminders": {
+    "snooze": "スヌーズ",
+    "dismiss": "閉じる",
+    "default-text": "リマインダーを設定 {{- start}}",
+    "default-text-with-end": "リマインダーを設定 {{- start}} 〜 {{- end}}",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "{{- until}} までスヌーズ中",
+    "dismissed": "解除済み",
+    "withdrawn": "このリマインダーは変更されました",
+    "fault-unreadable": "このノートのリマインダーを読み取れませんでした",
+    "fault-unsupported": "このノートのリマインダーの繰り返しはまだサポートされていません",
+    "more-due": "他にも期限を迎えたリマインダーがあります"
   }
 }
