@@ -96,20 +96,21 @@ describe("CompositeMessagingProvider", () => {
         const httpServer = {} as unknown as HttpServer;
         const sessionParser = (() => {}) as unknown as express.RequestHandler;
         const isValidCsrfToken = () => true;
+        const hasCurrentAuthState = () => true;
 
-        composite.attachToHttpServer(httpServer, sessionParser, isValidCsrfToken);
+        composite.attachToHttpServer(httpServer, sessionParser, isValidCsrfToken, hasCurrentAuthState);
 
         expect(ws.attachToHttpServer)
-            .toHaveBeenCalledWith(httpServer, sessionParser, isValidCsrfToken);
+            .toHaveBeenCalledWith(httpServer, sessionParser, isValidCsrfToken, hasCurrentAuthState);
         expect(ipc.attachToHttpServer).not.toHaveBeenCalled();
     });
 
     it("disconnects only the WebSocket leg's clients", () => {
         const { ipc, ws, composite } = build();
 
-        composite.disconnectAllClients("restarting");
+        composite.disconnectAllClients("restarting", "sid");
 
-        expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting");
+        expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting", "sid");
         expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
     });
 });

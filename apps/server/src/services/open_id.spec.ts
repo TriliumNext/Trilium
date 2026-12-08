@@ -127,10 +127,25 @@ describe("open_id", () => {
         expect(status.issuerIcon).toBe("icon.png");
     });
 
-    it("clearSavedUser empties user_data", () => {
-        const result = cls.init(() => openID.clearSavedUser());
-        expect(result.success).toBe(true);
-        expect(openID.isUserSaved()).toBe(false);
+    it("clearSavedUser empties user_data, and logs out the other sessions when OpenID was on", () => {
+        const clear = (enabled: boolean) => {
+            vi.spyOn(openIDEncryption, "isSubjectIdentifierSaved").mockReturnValue(enabled);
+            setOauthConfig(true);
+            cls.init(() => options.setOption("mfaMethod", "oauth"));
+            addSessions();
+            const req = { session: {}, sessionID: "current" } as unknown as ExpressRequest;
+            const result = cls.init(() => openID.clearSavedUser(req));
+            cls.init(() => options.setOption("mfaMethod", "totp"));
+            expect(result.success).toBe(true);
+            expect(openID.isUserSaved()).toBe(false);
+            return { sessions: sessionIds(), lastAuthState: req.session.lastAuthState };
+        };
+
+        expect(clear(false)).toEqual({ sessions: [ "current", "other" ], lastAuthState: undefined });
+        expect(clear(true)).toEqual({
+            sessions: [ "current" ],
+            lastAuthState: { totpEnabled: false, ssoEnabled: false }
+        });
     });
 
     describe("isTokenValid", () => {
@@ -257,15 +272,19 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockResolvedValue({})
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive" }),
+                sessionID: "current"
             } as never;
             const session = { marker: 3 } as never;
+            addSessions();
 
             const result = await cfg.afterCallback(req, {} as never, session);
 
             expect(saveSpy).toHaveBeenCalledWith("sub-1", "Alice", "alice@example.com");
             expect((req as { session: { loggedIn: boolean } }).session.loggedIn).toBe(true);
             expect(result).toBe(session);
+            // Enrolling turns OpenID on, so the sessions from before it are logged out.
+            expect(sessionIds()).toEqual([ "current" ]);
         });
 
         it("enrolls with name/email from UserInfo when the ID token omits them (Authelia case)", async () => {
@@ -362,9 +381,11 @@ describe("open_id", () => {
             const verifySpy = vi.spyOn(openIDEncryption, "verifySubjectIdentifier").mockReturnValue(true);
             const req = {
                 oidc: { user: { sub: "enrolled-sub", name: "Alice", email: "alice@example.com" } },
-                session: sessionWith()
+                session: sessionWith(),
+                sessionID: "current"
             } as never;
             const session = { marker: 5 } as never;
+            addSessions();
 
             const result = await cfg.afterCallback(req, {} as never, session);
 
@@ -372,6 +393,7 @@ describe("open_id", () => {
             expect((req as { session: { loggedIn: boolean } }).session.loggedIn).toBe(true);
             expect((req as { session: { lastAuthState: { ssoEnabled: boolean } } }).session.lastAuthState.ssoEnabled).toBe(true);
             expect(result).toBe(session);
+            expect(sessionIds()).toEqual([ "current", "other" ]);
         });
 
         it("rejects login when the authenticated account is not the enrolled one", async () => {
@@ -1707,4 +1729,15 @@ function cookieHeader(setCookies: string[]) {
         .map((cookie) => cookie.split(";")[0])
         .filter((pair) => !pair.endsWith("="))
         .join("; ");
+}
+
+function addSessions() {
+    cls.init(() => {
+        sql.execute("DELETE FROM sessions");
+        sql.execute("INSERT INTO sessions (id, data, expires) VALUES ('current', '{}', 0), ('other', '{}', 0)");
+    });
+}
+
+function sessionIds() {
+    return sql.getColumn<string>("SELECT id FROM sessions ORDER BY id");
 }

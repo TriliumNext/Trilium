@@ -16,6 +16,7 @@ vi.mock("time2fa", async (importOriginal) => ({
 
 import recoveryCodes from "../../services/encryption/recovery_codes.js";
 import totpEncryption from "../../services/encryption/totp_encryption.js";
+import sql from "../../services/sql.js";
 import totpRoute from "./totp.js";
 
 const SECRET = "JBSWY3DPEHPK3PXP";
@@ -108,7 +109,7 @@ describe("TOTP API", () => {
         expect(totpRoute.getTOTPStatus()).toEqual(
             { success: true, message: true, set: true, isCodeAsked: true });
 
-        expect(cls.init(() => totpRoute.resetTOTP())).toEqual({ success: true });
+        expect(cls.init(() => totpRoute.resetTOTP(request({})))).toEqual({ success: true });
 
         expect(totpRoute.getTOTPStatus()).toEqual(
             { success: true, message: false, set: false, isCodeAsked: false });
@@ -125,12 +126,42 @@ describe("TOTP API", () => {
 
     it("writes the sign-in method, and refuses one it does not know", () => {
         const setMethod = (method: unknown) =>
-            cls.init(() => totpRoute.setMethod({ body: { method } } as unknown as Request));
+            cls.init(() => totpRoute.setMethod(request({ method })));
 
         expect(setMethod("oauth")).toEqual({ success: true });
         expect(options.getOption("mfaMethod")).toBe("oauth");
         expect(() => setMethod("")).toThrow("Unknown sign-in method");
         expect(setMethod("totp")).toEqual({ success: true });
+    });
+
+    it("logs out the other sessions when the sign-in method or the secret changes", () => {
+        const withOtherSession = (change: () => unknown) => {
+            cls.init(() => {
+                sql.execute("DELETE FROM sessions");
+                sql.execute(`INSERT INTO sessions (id, data, expires)
+                    VALUES ('current', '{}', 0), ('other', '{}', 0)`);
+                change();
+            });
+            return sql.getColumn<string>("SELECT id FROM sessions ORDER BY id");
+        };
+        const totpOn = { totpEnabled: true, ssoEnabled: false };
+        const totpOff = { totpEnabled: false, ssoEnabled: false };
+
+        const enabling = request({ secret: SECRET, recoveryCodes: [ "recovery-code" ] });
+        expect(withOtherSession(() => totpRoute.enableSecret(enabling))).toEqual([ "current" ]);
+        expect(enabling.session.lastAuthState).toEqual(totpOn);
+
+        const keeping = request({ method: "totp" }, totpOn);
+        expect(withOtherSession(() => totpRoute.setMethod(keeping))).toEqual([ "current", "other" ]);
+
+        const switching = request({ method: "oauth" }, totpOn);
+        expect(withOtherSession(() => totpRoute.setMethod(switching))).toEqual([ "current" ]);
+        expect(switching.session.lastAuthState).toEqual(totpOff);
+
+        cls.init(() => totpRoute.setMethod(request({ method: "totp" })));
+        const resetting = request({}, totpOn);
+        expect(withOtherSession(() => totpRoute.resetTOTP(resetting))).toEqual([ "current" ]);
+        expect(resetting.session.lastAuthState).toEqual(totpOff);
     });
 
     it("hands the page of the sign-in settings what this device holds", () => {
@@ -169,7 +200,14 @@ function runVerify(body: unknown) {
 }
 
 function runEnable(body: unknown) {
-    return cls.init(() => totpRoute.enableSecret({ body } as unknown as Request));
+    return cls.init(() => totpRoute.enableSecret(request(body)));
 }
 
 type GenerateKey = (opts: TotpOptions, config?: TotpConfig) => { secret: string; url: string };
+
+type AuthState = Request["session"]["lastAuthState"];
+
+/** A request of the session `current`, which logged in under `lastAuthState`. */
+function request(body: unknown, lastAuthState?: AuthState) {
+    return { body, session: { lastAuthState }, sessionID: "current" } as unknown as Request;
+}

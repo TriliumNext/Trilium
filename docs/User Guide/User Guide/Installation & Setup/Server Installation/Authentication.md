@@ -55,7 +55,9 @@ When “Remember me” is unchecked, the behavior is different. At client/browse
 
 Changing or resetting the password logs out every session, including the one that made the change: open tabs return to the login screen, where you log in again with the new password. This also applies when the password is changed on another instance and reaches the server through synchronization.
 
-Changing the password does not revoke <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a> tokens. They are separate credentials for scripts and integrations, and they keep working until you delete them. If you suspect that someone has obtained your session cookie, change the password, then go to <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_ and delete any token you don't recognize by its name and _Created_ date, since anyone with your session can create new tokens.
+Turning [multi-factor authentication](Multi-factor%20authentication%20with%20TOTP.md) or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md) on or off, changing _Sign-in with_, and setting up or removing TOTP log out every other session. The session that made the change stays logged in.
+
+Changing the password does not revoke <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a> tokens. They are separate credentials for scripts and integrations, and they keep working until you delete them. If you suspect that someone has obtained your session cookie, change the password, then go to <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_ and delete any token you don't recognize by its name and _Created_ date. Creating a token asks for the password and, while TOTP is on, a one-time password, so a session cookie alone is not enough to create one.
 
 ## Viewing active sessions
 

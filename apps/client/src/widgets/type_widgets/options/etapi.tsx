@@ -1,18 +1,20 @@
 import "./etapi.css";
 
-import { EtapiToken, PostTokensResponse } from "@triliumnext/commons";
+import type { EtapiToken, PostTokensResponse, TOTPStatus } from "@triliumnext/commons";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
-import server from "../../../services/server";
+import server, { type Credentials } from "../../../services/server";
 import toast from "../../../services/toast";
+import { isElectron } from "../../../services/utils";
 import { formatDateTime } from "../../../utils/formatters";
 import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import { useTriliumEvent } from "../../react/hooks/events";
 import NoItems from "../../react/NoItems";
+import { type CredentialsRequest, useCredentialsPrompt } from "./components/CredentialsModal";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 
 type RenameTokenCallback = (tokenId: string, oldName: string) => Promise<void>;
@@ -20,6 +22,7 @@ type DeleteTokenCallback = (tokenId: string, name: string ) => Promise<void>;
 
 export default function EtapiSettings() {
     const [ tokens, setTokens ] = useState<EtapiToken[]>([]);
+    const [ askCredentials, credentialsModal ] = useCredentialsPrompt();
 
     function refreshTokens() {
         server.get<EtapiToken[]>("etapi-tokens").then(setTokens);
@@ -44,14 +47,17 @@ export default function EtapiSettings() {
             return;
         }
 
-        const { authToken } = await server.post<PostTokensResponse>("etapi-tokens", { tokenName });
+        const authToken = await createToken(tokenName, askCredentials);
+        if (!authToken) {
+            return;
+        }
 
         await dialog.prompt({
             title: t("etapi.token_created_title"),
             message: t("etapi.token_created_message"),
             defaultValue: authToken
         });
-    }, []);
+    }, [ askCredentials ]);
 
     return (
         <>
@@ -75,6 +81,7 @@ export default function EtapiSettings() {
             />
 
             <TokenList tokens={tokens} />
+            {credentialsModal}
 
             {/* The page's one command lives in its header, out of the search's reach. Offered
                 here as the settings on other pages are: named, and operated where it is found. */}
@@ -88,6 +95,35 @@ export default function EtapiSettings() {
             </Card>
         </>
     );
+}
+
+/**
+ * Creates a token, asking for the password first except in the desktop app, whose own window the
+ * server trusts.
+ *
+ * @returns the token, or `null` when the dialog is closed or the server refuses the credentials.
+ */
+async function createToken(
+    tokenName: string, askCredentials: (request: CredentialsRequest) => Promise<Credentials | null>
+) {
+    if (isElectron()) {
+        const { authToken } = await server.post<PostTokensResponse>("etapi-tokens", { tokenName });
+        return authToken;
+    }
+
+    const { isCodeAsked } = await server.get<TOTPStatus>("totp/status");
+    const credentials = await askCredentials({ title: t("etapi.new_token_title"), isCodeAsked });
+    if (!credentials) {
+        return null;
+    }
+    try {
+        const { authToken } = await server.withCredentials<PostTokensResponse>(
+            "POST", "etapi-tokens", { tokenName }, credentials);
+        return authToken;
+    } catch {
+        // `server.withCredentials()` already showed the failure in a toast.
+        return null;
+    }
 }
 
 function TokenList({ tokens }: { tokens: EtapiToken[] }) {

@@ -49,9 +49,7 @@ function checkAuth(req: Request, res: Response, next: NextFunction) {
         return next();
     }
 
-    const currentTotpStatus = totp.isTotpEnabled();
     const currentSsoStatus = openID.isOpenIDEnabled();
-    const lastAuthState = req.session.lastAuthState || { totpEnabled: false, ssoEnabled: false };
 
     if (isInternalElectronRequest(req) || noAuthentication) {
         next();
@@ -83,7 +81,7 @@ function checkAuth(req: Request, res: Response, next: NextFunction) {
         // Otherwise serve the SPA, which renders the login screen from the bootstrap
         // `loggedIn: false` payload. The API stays protected separately via checkApiAuth.
         return next();
-    } else if (currentTotpStatus !== lastAuthState.totpEnabled || currentSsoStatus !== lastAuthState.ssoEnabled) {
+    } else if (!hasCurrentAuthState(req.session)) {
         req.session.destroy((err) => {
             if (err) console.error('Error destroying session:', err);
             res.redirect('login');
@@ -163,8 +161,9 @@ function checkApiAuthOrElectron(req: Request, res: Response, next: NextFunction)
         return next();
     }
 
-    if (!isInteractiveSession(req.session) && !isInternalElectronRequest(req)
-        && !noAuthentication) {
+    if (isInternalElectronRequest(req) || noAuthentication) {
+        next();
+    } else if (!isCurrentInteractiveSession(req)) {
         console.warn(`Missing session with ID '${req.sessionID}'.`);
         reject(req, res, "Logged in session not found");
     } else {
@@ -187,12 +186,42 @@ function checkApiAuth(req: Request, res: Response, next: NextFunction) {
         return next();
     }
 
-    if (!isInteractiveSession(req.session)) {
+    if (!isCurrentInteractiveSession(req)) {
         console.warn(`Missing session with ID '${req.sessionID}'.`);
         reject(req, res, "Logged in session not found");
     } else {
         next();
     }
+}
+
+/**
+ * Whether the sign-in methods are still the ones that `session` logged in under. A session from
+ * before TOTP or OpenID was turned on or off holds a `lastAuthState` that no longer matches.
+ */
+export function hasCurrentAuthState(
+    session: Partial<Pick<Request["session"], "lastAuthState">>
+): boolean {
+    const lastAuthState = session.lastAuthState ?? { totpEnabled: false, ssoEnabled: false };
+    return lastAuthState.totpEnabled === totp.isTotpEnabled()
+        && lastAuthState.ssoEnabled === openID.isOpenIDEnabled();
+}
+
+/**
+ * Whether a person logged the session in under the current sign-in methods and, with OpenID on,
+ * whether the OpenID session in `req.oidc` is still live.
+ */
+function isCurrentInteractiveSession(req: Request): boolean {
+    return isInteractiveSession(req.session)
+        && hasCurrentAuthState(req.session)
+        && (!openID.isOpenIDEnabled() || req.oidc?.isAuthenticated() === true);
+}
+
+/** Lets the desktop renderer through and asks everyone else for {@link checkCredentials}. */
+function checkCredentialsOrElectron(req: Request, res: Response, next: NextFunction) {
+    if (isInternalElectronRequest(req)) {
+        return next();
+    }
+    return checkCredentials(req, res, next);
 }
 
 /**
@@ -446,5 +475,6 @@ export default {
     checkApiAuthOrElectron,
     checkSyncAuth,
     checkEtapiToken,
-    checkCredentials
+    checkCredentials,
+    checkCredentialsOrElectron
 };

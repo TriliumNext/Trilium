@@ -129,11 +129,11 @@ describe("WebSocketMessagingProvider", () => {
         expect(loaded).toEqual({ csrfProtection: false, sessionSecret: false });
     });
 
-    function init() {
+    function init(hasCurrentAuthState = (_session: object) => true) {
         const httpServer = {} as any;
         const sessionParser = vi.fn((_req: any, _params: any, cb: () => void) => cb());
         const isValidCsrfToken = (_req: unknown, token: unknown) => token === PAGE_TOKEN;
-        provider.attachToHttpServer(httpServer, sessionParser as any, isValidCsrfToken);
+        provider.attachToHttpServer(httpServer, sessionParser as any, isValidCsrfToken, hasCurrentAuthState);
         return { server: state.instances[0], sessionParser };
     }
 
@@ -163,6 +163,16 @@ describe("WebSocketMessagingProvider", () => {
                 server.options.verifyClient({ req: { session } }, done);
                 expect(done).toHaveBeenCalledWith(false);
             }
+        });
+
+        it("refuses a session from before a sign-in method changed", () => {
+            const session = { loggedIn: true, sessionKind: "interactive" };
+            const hasCurrentAuthState = vi.fn(() => false);
+            const { server } = init(hasCurrentAuthState);
+            const done = vi.fn();
+            server.options.verifyClient({ req: { session } }, done);
+            expect(hasCurrentAuthState).toHaveBeenCalledWith(session);
+            expect(done).toHaveBeenCalledWith(false);
         });
 
         it("allows when authentication is disabled", () => {
@@ -372,6 +382,22 @@ describe("WebSocketMessagingProvider", () => {
             expect(closed.sent).toHaveLength(0);
             expect(open.closed).toBe(true);
             expect(closed.closed).toBe(true);
+        });
+
+        it("keeps the connections of the session it is told to spare", () => {
+            const { server } = init();
+            const kept = makeSocket();
+            const dropped = makeSocket();
+            for (const [ ws, sessionID ] of [ [ kept, "current" ], [ dropped, "other" ] ] as const) {
+                server.clients.add(ws);
+                server.emit("connection", ws, { sessionID });
+            }
+
+            provider.disconnectAllClients("sign-in method changed", "current");
+
+            expect(kept.closed).toBe(false);
+            expect(kept.sent).toHaveLength(0);
+            expect(dropped.closed).toBe(true);
         });
 
         it("is a no-op when the server is not initialized", () => {

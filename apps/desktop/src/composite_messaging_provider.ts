@@ -1,7 +1,9 @@
 import type { WebSocketMessage } from "@triliumnext/commons";
 import type { ClientMessageHandler, MessagingProvider } from "@triliumnext/core";
 import type WebSocketMessagingProvider from "@triliumnext/server/src/services/ws_messaging_provider.js";
-import type { CsrfTokenCheck } from "@triliumnext/server/src/services/ws_messaging_provider.js";
+import type {
+    AuthStateCheck, CsrfTokenCheck
+} from "@triliumnext/server/src/services/ws_messaging_provider.js";
 import type express from "express";
 import type { Server as HttpServer } from "http";
 
@@ -34,13 +36,15 @@ export default class CompositeMessagingProvider implements MessagingProvider {
     attachToHttpServer(
         httpServer: HttpServer,
         sessionParser: express.RequestHandler,
-        isValidCsrfToken: CsrfTokenCheck
+        isValidCsrfToken: CsrfTokenCheck,
+        hasCurrentAuthState: AuthStateCheck
     ): void {
-        this.ws.attachToHttpServer(httpServer, sessionParser, isValidCsrfToken);
+        this.ws.attachToHttpServer(
+            httpServer, sessionParser, isValidCsrfToken, hasCurrentAuthState);
     }
 
-    disconnectAllClients(reason: string): void {
-        this.ws.disconnectAllClients(reason);
+    disconnectAllClients(reason: string, exceptSessionId?: string): void {
+        this.ws.disconnectAllClients(reason, exceptSessionId);
     }
 
     setClientMessageHandler(handler: ClientMessageHandler): void {

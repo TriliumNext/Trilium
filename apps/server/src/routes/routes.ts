@@ -208,7 +208,10 @@ function register(app: express.Application) {
     asyncRoute(PST, "/api/login/token", [loginRateLimiter], loginApiRoute.token, apiResultHandler);
 
     apiRoute(GET, "/api/etapi-tokens", etapiTokensApiRoutes.getTokens);
-    apiRoute(PST, "/api/etapi-tokens", etapiTokensApiRoutes.createToken);
+    // A token outlives the session, so a stolen session cookie must not be enough to create one.
+    route(PST, "/api/etapi-tokens", [
+        auth.checkApiAuth, csrfMiddleware, loginRateLimiter, auth.checkCredentialsOrElectron
+    ], etapiTokensApiRoutes.createToken, apiResultHandler);
     apiRoute(PATCH, "/api/etapi-tokens/:etapiTokenId", etapiTokensApiRoutes.patchToken);
     apiRoute(DEL, "/api/etapi-tokens/:etapiTokenId", etapiTokensApiRoutes.deleteToken);
 

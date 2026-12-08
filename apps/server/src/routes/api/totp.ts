@@ -2,8 +2,10 @@ import type { SignInRecords } from "@triliumnext/commons";
 import { device_records, options, ValidationError } from "@triliumnext/core";
 import type { Request } from "express";
 
+import { hasCurrentAuthState } from "../../services/auth.js";
 import recoveryCodesService from "../../services/encryption/recovery_codes.js";
 import { setAsideUnreadableKey } from "../../services/encryption/second_factor_key.js";
+import openID from "../../services/open_id.js";
 import {
     getSecondFactorCheck,
     getSecondFactorState,
@@ -12,6 +14,7 @@ import {
     readWrongCodes
 } from "../../services/second_factor.js";
 import totpService from "../../services/totp.js";
+import { revokeOtherSessions } from "../session_parser.js";
 
 function generateTOTPSecret(req: Request) {
     // The hostname is only a human-readable account label in the authenticator app (under the
@@ -67,6 +70,7 @@ function enableTOTP(req: Request) {
     recoveryCodesService.setRecoveryCodes(recoveryCodes.join(","));
     // A new secret makes the factor in every older copy of the database worthless.
     markEnrolled();
+    keepOnlyThisSession(req);
     return { success: true };
 }
 
@@ -80,6 +84,9 @@ function setMethod(req: Request) {
     }
 
     options.setOption("mfaMethod", method);
+    if (!hasCurrentAuthState(req.session)) {
+        keepOnlyThisSession(req);
+    }
     return { success: true };
 }
 
@@ -93,8 +100,9 @@ function getTOTPStatus() {
     };
 }
 
-function resetTOTP() {
+function resetTOTP(req: Request) {
     totpService.resetTotp();
+    keepOnlyThisSession(req);
     return { success: true };
 }
 
@@ -119,3 +127,15 @@ export default {
     resetTOTP,
     getSignInRecords
 };
+
+/**
+ * Logs out every session but the one of `req`, which changed the sign-in method or the TOTP secret,
+ * and records the methods now on in it so that `checkApiAuth()` keeps it logged in.
+ */
+function keepOnlyThisSession(req: Request) {
+    req.session.lastAuthState = {
+        totpEnabled: totpService.isTotpEnabled(),
+        ssoEnabled: openID.isOpenIDEnabled()
+    };
+    revokeOtherSessions(req.sessionID);
+}

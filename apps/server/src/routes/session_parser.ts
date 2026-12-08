@@ -255,10 +255,24 @@ function revokeAllSessions() {
     const result = sql.execute(/*sql*/`DELETE FROM sessions`);
     getLog().info(`Password changed, logged out ${result.changes} session(s).`);
 
+    getHttpMessagingProvider()?.disconnectAllClients("password changed");
+}
+
+/**
+ * Logs out every session but `currentSessionId`, after that session turned a sign-in method on or
+ * off or replaced the TOTP secret: a session from before the change must not keep its access.
+ */
+export function revokeOtherSessions(currentSessionId: string | undefined) {
+    const result = sql.execute(
+        /*sql*/`DELETE FROM sessions WHERE id IS NOT ?`, currentSessionId ?? null);
+    getLog().info(`Sign-in method changed, logged out ${result.changes} other session(s).`);
+
+    getHttpMessagingProvider()?.disconnectAllClients("sign-in method changed", currentSessionId);
+}
+
+function getHttpMessagingProvider() {
     const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
-    if (messaging && isHttpAttachableMessagingProvider(messaging)) {
-        messaging.disconnectAllClients("password changed");
-    }
+    return messaging && isHttpAttachableMessagingProvider(messaging) ? messaging : null;
 }
 
 export default sessionParser;

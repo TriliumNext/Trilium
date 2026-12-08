@@ -14,9 +14,13 @@ const mocks = vi.hoisted(() => {
         get: vi.fn(async (url: string) => {
             if (url === "etapi-tokens") return tokens.current;
             if (url === "keyboard-actions") return [];
+            if (url === "totp/status") return { isCodeAsked: true };
             return {};
         }),
         post: vi.fn(async () => ({ authToken: "fresh-token" })),
+        withCredentials: vi.fn(async () => ({ authToken: "fresh-token" })),
+        askCredentials: vi.fn(async () => ({ password: "secret", code: "123456" }) as { password: string, code: string } | null),
+        electron: { current: false },
         patch: vi.fn(async () => ({})),
         remove: vi.fn(async () => ({})),
         prompt: vi.fn(async () => "A token"),
@@ -25,7 +29,19 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("../../../services/server", () => ({
-    default: { get: mocks.get, post: mocks.post, patch: mocks.patch, remove: mocks.remove }
+    default: {
+        get: mocks.get, post: mocks.post, patch: mocks.patch, remove: mocks.remove,
+        withCredentials: mocks.withCredentials
+    }
+}));
+
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/utils")>()),
+    isElectron: () => mocks.electron.current
+}));
+
+vi.mock("./components/CredentialsModal", () => ({
+    useCredentialsPrompt: () => [ mocks.askCredentials, null ]
 }));
 
 vi.mock("../../../services/dialog", () => ({
@@ -44,6 +60,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
     mocks.tokens.current = [];
+    mocks.electron.current = false;
     host = document.body.appendChild(document.createElement("div"));
 });
 
@@ -77,7 +94,36 @@ describe("the ETAPI token page with none yet", () => {
         expect(create).not.toBeNull();
 
         await act(async () => create?.click());
-        expect(mocks.post).toHaveBeenCalledWith("etapi-tokens", { tokenName: "A token" });
+        expect(mocks.askCredentials).toHaveBeenCalledWith({ title: "etapi.new_token_title", isCodeAsked: true });
+        await vi.waitFor(() => expect(mocks.withCredentials).toHaveBeenCalledWith(
+            "POST", "etapi-tokens", { tokenName: "A token" }, { password: "secret", code: "123456" }));
+        expect(mocks.post).not.toHaveBeenCalled();
+    });
+
+    it("shows no token when the password is refused or the dialog is closed, and asks for none in the desktop app", async () => {
+        await open();
+        const create = host.querySelector<HTMLButtonElement>("button[name='create-etapi-token-button']");
+        expect(create).not.toBeNull();
+
+        mocks.askCredentials.mockResolvedValueOnce(null);
+        await act(async () => create?.click());
+        await vi.waitFor(() => expect(mocks.askCredentials).toHaveBeenCalled());
+        await act(async () => {});
+        expect(mocks.withCredentials).not.toHaveBeenCalled();
+        expect(mocks.prompt).toHaveBeenCalledTimes(1);
+
+        // `server.withCredentials()` rejects after showing the refusal in a toast.
+        mocks.withCredentials.mockRejectedValueOnce(new Error("Incorrect password"));
+        await act(async () => create?.click());
+        await vi.waitFor(() => expect(mocks.withCredentials).toHaveBeenCalled());
+        await act(async () => {});
+        expect(mocks.prompt).toHaveBeenCalledTimes(2);
+
+        mocks.electron.current = true;
+        mocks.askCredentials.mockClear();
+        await act(async () => create?.click());
+        expect(mocks.askCredentials).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(mocks.post).toHaveBeenCalledWith("etapi-tokens", { tokenName: "A token" }));
     });
 });
 

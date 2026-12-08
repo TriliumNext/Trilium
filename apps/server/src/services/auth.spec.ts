@@ -420,6 +420,8 @@ describe("Auth", () => {
             expect(res.statusCode).toBe(401);
 
             // logged in -> next
+            vi.spyOn(totp, "isTotpEnabled").mockReturnValue(false);
+            vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
             const next3 = vi.fn();
             auth.checkApiAuth(
                 makeReq({ session: { loggedIn: true, sessionKind: "interactive" } }),
@@ -427,6 +429,50 @@ describe("Auth", () => {
                 next3
             );
             expect(next3).toHaveBeenCalled();
+        });
+
+        it("checkApiAuth and checkApiAuthOrElectron refuse a session from before a sign-in method changed", () => {
+            const totpEnabled = vi.spyOn(totp, "isTotpEnabled").mockReturnValue(true);
+            const ssoEnabled = vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
+            const check = (session: object, oidc?: object) => {
+                const outcome = { api: false, apiOrElectron: false };
+                const req = () => makeReq({
+                    session: { loggedIn: true, sessionKind: "interactive", ...session }, oidc
+                });
+                auth.checkApiAuth(req(), makeRes() as never, () => outcome.api = true);
+                auth.checkApiAuthOrElectron(req(), makeRes() as never, () => outcome.apiOrElectron = true);
+                return outcome;
+            };
+            const passes = { api: true, apiOrElectron: true };
+            const refused = { api: false, apiOrElectron: false };
+
+            expect(check({ lastAuthState: { totpEnabled: true, ssoEnabled: false } })).toEqual(passes);
+            expect(check({ lastAuthState: { totpEnabled: false, ssoEnabled: false } })).toEqual(refused);
+            expect(check({})).toEqual(refused);
+
+            // With OpenID on, the OpenID session must be live as well.
+            totpEnabled.mockReturnValue(false);
+            ssoEnabled.mockReturnValue(true);
+            const ssoSession = { lastAuthState: { totpEnabled: false, ssoEnabled: true } };
+            expect(check(ssoSession, { isAuthenticated: () => true })).toEqual(passes);
+            expect(check(ssoSession, { isAuthenticated: () => false })).toEqual(refused);
+            expect(check(ssoSession)).toEqual(refused);
+        });
+
+        it("checkCredentialsOrElectron asks for credentials except from the desktop renderer", async () => {
+            const electronReq = makeReq();
+            markAsInternalElectronRequest(electronReq as object);
+            const next = vi.fn();
+            await auth.checkCredentialsOrElectron(electronReq, makeRes() as never, next);
+            expect(next).toHaveBeenCalled();
+
+            const res = makeRes();
+            const refusedNext = vi.fn();
+            await auth.checkCredentialsOrElectron(
+                makeReq({ headers: { "trilium-cred": Buffer.from("user:wrong").toString("base64") } }),
+                res as never, refusedNext);
+            expect(refusedNext).not.toHaveBeenCalled();
+            expect(res.statusCode).toBeGreaterThanOrEqual(400);
         });
 
         it("checkApiAuth refuses a sync session and a logged-in session without a kind", () => {

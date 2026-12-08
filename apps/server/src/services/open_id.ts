@@ -3,6 +3,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { Session } from "express-openid-connect";
 
 import { describeError } from "../routes/error_handlers.js";
+import { revokeOtherSessions } from "../routes/session_parser.js";
 import config from "./config.js";
 import openIDEncryption from "./encryption/open_id_encryption.js";
 import { isInteractiveSession, markLoggedIn, markLoggedOut } from "./login_session.js";
@@ -58,8 +59,18 @@ function getUserEmail() {
     return email;
 }
 
-function clearSavedUser() {
+/**
+ * Removes the enrolled account, which turns OpenID off when it was on. The other sessions are then
+ * logged out, and `req` keeps its session under the password alone.
+ */
+function clearSavedUser(req: Request) {
+    const wasEnabled = isOpenIDEnabled();
     sql.execute("DELETE FROM user_data");
+    if (wasEnabled) {
+        // OpenID is on only while `mfaMethod` is "oauth", so TOTP is off.
+        req.session.lastAuthState = { totpEnabled: false, ssoEnabled: false };
+        revokeOtherSessions(req.sessionID);
+    }
     return {
         success: true,
         message: "Account data removed."
@@ -276,6 +287,9 @@ function generateOAuthConfig(
             // "account connected" signal to the client when it reloads onto the app root post-redirect.
             if (isEnrollment) {
                 req.session.ssoJustEnrolled = true;
+                // Enrolling turns OpenID on, which the sessions logged in with the password alone
+                // must not outlive.
+                revokeOtherSessions(req.sessionID);
             }
 
             return session;

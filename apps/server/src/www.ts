@@ -87,7 +87,9 @@ export default async function startTriliumServer(): Promise<Express> {
     if (isHttpAttachableMessagingProvider(messaging)) {
         const sessionParser = (await import("./routes/session_parser.js")).default;
         const { isValidCsrfToken } = await import("./routes/csrf_protection.js");
-        messaging.attachToHttpServer(httpServer, sessionParser, isValidCsrfToken);
+        const { hasCurrentAuthState } = await import("./services/auth.js");
+        messaging.attachToHttpServer(
+            httpServer, sessionParser, isValidCsrfToken, hasCurrentAuthState);
     }
 
     const { ws } = await import("@triliumnext/core");

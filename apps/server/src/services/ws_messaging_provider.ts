@@ -2,6 +2,7 @@ import type { WebSocketMessage } from "@triliumnext/commons";
 import { getLog, shouldLogMessage, type ClientMessageHandler, type MessagingProvider } from "@triliumnext/core";
 import type { IncomingMessage, Server as HttpServer } from "http";
 import type express from "express";
+import type { SessionData } from "express-session";
 import { WebSocket, WebSocketServer } from "ws";
 
 import config from "./config.js";
@@ -12,6 +13,9 @@ type SessionParser = (req: IncomingMessage, params: {}, cb: () => void) => void;
 
 /** Whether a token is the page's CSRF token for the request that opened a connection. */
 export type CsrfTokenCheck = (req: IncomingMessage, token: unknown) => boolean;
+
+/** Whether a session logged in under the sign-in methods that are on now. */
+export type AuthStateCheck = (session: Partial<SessionData>) => boolean;
 
 /** The close code of a connection that sent no CSRF token in time, or a wrong one. */
 export const CSRF_REFUSED_CLOSE_CODE = 4403;
@@ -30,10 +34,14 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     attachToHttpServer(
         httpServer: HttpServer,
         sessionParser: express.RequestHandler,
-        isValidCsrfToken: CsrfTokenCheck
+        isValidCsrfToken: CsrfTokenCheck,
+        hasCurrentAuthState: AuthStateCheck
     ): void;
-    /** Asks every client connected over the TCP listener to reload, then closes its connection. */
-    disconnectAllClients(reason: string): void;
+    /**
+     * Asks every client connected over the TCP listener to reload, then closes its connection.
+     * The connections of `exceptSessionId` stay open.
+     */
+    disconnectAllClients(reason: string, exceptSessionId?: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
@@ -56,16 +64,20 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     private webSocketServer!: WebSocketServer;
     private clientMap = new Map<string, WebSocket>();
     private clientMessageHandler?: ClientMessageHandler;
+    /** The session that opened each connection, for `disconnectAllClients()`. */
+    private sessionIds = new WeakMap<WebSocket, string>();
 
     attachToHttpServer(
         httpServer: HttpServer,
         sessionParser: express.RequestHandler,
-        isValidCsrfToken: CsrfTokenCheck
+        isValidCsrfToken: CsrfTokenCheck,
+        hasCurrentAuthState: AuthStateCheck
     ) {
         this.webSocketServer = new WebSocketServer({
             verifyClient: (info, done) => {
                 sessionParser(info.req as express.Request, {} as express.Response, () => {
-                    const allowed = isInteractiveSession((info.req as express.Request).session)
+                    const { session } = info.req as express.Request;
+                    const allowed = (isInteractiveSession(session) && hasCurrentAuthState(session))
                         || (config.General && config.General.noAuthentication);
 
                     if (!allowed) {
@@ -81,6 +93,10 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         this.webSocketServer.on("connection", (ws, req) => {
             const id = randomString(10);
             (ws as any).id = id;
+            const { sessionID } = req as express.Request;
+            if (sessionID) {
+                this.sessionIds.set(ws, sessionID);
+            }
             let admission: "pending" | "admitted" | "refused" = "pending";
 
             // The cookie comes with every page of the site, another port or a sibling subdomain
@@ -174,10 +190,13 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
      * Asks every client to reload, then closes its connection. `verifyClient` checks the session
      * only when a connection opens, so a revoked session keeps receiving messages until then.
      */
-    disconnectAllClients(reason: string): void {
+    disconnectAllClients(reason: string, exceptSessionId?: string): void {
         const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
 
         for (const client of this.webSocketServer?.clients ?? []) {
+            if (exceptSessionId && this.sessionIds.get(client) === exceptSessionId) {
+                continue;
+            }
             if (client.readyState === WebSocket.OPEN) {
                 client.send(jsonStr);
             }
