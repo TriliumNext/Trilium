@@ -2558,6 +2558,223 @@
                                 },
                                 {
                                     "isClone": false,
+                                    "noteId": "GIcJXgUu8cf7",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "n9wYW9nUTynV",
+                                        "GIcJXgUu8cf7"
+                                    ],
+                                    "title": "Notifications in the sync protocol",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "notifications-in-the-sync-protocol",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-bell",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notifications in the sync protocol.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "MEC1pTXsDz0X",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "n9wYW9nUTynV",
+                                        "MEC1pTXsDz0X"
+                                    ],
+                                    "title": "Sync client code",
+                                    "notePosition": 40,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "sync-client-code",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-code-alt",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Sync client code.md",
+                                    "attachments": [],
+                                    "dirFileName": "Sync client code",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "EoVp6xGFgj7C",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "MEC1pTXsDz0X",
+                                                "EoVp6xGFgj7C"
+                                            ],
+                                            "title": "Computing and comparing hashes",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "computing-and-comparing-hashes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-hash",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Computing and comparing hashes.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "E2PkFe8t6LoT",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "MEC1pTXsDz0X",
+                                                "E2PkFe8t6LoT"
+                                            ],
+                                            "title": "Logging in to a sync server",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "logging-in-to-a-sync-server",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-log-in",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Logging in to a sync server.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "2zmEBEJvM3kh",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "MEC1pTXsDz0X",
+                                                "2zmEBEJvM3kh"
+                                            ],
+                                            "title": "Pulling changes from a sync server",
+                                            "notePosition": 30,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "pulling-changes-from-a-sync-server",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-download",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Pulling changes from a sync server.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "0n73RH4jKaMq",
+                                            "notePath": [
+                                                "jdjRLhLV3TtI",
+                                                "yeqU0zo0ZQ83",
+                                                "n9wYW9nUTynV",
+                                                "MEC1pTXsDz0X",
+                                                "0n73RH4jKaMq"
+                                            ],
+                                            "title": "Pushing changes to a sync server",
+                                            "notePosition": 40,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "pushing-changes-to-a-sync-server",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-upload",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Pushing changes to a sync server.md",
+                                            "attachments": []
+                                        }
+                                    ]
+                                },
+                                {
+                                    "isClone": false,
                                     "noteId": "XyTBCcVgBTuT",
                                     "notePath": [
                                         "jdjRLhLV3TtI",
@@ -2566,7 +2783,7 @@
                                         "XyTBCcVgBTuT"
                                     ],
                                     "title": "Tracing a sync",
-                                    "notePosition": 30,
+                                    "notePosition": 50,
                                     "prefix": null,
                                     "isExpanded": false,
                                     "type": "text",
@@ -3005,6 +3222,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "mPUQat2qFGEh",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "HMrVxa1lJBKv",
+                                "mPUQat2qFGEh"
+                            ],
+                            "title": "Interacting with notifications at the database level",
+                            "notePosition": 20,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "notifications-at-the-database-level",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-bell",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Interacting with notifications at the database level.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "EkzGQJhQgZsP",
                             "notePath": [
                                 "jdjRLhLV3TtI",
@@ -3012,7 +3263,7 @@
                                 "EkzGQJhQgZsP"
                             ],
                             "title": "Markdown references",
-                            "notePosition": 20,
+                            "notePosition": 30,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -3039,7 +3290,7 @@
                                 "Gntibtjmzi7e"
                             ],
                             "title": "Trilium Backup Container (.tnbackup) file format",
-                            "notePosition": 30,
+                            "notePosition": 40,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
