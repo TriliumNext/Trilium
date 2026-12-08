@@ -385,10 +385,10 @@ Trilium would not be possible without the technologies behind it:
   text notes.
 * [CodeMirror](https://github.com/codemirror/CodeMirror) - code editor with
   support for huge amount of languages.
-* [Mermaid](https://github.com/mermaid-js/mermaid) - renders the diagrams of
-  Mermaid notes; its parsers are the model for their syntax highlighting.
+* [Mermaid](https://github.com/mermaid-js/mermaid) - geeft de diagrammen weer
+  van Mermaid notas; de parsers zijn het model voor hun syntax highlighting.
 * [codemirror-lang-mermaid](https://github.com/inspirnathan/codemirror-lang-mermaid)
-  - the base of the Mermaid syntax highlighting.
+  - de basis voor de Mermaid syntax highlighting.
 * [Excalidraw](https://github.com/excalidraw/excalidraw) - the infinite
   whiteboard used in Canvas notes.
 * [Mind Elixir](https://github.com/SSShooter/mind-elixir-core) - providing the
