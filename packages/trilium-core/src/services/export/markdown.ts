@@ -162,7 +162,7 @@ const MARK_KINDS: Record<string, string> = {
     S: "del", DEL: "del", STRIKE: "del",
     CODE: "code"
 };
-const ADJACENT_MARKS = /<\/(?:em|i|strong|b|s|del|strike|code)><(?:em|i|strong|b|s|del|strike|code)>/i;
+const ADJACENT_MARKS = /<\/(?:em|i|strong|b|s|del|strike|code)\s*><(?:em|i|strong|b|s|del|strike|code)\s*>/i;
 
 /**
  * Joins two touching inline elements of the same kind, such as `<em>a</em><em>b</em>`, into one.

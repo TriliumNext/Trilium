@@ -77,6 +77,9 @@ describe("Markdown export", () => {
         // an element with attributes keeps its own delimiters
         expect(markdownExportService.toMarkdown(`<p><code>a</code><code class="x">b</code></p>`))
             .toBe("`a``b`");
+        // tags with trailing whitespace before > are still merged
+        expect(markdownExportService.toMarkdown("<p><em >a</em><em >b</em></p>"))
+            .toBe("_ab_");
     });
 
     it("names an unknown language after the last part of its tag", () => {
