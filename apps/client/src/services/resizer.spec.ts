@@ -280,6 +280,34 @@ describe("setupLeftPaneResizer", () => {
         expect(options.save).toHaveBeenCalledWith("leftPaneWidth", 40);
     });
 
+    it("in the vertical layout, measures the launcher's share again when the window resizes (#12920)", async () => {
+        setLauncherPaneWidth(120);
+        const innerWidth = vi.spyOn(window, "innerWidth", "get").mockReturnValue(1200);
+        const setSizes = vi.fn();
+        SplitMock.mockImplementation(() => ({ destroy: vi.fn(), setSizes }));
+        const { resizer, options } = await loadResizer({ layoutOrientation: "vertical", leftPaneWidth: 30 });
+
+        resizer.setupLeftPaneResizer("peek");
+        flushRaf();
+        expect($("#rest-pane").css("width")).toBe("90%");
+
+        // At 2400px the 120px launcher takes 5% of the window instead of 10%.
+        innerWidth.mockReturnValue(2400);
+        window.dispatchEvent(new Event("resize"));
+        const scale = 100 / 95;
+        expect($("#rest-pane").css("width")).toBe("95%");
+        expect(setSizes).toHaveBeenLastCalledWith([ 30 * scale, 100 - 30 * scale ]);
+
+        SplitMock.mock.calls[0][1].onDragEnd([ 40 * scale, 100 - 40 * scale ]);
+        expect(options.save).toHaveBeenCalledWith("leftPaneWidth", 40);
+
+        // A closed pane still fits `#rest-pane` beside the launcher.
+        resizer.setupLeftPaneResizer("closed");
+        innerWidth.mockReturnValue(1200);
+        window.dispatchEvent(new Event("resize"));
+        expect($("#rest-pane").css("width")).toBe("90%");
+    });
+
     it("drops a split still waiting for its frame when the mode changes again", async () => {
         const { resizer } = await loadResizer({
             layoutOrientation: "horizontal", leftPaneWidth: 30
