@@ -220,7 +220,9 @@
     "format_xlsx_name": "Excel",
     "format_csv_name": "CSV",
     "csv_tooltip": "시트가 여러 개인 통합 문서는 시트마다 CSV 파일 하나를 만들어 ZIP 파일로 다운로드합니다.",
-    "docx_tooltip": "색상, 표, 목록 및 이미지를 유지한 채 Word, Google Docs 및 LibreOffice에서 열 수 있습니다. 다이어그램과 삽입된 노트는 포함되지 않습니다."
+    "docx_tooltip": "색상, 표, 목록 및 이미지를 유지한 채 Word, Google Docs 및 LibreOffice에서 열 수 있습니다. 다이어그램과 삽입된 노트는 포함되지 않습니다.",
+    "format_image_options_name": "이미지…",
+    "image_options_tooltip": "캔버스 내보내기 대화 상자를 엽니다. 어두운 배경이나 투명 배경, 배율 등을 설정할 수 있습니다."
   },
   "help": {
     "title": "치트 시트",
@@ -5403,7 +5405,37 @@
     "thin_stroke_description": "손글씨에 적합하도록 펜 선을 더 얇게 그립니다. 이미 그린 선의 두께는 유지됩니다.",
     "no_tool": "도구 없음",
     "zoom": "확대/축소",
-    "zoom_to_fit": "화면에 맞춤"
+    "zoom_to_fit": "화면에 맞춤",
+    "background_transparent": "투명",
+    "hints": {
+      "tools": "도구",
+      "history": "실행 취소 및 다시 실행",
+      "all_shortcuts": "Excalidraw의 모든 단축키"
+    },
+    "insert": "삽입",
+    "library_browser": {
+      "title": "라이브러리",
+      "search": "라이브러리 검색",
+      "add": "추가",
+      "added": "추가됨",
+      "by": "제작: <authors></authors>",
+      "no_results": "검색 조건에 맞는 라이브러리가 없습니다.",
+      "load_failed": "라이브러리를 불러올 수 없습니다. libraries.excalidraw.com에 연결할 수 있는지 확인한 후 다시 시도하세요.",
+      "add_failed": "라이브러리를 추가할 수 없습니다.",
+      "retry": "다시 시도",
+      "source": "출처: <Link>libraries.excalidraw.com</Link>, 라이브러리를 공유하고 게시하는 사이트입니다.",
+      "downloads_one": "{{formatted}} download",
+      "downloads_other": "다운로드 {{formatted}}회",
+      "created": "생성: {{date}}",
+      "updated": "업데이트: {{date}}"
+    },
+    "insert_image": "이미지...",
+    "insert_note": "노트...",
+    "insert_note_title": "캔버스에 노트 표시",
+    "insert_note_self": "캔버스에 자기 자신을 표시할 수 없습니다.",
+    "insert_note_link": "노트에 링크...",
+    "insert_note_link_title": "노트에 링크",
+    "insert_note_link_ok": "링크"
   },
   "youtube_video": {
     "title": "미디어 삽입",
