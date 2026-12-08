@@ -25,6 +25,16 @@ final class Box {
                 Math.min(width, right + margin), Math.min(height, bottom + margin));
     }
 
+    /** The smallest rectangle that holds this one and {@code other}. */
+    Box union(Box other) {
+        return new Box(Math.min(left, other.left), Math.min(top, other.top),
+                Math.max(right, other.right), Math.max(bottom, other.bottom));
+    }
+
+    boolean contains(int x, int y) {
+        return x >= left && x < right && y >= top && y < bottom;
+    }
+
     @Override
     public boolean equals(Object other) {
         if (!(other instanceof Box)) return false;

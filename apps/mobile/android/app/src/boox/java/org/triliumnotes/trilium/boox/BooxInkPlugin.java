@@ -1,117 +1,63 @@
 package org.triliumnotes.trilium.boox;
 
-import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
-import android.graphics.Rect;
-import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 
-import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.onyx.android.sdk.api.device.epd.EpdController;
-import com.onyx.android.sdk.api.device.epd.UpdateMode;
-import com.onyx.android.sdk.data.note.TouchPoint;
-import com.onyx.android.sdk.pen.RawInputCallback;
-import com.onyx.android.sdk.pen.TouchHelper;
-import com.onyx.android.sdk.pen.data.TouchPointList;
 
 import org.json.JSONObject;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
- * Draws the stroke being written in a handwriting note with the Boox firmware, through the Onyx Pen
- * SDK's {@link TouchHelper}, on a transparent view over the WebView. The firmware renders the ink
- * on its own ({@code FEATURE_SF_TOUCH_RENDER}), the WebView keeps receiving the pen and saves the
- * stroke as it does elsewhere, and once the pen rests the SDK calls
- * {@link RawInputCallback#onPenUpRefresh}, where {@link BooxInkController#handOff} shows what the
- * WebView has drawn there by then: while raw drawing is on, the firmware holds the panel and the
- * WebView's repaints do not reach it, and {@link EpdController#handwritingRepaint} refreshes
- * without color.
+ * Draws the stroke being written in a handwriting note with the Boox firmware, through
+ * {@link OnyxFirmware}, on a transparent view over the WebView. The firmware reads the pen and
+ * renders the ink on its own, the WebView keeps receiving the pen and saves the stroke as it does
+ * elsewhere, and once the pen rests {@link BooxInkController#handOff} shows what the WebView has
+ * drawn there by then: while the firmware draws, it holds the panel and the WebView's repaints do
+ * not reach it.
  *
  * The page sends {@code configure} with what {@link BooxInkConfig} reads. When to draw and in what
- * look is {@link BooxInkController}'s; this class only connects it to Capacitor and the SDK.
+ * look is {@link BooxInkController}'s; this class only connects it to Capacitor, the firmware and
+ * the pen's touch events.
  */
 @CapacitorPlugin(name = "BooxInk")
 public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware {
 
     private static final String TAG = "BooxInk";
-    /** A rectangle off the screen: the SDK keeps the previous exclusions when the list is empty. */
-    private static final Rect NO_EXCLUDE = new Rect(-2, -2, -1, -1);
+    /** A rectangle off the screen: the firmware keeps the previous exclusions when given none. */
+    private static final int[] NO_EXCLUDE = {-2, -2, -1, -1};
 
     private final BooxInkController controller = new BooxInkController(this);
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final OnyxFirmware firmware = new OnyxFirmware();
     private View overlay;
-    private TouchHelper helper;
+    /** Whether {@link #apply} has started the screen handwriting. */
+    private boolean opened;
+    /** Whether the firmware draws the pen right now. */
+    private boolean rendering;
+    private BooxInkConfig config;
+    /** Whether the pen that is down writes: it came down on the paper while the firmware drew. */
+    private boolean writing;
+    /** What the pen has written since the last handoff, in pixels of the WebView. */
+    private Box written;
+    private final Runnable handOffWritten = this::handOffWritten;
 
-    private final RawInputCallback callback = new RawInputCallback() {
-        @Override
-        public void onBeginRawDrawing(boolean shortcut, TouchPoint point) {
-            Log.d(TAG, "pen down");
-            main.post(controller::penDown);
-        }
-
-        @Override
-        public void onEndRawDrawing(boolean shortcut, TouchPoint point) {
-            Log.d(TAG, "pen up");
-            main.post(controller::penUp);
-        }
-
-        @Override
-        public void onRawDrawingTouchPointMoveReceived(TouchPoint point) {
-        }
-
-        @Override
-        public void onRawDrawingTouchPointListReceived(TouchPointList points) {
-            Log.d(TAG, "stroke of " + points.size() + " points");
-        }
-
-        @Override
-        public void onBeginRawErasing(boolean shortcut, TouchPoint point) {
-            main.post(controller::penDown);
-        }
-
-        @Override
-        public void onEndRawErasing(boolean shortcut, TouchPoint point) {
-            main.post(controller::penUp);
-        }
-
-        @Override
-        public void onRawErasingTouchPointMoveReceived(TouchPoint point) {
-        }
-
-        @Override
-        public void onRawErasingTouchPointListReceived(TouchPointList points) {
-        }
-
-        @Override
-        public void onPenActive(TouchPoint point) {
-        }
-
-        @Override
-        public void onPenUpRefresh(RectF rect) {
-            Log.d(TAG, "pen-up refresh " + rect);
-            if (rect == null) return;
-            main.post(() -> {
-                if (overlay == null) return;
-                WebView webView = getBridge().getWebView();
-                Box region = new Box(
-                        (int) Math.floor(rect.left), (int) Math.floor(rect.top),
-                        (int) Math.ceil(rect.right), (int) Math.ceil(rect.bottom))
-                        .offset(overlay.getLeft() - webView.getLeft(), overlay.getTop() - webView.getTop());
-                controller.handOff(region, webView.getWidth(), webView.getHeight());
-            });
-        }
-    };
+    @Override
+    public void load() {
+        // Returning false leaves every event to the WebView.
+        getBridge().getWebView().setOnTouchListener((view, event) -> {
+            onPenEvent(event);
+            return false;
+        });
+    }
 
     @PluginMethod
     public void configure(PluginCall call) {
@@ -133,7 +79,7 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
         runOnUi(call, () -> {
             WebView webView = getBridge().getWebView();
             if (rect == null) {
-                EpdController.refreshScreen(webView, UpdateMode.GU);
+                firmware.refreshScreen(webView);
             } else {
                 controller.repaint(BooxInkConfig.toDevice(rect, dpr), webView.getWidth(), webView.getHeight());
             }
@@ -164,43 +110,43 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
     public void apply(BooxInkConfig config) {
         WebView webView = getBridge().getWebView();
         if (overlay == null) createOverlay(webView);
-        boolean opening = helper == null;
-        if (opening) {
-            helper = TouchHelper.create(overlay, TouchHelper.FEATURE_SF_TOUCH_RENDER, callback);
-            boolean debuggable = (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-            helper.debugLog(debuggable);
-            // The firmware reads the pen itself; a listener on the overlay would take it from the WebView.
-            helper.setTouchListenerEnabled(false);
-            overlay.setOnTouchListener(null);
-            helper.enableFingerTouch(false);
-            helper.setPenUpRefreshEnabled(true);
+        this.config = config;
+        if (!opened) {
+            firmware.setStrokeStyle(OnyxFirmware.STROKE_STYLE_PENCIL);
+            firmware.setPenState(OnyxFirmware.PEN_START);
+            opened = true;
         }
         int offsetX = webView.getLeft() - overlay.getLeft();
         int offsetY = webView.getTop() - overlay.getTop();
-        Rect limit = toRect(config.limit.offset(offsetX, offsetY));
-        List<Rect> exclude = new ArrayList<>();
-        for (Box box : config.exclude) exclude.add(toRect(box.offset(offsetX, offsetY)));
-        if (exclude.isEmpty()) exclude.add(NO_EXCLUDE);
+        int[] limit = toEdges(config.limit.offset(offsetX, offsetY));
+        int[] exclude = new int[config.exclude.size() * 4];
+        for (int i = 0; i < config.exclude.size(); i++) {
+            System.arraycopy(toEdges(config.exclude.get(i).offset(offsetX, offsetY)), 0, exclude, i * 4, 4);
+        }
+        if (exclude.length == 0) exclude = NO_EXCLUDE;
 
-        helper.setStrokeStyle(toStrokeStyle(config.stroke)).setStrokeWidth(config.width).setStrokeColor(config.color);
-        helper.setLimitRect(limit, exclude);
-        helper.setPenUpRefreshTimeMs(config.refreshMs);
-        if (opening) helper.openRawDrawing();
-        helper.setRawDrawingRenderEnabled(true);
-        Log.d(TAG, "configured limit=" + limit + " exclude=" + exclude.size() + " width=" + config.width
-                + " style=" + config.stroke + " color=" + Integer.toHexString(config.color)
+        firmware.setStrokeStyle(toStrokeStyle(config.stroke));
+        firmware.setStrokeColor(config.color);
+        firmware.setStrokeWidth(config.width);
+        firmware.setRegionLimit(overlay, limit);
+        firmware.setRegionExclude(overlay, exclude);
+        setRendering(true);
+        Log.d(TAG, "configured limit=" + config.limit + " exclude=" + config.exclude.size()
+                + " width=" + config.width + " style=" + config.stroke
+                + " color=" + Integer.toHexString(config.color)
                 + " enabled=" + config.enabled + " refreshMs=" + config.refreshMs);
     }
 
     @Override
     public void setRawDrawingEnabled(boolean enabled) {
-        if (helper != null) helper.setRawDrawingEnabled(enabled);
+        if (!opened) return;
+        setRendering(enabled);
+        firmware.resetPenDrawing();
     }
 
     @Override
     public void repaint(Box region) {
-        EpdController.invalidate(getBridge().getWebView(), region.left, region.top, region.right, region.bottom,
-                UpdateMode.GU);
+        firmware.repaint(getBridge().getWebView(), region.left, region.top, region.right, region.bottom);
         Log.d(TAG, "repainted " + region);
     }
 
@@ -216,10 +162,18 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
 
     @Override
     public void close() {
-        if (helper != null) {
-            helper.setRawDrawingEnabled(false);
-            helper.closeRawDrawing();
-            helper = null;
+        main.removeCallbacks(handOffWritten);
+        written = null;
+        writing = false;
+        config = null;
+        if (opened) {
+            setRawDrawingEnabled(false);
+            firmware.setStrokeStyle(OnyxFirmware.STROKE_STYLE_PENCIL);
+            firmware.leaveScribbleMode();
+            firmware.setPenState(OnyxFirmware.PEN_PAUSE);
+            firmware.setPenState(OnyxFirmware.PEN_STOP);
+            opened = false;
+            rendering = false;
         }
         if (overlay != null) {
             ViewGroup parent = (ViewGroup) overlay.getParent();
@@ -227,6 +181,72 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
             overlay = null;
         }
         Log.d(TAG, "closed");
+    }
+
+    private void setRendering(boolean enabled) {
+        if (rendering == enabled) return;
+        if (enabled) {
+            firmware.setPenState(OnyxFirmware.PEN_DRAWING);
+        } else {
+            firmware.leaveScribbleMode();
+            firmware.setPenState(OnyxFirmware.PEN_PAUSE);
+        }
+        rendering = enabled;
+    }
+
+    private void onPenEvent(MotionEvent event) {
+        int tool = event.getToolType(0);
+        if (tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_ERASER) return;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                writing = rendering && config != null && tool == MotionEvent.TOOL_TYPE_STYLUS
+                        && config.takesPenAt(Math.round(event.getX()), Math.round(event.getY()));
+                Log.d(TAG, "pen down writing=" + writing);
+                controller.penDown();
+                if (writing) {
+                    main.removeCallbacks(handOffWritten);
+                    extendWritten(event);
+                }
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (writing) extendWritten(event);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                Log.d(TAG, "pen up");
+                if (writing) {
+                    extendWritten(event);
+                    main.postDelayed(handOffWritten, config.refreshMs);
+                }
+                writing = false;
+                controller.penUp();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void extendWritten(MotionEvent event) {
+        for (int i = 0; i < event.getHistorySize(); i++) {
+            extendWritten(event.getHistoricalX(i), event.getHistoricalY(i));
+        }
+        extendWritten(event.getX(), event.getY());
+    }
+
+    private void extendWritten(float x, float y) {
+        Box point = new Box((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x), (int) Math.ceil(y));
+        written = written == null ? point : written.union(point);
+    }
+
+    private void handOffWritten() {
+        Box region = written;
+        written = null;
+        if (region == null || config == null) return;
+        WebView webView = getBridge().getWebView();
+        int margin = (int) Math.ceil(config.width);
+        Log.d(TAG, "pen-up refresh " + region);
+        controller.handOff(region.growWithin(margin, webView.getWidth(), webView.getHeight()),
+                webView.getWidth(), webView.getHeight());
     }
 
     /** A transparent view over the WebView that takes no touches, for the firmware to draw on. */
@@ -253,18 +273,18 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
         });
     }
 
-    private static Rect toRect(Box box) {
-        return new Rect(box.left, box.top, box.right, box.bottom);
+    private static int[] toEdges(Box box) {
+        return new int[] {box.left, box.top, box.right, box.bottom};
     }
 
     private static int toStrokeStyle(BooxInkConfig.Stroke stroke) {
         switch (stroke) {
             case MARKER:
-                return TouchHelper.STROKE_STYLE_MARKER;
+                return OnyxFirmware.STROKE_STYLE_MARKER;
             case PENCIL:
-                return TouchHelper.STROKE_STYLE_PENCIL;
+                return OnyxFirmware.STROKE_STYLE_PENCIL;
             default:
-                return TouchHelper.STROKE_STYLE_FOUNTAIN;
+                return OnyxFirmware.STROKE_STYLE_FOUNTAIN;
         }
     }
 }

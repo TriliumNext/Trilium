@@ -90,4 +90,28 @@ public class BooxInkConfigTest {
         assertNotEquals(box, "Box(10, 20 - 30, 40)");
         assertEquals("Box(10, 20 - 30, 40)", box.toString());
     }
+
+    @Test
+    public void joinsBoxesAndTakesThePenOnThePaperOffItsControls() {
+        assertEquals(new Box(5, 20, 30, 50), new Box(10, 20, 30, 40).union(new Box(5, 25, 20, 50)));
+        assertEquals(new Box(5, 20, 30, 50), new Box(5, 25, 20, 50).union(new Box(10, 20, 30, 40)));
+
+        Box box = new Box(10, 20, 30, 40);
+        assertTrue(box.contains(10, 20));
+        assertTrue(box.contains(29, 39));
+        assertFalse(box.contains(9, 30));
+        assertFalse(box.contains(30, 30));
+        assertFalse(box.contains(20, 19));
+        assertFalse(box.contains(20, 40));
+
+        BooxInkConfig config = BooxInkConfig.parse(json("{"
+                + "\"limit\": {\"x\": 0, \"y\": 100, \"width\": 500, \"height\": 400},"
+                + "\"exclude\": [{\"x\": 0, \"y\": 100, \"width\": 50, \"height\": 50},"
+                + " {\"x\": 400, \"y\": 100, \"width\": 100, \"height\": 50}],"
+                + "\"style\": {}}"));
+        assertTrue(config.takesPenAt(200, 300));
+        assertFalse(config.takesPenAt(200, 50));
+        assertFalse(config.takesPenAt(20, 120));
+        assertFalse(config.takesPenAt(450, 120));
+    }
 }

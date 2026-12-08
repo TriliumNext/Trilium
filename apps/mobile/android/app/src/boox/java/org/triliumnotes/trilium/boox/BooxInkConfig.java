@@ -42,6 +42,15 @@ final class BooxInkConfig {
         this.refreshMs = refreshMs;
     }
 
+    /** Whether a pen that comes down at this pixel of the WebView writes: on the paper, off its controls. */
+    boolean takesPenAt(int x, int y) {
+        if (!limit.contains(x, y)) return false;
+        for (Box box : exclude) {
+            if (box.contains(x, y)) return false;
+        }
+        return true;
+    }
+
     /** Reads the data of a {@code configure} call; throws when the paper or the pen's look is missing. */
     static BooxInkConfig parse(JSONObject data) {
         JSONObject limit = data.optJSONObject("limit");
