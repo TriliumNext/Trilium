@@ -28,7 +28,7 @@ import { TypeWidgetProps } from "../type_widget";
 import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
-import { useNoteFullscreen } from "./handwriting_fullscreen";
+import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import HandwritingToolbar, { type NoteTool, TOOLS, type WritingHand } from "./HandwritingToolbar";
 import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,

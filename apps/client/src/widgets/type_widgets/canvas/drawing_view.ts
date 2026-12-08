@@ -105,10 +105,14 @@ export function takeAppliedView(api: ExcalidrawImperativeAPI, view: DrawingView)
     return true;
 }
 
-/** The width that panels cover at the left and the right edge of a drawing. */
+/**
+ * The width that panels cover at the left and the right edge of a drawing, and the height that a
+ * sheet across its whole width covers at its bottom edge.
+ */
 export interface CoveredSides {
     left: number;
     right: number;
+    bottom: number;
 }
 
 /**
@@ -129,26 +133,27 @@ export function getFittedView(
 /**
  * The view of a drawing `width` by `height` that fits its content between the `covered` sides and
  * centers it there, as Excalidraw's "Zoom to fit all elements" does: zoomed in up to 100%, in
- * steps of {@link ZOOM_STEP}. Sides that cover the whole width are ignored. `null` without
+ * steps of {@link ZOOM_STEP}. Sides that cover the whole width or height are ignored. `null` without
  * content or a size.
  */
 export function getZoomToFitView(
     elements: readonly ExcalidrawElement[],
     width: number,
     height: number,
-    covered: CoveredSides = { left: 0, right: 0 }
+    covered: CoveredSides = { left: 0, right: 0, bottom: 0 }
 ): DrawingView | null {
     const shown = elements.filter((element) => !element.isDeleted);
     if (!shown.length || !width || !height) return null;
 
     const { left, right } = covered.left + covered.right < width ? covered : { left: 0, right: 0 };
     const freeWidth = width - left - right;
+    const freeHeight = covered.bottom < height ? height - covered.bottom : height;
     const bounds = getCommonBounds(shown);
     const [ minX, minY, maxX, maxY ] = bounds;
-    const fit = Math.min(freeWidth / (maxX - minX), height / (maxY - minY), 1);
+    const fit = Math.min(freeWidth / (maxX - minX), freeHeight / (maxY - minY), 1);
     const factor = 1 / ZOOM_STEP;
     const zoom = Math.max(Math.floor(fit * factor) / factor, MIN_ZOOM);
-    const view = centerView(bounds, zoom, freeWidth, height);
+    const view = centerView(bounds, zoom, freeWidth, freeHeight);
     return { ...view, scrollX: view.scrollX + left / zoom };
 }
 

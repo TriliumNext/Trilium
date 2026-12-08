@@ -11,11 +11,13 @@ import type Component from "../components/component";
  *   the image viewer's zoom `+` / `-` / `0`).
  *
  * `labelKey` is an i18n key describing what the shortcut does. It is optional for the `action`
- * variant (the pane falls back to the action's friendly name) and required for the `keys` variant.
+ * variant (the pane falls back to the action's friendly name). The `keys` variant takes it, or
+ * `label`, a text already translated, such as the name of a tool of Excalidraw from its own `t()`.
  */
 export type ShortcutHint =
     | { action: KeyboardActionNames; labelKey?: string }
-    | { keys: string[]; labelKey: string };
+    | { keys: string[]; labelKey: string }
+    | { keys: string[]; label: string; labelKey?: never };
 
 /** A titled group of hints (e.g. "Zoom", "Navigation"). Omit `titleKey` for an untitled group. */
 export interface ShortcutHintSection {

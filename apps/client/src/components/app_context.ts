@@ -561,6 +561,8 @@ type EventMappings = {
     };
     exportSvg: { ntxId: string | null | undefined; };
     exportPng: { ntxId: string | null | undefined; };
+    /** Opens the export dialog of the open canvas, with its options. */
+    showImageExportDialog: { ntxId: string | null | undefined; };
     exportXlsx: { ntxId: string | null | undefined; };
     exportCsv: { ntxId: string | null | undefined; };
     geoMapCreateChildNote: {

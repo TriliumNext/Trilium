@@ -1,8 +1,9 @@
 import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import FNote from "../../entities/fnote";
 import dialog from "../../services/dialog";
@@ -11,6 +12,7 @@ import server from "../../services/server";
 import toast from "../../services/toast";
 import ws from "../../services/ws";
 import NoteContext from "../../components/note_context";
+import type TabManager from "../../components/tab_manager";
 import Dropdown from "../react/Dropdown";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { buildNote } from "../../test/easy-froca";
@@ -100,6 +102,11 @@ describe("CommandItem", () => {
 describe("NoteContextMenu", () => {
     const host = document.createElement("div");
     document.body.append(host);
+
+    beforeAll(() => {
+        // The export submenu of a canvas asks which tab shows it; the app sets the manager up at startup.
+        appContext.tabManager = { getActiveContext: () => null } as unknown as TabManager;
+    });
 
     afterEach(() => {
         render(null, host);
@@ -663,9 +670,10 @@ describe("NoteContextMenu", () => {
             "note_actions.convert_to_handwriting_skipped"
         ]);
         // One message of several paragraphs, shown with its line breaks.
-        expect(confirm.mock.lastCall?.[0]).toMatchObject({
-            type: "p", props: { className: "pre-wrap-text", children: "note_actions.convert_to_handwriting_warning" }
-        });
+        const warning = confirm.mock.lastCall?.[0];
+        expect(warning).toBeInstanceOf(HTMLParagraphElement);
+        expect(warning).toHaveProperty("className", "pre-wrap-text");
+        expect(warning).toHaveProperty("textContent", "note_actions.convert_to_handwriting_warning");
         expect(translate).toHaveBeenCalledWith("note_actions.convert_to_handwriting_skipped", { count: 3 });
         expect(await convert(0)).toEqual([ "note_actions.convert_to_handwriting_successful" ]);
 

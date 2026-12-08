@@ -1,7 +1,7 @@
 import "./NoteActions.css";
 
 import type {
-    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ConvertToHandwritingResponse,
+    ConvertNoteFormatResponse, ConvertToAttachmentResponse,
     ToggleInParentResponse
 } from "@triliumnext/commons";
 import { isAlwaysLightNoteType } from "@triliumnext/commons/src/lib/notes.js";
@@ -89,7 +89,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
     const canBeConvertedToAttachment = note?.isEligibleForConversionToAttachment();
     const isSourceView = noteContext?.viewScope?.viewMode === "source";
     const isSearchable = isSourceView
-        || ["text", "code", "book", "mindMap", "doc", "spreadsheet"].includes(noteType)
+        || ["text", "code", "book", "mindMap", "doc", "spreadsheet", "canvas"].includes(noteType)
         || (noteType === "file" && note.mime === "application/pdf")
         || (note.noteId === "_backendLog");
     const isInOptionsOrHelp = note?.noteId.startsWith("_options") || note?.noteId.startsWith("_help");
@@ -513,19 +513,10 @@ function ConvertToHandwriting({ note }: { note: FNote }) {
         <FormListItem
             icon="bx bx-pencil"
             onClick={async () => {
-                const { default: dialog } = await import("../../services/dialog");
-                const warning = <p className="pre-wrap-text">{t("note_actions.convert_to_handwriting_warning")}</p>;
-                if (!(await dialog.confirm(warning))) {
-                    return;
-                }
-
-                const { skippedElements } = await server.post<ConvertToHandwritingResponse>(
-                    `notes/${note.noteId}/convert-to-handwriting`);
-                await ws.waitForMaxKnownEntityChangeId();
-                toast.showMessage(t("note_actions.convert_to_handwriting_successful"));
-                if (skippedElements) {
-                    toast.showMessage(t("note_actions.convert_to_handwriting_skipped", { count: skippedElements }));
-                }
+                const { convertToHandwriting } = await import(
+                    "../type_widgets/handwriting/handwriting_files"
+                );
+                await convertToHandwriting(note.noteId);
             }}
         >{t("note_actions.convert_to_handwriting")}</FormListItem>
     );

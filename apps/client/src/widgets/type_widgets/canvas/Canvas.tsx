@@ -5,8 +5,9 @@ import "@excalidraw/excalidraw/index.css";
 import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
 import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
+import { useTriliumEvent } from "../../react/hooks/events";
 import type { ComponentChildren, RefObject } from "preact";
-import { useCallback, useRef } from "preact/hooks";
+import { useCallback, useRef, useState } from "preact/hooks";
 import {
     type AppState,
     type ExcalidrawImperativeAPI,
@@ -20,7 +21,11 @@ import {
 } from "@excalidraw/excalidraw/element/types";
 import { goToLinkExt } from "../../../services/link";
 import { CanvasNoteMenu } from "./CanvasDrawingMenu";
+import { DEFAULT_SIDEBAR, SEARCH_TAB } from "./CanvasEmbedTools";
+import CanvasToolChooser from "./CanvasToolChooser";
 import useCanvasPersistence from "./persistence";
+import { useNoteFullscreen } from "../helpers/note_fullscreen";
+import LibraryBrowser from "./LibraryBrowser";
 import useCanvasNoteDrop from "./useCanvasNoteDrop";
 import { LANGUAGE_MAPPINGS } from "./i18n";
 import { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
@@ -35,8 +40,18 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
     const apiRef = useRef<ExcalidrawImperativeAPI>(null);
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const colorScheme = useColorScheme();
-    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
+    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const persistence = useCanvasPersistence(note, noteContext, apiRef, colorScheme, isReadOnly);
+
+    // "Search in note" opens Excalidraw's search, which finds the text of the drawing.
+    useTriliumEvent("findInText", ({ ntxId }) => {
+        if (!noteContext?.isCommandTarget(ntxId)) return;
+        apiRef.current?.toggleSidebar({ name: DEFAULT_SIDEBAR, tab: SEARCH_TAB, force: true });
+    });
+    useTriliumEvent("showImageExportDialog", ({ ntxId }) => {
+        if (!noteContext?.isCommandTarget(ntxId)) return;
+        apiRef.current?.updateScene({ appState: { openDialog: { name: "imageExport" } } });
+    });
 
     return (
         <CanvasEditor
@@ -44,7 +59,11 @@ export default function Canvas({ note, noteContext }: TypeWidgetProps) {
             isReadOnly={isReadOnly}
             colorScheme={colorScheme}
             isAlwaysLight={isAlwaysLight}
+            onAlwaysLightChange={setIsAlwaysLight}
             persistence={persistence}
+            isDesktopLayout
+            hasToolChooser
+            noteId={note.noteId}
         >
             <CanvasNoteMenu />
         </CanvasEditor>
@@ -55,13 +74,19 @@ export interface CanvasEditorProps {
     apiRef: RefObject<ExcalidrawImperativeAPI | null>;
     isReadOnly: boolean;
     colorScheme: AppState["theme"];
-    /** Whether the drawing keeps its light colors in a dark theme, while Excalidraw's UI turns dark. */
+    /** Whether the drawing stays light in a dark theme, while Excalidraw's UI is dark. */
     isAlwaysLight?: boolean;
+    /** Sets `#alwaysLight`, which the menu of the tool chooser offers when given. */
+    onAlwaysLightChange?: (isAlwaysLight: boolean) => void;
     persistence: Partial<ExcalidrawProps>;
     /** Whether the editor moves on the page, as inside a text note that scrolls. */
     isEmbedded?: boolean;
     /** Whether Excalidraw keeps its desktop layout however small the editor is. */
     isDesktopLayout?: boolean;
+    /** Whether the tools are overlay controls, rather than Excalidraw's own toolbar. */
+    hasToolChooser?: boolean;
+    /** The note of the drawing, which the tool chooser does not let it show in itself. */
+    noteId?: string;
     /** Limits the pans and zooms of the user. Excalidraw compares it by identity. */
     constrainView?: UIOptions["constrainView"];
     /** Rendered inside Excalidraw, where its hooks such as `useI18n()` work. */
@@ -70,12 +95,37 @@ export interface CanvasEditorProps {
 
 /** The Excalidraw editor of a canvas note or drawing, loaded and saved by `persistence`. */
 export function CanvasEditor({
-    apiRef, isReadOnly, colorScheme, isAlwaysLight = false, persistence, isEmbedded = false,
-    isDesktopLayout = false, constrainView, children
+    apiRef, isReadOnly, colorScheme, isAlwaysLight = false, onAlwaysLightChange, persistence,
+    isEmbedded = false,
+    isDesktopLayout = false, hasToolChooser = false, noteId, constrainView, children
 }: CanvasEditorProps) {
+    const isViewMode = isReadOnly || options.is("databaseReadonly");
     const [ locale ] = useTriliumOption("locale");
     const [ isThinStroke ] = useTriliumOptionBool("canvasThinStroke");
-    const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly);
+    const noteDrop = useCanvasNoteDrop(apiRef, isReadOnly, noteId);
+    // A canvas note fills the screen from its overlay controls; a drawing in a text note, from
+    // the toolbar of its embed.
+    const [ rootEl, setRootEl ] = useState<HTMLDivElement | null>(null);
+    const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(
+        hasToolChooser ? rootEl : null, noteId
+    );
+    const [ isLibraryBrowserShown, setLibraryBrowserShown ] = useState(false);
+    // A canvas note loads the next note into the same Excalidraw editor, so a library that is
+    // still downloading is added only if the editor shows the note it was asked for from.
+    const noteIdRef = useRef(noteId);
+    noteIdRef.current = noteId;
+    const addLibrary = useCallback(async (library: Promise<Blob>) => {
+        const api = apiRef.current;
+        const libraryNoteId = noteIdRef.current;
+        const libraryItems = await library;
+        if (!api || apiRef.current !== api || noteIdRef.current !== libraryNoteId) return;
+        await api.updateLibrary({
+            libraryItems,
+            merge: true,
+            defaultStatus: "published",
+            openLibraryMenu: true
+        });
+    }, [ apiRef ]);
 
     // Excalidraw maps the pointer with the container position it read last. An embedded editor
     // moves with the note, so it reads the position again before the pointer acts or something
@@ -130,17 +180,22 @@ export function CanvasEditor({
 
     return (
         <div
-            className={clsx("canvas-render", isAlwaysLight && "always-light")}
+            ref={setRootEl}
+            className={clsx("canvas-render", isAlwaysLight && "always-light",
+                isPageFullscreen && "canvas-page-fullscreen")}
             onWheel={onWheel}
             onPointerOverCapture={isEmbedded ? refreshPosition : undefined}
             onPointerMoveCapture={isEmbedded ? refreshPosition : undefined}
             onPointerDownCapture={isEmbedded ? refreshPosition : undefined}
             onDragOverCapture={isEmbedded ? refreshPosition : undefined}
+            onClickCapture={(e) => {
+                if (interceptLibraryLink(e)) setLibraryBrowserShown(true);
+            }}
         >
             <div className="excalidraw-wrapper" {...noteDrop}>
                 <Excalidraw
                     theme={colorScheme}
-                    viewModeEnabled={isReadOnly || options.is("databaseReadonly")}
+                    viewModeEnabled={isViewMode}
                     zenModeEnabled={false}
                     isCollaborating={false}
                     detectScroll={false}
@@ -161,11 +216,41 @@ export function CanvasEditor({
                     renderEmbeddable={renderEmbeddable}
                     {...persistence}
                 >
+                    {hasToolChooser && (
+                        <CanvasToolChooser
+                            apiRef={apiRef}
+                            isEditable={!isViewMode}
+                            isDarkCanvas={colorScheme === "dark" && !isAlwaysLight}
+                            isAlwaysLight={isAlwaysLight}
+                            onAlwaysLightChange={onAlwaysLightChange}
+                            noteId={noteId}
+                            fullscreen={{ isFullscreen, onToggle: toggleFullscreen }}
+                        />
+                    )}
                     {children}
                 </Excalidraw>
             </div>
+            <LibraryBrowser
+                show={isLibraryBrowserShown}
+                onHidden={() => setLibraryBrowserShown(false)}
+                addLibrary={addLibrary}
+            />
         </div>
     )
+}
+
+/**
+ * Cancels a click on the link of the library sidebar, which would take the user to
+ * libraries.excalidraw.com and back through a new window, and returns whether it was one, for
+ * `LibraryBrowser` to open in its place.
+ */
+function interceptLibraryLink(e: MouseEvent) {
+    if (!(e.target instanceof Element) || !e.target.closest(".library-menu-browse-button")) {
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
 }
 
 /**

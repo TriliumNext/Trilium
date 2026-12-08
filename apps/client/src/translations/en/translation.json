@@ -194,6 +194,8 @@
     "pdf_tooltip": "Opens the print preview with Save as PDF selected.",
     "svg_tooltip": "A vector picture, sharp at any size.",
     "png_tooltip": "A picture at twice its size on screen.",
+    "format_image_options_name": "Image…",
+    "image_options_tooltip": "Opens the export dialog of the canvas, with options such as a dark or transparent background and the scale.",
     "format_xlsx_name": "Excel",
     "format_csv_name": "CSV",
     "csv_tooltip": "A workbook of several sheets downloads as a ZIP archive of one CSV file per sheet.",
@@ -5659,7 +5661,37 @@
     "thin_stroke_description": "Draws pen strokes thinner, suited to handwriting. Strokes already drawn keep their width.",
     "no_tool": "No tool",
     "zoom": "Zoom",
-    "zoom_to_fit": "Zoom to fit"
+    "zoom_to_fit": "Zoom to fit",
+    "background_transparent": "Transparent",
+    "hints": {
+      "tools": "Tools",
+      "history": "Undo and redo",
+      "all_shortcuts": "All of Excalidraw's shortcuts"
+    },
+    "insert": "Insert",
+    "library_browser": {
+      "title": "Libraries",
+      "search": "Search libraries",
+      "add": "Add",
+      "added": "Added",
+      "by": "by <authors></authors>",
+      "no_results": "No library matches the search.",
+      "load_failed": "The libraries could not be loaded. Check the connection to libraries.excalidraw.com, then try again.",
+      "add_failed": "The library could not be added.",
+      "retry": "Try again",
+      "source": "From <Link>libraries.excalidraw.com</Link>, where libraries are shared and published.",
+      "downloads_one": "{{formatted}} download",
+      "downloads_other": "{{formatted}} downloads",
+      "created": "Created {{date}}",
+      "updated": "Updated {{date}}"
+    },
+    "insert_image": "Image...",
+    "insert_note": "Note...",
+    "insert_note_title": "Show a note on the canvas",
+    "insert_note_self": "A canvas cannot show itself.",
+    "insert_note_link": "Link to note...",
+    "insert_note_link_title": "Link to a note",
+    "insert_note_link_ok": "Link"
   },
   "youtube_video": {
     "title": "Insert media",

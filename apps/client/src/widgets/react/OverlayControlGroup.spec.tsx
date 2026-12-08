@@ -194,8 +194,21 @@ describe("OverlayControlGroup", () => {
             </OverlayControlGroup>
         );
 
-        expect(tooltipFor("Overview")?.title).toBe("Overview (O)");
-        expect(tooltipFor("Next slide")?.title).toMatch(/^Next slide \(.+\)$/);
+        // As keycaps, which the tooltip shows as markup it builds itself.
+        expect(tooltipFor("Overview")).toMatchObject({
+            title: "Overview <kbd>O</kbd>", html: true, sanitize: false
+        });
+        expect(tooltipFor("Next slide")?.title).toMatch(/^Next slide <kbd>.+<\/kbd>$/);
+    });
+
+    it("escapes a title shown beside the keycaps of its shortcut", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlButton title="Insert <hr>" icon="bx-minus" shortcut="H" />
+            </OverlayControlGroup>
+        );
+
+        expect(tooltipFor("Insert <hr>")?.title).toBe("Insert &lt;hr&gt; <kbd>H</kbd>");
     });
 
     it("opens tooltips away from the bottom edge unless told otherwise", () => {
@@ -349,6 +362,23 @@ describe("OverlayControlDropdown", () => {
             .toEqual([ "bx-plus", "bx-chevron-down" ]);
         expect(plain.querySelector(".bx-chevron-down")).toBeNull();
         expect(plain.classList.contains("bx-chevron-down")).toBe(true);
+    });
+
+    it("holds the button down while its choice is in force", () => {
+        mount(
+            <OverlayControlGroup>
+                <OverlayControlDropdown title="Shapes" icon="bx-square" menuIndicator active>
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+                <OverlayControlDropdown title="More" icon="bx-dots-vertical-rounded">
+                    <FormListItem>Row</FormListItem>
+                </OverlayControlDropdown>
+            </OverlayControlGroup>
+        );
+
+        const [ held, plain ] = container.querySelectorAll(".tn-overlay-control-dropdown > button");
+        expect(held?.classList.contains("active")).toBe(true);
+        expect(plain?.classList.contains("active")).toBe(false);
     });
 });
 
