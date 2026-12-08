@@ -18,7 +18,7 @@ TOTP (Time-Based One-Time Password) is a security feature that generates a uniqu
 5.  Enter the verification code from your authenticator app to confirm that the setup was successful and press _Verify & continue_.
 6.  Save the recovery codes, then tick the confirmation and press _Finish setup_.
 7.  Enter your password and press _Confirm_.
-8.  Re-login will be required after TOTP setup is finished (after refreshing the page).
+8.  TOTP is now on. This session stays logged in, and every other session is logged out and has to log in again with a one-time password.
 
 ## Changing the second factor
 
