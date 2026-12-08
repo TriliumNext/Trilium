@@ -12,6 +12,7 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import dataDirs from "./data_dir.js";
 import { RESOURCE_DIR } from "./resource_dir.js";
+import { safeFetch } from "./safe_fetch.js";
 
 /** One file of a resource, downloaded from `url` and accepted only if it matches `size` and `sha256`. */
 export interface ResourceFile {
@@ -34,6 +35,11 @@ export interface ResourceDefinition {
     license: string;
     attribution: ResourceAttribution;
     files: ResourceFile[];
+    /**
+     * Whether a plugin chose the addresses of `files`. Such files are fetched with `safeFetch()`,
+     * which refuses private and loopback addresses at every redirect.
+     */
+    isUntrusted?: boolean;
 }
 
 /** Who made a resource, as its license asks it to be credited. */
@@ -56,6 +62,8 @@ export type ResourceFetch = (url: string, init: RequestInit) => Promise<Response
 interface DownloadOptions {
     /** Node's `fetch()` by default, which ignores the system proxy and the `HTTP(S)_PROXY` variables. */
     fetch?: ResourceFetch;
+    /** Fetches an {@link ResourceDefinition.isUntrusted} resource; `safeFetch()` if unset. */
+    untrustedFetch?: ResourceFetch;
     stallTimeoutMs?: number;
 }
 
@@ -272,10 +280,13 @@ export class ResourceManager {
                     if (await hasContent(destination, file, controller.signal)) {
                         receive(file.size);
                     } else {
+                        const fetch = definition.isUntrusted
+                            ? this.options.untrustedFetch ?? fetchUntrusted
+                            : this.options.fetch;
                         await downloadFile(file, destination, controller.signal, (bytes) => {
                             receive(bytes);
                             report(false);
-                        }, this.options);
+                        }, { ...this.options, fetch });
                     }
                     const { size, mtimeMs } = await fs.promises.stat(destination);
                     verified[file.path] = { size, mtimeMs };
@@ -502,6 +513,14 @@ export async function downloadFile(file: ResourceFile, destination: string, sign
     } finally {
         clearTimeout(stallTimer);
     }
+}
+
+/**
+ * Fetches an address that a plugin chose. The download's own signal and stall timer bound it, so
+ * `safeFetch()` imposes no deadline of its own.
+ */
+function fetchUntrusted(url: string, init: RequestInit) {
+    return safeFetch(url, init, { timeoutMs: null });
 }
 
 function validateDefinition({ id, license, files }: ResourceDefinition) {
